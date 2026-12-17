@@ -52,17 +52,17 @@ Batch = the order product sheets get written. Sheets done: every app that doesn'
 | Operations | `manufacturing` | `supplychain`, `logistics` | 3 → 1 | 2 | Not ready |  |
 | Research | `research` | `paper`, `grounding`, `reasoning`, `debate`, `philosophy`, `inference` | 7 → 1 | 2 | Not ready |  |
 | Lab | `lab` | `physics`, `chem`, `quantum`, `materials`, `math`, `bio` | 7 → 1 | 2 | Not ready |  |
-| Earth | `environment` | `geology`, `ocean`, `forestry`, `desert`, `mining` | 6 → 1 | 3 | unrated |  |
+| Earth | `environment` | `geology`, `ocean`, `forestry`, `desert`, `mining` | 6 → 1 | 3 | Not ready |  |
 | Sky | `astronomy` | `space` | 2 → 1 | 3 | unrated |  |
 | Engineering | `engineering` | `robotics` | 2 → 1 | 3 | unrated |  |
 | Language | `linguistics` | `translation` | 2 → 1 | 3 | unrated |  |
 | Council | `council` | `vote`, `alliance`, `federation` | 4 → 1 | 3 | unrated |  |
 | Calendar | `calendar` | `event-timeline`, `sessions`, `timeline` | 4 → 1 | 3 | Not ready |  |
-| Messages | `message` | `mail` | 2 → 1 | 3 | unrated |  |
-| Social | `social` | `feed`, `forum`, `thread` | 4 → 1 | 3 | unrated |  |
+| Messages | `message` | `mail` | 2 → 1 | 3 | Not ready |  |
+| Social | `social` | `feed`, `forum`, `thread` | 4 → 1 | 3 | Not ready |  |
 | Analytics | `analytics` | `ml`, `hypothesis` | 3 → 1 | 3 | unrated |  |
-| Home | `household` | `home-improvement`, `diy`, `parenting` | 4 → 1 | 3 | unrated |  |
-| Food | `food` | `cooking` | 2 → 1 | 3 | unrated |  |
+| Home | `household` | `home-improvement`, `diy`, `parenting` | 4 → 1 | 3 | Not ready |  |
+| Food | `food` | `cooking` | 2 → 1 | 3 | Not ready |  |
 | Agents | `agents` | `personas` | 2 → 1 | 3 | unrated |  |
 | Chat | `chat` | `expert-mode` | 2 → 1 | 3 | unrated | found in the Agents intake; Chat's identity (The Notebook) already shipped |
 | Game Design | `game-design` | none (`game` moves to Concordia) | 1 → 1 | 3 | unrated |  |
@@ -123,13 +123,18 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 | Research | `docs/lens-specs/research-product-sheet.md` | `docs/lens-dossiers/research.md` |
 | Lab | `docs/lens-specs/lab-product-sheet.md` | `docs/lens-dossiers/lab.md` |
 | Calendar | `docs/lens-specs/calendar-product-sheet.md` | `docs/lens-dossiers/calendar.md` |
+| Social | `docs/lens-specs/social-product-sheet.md` | `docs/lens-dossiers/social.md` |
+| Messages | `docs/lens-specs/message-product-sheet.md` | `docs/lens-dossiers/messages.md` |
+| Food | `docs/lens-specs/food-product-sheet.md` | `docs/lens-dossiers/food-walk.md` (the older `food.md` is an earlier audit) |
+| Home | `docs/lens-specs/household-product-sheet.md` | `docs/lens-dossiers/home.md` |
+| Earth | `docs/lens-specs/environment-product-sheet.md` | `docs/lens-dossiers/earth.md` |
 
 ## Corrections found during intake
 
 - **Calendar.** `event-timeline` (a platform event log), `sessions` (the resume-where-you-left-off service) and `timeline` (a Facebook-style feed) are not calendar apps. event-timeline and sessions become platform pages and leave the shelf; timeline's feed goes to Social and its roadmap to Projects. The count is unchanged.
 - **Messages.** mail's player mail (in-game mail with Concord Coin escrow) moves to Concordia; mail's Gmail client stays in Messages.
-- **Food.** food is part home cooking, part restaurant back of house, part Yelp clone. Proposal: split a Restaurant app out of Food. If the owner agrees, the count becomes 165.
-- **Home.** `lens-status.ts:942–946` keeps home-improvement as its own app absorbing diy, and merges pets into household. The owner picks one plan.
+- **Food.** food is part home cooking, part restaurant back of house, part Yelp clone. **The owner chose on Dec 17 to split Restaurant out** as its own app (+1).
+- **Home.** The owner added "plan a move" as a Home job on Dec 17. The walk backs one Home app. `lens-status.ts:942–946` keeps home-improvement as its own app absorbing diy, and merges pets into household. The owner picks one plan.
 
 - **Earth.** environment is mostly a company carbon-accounting desk (Watershed, Persefoni), and mining is an operations tool for mine companies; neither fits the outdoor field book that geology, ocean, forestry and desert make. Proposal: split into Earth, Carbon (environment's carbon desk plus forestry's credit records) and Mine. If the owner agrees, the count goes up by 2.
 - **Council.** federation leaves the shelf as a platform page. Concord's own AI council goes to Mind of Concord, faction intel to Concordia, alliance DMs to Messages, and the diplomacy calculators to Analytics. The count is unchanged.

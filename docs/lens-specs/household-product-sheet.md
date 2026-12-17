@@ -40,6 +40,7 @@ Duplicates: maintenance (household, home-improvement), projects (three stores), 
 | Parent with a sitter | Huckleberry caregiver share | Hand over for the night | Sitter arrives | Sitter knows the routine and logs | Single-use code, sitter logs feeds; code expires |
 | Homeowner | HomeZada | Keep the house maintained | Furnace filter, gutters | Nothing breaks for lack of care | Maintenance schedule reminds; log of done jobs |
 | DIYer | Instructables, Houzz | Plan a weekend build | A shelf idea | Shelf on the wall | Steps, materials list with cost, cut list |
+| Renter or homeowner | Moving checklists (Updater, MoveAdvisor) | Plan a move | Lease ends or house sold | Moved in on time, deposit back, nothing missed | Dated move plan: notice, deposit and move-out photos, utilities stop and start, change of address, movers, packing by room, keys; items land on Calendar |
 | Homeowner | Houzz, Angi | Hire a contractor | Kitchen remodel | Job done by the right person | Quotes compared; contractor and job recorded |
 
 Real devices: phones for the whole family (kids included, so the chore view is simple and big); laptop for projects.
@@ -50,6 +51,7 @@ Won't do: medical advice for a child ("Not medical advice. Call your pediatricia
 
 | Job · step | Feature | Tier | Depth (controls) | Content | Backend | Test |
 |---|---|---|---|---|---|---|
+| Move · plan | Move plan from a moving date | Must | renter or owner, dates, rooms, utilities, change-of-address list, deposit photos | move template | household tasks with due dates | picking a move date creates dated items in order |
 | Chores · assign | Chore board with rotation | Must | rooms, frequency, rotation, kid view | starter chores | household chores | rotation moves weekly |
 | Chores · reward | Allowance from done chores | Expected | amount per chore, payout record | none | allowance actions | total = done chores × amount |
 | Share · list | One shared shopping list | Must | aisles, who added, tick | none | household lists (merge home-improvement's) | two phones see the same tick |
@@ -112,7 +114,8 @@ Privacy: children's records are private to the family by default and can't be pu
 3. One data layer in household; drop account numbers.
 4. One store each for maintenance, projects, shopping, expenses; events to Calendar.
 5. Safety lines for DIY wiring and gas.
-6. Builder walk on a parent's phone at night, then a role walk as a parent with a sitter.
+6. Plan a move (added by the owner on Dec 17): a move plan built from the moving date for renters and owners, as in `docs/lens-dossiers/home.md` build step 15.
+7. Builder walk on a parent's phone at night, then a role walk as a parent with a sitter.
 
 Reuse: `HouseholdHome` panels, parenting `Pg*` panels, home-improvement Gantt and inventory, diy workshop.
 
