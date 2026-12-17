@@ -32,6 +32,158 @@ async function openfdaLabelLookup(name) {
   return data?.results?.[0] || null;
 }
 
+// ── Label interaction matcher (pure; exported for tests) ────────────────────
+// Label fields searched, in full (every array entry, no slicing).
+export const INTERACTION_LABEL_FIELDS = [
+  "drug_interactions", "boxed_warning", "warnings", "warnings_and_cautions",
+  "do_not_use", "ask_doctor_or_pharmacist",
+];
+
+// Class words, keyed by the drug they describe. A label that names the CLASS
+// of the other drug counts as a mention. Sources are the FDA label wording:
+const DRUG_CLASS_TERMS = {
+  // aspirin: warfarin label Table 3 ("Drugs that Can Increase the Risk of
+  // Bleeding") lists aspirin under the "Antiplatelet Agents" class; the OTC
+  // aspirin and ibuprofen labels say "This product contains an NSAID".
+  // "salicylate" is aspirin's pharmacologic class name; it does not occur in
+  // the fixture labels and is kept as a class word only.
+  aspirin: ["NSAID", "salicylate", "antiplatelet"],
+  // ibuprofen / naproxen: warfarin label Table 3 heading "Non-steroidal
+  // Anti-Inflammatory Agents" (ibuprofen and naproxen both listed under it);
+  // OTC labels: "This product contains an NSAID".
+  ibuprofen: ["NSAID", "non-steroidal anti-inflammatory"],
+  naproxen: ["NSAID", "non-steroidal anti-inflammatory"],
+  // warfarin: warfarin label Table 3 heading "Anticoagulants"; OTC aspirin and
+  // ibuprofen labels: "take a blood thinning (anticoagulant) or steroid drug".
+  // "blood thinner" and "vitamin K antagonist" are common synonyms of the class.
+  warfarin: ["anticoagulant", "blood thinning", "blood thinner", "vitamin K antagonist"],
+};
+
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+function termRegex(term) {
+  // word-boundary, case-insensitive; allow a plural "s" (NSAIDs, anticoagulants)
+  return new RegExp(`(?<![A-Za-z0-9])${escapeRe(term)}(?:s)?(?![A-Za-z0-9])`, "i");
+}
+const asText = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
+
+function labelMeta(name, label) {
+  if (!label) return { name, found: false };
+  const t = String(label.effective_time || "");
+  return {
+    name,
+    found: true,
+    genericName: label.openfda?.generic_name?.[0] || null,
+    brandName: label.openfda?.brand_name?.[0] || null,
+    manufacturer: label.openfda?.manufacturer_name?.[0] || null,
+    spIDsetId: label.set_id || null,
+    effectiveTime: /^\d{8}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : (t || null),
+  };
+}
+
+// Terms that identify drug `b` inside another drug's label.
+function termsFor(b) {
+  const out = [];
+  const generic = (b.genericName || "").trim();
+  const g1 = generic.split(/\s+/)[0] || "";
+  if (generic.length >= 4) out.push({ term: generic, kind: "name" });
+  if (g1.length >= 4 && g1.toLowerCase() !== generic.toLowerCase()) out.push({ term: g1, kind: "name" });
+  const brand = (b.brandName || "").trim();
+  // A brand is only a real distinct name when it is not just the generic with
+  // extra words ("Ibuprofen Dye Free", "Low Dose Aspirin", "Warfarin Sodium").
+  const brandIsGeneric = !brand || (g1 && new RegExp(`\\b${escapeRe(g1)}`, "i").test(brand));
+  if (!brandIsGeneric && brand.length >= 4) out.push({ term: brand, kind: "name" });
+  const typed = (b.name || "").trim();
+  if (typed.length >= 4 && !out.some((o) => o.term.toLowerCase() === typed.toLowerCase())) out.push({ term: typed, kind: "name" });
+  const classes = DRUG_CLASS_TERMS[g1.toLowerCase()] || DRUG_CLASS_TERMS[typed.toLowerCase()] || [];
+  for (const c of classes) out.push({ term: c, kind: "class" });
+  return out;
+}
+
+const SENTENCE_MAX = 320;
+function sentenceAround(text, idx, len) {
+  // sentence = text between the nearest sentence-ending punctuation either side
+  let s = idx;
+  while (s > 0 && !/[.!?]\s/.test(text.slice(s - 2, s))) s--;
+  let e = idx + len;
+  while (e < text.length && !/[.!?]/.test(text[e])) e++;
+  let sent = text.slice(s, Math.min(text.length, e + 1)).replace(/\s+/g, " ").trim();
+  if (sent.length > SENTENCE_MAX) {
+    // flat table text with no punctuation: window centred on the match, cut at
+    // word boundaries, "…" marks each trimmed edge
+    const raw = text.slice(s, Math.min(text.length, e + 1)).replace(/\s+/g, " ");
+    const center = Math.min(raw.length, Math.max(0, idx - s) + Math.floor(len / 2));
+    let from = Math.max(0, center - Math.floor(SENTENCE_MAX / 2));
+    let to = Math.min(raw.length, from + SENTENCE_MAX);
+    if (from > 0) { const sp = raw.indexOf(" ", from); if (sp !== -1 && sp < center) from = sp + 1; }
+    if (to < raw.length) { const sp = raw.lastIndexOf(" ", to); if (sp > center) to = sp; }
+    sent = `${from > 0 ? "…" : ""}${raw.slice(from, to).trim()}${to < raw.length ? "…" : ""}`;
+  }
+  return sent;
+}
+
+// Find the best mention of drug `b` inside label `a`. Name hits outrank class hits.
+function findMention(a, b) {
+  let best = null;
+  for (const { term, kind } of termsFor(b)) {
+    const re = termRegex(term);
+    for (const field of INTERACTION_LABEL_FIELDS) {
+      for (const raw of asText(a.label[field])) {
+        const m = re.exec(raw);
+        if (!m) continue;
+        const cand = { field, matchedTerm: m[0], matchKind: kind, sentence: sentenceAround(raw, m.index, m[0].length) };
+        if (!best || (kind === "name" && best.matchKind === "class")) best = cand;
+        if (best.matchKind === "name") return best;
+        break;
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * findLabelInteractions(entries) — entries: [{ name, label }] where `label` is a
+ * raw OpenFDA label object (or null if none found). Pure: no network.
+ * Returns { labels, pairs, noMatch }. severity is always "review-label".
+ */
+export function findLabelInteractions(entries) {
+  const items = entries.map((e) => ({ ...labelMeta(e.name, e.label), label: e.label || null }));
+  const pairs = [];
+  const noMatch = [];
+  for (let i = 0; i < items.length; i++) {
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      if (!a.found || !b.found) {
+        noMatch.push({ drug1: a.name, drug2: b.name, reason: "label_not_found", missing: [a, b].filter((x) => !x.found).map((x) => x.name) });
+        continue;
+      }
+      const mk = (from, to) => {
+        const m = findMention(from, to);
+        return m && {
+          ...m,
+          mentionedIn: from.name,
+          mentions: to.name,
+          label: { name: from.brandName || from.genericName || from.name, setId: from.spIDsetId, effectiveDate: from.effectiveTime },
+        };
+      };
+      const ab = mk(a, b), ba = mk(b, a);
+      const matches = [ab, ba].filter(Boolean);
+      if (!matches.length) { noMatch.push({ drug1: a.name, drug2: b.name, reason: "no_mention" }); continue; }
+      const top = matches.find((m) => m.matchKind === "name") || matches[0];
+      pairs.push({
+        drug1: a.name, drug2: b.name,
+        aMentionsB: !!ab, bMentionsA: !!ba,
+        matches,
+        sentence: top.sentence, labelName: top.label.name, labelSetId: top.label.setId,
+        labelDate: top.label.effectiveDate, field: top.field, matchedTerm: top.matchedTerm, matchKind: top.matchKind,
+        effect: `The ${top.label.name} label (${top.label.effectiveDate || "undated"}, ${top.field}) mentions ${top.mentions}${top.matchKind === "class" ? ` by class ("${top.matchedTerm}")` : ""}: "${top.sentence}"`,
+        source: "fda-spl-cross-mention",
+        severity: "review-label",
+      });
+    }
+  }
+  return { labels: items.map(({ label: _l, ...meta }) => meta), pairs, noMatch };
+}
+
 import { needNums, optNum, notComputed } from "../lib/lens-inputs.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 
@@ -40,11 +192,11 @@ export default function registerPharmacyActions(registerLensAction) {
   registerLensAction = bindWave1(registerLensAction);
   /**
    * drugInteractionCheck — Real drug-interaction lookup via OpenFDA SPL.
-   * Pulls the DRUG_INTERACTIONS section from each drug's FDA label and
-   * reports cross-mentions. This is NOT a true interaction matrix
-   * (requires First Databank or Wolters Kluwer paid feeds); it's the
-   * authoritative published warnings text. For clinical decision
-   * support, use Lexicomp / FDB / Wolters Kluwer.
+   * Reads the FULL interaction/warning sections of each drug's FDA label
+   * (see findLabelInteractions) and quotes the label sentence that names the
+   * other drug or its drug class. This is NOT a true interaction matrix
+   * (requires First Databank or Wolters Kluwer paid feeds) and it never
+   * grades severity. A "no match" is NOT proof of safety.
    */
   registerLensAction("pharmacy", "drugInteractionCheck", async (_ctx, artifact, params = {}) => {
     const medications = artifact?.data?.medications || params.medications || [];
@@ -54,75 +206,31 @@ export default function registerPharmacyActions(registerLensAction) {
     const names = medications.map((m) => String(typeof m === "string" ? m : (m.name || "")).trim()).filter(Boolean);
     if (names.length < 2) return { ok: false, error: "medications must have non-empty names" };
 
-    const labels = [];
+    const entries = [];
     for (const name of names) {
       try {
         const label = await openfdaLabelLookup(name);
-        if (!label) { labels.push({ name, found: false }); continue; }
-        labels.push({
-          name,
-          found: true,
-          genericName: label.openfda?.generic_name?.[0] || null,
-          brandName: label.openfda?.brand_name?.[0] || null,
-          manufacturer: label.openfda?.manufacturer_name?.[0] || null,
-          drugInteractionsText: Array.isArray(label.drug_interactions) ? label.drug_interactions[0]?.slice(0, 2000) : null,
-          warningsText: Array.isArray(label.warnings) ? label.warnings[0]?.slice(0, 1000) : null,
-          spIDsetId: label.set_id,
-        });
+        entries.push({ name, label: label || null });
       } catch (e) {
         return { ok: false, error: `openfda unreachable for "${name}": ${e instanceof Error ? e.message : String(e)}` };
       }
     }
-
-    // Co-mention signal: does each drug's DRUG_INTERACTIONS section
-    // mention the other by generic or brand name?
-    const pairs = [];
-    for (let i = 0; i < labels.length; i++) {
-      for (let j = i + 1; j < labels.length; j++) {
-        const a = labels[i], b = labels[j];
-        if (!a.found || !b.found) continue;
-        const aText = `${a.drugInteractionsText || ""} ${a.warningsText || ""}`.toLowerCase();
-        const bText = `${b.drugInteractionsText || ""} ${b.warningsText || ""}`.toLowerCase();
-        const aMentionsB = [b.genericName, b.brandName].filter(Boolean).some((n) => aText.includes(n.toLowerCase()));
-        const bMentionsA = [a.genericName, a.brandName].filter(Boolean).some((n) => bText.includes(n.toLowerCase()));
-        if (aMentionsB || bMentionsA) {
-          // `effect` is a REAL, grounded description of what the FDA labels
-          // actually disclose — derived from which label cross-mentions which.
-          // It is NOT a fabricated clinical claim; it states the observed
-          // co-mention direction so a reader knows where to look.
-          const effect = aMentionsB && bMentionsA
-            ? `Both FDA labels cross-mention each other in their interaction/warnings sections — review both labels.`
-            : aMentionsB
-              ? `${a.name}'s FDA label mentions ${b.name} in its interaction/warnings section — review the ${a.name} label.`
-              : `${b.name}'s FDA label mentions ${a.name} in its interaction/warnings section — review the ${b.name} label.`;
-          pairs.push({
-            drug1: a.name, drug2: b.name,
-            aMentionsB, bMentionsA,
-            effect,
-            source: "fda-spl-cross-mention",
-            severity: "review-label",
-          });
-        }
-      }
-    }
+    const { labels, pairs, noMatch } = findLabelInteractions(entries);
     return {
       ok: true,
       result: {
         medications: names,
-        // medicationsChecked: the count of distinct drugs actually screened —
-        // a real number the FdaDrugReference + page interaction cards render.
         medicationsChecked: names.length,
-        labels: labels.map(({ drugInteractionsText: _d, warningsText: _w, ...meta }) => meta),
+        labels,
+        matched: pairs.length > 0,
         interactionsFound: pairs.length,
-        // coMentions is the canonical field (PharmacyActionPanel reads it).
-        // `interactions` is the SAME real data under the alias the
-        // FdaDrugReference InteractionsPanel + page interaction list render,
-        // so neither consumer renders a phantom field. Both carry the real
-        // `effect` string + `severity` computed above.
+        // coMentions is the canonical field (PharmacyActionPanel reads it);
+        // `interactions` is the same data under the alias FdaDrugReference reads.
         coMentions: pairs,
         interactions: pairs,
+        noMatch,
         source: "openfda-drug-label",
-        disclaimer: "FDA SPL cross-mention is a SIGNAL, not a clinical decision. For pharmacy-grade interaction screening, use Lexicomp / First Databank / Wolters Kluwer. ALWAYS verify with a pharmacist.",
+        disclaimer: "A label mention is a SIGNAL to review, not a clinical decision, and no mention is NOT proof two drugs are safe together. For pharmacy-grade interaction screening use Lexicomp / First Databank / Wolters Kluwer. ALWAYS ask a pharmacist.",
       },
     };
   });
