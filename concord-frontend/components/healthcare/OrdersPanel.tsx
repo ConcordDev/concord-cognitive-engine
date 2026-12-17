@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   Loader2, Plus, FlaskConical, Pill, ScanLine, Send, Activity,
-  ShieldAlert, ShieldCheck, X,
+  ShieldAlert, X,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -148,8 +148,8 @@ export function OrdersPanel({ patientId }: { patientId: string }) {
         {!checkError && interactions !== null && (
           <div className="px-3 pb-3">
             {interactions.length === 0 ? (
-              <div className="text-[11px] text-emerald-300 inline-flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5" />No interactions detected.
+              <div className="text-[11px] text-gray-300 inline-flex items-center gap-1" role="status">
+                No match in this panel&apos;s built-in keyword list. That is not proof these are safe; check a drug reference or a pharmacist.
               </div>
             ) : (
               <ul className="space-y-1">
