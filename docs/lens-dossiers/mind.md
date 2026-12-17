@@ -1,5 +1,9 @@
 # Mind dossier
 
+**Readiness tier: Not ready.** Rated after the first walk on Dec 17, 2026: risk words such as "hopeless" open no crisis help, and there is no "Get help now" button on any screen.
+
+**To reach Developing:** a shared risk check on every free-text save, "Get help now" on every screen, one check-in and one mood store, and writing that never gets lost (blockers 1 to 3). Production then needs a second walk passed.
+
 Walked 2026-12-17 on concord-os.org as the Conclaude account, desktop 1440 px and phone width (500 px, the narrowest the test browser allows; the checklist asks for 390 px, so re-check there). Mind does not exist yet as one app: it is the merge of `mental-health` (home), `meditation` and `wellness` (merge map batch 1, 3→1). The walk used /lenses/mental-health end to end, plus /lenses/meditation and /lenses/wellness. Plan tested against: `docs/lens-specs/mental-health-product-sheet.md` on PR 3288.
 
 People walked:

@@ -103,12 +103,13 @@ Safety fixes (Must before ship): extend the companion's risk check to every free
 
 ## Build plan
 
-1. Owner picks the identity and decides on wellness "self-fields" (it must not be called therapy).
-2. One mood store, one sleep store, one CBT store, one reminders set; migrate the old entries.
-3. Safety fixes above, then the crisis button and safety plan in the new shell.
-4. Practise room with honest names ("Timer with sound") until guided audio exists.
-5. Screeners (Expected) with the item-9 rule.
-6. Builder walk on a phone at night (dark), then a role walk by an outside tester.
+1. **First, before any redesign: crisis help.** One shared risk check on every free-text save (notes, journal, worksheets, companion, safety plan), covering words like "hopeless", "no point", "can't go on" and "better off without me", which opens the crisis card with the safety plan and country lines. A "Get help now" button in the same place on every screen at every width. The Dec 17 walk found neither (`docs/lens-dossiers/mind.md`, blocker 1).
+2. Owner picks the identity and decides on wellness "self-fields" (it must not be called therapy).
+3. One mood store, one sleep store, one CBT store, one reminders set; migrate the old entries.
+4. The remaining safety fixes above, and the safety plan in the new shell.
+5. Practise room with honest names ("Timer with sound") until guided audio exists.
+6. Screeners (Expected) with the item-9 rule.
+7. Builder walk on a phone at night (dark), then a role walk by an outside tester.
 
 Reuse: the `Mh*` panels, `CrisisPanel`, `BreathingVisual`, `SoundscapePlayer` and `useAmbientAudio` (no licensing issue), `SessionPlayerPanel`, `WearableImportPanel`.
 

@@ -65,7 +65,7 @@ Won't do: diet plans or calorie targets by default; medical nutrition advice ("N
 **A. The Recipe Tin (recommended).** A family's enamel recipe tin full of index cards, splattered and annotated: tin cream, a little rust, pencil notes, one paprika red.
 - **Signature: the cooked stamp.** When the server records that you cooked a recipe, its card gets a small dated stamp, and the stamps build up on favourite cards over time. A recipe imported from the web gets a "clipped" corner showing its source.
 - **Palette family:** tin cream, rust brown, pencil grey, paprika red as the only action colour.
-- **Type:** Young Serif for recipe titles, Figtree for controls, Kode Mono for quantities and timers.
+- **Type:** Young Serif for recipe titles, Hanken Grotesk for controls, Kode Mono for quantities and timers.
 - **Check at pitch:** paprika red against The Booth's tape-red and the Fridge Door's tomato; keep paprika browner.
 
 **B. The Farmers' Market.** Chalkboard prices and crates. Signature: a shopping item is chalked off when bought. Close to The Stall (retail).

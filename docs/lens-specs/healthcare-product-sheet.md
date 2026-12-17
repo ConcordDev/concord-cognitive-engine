@@ -105,11 +105,12 @@ Save: a person on 6 meds logs about 4,000 doses a year. Health data is private t
 
 ## Build plan
 
-1. Owner picks the identity, and decides whether My Health or Clinic leads.
-2. Replace both interaction checkers with label text; remove the "HIPAA Aware" badge; add the not-a-medical-device line.
-3. One store each for meds, appointments, reminders, refills; a vet patient becomes a patient with a species.
-4. Build My Health first (Cabinet, Today, Refills, Visits, Pets), then the Clinic side on the existing `EpicShell`.
-5. Builder walk on a phone with real reminder timing, then a role walk as a caregiver.
+1. **First, before any redesign: the interaction checker.** On Dec 17 it called warfarin with aspirin and warfarin with ibuprofen safe, because it only matches exact names in a cut-off part of each label (`docs/lens-dossiers/healthcare.md`, blocker 1). Replace both checkers with a search of the full openFDA label text that matches brand, generic and class names, and when nothing is found say "No interaction found in the label text; ask your pharmacist", never "no interactions". Test with warfarin and aspirin, warfarin and ibuprofen, and a known safe pair.
+2. Owner picks the identity, and decides whether My Health or Clinic leads.
+3. Remove the "HIPAA Aware" badge; add the not-a-medical-device line.
+4. One store each for meds, appointments, reminders, refills; a vet patient becomes a patient with a species.
+5. Build My Health first (Cabinet, Today, Refills, Visits, Pets), then the Clinic side on the existing `EpicShell`.
+6. Builder walk on a phone with real reminder timing, then a role walk as a caregiver.
 
 Reuse: `EpicShell` and chart panels, `TelehealthVideoCall`, `CodeLookup`, the `Rx*` panels, the vet panels, FHIR export.
 

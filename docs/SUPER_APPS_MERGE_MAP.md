@@ -24,43 +24,54 @@ So this map is rebuilt from what the repo does have:
 
 **Why it lands 13 lower than 177.** The likeliest reasons: this map merges more aggressively in science (Lab takes six lenses, Research takes five) and in Trades (eight), and it moves 25 game-like lenses into Concordia. The builders' list may have kept some of those as their own apps. When the Consolidation List page is dropped into `docs/`, this file gets reconciled to it line by line and the plans follow that list.
 
+## Readiness tiers
+
+Dutch's scale (Dec 17), also in each walk dossier:
+
+- **Flagship:** polished, independently verified, ready to promote
+- **Production:** complete core workflows, second walk passed
+- **Developing:** useful, but known limitations remain
+- **Not ready:** critical workflow failures or unverified functionality
+
+A first walk can only rate Developing or Not ready, because Production needs a second walk passed. An app with no walk yet is "unrated". The Tier column below comes from each app's walk dossier.
+
 ## Super apps
 
-Batch = the order product sheets get written. Sheets done: batches 1 and 2, and Calendar, Messages, Social, Home, Food from batch 3 (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
+Batch = the order product sheets get written. Sheets done: batches 1 and 2, and from batch 3 Calendar, Messages, Social, Home, Food, Earth, Sky, Engineering, Language and Council (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
 
-| Super app | Home lens | Absorbs | Lenses | Batch | Notes |
-|---|---|---|---|---|---|
-| Healthcare | `healthcare` | `pharmacy`, `veterinary` | 3 → 1 | 1 | organ's anatomy explorer moves here |
-| Mind | `mental-health` | `meditation`, `wellness` | 3 → 1 | 1 |  |
-| Legal (Chambers) | `legal` | `law`, `disputes`, `ethics` | 4 → 1 | 1 | privacy's DPO studio and audit's compliance suite move in; those two pages stay as platform pages |
-| HR | `hr` | `strategic-adds`, `organ` | 3 → 1 | 1 | organ's org designer comes here, its anatomy explorer goes to Healthcare |
-| Writing | `creative-writing` | `poetry`, `literary` | 3 → 1 | 1 |  |
-| Darkroom | `photos` | `photography`, `gallery` | 3 → 1 | done | identity already shipped |
-| Trades | `trades` | `carpentry`, `plumbing`, `electrical`, `hvac`, `welding`, `masonry`, `construction`, `landscaping` | 9 → 1 | 2 |  |
-| Projects | `projects` | `consulting`, `services` | 3 → 1 | 2 |  |
-| Operations | `manufacturing` | `supplychain`, `logistics` | 3 → 1 | 2 |  |
-| Research | `research` | `paper`, `grounding`, `reasoning`, `debate`, `philosophy` | 6 → 1 | 2 |  |
-| Lab | `lab` | `physics`, `chem`, `quantum`, `materials`, `math`, `bio` | 7 → 1 | 2 |  |
-| Earth | `environment` | `geology`, `ocean`, `forestry`, `desert`, `mining` | 6 → 1 | 3 |  |
-| Sky | `astronomy` | `space` | 2 → 1 | 3 |  |
-| Engineering | `engineering` | `robotics` | 2 → 1 | 3 |  |
-| Language | `linguistics` | `translation` | 2 → 1 | 3 |  |
-| Council | `council` | `vote`, `alliance`, `federation` | 4 → 1 | 3 |  |
-| Calendar | `calendar` | `event-timeline`, `sessions`, `timeline` | 4 → 1 | 3 |  |
-| Messages | `message` | `mail` | 2 → 1 | 3 |  |
-| Social | `social` | `feed`, `forum`, `thread` | 4 → 1 | 3 |  |
-| Analytics | `analytics` | `forecast`, `inference`, `ml`, `hypothesis` | 5 → 1 | 3 |  |
-| Home | `household` | `home-improvement`, `diy`, `parenting` | 4 → 1 | 3 |  |
-| Food | `food` | `cooking` | 2 → 1 | 3 |  |
-| Agents | `agents` | `personas`, `expert-mode` | 3 → 1 | 3 |  |
-| Game Design | `game-design` | `game` | 2 → 1 | 3 |  |
-| Mind of Concord | `cognition` | `metacognition`, `metalearning`, `understanding` | 4 → 1 | 4 |  |
-| Finance | `finance` | `markets`, `wallet`, `staking`, `billing` | 5 → 1 | waits on money work |  |
-| Accounting | `accounting` | `ledger` | 2 → 1 | waits on money work |  |
-| Insurance | `insurance` | `death-insurance`, `inheritance` | 3 → 1 | waits on money work |  |
-| Real estate | `realestate` | `housing` | 2 → 1 | waits on money work |  |
-| Auction House | `market` | `auction` | 2 → 1 | waits on money work |  |
-| Marketplace | `marketplace` | `sponsorship` | 2 → 1 | waits on money work |  |
+| Super app | Home lens | Absorbs | Lenses | Batch | Tier | Notes |
+|---|---|---|---|---|---|---|
+| Healthcare | `healthcare` | `pharmacy`, `veterinary` | 3 → 1 | 1 | Not ready | organ's anatomy explorer moves here |
+| Mind | `mental-health` | `meditation`, `wellness` | 3 → 1 | 1 | Not ready |  |
+| Legal (Chambers) | `legal` | `law`, `disputes`, `ethics` | 4 → 1 | 1 | Not ready | privacy's DPO studio and audit's compliance suite move in; those two pages stay as platform pages |
+| HR | `hr` | `strategic-adds`, `organ` | 3 → 1 | 1 | Not ready | organ's org designer comes here, its anatomy explorer goes to Healthcare |
+| Writing | `creative-writing` | `poetry`, `literary` | 3 → 1 | 1 | Not ready |  |
+| Darkroom | `photos` | `photography`, `gallery` | 3 → 1 | done | unrated | identity already shipped |
+| Trades | `trades` | `carpentry`, `plumbing`, `electrical`, `hvac`, `welding`, `masonry`, `construction`, `landscaping` | 9 → 1 | 2 | unrated |  |
+| Projects | `projects` | `consulting`, `services` | 3 → 1 | 2 | unrated |  |
+| Operations | `manufacturing` | `supplychain`, `logistics` | 3 → 1 | 2 | unrated |  |
+| Research | `research` | `paper`, `grounding`, `reasoning`, `debate`, `philosophy` | 6 → 1 | 2 | unrated |  |
+| Lab | `lab` | `physics`, `chem`, `quantum`, `materials`, `math`, `bio` | 7 → 1 | 2 | unrated |  |
+| Earth | `environment` | `geology`, `ocean`, `forestry`, `desert`, `mining` | 6 → 1 | 3 | unrated |  |
+| Sky | `astronomy` | `space` | 2 → 1 | 3 | unrated |  |
+| Engineering | `engineering` | `robotics` | 2 → 1 | 3 | unrated |  |
+| Language | `linguistics` | `translation` | 2 → 1 | 3 | unrated |  |
+| Council | `council` | `vote`, `alliance`, `federation` | 4 → 1 | 3 | unrated |  |
+| Calendar | `calendar` | `event-timeline`, `sessions`, `timeline` | 4 → 1 | 3 | unrated |  |
+| Messages | `message` | `mail` | 2 → 1 | 3 | unrated |  |
+| Social | `social` | `feed`, `forum`, `thread` | 4 → 1 | 3 | unrated |  |
+| Analytics | `analytics` | `forecast`, `inference`, `ml`, `hypothesis` | 5 → 1 | 3 | unrated |  |
+| Home | `household` | `home-improvement`, `diy`, `parenting` | 4 → 1 | 3 | unrated |  |
+| Food | `food` | `cooking` | 2 → 1 | 3 | unrated |  |
+| Agents | `agents` | `personas`, `expert-mode` | 3 → 1 | 3 | unrated |  |
+| Game Design | `game-design` | `game` | 2 → 1 | 3 | unrated |  |
+| Mind of Concord | `cognition` | `metacognition`, `metalearning`, `understanding` | 4 → 1 | 4 | unrated |  |
+| Finance | `finance` | `markets`, `wallet`, `staking`, `billing` | 5 → 1 | waits on money work | unrated |  |
+| Accounting | `accounting` | `ledger` | 2 → 1 | waits on money work | unrated |  |
+| Insurance | `insurance` | `death-insurance`, `inheritance` | 3 → 1 | waits on money work | unrated |  |
+| Real estate | `realestate` | `housing` | 2 → 1 | waits on money work | unrated |  |
+| Auction House | `market` | `auction` | 2 → 1 | waits on money work | unrated |  |
+| Marketplace | `marketplace` | `sponsorship` | 2 → 1 | waits on money work | unrated |  |
 The home lens keeps its route. Every absorbed lens redirects to a room or tab inside the home, and **no backend domain is deleted** (the playbook's rule): the home's page calls the old domain's actions directly.
 
 ## Moves into Concordia (25)
@@ -91,6 +102,10 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 | App | Plan | Dossier |
 |---|---|---|
 | Mind | `docs/lens-specs/mental-health-product-sheet.md` | `docs/lens-dossiers/mind.md` |
+| Healthcare | `docs/lens-specs/healthcare-product-sheet.md` | `docs/lens-dossiers/healthcare.md` |
+| Writing | `docs/lens-specs/creative-writing-product-sheet.md` | `docs/lens-dossiers/writing.md` |
+| Legal (Chambers) | `docs/lens-specs/legal-product-sheet.md` | `docs/lens-dossiers/legal.md` |
+| HR | `docs/lens-specs/hr-product-sheet.md` | `docs/lens-dossiers/hr.md` |
 
 ## Corrections found during intake
 
@@ -98,6 +113,14 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 - **Messages.** mail's player mail (in-game mail with Concord Coin escrow) moves to Concordia; mail's Gmail client stays in Messages.
 - **Food.** food is part home cooking, part restaurant back of house, part Yelp clone. Proposal: split a Restaurant app out of Food. If the owner agrees, the count becomes 165.
 - **Home.** `lens-status.ts:942–946` keeps home-improvement as its own app absorbing diy, and merges pets into household. The owner picks one plan.
+
+- **Earth.** environment is mostly a company carbon-accounting desk (Watershed, Persefoni), and mining is an operations tool for mine companies; neither fits the outdoor field book that geology, ocean, forestry and desert make. Proposal: split into Earth, Carbon (environment's carbon desk plus forestry's credit records) and Mine. If the owner agrees, the count goes up by 2.
+- **Council.** federation leaves the shelf as a platform page. Concord's own AI council goes to Mind of Concord, faction intel to Concordia, alliance DMs to Messages, and the diplomacy calculators to Analytics. The count is unchanged.
+- **Sky.** space stays with Sky; its pretend mission-control tabs are dropped or move to Concordia. The count is unchanged.
+- **Language.** `srs` (flashcards) could fold into Language; that would take the count down by 1. The owner picks.
+- **Engineering.** BOMs and MRP go to Operations, materials and unit conversion to Lab, trade code calculators stay with Trades. The count is unchanged.
+
+If every proposal is taken (Food +1, Earth +2, Language −1), the count is 166.
 
 ## Plans that disagree
 
