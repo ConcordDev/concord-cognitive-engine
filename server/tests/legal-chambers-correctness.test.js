@@ -278,3 +278,50 @@ describe("Sample matter (dossier step 15)", () => {
     assert.equal(call("trust-accounts-list", ctx, {}).result.accounts.length, 0);
   });
 });
+
+describe("Intake to matter and Q&A save (dossier step 14)", () => {
+  const c = { actor: { userId: "intake_user" }, userId: "intake_user" };
+  it("a starter form is a draft: real submissions refused, test submissions allowed, publish opens it", () => {
+    const form = call("intake-starter-create", c, {}).result.form;
+    assert.equal(form.status, "draft");
+    assert.ok(form.fields.length >= 4);
+    const answers = { name: "Pat Roe", email: "pat@example.com", description: "Lease dispute", adverse_party: "Acme Corp" };
+    assert.equal(call("intake-submit", c, { formId: form.id, answers }).error, "form_not_published");
+    assert.ok(call("intake-submit", c, { formId: form.id, answers, test: true }).ok);
+    assert.equal(call("intake-forms-publish", c, { id: form.id }).result.form.status, "published");
+    assert.ok(call("intake-submit", c, { formId: form.id, answers }).ok);
+  });
+
+  it("convert runs the conflict check first and attaches the result to the matter", () => {
+    call("matters-create", c, { name: "Old case", clientName: "Acme Corp" });
+    const form = call("intake-starter-create", c, {}).result.form;
+    call("intake-forms-publish", c, { id: form.id });
+    const sub = call("intake-submit", c, { formId: form.id, answers: { name: "Pat Roe", email: "p@x.com", description: "Dispute", adverse_party: "Acme Corp" } }).result.submission;
+    const first = call("intake-convert", c, { id: sub.id });
+    assert.equal(first.ok, false);
+    assert.equal(first.error, "conflicts_found");
+    assert.ok(first.conflicts.some((h) => h.name === "Acme Corp" && h.reason));
+    const done = call("intake-convert", c, { id: sub.id, acknowledgeConflicts: true });
+    assert.ok(done.ok);
+    assert.equal(done.result.matter.conflictCheck.acknowledged, true);
+    assert.ok(done.result.matter.conflictCheck.hits.length >= 1);
+    assert.deepEqual(done.result.matter.adverseParties, ["Acme Corp"]);
+  });
+
+  it("a clean submission converts with an empty conflict result", () => {
+    const form = call("intake-starter-create", c, {}).result.form;
+    call("intake-forms-publish", c, { id: form.id });
+    const sub = call("intake-submit", c, { formId: form.id, answers: { name: "Zed Unique", email: "z@x.com", description: "Question" } }).result.submission;
+    const r = call("intake-convert", c, { id: sub.id });
+    assert.ok(r.ok);
+    assert.deepEqual(r.result.matter.conflictCheck.hits, []);
+  });
+
+  it("Q&A answer saves to the matter with its jurisdiction and citations", () => {
+    const m = call("matters-create", c, { name: "Research matter" }).result.matter;
+    const r = call("matter-research-save", c, { matterId: m.id, question: "Answer deadline?", answer: "30 days.", jurisdiction: "US-CA", citations: [{ title: "CCP 412.20" }] });
+    assert.ok(r.ok);
+    assert.equal(call("matters-detail", c, { id: m.id }).result.matter.research[0].jurisdiction, "US-CA");
+    assert.equal(call("matter-research-save", c, { matterId: "nope", question: "q", answer: "a" }).ok, false);
+  });
+});

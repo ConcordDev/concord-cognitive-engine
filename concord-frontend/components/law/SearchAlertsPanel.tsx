@@ -11,10 +11,10 @@
  * scheduler and NO push/email delivery for this lens. An alert is checked
  * ONLY when the user clicks "Check now" here — see the comment above
  * `law.search-alert-add` in server/domains/law.js for the full reasoning.
- * Never word this panel as if results arrive automatically.
+ * Never word this panel as if results arrive on their own: the daily check runs when Research opens.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Bell, Plus, Loader2, Trash2, RefreshCw, AlertCircle, Gavel, FolderSearch } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -77,6 +77,18 @@ export function SearchAlertsPanel() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // Daily check (Legal dossier step 14): saved alerts not checked in the last 24 hours run once,
+  // one after another, when Research opens. No background job: it happens when you look.
+  const dailyRan = useRef(false);
+  useEffect(() => {
+    if (dailyRan.current || !alerts || alerts.length === 0) return;
+    dailyRan.current = true;
+    const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+    const due = alerts.filter((a) => !a.lastCheckedAt || new Date(a.lastCheckedAt).getTime() < dayAgo);
+    void (async () => { for (const a of due) await checkNow(a.id); })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alerts]);
+
   async function addAlert() {
     const query = form.query.trim();
     if (!query) { setAddErr('A search query is required.'); return; }
@@ -131,8 +143,8 @@ export function SearchAlertsPanel() {
         </button>
       </div>
       <p className="text-[10px] text-lattice-muted mb-3">
-        Checked on demand only — click &quot;Check now&quot; on an alert to re-run its search. There is no
-        automatic background checking and no push/email notification; nothing arrives on its own.
+        Each alert is checked once a day when you open Research, and any time you click &quot;Check now&quot;.
+        There is no background checking and no push/email notification; nothing arrives while you are away.
       </p>
 
       {showAdd && (

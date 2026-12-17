@@ -1688,7 +1688,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       matterType: MATTER_TYPES.includes(params.matterType) ? params.matterType : 'other',
       description: String(params.description || "").slice(0, 500),
       fields,
-      status: 'published',
+      status: params.draft === true ? 'draft' : 'published',
       createdAt: isoNow(),
     };
     seq.frm++;
@@ -1697,6 +1697,33 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     return { ok: true, result: { form } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // A starter form (name, email, phone, what happened, other side) saved as a draft for preview.
+  registerLensAction("legal", "intake-starter-create", (ctx, _a, params = {}) => {
+    const create = _legalHandlers.get("intake-forms-create");
+    return create(ctx, null, {
+      name: String(params.name || "New client intake"),
+      matterType: params.matterType,
+      description: "Who is asking, what happened, and who is on the other side.",
+      draft: true,
+      fields: [
+        { key: "name", label: "Full name", type: "text", required: true },
+        { key: "email", label: "Email", type: "text", required: true },
+        { key: "phone", label: "Phone", type: "text" },
+        { key: "description", label: "What happened?", type: "textarea", required: true },
+        { key: "adverse_party", label: "Who is on the other side?", type: "text" },
+      ],
+    });
+  });
+
+  registerLensAction("legal", "intake-forms-publish", (ctx, _a, params = {}) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const form = ensureBucket(s.intakeForms, aid(ctx)).find((f) => f.id === String(params.id || ""));
+    if (!form) return { ok: false, error: "form not found" };
+    form.status = "published";
+    saveLegalState();
+    return { ok: true, result: { form } };
+  });
 
   registerLensAction("legal", "intake-forms-delete", (ctx, _a, params = {}) => {
     const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1715,6 +1742,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const formId = String(params.formId || "");
     const form = ensureBucket(s.intakeForms, userId).find(f => f.id === formId);
     if (!form) return { ok: false, error: "form not found" };
+    if (form.status === 'draft' && params.test !== true) return { ok: false, error: "form_not_published", message: "This form is still a draft. Publish it to take real submissions, or send a test submission." };
     const answers = params.answers && typeof params.answers === 'object' ? params.answers : {};
     const missing = form.fields.filter(f => f.required && !String(answers[f.key] ?? '').trim()).map(f => f.label);
     if (missing.length > 0) return { ok: false, error: `required fields missing: ${missing.join(', ')}` };
@@ -1732,6 +1760,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       matterType: form.matterType,
       answers: form.fields.reduce((acc, f) => { acc[f.key] = answers[f.key] ?? ''; return acc; }, {}),
       status: 'new',
+      test: params.test === true,
       convertedContactId: null,
       convertedMatterId: null,
       createdAt: isoNow(),
@@ -1760,6 +1789,17 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const sub = ensureBucket(s.intakeSubs, userId).find(x => x.id === String(params.id || ""));
     if (!sub) return { ok: false, error: "submission not found" };
     if (sub.status === 'converted') return { ok: false, error: "submission already converted" };
+    // Conflict check before anything is created: the person, and the other side if the form asked.
+    const queries = [sub.contactName, String(sub.answers.adverse_party || sub.answers.opposing_party || "").trim()].filter(Boolean);
+    const hits = [];
+    for (const q of queries) {
+      const r = _legalHandlers.get("conflict-search")(ctx, null, { query: q });
+      if (r.ok) for (const m of r.result.matches) hits.push({ searched: q, name: m.kind === "contact" ? m.contact.name : m.matter.name, kind: m.kind, reason: m.reason, score: m.score });
+    }
+    if (hits.length > 0 && params.acknowledgeConflicts !== true) {
+      return { ok: false, error: "conflicts_found", message: "These may conflict. Review them, then convert again to confirm.", conflicts: hits };
+    }
+    const conflictCheck = { ranAt: isoNow(), searched: queries, hits, acknowledged: hits.length > 0 };
     const seq = ensureSeqLegal(s, userId);
     const contact = {
       id: uid("party"),
@@ -1792,6 +1832,8 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       openedAt: isoDay(),
       closedAt: null,
       description: String(sub.answers.description || sub.answers.matter_description || `Intake: ${sub.formName}`).slice(0, 1000),
+      adverseParties: sub.answers.adverse_party ? [String(sub.answers.adverse_party)] : [],
+      conflictCheck,
       partyIds: [contact.id],
     };
     seq.mat++;
@@ -2149,6 +2191,28 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
           disclaimer: PROCEDURE_DISCLAIMER,
         },
       };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // Legal Q&A "Save to matter" (dossier step 14): keep the answer, its citations and the jurisdiction on the matter.
+  registerLensAction("legal", "matter-research-save", (ctx, _a, params = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const m = ensureBucket(s.matters, aid(ctx)).find((x) => x.id === String(params.matterId || ""));
+      if (!m) return { ok: false, error: "matter not found" };
+      const question = String(params.question || "").trim().slice(0, 1000);
+      const answer = String(params.answer || "").trim().slice(0, 8000);
+      if (!question || !answer) return { ok: false, error: "question and answer required" };
+      if (!Array.isArray(m.research)) m.research = [];
+      const note = {
+        id: uid("rsch"), question, answer,
+        jurisdiction: String(params.jurisdiction || "").slice(0, 40),
+        citations: (Array.isArray(params.citations) ? params.citations : []).slice(0, 8).map((c) => ({ title: String(c?.title || "").slice(0, 200), url: String(c?.url || "").slice(0, 300) })),
+        savedAt: isoNow(),
+      };
+      m.research.unshift(note);
+      saveLegalState();
+      return { ok: true, result: { note, count: m.research.length } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 

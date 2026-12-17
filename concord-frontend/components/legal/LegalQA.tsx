@@ -1,8 +1,20 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MessageSquare, Loader2, Send, BookOpen, ShieldAlert } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useOpenMatter, bumpLegalData } from '@/components/legal/chambers/matterContext';
+
+/** The matter's own jurisdiction text ("California", "CA", "federal") as one of the codes below, or null. */
+export function jurisdictionCode(text: string | undefined | null): string | null {
+  const t = String(text || '').trim().toLowerCase();
+  if (!t) return null;
+  const table: Array<[RegExp, string]> = [
+    [/^(ca|california)\b/, 'US-CA'], [/^(ny|new york)\b/, 'US-NY'], [/^(tx|texas)\b/, 'US-TX'],
+    [/^(fl|florida)\b/, 'US-FL'], [/federal/, 'US-Federal'], [/^(uk|united kingdom|england)/, 'UK'], [/^(eu|european)/, 'EU'],
+  ];
+  return table.find(([re]) => re.test(t))?.[1] ?? null;
+}
 
 export interface LegalAnswer {
   answer: string;
@@ -16,10 +28,36 @@ export function LegalQA() {
   const [jurisdiction, setJurisdiction] = useState('US-CA');
   const [answer, setAnswer] = useState<LegalAnswer | null>(null);
   const [loading, setLoading] = useState(false);
+  const openMatter = useOpenMatter();
+  const [matterName, setMatterName] = useState('');
+  const [saved, setSaved] = useState(false);
+
+  // Start from the open matter's own jurisdiction instead of a hard-coded state.
+  useEffect(() => {
+    if (!openMatter) return;
+    let cancelled = false;
+    void lensRun({ domain: 'legal', action: 'matters-detail', input: { id: openMatter } }).then((r) => {
+      const m = r.data?.result?.matter;
+      if (cancelled || !m) return;
+      setMatterName(m.name || '');
+      const code = jurisdictionCode(m.jurisdiction);
+      if (code) setJurisdiction(code);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [openMatter]);
+
+  async function saveToMatter() {
+    if (!answer || !openMatter) return;
+    const r = await lensRun({
+      domain: 'legal', action: 'matter-research-save',
+      input: { matterId: openMatter, question: question.trim(), answer: answer.answer, jurisdiction: answer.jurisdiction, citations: answer.citations },
+    });
+    if (r.data?.ok !== false) { setSaved(true); bumpLegalData(); }
+  }
 
   async function ask() {
     if (!question.trim()) return;
-    setLoading(true); setAnswer(null);
+    setLoading(true); setAnswer(null); setSaved(false);
     try {
       const res = await lensRun({
         domain: 'legal', action: 'legal-question',
@@ -72,6 +110,13 @@ export function LegalQA() {
             <div className="bg-white/[0.02] rounded p-3">
               <p className="text-sm text-gray-200 whitespace-pre-wrap">{answer.answer}</p>
             </div>
+            {openMatter && (
+              <div className="flex items-center gap-2 text-xs">
+                <button onClick={saveToMatter} disabled={saved} className="px-3 py-1.5 rounded bg-cyan-500/20 text-cyan-200 hover:bg-cyan-500/30 disabled:opacity-60">
+                  {saved ? 'Saved to matter' : `Save to matter${openMatter && matterName ? `: ${matterName}` : ''}`}
+                </button>
+              </div>
+            )}
             {answer.citations.length > 0 && (
               <div className="bg-white/[0.02] rounded p-3">
                 <h4 className="text-[10px] uppercase tracking-wider text-cyan-300 mb-2 inline-flex items-center gap-1"><BookOpen className="w-3 h-3" /> Citations</h4>
