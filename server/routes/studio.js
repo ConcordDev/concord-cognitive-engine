@@ -29,6 +29,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import expressRateLimit from "express-rate-limit";
+import { SAFE_ID, AUDIO_MAX_BYTES, AUDIO_USER_QUOTA, createAudioStore, studioProjectOwner, dirBytes } from "../lib/studio-audio-store.js";
 
 function uid() {
   return crypto.randomUUID();
@@ -421,35 +422,9 @@ export default function createStudioRouter({ db, requireAuth }) {
   // Access: the project must be in the caller's studio project roster (or a
   // collab session they joined).
 
-  const AUDIO_ROOT = path.join(
-    process.env.DATA_DIR || (fs.existsSync("/workspace") ? "/workspace/concord-data" : path.join(process.cwd(), "data")),
-    "studio-audio",
-  );
-  const SAFE_ID = /^[A-Za-z0-9_-]{1,96}$/;
-  const AUDIO_MAX_BYTES = 1024 * 1024 * 1024; // 1 GB per take
-  const AUDIO_USER_QUOTA = 20 * 1024 * 1024 * 1024; // 20 GB per user
-
-  function studioProjectOwner(userId, projectId) {
-    const st = globalThis._concordSTATE?.studioLens;
-    if (!st || !userId) return null;
-    if (st.projects?.get(userId)?.has(projectId)) return userId;
-    const session = st.collab?.get?.(projectId);
-    if (session && Array.isArray(session.collaborators) && session.collaborators.some((c) => c.userId === userId)) {
-      if (st.projects?.get(session.hostUserId)?.has(projectId)) return session.hostUserId;
-    }
-    return null;
-  }
-  const AUDIO_ROOT_RESOLVED = path.resolve(AUDIO_ROOT);
-  /** Resolve a path under AUDIO_ROOT; throws if it would escape it. */
-  function underAudioRoot(...parts) {
-    const p = path.resolve(AUDIO_ROOT_RESOLVED, ...parts);
-    if (!p.startsWith(AUDIO_ROOT_RESOLVED + path.sep)) throw new Error("path outside audio root");
-    return p;
-  }
-  function audioDir(ownerId, projectId) {
-    const u = crypto.createHash("sha256").update(String(ownerId)).digest("hex").slice(0, 32);
-    return underAudioRoot(u, projectId);
-  }
+  const audioStore = createAudioStore();
+  const underAudioRoot = audioStore.under;
+  const audioDir = audioStore.projectDir;
   // Uploads arrive in 4 MB chunks: 600/min per user covers ~40 MB/s.
   const audioWriteLimit = expressRateLimit({
     windowMs: 60_000, max: 600, standardHeaders: true, legacyHeaders: false,
@@ -461,18 +436,6 @@ export default function createStudioRouter({ db, requireAuth }) {
     keyGenerator: (req) => `studio-audio-r:${req.user?.id || "anon"}`,
     message: { ok: false, error: "Too many requests" },
   });
-  function dirBytes(dir) {
-    let total = 0;
-    try {
-      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, ent.name);
-        if (ent.isDirectory()) total += dirBytes(p);
-        else { try { total += fs.statSync(p).size; } catch { /* gone */ } }
-      }
-    } catch { /* missing */ }
-    return total;
-  }
-
   router.put(
     "/audio/:projectId/:assetId",
     requireAuth(),
