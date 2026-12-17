@@ -52,8 +52,44 @@ export default function registerHealthcareActions(registerLensAction) {
     const knownInteractions = requireList(params.knownInteractions || artifact.data.knownInteractions, "knownInteractions");
     if (!Array.isArray(knownInteractions)) return knownInteractions;
 
+    const knownInteractionsSupplied = knownInteractions.length;
+    const pairsChecked = (prescriptions.length * (prescriptions.length - 1)) / 2;
+
+    if (knownInteractionsSupplied === 0) {
+      // Nothing to compare against: report that nothing was checked. A bare 0
+      // here would read as "clear" to a clinician.
+      return {
+        ok: true,
+        result: {
+          interactions: [],
+          totalChecked: prescriptions.length,
+          interactionsFound: 0,
+          hasCritical: false,
+          checked: false,
+          reason: "no_interaction_reference",
+          basis: "supplied-table",
+          pairsChecked: 0,
+          knownInteractionsSupplied: 0,
+          message: "No interaction reference was supplied, so nothing was checked.",
+        },
+      };
+    }
+
     if (prescriptions.length < 2) {
-      return { ok: true, result: { interactions: [], message: "Fewer than 2 active prescriptions; no interactions possible." } };
+      return {
+        ok: true,
+        result: {
+          interactions: [],
+          totalChecked: prescriptions.length,
+          interactionsFound: 0,
+          hasCritical: false,
+          checked: true,
+          basis: "supplied-table",
+          pairsChecked: 0,
+          knownInteractionsSupplied,
+          message: "Fewer than 2 active prescriptions; there are no drug pairs to compare.",
+        },
+      };
     }
 
     // Build a set of active RxCUI codes
@@ -93,6 +129,10 @@ export default function registerHealthcareActions(registerLensAction) {
         totalChecked: prescriptions.length,
         interactionsFound: found.length,
         hasCritical: found.some((i) => i.severity === "critical"),
+        checked: true,
+        basis: "supplied-table",
+        pairsChecked,
+        knownInteractionsSupplied,
       },
     };
     } catch (e) { return handlerFailure(e); }
