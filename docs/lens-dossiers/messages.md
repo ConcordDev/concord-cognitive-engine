@@ -153,7 +153,9 @@ Mail: FIX-mail-001…019 are almost all player mail (COD, CC gifts, escrow, draf
 
 New from this walk: issues 1–43 above, suggested ids FIX-messages-001 to -043 in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Actor from session only in mail.js.** `actorId` ignores `input.userId`. Test: forged userId in input acts as the session user.
 2. **Copy and cruft.** Composer placeholder "Name or @handle"; Saved-tab and Voice-tab copy in plain words; remove dead X, "Flush due now", the GitHub repo list (`MessagingRepos`), the data-tier strip; Gmail wording matches the key setting. Test: no "/api/", "userId", "substrate", "corpus" strings in Messages UI.

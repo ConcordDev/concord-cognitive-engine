@@ -179,7 +179,9 @@ From `audit/fix-list/fix_tickets.jsonl`.
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each ships with the tests named.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each ships with the tests named.
 
 1. **Citations that round-trip.** BibTeX: authors joined with " and "; `@misc` (or `@article` with `eprint`, `archivePrefix={arXiv}`, `primaryClass`, `url`) for preprints; DOI or URL in APA and MLA for preprints; volume, issue, pages (research-007); consistent author names (research-008). Bibliography sorted by family name, then year (`research.js:1311`). Store preprints as type preprint with arXiv id and URL. Test: server tests for each style on one article and one preprint; sort test with Silver and Vaswani.
 2. **No floating buttons, no blank Workbench.** Move "New note" into the tab bar; Workbench opens on the last note or an empty state; Save with no title uses "Untitled" or shows a hint; Daily doesn't create a note until you type. Test: Playwright at 1280/1440/390, the last CrossRef result's Add is clickable; Workbench shows a surface on first open.

@@ -166,7 +166,9 @@ strategic-adds (Track 5 only): of FIX-strategic-adds-001..016, the BLS ones (013
 
 New issues from this walk (not yet ticketed): every item in section 3 not listed above. Suggest filing them as FIX-hr-009 onward from that list.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Honest words and small fixes.** "YTD net paid" → "YTD net (calculated)"; stub "paid" → "Pay date"; Pay Window disclaimer line; "1 applicants" plural; time-off approve/deny aria-labels; hours as h:mm; Export menu closes on Escape; U-3 shows "%". Tests: string snapshots; Escape closes menu; 1-min shift reads 0:01.
 2. **Remove the fabricated comp benchmark.** Delete the `compensationBenchmark` formula output from the UI (or return "no data" until step 14); remove "market data" wording; remove Publish/Mint/DM from HR's Calculators. Test: no $ figure returned without a source; no publish/mint buttons in HR.

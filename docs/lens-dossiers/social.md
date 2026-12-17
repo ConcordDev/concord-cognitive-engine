@@ -178,7 +178,9 @@ From `audit/fix-list/fix_tickets.jsonl` (latest status per ticket).
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each ships with the tests named.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each ships with the tests named.
 
 1. **Point the merged lenses at Social.** In `lens-status.ts` set feed, forum and thread `mergeTarget: 'social'` (and Timeline's feed part); redirect `/lenses/feed` → Social Home, `/lenses/forum` → Communities, `/lenses/thread` → Threads; drop the whiteboard banner. Remove the duplicate "Who to follow", the second "Lists and search" block and two of the three searches (keep one search in the top bar). Test: route redirects; no "whiteboard" in any Social page; one search input.
 2. **Clean the feeds.** Add a test-account flag (or use existing builder/test markers) and filter those authors and fixture posts out of Following fallback, For You, Explore, Trending and Forum lists; trending counts public posts only. Recheck feed-001 (exporting another user's private record) and fix if live. Test: fixture author never appears for a fresh account; private posts never trend; export of another user's private record returns 403.

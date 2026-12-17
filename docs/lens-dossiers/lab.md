@@ -280,6 +280,8 @@ requirements; math-001 CAS returns 7/0 unchanged.
 
 ## 7. Build order for Sonnet
 
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
 One PR each, smallest first, each with the test named.
 
 1. **Honest hazards.** Replace `generate-safety` with a PubChem GHS lookup: resolve the name to a

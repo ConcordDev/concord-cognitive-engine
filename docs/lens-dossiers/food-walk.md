@@ -167,7 +167,9 @@ From `audit/fix-list/fix_tickets.jsonl`.
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each ships with the tests named.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each ships with the tests named.
 
 1. **Honest small fixes.** `vision-identify` returns `ok:false` with a message on failure and drops the "350" anchor; hide "Analyze with Vision" where there's no image; `nutrition-goal-set` refuses calories under the plan sheet's floor with a reason, and goals stay off by default; remove the "PR2FOOD-REST-1101 probe" record; plain captions on Ops buttons; Covers Forecast hidden when there's no data. Test: server unit tests for vision failure and the goal floor.
 2. **One recipe store, with steps.** Make `recipe-add`/`recipe-import-url` and the Recipes list, meal-plan picker and Kitchen Menu read and write one store (pick the `Recipe` artifact type and migrate lens-state recipes into it once). Add `steps` to the recipe schema and the form; import keeps steps. Test: import → list → plan picker → reload, steps present (closes FIX-005, FIX-food-002).

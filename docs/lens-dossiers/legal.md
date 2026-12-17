@@ -161,6 +161,8 @@ Tests that exist:
 
 ## 7. Build order for Sonnet
 
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
 One PR each, smallest first. Every PR names the issue numbers it closes.
 
 1. **Remove dead links and the workbench.** Drop the Law/Disputes/Ethics/Audit/Privacy strip links that 404 or duplicate (keep Disputes until PR 13), remove `LegalActionPanel` from `ChambersShell`, delete `ClioSection`, `ClioShell`, `DocsShell`, `LegalTextSearch`. Tests: shell renders without workbench; no link to /lenses/audit. Closes 34, 36; FIX-legal-008, FIX-law-007, FIX-audit-001.

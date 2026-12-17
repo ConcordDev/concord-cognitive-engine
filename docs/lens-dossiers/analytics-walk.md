@@ -184,7 +184,9 @@ From `audit/fix-list/fix_tickets.jsonl`.
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each ships with the tests named.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each ships with the tests named.
 
 1. **Owner checks on the hypothesis lifecycle.** Pass the actor into every Ghost Fleet macro (`server.js:22947–22966`) and the earlier registrations; check ownership in `confirmHypothesis`, `rejectHypothesis`, `deleteHypothesis`, `addEvidence`, `refine`, `archive`; `list` uses `listHypothesesForOwner` and is not public. Test: two-account server test (B gets "not found" on A's items; lists are separate; unauthenticated list empty).
 2. **One table store.** RFC 4180 parser (quotes, escaped quotes, CRLF, BOM, blank cells), decimal-comma and day-first prompts, 95%-numeric columns stay numeric with the rest listed, correct median, caps (200,000 rows, 100 columns) said before import, owned storage with a table hash; tables export as CSV (hypothesis-005). Test: Excel fixture with `"Smith, John"` round-trips identical; column profile of 1–10 gives median 5.5.

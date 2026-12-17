@@ -155,7 +155,9 @@ Latest status per id:
 
 New tickets this dossier adds: issues 1 to 40 above, with 1 to 4, 9, 10 and 23 the first to file.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Honest words.** Data badge to Workspace for Engineering and Robotics; remove the Lab strip; one Export menu; rename "FEA Verified" to "Stress within limits" until step 6 adds deflection; battery "80% usable (20% reserve)"; Telemetry "No data yet" instead of "nominal"; Teleop banner "Simulated: no robot connected"; label the two Register fields; telecom "Edge Rx power". Tests: label snapshots; no "nominal" with zero samples.
 2. **Limits line and units.** Every result card carries "Not checked or sealed by a licensed engineer" and a unit on every number (lb·in, lb, in, psi, or SI). Tests: snapshot of each card; no bare number in results.

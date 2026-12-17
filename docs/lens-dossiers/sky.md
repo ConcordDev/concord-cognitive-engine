@@ -175,7 +175,9 @@ Fixed, pending verify, as seen in this walk:
 
 New from this walk: issues 1-45 above. Suggested ticket ids FIX-sky-101 to FIX-sky-145, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Honest words.** Remove the Lab host tabs from Sky; plain subtitle; one data badge; status pill honest or gone; "clear-sky score" not "seeing"; "connected" only after a real connection; no DTU wording in Sky; Reentry Analysis hidden. Tests: header text; no "DTU" in Sky; "connected" absent with no mount.
 2. **Sun guard.** GoTo refuses any target within 15° of the Sun while the Sun is above -6°, with a plain warning; AR warns in daylight before listing objects near the Sun. Tests: the walk's RA 266°, Dec -23.4° on Dec 17 at 13:45 UTC is refused; a target 40° away is accepted; at night the guard is off.

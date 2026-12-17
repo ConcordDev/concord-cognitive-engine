@@ -126,7 +126,9 @@ Fixed, pending verify, as seen in this walk:
 
 New from this walk: issues 1-31 above. Suggested ticket ids FIX-calendar-101 to FIX-calendar-131, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Honest words.** Calendar badge to REAL_WORKSPACE; remove the Board host tabs from Calendar; drop "Calendar parity"; plain words in `EventActionRail.tsx` (no DTU, federation or heartbeat; hide Publish on personal events); toast "Saved to <calendar>" with no ids or Google line. Tests: badge snapshot; rail labels; toast text has no `evt_`.
 2. **Honest sends until they're real.** "Send invites" becomes "Add guests" with the line "Guests aren't told yet"; Share shows "<person> doesn't have a Concord account" for unknown names and "They can't see it yet" until step 11. Tests: label text; unknown person refused.

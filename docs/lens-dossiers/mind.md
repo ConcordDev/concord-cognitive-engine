@@ -133,7 +133,9 @@ Fixed, pending verify: FIX-mental-health-001 (edit/delete check-ins: **seen work
 
 New from this walk: issues 1-27 above. Suggested ticket ids FIX-mind-001 (risk check) to FIX-mind-027, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Crisis link fixes.** `tel:988` for the Veterans and Spanish lines with "then press 1/2"; remove "Save as DTU" on hotlines; show the last-checked date from `crisis-hotlines`. Test: snapshot of hotline links, date rendered.
 2. **Shared risk check.** One `riskCheck(text)` in a shared server helper with a wider phrase list (hopeless, no point, can't go on, better off without me, disappear, plus the current ones); call it from mood notes, tagged notes, gratitude, worksheet-save, safety-plan-save, companion-chat; return `riskFlag`. Frontend shows one calm `CrisisCard`. Tests: table of 20 phrasings true/false; each action returns riskFlag.

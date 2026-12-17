@@ -187,7 +187,9 @@ From `audit/fix-list/fix_tickets.jsonl` (latest status per ticket).
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each ships with the tests named.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each ships with the tests named.
 
 1. **Maps can't crash a page; tracker shows cities.** Check WebGL2 before `new maplibregl.Map` in `ShipmentsMap.tsx` (and `components/common/MapView.tsx`), wrap the map in its own error boundary, show "Map needs WebGL; list view below". Read `origin`/`destination` in `ShipmentTracker.tsx`. Test: render `ShipmentsPanel` with a throwing map constructor and one shipment, list visible; tracker row shows both cities.
 2. **Save every shop-floor write.** Call `saveMfg()` after every write in `manufacturing.js` (work instructions, schedule jobs, lots, andon, NCR, maintenance, inventory upsert and allocate, all deletes). Test: one restart-persistence test per record kind.

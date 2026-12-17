@@ -129,7 +129,9 @@ Fixed, pending verify: FIX-projects-002, -003, -004, -005, -007; FIX-consulting-
 
 New from this walk: issues 1-33 above. Suggested ticket ids FIX-projects-101 to FIX-projects-133, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Honest Slack and CI.** `projects.js:2301` says "Linked" for every kind; manual CI links never change status (remove the auto-advance or gate it on a verified webhook); update the Collab copy. Tests: link slack → notice has no "Posted"; manual CI "passed" on in_review issue → status unchanged.
 2. **Data badges and status chip.** Projects and Services to REAL_WORKSPACE in `manifest.ts`; replace the Disconnected chip with a real save state. Tests: badge snapshot per lens; chip reads Saved after a successful save.

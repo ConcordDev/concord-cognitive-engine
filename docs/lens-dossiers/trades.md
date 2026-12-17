@@ -174,6 +174,8 @@ Recommend the plan's **A. The Job Box**.
 
 ## 7. Build order for Sonnet
 
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
 One PR each, smallest first. Every PR adds tests and keeps the walk's test data loadable.
 
 1. **Honest labels and chrome (small).** Data-tier caption for trades to "Your records, saved to your account" (`manifest.ts`), hide LiveIndicator when not live, fix hour labels (P5), calendar empty copy and plural (P6), money with cents (S10), move the New quote button clear of the music bar and help button (P4), sub-nav per plan (P3). Tests: label snapshot; `formatHour(13) === '1p'`; FAB not overlapping at 390/1440 (layout test or Playwright).

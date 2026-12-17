@@ -147,7 +147,9 @@ Repo: ConcordDev/concord-cognitive-engine (main; plan on PR 3288, walk docs and 
 
 New from this walk: issues 1–44 above. Suggested ticket ids FIX-council-014 (secret ballot) to FIX-council-057, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 1. **Secret ballot, part 1: stop the leak.** `proposal-vote` audit writes "a ballot was cast" with no choice; `cPublicProposal` returns counts only (no voters map) to non-admins, and to nobody when the poll is secret; Vote's Audit Trail drops voter ids. Test: second account reads every council/vote response and never finds the first account's choice.
 2. **Session routes need sign-in and an owner.** `/api/council/sessions`, `/:id`, `/debate`, `/proposals`, `/deliberate` require auth and filter to the caller (or group). Test: 401 signed out; account B can't read A's session by id.

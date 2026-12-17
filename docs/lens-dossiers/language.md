@@ -149,7 +149,9 @@ Fixed, pending verify, as seen in this walk:
 
 New from this walk: issues 1-36 above. Suggested ticket ids FIX-language-101 to FIX-language-136, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 0. **Owner picks the identity** (A Phrasebook recommended) and whether SRS folds (recommended: share the engine, keep Study separate). No code.
 1. **Honest words (small).** Translation privacy line from the real route; model label and "machine translation" note on output; Linguistics and Study badges to Workspace; clear stale "Detected" and "Added" messages; one Translate button. Tests: snapshot per branch of the privacy line; detect label clears on edit. (Issues 3, 22, 23, 25, 26, 28, 32.)

@@ -165,7 +165,9 @@ From `audit/fix-list/fix_tickets.jsonl` (latest status per ticket).
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each ships with the tests named.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each ships with the tests named.
 
 1. **Save control out of the chrome's way.** Replace the floating Save/New buttons in Creative Writing and Poetry with an in-flow top bar (title, word count, save state, Save). Add Ctrl/Cmd+S and Ctrl/Cmd+Enter to Poetry. Test: Playwright at 1280/1440/1920 and 390 with music bar and install banner visible, click Save, poem/page persists.
 2. **Binder autosave and no lost text.** In `CwBinderPanel`, save the dirty draft (debounced 1.5 s, and on scene switch) before the reset effect runs; warn on tab close with unsaved text; show "Saving… / Saved hh:mm". Fix Escape on header menus. Test: type, switch within 1 s, return, text present; unit test the effect order.

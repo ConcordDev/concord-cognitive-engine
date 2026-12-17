@@ -177,6 +177,10 @@ Plans named `<parent>-folds.md` list every useful capability of each lens that f
 - **Platform pages:** admin, all, announcements, byo-keys, export, import, ingest, integrations, offline, plugins, saved, settings, sync, privacy, audit, ops, event-timeline, sessions, federation.
 - **Concord system screens** (operator pages, or Mind of Concord): see `docs/STANDALONE_APPS_SORT.md`.
 
+## How builders ship
+
+One PR per lens, with one commit per fix or step (the owner's rule, Dec 17). Each dossier's build order and `docs/LENS_ASSEMBLY_LINE.md` stage 9 say the same.
+
 ## Fixes to make in code
 
 - **Safety, from walks:** Mind has no crisis help; Healthcare's interaction checker calls warfarin with aspirin or ibuprofen safe; Sky's mount accepts a target under 1 degree from the Sun; Engineering's bolt, column and wall calcs overstate capacity 2 to 20 times; Council's ballots aren't secret and private items leak to other members through the shared audit; Analytics' hypothesis confirm, reject and delete have no owner check. Each is step 0 or 1 of its app's build plan.

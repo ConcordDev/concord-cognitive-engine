@@ -141,7 +141,9 @@ Which PR closes which (section 7 step numbers):
 
 New from this walk: issues 1-35 above. Suggested ticket ids FIX-earth-101 to FIX-earth-135, in that order.
 
-## 7. Build order for Sonnet (one PR each, smallest first, each with tests)
+## 7. Build order for Sonnet (smallest first, each with tests)
+
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
 0. **Owner decides the split** (Earth / Carbon / Mine) and the identity. Steps 1-8 are the same either way; 9 and 10 become separate apps if he says split.
 1. **Honest words.** Remove DTU, federation and raw action names from Earth screens; plain subtitles; Earth shows its own kits instead of "Lab workspace navigation"; Mining badge reads Workspace for user data; "Mark invited" becomes "Mark as contacted". Tests: label snapshots; no `DTU`, `federation` or `geology.` strings on screen.

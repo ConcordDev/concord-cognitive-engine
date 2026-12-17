@@ -241,7 +241,9 @@ Verified live as fixed: healthcare-001 (future DOB rejected, though by native al
 
 ## 7. Build order for Sonnet
 
-One PR each, smallest first. Each PR names the finding it closes.
+**How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
+
+Smallest first. Each commit names the finding it closes.
 
 1. **Interaction honesty (S1).** In `pharmacy.js` `drugInteractionCheck`: use the full `drug_interactions`, `boxed_warning`, `warnings`, `warnings_and_cautions`, `do_not_use` and `ask_doctor_or_pharmacist` fields (no 2,000/1,000 slice); match generic, brand and a small class map (aspirin and ibuprofen and naproxen to "NSAID", "salicylate", "antiplatelet"; warfarin to "anticoagulant", "vitamin K antagonist"), each class map entry with a comment naming its source; return the matched sentence and label set id and effective date. Frontend: no green, no big "0"; neutral wording for no match. Tests: fixtures of the warfarin, aspirin OTC and ibuprofen labels stored in `server/tests/fixtures/`; both pairs return a review row; a pair with no match returns `matched: false` and the UI test asserts grey text and no `#86efac`.
 2. **NKDA (S2).** Empty allergies reads "No allergies recorded yet"; add "Mark no known allergies" storing `nkda: { at, by }`; adding any allergy clears it. Test both components.
