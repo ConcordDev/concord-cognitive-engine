@@ -120,7 +120,7 @@ export function PoemWorkspace() {
             </button>
             <button onClick={analyze} disabled={!active}
               className="px-2.5 py-1.5 text-xs rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 disabled:opacity-40 inline-flex items-center gap-1">
-              <Sparkles className="w-3 h-3" />Analyze
+              <Sparkles className="w-3 h-3" />Craft checks
             </button>
             {active && (
               <span className="ml-auto text-[11px] text-zinc-400">{active.sharedToWorkshop ? 'Shared to workshop' : 'Private — only you'}</span>

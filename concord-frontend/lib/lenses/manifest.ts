@@ -2865,7 +2865,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'creative',
-    dataTier: 'SIM_GRADE_A',
+    // No dataTier: the manuscript is the author's own work, not outside data (S1).
     emptyState: {
       headline: "Write a story.",
       caption: "Stories, characters, plots, drafts, revisions \u2014 generate, validate, export.",
@@ -4070,7 +4070,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'creative',
-    dataTier: 'REAL_FREE',
+    // No dataTier: poems are the author's own work, not outside data (S1).
     emptyState: {
       headline: "Write poetry.",
       caption: "Poems, collections, forms, analyses, workshops \u2014 analyze, generate, export.",
