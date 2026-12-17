@@ -18,7 +18,7 @@
  * and stay, roomed in Research.
  */
 import { useState } from 'react';
-import { MessageSquare, AlertTriangle } from 'lucide-react';
+import { MessageSquare } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { MobileTabBar } from '@/components/mobile/MobileTabBar';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -83,13 +83,9 @@ export function ChambersShell() {
           </div>
         </div>
 
-        <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-          <p className="text-[13px] leading-relaxed text-amber-200/90">
-            This tool assists with legal organization and practice management. It does not
-            constitute legal advice. Always consult qualified legal counsel for legal decisions.
-          </p>
-        </div>
+        <p className="mt-3 text-[13px] leading-relaxed text-[var(--ch-foolscap-text)]">
+          Practice management and research help, not legal advice. Consult qualified counsel for legal decisions.
+        </p>
 
         <div className="mt-5 flex flex-col gap-5 lg:flex-row">
           {/* Room rail — silk black; vertical on desktop, a strip below lg. */}

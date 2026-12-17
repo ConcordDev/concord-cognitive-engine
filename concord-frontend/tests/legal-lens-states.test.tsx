@@ -123,7 +123,7 @@ describe('legal lens — Chambers room switcher', () => {
 
   it('shows the not-legal-advice disclaimer regardless of room', () => {
     const { getByText } = render(<LegalLens />);
-    expect(getByText(/does not constitute legal advice/i)).toBeInTheDocument();
+    expect(getByText(/not legal advice/i)).toBeInTheDocument();
   });
 
   // Changed on purpose (Legal dossier step 1): the workbench strip repeated room
