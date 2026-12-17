@@ -6,6 +6,7 @@
  * adverse-events (FAERS) / dosageCalculator + mint/DM/publish/agent.
  */
 
+import { InteractionReviewResult, type InteractionPairResult, type InteractionNoMatch } from './InteractionReviewResult';
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
 import { Pill, BookOpen, AlertOctagon, Calculator, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
@@ -29,9 +30,9 @@ type ActionId = 'label' | 'inter' | 'adverse' | 'dose' | 'mint' | 'dm' | 'publis
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 interface LabelResult { genericName?: string; brandName?: string; manufacturer?: string; productType?: string; route?: string; rxOtc?: string; indications?: string; dosageAndAdministration?: string; warnings?: string; contraindications?: string; adverseReactions?: string; drugInteractions?: string }
-interface InterPair { drug1: string; drug2: string; aMentionsB?: boolean; bMentionsA?: boolean; severity?: string }
+type InterPair = InteractionPairResult & { aMentionsB?: boolean; bMentionsA?: boolean }
 interface InterLabel { name: string; found: boolean; genericName?: string; brandName?: string; manufacturer?: string }
-interface InterResult { medications: string[]; labels: InterLabel[]; interactionsFound: number; coMentions: InterPair[]; disclaimer?: string }
+interface InterResult { medications: string[]; labels: InterLabel[]; interactionsFound: number; coMentions: InterPair[]; interactions?: InterPair[]; noMatch?: InteractionNoMatch[]; matched?: boolean; disclaimer?: string }
 // Matches the real pharmacy.adverse-events contract: { drug, reportCount,
 // topReactions: [{ term, count }], source, disclaimer }. The earlier shape
 // (total / reaction) was a phantom — the panel rendered blanks in production.
@@ -85,7 +86,7 @@ export function PharmacyActionPanel() {
   async function actInter() {
     if (!drugName.trim() || !drug2Name.trim()) { err('Two drugs required.'); return; }
     setBusy('inter'); setFeedback(null);
-    try { const r = await callMacro<InterResult>('drugInteractionCheck', { artifact: { data: { medications: [drugName.trim(), drug2Name.trim()] } } }); if (r.ok && r.result) { setInterResult(r.result); pipe.publish('pharmacy.interactions', r.result, { label: `${r.result.interactionsFound} co-mentions` }); ok(`${r.result.interactionsFound} co-mentions.`); } else err(r.error ?? 'interaction failed'); }
+    try { const r = await callMacro<InterResult>('drugInteractionCheck', { artifact: { data: { medications: [drugName.trim(), drug2Name.trim()] } } }); if (r.ok && r.result) { setInterResult(r.result); pipe.publish('pharmacy.interactions', r.result, { label: r.result.interactionsFound > 0 ? `${r.result.interactionsFound} label mention(s) to review` : 'no label mention found' }) } else err(r.error ?? 'interaction failed'); }
     catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actAdverse() {
@@ -110,7 +111,7 @@ export function PharmacyActionPanel() {
   async function actDm() {
     if (!recipient.trim()) { err('Recipient required.'); return; }
     setBusy('dm'); setFeedback(null);
-    const body = [`💊 Rx note`, '', labelResult ? `${labelResult.brandName ?? labelResult.genericName} (${labelResult.route ?? '-'}, ${labelResult.rxOtc ?? '-'})` : '', interResult ? `Interaction screen: ${interResult.interactionsFound} co-mentions across ${interResult.medications.join(' + ')}` : '', adverseResult ? `FAERS: ${adverseResult.reportCount} reports` : '', doseResult ? `Dose: ${doseResult.singleDose} ${doseResult.frequency} → ${doseResult.dailyDose} daily` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
+    const body = [`💊 Rx note`, '', labelResult ? `${labelResult.brandName ?? labelResult.genericName} (${labelResult.route ?? '-'}, ${labelResult.rxOtc ?? '-'})` : '', interResult ? `Interaction screen: ${interResult.interactionsFound > 0 ? `${interResult.interactionsFound} label mention(s) to review` : 'no label mention found (not proof of safety)'} across ${interResult.medications.join(' + ')}` : '', adverseResult ? `FAERS: ${adverseResult.reportCount} reports` : '', doseResult ? `Dose: ${doseResult.singleDose} ${doseResult.frequency} → ${doseResult.dailyDose} daily` : '', mintedDtuId ? `\n[DTU ${mintedDtuId}]` : ''].filter(Boolean).join('\n');
     try {
       const messageId = await dmRecall.run(async () => {
         const r = await api.post('/api/social/dm', { toUserId: recipient.trim(), content: body });
@@ -138,7 +139,7 @@ export function PharmacyActionPanel() {
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Pharmacy review of ${drugName}. ${labelResult ? `${labelResult.brandName ?? labelResult.genericName} (${labelResult.rxOtc}, ${labelResult.route}).` : ''} ${interResult ? `Interaction screen vs ${drug2Name}: ${interResult.interactionsFound} co-mentions.` : ''} ${doseResult ? `Dose: ${doseResult.singleDose} ${doseResult.frequency}.` : ''} Identify the single most important counseling point for the patient + one monitoring parameter. Plain text, 3 sentences max. End with: "This is not medical advice."`;
+      const task = `Pharmacy review of ${drugName}. ${labelResult ? `${labelResult.brandName ?? labelResult.genericName} (${labelResult.rxOtc}, ${labelResult.route}).` : ''} ${interResult ? `Interaction screen vs ${drug2Name}: ${interResult.interactionsFound > 0 ? `${interResult.interactionsFound} label mention(s) to review` : 'no label mention found (not proof of safety)'}.` : ''} ${doseResult ? `Dose: ${doseResult.singleDose} ${doseResult.frequency}.` : ''} Identify the single most important counseling point for the patient + one monitoring parameter. Plain text, 3 sentences max. End with: "This is not medical advice."`;
       const r = await lensRun({ domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Counsel ready.'); } else err(reply.reason);
@@ -207,11 +208,9 @@ export function PharmacyActionPanel() {
           </div>
         )}
         {interResult && (
-          <div className={cn('rounded-md border p-2.5', interResult.interactionsFound > 0 ? 'border-red-500/30 bg-red-500/5' : 'border-green-500/30 bg-green-500/5')}>
-            <div className="text-[10px] uppercase tracking-wider font-semibold" style={{ color: interResult.interactionsFound > 0 ? '#fca5a5' : '#86efac' }}>Interaction screen</div>
-            <div className="text-2xl font-bold" style={{ color: interResult.interactionsFound > 0 ? '#f87171' : '#34d399' }}>{interResult.interactionsFound}</div>
-            <div className="text-[10px] text-zinc-400">{interResult.medications.join(' + ')}</div>
-            {interResult.coMentions.map((p, i) => <div key={i} className="text-[10px] text-red-200 mt-0.5">{p.drug1} → {p.drug2}: {p.severity}</div>)}
+          <div className="rounded-md border border-zinc-700 bg-zinc-900/40 p-2.5 md:col-span-2">
+            <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-300">Interaction screen · {interResult.medications.join(' + ')}</div>
+            <InteractionReviewResult result={interResult} drug1={interResult.medications[0]} drug2={interResult.medications[1]} />
           </div>
         )}
         {adverseResult && (

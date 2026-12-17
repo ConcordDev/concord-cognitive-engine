@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
+import { stemService } from "../lib/studio-stems.js";
 
 const ADAPTIVE_REGIONS = new Set([
   "tavern", "archive", "forge", "market", "tower",
@@ -997,6 +998,31 @@ export default function registerStudioActions(registerLensAction) {
     try { globalThis._concordStudioProjectStore?.remove?.(resolved.ownerUserId, resolved.project); } catch (_e) { /* snapshot save below still runs */ }
     saveStudioState();
     return { ok: true, result: { deleted: id } };
+  });
+
+  // ── Stem split: bring in a finished song, get vocals / drums / bass / other ──
+  //
+  // The song must already be stored for the project (the studio uploads every
+  // imported clip as a WAV). stems-split queues a job; stems-status reports
+  // it, and when it's done lists the new audio files (one per stem) that the
+  // client then lays out as tracks. lib/studio-stems.js has the details.
+
+  registerLensAction("studio", "stems-available", () => {
+    const r = stemService().available();
+    return r.ok ? { ok: true, result: { available: true, model: r.model } }
+      : { ok: true, result: { available: false, reason: r.reason, detail: r.detail } };
+  });
+
+  registerLensAction("studio", "stems-split", (ctx, _artifact, params = {}) => {
+    const r = stemService().start({
+      userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || ""),
+    });
+    return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
+  });
+
+  registerLensAction("studio", "stems-status", (ctx, _artifact, params = {}) => {
+    const r = stemService().status({ userId: studioActor(ctx), jobId: String(params.jobId || "") });
+    return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
   });
 
   // ── Tracks ──

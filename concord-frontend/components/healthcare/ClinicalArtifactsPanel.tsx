@@ -15,6 +15,7 @@ import SymptomChecker from '@/components/healthcare/SymptomChecker';
 import MedicationTracker from '@/components/healthcare/MedicationTracker';
 import PatientChart from '@/components/healthcare/PatientChart';
 import AppointmentScheduler from '@/components/healthcare/AppointmentScheduler';
+import { InteractionCheckResult, type InteractionCheckData } from '@/components/healthcare/InteractionCheckResult';
 import RxPriceCompare from '@/components/healthcare/RxPriceCompare';
 import { ProviderDirectory } from '@/components/healthcare/ProviderDirectory';
 import { VitalGauge, StatusBadge, calculateBMI, calculateDaysRemaining, calculateVisitDuration, isOutOfRange, getTrend, getVitalColor, getVitalBg, isVitalCritical } from '@/components/healthcare/HealthcareVitals';
@@ -1581,52 +1582,7 @@ export function ClinicalArtifactsPanel() {
             <div className="space-y-3">
               {/* checkInteractions */}
               {actionResult.interactionsFound !== undefined && (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    <div className="p-2 bg-lattice-surface rounded text-center">
-                      <p className="text-sm font-bold text-neon-cyan">
-                        {String(actionResult.totalChecked)}
-                      </p>
-                      <p className="text-[10px] text-gray-400">Prescriptions</p>
-                    </div>
-                    <div className="p-2 bg-lattice-surface rounded text-center">
-                      <p
-                        className={`text-sm font-bold ${Number(actionResult.interactionsFound) > 0 ? 'text-red-400' : 'text-green-400'}`}
-                      >
-                        {String(actionResult.interactionsFound)}
-                      </p>
-                      <p className="text-[10px] text-gray-400">Interactions</p>
-                    </div>
-                    <div className="p-2 bg-lattice-surface rounded text-center">
-                      <p
-                        className={`text-sm font-bold ${actionResult.hasCritical ? 'text-red-400' : 'text-green-400'}`}
-                      >
-                        {actionResult.hasCritical ? 'Critical' : 'Safe'}
-                      </p>
-                      <p className="text-[10px] text-gray-400">Risk Level</p>
-                    </div>
-                  </div>
-                  {Array.isArray(actionResult.interactions) &&
-                    (
-                      actionResult.interactions as {
-                        drugs: string[];
-                        severity: string;
-                        description: string;
-                      }[]
-                    ).map((ix, i) => (
-                      <div key={i} className="p-2 bg-lattice-surface rounded">
-                        <p className="text-xs font-semibold text-white">{ix.drugs.join(' + ')}</p>
-                        <p
-                          className={`text-[10px] font-semibold ${ix.severity === 'critical' ? 'text-red-400' : ix.severity === 'major' ? 'text-orange-400' : 'text-amber-400'}`}
-                        >
-                          {ix.severity.toUpperCase()}
-                        </p>
-                        {ix.description && (
-                          <p className="text-[10px] text-gray-400 mt-0.5">{ix.description}</p>
-                        )}
-                      </div>
-                    ))}
-                </div>
+                <InteractionCheckResult data={actionResult as InteractionCheckData} />
               )}
               {/* protocolMatch */}
               {actionResult.conditionsEvaluated !== undefined && (

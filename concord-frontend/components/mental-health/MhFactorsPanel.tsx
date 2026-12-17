@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, Tags, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { CrisisCard } from './CrisisCard';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
@@ -19,6 +20,7 @@ interface CorrelationResult { hasData: boolean; baseline: number | null; entries
 const MOOD_EMOJI = ['', '😞', '😕', '😐', '🙂', '😄'];
 
 export function MhFactorsPanel({ onChange }: { onChange: () => void }) {
+  const [risk, setRisk] = useState(false);
   const [factors, setFactors] = useState<Factor[]>([]);
   const [corr, setCorr] = useState<CorrelationResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,6 +71,7 @@ export function MhFactorsPanel({ onChange }: { onChange: () => void }) {
     const r = await lensRun('mental-health', 'mood-log-tagged', { mood, factors: selected, note: note.trim() });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
     setSelected([]); setNote(''); setError(null);
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
     await refresh();
   };
 
@@ -82,6 +85,7 @@ export function MhFactorsPanel({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="space-y-4">
+      {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {/* Define factors */}
