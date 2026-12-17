@@ -3385,7 +3385,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'services',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_LIVE',
     emptyState: {
       headline: "HR workspace.",
       caption: "Employees, positions, reviews, benefits, onboarding \u2014 analyze, generate, export.",
