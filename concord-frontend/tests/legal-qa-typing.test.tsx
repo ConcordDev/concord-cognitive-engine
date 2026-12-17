@@ -51,9 +51,6 @@ vi.mock('@/components/mobile/MobileTabBar', () => ({ MobileTabBar: () => null })
 vi.mock('@/components/panel-polish', () => ({
   PipingProvider: ({ children }: { children: React.ReactNode }) => React.createElement(React.Fragment, null, children),
 }));
-vi.mock('@/components/legal/ClioSection', () => ({
-  ClioSection: () => React.createElement('div', { 'data-testid': 'wb-practice' }, 'ClioSection'),
-}));
 // Chambers rooms other than Research are stubbed: the default Matters
 // room renders the real LegalDashboard/MattersPanel/ContactsPanel, which
 // need live data — this test pins typing in Research's LegalQA only.

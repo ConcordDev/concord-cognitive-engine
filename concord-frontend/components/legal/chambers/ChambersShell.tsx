@@ -12,11 +12,10 @@
  * shell reads ?room= once on mount (window.location.search — no
  * Suspense boundary needed).
  *
- * The not-legal-advice notice and the compliance strip stay: the
- * LegalActionPanel (deadlines / renewals / conflicts / audit) is the
- * surface that owns requirements, so complianceAudit stays with it.
- * Only ShellPreview was dead chrome and it is gone; the Court Wire,
- * the DTU feed and the Ask button are live and stay, roomed in Research.
+ * The not-legal-advice notice stays. The old "Legal workbench" strip under
+ * every room (code-labelled buttons repeating room features, plus DM and
+ * Publish) is gone; the Court Wire, the DTU feed and the Ask button are live
+ * and stay, roomed in Research.
  */
 import { useState } from 'react';
 import { MessageSquare, AlertTriangle } from 'lucide-react';
@@ -26,8 +25,6 @@ import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import LensAgentFab from '@/components/lens/LensAgentFab';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
-import { LegalActionPanel } from '@/components/legal/LegalActionPanel';
-import { PipingProvider } from '@/components/panel-polish';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
@@ -132,14 +129,6 @@ export function ChambersShell() {
             {room === 'docket' && <DocketRoom />}
             {room === 'intake' && <IntakeConflictsRoom />}
           </div>
-        </div>
-
-        {/* Compliance strip: deadlines / renewals / conflicts / audit + mint/DM/publish/agent.
-            complianceAudit stays with the surface that owns requirements — this strip. */}
-        <div className="mt-6">
-          <PipingProvider>
-            <LegalActionPanel />
-          </PipingProvider>
         </div>
 
         <CrossLensRecentsPanel lensId="legal" sinceDays={7} limit={6} hideWhenEmpty />

@@ -126,9 +126,11 @@ describe('legal lens — Chambers room switcher', () => {
     expect(getByText(/does not constitute legal advice/i)).toBeInTheDocument();
   });
 
-  it('always mounts the legal workbench action panel (deadlines/renewals/conflicts/audit)', () => {
-    const { getByTestId } = render(<LegalLens />);
-    expect(getByTestId('legal-action-panel')).toBeInTheDocument();
+  // Changed on purpose (Legal dossier step 1): the workbench strip repeated room
+  // features behind code labels and is removed; its useful bits live in the rooms.
+  it('does not mount the legal workbench action panel', () => {
+    const { queryByTestId } = render(<LegalLens />);
+    expect(queryByTestId('legal-action-panel')).toBeNull();
   });
 
   it('rooms the live web feed panel in Research — mounted there, nowhere else', () => {

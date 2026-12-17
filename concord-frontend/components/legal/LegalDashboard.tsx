@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Briefcase, Timer, FileText, Scale, AlertCircle, Loader2, Calendar } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import type { ClioNav } from './ClioShell';
+import type { ClioNav } from './chambers/matterNav';
 
 interface Summary {
   openMatters: number;

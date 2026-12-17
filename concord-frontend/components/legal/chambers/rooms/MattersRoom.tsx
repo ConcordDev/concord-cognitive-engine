@@ -13,7 +13,7 @@
 import { LegalDashboard } from '@/components/legal/LegalDashboard';
 import { MattersPanel } from '@/components/legal/MattersPanel';
 import { ContactsPanel } from '@/components/legal/ContactsPanel';
-import type { ClioNav } from '@/components/legal/ClioShell';
+import type { ClioNav } from '@/components/legal/chambers/matterNav';
 import type { ChambersRoomId } from '../chambersRooms';
 
 function RoomSection({ title, children }: { title: string; children: React.ReactNode }) {
