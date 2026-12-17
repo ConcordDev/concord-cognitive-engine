@@ -5,6 +5,7 @@
 // real wage/employment data. Free with API key from
 // data.bls.gov/registrationEngine/ (25 req/day anonymous, 500 with key).
 
+import { randomBytes } from "node:crypto";
 import { measuredPercent } from "../lib/measured-rate.js";
 import {
   localDate, isValidTimeZone, isValidDay, addBusinessDays, shiftHours, hourlyPay, salaryFraction,
@@ -30,6 +31,9 @@ const LABOR_SERIES = {
 import { guardAnonWrites } from "../lib/lens-authz.js";
 export default function registerHRActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // Keep the hr handlers reachable by name so worker actions can reuse them (with the employee forced).
+  const HR_HANDLERS = new Map();
+  { const _reg = registerLensAction; registerLensAction = (d, n, fn) => { if (d === "hr") HR_HANDLERS.set(n, fn); return _reg(d, n, fn); }; }
   // ── Pure-compute numeric coercion (fail-CLOSED) ─────────────────────
   // Number()+Number.isFinite, never parseFloat: parseFloat("Infinity")===Infinity
   // and parseFloat("12abc")===12 both silently poison the math. Here a poisoned
@@ -366,7 +370,7 @@ export default function registerHRActions(registerLensAction) {
       "jobs", "applicants", "hrDocuments",
       "payRuns", "benefitPlans", "benefitEnrollments", "timeclock",
       "courses", "courseAssignments", "complianceDocs", "complianceAcks",
-      "i9Records", "hrSettings", "timeCorrections",
+      "i9Records", "hrSettings", "timeCorrections", "workerInvites", "workerLinks",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -437,7 +441,8 @@ export default function registerHRActions(registerLensAction) {
   const PTO_ACCRUAL = { vacation: 15, sick: 10, personal: 5 };
 
   // ── Employees ───────────────────────────────────────────────────────
-  registerLensAction("hr", "employee-add", (ctx, _a, params = {}) => {
+  let ACTIONS_LOCAL_EMPLOYEE_ADD = null;
+  registerLensAction("hr", "employee-add", ACTIONS_LOCAL_EMPLOYEE_ADD = (ctx, _a, params = {}) => {
   try {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const name = hrClean(params.name, 120);
@@ -735,6 +740,39 @@ export default function registerHRActions(registerLensAction) {
     return { ok: true, result: { task: entry } };
   });
 
+  // The standard first-week list for a small shop. Due dates count from the start date; business days.
+  const ONBOARDING_TEMPLATE = [
+    { task: "Send the offer letter and get it signed", category: "paperwork", days: 0 },
+    { task: "Employee fills in Form I-9 Section 1", category: "compliance", days: 0 },
+    { task: "Verify identity and work documents (I-9 Section 2)", category: "compliance", days: 3 },
+    { task: "Collect W-4 and state withholding form", category: "paperwork", days: 1 },
+    { task: "Set up direct deposit or pay method", category: "pay", days: 1 },
+    { task: "Share the handbook and get policy acknowledgements", category: "policy", days: 3 },
+    { task: "Safety and food-handling or job training", category: "training", days: 5 },
+    { task: "Give keys, uniform, login or locker", category: "equipment", days: 0 },
+    { task: "Introduce to the team and their first shift lead", category: "people", days: 0 },
+    { task: "Check in after the first week", category: "people", days: 7 },
+  ];
+  registerLensAction("hr", "onboarding-template-apply", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const emp = findEmployee(s, userId, params.employeeId);
+    if (!emp) return { ok: false, error: "employee not found" };
+    if (emp.status !== "active") return { ok: false, error: "not_active", message: `${emp.name} is no longer active, so there is nothing to onboard.` };
+    const list = hrListB(s.onboarding, userId);
+    const have = new Set(list.filter((t) => t.employeeId === emp.id).map((t) => t.task));
+    const start = emp.hireDate && isValidDay(emp.hireDate) ? emp.hireDate : hrDay(hrNow());
+    const added = [];
+    for (const t of ONBOARDING_TEMPLATE) {
+      if (have.has(t.task)) continue;
+      const entry = { id: hrId("onb"), employeeId: emp.id, task: t.task, category: t.category, dueDate: addBusinessDays(start, t.days), done: false, createdAt: hrNow(), fromTemplate: true };
+      list.push(entry);
+      added.push(entry);
+    }
+    saveHrState();
+    return { ok: true, result: { added: added.length, skipped: ONBOARDING_TEMPLATE.length - added.length, tasks: added } };
+  });
+
   registerLensAction("hr", "onboarding-list", (ctx, _a, params = {}) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = hrAid(ctx);
@@ -844,6 +882,7 @@ export default function registerHRActions(registerLensAction) {
       location: hrClean(params.location, 80) || null,
       employmentType: ["full_time", "part_time", "contract", "intern"].includes(String(params.employmentType).toLowerCase())
         ? String(params.employmentType).toLowerCase() : "full_time",
+      openings: Math.max(1, Math.min(500, Math.floor(Number(params.openings)) || 1)),
       status: "open", createdAt: hrNow(),
     };
     hrListB(s.jobs, hrAid(ctx)).push(job);
@@ -857,6 +896,8 @@ export default function registerHRActions(registerLensAction) {
     const applicants = s.applicants.get(userId) || [];
     const jobs = (s.jobs.get(userId) || []).map((j) => ({
       ...j, applicantCount: applicants.filter((a) => a.jobId === j.id).length,
+      filled: applicants.filter((a) => a.jobId === j.id && a.employeeId).length,
+      openings: j.openings || 1,
     }));
     return { ok: true, result: { jobs, count: jobs.length } };
   });
@@ -886,7 +927,47 @@ export default function registerHRActions(registerLensAction) {
     if (!APPLICANT_STAGES.includes(stage)) return { ok: false, error: `stage must be one of ${APPLICANT_STAGES.join("/")}` };
     applicant.stage = stage;
     saveHrState();
+    const job = (s.jobs.get(hrAid(ctx)) || []).find((j) => j.id === applicant.jobId);
+    // Hired is a stage, not a hire: it hands back a pre-filled form. The employee exists only after applicant-hire.
+    const prefill = stage === "hired" && !applicant.employeeId
+      ? { name: applicant.name, email: applicant.email, title: job?.title || null, department: job?.department || "General", employmentType: job?.employmentType || "full_time" }
+      : null;
+    return { ok: true, result: { applicant, prefill } };
+  });
+
+  registerLensAction("hr", "applicant-update", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const applicant = (s.applicants.get(hrAid(ctx)) || []).find((a) => a.id === params.id);
+    if (!applicant) return { ok: false, error: "applicant not found" };
+    if (params.notes != null) applicant.notes = hrClean(params.notes, 1000) || null;
+    if (params.interviewDate != null) {
+      const d = hrDay(params.interviewDate);
+      if (d && !isValidDay(d)) return { ok: false, error: "invalid_input", field: "interviewDate", message: "Interview date must be a real date." };
+      applicant.interviewDate = d || null;
+    }
+    saveHrState();
     return { ok: true, result: { applicant } };
+  });
+
+  // Turns a hired applicant into an employee, once. The job closes when every opening is filled.
+  registerLensAction("hr", "applicant-hire", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const applicant = (s.applicants.get(userId) || []).find((a) => a.id === params.id);
+    if (!applicant) return { ok: false, error: "applicant not found" };
+    if (applicant.stage !== "hired") return { ok: false, error: "not_hired", message: "Move the applicant to Hired first." };
+    if (applicant.employeeId) return { ok: false, error: "already_hired", message: `${applicant.name} was already added to the team.`, employeeId: applicant.employeeId };
+    const job = (s.jobs.get(userId) || []).find((j) => j.id === applicant.jobId);
+    const added = ACTIONS_LOCAL_EMPLOYEE_ADD(ctx, null, {
+      name: applicant.name, email: applicant.email || params.email, title: job?.title, department: job?.department,
+      employmentType: job?.employmentType, ...params, id: undefined,
+    });
+    if (!added.ok) return added;
+    applicant.employeeId = added.result.employee.id;
+    const filled = (s.applicants.get(userId) || []).filter((a) => a.jobId === applicant.jobId && a.employeeId).length;
+    if (job && filled >= (job.openings || 1)) job.status = "filled";
+    saveHrState();
+    return { ok: true, result: { employee: added.result.employee, job: job ? { id: job.id, status: job.status, filled, openings: job.openings || 1 } : null } };
   });
 
   registerLensAction("hr", "applicant-list", (ctx, _a, params = {}) => {
@@ -911,9 +992,26 @@ export default function registerHRActions(registerLensAction) {
       kind: hrClean(params.kind, 40).toLowerCase() || "other",
       createdAt: hrNow(),
     };
+    if (params.contentBase64) {
+      const mime = hrClean(params.mime, 60).toLowerCase();
+      if (!["application/pdf", "image/png", "image/jpeg"].includes(mime)) return { ok: false, error: "invalid_input", field: "mime", message: "Attach a PDF, PNG or JPEG." };
+      const b64 = String(params.contentBase64).replace(/^data:[^,]*,/, "");
+      if (!/^[A-Za-z0-9+/=\s]+$/.test(b64)) return { ok: false, error: "invalid_input", field: "contentBase64", message: "The file did not come through intact." };
+      if (b64.length > 1_400_000) return { ok: false, error: "too_large", message: "That file is over 1 MB. Attach a smaller one." };
+      doc.file = { name: hrClean(params.fileName, 120) || `${title}`, mime, sizeBytes: Math.floor((b64.length * 3) / 4), contentBase64: b64 };
+    }
     hrListB(s.hrDocuments, userId).push(doc);
     saveHrState();
-    return { ok: true, result: { document: doc } };
+    const { file, ...slim } = doc;
+    return { ok: true, result: { document: file ? { ...slim, file: { name: file.name, mime: file.mime, sizeBytes: file.sizeBytes } } : slim } };
+  });
+
+  registerLensAction("hr", "hr-document-get", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const doc = (s.hrDocuments.get(hrAid(ctx)) || []).find((d) => d.id === params.id);
+    if (!doc) return { ok: false, error: "document not found" };
+    if (!doc.file) return { ok: false, error: "no_file", message: "This document has no file attached." };
+    return { ok: true, result: { fileName: doc.file.name, mime: doc.file.mime, contentBase64: doc.file.contentBase64 } };
   });
 
   registerLensAction("hr", "hr-document-list", (ctx, _a, params = {}) => {
@@ -1408,6 +1506,127 @@ export default function registerHRActions(registerLensAction) {
       .map((e) => [empName.get(e.employeeId) || "", localDate(e.clockIn, tz), e.clockIn, e.clockOut, e.breakMinutes || 0, shiftHours(e), e.approved ? "yes" : "no", e.source === "correction" ? e.correctionReason : ""]);
     const head = ["Employee", "Date", "Clock in (UTC)", "Clock out (UTC)", "Break minutes", "Hours", "Approved", "Added by correction"];
     return { ok: true, result: { fileName: "timesheets.csv", mime: "text/csv", timeZone: tz, csv: [head, ...rows].map((r) => r.map(q).join(",")).join("\n") } };
+  });
+
+  // ── Worker accounts ─────────────────────────────────────────────────
+  // A worker signs in as THEMSELVES with an invite link the owner made for one employee. From then on
+  // every worker action finds the worker through their own account and forces that one employee: there is
+  // no employeeId parameter to point at anyone else, and the owner cannot act as the worker.
+  const INVITE_DAYS = 7;
+
+  registerLensAction("hr", "worker-invite-create", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const emp = findEmployee(s, userId, params.employeeId);
+    if (!emp) return { ok: false, error: "employee not found" };
+    if (emp.status !== "active") return { ok: false, error: "not_active", message: `${emp.name} is no longer active.` };
+    for (const [tok, inv] of s.workerInvites) if (inv.ownerId === userId && inv.employeeId === emp.id && !inv.usedBy) s.workerInvites.delete(tok);
+    const token = randomBytes(24).toString("hex");
+    const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400000).toISOString();
+    s.workerInvites.set(token, { ownerId: userId, employeeId: emp.id, createdAt: hrNow(), expiresAt, usedBy: null });
+    saveHrState();
+    return { ok: true, result: { token, expiresAt, path: `/lenses/hr?invite=${token}`, employeeName: emp.name } };
+  });
+
+  registerLensAction("hr", "worker-access-list", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const emps = s.employees.get(userId) || [];
+    const linked = new Map();
+    for (const [, l] of s.workerLinks) if (l.ownerId === userId) linked.set(l.employeeId, l.linkedAt);
+    const pending = new Set();
+    for (const inv of s.workerInvites.values()) if (inv.ownerId === userId && !inv.usedBy && inv.expiresAt > hrNow()) pending.add(inv.employeeId);
+    return { ok: true, result: { people: emps.filter((e) => e.status === "active").map((e) => ({ employeeId: e.id, name: e.name, hasAccess: linked.has(e.id), linkedAt: linked.get(e.id) || null, invitePending: pending.has(e.id) })) } };
+  });
+
+  registerLensAction("hr", "worker-access-revoke", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    let removed = 0;
+    for (const [uid, l] of [...s.workerLinks]) if (l.ownerId === userId && l.employeeId === params.employeeId) { s.workerLinks.delete(uid); removed += 1; }
+    for (const [tok, inv] of [...s.workerInvites]) if (inv.ownerId === userId && inv.employeeId === params.employeeId) { s.workerInvites.delete(tok); removed += 1; }
+    saveHrState();
+    return { ok: true, result: { removed } };
+  });
+
+  registerLensAction("hr", "worker-claim-invite", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const me = hrAid(ctx);
+    if (me === "anon") return { ok: false, error: "sign_in_required", message: "Sign in first, then open the invite link again." };
+    const inv = s.workerInvites.get(String(params.token || ""));
+    if (!inv) return { ok: false, error: "invite_invalid", message: "This invite link is not valid. Ask your manager for a new one." };
+    if (inv.usedBy) return { ok: false, error: "invite_used", message: "This invite link was already used. Ask your manager for a new one." };
+    if (inv.expiresAt < hrNow()) return { ok: false, error: "invite_expired", message: "This invite link has expired. Ask your manager for a new one." };
+    if (inv.ownerId === me) return { ok: false, error: "owner_cannot_claim", message: "This invite is for your worker. Send it to them to open on their own account." };
+    if (s.workerLinks.has(me)) return { ok: false, error: "already_linked", message: "This account is already linked to a job." };
+    const emp = findEmployee(s, inv.ownerId, inv.employeeId);
+    if (!emp || emp.status !== "active") return { ok: false, error: "invite_invalid", message: "This invite link is not valid. Ask your manager for a new one." };
+    s.workerLinks.set(me, { ownerId: inv.ownerId, employeeId: inv.employeeId, linkedAt: hrNow() });
+    inv.usedBy = me;
+    saveHrState();
+    return { ok: true, result: { employeeName: emp.name } };
+  });
+
+  // Resolves the calling worker to their one employee. Everything below goes through this.
+  const workerOf = (ctx) => {
+    const s = getHrState(); if (!s) return { error: { ok: false, error: "STATE unavailable" } };
+    const me = hrAid(ctx);
+    const link = s.workerLinks.get(me);
+    if (!link) return { error: { ok: false, error: "not_linked", message: "This account is not linked to a job yet. Open the invite link from your manager." } };
+    const emp = findEmployee(s, link.ownerId, link.employeeId);
+    if (!emp || emp.status !== "active") return { error: { ok: false, error: "not_active", message: "Your access has ended." } };
+    return { s, ownerId: link.ownerId, emp, ownerCtx: { actor: { userId: link.ownerId }, userId: link.ownerId } };
+  };
+
+  registerLensAction("hr", "me-summary", (ctx) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    const { s, ownerId, emp } = w;
+    const tz = hrTimeZone(s, ownerId);
+    const mine = (s.timeclock.get(ownerId) || []).filter((e) => e.employeeId === emp.id);
+    const open = mine.find((e) => !e.clockOut) || null;
+    const week = weekStart(localDate(hrNow(), tz));
+    const weekHours = Math.round(mine.filter((e) => e.clockOut && localDate(e.clockIn, tz) >= week).reduce((a, e) => a + shiftHours(e), 0) * 100) / 100;
+    const recent = mine.filter((e) => e.clockOut).sort((a, b) => String(b.clockIn).localeCompare(String(a.clockIn))).slice(0, 14)
+      .map((e) => ({ id: e.id, clockIn: e.clockIn, clockOut: e.clockOut, hours: shiftHours(e), approved: !!e.approved }));
+    const year = new Date().getFullYear();
+    const approved = (s.timeoff.get(ownerId) || []).filter((r) => r.employeeId === emp.id && r.status === "approved" && new Date(r.startDate).getFullYear() === year);
+    const balances = Object.entries(PTO_ACCRUAL).map(([kind, annual]) => {
+      const accrued = proratedAccrual(annual, emp.hireDate, year);
+      const used = approved.filter((r) => r.kind === kind).reduce((a, r) => a + r.days, 0);
+      return { kind, accrued, used, remaining: Math.round((accrued - used) * 2) / 2 };
+    });
+    const requests = (s.timeoff.get(ownerId) || []).filter((r) => r.employeeId === emp.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 20);
+    const stubs = [];
+    for (const run of s.payRuns.get(ownerId) || []) {
+      if (run.status === "voided") continue;
+      const st = run.stubs.find((x) => x.employeeId === emp.id);
+      if (st) stubs.push({ runId: run.id, payDate: run.payDate, periodStart: run.periodStart, periodEnd: run.periodEnd, net: st.netPay });
+    }
+    return {
+      ok: true,
+      result: {
+        profile: { id: emp.id, name: emp.name, title: emp.title, department: emp.department, email: emp.email, phone: emp.phone || null },
+        timeZone: tz,
+        clock: { open: open ? { since: open.clockIn, onBreak: !!(open.breaks || []).find((b) => !b.end) } : null, weekHours },
+        recentShifts: recent, balances, requests, stubs,
+      },
+    };
+  });
+
+  const asWorker = (name, build) => registerLensAction("hr", name, (ctx, _a, params = {}) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    return HR_HANDLERS.get(build.use)(w.ownerCtx, null, { ...build.pick(params), employeeId: w.emp.id });
+  });
+  asWorker("me-clock-in", { use: "clock-in", pick: () => ({}) });
+  asWorker("me-clock-out", { use: "clock-out", pick: () => ({}) });
+  asWorker("me-break-start", { use: "break-start", pick: () => ({}) });
+  asWorker("me-break-end", { use: "break-end", pick: () => ({}) });
+  asWorker("me-timeoff-request", { use: "timeoff-request", pick: (p) => ({ kind: p.kind, days: p.days, startDate: p.startDate, endDate: p.endDate, note: p.note }) });
+  asWorker("me-update-contact", { use: "self-service-update", pick: (p) => ({ email: p.email, phone: p.phone, address: p.address, emergencyContact: p.emergencyContact }) });
+
+  registerLensAction("hr", "me-stub", (ctx, _a, params = {}) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    return HR_HANDLERS.get("payroll-stub")(w.ownerCtx, null, { runId: params.runId, employeeId: w.emp.id });
   });
 
   // ── Learning management ─────────────────────────────────────────────

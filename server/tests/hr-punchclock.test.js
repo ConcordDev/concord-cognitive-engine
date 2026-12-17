@@ -258,3 +258,137 @@ describe("hr people, I-9, time off, wage honesty", () => {
     assert.equal(JSON.stringify(x.result).includes("110"), false);
   });
 });
+
+describe("hr onboarding template, documents, hiring board", () => {
+  it("template adds the standard list with due dates from the start date, twice is a no-op", () => {
+    const e = call("employee-add", A, { name: "New", hireDate: "2026-12-14", salary: 1 }).result.employee;
+    const r = call("onboarding-template-apply", A, { employeeId: e.id });
+    assert.equal(r.result.added, 10);
+    const i9 = r.result.tasks.find((t) => /Section 2/.test(t.task));
+    assert.equal(i9.dueDate, "2026-12-17"); // Mon + 3 business days
+    assert.equal(call("onboarding-template-apply", A, { employeeId: e.id }).result.added, 0);
+  });
+
+  it("offboarding closes open tasks", () => {
+    const e = call("employee-add", A, { name: "Gone", hireDate: "2026-12-14", salary: 1 }).result.employee;
+    call("onboarding-template-apply", A, { employeeId: e.id });
+    call("employee-offboard", A, { id: e.id });
+    assert.equal(call("onboarding-list", A, { employeeId: e.id }).result.done, 10);
+  });
+
+  it("a PDF attaches, lists without its bytes, and comes back; a wrong type or huge file is refused", () => {
+    const e = call("employee-add", A, { name: "Doc", hireDate: "2026-12-14", salary: 1 }).result.employee;
+    const b64 = Buffer.from("%PDF-1.4 test").toString("base64");
+    const add = call("hr-document-add", A, { employeeId: e.id, title: "Offer letter", contentBase64: b64, mime: "application/pdf", fileName: "offer.pdf" });
+    assert.equal(add.ok, true);
+    assert.equal(add.result.document.file.name, "offer.pdf");
+    assert.equal("contentBase64" in add.result.document.file, false);
+    assert.equal(call("hr-document-get", A, { id: add.result.document.id }).result.contentBase64, b64);
+    assert.equal(call("hr-document-add", A, { employeeId: e.id, title: "x", contentBase64: b64, mime: "text/html" }).field, "mime");
+    assert.equal(call("hr-document-add", A, { employeeId: e.id, title: "x", contentBase64: "A".repeat(1_500_000), mime: "application/pdf" }).error, "too_large");
+  });
+
+  it("Hired hands back a pre-filled form; hiring creates one employee, once, and fills the job", () => {
+    const job = call("job-post", A, { title: "Line cook", department: "Kitchen", openings: 1 }).result.job;
+    const ap = call("applicant-add", A, { jobId: job.id, name: "Rosa Diaz", email: "rosa@example.com" }).result.applicant;
+    assert.equal(call("applicant-hire", A, { id: ap.id }).error, "not_hired");
+    const adv = call("applicant-advance", A, { id: ap.id, stage: "hired" });
+    assert.equal(adv.result.prefill.title, "Line cook");
+    assert.equal(call("employee-list", A).result.employees?.length ?? 0, 0);
+    const hire = call("applicant-hire", A, { id: ap.id, payType: "hourly", hourlyRate: 19, hireDate: "2026-12-21" });
+    assert.equal(hire.ok, true);
+    assert.equal(hire.result.employee.name, "Rosa Diaz");
+    assert.equal(hire.result.job.status, "filled");
+    assert.equal(call("applicant-hire", A, { id: ap.id }).error, "already_hired");
+    assert.equal(call("job-list", A).result.jobs[0].filled, 1);
+  });
+
+  it("applicant notes and interview date save, and a fake date is refused", () => {
+    const job = call("job-post", A, { title: "Dish" }).result.job;
+    const ap = call("applicant-add", A, { jobId: job.id, name: "Sam" }).result.applicant;
+    assert.equal(call("applicant-update", A, { id: ap.id, notes: "good phone screen", interviewDate: "2026-12-22" }).result.applicant.interviewDate, "2026-12-22");
+    assert.equal(call("applicant-update", A, { id: ap.id, interviewDate: "2026-13-40" }).field, "interviewDate");
+  });
+});
+
+describe("hr worker accounts (dossier step 12)", () => {
+  const W1 = { actor: { userId: "worker_1" }, userId: "worker_1" };
+  const W2 = { actor: { userId: "worker_2" }, userId: "worker_2" };
+  const link = (emp, ctx) => {
+    const inv = call("worker-invite-create", A, { employeeId: emp.id });
+    assert.equal(inv.ok, true);
+    return call("worker-claim-invite", ctx, { token: inv.result.token });
+  };
+
+  it("a worker claims an invite as themselves, punches in and out, and the owner sees it", () => {
+    const dev = hourly("Dev", 18);
+    assert.equal(link(dev, W1).ok, true);
+    assert.equal(call("me-summary", W1).result.profile.name, "Dev");
+    assert.equal(call("me-clock-in", W1).ok, true);
+    const again = call("me-clock-in", W1);
+    assert.equal(again.ok, false);
+    assert.match(again.message, /Dev has been clocked in since/);
+    assert.equal(call("me-summary", W1).result.clock.open.onBreak, false);
+    assert.equal(call("me-break-start", W1).ok, true);
+    assert.equal(call("me-summary", W1).result.clock.open.onBreak, true);
+    assert.equal(call("me-break-end", W1).ok, true);
+    assert.equal(call("me-clock-out", W1).ok, true);
+    assert.equal(call("timeclock-list", A).result.entries.length, 1);
+  });
+
+  it("worker A cannot read or touch worker B's or the owner's data", () => {
+    const dev = hourly("Dev", 18);
+    const sam = hourly("Sam", 18);
+    link(dev, W1); link(sam, W2);
+    call("me-clock-in", W2);
+    call("me-timeoff-request", W2, { kind: "vacation", days: 1, startDate: "2027-01-04" });
+    const mine = call("me-summary", W1).result;
+    assert.equal(mine.profile.name, "Dev");
+    assert.equal(mine.clock.open, null);
+    assert.equal(mine.requests.length, 0);
+    // an employeeId in the request is ignored: the worker is always their own employee
+    assert.equal(call("me-clock-out", W1, { employeeId: sam.id }).ok, false);
+    assert.equal(call("me-timeoff-request", W1, { employeeId: sam.id, kind: "sick", days: 1 }).result.request.employeeId, dev.id);
+    // owner-only actions are not reachable as a worker
+    assert.equal(call("payroll-list", W1).result.count, 0);
+    assert.equal(call("employee-list", W1).result.employees?.length ?? 0, 0);
+  });
+
+  it("an unlinked account, the owner, and an anonymous caller get nothing", () => {
+    const dev = hourly("Dev", 18);
+    assert.equal(call("me-summary", W1).error, "not_linked");
+    assert.equal(call("me-summary", A).error, "not_linked");
+    const inv = call("worker-invite-create", A, { employeeId: dev.id });
+    assert.equal(call("worker-claim-invite", A, { token: inv.result.token }).error, "owner_cannot_claim");
+    assert.equal(call("worker-claim-invite", { actor: { userId: "anon" }, userId: "anon" }, { token: inv.result.token }).ok, false);
+  });
+
+  it("an invite works once, expires, and can be revoked; a stranger's guess fails", () => {
+    const dev = hourly("Dev", 18);
+    const inv = call("worker-invite-create", A, { employeeId: dev.id });
+    assert.equal(call("worker-claim-invite", W1, { token: "nope" }).error, "invite_invalid");
+    assert.equal(call("worker-claim-invite", W1, { token: inv.result.token }).ok, true);
+    assert.equal(call("worker-claim-invite", W2, { token: inv.result.token }).error, "invite_used");
+    const dev2 = hourly("Dev2", 18);
+    const inv2 = call("worker-invite-create", A, { employeeId: dev2.id });
+    globalThis._concordSTATE.hrLens.workerInvites.get(inv2.result.token).expiresAt = "2000-01-01T00:00:00.000Z";
+    assert.equal(call("worker-claim-invite", W2, { token: inv2.result.token }).error, "invite_expired");
+    call("worker-access-revoke", A, { employeeId: dev.id });
+    assert.equal(call("me-summary", W1).error, "not_linked");
+    assert.equal(call("worker-access-list", A).result.people.find((p) => p.employeeId === dev.id).hasAccess, false);
+  });
+
+  it("a worker sees their own pay stub for a saved run and not a voided one", () => {
+    const dev = hourly("Dev", 20);
+    link(dev, W1);
+    for (const d of ["2026-12-07", "2026-12-08"]) shift(dev, d, "08:00", "16:00");
+    approveAll(dev);
+    const run = call("payroll-run", A, { ...PAY, confirm: true }).result.run;
+    const sum = call("me-summary", W1).result;
+    assert.equal(sum.stubs.length, 1);
+    assert.equal(sum.stubs[0].net, run.stubs[0].netPay);
+    assert.equal(call("me-stub", W1, { runId: run.id }).result.stub.grossPay, 320);
+    call("payroll-void", A, { runId: run.id });
+    assert.equal(call("me-summary", W1).result.stubs.length, 0);
+  });
+});
