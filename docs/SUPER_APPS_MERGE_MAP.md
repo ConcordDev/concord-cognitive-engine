@@ -9,8 +9,8 @@ Concord has **267 lenses** today (folders under `concord-frontend/app/lenses/`, 
 | | Lenses |
 |---|---|
 | Today | 267 |
-| Merged into a super app | −78 |
-| Moved into Concordia | −25 |
+| Merged into a super app | −76 |
+| Moved into Concordia | −27 |
 | **Apps left on the shelves** | **164** |
 
 **This is not 177.** On Dec 11 the builders proposed 14 round-1 merges, 13 round-2 groups, some moves into Concordia and a few splits, ending at 177 apps on shelves. That list lives on a page called "Lens Consolidation List", which the Chambers and Punch Clock dossiers cite (`docs/lens-dossiers/chambers/DOSSIER.md`, `docs/lens-dossiers/punch-clock/DOSSIER.md`). That page is not in this repo, on any branch or open PR, or in the owner's mail.
@@ -37,7 +37,7 @@ A first walk can only rate Developing or Not ready, because Production needs a s
 
 ## Super apps
 
-Batch = the order product sheets get written. Sheets done: batches 1 and 2, and from batch 3 Calendar, Messages, Social, Home, Food, Earth, Sky, Engineering, Language and Council (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
+Batch = the order product sheets get written. Sheets done: every app that doesn't wait on money work (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
 
 | Super app | Home lens | Absorbs | Lenses | Batch | Tier | Notes |
 |---|---|---|---|---|---|---|
@@ -47,11 +47,11 @@ Batch = the order product sheets get written. Sheets done: batches 1 and 2, and 
 | HR | `hr` | `strategic-adds`, `organ` | 3 → 1 | 1 | Not ready | organ's org designer comes here, its anatomy explorer goes to Healthcare |
 | Writing | `creative-writing` | `poetry`, `literary` | 3 → 1 | 1 | Not ready |  |
 | Darkroom | `photos` | `photography`, `gallery` | 3 → 1 | done | unrated | identity already shipped |
-| Trades | `trades` | `carpentry`, `plumbing`, `electrical`, `hvac`, `welding`, `masonry`, `construction`, `landscaping` | 9 → 1 | 2 | unrated |  |
-| Projects | `projects` | `consulting`, `services` | 3 → 1 | 2 | unrated |  |
-| Operations | `manufacturing` | `supplychain`, `logistics` | 3 → 1 | 2 | unrated |  |
-| Research | `research` | `paper`, `grounding`, `reasoning`, `debate`, `philosophy` | 6 → 1 | 2 | unrated |  |
-| Lab | `lab` | `physics`, `chem`, `quantum`, `materials`, `math`, `bio` | 7 → 1 | 2 | unrated |  |
+| Trades | `trades` | `carpentry`, `plumbing`, `electrical`, `hvac`, `welding`, `masonry`, `construction`, `landscaping` | 9 → 1 | 2 | Not ready |  |
+| Projects | `projects` | `consulting`, `services` | 3 → 1 | 2 | Not ready |  |
+| Operations | `manufacturing` | `supplychain`, `logistics` | 3 → 1 | 2 | Not ready |  |
+| Research | `research` | `paper`, `grounding`, `reasoning`, `debate`, `philosophy`, `inference` | 7 → 1 | 2 | Not ready |  |
+| Lab | `lab` | `physics`, `chem`, `quantum`, `materials`, `math`, `bio` | 7 → 1 | 2 | Not ready |  |
 | Earth | `environment` | `geology`, `ocean`, `forestry`, `desert`, `mining` | 6 → 1 | 3 | unrated |  |
 | Sky | `astronomy` | `space` | 2 → 1 | 3 | unrated |  |
 | Engineering | `engineering` | `robotics` | 2 → 1 | 3 | unrated |  |
@@ -60,11 +60,12 @@ Batch = the order product sheets get written. Sheets done: batches 1 and 2, and 
 | Calendar | `calendar` | `event-timeline`, `sessions`, `timeline` | 4 → 1 | 3 | unrated |  |
 | Messages | `message` | `mail` | 2 → 1 | 3 | unrated |  |
 | Social | `social` | `feed`, `forum`, `thread` | 4 → 1 | 3 | unrated |  |
-| Analytics | `analytics` | `forecast`, `inference`, `ml`, `hypothesis` | 5 → 1 | 3 | unrated |  |
+| Analytics | `analytics` | `ml`, `hypothesis` | 3 → 1 | 3 | unrated |  |
 | Home | `household` | `home-improvement`, `diy`, `parenting` | 4 → 1 | 3 | unrated |  |
 | Food | `food` | `cooking` | 2 → 1 | 3 | unrated |  |
-| Agents | `agents` | `personas`, `expert-mode` | 3 → 1 | 3 | unrated |  |
-| Game Design | `game-design` | `game` | 2 → 1 | 3 | unrated |  |
+| Agents | `agents` | `personas` | 2 → 1 | 3 | unrated |  |
+| Chat | `chat` | `expert-mode` | 2 → 1 | 3 | unrated | found in the Agents intake; Chat's identity (The Notebook) already shipped |
+| Game Design | `game-design` | none (`game` moves to Concordia) | 1 → 1 | 3 | unrated |  |
 | Mind of Concord | `cognition` | `metacognition`, `metalearning`, `understanding` | 4 → 1 | 4 | unrated |  |
 | Finance | `finance` | `markets`, `wallet`, `staking`, `billing` | 5 → 1 | waits on money work | unrated |  |
 | Accounting | `accounting` | `ledger` | 2 → 1 | waits on money work | unrated |  |
@@ -74,11 +75,11 @@ Batch = the order product sheets get written. Sheets done: batches 1 and 2, and 
 | Marketplace | `marketplace` | `sponsorship` | 2 → 1 | waits on money work | unrated |  |
 The home lens keeps its route. Every absorbed lens redirects to a room or tab inside the home, and **no backend domain is deleted** (the playbook's rule): the home's page calls the old domain's actions directly.
 
-## Moves into Concordia (25)
+## Moves into Concordia (27)
 
 These lenses are game systems or play spaces, not tools for a real-world job. They become places or systems inside Concordia, the world lens, and leave the shelf.
 
-`careers`, `black-market`, `questmarket`, `courtship`, `fishing`, `creatures`, `garage`, `kingdoms`, `sub-worlds`, `quests`, `spectate`, `deities`, `goddess`, `expedition-journal`, `training-room`, `move-builder`, `tournaments`, `lfg`, `achievements`, `detective`, `ghost-tracker`, `concord-link-frontier`, `self`, `society`, `sandbox`
+`careers`, `black-market`, `questmarket`, `courtship`, `fishing`, `creatures`, `garage`, `kingdoms`, `sub-worlds`, `quests`, `spectate`, `deities`, `goddess`, `expedition-journal`, `training-room`, `move-builder`, `tournaments`, `lfg`, `achievements`, `detective`, `ghost-tracker`, `concord-link-frontier`, `self`, `society`, `sandbox`, `forecast` (Concordia's game weather, found in the Analytics intake), `game` (the player layer: XP, habits, trivia, found in the Game Design intake)
 
 Prediction markets and anything else with real money stay out of Concordia. Those wait on the money work.
 
@@ -106,6 +107,11 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 | Writing | `docs/lens-specs/creative-writing-product-sheet.md` | `docs/lens-dossiers/writing.md` |
 | Legal (Chambers) | `docs/lens-specs/legal-product-sheet.md` | `docs/lens-dossiers/legal.md` |
 | HR | `docs/lens-specs/hr-product-sheet.md` | `docs/lens-dossiers/hr.md` |
+| Trades | `docs/lens-specs/trades-product-sheet.md` | `docs/lens-dossiers/trades.md` |
+| Projects | `docs/lens-specs/projects-product-sheet.md` | `docs/lens-dossiers/projects.md` |
+| Operations | `docs/lens-specs/manufacturing-product-sheet.md` | `docs/lens-dossiers/operations.md` |
+| Research | `docs/lens-specs/research-product-sheet.md` | `docs/lens-dossiers/research.md` |
+| Lab | `docs/lens-specs/lab-product-sheet.md` | `docs/lens-dossiers/lab.md` |
 
 ## Corrections found during intake
 
@@ -119,6 +125,11 @@ A dossier is the builder's brief for one app, written after a real-user walk on 
 - **Sky.** space stays with Sky; its pretend mission-control tabs are dropped or move to Concordia. The count is unchanged.
 - **Language.** `srs` (flashcards) could fold into Language; that would take the count down by 1. The owner picks.
 - **Engineering.** BOMs and MRP go to Operations, materials and unit conversion to Lab, trade code calculators stay with Trades. The count is unchanged.
+
+- **Analytics.** forecast is Concordia's game weather and moves to Concordia; inference is formal logic and joins Research (7 → 1). Analytics becomes 3 → 1 (analytics, ml, hypothesis). Council's diplomacy calculators come here. The count is unchanged.
+- **Agents.** expert-mode is an answer engine like Perplexity and moves to Chat (2 → 1). Agents becomes 2 → 1. The count is unchanged.
+- **Game Design.** `game` is a player layer (XP, a habit tracker, trivia), not a design tool, so it moves to Concordia; its habit tracker could go to Mind instead. The count is unchanged.
+- **Mind of Concord.** It also takes organ's self-model, the system affect engine and Concord's own AI council. Tools a person uses for their own learning move to Research, Education, `srs` and Analytics. The count is unchanged.
 
 If every proposal is taken (Food +1, Earth +2, Language −1), the count is 166.
 
