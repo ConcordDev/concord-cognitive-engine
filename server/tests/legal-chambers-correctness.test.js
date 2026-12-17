@@ -325,3 +325,32 @@ describe("Intake to matter and Q&A save (dossier step 14)", () => {
     assert.equal(call("matter-research-save", c, { matterId: "nope", question: "q", answer: "a" }).ok, false);
   });
 });
+
+describe("Disputes inside a matter (dossier step 13)", () => {
+  const c = { actor: { userId: "dispute_user" }, userId: "dispute_user" };
+  it("offers, counter, accept and a settlement record, with no money moved", () => {
+    const m = call("matters-create", c, { name: "Bakery vs vendor", matterType: "dispute", clientName: "Harbour Bakery", adverseParties: "Flour Co" }).result.matter;
+    assert.equal(m.matterType, "dispute");
+    assert.ok(call("dispute-mediator-set", c, { matterId: m.id, mediator: "J. Mediator" }).ok);
+    const o1 = call("dispute-offer-add", c, { matterId: m.id, from: "us", amount: 5000, terms: "Refund and walk away" }).result.offer;
+    const o2 = call("dispute-offer-add", c, { matterId: m.id, from: "them", amount: 2000 }).result.offer;
+    const d = call("matters-detail", c, { id: m.id }).result.matter.dispute;
+    assert.equal(d.offers.find((o) => o.id === o1.id).status, "countered");
+    assert.equal(d.mediator, "J. Mediator");
+    assert.equal(call("dispute-offer-respond", c, { matterId: m.id, offerId: o2.id, response: "maybe" }).ok, false);
+    assert.ok(call("dispute-offer-respond", c, { matterId: m.id, offerId: o2.id, response: "accepted" }).ok);
+    assert.equal(call("dispute-offer-respond", c, { matterId: m.id, offerId: o2.id, response: "rejected" }).error, "offer_not_open");
+    const s = call("dispute-settle", c, { matterId: m.id, terms: "Paid within 30 days" });
+    assert.ok(s.ok);
+    assert.equal(s.result.settlement.amount, 2000);
+    assert.equal(s.result.settlement.moneyMoved, false);
+    assert.equal(call("dispute-offer-add", c, { matterId: m.id, from: "us", amount: 1 }).error, "already_settled");
+  });
+  it("refuses dispute actions on a non-dispute matter and bad amounts", () => {
+    const m = call("matters-create", c, { name: "Plain", matterType: "litigation" }).result.matter;
+    assert.equal(call("dispute-offer-add", c, { matterId: m.id, amount: 5 }).error, "not_a_dispute");
+    const dm = call("matters-create", c, { name: "D2", matterType: "dispute" }).result.matter;
+    assert.equal(call("dispute-offer-add", c, { matterId: dm.id, amount: -3 }).ok, false);
+    assert.equal(call("dispute-offer-add", c, { matterId: dm.id }).ok, false);
+  });
+});

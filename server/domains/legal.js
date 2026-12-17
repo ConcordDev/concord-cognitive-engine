@@ -465,7 +465,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     return seq;
   }
 
-  const MATTER_TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','other'];
+  const MATTER_TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','dispute','other'];
   const MATTER_STATUSES = ['intake','open','pending','closed','archived'];
   const CONTACT_KINDS = ['client','opposing_party','opposing_counsel','witness','court','expert','other'];
 
@@ -2192,6 +2192,66 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
         },
       };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // Disputes inside a matter (dossier step 13): a matter of type "dispute" carries the other side
+  // (adverseParties), a mediator, an offer log and a settlement record. These are RECORDS of what was
+  // offered and agreed; no money moves and nothing is held in escrow.
+  const disputeOf = (m) => { if (!m.dispute || typeof m.dispute !== "object") m.dispute = { mediator: "", offers: [], settlement: null }; return m.dispute; };
+  const findDispute = (ctx, matterId) => {
+    const s = getLegalState(); if (!s) return { error: "STATE unavailable" };
+    const m = ensureBucket(s.matters, aid(ctx)).find((x) => x.id === String(matterId || ""));
+    if (!m) return { error: "matter not found" };
+    if (m.matterType !== "dispute") return { error: "not_a_dispute", message: "This matter is not a dispute. Change its type to Dispute first." };
+    return { m, d: disputeOf(m) };
+  };
+
+  registerLensAction("legal", "dispute-mediator-set", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    r.d.mediator = String(params.mediator || "").trim().slice(0, 160);
+    saveLegalState();
+    return { ok: true, result: { dispute: r.d } };
+  });
+
+  registerLensAction("legal", "dispute-offer-add", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    if (r.d.settlement) return { ok: false, error: "already_settled", message: "This dispute is already settled." };
+    const from = params.from === "them" ? "them" : "us";
+    const amount = params.amount === "" || params.amount == null ? null : Number(params.amount);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 1e9)) return badNumber("amount", "must be an amount from 0 to 1,000,000,000");
+    const terms = String(params.terms || "").trim().slice(0, 1000);
+    if (amount === null && !terms) return { ok: false, error: "an offer needs an amount or terms" };
+    // A new offer from one side answers the last open offer from the other side as "countered".
+    for (const o of r.d.offers) if (o.status === "open" && o.from !== from) o.status = "countered";
+    const offer = { id: uid("offer"), from, amount, terms, status: "open", at: isoNow() };
+    r.d.offers.push(offer);
+    saveLegalState();
+    return { ok: true, result: { offer, dispute: r.d } };
+  });
+
+  registerLensAction("legal", "dispute-offer-respond", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    const offer = r.d.offers.find((o) => o.id === String(params.offerId || ""));
+    if (!offer) return { ok: false, error: "offer not found" };
+    if (offer.status !== "open") return { ok: false, error: "offer_not_open", message: `That offer is already ${offer.status}.` };
+    if (!["accepted", "rejected"].includes(params.response)) return { ok: false, error: "response must be accepted or rejected" };
+    offer.status = params.response;
+    offer.respondedAt = isoNow();
+    saveLegalState();
+    return { ok: true, result: { offer, dispute: r.d } };
+  });
+
+  registerLensAction("legal", "dispute-settle", (ctx, _a, params = {}) => {
+    const r = findDispute(ctx, params.matterId); if (r.error) return { ok: false, ...r };
+    if (r.d.settlement) return { ok: false, error: "already_settled", message: "This dispute is already settled." };
+    const accepted = r.d.offers.find((o) => o.status === "accepted");
+    const amount = params.amount === "" || params.amount == null ? (accepted ? accepted.amount : null) : Number(params.amount);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 1e9)) return badNumber("amount", "must be an amount from 0 to 1,000,000,000");
+    const terms = String(params.terms || (accepted ? accepted.terms : "") || "").trim().slice(0, 2000);
+    if (amount === null && !terms) return { ok: false, error: "a settlement needs an amount or terms" };
+    r.d.settlement = { amount, terms, date: /^\d{4}-\d{2}-\d{2}$/.test(String(params.date || "")) ? String(params.date) : isoDay(), recordedAt: isoNow(), moneyMoved: false };
+    saveLegalState();
+    return { ok: true, result: { settlement: r.d.settlement, dispute: r.d } };
   });
 
   // Legal Q&A "Save to matter" (dossier step 14): keep the answer, its citations and the jurisdiction on the matter.

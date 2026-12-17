@@ -19,6 +19,11 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/components/disputes/CasesPanel', () => ({ CasesPanel: () => null }));
+vi.mock('@/components/ethics/DecisionToolkit', () => ({ DecisionToolkit: () => null }));
+vi.mock('@/components/ethics/PhilosophyStack', () => ({ PhilosophyStack: () => null }));
+vi.mock('@/components/audit/ComplianceSuite', () => ({ ComplianceSuite: () => null }));
+vi.mock('@/components/privacy/DataControlsPanel', () => ({ DataControlsPanel: () => null }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -83,6 +88,6 @@ describe('Legal dossier step 1 — no workbench strip, no dead links', () => {
   it('the Legal destination no longer lists Audit, Ethics, Privacy or Law as strip links', async () => {
     const { DESTINATIONS } = await import('@/lib/destinations');
     const legal = DESTINATIONS.find((d: { id: string }) => d.id === 'legal') as { absorbs?: string[] };
-    expect(legal.absorbs).toEqual(['disputes']);
+    expect(legal.absorbs).toEqual([]);
   });
 });

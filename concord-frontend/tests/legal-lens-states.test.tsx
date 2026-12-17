@@ -26,6 +26,11 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 
+vi.mock('@/components/disputes/CasesPanel', () => ({ CasesPanel: () => null }));
+vi.mock('@/components/ethics/DecisionToolkit', () => ({ DecisionToolkit: () => null }));
+vi.mock('@/components/ethics/PhilosophyStack', () => ({ PhilosophyStack: () => null }));
+vi.mock('@/components/audit/ComplianceSuite', () => ({ ComplianceSuite: () => null }));
+vi.mock('@/components/privacy/DataControlsPanel', () => ({ DataControlsPanel: () => null }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
 vi.mock('@/hooks/useRealtimeLens', () => ({

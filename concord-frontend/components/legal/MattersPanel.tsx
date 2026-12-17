@@ -2,6 +2,7 @@
 
 import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
+import { DisputePanel, type DisputeState } from '@/components/legal/DisputePanel';
 import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
 import { Briefcase, Loader2, Plus, X, Archive, ChevronRight, Pencil, Sparkles } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -19,6 +20,7 @@ interface Matter {
   hourlyRate: number; billingType: string;
   openedAt: string; closedAt: string | null;
   description: string; partyIds: string[]; sample?: boolean;
+  adverseParties?: string[]; dispute?: DisputeState;
 }
 interface Detail {
   matter: Matter;
@@ -30,7 +32,7 @@ interface Detail {
   events: Array<{ id: string; title: string; date: string; kind: string }>;
 }
 
-const TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','other'];
+const TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','dispute','other'];
 const BILLING = ['hourly','flat','contingency','pro_bono'];
 const STATUSES = ['intake','open','pending','closed','archived'];
 
@@ -334,6 +336,11 @@ export function MattersPanel() {
                   <Tile label="Trust" value={`$${detail.totals.trustBalance.toLocaleString()}`} tone="cyan" />
                   <Tile label="Docs" value={String(detail.documents.length)} sub={`${detail.events.length} events`} tone="gray" />
                 </div>
+
+                {detail.matter.matterType === 'dispute' && (
+                  <DisputePanel matterId={detail.matter.id} adverseParties={detail.matter.adverseParties || []} dispute={detail.matter.dispute}
+                    onChanged={() => openDetail(detail.matter.id)} />
+                )}
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div><span className="text-gray-400">Type:</span> <span className="text-white">{detail.matter.matterType.replace(/_/g, ' ')}</span></div>
