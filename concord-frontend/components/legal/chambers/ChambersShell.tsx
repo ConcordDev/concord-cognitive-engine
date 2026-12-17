@@ -18,6 +18,7 @@
  * and stay, roomed in Research.
  */
 import { useState } from 'react';
+import { useViewport } from '@/hooks/useViewport';
 import { MessageSquare } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { MobileTabBar } from '@/components/mobile/MobileTabBar';
@@ -41,6 +42,9 @@ import { IntakeConflictsRoom } from './rooms/IntakeConflictsRoom';
 
 export function ChambersShell() {
   useLensNav('legal');
+  // On a phone the bottom room bar is the one room switcher; the top rail would be a second one.
+  const { isMobile, isTouch } = useViewport();
+  const phone = isMobile || isTouch;
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('legal');
   // Deep-link (?room=contracts from the /lenses/law redirect, or any
   // ?room= link): read once, lazily, at first render — no effect, no
@@ -89,7 +93,7 @@ export function ChambersShell() {
 
         <div className="mt-5 flex flex-col gap-5 lg:flex-row">
           {/* Room rail — silk black; vertical on desktop, a strip below lg. */}
-          <nav
+          {!phone && <nav
             aria-label="Chambers rooms"
             className="flex shrink-0 gap-1 overflow-x-auto rounded-2xl bg-[var(--ch-rail)] p-1.5 lg:sticky lg:top-4 lg:w-56 lg:flex-col lg:overflow-visible"
           >
@@ -112,7 +116,7 @@ export function ChambersShell() {
                 </button>
               );
             })}
-          </nav>
+          </nav>}
 
           {/* Room content */}
           <div className="min-w-0 flex-1">
@@ -151,6 +155,7 @@ export function ChambersShell() {
       <MobileTabBar
         tabs={CHAMBERS_ROOMS.map((r) => ({ id: r.id, label: r.label, icon: r.icon }))}
         active={room}
+        className="border-[var(--ch-rail)] bg-[var(--ch-rail)]"
         onSelect={(id) => setRoom(id as ChambersRoomId)}
       />
     </LensShell>

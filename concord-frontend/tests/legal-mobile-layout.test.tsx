@@ -46,9 +46,21 @@ vi.mock('@/hooks/useRealtimeLens', () => ({
   useRealtimeLens: () => ({ data: null, insights: [], isLive: false, lastUpdated: null }),
 }));
 
+const viewport = { isMobile: false, isTouch: false };
+vi.mock('@/hooks/useViewport', () => ({ useViewport: () => viewport }));
+
 import LegalLensPage from '@/app/lenses/legal/page';
 
-describe('FIX-legal-010 — Chambers room rail at 390px', () => {
+describe('Legal dossier step 12 — one room switcher on a phone', () => {
+  it('drops the top rail on a phone so the bottom room bar is the only switcher', () => {
+    viewport.isMobile = true; viewport.isTouch = true;
+    render(<LegalLensPage />);
+    expect(screen.queryByRole('navigation', { name: 'Chambers rooms' })).toBeNull();
+    viewport.isMobile = false; viewport.isTouch = false;
+  });
+});
+
+describe('FIX-legal-010 — Chambers room rail on a narrow desktop window', () => {
   it('scrolls horizontally below lg so all six rooms stay reachable', () => {
     render(<LegalLensPage />);
     const nav = screen.getByRole('navigation', { name: 'Chambers rooms' });
