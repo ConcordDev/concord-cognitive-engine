@@ -178,7 +178,7 @@ export function PaymentsPanel() {
             {loading ? (
               <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
             ) : payments.length === 0 ? (
-              <p className="text-xs text-gray-400 italic py-4 text-center">No payments recorded yet.</p>
+              <p className="text-xs text-gray-400 italic py-4 text-center">No payments recorded yet. Record a check or transfer against a bill to see it here.</p>
             ) : (
               <ul className="space-y-1 max-h-52 overflow-y-auto">
                 {payments.map(p => (

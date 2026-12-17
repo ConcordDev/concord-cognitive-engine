@@ -140,7 +140,7 @@ export function InvoicesPanel() {
         {loading ? (
           <div className="flex items-center justify-center py-10 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
         ) : invoices.length === 0 ? (
-          <div className="px-3 py-10 text-center text-xs text-gray-400">No invoices in this view.</div>
+          <div className="px-3 py-10 text-center text-xs text-gray-400">No invoices in this view. Generate one from unbilled time on a matter to start.</div>
         ) : (
           <ul className="divide-y divide-white/5">
             {invoices.map(inv => {

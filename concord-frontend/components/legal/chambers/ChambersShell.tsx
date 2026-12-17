@@ -33,6 +33,7 @@ import { cn } from '@/lib/utils';
 import './chambers.css';
 import { chambersFontVars } from './chambersFonts';
 import { CHAMBERS_ROOMS, isChambersRoomId, type ChambersRoomId } from './chambersRooms';
+import { OpenMatterChip } from './OpenMatterChip';
 import { MattersRoom } from './rooms/MattersRoom';
 import { TimeTrustRoom } from './rooms/TimeTrustRoom';
 import { ContractsRoom } from './rooms/ContractsRoom';
@@ -90,6 +91,7 @@ export function ChambersShell() {
         <p className="mt-3 text-[13px] leading-relaxed text-[var(--ch-foolscap-text)]">
           Practice management and research help, not legal advice. Consult qualified counsel for legal decisions.
         </p>
+        <OpenMatterChip />
 
         <div className="mt-5 flex flex-col gap-5 lg:flex-row">
           {/* Room rail — silk black; vertical on desktop, a strip below lg. */}

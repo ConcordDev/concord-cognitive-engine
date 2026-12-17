@@ -112,8 +112,10 @@ export function SearchAlertsPanel() {
   async function checkNow(id: string) {
     setCheckingId(id);
     setCheckErrors((prev) => { const n = { ...prev }; delete n[id]; return n; });
-    const r = await lensRun('law', 'search-alert-check', { id });
+    let r: Awaited<ReturnType<typeof lensRun>> | null = null;
+    try { r = await lensRun('law', 'search-alert-check', { id }); } catch { r = null; }
     setCheckingId(null);
+    if (!r?.data) { setCheckErrors((prev) => ({ ...prev, [id]: 'Check failed.' })); return; }
     if (r.data?.ok) {
       setCheckResults((prev) => ({ ...prev, [id]: r.data.result as CheckResult }));
       await load();

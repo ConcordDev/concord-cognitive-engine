@@ -122,7 +122,7 @@ describe('SearchAlertsPanel', () => {
 
   it('"Check now" calls search-alert-check and renders the REAL new-results returned', async () => {
     lensRun
-      .mockResolvedValueOnce(listResponse([ALERT]))
+      .mockResolvedValueOnce(listResponse([RECENT]))
       .mockResolvedValueOnce({
         data: {
           ok: true,
@@ -135,7 +135,7 @@ describe('SearchAlertsPanel', () => {
           error: null,
         },
       })
-      .mockResolvedValueOnce(listResponse([{ ...ALERT, neverChecked: false, checkCount: 1, lastCheckTotalResults: 1, hoursSinceLastCheck: 0 }]));
+      .mockResolvedValueOnce(listResponse([{ ...RECENT, neverChecked: false, checkCount: 1, lastCheckTotalResults: 1, hoursSinceLastCheck: 0 }]));
 
     render(<SearchAlertsPanel />);
     const row = (await screen.findByText('QI watch')).closest('li') as HTMLElement;
@@ -151,7 +151,7 @@ describe('SearchAlertsPanel', () => {
 
   it('"Check now" with zero new results reports it honestly (not an error, not silence)', async () => {
     lensRun
-      .mockResolvedValueOnce(listResponse([ALERT]))
+      .mockResolvedValueOnce(listResponse([RECENT]))
       .mockResolvedValueOnce({
         data: {
           ok: true,

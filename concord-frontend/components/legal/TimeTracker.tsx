@@ -181,7 +181,7 @@ export function TimeTracker() {
           {loading ? (
             <div className="flex items-center justify-center py-10 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
           ) : entries.length === 0 ? (
-            <div className="px-3 py-10 text-center text-xs text-gray-400">No time entries.</div>
+            <div className="px-3 py-10 text-center text-xs text-gray-400">No time entries yet. Start the timer above or add hours by hand; they flow into the next bill for the matter.</div>
           ) : (
             <ul className="divide-y divide-white/5">
               {entries.slice(0, 100).map(e => (
@@ -192,8 +192,8 @@ export function TimeTracker() {
                   )}>{e.status === 'non_billable' ? 'NB' : e.status}</span>
                   <span className="text-[10px] font-mono text-gray-400 w-20">{e.date}</span>
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs text-white truncate">{e.description || <span className="text-gray-400 italic">(no description)</span>}</div>
-                    <div className="text-[10px] text-gray-400 truncate">{e.matterName}</div>
+                    <div className="text-xs text-white line-clamp-2 break-words" title={e.description}>{e.description || <span className="text-gray-400 italic">(no description)</span>}</div>
+                    <div className="text-[10px] text-gray-400 truncate" title={e.matterName}>{e.matterName}</div>
                   </div>
                   <span className="text-xs font-mono text-gray-400">{e.hours.toFixed(2)}h × {formatMoney(e.rate)}</span>
                   <span className="text-sm font-mono tabular-nums text-white w-20 text-right">{formatMoney(e.amount)}</span>

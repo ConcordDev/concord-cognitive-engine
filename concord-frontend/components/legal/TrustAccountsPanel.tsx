@@ -207,7 +207,7 @@ export function TrustAccountsPanel() {
 
             {/* Under 600 px the ledger is a list of cards so amounts never run together. */}
             <ul aria-label="Trust ledger" className="divide-y divide-white/5 text-xs min-[600px]:hidden">
-              {balance?.byMatter.length === 0 && <li className="py-6 text-center italic text-gray-400">No trust ledger activity yet.</li>}
+              {balance?.byMatter.length === 0 && <li className="py-6 text-center italic text-gray-400">No trust ledger activity yet. Record a deposit to open a client balance.</li>}
               {balance?.byMatter.map(b => (
                 <li key={b.matterId} className="space-y-1 py-2">
                   <div className="text-white">{b.matterName}{b.clientName ? <span className="text-gray-400"> · {b.clientName}</span> : null}</div>
@@ -225,7 +225,7 @@ export function TrustAccountsPanel() {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {balance?.byMatter.length === 0 && (
-                  <tr><td colSpan={5} className="py-6 text-center text-gray-400 italic">No trust ledger activity yet.</td></tr>
+                  <tr><td colSpan={5} className="py-6 text-center text-gray-400 italic">No trust ledger activity yet. Record a deposit to open a client balance.</td></tr>
                 )}
                 {balance?.byMatter.map(b => (
                   <tr key={b.matterId} className="hover:bg-white/[0.03]">
