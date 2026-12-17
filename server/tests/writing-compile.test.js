@@ -50,7 +50,7 @@ describe("compile to binary formats", () => {
   });
 
   it("EPUB has mimetype first and stored, an OPF, nav and a file per chapter", async () => {
-    const r = await cw("compile-export", A, { projectId: await book(), format: "epub" });
+    const r = await cw("compile-export", A, { projectId: await book(), format: "epub3" });
     assert.equal(r.ok, true);
     const buf = Buffer.from(r.result.body, "base64");
     assert.equal(buf.readUInt32LE(0), 0x04034b50);

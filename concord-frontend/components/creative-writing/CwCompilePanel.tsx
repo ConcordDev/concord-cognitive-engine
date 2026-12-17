@@ -22,7 +22,7 @@ interface Compiled {
 
 const FORMATS: { id: string; label: string }[] = [
   { id: 'docx', label: 'Word (.docx)' },
-  { id: 'epub', label: 'E-book (.epub)' },
+  { id: 'epub3', label: 'E-book (.epub)' },
   { id: 'pdf', label: 'PDF' },
   { id: 'markdown', label: 'Markdown' },
   { id: 'html', label: 'HTML' },
