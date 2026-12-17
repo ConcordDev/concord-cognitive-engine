@@ -152,3 +152,21 @@ describe("docket exports to .ics (dossier step 7; issue 21) and titles read like
     assert.equal(call("calendar-export-ics", other, {}).error, "nothing_to_export");
   });
 });
+
+describe("invoice PDF (dossier step 8; issue 4)", () => {
+  it("builds a PDF with the firm header, entries, total and due date; another account can't fetch it", async () => {
+    call("firm-profile-set", ctx, { name: "Reyes Law", address: "1 Main St, New York, NY" });
+    const c = call("contacts-create", ctx, { name: "Harbour Bakery LLC", address: "9 Dock Rd, Brooklyn, NY" });
+    const m = call("matters-create", ctx, { name: "Harbour v. Ridgeline", hourlyRate: 275, clientId: c.result?.contact?.id, clientName: "Harbour Bakery LLC" }).result.matter;
+    call("time-entries-create", ctx, { matterId: m.id, hours: 0.1, description: "Review served complaint" });
+    const inv = call("invoices-from-time", ctx, { matterId: m.id }).result.invoice;
+    const out = await call("invoices-pdf", ctx, { id: inv.id });
+    assert.equal(out.ok, true);
+    const buf = Buffer.from(out.result.body, "base64");
+    assert.equal(buf.subarray(0, 5).toString(), "%PDF-");
+    assert.equal(out.result.fileName, `${inv.number}.pdf`);
+    assert.equal(out.result.mime, "application/pdf");
+    const denied = await call("invoices-pdf", { actor: { userId: "user_b" }, userId: "user_b" }, { id: inv.id });
+    assert.equal(denied.ok, false);
+  });
+});

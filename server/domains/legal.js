@@ -9,6 +9,7 @@
 // docs/lens-specs/legal-capability-map.md as DATA-SOURCING — reclassified
 // to CURATION because the primary source (state rules of civil procedure)
 // is real public-domain legal text, just not aggregated behind a free API.
+import { buildInvoicePdf } from "../lib/legal-invoice-pdf.js";
 import { buildIcs } from "../lib/legal-ics.js";
 import { rollForward } from "../lib/legal-holidays.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
@@ -325,6 +326,7 @@ export default function registerLegalActions(registerLensAction) {
     if (!s.intakeSubs)   s.intakeSubs   = new Map();   // submitted responses
     if (!s.payments)     s.payments     = new Map();   // client payment records
     if (!s.budgets)      s.budgets      = new Map();   // matter budgets (keyed matterId)
+    if (!s.firm)         s.firm         = new Map();   // firm letterhead per user
     return s;
   }
   function saveLegalState() {
@@ -1015,6 +1017,33 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     return { ok: true, result: { invoice } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // Firm letterhead used on invoices.
+  registerLensAction("legal", "firm-profile-get", (ctx) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: { firm: s.firm.get(aid(ctx)) || { name: "", address: "", phone: "", email: "" } } };
+  });
+  registerLensAction("legal", "firm-profile-set", (ctx, _a, params = {}) => {
+    const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const clip = (v, n) => String(v ?? "").trim().slice(0, n);
+    const firm = { name: clip(params.name, 120), address: clip(params.address, 400), phone: clip(params.phone, 40), email: clip(params.email, 120) };
+    s.firm.set(aid(ctx), firm);
+    saveLegalState();
+    return { ok: true, result: { firm } };
+  });
+
+  // The invoice as a PDF the client can open: firm header, client address, matter, entries, total, due date.
+  registerLensAction("legal", "invoices-pdf", async (ctx, _a, params = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aid(ctx);
+      const invoice = ensureBucket(s.invoices, userId).find((i) => i.id === String(params.id || ""));
+      if (!invoice) return { ok: false, error: "invoice not found" };
+      const contact = invoice.clientId ? ensureBucket(s.contacts, userId).find((c) => c.id === invoice.clientId) : null;
+      const pdf = await buildInvoicePdf(invoice, s.firm.get(userId) || {}, { name: contact?.name || invoice.clientName, address: contact?.address || "" });
+      return { ok: true, result: { encoding: "base64", body: pdf.toString("base64"), mime: "application/pdf", fileName: `${invoice.number}.pdf` } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
 
   registerLensAction("legal", "invoices-list", (ctx, _a, params = {}) => {
     const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };

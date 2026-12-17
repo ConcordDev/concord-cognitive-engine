@@ -8,6 +8,7 @@ import { calendarDateKey } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 import { formatMoney } from '@/lib/legal-money';
+import { downloadBase64, entryCount } from '@/lib/legal-download';
 
 interface Matter { id: string; name: string }
 interface LegalInvoice {
@@ -58,6 +59,27 @@ export function InvoicesPanel() {
     } catch (e) { console.error('[Invoices] bill failed', e); }
   }
 
+  const [firm, setFirm] = useState({ name: '', address: '', phone: '', email: '' });
+  const [letterheadOpen, setLetterheadOpen] = useState(false);
+  useEffect(() => {
+    void lensRun({ domain: 'legal', action: 'firm-profile-get', input: {} })
+      .then((r) => { const f = r.data?.result?.firm; if (f) setFirm((cur) => ({ ...cur, ...f })); })
+      .catch(() => { /* letterhead is optional */ });
+  }, []);
+  async function saveFirm() {
+    const r = await lensRun({ domain: 'legal', action: 'firm-profile-set', input: firm });
+    showToast(r.data?.ok === false ? 'error' : 'success', r.data?.ok === false ? 'Could not save the letterhead.' : 'Letterhead saved. It prints on every invoice PDF.');
+  }
+
+  async function downloadPdf(id: string) {
+    try {
+      const r = await lensRun({ domain: 'legal', action: 'invoices-pdf', input: { id } });
+      const out = r.data?.result as { body?: string; fileName?: string; mime?: string } | null | undefined;
+      if (!out?.body) { console.error('[Invoices] pdf failed', r.data?.error); return; }
+      downloadBase64(out.body, out.fileName || 'invoice.pdf', out.mime || 'application/pdf');
+    } catch (e) { console.error('[Invoices] pdf failed', e); }
+  }
+
   async function markPaid(id: string) {
     try {
       await lensRun({ domain: 'legal', action: 'invoices-mark-paid', input: { id } });
@@ -79,6 +101,21 @@ export function InvoicesPanel() {
           <option value="all">All</option>
         </select>
       </header>
+
+      <div className="px-4 py-2 border-b border-white/10 text-[11px]">
+        <button type="button" onClick={() => setLetterheadOpen((v) => !v)} aria-expanded={letterheadOpen} className="underline text-amber-300">
+          {letterheadOpen ? 'Hide letterhead' : firm.name ? `Letterhead: ${firm.name}` : 'Set your letterhead (printed on invoice PDFs)'}
+        </button>
+        {letterheadOpen && (
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <input aria-label="Firm name" value={firm.name} onChange={(e) => setFirm({ ...firm, name: e.target.value })} placeholder="Firm name" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+            <input aria-label="Firm phone" value={firm.phone} onChange={(e) => setFirm({ ...firm, phone: e.target.value })} placeholder="Phone" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+            <input aria-label="Firm address" value={firm.address} onChange={(e) => setFirm({ ...firm, address: e.target.value })} placeholder="Address" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+            <input aria-label="Firm email" value={firm.email} onChange={(e) => setFirm({ ...firm, email: e.target.value })} placeholder="Email" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+            <button type="button" onClick={() => void saveFirm()} className="px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400">Save letterhead</button>
+          </div>
+        )}
+      </div>
 
       {/* "Bill from unbilled time" — Clio Manage AI parity */}
       <div className="p-3 grid grid-cols-12 gap-2 border-b border-white/10 bg-amber-500/[0.03]">
@@ -114,9 +151,10 @@ export function InvoicesPanel() {
                         <span className="truncate">{inv.matterName}</span>
                         {overdue && <span className="text-[9px] uppercase text-rose-300">Overdue</span>}
                       </div>
-                      <div className="text-[10px] text-gray-400">{inv.clientName || '—'} · {inv.lineItems.length} time entries · issued {inv.issuedAt}</div>
+                      <div className="text-[10px] text-gray-400">{inv.clientName || '—'} · {entryCount(inv.lineItems.length)} · issued {inv.issuedAt} · due {inv.dueAt}</div>
                     </div>
                     <div className="text-sm font-mono tabular-nums text-white w-24 text-right">{formatMoney(inv.total)}</div>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); void downloadPdf(inv.id); }} className="text-[11px] underline text-amber-300" aria-label={`Download ${inv.number} as PDF`}>PDF</button>
                     {inv.status === 'open' ? (
                       <button onClick={(e) => { e.stopPropagation(); markPaid(inv.id); }} className="px-2 py-1 text-[10px] rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 inline-flex items-center gap-1">
                         <CheckCircle className="w-3 h-3" />Mark paid
