@@ -3,7 +3,7 @@
 import { showToast } from '@/components/common/Toasts';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useEffect, useState, useRef } from 'react';
-import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import { Timer, Loader2, Plus, Play, Square, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -38,11 +38,8 @@ export function TimeTracker() {
   const dataVersion = useLegalDataVersion();
   useEffect(() => { refresh(); }, [dataVersion]);
   // The matter open in Matters is the one the timer and the manual entry start on.
-  useEffect(() => {
-    if (!openMatter) return;
-    setDraft((d) => (d.matterId ? d : { ...d, matterId: openMatter }));
-    setManualDraft((d) => (d.matterId ? d : { ...d, matterId: openMatter }));
-  }, [openMatter]);
+  const timerMatter = draft.matterId || openMatter;
+  const manualMatter = manualDraft.matterId || openMatter;
   useEffect(() => {
     // Live-tick running timers each second
     if (timers.length === 0) {
@@ -73,10 +70,10 @@ export function TimeTracker() {
   }
 
   async function startTimer() {
-    if (!draft.matterId) return;
+    if (!timerMatter) return;
     try {
-      await lensRun({ domain: 'legal', action: 'timer-start', input: draft });
-      setDraft({ matterId: openMatter, description: '' });
+      await lensRun({ domain: 'legal', action: 'timer-start', input: { ...draft, matterId: timerMatter } });
+      setDraft({ matterId: '', description: '' });
       await refresh();
       bumpLegalData();
     } catch (e) { console.error('[Time] start failed', e); }
@@ -91,13 +88,13 @@ export function TimeTracker() {
   }
 
   async function addManual() {
-    if (!manualDraft.matterId || !manualDraft.hours) return;
+    if (!manualMatter || !manualDraft.hours) return;
     try {
       await lensRun({
         domain: 'legal', action: 'time-entries-create',
-        input: { ...manualDraft, hours: Number(manualDraft.hours) },
+        input: { ...manualDraft, matterId: manualMatter, hours: Number(manualDraft.hours) },
       });
-      setManualDraft({ matterId: openMatter, hours: '', description: '', billable: true });
+      setManualDraft({ matterId: '', hours: '', description: '', billable: true });
       setShowManual(false);
       await refresh();
       bumpLegalData();
@@ -126,12 +123,12 @@ export function TimeTracker() {
           <span className="text-[10px] text-gray-400">{timers.length} running</span>
         </header>
         <div className="p-3 grid grid-cols-12 gap-2 border-b border-white/10">
-          <select value={draft.matterId} onChange={e => setDraft({ ...draft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+          <select value={timerMatter} onChange={e => setDraft({ ...draft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
             <option value="">Pick matter *</option>
             {matters.map(m => <option key={m.id} value={m.id}>{m.name} (${m.hourlyRate}/hr)</option>)}
           </select>
           <input value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="What are you working on?" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <button onClick={startTimer} disabled={!draft.matterId} className="col-span-2 px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40 inline-flex items-center justify-center gap-1">
+          <button onClick={startTimer} disabled={!timerMatter} className="col-span-2 px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40 inline-flex items-center justify-center gap-1">
             <Play className="w-3 h-3" />Start
           </button>
         </div>
@@ -167,7 +164,7 @@ export function TimeTracker() {
 
         {showManual && (
           <div className="p-3 grid grid-cols-12 gap-2 border-b border-white/10">
-            <select value={manualDraft.matterId} onChange={e => setManualDraft({ ...manualDraft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+            <select value={manualMatter} onChange={e => setManualDraft({ ...manualDraft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
               <option value="">Matter *</option>
               {matters.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>

@@ -34,7 +34,7 @@ interface ContractVersion { version: number; label?: string }
 interface ContractApproval { reviewer: string; state: string }
 interface Contract extends ContractSummary {
   clauses: Clause[]; signatures: Signature[]; effectiveDate: string | null;
-  value?: number; renewalDate?: string | null; jurisdiction?: string | null;
+  renewalDate?: string | null; jurisdiction?: string | null;
   /** From contract-detail (lwPresentContract spreads the record). */
   signatureRequest?: SignatureRequest | null;
   versions?: ContractVersion[];

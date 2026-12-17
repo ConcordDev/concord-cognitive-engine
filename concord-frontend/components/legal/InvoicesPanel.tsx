@@ -2,7 +2,7 @@
 
 import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
-import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import { FileText, Loader2, CheckCircle, Sparkles } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { calendarDateKey } from '@/lib/calendar-date';
