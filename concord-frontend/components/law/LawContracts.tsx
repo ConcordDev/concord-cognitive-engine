@@ -34,6 +34,7 @@ interface ContractVersion { version: number; label?: string }
 interface ContractApproval { reviewer: string; state: string }
 interface Contract extends ContractSummary {
   clauses: Clause[]; signatures: Signature[]; effectiveDate: string | null;
+  value?: number; renewalDate?: string | null; jurisdiction?: string | null;
   /** From contract-detail (lwPresentContract spreads the record). */
   signatureRequest?: SignatureRequest | null;
   versions?: ContractVersion[];
@@ -175,6 +176,14 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
   // E-Sign tab below. The contract-sign handler stays registered on the
   // server as legacy; it must not be reachable from the Chambers UI.
   // (Audit §4 step zero; backend pins in law-chambers-esign.test.js.)
+  // Terms the risk review reads: value, dates, jurisdiction. Saved on leaving a field.
+  async function saveTerm(patch: Record<string, string | number>) {
+    if (!active) return;
+    const r = await lensRun('law', 'contract-update', { id: active.id, ...patch });
+    if (r.data?.ok === false) { setCreateError(r.data?.error || 'Could not save that change.'); return; }
+    await reloadActive(); await refresh();
+    if (review) void runReview();
+  }
   async function setStatus(status: string) {
     if (!active) return;
     await lensRun('law', 'contract-update', { id: active.id, status });
@@ -329,6 +338,30 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
 
             {deleteError && <p role="alert" className="text-xs text-rose-300">{deleteError}</p>}
 
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Contract terms">
+              {([
+                ['Value', 'value', 'number', active.value ?? 0],
+                ['Start', 'effectiveDate', 'date', active.effectiveDate ?? ''],
+                ['End', 'expiryDate', 'date', active.expiryDate ?? ''],
+                ['Renews', 'renewalDate', 'date', active.renewalDate ?? ''],
+                ['Jurisdiction', 'jurisdiction', 'text', active.jurisdiction ?? ''],
+              ] as const).map(([label, key, type, current]) => (
+                <label key={`${active.id}-${key}`} className="flex flex-col gap-0.5 text-[10px] uppercase tracking-wider text-gray-400">
+                  {label}
+                  <input
+                    type={type}
+                    defaultValue={current as string | number}
+                    onBlur={(e) => {
+                      const v = e.target.value;
+                      if (String(current) === v) return;
+                      void saveTerm({ [key]: key === 'value' ? Number(v) || 0 : v });
+                    }}
+                    className="bg-black/50 border border-white/15 rounded px-2 py-1 text-xs normal-case tracking-normal text-white"
+                  />
+                </label>
+              ))}
+            </div>
+
             <div className="flex gap-2">
               <button onClick={runReview} className="px-2.5 py-1 text-xs rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 inline-flex items-center gap-1">
                 <ShieldCheck className="w-3 h-3" />Review risk
@@ -403,7 +436,9 @@ export const LawContracts = forwardRef<LawContractsHandle, { onContractsChange?:
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">Clause library</p>
                   <div className="space-y-1 max-h-44 overflow-y-auto">
-                    {Object.entries(library).map(([cat, clauses]) => clauses.map(c => (
+                    {Object.entries(library).map(([cat, clauses]) => clauses
+                      .filter(c => !active.clauses.some(x => x.title.toLowerCase() === c.title.toLowerCase()))
+                      .map(c => (
                       <button key={cat + c.title} onClick={() => addClause(cat, c)}
                         className="w-full text-left bg-black/40 hover:bg-neon-cyan/10 rounded px-2 py-1 flex items-center gap-1">
                         <Plus className="w-3 h-3 text-neon-cyan shrink-0" />

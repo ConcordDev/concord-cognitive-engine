@@ -170,3 +170,36 @@ describe("invoice PDF (dossier step 8; issue 4)", () => {
     assert.equal(denied.ok, false);
   });
 });
+
+describe("contract fields, jurisdiction and clause library (dossier step 9; issues 26, 27)", () => {
+  const callLaw = async (name, params) => {
+    const { default: registerLaw } = await import("../domains/law.js");
+    const acts = new Map();
+    registerLaw((d, n, fn) => acts.set(`${d}.${n}`, fn));
+    return acts.get(`law.${name}`)(ctx, { id: null, data: {}, meta: {} }, params);
+  };
+  it("jurisdiction fills the Governing Law blank, in existing and new clauses; review re-scores", async () => {
+    const c = (await callLaw("contract-create", { title: "POS services", counterparty: "Tillwise", value: 12000, expiryDate: "2027-12-31" })).result.contract;
+    await callLaw("clause-add", { contractId: c.id, title: "Governing Law", text: "Governed by the laws of the stated jurisdiction." });
+    const before = (await callLaw("contract-review", { id: c.id })).result;
+    assert.ok(before.findings.some((f) => /jurisdiction/i.test(f.message)));
+    const upd = (await callLaw("contract-update", { id: c.id, jurisdiction: "New York", renewalDate: "2027-11-01" })).result.contract;
+    assert.equal(upd.jurisdiction, "New York");
+    assert.equal(upd.renewalDate, "2027-11-01");
+    assert.match(upd.clauses[0].text, /laws of New York\./);
+    const after = (await callLaw("contract-review", { id: c.id })).result;
+    assert.ok(!after.findings.some((f) => /jurisdiction/i.test(f.message)));
+    assert.ok(after.riskScore < before.riskScore);
+    const added = (await callLaw("clause-add", { contractId: c.id, title: "Dispute Resolution", text: "Venue is the stated jurisdiction." })).result.clause;
+    assert.equal(added.text, "Venue is New York.");
+  });
+  it("a clause already in the contract is refused and marked in the library", async () => {
+    const c = (await callLaw("contract-create", { title: "NDA" })).result.contract;
+    await callLaw("clause-add", { contractId: c.id, title: "Confidentiality", text: "x" });
+    const dup = await callLaw("clause-add", { contractId: c.id, title: "confidentiality", text: "y" });
+    assert.equal(dup.error, "already_in_contract");
+    const lib = (await callLaw("clause-library", { contractId: c.id, category: "general" })).result.clauses;
+    assert.equal(lib.find((x) => x.title === "Confidentiality").alreadyInContract, true);
+    assert.equal(lib.find((x) => x.title === "Entire Agreement").alreadyInContract, false);
+  });
+});

@@ -1291,14 +1291,23 @@ export default function registerLawActions(registerLensAction) {
   // Clauses a well-formed contract should carry — drives contract-review.
   const RECOMMENDED_CLAUSES = ["Confidentiality", "Limitation of Liability", "Governing Law", "Dispute Resolution", "Termination for Convenience"];
 
-  registerLensAction("law", "clause-library", (_ctx, _a, params = {}) => {
+  // "the stated jurisdiction" is a blank until the contract says which one.
+  const fillJurisdiction = (text, jurisdiction) =>
+    jurisdiction ? String(text).replace(/the stated jurisdiction/gi, jurisdiction) : String(text);
+
+  registerLensAction("law", "clause-library", (ctx, _a, params = {}) => {
+    // With a contractId, each clause says whether the contract already carries it.
+    const s0 = params.contractId ? getLawState() : null;
+    const owned = s0 ? lwList(s0, lwActor(ctx)).find((x) => x.id === params.contractId) : null;
+    const have = new Set((owned?.clauses || []).map((cl) => String(cl.title).toLowerCase()));
+    const mark = (list) => list.map((c) => ({ ...c, alreadyInContract: have.has(c.title.toLowerCase()) }));
     const cat = lwClean(params.category, 40).toLowerCase();
-    if (cat && CLAUSE_LIBRARY[cat]) return { ok: true, result: { category: cat, clauses: CLAUSE_LIBRARY[cat] } };
+    if (cat && CLAUSE_LIBRARY[cat]) return { ok: true, result: { category: cat, clauses: mark(CLAUSE_LIBRARY[cat]) } };
     return {
       ok: true,
       result: {
         categories: Object.keys(CLAUSE_LIBRARY).map((c) => ({ category: c, count: CLAUSE_LIBRARY[c].length })),
-        library: CLAUSE_LIBRARY,
+        library: Object.fromEntries(Object.entries(CLAUSE_LIBRARY).map(([k, v]) => [k, mark(v)])),
       },
     };
   });
@@ -1318,6 +1327,8 @@ export default function registerLawActions(registerLensAction) {
       status: "draft",
       effectiveDate: lwClean(params.effectiveDate, 30) || null,
       expiryDate: lwClean(params.expiryDate, 30) || null,
+      renewalDate: lwClean(params.renewalDate, 30) || null,
+      jurisdiction: lwClean(params.jurisdiction, 80) || null,
       clauses: [],
       signatures: [],
       createdAt: lwNow(),
@@ -1357,6 +1368,12 @@ export default function registerLawActions(registerLensAction) {
     if (params.value != null) c.value = Math.max(0, Number(params.value) || 0);
     if (params.effectiveDate != null) c.effectiveDate = lwClean(params.effectiveDate, 30) || null;
     if (params.expiryDate != null) c.expiryDate = lwClean(params.expiryDate, 30) || null;
+    if (params.renewalDate != null) c.renewalDate = lwClean(params.renewalDate, 30) || null;
+    if (params.jurisdiction != null) {
+      c.jurisdiction = lwClean(params.jurisdiction, 80) || null;
+      // Clauses still carrying the blank take the jurisdiction now.
+      for (const cl of c.clauses) if (/the stated jurisdiction/i.test(cl.text)) cl.text = fillJurisdiction(cl.text, c.jurisdiction);
+    }
     if (params.status != null && CONTRACT_STATUSES.includes(params.status)) c.status = params.status;
     c.updatedAt = lwNow();
     saveLaw();
@@ -1379,11 +1396,14 @@ export default function registerLawActions(registerLensAction) {
     if (!c) return { ok: false, error: "contract not found" };
     const title = lwClean(params.title, 120);
     if (!title) return { ok: false, error: "clause title required" };
+    if (c.clauses.some((cl) => String(cl.title).toLowerCase() === title.toLowerCase())) {
+      return { ok: false, error: "already_in_contract", message: `This contract already has a "${title}" clause.` };
+    }
     const clause = {
       id: lwId("cl"),
       category: lwClean(params.category, 40).toLowerCase() || "general",
       title,
-      text: lwClean(params.text, 4000) || "(no text)",
+      text: fillJurisdiction(lwClean(params.text, 4000) || "(no text)", c.jurisdiction),
       addedAt: lwNow(),
     };
     c.clauses.push(clause);
@@ -1414,6 +1434,7 @@ export default function registerLawActions(registerLensAction) {
     for (const m of missing) findings.push({ severity: "warning", message: `Missing recommended clause: ${m}` });
     if (c.clauses.length === 0) findings.push({ severity: "high", message: "Contract has no clauses." });
     if (!c.expiryDate) findings.push({ severity: "info", message: "No expiry date set — contract is open-ended." });
+    if (!c.jurisdiction) findings.push({ severity: "info", message: "No governing jurisdiction set." });
     if (c.value === 0) findings.push({ severity: "info", message: "Contract value is zero or unset." });
     if (c.status === "active" && c.signatures.length < 2) {
       findings.push({ severity: "high", message: "Contract is marked active but has fewer than two signatures." });
