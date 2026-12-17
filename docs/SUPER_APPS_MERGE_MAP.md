@@ -1,5 +1,7 @@
 # Super apps: the merge map
 
+> **Superseded count (Dec 17).** The owner chose a deeper sort. The shelf is now **83 apps**, listed in `docs/SHELF_LIST.md` with the three merge tests. This file still holds the merge groups, splits and corrections that list builds on.
+
 Status: plan, not a build · written 2026-12-17 · nothing in the code changes because of this file
 
 Concord has **267 lenses** today (folders under `concord-frontend/app/lenses/`, not counting `[parent]`). This page lists every super app, the lenses each one absorbs, the lenses that move into Concordia (the game world), and the count you get at the end.

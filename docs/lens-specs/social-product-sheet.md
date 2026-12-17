@@ -106,6 +106,23 @@ Empty states: Following feed empty says "Follow a few people and their posts sho
 
 Reuse: social-layer, `lib/social-feeds.js`, forum's voting and awards, `lib/social-publish.js`, the moderation queue.
 
+## Folded lenses
+
+### answers (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Ask, answer, edit, delete and restore (`question-ask`, `question-list`, `question-detail`, `question-edit`, `question-delete`, `question-restore`, `answer-post`, `answer-edit`, `answer-delete`, `answer-restore`, `comment-add`) | Communities, as a Question topic type in any community |
+| Votes, accepted answer, reputation bounties, privilege tiers (`vote`, `answer-accept`, `bounty-start`, `user-reputation`, `privileges`, `dashboard`) | Communities topic view; accepted answer is the forum's "solved" mark; reputation and badge tier on the You profile |
+| Tags, tag watch, subscriptions, notices (`tag-list`, `tag-watch`, `question-subscribe`, `notifications`, `notifications-mark`) | Communities tags and follow; notices go to the one notification centre |
+| Search, related questions, duplicate check and linking (`search`, `related`, `find-duplicates`, `link-duplicate`) | Communities search, and the "similar questions" check while asking |
+| Edit history with diffs (`revisions`) | Communities topic, History |
+| Flag, close-vote, reopen, mod queue (`flag`, `close-vote`, `reopen`, `mod-queue`, `mod-resolve`) | The one platform moderation queue (Communities, Moderate) |
+| Q&A items in the feed (`feed`) | Home feed, as community activity |
+| Stack Overflow search (outside source) | Communities ask flow: "Search Stack Overflow first" |
+
+Dropped: the Oracle tab (30 STSVK hard-problem pairs) is Concord-internal and goes to Mind of Concord; the "view-event" artifact written on page load exists only so the wiring scanner counts the page.
+
 ## 8. Role walk
 Not yet.
 

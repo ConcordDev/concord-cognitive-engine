@@ -113,6 +113,19 @@ Empty states: Inbox empty says "Start a conversation with someone you follow." P
 
 Reuse: social DM system, message.js channel features, the Gmail client, push delivery.
 
+## Folded lenses
+
+### anon (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Pseudonymous alias, rotate it, alias directory (`identity`, `rotateIdentity`, `directory`) | Inbox, New message, "Message as an alias"; alias settings under your status menu |
+| Alias conversations with sealed sender (`startConversation`, `listConversations`, `readConversation`, `sendMessage`, `deleteConversation`) | Inbox, beside normal DMs and marked as alias chats; rebuilt on the one social DM system |
+| Safety numbers and peer verification (`safetyNumber`, `verifyPeer`) | Inbox, conversation details, Verify |
+| Disappearing messages (`setDisappearing`, `sweepEphemeral`) | Inbox, conversation details, Disappearing messages (offered on every DM, not only alias chats) |
+
+Moves out: the privacy lab (`anonymize`, `privacyRisk`, `differentialPrivacy`, `privacyBudgetStatus`, `privacyBudgetReset`) and the Tor relay status card go to Legal compliance, as the sort says. Note: Concord holds the alias keys, so the alias screens keep this sheet's "not end-to-end encrypted" line.
+
 ## 8. Role walk
 Not yet.
 

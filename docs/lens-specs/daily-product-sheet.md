@@ -142,6 +142,34 @@ Save: a daily writer makes 1–2 entries of 1–3 KB text a day, with 0–3 phot
 
 Reuse: reflection's compose and enrich flow, `RfOnThisDayPanel`, `RfPromptsPanel`, `RfEntriesPanel`, `RfEntryDetailModal`, `year-in-review`, `entry-set-place` with `openMeteoJson`, daily's `EntryHeatmap` and `DraftedTextarea`, Mind's `CrisisPanel`, the private upload path (`POST /api/artifact/upload`).
 
+## Folded lenses
+
+### reflection (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Entries: `entry-create`, `entry-update`, `entry-delete`, `entry-detail`, `entry-list` | Today, the diary page and its editor (the one entry store, built from reflection's model) |
+| Prompts and templates: `prompt-today`, `prompt-library`, `prompt-random`, `templates-list`, `entry-from-template` | Today, the day's prompt and "Use a template" (one merged list) |
+| Photos, place and voice: `entry-attach-media`, `entry-remove-media`, `entry-set-place`, `voice-entry-create` | Today editor (media rebuilt on the private upload path) |
+| On this day: `on-this-day` | Today, earlier years under today's slot |
+| Browse: `calendar-month`, `entry-timeline`, `entry-map`, `entry-search`, `tags-list` | Browse (calendar, timeline, map, search) |
+| Year and counts: `year-in-review`, `journal-stats`, `reflection-dashboard`, `journal-streak` | Year; the streak becomes "days written", with no streak count |
+| Mood over time: `mood-trend` | Year, read from Mind's one mood store |
+| Ask the model: `reflect-deepen`, `entry-summarize` | Today editor, as buttons that say the text goes to the model |
+| Journals: `journal-create`, `journal-list`, `journal-delete` | Settings (journals); journal picker on Today |
+| Export: `journal-export`, `export-history` | Settings, the one full export |
+| Reminder to write: `reminder-set`, `reminder-status` | Settings, Later and off by default |
+| Self-Critique Log tab (`apiHelpers.reflection.status`, `recent`, `selfModel`) | Moves to Mind of Concord (the engine's own quality loop) |
+
+Dropped: `insightExtraction`, `growthMetrics`, `habitTracking` (work only on pasted data); `device-checkin`, `sync-status` (a self-reported device list, not sync); `entry-encrypt`, `entry-decrypt` (repeating-key XOR, not encryption; real client-side encryption is Later); `reflection-goal-set`, `reflection-goal-status` (weekly goal percentage, streak pressure); `live_quote` and the Reddit feed.
+
+### cognitive-replay (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Moments: `moment-choose`, `moment-list`, `moment-detail`, `moment-update`, `moment-delete` | Today, as short one-line entries and "Keep this line" from Chat; listed in Browse (SQLite table migrates into the one store) |
+| Chat activity stats: `stats`, `filter`, `wrapped`, `heatmap`, `event`, `compare`, `snapshot-create`, `snapshot-list`, `snapshot-get`, `snapshot-delete` | Moves to Mind of Concord (turns, brains, tokens and citations describe Concord's work, not the member's days) |
+
 ## 8. Role walk
 Not yet.
 

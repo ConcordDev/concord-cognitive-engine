@@ -119,6 +119,52 @@ Privacy: children's records are private to the family by default and can't be pu
 
 Reuse: `HouseholdHome` panels, parenting `Pg*` panels, home-improvement Gantt and inventory, diy workshop.
 
+## Folded lenses
+
+### energy (from STANDALONE_APPS_SORT)
+
+A new Energy room in Home, with the tabs below. The bill links to Money so housemates can split it.
+
+| Capability | Where it lives |
+|---|---|
+| Live power: `live-sample`, `live-stream`, `energy-dashboard` | Energy room, Now |
+| Readings and usage: `reading-log`, `reading-history`, `usage-breakdown`, `month-comparison`, `consumptionAnalysis` | Energy room, Usage |
+| Devices: `device-add`, `device-list`, `device-update`, `device-delete`, `top-consumers`, `disaggregate` | Energy room, Devices (linked to appliances in the home inventory) |
+| Solar and carbon: `solar-log`, `solar-summary`, `solar-self-consumption`, `solarEstimate`, `carbonFootprint` | Energy room, Solar |
+| Rates and bills: `rate-set`, `rate-get`, `bill-estimate`, `cost-projection`, `tou-set`, `tou-get`, `tou-breakdown`, `cheapest-window` | Energy room, Bills; the monthly bill can go to Money as a shared expense |
+| Usage goals and alerts: `goal-set`, `goal-list`, `goal-delete`, `usage-alerts` | Energy room, Insights |
+| Public rate and mix data: `eia-electricity-rates`, `eia-generation-mix` | Energy room, Rates |
+| Share: usage snapshot, send the estimated bill to a household member, CSV (`EnergyActionStack`) | Energy room, Share |
+| Grid operator calculator: `gridStatus` (demand and capacity in MW) | Moves to Engineering (not a homeowner's job; lens-status already points energy there) |
+
+Dropped: `feed` (pulls UK carbon-intensity periods into public global DTUs; a platform feed job, not this room's). The Concordia station "The Powerhouse" still opens `energy`; point it at this room or retire it.
+
+### pets (from STANDALONE_APPS_SORT)
+
+Weighed against `pets-product-sheet.md`, which argues Pets should stay its own app. It folds because Home already holds the same work for a baby: a shared care log, medicine, growth, appointments and a single-use caregiver code. A pet is cared for the same way by the same household. Pets gets its own room, so nothing in that sheet is lost: its parity sheet and fixes become this room's spec. The pets sheet's "Decision: Pets stays its own app" should change to match if the owner agrees.
+
+A new Pets room in Home, with a pet picker and the tabs below. Pets also appear on "Who lives here?".
+
+| Capability | Where it lives |
+|---|---|
+| Profiles: `pet-add`, `pet-list`, `pet-update`, `pet-delete`, `pet-detail`, `pets-dashboard` | Pets room, pet picker and profile card; Family shows each pet |
+| Daily care log: `activity-log`, `activity-history`, `activity-delete`, `activityScore` | Pets room, Today ("Fed 7:10 by Sam") |
+| Reminders: `reminder-create`, `reminder-list`, `reminder-complete`, `reminder-delete` | Pets room, Today (same reminder path as the rest of Home) |
+| Shots: `vaccine-record`, `vaccine-list`, `vaccine-delete`, `vaccine-due-export`, `vaccinationSchedule` | Pets room, Health |
+| Medicines: `medication-add`, `medication-list`, `medication-delete`, `medicationReminder` | Pets room, Health (dose log; missed-dose wording fixed) |
+| Weight and symptoms: `weight-log`, `weight-history`, `weightTracker`, `symptom-log`, `symptom-list` | Pets room, Health |
+| Vet visits and appointments: `vet-visit-log`, `vet-visit-list`, `vet-visit-delete`, `appointment-book`, `appointment-list`, `appointment-update` | Pets room, Health; appointments also show in Calendar |
+| Records, photos and export: `document-add`, `document-list`, `photo-add`, `photo-timeline`, `photo-delete`, `health-record-export` | Pets room, Records & ID |
+| Lost pet: `lost-card-create`, `lost-card-get`, `lost-card-list`, `lost-card-resolve` | Pets room, Records & ID; the finder sees a public card page outside the app, signed out |
+| Emergency card (saved clinic, own vet, poison lines) | Pets room header, one tap from every tab |
+| Pet costs: `expense-log`, `expense-summary`, `vetCostAnalysis` | Money (Home's expense split), tagged by pet; per-pet total on the Pets room |
+| Household access: `access-grant`, `access-list`, `access-revoke` | Pets room, Sharing (one family access model with the rest of Home) |
+| Sitters the owner invites: `caregiver-register`, `caregiver-list`, `booking-create`, `booking-list`, `booking-update` | Pets room, Sitters (time-limited code, same engine as Baby's caregiver share) |
+| Food: `feedingPlan` | Pets room, Guides |
+| Breeds: `breed-info`, `breeds-all`, `breed-care-guidance`, `feed` (Dog API breeds) | Pets room, Guides (reference shelf with sources) |
+
+Dropped: `live_catfact`, `live_dog` (fun panels, not a job); the open sitter directory and sitter prices (wait on identity checks and money work); household's generic Pets tab (a third pet store, imported once into this room).
+
 ## 8. Role walk
 Not yet.
 

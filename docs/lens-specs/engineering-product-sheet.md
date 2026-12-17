@@ -147,6 +147,24 @@ Save: a real frame is up to a few hundred members; studies and sim jobs per user
 
 Reuse: `fea-solver.js`, `engineering-compute.js`, `columnBucklingCheck`'s honesty block, `toleranceChain`, `partStl`, `feaReport.ts`, `MultiPhysicsPanel`, the URDF parser, FK and clearance libraries, A* `gridPlan`, CCD IK, `safety-envelope.js` with `envelope-artifact.js`, `SafetyEnvelopePanel`, `FsiPanel`, `notComputed()` refusals and non-Newtonian flow's `HONEST_BOUNDARY`.
 
+## Folded lenses
+
+### telecommunications (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Tower and site records (`towerList`, `towerSave`, `towerDelete`) | New Networks room, Sites |
+| RF coverage, COST-231 Hata path loss (`propagationModel`) | Networks, Coverage |
+| Cell overlap and co-channel interference (`interferenceAnalysis`) | Networks, Interference |
+| Subscriber growth and capacity projection (`capacityProjection`) | Networks, Capacity |
+| Topology and backhaul aggregation (`topology`) | Networks, Topology |
+| Spectrum allocation with overlap and guard-band checks (`spectrumList`, `spectrumAllocate`, `spectrumDelete`, `spectrumPlan`) | Networks, Spectrum |
+| Outages and SLA report (`outageList`, `outageReport`, `outageResolve`, `outageDelete`, `slaReport`) | Networks, Outages |
+| Drive-test import and validation against predicted coverage (`driveTestImport`, `driveTestList`, `driveTestValidate`) | Networks, Drive test (same CSV import pattern as Test logs) |
+| Single-shot calculators (`networkCapacity`, `signalQuality`, `coverageMap`, `costPerLine`) | Calcs, beside the electrical, thermal and hydraulic checks |
+
+Dropped: `TelcoRepos`, a GitHub topic list, goes with the other feeds this sheet's build plan removes.
+
 ## 8. Role walk
 Not yet.
 

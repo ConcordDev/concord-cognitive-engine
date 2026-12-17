@@ -155,6 +155,25 @@ Save: blocks save while typing with a 1 s debounce (today text saves on blur and
 
 Reuse: docs' page and block store and its 14 block types, `BlockEditorRow`, inline marks, `TemplatePicker`, `BacklinksPanel`, `VersionHistoryPanel`, the `DeleteSafety` undo window, `newShareToken` and `PublicShareView` at `/shared/docs/[token]`; collab's room ACL, `collab_rooms` tables, `RoomSharingPanel`, the invite-and-accept flow, mention parsing and notifications, follow mode, `yjs-realtime.js` and `useYjsDoc`, CRDT snapshot and restore; the readability maths as a page info line.
 
+## Folded lenses
+
+### collab (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Live co-editing: `docCreate`, `docDelete`, `docList`, `docState`, `docOp`, `docSync`, `cursorUpdate`, `presenceState`, `setFollow` | The page editor: live carets by account name, follow a teammate (collab documents migrate into pages) |
+| Saved states: `docSnapshot`, `docHistory`, `docRestore`, `docCrdtSnapshot`, `docCrdtSnapshotList`, `docCrdtRestore` | History (versions and the slips; restore keeps "Before restore") |
+| Access tiers: `setPermission`, `getPermissions` | Share panel (view, comment, edit; private by default) |
+| Comments: `addComment`, `listComments`, `resolveThread` | Comments beside the block |
+| Mentions and alerts: `notifications`, `markNotificationRead` | The notification bell |
+| Rooms as Spaces: `room-open`, `room-list`, `room-detail`, `room-update`, `room-close`, `room-archive`, `room-unarchive` | Spaces list and space settings (archive and restore) |
+| Space members: `room-invite`, `room-invite-respond`, `room-invite-list`, `room-members`, `room-member-remove` | Space settings, members; invites in "Shared with me" |
+| Space talk and presence: `room-comment-add`, `room-comment-list`, `room-presence-update`, `room-presence-state` | The space's home page (comments, who's here now) |
+| Live sessions: `sessionJoin`, `sessionLeave`, `sessionRoster`, `sessionClose`, `sessionInvite`, `sessionInviteRespond`, `sessionInviteList` | Moves to Messages (calls with chat, screen share and file drop) |
+| Facilitation: `sessionAnalytics`, `contributionScore`, `detectConsensus`, `balanceWorkload`, `summarize_thread`, `extract_actions` (`server.js`) | Moves to Projects (running a team) |
+| `run_council` (`server.js`) | Moves to Council |
+| DTU comment workspaces (`WorkspaceRoster`, `/api/collab/workspaces`) | Moves to DTUs (The Binder) |
+
 ## 8. Role walk
 Not yet.
 

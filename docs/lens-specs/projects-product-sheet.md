@@ -107,6 +107,22 @@ Selection rules: the open engagement or project stays selected across rooms; a r
 
 Reuse: projects' issue engine and command bar, consulting's proposals and portal, services' booking grid.
 
+## Folded lenses
+
+### suffering (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Pain points with severity, frequency, impact, effort and evidence (`pain-list`, `pain-create`, `pain-update`, `pain-delete`, `evidence-add`, `evidence-remove`) | Work, new Discovery tab: the pain board, per project or engagement |
+| Feedback import and analysis, promote to a pain (`painPointMapping`, then `pain-create`) | Work, Discovery, Import |
+| Priority matrix, severity against frequency (`priority-matrix`) | Work, Discovery, Matrix |
+| Themes and auto-clustering (`theme-list`, `theme-create`, `theme-update`, `theme-delete`, `theme-autocluster`) | Work, Discovery, Themes |
+| Root-cause analysis and tree (`rootCause`, `root-cause-tree`) | Work, Discovery, Root cause |
+| Interventions planned and tracked (`interventionDesign`, `intervention-list`, `intervention-track`, `intervention-update`, `intervention-delete`) | Work, Discovery, Interventions; each can open an issue in Work, Issues, linked back to its pain |
+| Snapshots, trends and the report (`snapshot-record`, `trend-view`, `export-report`) | Work, Discovery, Trends; the report can be shared in Portal |
+
+Dropped: the Engine Wellbeing tab and its "Bio age" clock read Concord's own engine metrics (`admin.metrics`, operator only) and go to Mind of Concord; the crisis-lines strip duplicates the Mental Health crisis registry it already links to; the Wikipedia cards on grief, Dukkha and Stoicism belong with Mental Health, not a pain board.
+
 ## 8. Role walk
 Not yet.
 

@@ -109,6 +109,26 @@ Save: a busy practice is about 50 matters, 2,000 time entries a year, a few hund
 
 Reuse: ChambersShell and rooms, `ContractStageStrip`, the lens kit's `SourcedNumber` and honest states, law's redline and diff engine.
 
+## Folded lenses
+
+### tools, e-signature part only (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| E-sign envelopes with HMAC signatures, audit trail, send, verify, void and delete (`esign-create`, `esign-sign`, `esign-send`, `esign-verify`, `esign-verify-token`, `esign-list`, `esign-detail`, `esign-void`, `esign-delete`) | Contracts, Sign. This is a third e-sign path beside `law.contract-esign` and `legal.esign-envelope-*`; it joins the "pick one e-sign path" decision and the losers retire behind the winner |
+
+Moves out: web research (`research`, `research-history`, `research-clear`) to Research; compile (`compile`, `compile-history`) and the GitHub tooling list to Code.
+
+### anon, privacy lab part only (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| k-anonymity generalization, re-identification risk under three attack models, Laplace differential privacy (`anonymize`, `privacyRisk`, `differentialPrivacy`) | Compliance, Privacy lab (wherever the owner settles compliance) |
+| Epsilon budget ledger and reset (`privacyBudgetStatus`, `privacyBudgetReset`) | Compliance, Privacy lab, Budget |
+| Tor network status (live Onionoo relay and bridge counts) | Compliance, Privacy lab, as a reference card |
+
+The ten-row example dataset stays labelled as a teaching example. The messenger part of anon goes to Messages.
+
 ## 8. Role walk
 Not yet.
 

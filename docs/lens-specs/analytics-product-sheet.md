@@ -142,6 +142,38 @@ Save: v1 caps a table at 200,000 rows and 100 columns and says so before import.
 
 Reuse: hypothesis' numerics (`logGamma`, `betaInc`, `gammaP`, `normInv`) and the whole test battery, `assumptionCheck`, `multipleComparison`, `apaReport`, `preregister`; analytics' event engines; `lib/ml-trainer.js`; alliance's HHI.
 
+## Folded lenses
+
+### global (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Search the World Bank catalogue and pull an indicator in as a table (`searchIndicators`, `indicatorTimeseries`) | Tables, a "World data" source beside Import a table |
+| Country profile and quick country facts (`countryProfile`, the REST Countries atlas) | Tables, World data, Country profile panel |
+| World map of one indicator, latest value per country (`choropleth`) | Explore, Map chart type |
+| Countries side by side over the years (`compareCountries`) | Explore, line chart with one line per country |
+| Two indicators across countries, year by year (`scatterExplorer`) | Explore, scatter chart with a year slider |
+| Correlation matrix of 2 to 6 indicators with collinearity flags (`correlationMatrix`) | Test, Relate, Correlation matrix view (works on any table, not only World Bank) |
+| Development index: rank countries on several indicators with min-max scores and grades (`aggregateDashboard`) | Explore, Composite index recipe, beside Concentration (HHI) |
+| Saved and shared explorer views (`saveView`, `listViews`, `renameView`, `deleteView`) | Reports, saved views |
+
+Dropped: `crossDomainSearch` (search across apps belongs to platform search); the Search tab's DTU browser (The Binder already lists DTUs); the stat cards, which only count curated lists.
+
+### temporal (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Import, list, open and delete a series (`dataset-import`, `dataset-list`, `dataset-get`, `dataset-delete`) | Tables (into the one table store; temporal's own series store retires) |
+| Forecast with confidence bands, Holt-Winters with holiday effects (`forecast`, `holidayForecast`) | Forecast, as the engine behind the ETS Must (replaces the straight-line `trendForecast`) |
+| Backtest five baseline models, ranked by MAE, RMSE and MAPE (`backtest`) | Forecast, Accuracy tab (the holdout MAPE Must) |
+| Trend, seasonal and residual split; several seasonal periods at once (`timeSeriesDecompose`, `multiSeasonality`) | Forecast, Decompose tab |
+| Changepoints with the size of each shift (`changepoints`) | Forecast, Changes tab |
+| Anomalies by z-score and IQR with a consensus flag (`anomalyDetection`) | Forecast, Anomalies panel, feeding `alert-*` (the robust anomaly Must) |
+| Lead and lag between two series (`crossCorrelation`) | Test, Relate, Lead and lag view |
+| Expected, optimistic and pessimistic trend scenarios (`simulate`) | Forecast, Scenarios tab |
+
+Dropped: the Rhythms tab (time crystals, archaeology and substrate diff read Concord's own activity, so they go to Mind of Concord); the Tooling tab (a GitHub repo list; Code has repos); the five `server.js` temporal-reasoning helpers (`validate`, `subjective`, `recency`, `frame`, `simTimeline`), which have no screen and stay as REST utilities.
+
 ## 8. Role walk
 Not yet.
 

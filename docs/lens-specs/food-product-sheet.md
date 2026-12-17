@@ -12,10 +12,10 @@ Lenses merged in: `food` (home), `cooking`.
 |---|---|---|
 | cooking | 39 | Keep as the core: one recipe store shared by Recipe Box and Cook Mode, meal plan, shopping by aisle with pantry subtracted, "what can I cook", USDA nutrition, URL and photo import with SSRF guard, cook history |
 | food (home cooking part) | 27 | Merge into cooking's store: recipes, scaling, substitutions, barcode to nutrition, macro rings, JSON-LD recipe import |
-| food (restaurant back of house) | 16 + Kitchen/Ops tabs | **Split out** (proposal): plate costing, purchase orders, prep lists, menu engineering, pour cost, waste, floor plan, waitlist, shifts. This is a restaurant business tool (MarketMan, Toast, 7shifts), not home cooking |
-| food (Yelp clone) | 30 | **Split out with the restaurant tool or drop** (proposal): businesses, reviews, photos, check-ins, reservations |
+| food (restaurant back of house) | 16 + Kitchen/Ops tabs | **Moved to Restaurant (owner's decision, Dec 17).** Plate costing, purchase orders, prep lists, menu engineering, pour cost, waste, floor plan, waitlist, shifts. See `docs/lens-specs/restaurant-product-sheet.md` |
+| food (Yelp clone) | 30 | **Moved to Restaurant (owner's decision, Dec 17).** Businesses, reviews, photos, check-ins, reservations. See `docs/lens-specs/restaurant-product-sheet.md` |
 
-**Proposal for the owner:** two apps instead of one. **Food** (home cooking, this sheet) and a **Restaurant** app (back of house, with reviews and reservations). That would make the count in `docs/SUPER_APPS_MERGE_MAP.md` 165. If the owner keeps one app, the restaurant tools become a separate room and this sheet's first screen still leads with home cooking.
+The owner chose on Dec 17 to split Restaurant out as its own app; Food is home cooking only (`docs/lens-specs/restaurant-product-sheet.md`).
 
 **Fix before ship:**
 - Up to four overlapping stores for recipes, plans, shopping and pantry (generic records, state-backed lists, minted DTUs, PantryTracker). One store each.
@@ -70,7 +70,7 @@ Won't do: diet plans or calorie targets by default; medical nutrition advice ("N
 
 **B. The Farmers' Market.** Chalkboard prices and crates. Signature: a shopping item is chalked off when bought. Close to The Stall (retail).
 
-**C. The Pass.** A restaurant pass with tickets on a rail. Signature: a ticket moves along the rail as each step is done. Best kept for the Restaurant app if it splits out.
+**C. The Pass.** Moved to Restaurant.
 
 ## 4. First ten minutes and defaults
 

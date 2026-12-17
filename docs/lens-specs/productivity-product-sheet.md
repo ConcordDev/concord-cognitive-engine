@@ -151,6 +151,38 @@ Save: a heavy user has 3,000 tasks, 50 projects, 20 habits with years of check-i
 
 Reuse: productivity's 46 task actions and `ProductivityQuickAddPanel`, `ProductivityTodayPanel`, `ProductivityTaskDetail`; attention's `FocusToolkit` timer and planner; goals' `checkin`, `progressChart` and `progressForecast` with their one progress rule; `createNotification` and `server/lib/push.js`; the SSRF-guarded `fetchPublicUrl`; goals' `localDayKey` for local dates.
 
+## Folded lenses
+
+### attention (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Focus timer: `pomodoroStart`, `pomodoroStatus`, `pomodoroInterrupt`, `pomodoroComplete`, `pomodoroStats` | Focus room, the one timer; the running timer also sits in the top bar in every room |
+| Day planner: `plannerGet`, `plannerAddTask`, `plannerMoveTask`, `plannerRemoveTask` | Today room, "Plan today" (timebox real tasks onto hours) |
+| Distraction notes: `distractionLog`, `distractionUpdate`, `distractionDelete`, `distractionSummary` | Focus room, beside the running timer |
+| Focus review: `focusAnalytics`, `focusScore`, `peakHours`, `energyTag` | Focus room, Review panel (minutes by day, task and project; peak hours) |
+| Focus mode: `focusModeGet`, `focusModeSet` | Focus room toggle (mutes Concord toasts and the bell, or is renamed a label) |
+| Attention budget: `attentionBudget` | Today room planner capacity line, Later, labelled an estimate |
+| Focus blocks: `calendarReserve`, `calendarBlocks`, `calendarUpdate`, `calendarRelease` | Moves to Calendar as its focus-time events; the planner shows them as busy |
+| Cognitive threads and the Cognition tab: `status`, `create_thread`, `complete_thread`, `list_threads`, `queue`, `add_background` (`server.js`), dream, forget and repair panels | Moves to Mind of Concord (Concord's own reasoning threads, not a person's focus) |
+
+Dropped: `priorityMatrix` (a second Eisenhower matrix; productivity's `eisenhower-matrix` reads real tasks).
+
+### goals (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Personal goals: generic records `goal`, lens actions `list`, `list_mine` | Goals room, the goal list (moved off generic records into one goals store) |
+| Check-ins and progress: `checkin`, `progressChart`, `progressForecast` | Goals room, goal detail (forecast refuses under 2 check-ins) |
+| Planning a goal: `goalDecomposition`, `dependencies`, `templates` | Goals room, new goal and "link tasks"; decomposed steps become tasks |
+| Goal reminders: `reminder` | The one reminder engine (task reminders, bell and push) |
+| Challenges (generic records `challenge`) | Habits room, as habits with a target count |
+| Milestones panel (completed goals timeline, badges, XP) | Goals room, "Done" list; badges and XP off by default in Settings |
+| Team OKRs: `okrScoring`, `alignmentTree`, `teamGoal` | Goals room, "Team OKRs" section off the first screen, until the owner picks whether Projects takes it |
+| Agent goal autonomy (13 in `server.js`: `propose`, `evaluate`, `approve`, `activate`, `progress`, `complete`, `abandon`, `delete`, `list`, `get`, `auto_propose`, `config`, `status`) | Moves to Agents (Concord's own goal governance) |
+
+Dropped: the Feed tab (a Reddit productivity feed, not the user's job here).
+
 ## 8. Role walk
 Not yet.
 

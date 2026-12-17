@@ -118,6 +118,40 @@ Selection rules: a running simulation keeps running when switching benches; a si
 
 Reuse: `ELNWorkbench`, `ChemStructureLab`, the quantum simulator and decoder, the CAS, bio's sequence stack, materials' honest-refusal helpers.
 
+## Folded lenses
+
+### neuro (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Import EEG or MEG recordings and keep a library (`importSignal`, `listRecordings`, `renameRecording`, `deleteRecording`) | Neuroscience bench (a new drawer under the bench), Recordings |
+| Raw waveform over a time window and a scalp map (`waveformWindow`, `topographicMap`) | Neuroscience bench, Viewer |
+| Filter, reject artifacts and cut epochs around events (`preprocess`, `epochData`) | Neuroscience bench, Pipeline |
+| ERP, time-frequency, source localization and group statistics (`erpAnalysis`, `timeFrequency`, `sourceLocalization`, `statisticalTest`) | Neuroscience bench, Analyses; each result can be attached to a notebook entry |
+| Band power, connectivity and ERP on a disclosed synthetic signal (`frequencyAnalysis`, `connectivityAnalysis`, `erpAnalysis`) | Neuroscience bench, a "Teaching signal" switch, results tagged "teaching model" |
+| Neuroscience papers (arXiv q-bio.NC feed) | Lab's one arXiv feed, field Neuroscience |
+
+Dropped: `train` (a logistic-regression trainer on a built-in toy dataset; Analytics' Model room does this on real tables); the PubMed and Wikipedia panels (Research owns those searches, so Lab links out); the shared realtime panel chrome.
+
+### science (from STANDALONE_APPS_SORT)
+
+| Capability | Where it lives |
+|---|---|
+| Notebook entries (`notebook-add`, `notebook-update`, `notebook-list`, `notebook-delete`) | Notebook (a fifth notebook folded into lab's one signed notebook) |
+| Step-by-step protocol runs with a log (`protorun-start`, `protorun-step`, `protorun-complete`, `protorun-list`, `protorun-delete`) | Protocols, Runs (each run logs the protocol version) |
+| Protocol check (`validateProtocol`) | Protocols, Checklist (named a checklist: it checks for named steps, safety checks and overdue calibration, it does not judge the science) |
+| Reagent stock and use (`reagent-save`, `reagent-consume`, `reagent-list`, `reagent-delete`) | Inventory, Reagents |
+| Samples with a custody trail and an audit (`sampleAudit`, `chainOfCustody`, the Samples list) | Inventory, Samples |
+| Equipment list and calibration check (`calibrationCheck`, the Equipment list) | QC, Equipment |
+| Data tables with a quality report (`dataset-save`, `dataset-list`, `dataset-get`, `dataset-update`, `dataset-delete`, `dataQualityReport`) | Notebook, Data attached to an entry (stored in Analytics' one table store) |
+| Statistics and charts (`stats-descriptive`, `stats-ttest`, `stats-anova`, `stats-regression`, `stats-correlation`, `stats-nonparametric`, `stats-ci`, `chart-render`) | Notebook, Analyse panel that calls Analytics' Test room; the Mann-Whitney test and the confidence-interval tool join Analytics' battery, which lacks them today |
+| Field observations with map points, export and clustering (`dataExport`, `spatialCluster`) | Notebook, Field log panel |
+| Notes on a lab photo (`vision`) | Notebook, on an attached image |
+| Publication export of methods and data (`publication-export`) | Notebook, Export |
+| arXiv tab | Lab's one arXiv feed, by field |
+
+Dropped: the Dashboard and Workbench views as separate screens (they repeat the panels above; their counts move to the Lab home); the mint, DM, publish and agent buttons in the action panel (shared platform chrome, not lab work).
+
 ## 8. Role walk
 Not yet.
 
