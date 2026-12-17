@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { Loader2, SmilePlus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { CrisisCard } from './CrisisCard';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
@@ -31,6 +32,7 @@ export function MhMoodPanel({ onChange }: { onChange: () => void }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mood, setMood] = useState(3);
   const [note, setNote] = useState('');
+  const [risk, setRisk] = useState(false);
   const [armedId, setArmedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editMood, setEditMood] = useState('3');
@@ -60,6 +62,7 @@ export function MhMoodPanel({ onChange }: { onChange: () => void }) {
     const r = await lensRun('mental-health', 'mood-log', { mood, note: note.trim() });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
     setNote(''); setError(null);
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
     await refresh();
   };
 
@@ -75,6 +78,7 @@ export function MhMoodPanel({ onChange }: { onChange: () => void }) {
 
   return (
     <div className="space-y-4">
+      {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {/* Check-in */}
@@ -148,7 +152,8 @@ export function MhMoodPanel({ onChange }: { onChange: () => void }) {
                   <input aria-label="Edit note" value={editNote} onChange={(e) => setEditNote(e.target.value)}
                     className="min-w-0 flex-1 rounded border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-zinc-100" />
                   <button type="button" className="text-sky-300 underline" onClick={async () => {
-                    await lensRun('mental-health', 'mood-update', { id: m.id, mood: Number(editMood), note: editNote });
+                    const ur = await lensRun('mental-health', 'mood-update', { id: m.id, mood: Number(editMood), note: editNote });
+                    if ((ur.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
                     setEditingId(null);
                     await refresh();
                   }}>Save</button>
