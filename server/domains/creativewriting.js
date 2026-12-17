@@ -249,6 +249,54 @@ export default function registerCreativeWritingActions(registerLensAction) {
   });
 
   // ── Chapters (binder folders) ───────────────────────────────────────
+  // ── Full-text search over the caller's quick pages + manuscript scenes ──
+  // Owner-scoped (only the caller's own maps are read), plain-substring match
+  // (never a RegExp built from user text), case-insensitive, capped.
+  const CW_SEARCH_MAX_QUERY = 200;
+  const CW_SEARCH_MAX_RESULTS = 50;
+  // eslint-disable-next-line no-control-regex
+  const cwStripControl = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ");
+  const cwFlat = (v) => cwStripControl(v).replace(/\s+/g, " ");
+  function cwSnippet(flat, at, qlen) {
+    const start = Math.max(0, at - 40);
+    const end = Math.min(flat.length, at + qlen + 80);
+    return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+  }
+  registerLensAction("creative-writing", "search", (ctx, _a, params = {}) => {
+    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = cwAid(ctx);
+    const raw = cwFlat(params.query).trim().slice(0, CW_SEARCH_MAX_QUERY);
+    if (!raw) return { ok: true, result: { query: "", results: [], count: 0, total: 0, truncated: false } };
+    const q = raw.toLowerCase();
+    const results = [];
+    let total = 0;
+    const consider = (kind, id, projectId, projectTitle, title, body, extra = "") => {
+      const flatBody = cwFlat(body);
+      const flatExtra = cwFlat(extra);
+      const inTitle = cwFlat(title).toLowerCase().includes(q);
+      const bodyAt = flatBody.toLowerCase().indexOf(q);
+      const extraAt = flatExtra.toLowerCase().indexOf(q);
+      if (!inTitle && bodyAt < 0 && extraAt < 0) return;
+      total += 1;
+      if (results.length >= CW_SEARCH_MAX_RESULTS) return;
+      results.push({
+        kind, id, projectId, projectTitle, title: cwClean(cwFlat(title), 160),
+        matchIn: bodyAt >= 0 ? "text" : inTitle ? "title" : "synopsis",
+        snippet: bodyAt >= 0 ? cwSnippet(flatBody, bodyAt, q.length)
+          : inTitle ? cwSnippet(flatBody, 0, 0) : cwSnippet(flatExtra, extraAt, q.length),
+        wordCount: cwWords(body),
+      });
+    };
+    const projects = s.projects.get(userId) || [];
+    const titles = new Map(projects.map((p) => [p.id, p.title]));
+    for (const p of projects) consider("page", p.id, p.id, p.title, p.title, p.body || "");
+    for (const sc of (s.scenes.get(userId) || [])) {
+      if (!titles.has(sc.projectId)) continue;
+      consider("scene", sc.id, sc.projectId, titles.get(sc.projectId), sc.title, sc.content || "", sc.synopsis || "");
+    }
+    return { ok: true, result: { query: raw, results, count: results.length, total, truncated: total > results.length } };
+  });
+
   registerLensAction("creative-writing", "chapter-add", (ctx, _a, params = {}) => {
     const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = cwAid(ctx);
