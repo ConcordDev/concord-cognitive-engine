@@ -33,6 +33,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { SaveBar, type SaveStatus } from '@/components/writing/SaveBar';
 import { LensShell } from '@/components/lens/LensShell';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -162,6 +163,7 @@ export default function PoetryPage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -260,6 +262,7 @@ export default function PoetryPage() {
     setEditingId(null);
     setComposing(true);
     setActionError('');
+    setSaveStatus({ kind: 'idle' });
   }, [busy, phase]);
 
   const cancelCompose = useCallback(() => {
@@ -276,14 +279,17 @@ export default function PoetryPage() {
     const lines = body.trim();
     if (!trimmed) {
       setActionError('A title is required.');
+      setSaveStatus({ kind: 'error', message: 'A title is required.' });
       return;
     }
     if (!lines) {
       setActionError('A line is required.');
+      setSaveStatus({ kind: 'error', message: 'A line is required.' });
       return;
     }
     setBusy(true);
     setActionError('');
+    setSaveStatus({ kind: 'saving' });
     try {
       const created = await runPoetry<{ poem?: { id?: string } }>(
         'poem-create',
@@ -302,8 +308,11 @@ export default function PoetryPage() {
       setBody('');
       setComposing(false);
       clearDraft();
+      setSaveStatus({ kind: 'saved', at: new Date() });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not save that poem.');
+      const message = err instanceof Error ? err.message : 'Could not save that poem.';
+      setActionError(message);
+      setSaveStatus({ kind: 'error', message });
     } finally {
       setBusy(false);
     }
@@ -440,17 +449,33 @@ export default function PoetryPage() {
     }
   }, [shareBusyId]);
 
+  const composeStats = counts(body);
   const displayPoems = activeQuery !== '' && searchResults?.q === activeQuery ? searchResults.rows : poems;
   const noMatch = phase === 'ready' && !composing && activeQuery !== '' && displayPoems.length === 0;
   const empty = phase === 'ready' && poems.length === 0 && !composing && !noMatch;
 
   return (
     <LensShell lensId="poetry" asMain={false}>
-      <div data-lens-theme="poetry" className="relative min-h-full bg-black px-8 pb-28 pt-6">
+      <div data-lens-theme="poetry" className="relative min-h-full bg-black px-8 pb-12 pt-6">
         <div className="mb-5 mt-1 flex items-center justify-between gap-4">
           <h1 className="font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Poetry</h1>
           <DTUExportButton domain="poetry" data={{}} compact />
         </div>
+
+        <SaveBar
+          testId="poetry-savebar"
+          composing={phase === 'ready' && composing}
+          title={title}
+          stats={`${composeStats.lines} line${composeStats.lines === 1 ? '' : 's'} · ${composeStats.words} word${composeStats.words === 1 ? '' : 's'}`}
+          status={saveStatus}
+          saveLabel="Save poem"
+          newLabel="+ New poem"
+          busyLabel="Saving…"
+          busy={busy}
+          disabled={phase !== 'ready' || busy}
+          onPrimary={primaryAction}
+          onSave={() => { void savePoem(); }}
+        />
 
         <section
           aria-label="Poem"
@@ -619,7 +644,7 @@ export default function PoetryPage() {
                   data-testid="po-title"
                   maxLength={200}
                   value={title}
-                  onChange={(event) => setTitle(event.target.value)}
+                  onChange={(event) => { setTitle(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                   autoFocus
                 />
@@ -630,7 +655,7 @@ export default function PoetryPage() {
                 <textarea
                   data-testid="po-body"
                   value={body}
-                  onChange={(event) => setBody(event.target.value)}
+                  onChange={(event) => { setBody(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
                   rows={6}
                   className="mt-1 w-full resize-none border-b border-white/15 bg-transparent pb-2 font-mono text-[14px] text-zinc-100 outline-none"
                 />
@@ -650,14 +675,6 @@ export default function PoetryPage() {
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>
         ) : null}
 
-        <button
-          type="button"
-          onClick={primaryAction}
-          disabled={phase !== 'ready' || busy}
-          className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
-        >
-          {composing ? (busy ? 'Saving…' : 'Save poem') : '+ New poem'}
-        </button>
       </div>
     </LensShell>
   );
