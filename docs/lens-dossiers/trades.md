@@ -176,7 +176,7 @@ Recommend the plan's **A. The Job Box**.
 
 **How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
-One PR each, smallest first. Every PR adds tests and keeps the walk's test data loadable.
+Smallest first. Every commit adds tests and keeps the walk's test data loadable.
 
 1. **Honest labels and chrome (small).** Data-tier caption for trades to "Your records, saved to your account" (`manifest.ts`), hide LiveIndicator when not live, fix hour labels (P5), calendar empty copy and plural (P6), money with cents (S10), move the New quote button clear of the music bar and help button (P4), sub-nav per plan (P3). Tests: label snapshot; `formatHour(13) === '1p'`; FAB not overlapping at 390/1440 (layout test or Playwright).
 2. **One job record.** Project desk reads `job-list` as the source of truth; stats count it; one status list (Quoted → Scheduled → On site → Done → Invoiced → Paid) mapped in one place and used by Workbench, Project desk and Field/GPS; dates formatted; quick actions call domain actions by job id or are hidden. Tests: same job, same status in three views; Check Permits on a domain job returns ok; no "not found".

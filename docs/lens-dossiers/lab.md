@@ -282,7 +282,7 @@ requirements; math-001 CAS returns 7/0 unchanged.
 
 **How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
-One PR each, smallest first, each with the test named.
+Smallest first, each commit with the test named.
 
 1. **Honest hazards.** Replace `generate-safety` with a PubChem GHS lookup: resolve the name to a
    CID, read the GHS classification, show each hazard row with its source and retrieval date, and

@@ -163,7 +163,7 @@ Tests that exist:
 
 **How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
-One PR each, smallest first. Every PR names the issue numbers it closes.
+Smallest first. Every commit names the issue numbers it closes.
 
 1. **Remove dead links and the workbench.** Drop the Law/Disputes/Ethics/Audit/Privacy strip links that 404 or duplicate (keep Disputes until PR 13), remove `LegalActionPanel` from `ChambersShell`, delete `ClioSection`, `ClioShell`, `DocsShell`, `LegalTextSearch`. Tests: shell renders without workbench; no link to /lenses/audit. Closes 34, 36; FIX-legal-008, FIX-law-007, FIX-audit-001.
 2. **Readable text everywhere.** Replace amber/zinc/yellow/white classes in the six rooms and their panels with `--ch-*` tokens; disclaimer as one plain line. Tests: jest-axe colour-contrast on each room; snapshot no `amber-`/`zinc-` classes under `components/legal/chambers`. Closes the contrast half of blocker 3, 16, 31 (hide code names).

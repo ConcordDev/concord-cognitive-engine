@@ -180,7 +180,7 @@ Specs on PR 3288: `docs/lens-specs/household-product-sheet.md`, `docs/lens-specs
 
 **How to ship this (the owner's rule, Dec 17):** one PR for the whole lens, with one commit per fix or step, each commit naming the finding it closes. Not a separate PR per step.
 
-One PR each, smallest first. Every PR names the issue numbers it closes.
+Smallest first. Every commit names the issue numbers it closes.
 
 1. **Remove what shouldn't be there.** Drop account-number, policy-number, blood-type and medication fields from Emergency and Family (types, forms, server schema rejects the keys); Emergency header "Who to call and where things are"; remove "Publish Public routine" and the developer action panel from Household. Tests: domain rejects `accountNumber`, `bloodType`, `medications`; no publish action rendered; existing records with those keys load with the keys stripped. Closes 4, 21.
 2. **Honest maintenance dates.** One maintenance model (`intervalDays`, `lastDone`, `nextDue`) in `household.js`; `maintenanceCheck`, `maintenanceDue` and `weeklySummary` read it; the page sends it; migration maps `dueDate` → `nextDue`. Tests: nextDue today+3 → due soon; today−2 → "2 days overdue"; no dates → "No date set", not overdue. Closes 1.
