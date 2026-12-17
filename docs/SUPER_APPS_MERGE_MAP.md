@@ -26,7 +26,7 @@ So this map is rebuilt from what the repo does have:
 
 ## Super apps
 
-Batch = the order product sheets get written (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
+Batch = the order product sheets get written. Sheets done: batch 1 and batch 2 (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
 
 | Super app | Home lens | Absorbs | Lenses | Batch | Notes |
 |---|---|---|---|---|---|
