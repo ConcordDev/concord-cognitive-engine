@@ -489,12 +489,37 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const flatFee = boundedNum(params.flatFee, { min: 0, max: 1_000_000 }, 0);
     if (flatFee === null) return badNumber("flatFee", "must be from 0 to 1000000");
     const seq = ensureSeqLegal(s, userId);
+    // A client typed by name becomes (or links to) a real contact, so conflicts and bills see it.
+    let clientId = params.clientId ? String(params.clientId) : null;
+    const clientName = String(params.clientName || "").trim();
+    let clientContactCreated = false;
+    if (!clientId && clientName) {
+      const contacts = ensureBucket(s.contacts, userId);
+      const same = contacts.find((c) => String(c.name).trim().toLowerCase() === clientName.toLowerCase());
+      if (same) clientId = same.id;
+      else {
+        const contact = {
+          id: uid("party"), number: `P-${String(seq.party).padStart(5, "0")}`, name: clientName, kind: "client",
+          email: "", phone: "", organization: "", address: "", notes: "", createdAt: isoNow(),
+        };
+        seq.party++;
+        contacts.push(contact);
+        clientId = contact.id;
+        clientContactCreated = true;
+      }
+    }
+    const adverseParties = (Array.isArray(params.adverseParties) ? params.adverseParties : String(params.adverseParties || "").split(/[,;\n]/))
+      .map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
+    const dayOrNull = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : null);
     const matter = {
       id: uid("matter"),
       number: `MAT-${String(seq.mat).padStart(5, "0")}`,
       name,
-      clientId: params.clientId ? String(params.clientId) : null,
-      clientName: String(params.clientName || ""),
+      clientId,
+      clientName,
+      adverseParties,
+      responsibleLawyer: String(params.responsibleLawyer || "").trim().slice(0, 120),
+      statuteOfLimitations: dayOrNull(params.statuteOfLimitations),
       matterType: MATTER_TYPES.includes(params.matterType) ? params.matterType : 'other',
       status: 'open',
       jurisdiction: String(params.jurisdiction || ""),
@@ -503,7 +528,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       hourlyRate,
       flatFee,
       billingType: ['hourly','flat','contingency','pro_bono'].includes(params.billingType) ? params.billingType : 'hourly',
-      openedAt: isoDay(),
+      openedAt: dayOrNull(params.openedAt) || isoDay(),
       closedAt: null,
       description: String(params.description || "").slice(0, 1000),
       partyIds: Array.isArray(params.partyIds) ? params.partyIds.map(String) : [],
@@ -511,7 +536,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     seq.mat++;
     ensureBucket(s.matters, userId).push(matter);
     saveLegalState();
-    return { ok: true, result: { matter } };
+    return { ok: true, result: { matter, clientContactCreated } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -520,7 +545,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const id = String(params.id || "");
     const m = ensureBucket(s.matters, aid(ctx)).find(x => x.id === id);
     if (!m) return { ok: false, error: "matter not found" };
-    for (const k of ['name','clientName','jurisdiction','court','caseNumber','description']) {
+    for (const k of ['name','clientName','jurisdiction','court','caseNumber','description','responsibleLawyer']) {
       if (typeof params[k] === 'string') m[k] = params[k];
     }
     for (const k of ['hourlyRate','flatFee']) {
@@ -530,6 +555,8 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     if (MATTER_STATUSES.includes(params.status)) m.status = params.status;
     if (['hourly','flat','contingency','pro_bono'].includes(params.billingType)) m.billingType = params.billingType;
     if (Array.isArray(params.partyIds)) m.partyIds = params.partyIds.map(String);
+    if (Array.isArray(params.adverseParties)) m.adverseParties = params.adverseParties.map((x) => String(x).trim()).filter(Boolean).slice(0, 20);
+    if (params.statuteOfLimitations !== undefined) m.statuteOfLimitations = /^\d{4}-\d{2}-\d{2}$/.test(String(params.statuteOfLimitations || '')) ? String(params.statuteOfLimitations) : null;
     saveLegalState();
     return { ok: true, result: { matter: m } };
   });

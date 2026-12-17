@@ -233,3 +233,27 @@ describe("conflict search catches near misses and says why (dossier step 11; iss
     assert.equal(r.matches[0].reason, "same name");
   });
 });
+
+describe("new matter: client becomes a contact, and the file carries who/when (dossier step 11; issue 15)", () => {
+  it("a typed client creates a contact once and links it; adverse parties are searchable by conflict check", () => {
+    const a = call("matters-create", ctx, { name: "Harbour v. Ridgeline", clientName: "Harbour Bakery LLC", adverseParties: "Ridgeline Supply Inc.; Dock Co", responsibleLawyer: "Reyes", statuteOfLimitations: "2029-03-01", openedAt: "2026-12-01" });
+    const m = a.result.matter;
+    assert.equal(a.result.clientContactCreated, true);
+    assert.ok(m.clientId);
+    assert.deepEqual(m.adverseParties, ["Ridgeline Supply Inc.", "Dock Co"]);
+    assert.equal(m.responsibleLawyer, "Reyes");
+    assert.equal(m.statuteOfLimitations, "2029-03-01");
+    assert.equal(m.openedAt, "2026-12-01");
+    const b = call("matters-create", ctx, { name: "Second matter", clientName: "harbour bakery llc" });
+    assert.equal(b.result.clientContactCreated, false);
+    assert.equal(b.result.matter.clientId, m.clientId);
+    const contacts = call("contacts-list", ctx, {}).result.contacts;
+    assert.equal(contacts.filter((c) => /harbour bakery/i.test(c.name)).length, 1);
+    const hit = call("conflict-search", ctx, { name: "Ridgeline Supply LLC" }).result;
+    assert.ok(hit.matches.some((x) => x.kind === "matter" && /different company type/.test(x.reason)));
+  });
+  it("a malformed date is ignored, not stored", () => {
+    const m = call("matters-create", ctx, { name: "X", statuteOfLimitations: "next spring" }).result.matter;
+    assert.equal(m.statuteOfLimitations, null);
+  });
+});

@@ -39,7 +39,7 @@ export function MattersPanel() {
   const [filter, setFilter] = useState<string>('open');
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [] as string[] });
+  const [draft, setDraft] = useState({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [] as string[], adverseParties: '', responsibleLawyer: '', statuteOfLimitations: '', openedAt: '' });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [confirmingCloseId, setConfirmingCloseId] = useState<string | null>(null);
   const [armedDeleteId, setArmedDeleteId] = useState<string | null>(null);
@@ -68,11 +68,12 @@ export function MattersPanel() {
   async function create() {
     if (!draft.name.trim()) return;
     try {
-      await lensRun({
+      const r = await lensRun({
         domain: 'legal', action: 'matters-create',
         input: { ...draft, hourlyRate: Number(draft.hourlyRate) || 0 },
       });
-      setDraft({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [] });
+      if (r.data?.result?.clientContactCreated) showToast('success', `${draft.clientName.trim()} was added to your contacts.`);
+      setDraft({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [], adverseParties: '', responsibleLawyer: '', statuteOfLimitations: '', openedAt: '' });
       setCreating(false);
       await refresh();
     } catch (e) { console.error('[Matters] create failed', e); }
@@ -192,6 +193,10 @@ export function MattersPanel() {
               <select multiple value={draft.partyIds} onChange={e => setDraft({ ...draft, partyIds: Array.from(e.target.selectedOptions).map(o => o.value) })} className="col-span-9 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" size={3}>
                 {contacts.map(c => <option key={c.id} value={c.id}>{c.name} ({c.kind})</option>)}
               </select>
+              <input aria-label="Adverse parties (separate with commas)" value={draft.adverseParties} onChange={e => setDraft({ ...draft, adverseParties: e.target.value })} placeholder="Adverse parties (commas)" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded" />
+              <input aria-label="Responsible lawyer" value={draft.responsibleLawyer} onChange={e => setDraft({ ...draft, responsibleLawyer: e.target.value })} placeholder="Responsible lawyer" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded" />
+              <label className="col-span-6 text-[10px] text-gray-400 flex items-center gap-2">Opened <input type="date" aria-label="Date opened" value={draft.openedAt} onChange={e => setDraft({ ...draft, openedAt: e.target.value })} className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded" /></label>
+              <label className="col-span-6 text-[10px] text-gray-400 flex items-center gap-2">Statute of limitations <input type="date" aria-label="Statute of limitations date" value={draft.statuteOfLimitations} onChange={e => setDraft({ ...draft, statuteOfLimitations: e.target.value })} className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded" /></label>
               <textarea value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="Description" rows={2} className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <button onClick={create} className="col-span-12 px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400">Open matter</button>
             </div>
