@@ -11,18 +11,22 @@ import { useCallback, useState } from 'react';
 import { Loader2, FileDown, FileText, Settings2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { downloadBase64 } from '@/lib/writing/snapshot-label';
 
 interface Compiled {
   format: string; preset: string; mime: string; fileName: string; extension: string;
-  body: string; wordCount: number;
+  body: string; wordCount: number; encoding?: 'base64'; substituted?: number;
   chapters: { heading: string; scenes: number }[];
   sceneCount: number;
 }
 
 const FORMATS: { id: string; label: string }[] = [
+  { id: 'docx', label: 'Word (.docx)' },
+  { id: 'epub', label: 'E-book (.epub)' },
+  { id: 'pdf', label: 'PDF' },
   { id: 'markdown', label: 'Markdown' },
   { id: 'html', label: 'HTML' },
-  { id: 'epub', label: 'EPUB (XHTML)' },
+  { id: 'xhtml', label: 'XHTML page' },
   { id: 'text', label: 'Plain text' },
   { id: 'fountain', label: 'Fountain' },
 ];
@@ -33,7 +37,7 @@ const PRESETS: { id: string; label: string; hint: string }[] = [
 ];
 
 export function CwCompilePanel({ projectId }: { projectId: string }) {
-  const [format, setFormat] = useState('markdown');
+  const [format, setFormat] = useState('docx');
   const [preset, setPreset] = useState('manuscript');
   const [includeDrafts, setIncludeDrafts] = useState(true);
   const [includeSynopsis, setIncludeSynopsis] = useState(false);
@@ -45,15 +49,16 @@ export function CwCompilePanel({ projectId }: { projectId: string }) {
     setBusy(true);
     setError(null);
     const r = await lensRun('creative-writing', 'compile-export', {
-      projectId, format, preset, includeDrafts, includeSynopsis,
+      projectId, format: format === 'xhtml' ? 'epub' : format, preset, includeDrafts, includeSynopsis,
     });
-    if (r.data?.ok === false) { setError(r.data?.error || 'Compile failed'); setResult(null); }
+    if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Compile failed'); setResult(null); }
     else setResult((r.data?.result as Compiled) || null);
     setBusy(false);
   }, [projectId, format, preset, includeDrafts, includeSynopsis]);
 
   const download = () => {
     if (!result) return;
+    if (result.encoding === 'base64') { downloadBase64(result.body, result.mime, result.fileName); return; }
     const blob = new Blob([result.body], { type: `${result.mime};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -137,8 +142,15 @@ export function CwCompilePanel({ projectId }: { projectId: string }) {
               ))}
             </ul>
           )}
-          <textarea readOnly value={result.body} rows={12}
-            className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-[11px] text-zinc-300 font-mono resize-y" />
+          {result.encoding === 'base64' ? (
+            <p className="text-[11px] text-zinc-400">
+              A binary file ({result.extension.toUpperCase()}). Download it to open in a reader or word processor.
+              {result.substituted ? ` ${result.substituted} character${result.substituted === 1 ? '' : 's'} the PDF font can't draw became "?".` : ''}
+            </p>
+          ) : (
+            <textarea readOnly value={result.body} rows={12}
+              className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-[11px] text-zinc-300 font-mono resize-y" />
+          )}
         </section>
       )}
     </div>

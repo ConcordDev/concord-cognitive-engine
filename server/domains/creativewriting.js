@@ -1,5 +1,6 @@
 // server/domains/creativewriting.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { BINARY_FORMATS, BINARY_MIME, buildDocx, buildEpub, buildPdf, safeFileStem } from "../lib/writing-compile.js";
 import { addComment as wcAdd, listComments as wcList, deleteComment as wcDelete } from "../lib/writing-comments.js";
 export default function registerCreativeWritingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -991,13 +992,14 @@ export default function registerCreativeWritingActions(registerLensAction) {
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
-  registerLensAction("creative-writing", "compile-export", (ctx, _a, params = {}) => {
+  registerLensAction("creative-writing", "compile-export", async (ctx, _a, params = {}) => {
   try {
     const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = cwAid(ctx);
     const project = cwProject(s, userId, params.projectId);
     if (!project) return { ok: false, error: "project not found" };
-    const format = cwPick(params.format, CW_COMPILE_FORMATS, "markdown");
+    const binary = BINARY_FORMATS.includes(params.format) ? params.format : null;
+    const format = binary || cwPick(params.format, CW_COMPILE_FORMATS, "markdown");
     const presetKey = CW_COMPILE_PRESETS[params.preset] ? params.preset : "manuscript";
     const preset = CW_COMPILE_PRESETS[presetKey];
     const includeDrafts = params.includeDrafts !== false;
@@ -1036,6 +1038,25 @@ export default function registerCreativeWritingActions(registerLensAction) {
       });
     }
 
+    if (binary) {
+      if (!sections.length) return { ok: false, error: "nothing_to_compile", message: "No scenes to compile yet." };
+      const meta = { title: project.title, logline: project.logline || "", sections, includeSynopsis };
+      let buf; let substituted = 0;
+      if (binary === "docx") buf = buildDocx(meta);
+      else if (binary === "epub") buf = buildEpub({ ...meta, identitySeed: project.id });
+      else { const r = await buildPdf(meta); buf = r.buffer; substituted = r.substituted; }
+      return {
+        ok: true,
+        result: {
+          format: binary, preset: presetKey, mime: BINARY_MIME[binary], extension: binary,
+          fileName: `${safeFileStem(project.title)}.${binary}`,
+          encoding: "base64", body: buf.toString("base64"), wordCount,
+          substituted,
+          chapters: sections.map((s2) => ({ heading: s2.heading, scenes: s2.scenes.length })),
+          sceneCount: scenes.length,
+        },
+      };
+    }
     let body = "";
     let mime = "text/plain";
     let extension = "txt";

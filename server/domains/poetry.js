@@ -12,6 +12,7 @@ import { addComment as wcAdd, listComments as wcList, deleteComment as wcDelete,
 const POETRYDB_BASE = "https://poetrydb.org";
 const DATAMUSE_BASE = "https://api.datamuse.com";
 
+import { buildChapbookPdf, safeFileStem } from "../lib/writing-compile.js";
 import { notComputed, advisory } from "../lib/lens-inputs.js";
 
 export default function registerPoetryActions(registerLensAction) {
@@ -270,6 +271,29 @@ export default function registerPoetryActions(registerLensAction) {
     }
     savePoetry();
     return { ok: true, result: { poem } };
+  });
+
+  // Chapbook PDF: a title page, then one poem per page. Only the caller's own
+  // poems are read; ids that aren't theirs are reported, not silently included.
+  registerLensAction("poetry", "chapbook-pdf", async (ctx, _a, params = {}) => {
+    try {
+      const s = getPoetryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const own = poList(s, poActor(ctx));
+      const ids = Array.isArray(params.poemIds) ? params.poemIds.map(String) : [];
+      const picked = ids.length ? ids.map((id) => own.find((p) => p.id === id)).filter(Boolean) : own;
+      if (!picked.length) return { ok: false, error: "no_poems", message: "Pick at least one poem of yours." };
+      const title = String(params.title || "Chapbook").slice(0, 120);
+      const author = params.author ? String(params.author).slice(0, 120) : "";
+      const { buffer, substituted } = await buildChapbookPdf({ title, author, poems: picked });
+      return {
+        ok: true,
+        result: {
+          format: "pdf", mime: "application/pdf", extension: "pdf", encoding: "base64",
+          fileName: `${safeFileStem(title, "chapbook")}.pdf`, body: buffer.toString("base64"),
+          poemCount: picked.length, skipped: ids.length - picked.length, substituted,
+        },
+      };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   registerLensAction("poetry", "poem-list", (ctx, _a, params = {}) => {

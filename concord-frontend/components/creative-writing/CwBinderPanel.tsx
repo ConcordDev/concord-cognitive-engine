@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
+import { snapshotLabel } from '@/lib/writing/snapshot-label';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 import { FocusOverlay, useFocusMode } from './galley/FocusOverlay';
@@ -60,7 +61,8 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
   const dirtyRef = useRef(false);
   const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const loadedProjectRef = useRef('');
-  const [snapshots, setSnapshots] = useState<{ id: string; title: string; wordCount: number }[]>([]);
+  const [snapshots, setSnapshots] = useState<{ id: string; title: string; wordCount: number; takenAt?: string }[]>([]);
+  const [compare, setCompare] = useState<{ id: string; label: string; added: number; removed: number; lines: { type: string; text: string }[] } | null>(null);
   const [comments, setComments] = useState<PassageComment[]>([]);
   const [selRange, setSelRange] = useState<{ start: number; end: number } | null>(null);
   const [activeComment, setActiveComment] = useState('');
@@ -197,7 +199,7 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
     if (id === selectedRef.current) return;
     const old = draftRef.current;
     if (old && dirtyRef.current) void persistDraft(old);
-    setSnapshots([]); setComments([]); setSceneExtrasError(null);
+    setSnapshots([]); setCompare(null); setComments([]); setSceneExtrasError(null);
     selectedRef.current = id;
     setSaving(false); setSaveError(null);
     setSelected(id);
@@ -342,6 +344,16 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
     await lensRun('creative-writing', 'scene-thread-tag', { sceneId: draft.id, threadId, attached });
     await refresh();
   };
+  const compareSnapshot = async (id: string) => {
+    if (compare?.id === id) { setCompare(null); return; }
+    const asked = selectedRef.current;
+    const r = await lensRun<{ diff: { type: string; text: string }[]; addedLines: number; removedLines: number; fromLabel: string }>('creative-writing', 'snapshot-diff', { fromId: id });
+    if (selectedRef.current !== asked) return;
+    if (r.data?.ok === false || !r.data?.result) { setSceneExtrasError(r.data?.error || 'Could not compare that snapshot.'); return; }
+    const d = r.data.result;
+    setCompare({ id, label: d.fromLabel, added: d.addedLines, removed: d.removedLines, lines: d.diff });
+  };
+
   const deleteSnapshot = async (id: string) => {
     await lensRun('creative-writing', 'snapshot-delete', { id });
     await loadSceneExtras();
@@ -684,14 +696,27 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
                 <ul className="space-y-0.5">
                   {snapshots.map((sn) => (
                     <li key={sn.id} className="flex items-center gap-2 text-[13px]">
-                      <span className="flex-1 truncate">{sn.title}</span>
+                      <span className="flex-1 truncate">{snapshotLabel(sn)}</span>
                       <span className="gl-mono">{sn.wordCount}w</span>
+                      <button type="button" onClick={() => compareSnapshot(sn.id)} className="gl-link" aria-pressed={compare?.id === sn.id}>compare</button>
                       <button type="button" onClick={() => restoreSnapshot(sn.id)} className="gl-link">restore</button>
                       <button aria-label="Delete snapshot" type="button" onClick={() => deleteSnapshot(sn.id)}
                         className="gl-link"><Trash2 className="w-3 h-3" /></button>
                     </li>
                   ))}
                 </ul>
+              )}
+              {compare && snapshots.some((sn) => sn.id === compare.id) && (
+                <div className="mt-1.5 border border-current/20 rounded p-1.5 text-[12px]" data-testid="snapshot-compare">
+                  <p className="gl-mono mb-1">Snapshot → current draft · +{compare.added} / −{compare.removed} lines</p>
+                  <div className="max-h-40 overflow-auto whitespace-pre-wrap">
+                    {compare.lines.filter((l) => l.type !== 'equal').length === 0
+                      ? <p>No difference from the current draft.</p>
+                      : compare.lines.map((l, i) => l.type === 'equal' ? null : (
+                        <p key={i} className={l.type === 'added' ? 'text-emerald-700' : 'text-rose-700 line-through'}>{l.type === 'added' ? '+ ' : '− '}{l.text}</p>
+                      ))}
+                  </div>
+                </div>
               )}
             </div>
 
