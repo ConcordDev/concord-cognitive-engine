@@ -98,8 +98,9 @@ describe('literary lens — four UX states', () => {
       if (name === 'stats') return reply({ ok: true, sources: 0, chunks: 0, embedded: 0 });
       return reply({ ok: true, nodes: [], edges: [] });
     });
-    const { getByText } = render(<LiteraryLensPage />);
-    await waitFor(() => expect(getByText(/No works in the library yet/i)).toBeInTheDocument());
+    const { getAllByText } = render(<LiteraryLensPage />);
+    // Every mounted view carries the same empty state (inactive ones are hidden).
+    await waitFor(() => expect(getAllByText(/No works in the library yet/i).length).toBeGreaterThan(0));
   });
 
   it('a11y: the search input carries an accessible name', async () => {

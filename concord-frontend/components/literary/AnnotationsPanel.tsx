@@ -9,10 +9,12 @@ import { useState } from 'react';
 import { Library, Trash2 } from 'lucide-react';
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { type AnnotationData } from '@/components/literary/literary-shared';
+import { useCorpus, LibraryEmptyState, CorpusError } from '@/components/literary/useCorpusStats';
 
 export function AnnotationsPanel() {
   const annotations = useLensData<AnnotationData>('literary', 'annotation', { limit: 100, noSeed: true });
   const savedAnnotations = annotations.items;
+  const corpus = useCorpus();
   // Two-step delete: the lens's own records need an exit path — the first
   // click arms the confirm (naming the note), the second removes it.
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -29,9 +31,12 @@ export function AnnotationsPanel() {
     }
   };
 
-  if (annotations.isLoading) {
+  if (annotations.isLoading || (savedAnnotations.length === 0 && corpus.status === 'loading')) {
     return <p className="text-sm text-zinc-500">Loading annotations…</p>;
   }
+
+  if (savedAnnotations.length === 0 && corpus.status === 'empty') return <LibraryEmptyState />;
+  if (savedAnnotations.length === 0 && corpus.status === 'error') return <CorpusError error={corpus.error} onRetry={corpus.reload} />;
 
   if (savedAnnotations.length === 0) {
     return (
