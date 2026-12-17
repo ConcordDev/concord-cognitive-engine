@@ -9,6 +9,7 @@
 // docs/lens-specs/legal-capability-map.md as DATA-SOURCING — reclassified
 // to CURATION because the primary source (state rules of civil procedure)
 // is real public-domain legal text, just not aggregated behind a free API.
+import { matchName } from "../lib/legal-conflicts.js";
 import { buildInvoicePdf } from "../lib/legal-invoice-pdf.js";
 import { buildIcs } from "../lib/legal-ics.js";
 import { rollForward } from "../lib/legal-holidays.js";
@@ -660,19 +661,22 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const contacts = ensureBucket(s.contacts, userId);
     const matters = ensureBucket(s.matters, userId);
     const matches = [];
+    const best = (q, names) => names.map((n) => (n ? matchName(q, n) : null)).filter(Boolean).sort((x, y) => y.score - x.score)[0] || null;
     for (const c of contacts) {
-      const hay = `${c.name} ${c.organization} ${c.email}`.toLowerCase();
-      if (hay.includes(query)) {
-        const relatedMatters = matters.filter(m => (m.partyIds || []).includes(c.id) || (m.clientId === c.id) || (m.clientName || '').toLowerCase().includes(c.name.toLowerCase()));
-        matches.push({ kind: 'contact', contact: c, matters: relatedMatters });
+      let hit = best(query, [c.name, c.organization]);
+      if (!hit && c.email && String(c.email).toLowerCase().includes(query) && query.length >= 3) hit = { score: 65, reason: "matches the email address" };
+      if (hit) {
+        const relatedMatters = matters.filter(m => (m.partyIds || []).includes(c.id) || (m.clientId === c.id) || (m.clientName || '').toLowerCase().includes(String(c.name || '').toLowerCase()));
+        matches.push({ kind: 'contact', contact: c, matters: relatedMatters, reason: hit.reason, score: hit.score });
       }
     }
     for (const m of matters) {
-      const hay = `${m.name} ${m.clientName} ${m.caseNumber}`.toLowerCase();
-      if (hay.includes(query) && !matches.some(x => x.kind === 'matter' && x.matter.id === m.id)) {
-        matches.push({ kind: 'matter', matter: m });
+      const hit = best(query, [m.name, m.clientName, ...(m.adverseParties || [])]) || (String(m.caseNumber || "").toLowerCase().includes(query) && query.length >= 3 ? { score: 65, reason: "matches the case number" } : null);
+      if (hit && !matches.some(x => x.kind === 'matter' && x.matter.id === m.id)) {
+        matches.push({ kind: 'matter', matter: m, reason: hit.reason, score: hit.score });
       }
     }
+    matches.sort((x, y) => y.score - x.score);
     return { ok: true, result: { query, hits: matches.length, matches, hasConflict: matches.length > 0 } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });

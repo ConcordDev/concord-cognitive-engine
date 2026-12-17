@@ -203,3 +203,33 @@ describe("contract fields, jurisdiction and clause library (dossier step 9; issu
     assert.equal(lib.find((x) => x.title === "Entire Agreement").alreadyInContract, false);
   });
 });
+
+describe("conflict search catches near misses and says why (dossier step 11; issue 14)", () => {
+  const search = (name) => call("conflict-search", ctx, { name }).result;
+  beforeEach(() => {
+    call("contacts-create", ctx, { name: "Harbour Bakery LLC" });
+    call("contacts-create", ctx, { name: "John Smith" });
+    call("contacts-create", ctx, { name: "Ridgeline Supply Inc." });
+  });
+  it("Harbor finds Harbour Bakery LLC, with the reason", () => {
+    const r = search("Harbor Bakery");
+    assert.equal(r.hasConflict, true);
+    assert.equal(r.matches[0].contact.name, "Harbour Bakery LLC");
+    assert.match(r.matches[0].reason, /1 letter off/);
+  });
+  it("Inc vs LLC: same name, different company type", () => {
+    assert.match(search("Ridgeline Supply LLC").matches[0].reason, /different company type/);
+  });
+  it("initials: J. Smith finds John Smith", () => {
+    const r = search("J. Smith");
+    assert.equal(r.matches[0].contact.name, "John Smith");
+    assert.match(r.matches[0].reason, /initial/);
+  });
+  it("a different name is not a conflict", () => {
+    assert.equal(search("Zephyr Holdings").hasConflict, false);
+  });
+  it("exact hits rank above near misses", () => {
+    const r = search("Harbour Bakery LLC");
+    assert.equal(r.matches[0].reason, "same name");
+  });
+});
