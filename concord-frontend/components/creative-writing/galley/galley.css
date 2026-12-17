@@ -150,7 +150,7 @@
 /* Below the breakpoints the binder / inspector become bottom sheets. */
 @media (max-width: 1023px) {
   .gl-binder {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-height: 72vh; overflow: auto; padding: 14px 16px 24px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; /* above the site's floating help button (z-60) while a sheet is open */ max-height: 72vh; overflow: auto; padding: 14px 16px 24px;
     background: var(--gl-paper); border-top: 1px solid var(--gl-rule-2); box-shadow: var(--gl-shadow);
     transform: translateY(100%); visibility: hidden; transition: transform var(--gl-slide-ms) ease-out, visibility 0s linear var(--gl-slide-ms);
   }
@@ -158,7 +158,7 @@
 }
 @media (max-width: 1279px) {
   .gl-inspector {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; max-height: 72vh; overflow: auto; padding: 14px 16px 24px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; /* above the site's floating help button (z-60) while a sheet is open */ max-height: 72vh; overflow: auto; padding: 14px 16px 24px;
     background: var(--gl-paper); border-top: 1px solid var(--gl-rule-2); box-shadow: var(--gl-shadow);
     transform: translateY(100%); visibility: hidden; transition: transform var(--gl-slide-ms) ease-out, visibility 0s linear var(--gl-slide-ms);
   }

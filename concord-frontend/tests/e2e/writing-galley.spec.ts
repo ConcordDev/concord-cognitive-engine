@@ -48,8 +48,18 @@ async function openScene(page: Page) {
   await page.goto('/lenses/creative-writing', { waitUntil: 'domcontentloaded' });
   await expect(page).not.toHaveURL(/\/login/);
   const scene = page.getByRole('button', { name: /Arrival/ }).first();
-  await scene.click({ trial: true }); // waits out the boot splash
-  await scene.click();
+  if ((page.viewportSize()?.width ?? 1280) < 1024) {
+    // Below 1024 px the binder is a closed bottom sheet: a phone user opens it
+    // from the page first, picks the scene, and the sheet closes again.
+    const open = page.getByRole('button', { name: 'Open the binder' });
+    await open.click({ trial: true }); // waits out the boot splash
+    await open.click();
+    await scene.click();
+    await expect(page.getByTestId('gl-binder')).toBeHidden();
+  } else {
+    await scene.click({ trial: true }); // waits out the boot splash
+    await scene.click();
+  }
   await expect(page.getByLabel('Scene text')).toBeVisible();
 }
 
@@ -108,7 +118,7 @@ test.describe('Writing: The Galley layout', () => {
     });
   }
 
-  test('390px: the binder opens as a bottom sheet over the page and closes again', async ({ page }, testInfo) => {
+  test('390px: the binder and inspector open as bottom sheets over the page and close again', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await blockUnmockedApi(page);
     await mockAuthSuccess(page);
@@ -117,10 +127,19 @@ test.describe('Writing: The Galley layout', () => {
     await page.getByRole('button', { name: 'Inspector', exact: true }).click();
     const inspector = page.getByTestId('gl-inspector');
     await expect(inspector).toBeVisible();
+    // The sheet slides up (180 ms); measure once it has come to rest on screen.
+    await expect.poll(async () => {
+      const b = await inspector.boundingBox();
+      return b ? Math.round(b.y + b.height) : Infinity;
+    }).toBeLessThanOrEqual(845);
     const box = (await inspector.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390.5);
     expect(box.y + box.height).toBeLessThanOrEqual(844.5);
+    // Nothing of the site's (e.g. the floating help button) sits over the
+    // sheet's own controls while it is open.
+    const snap = page.getByRole('button', { name: 'Snapshot' });
+    await snap.click({ trial: true });
     await page.screenshot({ path: testInfo.outputPath('galley-390-inspector-sheet.png') });
     await page.keyboard.press('Escape');
     await expect(inspector).toBeHidden();
