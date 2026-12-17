@@ -145,7 +145,7 @@ export function SyllableRhymePanel({ content, form }: { content: string; form: s
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Hash className="w-4 h-4 text-rose-400" />
-          <span className="text-sm font-medium">Analysis</span>
+          <span className="text-sm font-medium">Craft checks</span>
         </div>
         <span className="text-xs text-gray-400">{totalSyllables} total syllables</span>
       </div>
