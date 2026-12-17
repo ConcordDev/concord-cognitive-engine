@@ -91,6 +91,7 @@ export function spawnSeparator(sep, { input, outDir, timeoutMs }) {
 export function createStemService(opts = {}) {
   const store = createAudioStore(opts.audioRoot);
   const getState = opts.getState || (() => globalThis._concordSTATE?.studioLens);
+  const quota = Number.isFinite(opts.quota) ? opts.quota : AUDIO_USER_QUOTA;
   const separator = opts.separator || (() => resolveSeparator());
   const run = opts.run || spawnSeparator;
   const now = opts.now || (() => Date.now());
@@ -126,6 +127,10 @@ export function createStemService(opts = {}) {
     const info = readWavInfo(input);
     if (!info) return fail(j, "source_missing", "The song's audio isn't on the server yet.");
     const projectDir = store.projectDir(j.ownerUserId, j.projectId);
+    // Measured before the temp folder exists: the temp folder sits inside the
+    // user's folder, so measuring after the split would count the stems twice.
+    const usedBefore = dirBytes(store.userDir(j.ownerUserId));
+    if (usedBefore >= quota) return fail(j, "quota", "audio storage quota reached");
     const tmp = store.under(path.relative(store.root, projectDir), `.stems-${j.id}`);
     fs.mkdirSync(tmp, { recursive: true });
     try {
@@ -148,8 +153,7 @@ export function createStemService(opts = {}) {
         made.push({ stem, file: resolved, wav });
       }
       if (made.length < 2) return fail(j, "separator_failed", "the splitter returned no stems");
-      const used = dirBytes(store.userDir(j.ownerUserId));
-      if (used + bytes > AUDIO_USER_QUOTA) return fail(j, "quota", "audio storage quota reached");
+      if (usedBefore + bytes > quota) return fail(j, "quota", "audio storage quota reached");
       const tag = j.id.slice(-8);
       j.stems = made.map(({ stem, file, wav }) => {
         const assetId = `${j.assetId}`.slice(0, 64) + `-${stem}-${tag}`;

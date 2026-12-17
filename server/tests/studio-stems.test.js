@@ -114,6 +114,25 @@ describe("studio stem split", () => {
     assert.equal(calls.length, 1);
   });
 
+  it("counts the new stems against the storage quota once", async () => {
+    const song = putSong(); // 2 s stereo float: four stems the same size
+    const songBytes = fs.statSync(song).size;
+    const fits = songBytes * 5 + 1000; // song + 4 stems, with a little room
+    const ok = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]), quota: fits });
+    const done = await settle(ok, "u_dutch", ok.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" }).job.jobId);
+    assert.equal(done.state, "done", done.detail);
+  });
+
+  it("refuses a split that would go over the storage quota and leaves nothing behind", async () => {
+    const song = putSong();
+    const tight = fs.statSync(song).size * 3; // room for the song and two stems, not four
+    const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]), quota: tight });
+    const job = await settle(svc, "u_dutch", svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" }).job.jobId);
+    assert.equal(job.state, "failed");
+    assert.equal(job.reason, "quota");
+    assert.deepEqual(fs.readdirSync(store.projectDir("u_dutch", "proj_song")), ["aud_song.wav"]);
+  });
+
   it("keeps other people out of the project and the job", async () => {
     putSong();
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]) });
