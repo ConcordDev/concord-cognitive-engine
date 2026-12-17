@@ -58709,7 +58709,7 @@ app.post("/api/council/vote", requireAuth(), (req, res) => {
   }
 });
 
-app.get("/api/council/proposals", (req, res) => {
+app.get("/api/council/proposals", requireAuth(), (req, res) => {
   const status = req.query.status || null;
   let proposals = Array.from(STATE.councilProposals?.values() || []);
   if (status) proposals = proposals.filter(p => p.status === status);
@@ -71424,7 +71424,7 @@ app.get("/api/lenses/templates", (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Council debate - structured debate sessions
-app.post("/api/council/debate", validate("councilDebate"), (req, res) => {
+app.post("/api/council/debate", requireAuth(), validate("councilDebate"), (req, res) => {
   const { topic, participants, rounds = 3 } = req.body || {};
   if (!topic) return res.status(400).json({ ok: false, error: "topic required" });
 
@@ -71437,6 +71437,8 @@ app.post("/api/council/debate", validate("councilDebate"), (req, res) => {
     rounds,
     arguments: [],
     status: "active",
+    // Owner comes from the session, never the request body.
+    ownerId: req.user?.id || req.actor?.userId || null,
     createdAt: new Date().toISOString()
   };
 
@@ -71451,8 +71453,17 @@ app.post("/api/council/debate", validate("councilDebate"), (req, res) => {
   res.json({ ok: true, debate });
 });
 
-app.get("/api/council/debate", (req, res) => {
-  const debates = Array.from(STATE.debates?.values() || []);
+// A caller sees only their own sessions and debates. Rows with no owner
+// (made before owners were recorded) are visible to admins only.
+const _councilCanSee = (req, row) => {
+  const me = String(req.user?.id || req.actor?.userId || "");
+  if (!me) return false;
+  if (req.user?.role === "admin" || req.user?.isAdmin === true) return true;
+  return !!row?.ownerId && String(row.ownerId) === me;
+};
+
+app.get("/api/council/debate", requireAuth(), (req, res) => {
+  const debates = Array.from(STATE.debates?.values() || []).filter((d) => _councilCanSee(req, d));
   res.json({ ok: true, debates });
 });
 
@@ -76805,30 +76816,34 @@ async function conveneCouncil(question, options = {}) {
 }
 
 // Brain Council API routes
-app.post("/api/council/deliberate", async (req, res) => {
+app.post("/api/council/deliberate", requireAuth(), async (req, res) => {
   const { question, domain, context } = req.body;
   if (!question) return res.status(400).json({ ok: false, error: "Question is required" });
 
   try {
     const session = await conveneCouncil(question, { domain, context });
+    // Record who convened it (from the session) so only they can read it back.
+    if (session && typeof session === "object") session.ownerId = req.user?.id || req.actor?.userId || null;
     res.json({ ok: true, session });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
 
-app.get("/api/council/sessions", (req, res) => {
+app.get("/api/council/sessions", requireAuth(), (req, res) => {
   const limit = parseInt(req.query.limit) || 20;
+  const mine = STATE.councilSessions.filter((s) => _councilCanSee(req, s));
   res.json({
     ok: true,
-    sessions: STATE.councilSessions.slice(-limit).reverse(),
-    total: STATE.councilSessions.length,
+    sessions: mine.slice(-limit).reverse(),
+    total: mine.length,
   });
 });
 
-app.get("/api/council/sessions/:id", (req, res) => {
+app.get("/api/council/sessions/:id", requireAuth(), (req, res) => {
   const session = STATE.councilSessions.find(s => s.id === req.params.id);
-  if (!session) return res.status(404).json({ ok: false, error: "Session not found" });
+  // Someone else's session answers the same as a missing one.
+  if (!session || !_councilCanSee(req, session)) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, session });
 });
 

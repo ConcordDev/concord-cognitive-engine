@@ -319,6 +319,9 @@ describe("council — decision archive + search", () => {
 
 describe("council — shared proposals, votes, quorum, audit", () => {
   it("A proposes, B sees and votes, quorum updates, audit shows A's name", () => {
+    // The name on a row comes from the signed-in account (displayName), not from
+    // an authorName in the request body: changed on purpose with the owner checks.
+    const ctxA = { actor: { userId: "user_a", displayName: "Ada" }, userId: "user_a" };
     // Authoring requires membership (FIX-council-008 rider, d4e98ce068).
     assert.equal(call("member-join", ctxA, {}).ok, true);
     const created = call("proposal-create", ctxA, {

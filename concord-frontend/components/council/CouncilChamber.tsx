@@ -2558,36 +2558,6 @@ export default function CouncilLensPage() {
                   >
                     {entry.category}
                   </span>
-                  {user?.id && entry.authorId === user.id && (
-                    <>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const newDetails = window.prompt(
-                            'Update audit details:',
-                            entry.details || ''
-                          );
-                          if (newDetails !== null) {
-                            void lensRun('council', 'audit-update', { id: entry.id, details: newDetails }).then(() => reloadShared());
-                          }
-                        }}
-                        className="text-gray-400 hover:text-white flex-shrink-0 ml-1"
-                        title="Edit details"
-                      >
-                        <PenLine className="w-3 h-3" />
-                      </button>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void lensRun('council', 'audit-delete', { id: entry.id }).then(() => reloadShared());
-                        }}
-                        className="text-red-400 hover:text-red-300 flex-shrink-0 ml-1"
-                        aria-label="Close"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </>
-                  )}
                 </div>
               );
             })}
