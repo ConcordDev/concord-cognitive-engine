@@ -142,6 +142,7 @@ Save: per-user maps in `STATE.astronomyLens` (targets, observations, sessions, g
 
 ## Build plan
 
+0. **Sun guard first (from the Dec 17 walk).** The telescope mount accepts a GoTo target less than 1 degree from the Sun with no warning. Refuse any target within 15 degrees of the Sun unless the user confirms a solar filter, and test it.
 1. Owner picks the identity, the fate of the Mission Control journal (drop or Concordia) and which merge plan wins.
 2. One ephemeris module (merge the two planet tables), the Bright Star Catalogue, Messier 110 with positions, planets in `sky-chart` and `whats-up`.
 3. Honesty and safety fixes: Sun guard, GoTo state, Moon brightness, forecast night window and missing values, silent defaults, `reentryAnalysis`, dead SpaceX calls.

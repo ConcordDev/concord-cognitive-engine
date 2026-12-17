@@ -142,6 +142,11 @@ Save: a serious learner reaches 5,000 cards with years of review logs; a transla
 | Glossary | term inside a longer word ("cat" in "category") | not counted as a miss or a hit |
 | Corpus | Japanese or Arabic text | counted by Unicode words, or refused in words until supported |
 
+## After the Dec 17 walk
+
+- Translation passed all three merge tests and becomes Language's Translate room, saving into the same word store.
+- The walk suggests Study (`srs`) stays its own app. The owner hasn't decided; the shelf list counts it as its own app for now.
+
 ## Build plan
 
 1. Owner picks the identity and confirms the learner as the main user.

@@ -38,9 +38,9 @@ So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps tha
 | 16 | Earth | `environment` | `docs/lens-specs/environment-product-sheet.md` | earth.md (Not ready) |
 | 17 | Carbon | `environment` (carbon desk) + forestry credits | environment-product-sheet.md (own sheet to come) | earth.md (Not ready) |
 | 18 | Mine | `mining` | environment-product-sheet.md (own sheet to come) | earth.md (Not ready) |
-| 19 | Sky | `astronomy` | `docs/lens-specs/astronomy-product-sheet.md` | walk running |
-| 20 | Engineering | `engineering` | `docs/lens-specs/engineering-product-sheet.md` | walk running |
-| 21 | Language | `linguistics` | `docs/lens-specs/linguistics-product-sheet.md` | walk running |
+| 19 | Sky | `astronomy` | `docs/lens-specs/astronomy-product-sheet.md` | sky.md (Not ready) |
+| 20 | Engineering | `engineering` | `docs/lens-specs/engineering-product-sheet.md` | engineering.md (Not ready) |
+| 21 | Language | `linguistics` | `docs/lens-specs/linguistics-product-sheet.md` | language.md (Not ready) |
 | 22 | Council | `council` | `docs/lens-specs/council-product-sheet.md` | walk running |
 | 23 | Analytics | `analytics` | `docs/lens-specs/analytics-product-sheet.md` | walk running |
 | 24 | Restaurant | `food` (kitchen and listing parts) | `docs/lens-specs/restaurant-product-sheet.md` | not yet |
@@ -174,6 +174,8 @@ Plans named `<parent>-folds.md` list every useful capability of each lens that f
 - **Platform pages:** admin, all, announcements, byo-keys, export, import, ingest, integrations, offline, plugins, saved, settings, sync, privacy, audit, ops, event-timeline, sessions, federation.
 - **Concord system screens** (operator pages, or Mind of Concord): see `docs/STANDALONE_APPS_SORT.md`.
 
-## A fix to make in code
+## Fixes to make in code
+
+- **Safety, from walks:** Mind has no crisis help; Healthcare's interaction checker calls warfarin with aspirin or ibuprofen safe; Sky's mount accepts a target under 1 degree from the Sun; Engineering's bolt, column and wall calcs overstate capacity 2 to 20 times. Each is step 0 or 1 of its app's build plan.
 
 `lib/lenses/lens-status.ts` marks `feed`, `forum` and `thread` as deprecated with `whiteboard` as the merge target, and `LensShell.tsx` draws a banner saying so. This list puts all three in Social. The Social walk saw the wrong banner. `suffering`'s entry also points at `paper`; it folds into Projects.

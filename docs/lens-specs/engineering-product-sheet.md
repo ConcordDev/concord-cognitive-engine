@@ -137,6 +137,7 @@ Save: a real frame is up to a few hundred members; studies and sim jobs per user
 
 ## Build plan
 
+0. **Unsafe structural results first (from the Dec 17 walk).** Bolt shear reads about 1.8 times too high, column capacity about 10 times too high and the concrete wall about 20 times too high, all with no warning. Withdraw those three calcs and the transformer calc until they match hand-checked references, and put "Not checked or sealed by a licensed engineer" on every result.
 1. Owner picks the identity and confirms the moves to Operations, Lab and Trades.
 2. Safety and honesty first: correct bolt values with ASD and LRFD, the limits line on every result, rename "FEA Verified", rebuild or remove the wall check, inelastic column check, combinator envelopes, conduit type, the teleop and fleet "simulated" wording, the fusion fudge factor.
 3. Replace output-pinned tests with hand-checked references (AISC Tables 4-1 and 7-1, beam closed forms, NEC Chapter 9 and Annex C, a published arm pose).
