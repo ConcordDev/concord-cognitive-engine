@@ -71,9 +71,9 @@ export default function registerCreativeWritingActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
-  // writingLens is not in the shared snapshot key list. The title of a
-  // page is written to creative_writing_pages so a process restart can
-  // list it. Callers with no table (unit stubs) keep the in-memory path.
+  // writingLens is on the shared snapshot key list, but that snapshot is
+  // debounced. The title of a page is also written to creative_writing_pages
+  // so a process restart can list it at once. Callers with no table (unit stubs) keep the in-memory path.
   function cwDb(ctx) {
     return ctx?.db || globalThis._concordSTATE?.db || null;
   }

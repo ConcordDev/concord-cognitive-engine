@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import registerPoetryActions from "../domains/poetry.js";
 import registerCwActions from "../domains/creativewriting.js";
 import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+import { serializeLensState, hydrateLensState } from "../lib/lens-state-persistence.js";
 
 useFeedFetchStub();
 const ACTIONS = new Map();
@@ -195,5 +196,19 @@ describe("back-compat and migration", () => {
     assert.equal(po("comment-list", A, { poemId: p.id }).result.comments[0].authorName, "Bea");
     cw("comment-delete", A, { id: "cmt_old" });
     assert.equal(cw("comment-list", A, { targetKind: "scene", targetId: sid }).result.count, 0);
+  });
+});
+
+describe("restart", () => {
+  it("a scene comment survives a save and reload of server state", () => {
+    const sid = scene();
+    assert.equal(cw("comment-add", A, { targetKind: "scene", targetId: sid, body: "keep me", anchor: sel(SCENE, "Mara stepped inside") }).ok, true);
+    const saved = JSON.parse(JSON.stringify(serializeLensState(globalThis._concordSTATE)));
+    const fresh = { dtus: new Map() };
+    hydrateLensState(fresh, saved);
+    globalThis._concordSTATE = fresh;
+    const r = cw("comment-list", A, { targetKind: "scene", targetId: sid });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.result.comments.map((c) => c.body), ["keep me"]);
   });
 });
