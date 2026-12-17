@@ -9,6 +9,7 @@
 // docs/lens-specs/legal-capability-map.md as DATA-SOURCING — reclassified
 // to CURATION because the primary source (state rules of civil procedure)
 // is real public-domain legal text, just not aggregated behind a free API.
+import { rollForward } from "../lib/legal-holidays.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { getProcedureForState, listProcedureStates, listProcedureStateSummaries } from "../lib/court-procedure-reference.js";
 import { createHash } from "node:crypto";
@@ -760,7 +761,12 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     if (i < 0) return { ok: false, error: "timer not found" };
     const timer = timers[i];
     const elapsedMs = Date.now() - new Date(timer.startedAt).getTime();
-    const hours = Math.max(0.01, Math.round((elapsedMs / 3_600_000) * 100) / 100);
+    // Billable time rounds UP to the billing increment (default 0.1 h = 6 minutes).
+    // Whole milliseconds, so exactly 6:00 is 0.1 h and 6:00.001 is 0.2 h.
+    const incrementHours = Number(params.incrementHours);
+    const unitMs = (Number.isFinite(incrementHours) && incrementHours >= 0.01 && incrementHours <= 1 ? incrementHours : 0.1) * 3_600_000;
+    const units = Math.max(1, Math.ceil(Math.round(elapsedMs) / Math.round(unitMs)));
+    const hours = Math.round(units * (Math.round(unitMs) / 3_600_000) * 100) / 100;
     timers.splice(i, 1);
     // Auto-create time entry from timer
     const matter = ensureBucket(s.matters, userId).find(m => m.id === timer.matterId);
@@ -925,7 +931,7 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     const accountId = String(params.accountId || "");
     const acct = ensureBucket(s.trustAccts, userId).find(a => a.id === accountId);
     if (!acct) return { ok: false, error: "trust account not found" };
-    if (Number.isFinite(Number(params.bankBalance))) {
+    if (params.bankBalance != null && params.bankBalance !== "" && Number.isFinite(Number(params.bankBalance))) {
       acct.bankStatementBalance = Number(params.bankBalance);
       acct.lastReconcileAt = isoDay();
       saveLegalState();
@@ -940,22 +946,33 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       }
       return Array.from(byMatter.values()).reduce((s, v) => s + v, 0);
     })();
-    const bankBalance = acct.bankStatementBalance || 0;
-    const reconciled = Math.abs(bookBalance - clientLedgerTotal) < 0.01 && Math.abs(bookBalance - bankBalance) < 0.01;
+    // Integer cents throughout: floats made $2,500.00 vs $2,499.99 compare "equal".
+    const cents = (n) => Math.round(Number(n) * 100);
+    const money = (c) => `$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const hasBank = Boolean(acct.lastReconcileAt) && Number.isFinite(acct.bankStatementBalance);
+    const bookC = cents(bookBalance), clientC = cents(clientLedgerTotal), bankC = hasBank ? cents(acct.bankStatementBalance) : null;
+    const bookVsClientC = bookC - clientC;
+    const bookVsBankC = hasBank ? bookC - bankC : null;
+    const reconciled = hasBank && bookVsClientC === 0 && bookVsBankC === 0;
+    const bankMsg = bookVsBankC > 0 ? `Bank is ${money(bookVsBankC)} short of book` : `Bank is ${money(bookVsBankC)} over book`;
+    const warnings = [
+      bookVsClientC !== 0 ? `Book is ${money(bookVsClientC)} ${bookVsClientC > 0 ? "over" : "under"} the client ledgers — check each matter's balance` : null,
+      hasBank && bookVsBankC !== 0 ? `${bankMsg} — match deposits and checks against the bank statement` : null,
+    ].filter(Boolean);
     return {
       ok: true,
       result: {
         accountId,
-        bookBalance,
-        clientLedgerTotal,
-        bankBalance,
-        bookVsClient: bookBalance - clientLedgerTotal,
-        bookVsBank: bookBalance - bankBalance,
+        bookBalance: bookC / 100,
+        clientLedgerTotal: clientC / 100,
+        bankBalance: hasBank ? bankC / 100 : null,
+        bookVsClient: bookVsClientC / 100,
+        bookVsBank: hasBank ? bookVsBankC / 100 : null,
+        cents: { book: bookC, clientLedgers: clientC, bank: bankC, bookVsClient: bookVsClientC, bookVsBank: bookVsBankC },
         reconciled,
-        warnings: [
-          Math.abs(bookBalance - clientLedgerTotal) > 0.01 ? "Book vs client ledger out of balance — investigate matters" : null,
-          Math.abs(bookBalance - bankBalance) > 0.01 ? "Book vs bank out of balance — match deposits/checks" : null,
-        ].filter(Boolean),
+        state: !hasBank ? "not_reconciled_yet" : reconciled ? "reconciled" : "out_of_balance",
+        message: !hasBank ? "Not reconciled yet: enter a bank statement balance." : reconciled ? "Book, client ledgers and bank agree to the cent." : warnings[0],
+        warnings,
       },
     };
   });
@@ -1371,26 +1388,14 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
     if (!ALL_RULES[rule]) return { ok: false, error: `unknown rule. Supported: ${Object.keys(ALL_RULES).join(', ')}` };
     const start = new Date(trigger);
     if (isNaN(start.getTime())) return { ok: false, error: "triggerDate invalid" };
-    // Federal holidays (FRCP 6(a)(6)(A)).
-    const year = start.getFullYear();
-    function nthWeekday(year, month, dow, n) { let d = new Date(Date.UTC(year, month, 1)); let count = 0; while (d.getUTCMonth() === month) { if (d.getUTCDay() === dow) { count++; if (count === n) return d.toISOString().slice(0, 10); } d.setUTCDate(d.getUTCDate() + 1); } return null; }
-    function lastWeekday(year, month, dow) { let d = new Date(Date.UTC(year, month + 1, 0)); while (d.getUTCDay() !== dow) d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
-    const holidays = new Set([
-      `${year}-01-01`, `${year}-07-04`, `${year}-11-11`, `${year}-12-25`,                    // fixed
-      nthWeekday(year, 0, 1, 3),                                                              // MLK 3rd Mon Jan
-      nthWeekday(year, 1, 1, 3),                                                              // Presidents 3rd Mon Feb
-      lastWeekday(year, 4, 1),                                                                // Memorial last Mon May
-      `${year}-06-19`,                                                                        // Juneteenth
-      nthWeekday(year, 8, 1, 1),                                                              // Labor 1st Mon Sep
-      nthWeekday(year, 9, 1, 2),                                                              // Columbus 2nd Mon Oct
-      nthWeekday(year, 10, 4, 4),                                                             // Thanksgiving 4th Thu Nov
-    ].filter(Boolean));
-    let d = new Date(start);
-    d.setUTCDate(d.getUTCDate() + ALL_RULES[rule].days);
-    // FRCP 6(a)(1)(C): roll to next business day if deadline lands on weekend/holiday.
-    while (d.getUTCDay() === 0 || d.getUTCDay() === 6 || holidays.has(d.toISOString().slice(0, 10))) {
-      d.setUTCDate(d.getUTCDate() + 1);
-    }
+    // FRCP 6(a)(1): count calendar days from the trigger (UTC, so the browser's
+    // time zone can't shift the date), then roll past weekends and legal holidays,
+    // including observed Friday/Monday holidays and holidays in the next year.
+    const triggerDay = start.toISOString().slice(0, 10);
+    const raw = new Date(`${triggerDay}T00:00:00Z`);
+    raw.setUTCDate(raw.getUTCDate() + ALL_RULES[rule].days);
+    const rawDeadline = raw.toISOString().slice(0, 10);
+    const { date: adjustedDeadline, skipped } = rollForward(rawDeadline);
     const stateRule = stateRules[rule] || null;
     return {
       ok: true,
@@ -1399,9 +1404,10 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
         ruleName: ALL_RULES[rule].name,
         jurisdiction: stateRule ? stateRule.state : jurisdiction,
         triggerDate: trigger,
-        rawDeadline: new Date(new Date(trigger).getTime() + ALL_RULES[rule].days * 86_400_000).toISOString().slice(0, 10),
-        adjustedDeadline: d.toISOString().slice(0, 10),
-        rolledForward: d.toISOString().slice(0, 10) !== new Date(new Date(trigger).getTime() + ALL_RULES[rule].days * 86_400_000).toISOString().slice(0, 10),
+        rawDeadline,
+        adjustedDeadline,
+        rolledForward: adjustedDeadline !== rawDeadline,
+        howWeCounted: `${ALL_RULES[rule].days} calendar days after ${triggerDay} is ${rawDeadline}.` + (skipped.length ? ` Rolled forward past ${skipped.map((x) => `${x.date} (${x.why})`).join(", ")} to ${adjustedDeadline}.` : " No weekend or legal holiday, so no roll."),
         days: ALL_RULES[rule].days,
         ...(stateRule ? {
           citation: stateRule.citation,

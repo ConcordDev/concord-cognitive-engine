@@ -1,0 +1,93 @@
+/**
+ * Chambers correctness: billable time rounds up to 0.1 h, trust reconciles in
+ * whole cents, and deadlines cross years and observed holidays.
+ * (dossier steps 3, 6, 7)
+ */
+import { describe, it, before, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import registerLegalActions from "../domains/legal.js";
+import { rollForward, federalHolidays } from "../lib/legal-holidays.js";
+
+const ACTIONS = new Map();
+const register = (d, n, fn) => ACTIONS.set(`${d}.${n}`, fn);
+const call = (name, ctx, params = {}) => ACTIONS.get(`legal.${name}`)(ctx, { id: null, data: {}, meta: {} }, params);
+const ctx = { actor: { userId: "user_a" }, userId: "user_a" };
+before(() => registerLegalActions(register));
+beforeEach(() => {
+  globalThis._concordSTATE = { dtus: new Map() };
+  globalThis._concordSaveStateDebounced = () => {};
+});
+
+function stopAfter(seconds) {
+  const m = call("matters-create", ctx, { name: "M", hourlyRate: 100 }).result.matter;
+  const t = call("timer-start", ctx, { matterId: m.id, description: "work" }).result.timer;
+  const real = Date.now;
+  const at = new Date(t.startedAt).getTime() + seconds * 1000;
+  Date.now = () => at;
+  try { return call("timer-stop", ctx, { id: t.id }).result.entry; } finally { Date.now = real; }
+}
+
+describe("timer rounds up to 0.1 h", () => {
+  it("1:22 → 0.1 h ($10.00 at $100/h)", () => { const e = stopAfter(82); assert.equal(e.hours, 0.1); assert.equal(e.amount, 10); });
+  it("exactly 6:00 → 0.1 h", () => assert.equal(stopAfter(360).hours, 0.1));
+  it("6:01 → 0.2 h", () => assert.equal(stopAfter(361).hours, 0.2));
+  it("7:00 → 0.2 h", () => assert.equal(stopAfter(420).hours, 0.2));
+  it("an increment can be set (0.25 h): 7 min → 0.25 h", () => {
+    const m = call("matters-create", ctx, { name: "M2", hourlyRate: 100 }).result.matter;
+    const t = call("timer-start", ctx, { matterId: m.id }).result.timer;
+    const real = Date.now; const at = new Date(t.startedAt).getTime() + 420_000; Date.now = () => at;
+    try { assert.equal(call("timer-stop", ctx, { id: t.id, incrementHours: 0.25 }).result.entry.hours, 0.25); } finally { Date.now = real; }
+  });
+});
+
+describe("trust reconciles in cents", () => {
+  function acctWith(amount) {
+    const acct = call("trust-account-create", ctx, { name: "IOLTA" }).result.account;
+    const m = call("matters-create", ctx, { name: "M" }).result.matter;
+    if (amount) call("trust-deposit", ctx, { accountId: acct.id, matterId: m.id, amount });
+    return acct;
+  }
+  it("book 2500.00 vs bank 2499.99 → 'Bank is $0.01 short of book'", () => {
+    const a = acctWith(2500);
+    const r = call("trust-reconcile", ctx, { accountId: a.id, bankBalance: 2499.99 }).result;
+    assert.equal(r.reconciled, false);
+    assert.equal(r.cents.bookVsBank, 1);
+    assert.match(r.warnings.join(" "), /Bank is \$0\.01 short of book/);
+  });
+  it("matching figures reconcile", () => {
+    const a = acctWith(2500);
+    assert.equal(call("trust-reconcile", ctx, { accountId: a.id, bankBalance: 2500 }).result.reconciled, true);
+  });
+  it("no bank figure yet → not reconciled yet, never green", () => {
+    const a = acctWith(0);
+    const r = call("trust-reconcile", ctx, { accountId: a.id }).result;
+    assert.equal(r.state, "not_reconciled_yet");
+    assert.equal(r.reconciled, false);
+    assert.match(r.message, /Not reconciled yet/);
+  });
+  it("0.1 + 0.2 style float sums don't cause false differences", () => {
+    const a = acctWith(0);
+    const m = call("matters-create", ctx, { name: "N" }).result.matter;
+    call("trust-deposit", ctx, { accountId: a.id, matterId: m.id, amount: 0.1 });
+    call("trust-deposit", ctx, { accountId: a.id, matterId: m.id, amount: 0.2 });
+    assert.equal(call("trust-reconcile", ctx, { accountId: a.id, bankBalance: 0.3 }).result.reconciled, true);
+  });
+});
+
+describe("deadlines cross years and observed holidays", () => {
+  const answer = (triggerDate) => call("court-rules-deadline", ctx, { rule: "frcp-12-answer", triggerDate }).result;
+  it("regression: served 2026-12-04 → 2026-12-28 (Dec 25 rolled)", () => assert.equal(answer("2026-12-04").adjustedDeadline, "2026-12-28"));
+  it("served 2026-12-11 + 21 days lands on Jan 1 2027 and rolls to Mon 2027-01-04", () => {
+    const r = answer("2026-12-11");
+    assert.equal(r.rawDeadline, "2027-01-01");
+    assert.equal(r.adjustedDeadline, "2027-01-04");
+    assert.match(r.howWeCounted, /2027-01-01 \(legal holiday\)/);
+  });
+  it("a deadline on Fri 2026-07-03 (Independence Day observed) rolls to Mon 2026-07-06", () => {
+    assert.equal(rollForward("2026-07-03").date, "2026-07-06");
+  });
+  it("Sunday-holiday observed Monday (2027-07-05 is not a weekend; July 4 2027 is Sunday)", () => {
+    assert.ok(federalHolidays([2027]).has("2027-07-05"));
+  });
+  it("a plain weekday is not rolled", () => assert.equal(rollForward("2026-05-14").date, "2026-05-14"));
+});
