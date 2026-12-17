@@ -6,6 +6,7 @@
 // data.bls.gov/registrationEngine/ (25 req/day anonymous, 500 with key).
 
 import { randomBytes } from "node:crypto";
+import { buildStubPdf } from "../lib/hr-stub-pdf.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import {
   localDate, isValidTimeZone, isValidDay, addBusinessDays, shiftHours, hourlyPay, salaryFraction,
@@ -441,6 +442,18 @@ export default function registerHRActions(registerLensAction) {
   const PTO_ACCRUAL = { vacation: 15, sick: 10, personal: 5 };
 
   // ── Employees ───────────────────────────────────────────────────────
+  function validateNewEmployee(params) {
+    if (!hrClean(params.name, 120)) return { error: "name required" };
+    const pay = hrSalary(params.salary); if (pay.error) return { error: pay.error };
+    const mail = hrEmail(params.email); if (mail.error) return { error: mail.error };
+    const payType = String(params.payType || "").toLowerCase() === "hourly" ? "hourly" : "salary";
+    const rate = hrRate(params.hourlyRate); if (rate.error) return { error: rate.error };
+    if (payType === "hourly" && !(rate.rate > 0)) return { error: "An hourly employee needs an hourly rate above 0." };
+    const hireDay = hrDay(params.hireDate) || hrDay(hrNow());
+    if (!isValidDay(hireDay)) return { error: "Start date must be a real date, like 2026-12-17." };
+    const phone = hrPhone(params.phone); if (phone.error) return { error: phone.error };
+    return {};
+  }
   let ACTIONS_LOCAL_EMPLOYEE_ADD = null;
   registerLensAction("hr", "employee-add", ACTIONS_LOCAL_EMPLOYEE_ADD = (ctx, _a, params = {}) => {
   try {
@@ -524,6 +537,81 @@ export default function registerHRActions(registerLensAction) {
     }
     saveHrState();
     return { ok: true, result: { employee: emp } };
+  });
+
+  // ── CSV in and out (dossier step 15) ────────────────────────────────
+  const csvQuote = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  // Small RFC-4180 reader: quoted fields, doubled quotes, commas and newlines inside quotes.
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cur = "", q = false;
+    const src = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (q) {
+        if (c === '"' && src[i + 1] === '"') { cur += '"'; i++; }
+        else if (c === '"') q = false;
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ",") { row.push(cur); cur = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && src[i + 1] === "\n") i++;
+        row.push(cur); cur = "";
+        if (row.some((x) => x.trim() !== "")) rows.push(row);
+        row = [];
+      } else cur += c;
+    }
+    row.push(cur);
+    if (row.some((x) => x.trim() !== "")) rows.push(row);
+    return rows;
+  }
+  const PEOPLE_COLUMNS = ["Name", "Title", "Department", "Pay type", "Hourly rate", "Salary", "Start date", "Employment type", "Email", "Phone"];
+
+  registerLensAction("hr", "employee-export", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const rows = (s.employees.get(hrAid(ctx)) || []).filter((e) => e.status === "active")
+      .map((e) => [e.name, e.title || "", e.department || "", e.payType === "hourly" ? "hourly" : "salary", e.hourlyRate ?? "", e.salary || "", e.hireDate || "", e.employmentType || "", e.email || "", e.phone || ""]);
+    return { ok: true, result: { fileName: "people.csv", mime: "text/csv", csv: [PEOPLE_COLUMNS, ...rows].map((r) => r.map(csvQuote).join(",")).join("\n"), count: rows.length } };
+  });
+
+  // Preview first (commit:false), then commit. A row that matches someone already on the team by name and
+  // start date is skipped, so importing the same file twice adds nobody.
+  registerLensAction("hr", "employee-import", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const table = parseCsv(params.csv);
+    if (table.length < 2) return { ok: false, error: "empty_csv", message: "The CSV needs a header row and at least one person." };
+    const head = table[0].map((h) => h.trim().toLowerCase());
+    const col = (name) => head.indexOf(name.toLowerCase());
+    if (col("Name") < 0) return { ok: false, error: "missing_column", message: "The CSV needs a Name column." };
+    if (table.length - 1 > 500) return { ok: false, error: "too_many_rows", message: "Import up to 500 people at a time." };
+    const existing = new Set((s.employees.get(userId) || []).map((e) => `${e.name.toLowerCase()}|${e.hireDate}`));
+    const seen = new Set();
+    const rows = [];
+    let added = 0, skipped = 0;
+    table.slice(1).forEach((cells, i) => {
+      const get = (n) => { const j = col(n); return j < 0 ? "" : String(cells[j] ?? "").trim(); };
+      const input = {
+        name: get("Name"), title: get("Title"), department: get("Department"),
+        payType: get("Pay type").toLowerCase() === "hourly" ? "hourly" : "salary",
+        hourlyRate: get("Hourly rate") || undefined, salary: get("Salary") || undefined,
+        hireDate: get("Start date") || undefined, employmentType: get("Employment type") || undefined,
+        email: get("Email") || undefined, phone: get("Phone") || undefined,
+      };
+      const key = `${input.name.toLowerCase()}|${input.hireDate || hrDay(hrNow())}`;
+      if (existing.has(key) || seen.has(key)) { rows.push({ row: i + 2, name: input.name, ok: false, error: "already on the team" }); skipped += 1; return; }
+      if (params.commit === true) {
+        const r = ACTIONS_LOCAL_EMPLOYEE_ADD(ctx, null, input);
+        if (!r.ok) { rows.push({ row: i + 2, name: input.name, ok: false, error: r.message || r.error }); skipped += 1; return; }
+        seen.add(key); added += 1; rows.push({ row: i + 2, name: input.name, ok: true });
+        return;
+      }
+      // Preview: validate by dry-running the same rules without saving.
+      const probe = validateNewEmployee(input);
+      if (probe.error) { rows.push({ row: i + 2, name: input.name, ok: false, error: probe.error }); skipped += 1; return; }
+      seen.add(key); rows.push({ row: i + 2, name: input.name, ok: true });
+    });
+    return { ok: true, result: { rows, added, skipped, committed: params.commit === true } };
   });
 
   registerLensAction("hr", "employee-detail", (ctx, _a, params = {}) => {
@@ -702,6 +790,14 @@ export default function registerHRActions(registerLensAction) {
     req.decidedAt = hrNow();
     saveHrState();
     return { ok: true, result: { request: req } };
+  });
+
+  registerLensAction("hr", "timeoff-export", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const names = new Map((s.employees.get(userId) || []).map((e) => [e.id, e.name]));
+    const rows = (s.timeoff.get(userId) || []).map((r) => [names.get(r.employeeId) || "", r.kind, r.startDate, r.endDate, r.days, r.status, r.note || ""]);
+    return { ok: true, result: { fileName: "time-off.csv", mime: "text/csv", csv: [["Employee", "Kind", "Start", "End", "Days", "Status", "Note"], ...rows].map((r) => r.map(csvQuote).join(",")).join("\n") } };
   });
 
   registerLensAction("hr", "timeoff-balance", (ctx, _a, params = {}) => {
@@ -1216,6 +1312,16 @@ export default function registerHRActions(registerLensAction) {
     };
   });
 
+  registerLensAction("hr", "payroll-stub-pdf", async (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const run = (s.payRuns.get(hrAid(ctx)) || []).find((r) => r.id === params.runId);
+    if (!run) return { ok: false, error: "pay run not found" };
+    const stub = run.stubs.find((st) => st.employeeId === params.employeeId);
+    if (!stub) return { ok: false, error: "no stub for that employee in this run" };
+    const buf = await buildStubPdf({ stub, run });
+    return { ok: true, result: { fileName: `pay-stub-${stub.employeeName.replace(/[^A-Za-z0-9]+/g, "-")}-${run.payDate}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
+  });
+
   // Pay-run CSV: one row per person, so a payroll provider or an accountant can take it from here.
   registerLensAction("hr", "payroll-export", (ctx, _a, params = {}) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1623,6 +1729,11 @@ export default function registerHRActions(registerLensAction) {
   asWorker("me-break-end", { use: "break-end", pick: () => ({}) });
   asWorker("me-timeoff-request", { use: "timeoff-request", pick: (p) => ({ kind: p.kind, days: p.days, startDate: p.startDate, endDate: p.endDate, note: p.note }) });
   asWorker("me-update-contact", { use: "self-service-update", pick: (p) => ({ email: p.email, phone: p.phone, address: p.address, emergencyContact: p.emergencyContact }) });
+
+  registerLensAction("hr", "me-stub-pdf", (ctx, _a, params = {}) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    return HR_HANDLERS.get("payroll-stub-pdf")(w.ownerCtx, null, { runId: params.runId, employeeId: w.emp.id });
+  });
 
   registerLensAction("hr", "me-stub", (ctx, _a, params = {}) => {
     const w = workerOf(ctx); if (w.error) return w.error;

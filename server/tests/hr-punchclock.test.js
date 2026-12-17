@@ -392,3 +392,64 @@ describe("hr worker accounts (dossier step 12)", () => {
     assert.equal(call("me-summary", W1).result.stubs.length, 0);
   });
 });
+
+describe("hr pay stub PDF", () => {
+  it("builds a real PDF for the owner and for that worker only", async () => {
+    const dev = hourly("Dev", 20);
+    shift(dev, "2026-12-07", "08:00", "16:00"); approveAll(dev);
+    const run = call("payroll-run", A, { ...PAY, confirm: true }).result.run;
+    const pdf = await call("payroll-stub-pdf", A, { runId: run.id, employeeId: dev.id });
+    assert.equal(pdf.ok, true);
+    assert.equal(Buffer.from(pdf.result.base64, "base64").subarray(0, 5).toString(), "%PDF-");
+    const W = { actor: { userId: "w_pdf" }, userId: "w_pdf" };
+    const inv = call("worker-invite-create", A, { employeeId: dev.id });
+    call("worker-claim-invite", W, { token: inv.result.token });
+    const mine = await call("me-stub-pdf", W, { runId: run.id, employeeId: "someone_else" });
+    assert.equal(mine.ok, true);
+    assert.equal(mine.result.fileName.includes("Dev"), true);
+  });
+});
+
+describe("hr CSV export and import (dossier step 15)", () => {
+  const CSV = [
+    "Name,Title,Department,Pay type,Hourly rate,Salary,Start date,Email,Phone",
+    "Rosa Diaz,Line cook,Kitchen,hourly,19.5,,2026-01-05,rosa@example.com,614-555-0101",
+    '"Lee, Anna",Manager,Front,salary,,52000,2025-03-01,anna@example.com,',
+    "Bad Row,Cook,Kitchen,hourly,,,2026-01-05,,",
+  ].join("\n");
+
+  it("preview shows what will happen and saves nothing; commit adds the good rows", () => {
+    const prev = call("employee-import", A, { csv: CSV, commit: false }).result;
+    assert.deepEqual(prev.rows.map((r) => r.ok), [true, true, false]);
+    assert.match(prev.rows[2].error, /hourly rate/);
+    assert.equal(call("employee-list", A).result.employees?.length ?? 0, 0);
+    const done = call("employee-import", A, { csv: CSV, commit: true }).result;
+    assert.equal(done.added, 2);
+    assert.equal(call("employee-list", A).result.employees.length, 2);
+  });
+
+  it("export then import into a fresh workspace gives the same people; importing twice adds nobody", () => {
+    call("employee-import", A, { csv: CSV, commit: true });
+    const out = call("employee-export", A).result;
+    assert.equal(out.count, 2);
+    const again = call("employee-import", A, { csv: out.csv, commit: true }).result;
+    assert.equal(again.added, 0);
+    call("employee-import", B, { csv: out.csv, commit: true });
+    const a = call("employee-list", A).result.employees.map((e) => [e.name, e.payType, e.hourlyRate, e.salary, e.hireDate].join("|")).sort();
+    const b = call("employee-list", B).result.employees.map((e) => [e.name, e.payType, e.hourlyRate, e.salary, e.hireDate].join("|")).sort();
+    assert.deepEqual(a, b);
+    // accounts stay separate: B's import did not touch A's team
+    assert.equal(call("employee-list", A).result.employees.length, 2);
+  });
+
+  it("a header with no Name column and an empty file are refused in words", () => {
+    assert.equal(call("employee-import", A, { csv: "Title\nCook" }).error, "missing_column");
+    assert.equal(call("employee-import", A, { csv: "" }).error, "empty_csv");
+  });
+
+  it("time off exports as CSV", () => {
+    const e = call("employee-add", A, { name: "Dev", hireDate: "2020-01-01", salary: 1 }).result.employee;
+    call("timeoff-request", A, { employeeId: e.id, kind: "vacation", days: 2, startDate: "2027-02-01" });
+    assert.equal(call("timeoff-export", A).result.csv.split("\n").length, 2);
+  });
+});
