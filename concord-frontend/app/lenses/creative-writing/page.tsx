@@ -38,6 +38,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { CwBinderPanel } from '@/components/creative-writing/CwBinderPanel';
+import { SaveBar, type SaveStatus } from '@/components/writing/SaveBar';
 
 interface PageRow {
   id: string;
@@ -156,6 +157,7 @@ export default function CreativeWritingPage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportError, setExportError] = useState('');
@@ -219,6 +221,7 @@ export default function CreativeWritingPage() {
     setBody('');
     setComposing(true);
     setActionError('');
+    setSaveStatus({ kind: 'idle' });
   }, [busy, phase, composing]);
 
   const beginEdit = useCallback((item: PageRow) => {
@@ -228,6 +231,7 @@ export default function CreativeWritingPage() {
     setBody(item.body);
     setComposing(true);
     setActionError('');
+    setSaveStatus({ kind: 'idle' });
   }, [busy, phase, composing]);
 
   const cancelCompose = useCallback(() => {
@@ -244,10 +248,12 @@ export default function CreativeWritingPage() {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setActionError('A title is required.');
+      setSaveStatus({ kind: 'error', message: 'A title is required.' });
       return;
     }
     setBusy(true);
     setActionError('');
+    setSaveStatus({ kind: 'saving' });
     try {
       const created = editingId
         ? await lensRun<{ project?: { id?: string; title?: string; body?: string } }>(
@@ -274,8 +280,11 @@ export default function CreativeWritingPage() {
       setBody('');
       setEditingId(null);
       setComposing(false);
+      setSaveStatus({ kind: 'saved', at: new Date() });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not open that page.');
+      const message = err instanceof Error ? err.message : 'Could not open that page.';
+      setActionError(message);
+      setSaveStatus({ kind: 'error', message });
     } finally {
       setBusy(false);
     }
@@ -303,6 +312,7 @@ export default function CreativeWritingPage() {
   );
 
   const bodyLineCount = body.split('\n').length;
+  const wordCount = body.split(/\s+/).filter((word) => word.trim()).length;
 
   const exportPageJson = useCallback(async (id: string, itemTitle: string) => {
     if (exportingId) return;
@@ -338,11 +348,25 @@ export default function CreativeWritingPage() {
 
   return (
     <LensShell lensId="creative-writing" asMain={false}>
-      <div data-lens-theme="creative-writing" className="relative min-h-full bg-black px-8 pb-28 pt-6">
+      <div data-lens-theme="creative-writing" className="relative min-h-full bg-black px-8 pb-12 pt-6">
         <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Creative Writing</h1>
         <p data-testid="creative-writing-trail-note" className="mb-5 -mt-3 font-mono text-[12px] text-lattice-muted">
           Narrative trail (above) is a separate, authored story walk — pages written here do not appear there.
         </p>
+
+        <SaveBar
+          testId="creative-writing-savebar"
+          composing={phase === 'ready' && composing}
+          title={title}
+          stats={`${wordCount} word${wordCount === 1 ? '' : 's'}`}
+          status={saveStatus}
+          saveLabel="Save page"
+          newLabel="+ New page"
+          busy={busy}
+          disabled={phase !== 'ready' || busy}
+          onPrimary={() => { void primaryAction(); }}
+          onSave={() => { void savePage(); }}
+        />
 
         <section
           aria-label="Page"
@@ -458,7 +482,7 @@ export default function CreativeWritingPage() {
                     <input
                       data-testid="creative-writing-title"
                       value={title}
-                      onChange={(event) => setTitle(event.target.value)}
+                      onChange={(event) => { setTitle(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') { event.preventDefault(); bodyRef.current?.focus(); }
                       }}
@@ -471,13 +495,7 @@ export default function CreativeWritingPage() {
                       ref={bodyRef}
                       data-testid="creative-writing-body-input"
                       value={body}
-                      onChange={(event) => setBody(event.target.value)}
-                      onKeyDown={(event) => {
-                        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                          event.preventDefault();
-                          void savePage();
-                        }
-                      }}
+                      onChange={(event) => { setBody(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
                       rows={Math.max(6, bodyLineCount + 1)}
                       className="mt-1 w-full resize-y border border-white/10 bg-transparent p-2 font-mono text-[14px] leading-7 text-zinc-100 outline-none"
                       placeholder="// write here."
@@ -505,14 +523,6 @@ export default function CreativeWritingPage() {
           </div>
         </section>
 
-        <button
-          type="button"
-          onClick={() => { void primaryAction(); }}
-          disabled={phase !== 'ready' || busy}
-          className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
-        >
-          {composing ? 'Save page' : '+ New page'}
-        </button>
       </div>
     </LensShell>
   );
