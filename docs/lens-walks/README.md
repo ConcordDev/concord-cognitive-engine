@@ -13,6 +13,7 @@ not specs: each claim was true of the live site on the day of the walk.
 | Code (Proof) | `/lenses/code` | 2026-12-17 | [code.md](code.md) |
 | Darkroom | `/lenses/photos` | 2026-12-17 | [darkroom.md](darkroom.md) |
 | Education (Reading Room) | `/lenses/education` | 2026-12-17 | [education.md](education.md) |
+| Film Studios | `/lenses/film-studios` | 2026-12-17 | [film-studios.md](film-studios.md) |
 
 ## Site chrome found by every walk
 
