@@ -53,9 +53,19 @@ export function PoetryWorkshop() {
   const [critComment, setCritComment] = useState('');
   const [critName, setCritName] = useState('');
 
+  const [poemsState, setPoemsState] = useState<'loading' | 'ready' | 'error'>('loading');
   const loadPoems = useCallback(async () => {
-    const r = await lensRun('poetry', 'poem-list', {});
-    if (r.data?.ok) setMyPoems((r.data.result?.poems as MyPoem[]) || []);
+    try {
+      const r = await lensRun('poetry', 'poem-list', {});
+      if (r.data?.ok) {
+        setMyPoems((r.data.result?.poems as MyPoem[]) || []);
+        setPoemsState('ready');
+      } else {
+        setPoemsState('error');
+      }
+    } catch {
+      setPoemsState('error');
+    }
   }, []);
   const loadShares = useCallback(async () => {
     const r = await lensRun('poetry', 'workshop-list', { limit: 40 });
@@ -127,9 +137,16 @@ export function PoetryWorkshop() {
           {/* Share a poem */}
           <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3 space-y-2">
             <p className="text-xs font-semibold text-zinc-300">Share a poem for critique</p>
-            {myPoems.length === 0 ? (
+            {poemsState === 'error' ? (
+              <p data-testid="workshop-poems-error" role="alert" className="text-[11px] text-zinc-400">
+                Could not load your poems.{' '}
+                <button type="button" onClick={() => { void loadPoems(); }} className="underline">Retry</button>
+              </p>
+            ) : poemsState === 'loading' ? (
+              <p className="text-[11px] text-zinc-400">Loading your poems…</p>
+            ) : myPoems.length === 0 ? (
               <p className="text-[11px] text-zinc-400 italic">
-                Write a poem in the workspace first, then share it here.
+                You have no saved poems yet. Save one on the Write tab, then share it here.
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
