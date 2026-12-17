@@ -22,6 +22,8 @@ import {
   getFeeDistributions,
 } from "../economy/api-billing.js";
 
+import { requireSelf, actAsSession } from "../lib/route-authz.js";
+
 export default function createAPIBillingRouter({ db, requireAuth }) {
   const router = express.Router();
 
@@ -49,20 +51,20 @@ export default function createAPIBillingRouter({ db, requireAuth }) {
 
   // ── API Key Management ────────────────────────────────────────────
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/keys", (req, res) => {
+  router.post("/keys", actAsSession, (req, res) => {
     const { userId, name, isTest } = req.body || {};
     const result = createAPIKey(db, { userId, name, isTest });
     res.status(result.ok ? 201 : 400).json(result);
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.delete("/keys/:keyId", (req, res) => {
+  router.delete("/keys/:keyId", actAsSession, (req, res) => {
     const { userId } = req.body || {};
     const result = revokeAPIKey(db, { keyId: req.params.keyId, userId });
     res.status(result.ok ? 200 : 400).json(result);
   });
 
-  router.get("/keys/:userId", (req, res) => {
+  router.get("/keys/:userId", requireSelf("params"), (req, res) => {
     const result = listAPIKeys(db, req.params.userId);
     res.json(result);
   });
@@ -101,12 +103,12 @@ export default function createAPIBillingRouter({ db, requireAuth }) {
   });
 
   // ── Usage Dashboard ───────────────────────────────────────────────
-  router.get("/usage/:userId", (req, res) => {
+  router.get("/usage/:userId", requireSelf("params"), (req, res) => {
     const result = getUsageSummary(db, req.params.userId);
     res.json(result);
   });
 
-  router.get("/usage/:userId/log", (req, res) => {
+  router.get("/usage/:userId/log", requireSelf("params"), (req, res) => {
     const { limit, offset, category } = req.query;
     const result = getUsageLog(db, req.params.userId, {
       limit: limit ? Number(limit) : 50,
@@ -116,26 +118,26 @@ export default function createAPIBillingRouter({ db, requireAuth }) {
     res.json(result);
   });
 
-  router.get("/usage/:userId/daily", (req, res) => {
+  router.get("/usage/:userId/daily", requireSelf("params"), (req, res) => {
     const { days } = req.query;
     const result = getDailyUsage(db, req.params.userId, { days: days ? Number(days) : 30 });
     res.json(result);
   });
 
-  router.get("/usage/:userId/endpoints", (req, res) => {
+  router.get("/usage/:userId/endpoints", requireSelf("params"), (req, res) => {
     const { limit } = req.query;
     const result = getEndpointUsage(db, req.params.userId, { limit: limit ? Number(limit) : 20 });
     res.json(result);
   });
 
   // ── Free Allowance ────────────────────────────────────────────────
-  router.get("/free/:userId/:category", (req, res) => {
+  router.get("/free/:userId/:category", requireSelf("params"), (req, res) => {
     const remaining = getFreeRemaining(db, req.params.userId, req.params.category);
     res.json({ ok: true, category: req.params.category, freeRemaining: remaining });
   });
 
   // ── Monthly Usage ─────────────────────────────────────────────────
-  router.get("/monthly/:userId", (req, res) => {
+  router.get("/monthly/:userId", requireSelf("params"), (req, res) => {
     const { month } = req.query;
     const usage = getMonthlyUsage(db, req.params.userId, month);
     res.json({ ok: true, ...usage });
@@ -143,32 +145,32 @@ export default function createAPIBillingRouter({ db, requireAuth }) {
 
   // ── Alerts ────────────────────────────────────────────────────────
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/alerts", (req, res) => {
+  router.post("/alerts", actAsSession, (req, res) => {
     const result = createAlert(db, req.body || {});
     res.status(result.ok ? 201 : 400).json(result);
   });
 
-  router.get("/alerts/:userId", (req, res) => {
+  router.get("/alerts/:userId", requireSelf("params"), (req, res) => {
     const result = getAlerts(db, req.params.userId);
     res.json(result);
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.delete("/alerts/:alertId", (req, res) => {
+  router.delete("/alerts/:alertId", actAsSession, (req, res) => {
     const { userId } = req.body || {};
     const result = deleteAlert(db, { alertId: req.params.alertId, userId });
     res.status(result.ok ? 200 : 404).json(result);
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/alerts/check", (req, res) => {
+  router.post("/alerts/check", actAsSession, (req, res) => {
     const { userId, balance, dailySpend } = req.body || {};
     const result = checkAlerts(db, userId, { balance, dailySpend });
     res.json(result);
   });
 
   // ── Fee Distributions ─────────────────────────────────────────────
-  router.get("/fees/:userId", (req, res) => {
+  router.get("/fees/:userId", requireSelf("params"), (req, res) => {
     const { limit } = req.query;
     const result = getFeeDistributions(db, req.params.userId, { limit: limit ? Number(limit) : 50 });
     res.json(result);

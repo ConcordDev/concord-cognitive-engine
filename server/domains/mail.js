@@ -25,9 +25,12 @@ import {
   unreadMail,
 } from "../lib/player-mail.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { actorId as sessionActorId } from "../lib/lens-authz.js";
 
-function actorId(ctx, input) {
-  return input?.userId || ctx?.actor?.userId || ctx?.actor?.id || null;
+// The acting user comes from the session only. A body field named userId
+// used to win here, which let any caller send, read or delete as someone else.
+function actorId(ctx, _input) {
+  return sessionActorId(ctx) || ctx?.actor?.id || null;
 }
 
 // FIX-mail-002: one autosaved compose draft per user, held in lens

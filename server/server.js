@@ -18905,21 +18905,22 @@ register("hypothesis", "evaluate", (ctx, input = {}) => {
 // _hypothesisEngineCall path metrics/add_test/delete already use, so
 // the Lab's actions reach the one engine at any boot phase. The Ghost
 // Fleet re-registration of the same three stays as a same-target shadow.
-register("hypothesis", "get", async (_ctx, input = {}) => {
-  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE } = await import("./lib/hypothesis-rest.js");
+register("hypothesis", "get", async (ctx, input = {}) => {
+  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE, refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
   const hypo = await loadHypothesisEngine();
   if (!hypo?.getHypothesis) return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
   const hypothesisId = String(input.hypothesisId || input.id || "");
   if (!hypothesisId) return { ok: false, error: "hypothesisId required" };
   const h = hypo.getHypothesis(hypothesisId);
-  return h ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
+  // Someone else's hypothesis reads the same as a missing one.
+  return h && !refuseIfNotHypothesisOwner(ctx, h) ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
 }, { public: true });
 
-register("hypothesis", "list", async (_ctx, input = {}) => {
-  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE } = await import("./lib/hypothesis-rest.js");
+register("hypothesis", "list", async (ctx, input = {}) => {
+  const { loadHypothesisEngine, HYPOTHESIS_ENGINE_UNAVAILABLE, refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
   const hypo = await loadHypothesisEngine();
   if (!hypo?.listHypotheses) return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
-  return ghostFleetOk(hypo.listHypotheses(input.status));
+  return ghostFleetOk(hypo.listHypotheses(input.status).filter((h) => !refuseIfNotHypothesisOwner(ctx, h)));
 }, { public: true });
 
 // Lifecycle-engine names the REST routes and HypothesisLab call. Ghost
@@ -18942,22 +18943,31 @@ async function _hypothesisEngineCall(method, args) {
     return { ...HYPOTHESIS_ENGINE_UNAVAILABLE };
   }
 }
+// Owner check for every hypothesis change. The caller comes from the session;
+// someone else's hypothesis (or an ownerless system one, unless admin) is refused.
+async function _hypothesisGuard(ctx, id) {
+  const { loadHypothesisEngine, refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
+  const hypo = await loadHypothesisEngine();
+  return refuseIfNotHypothesisOwner(ctx, typeof hypo?.getHypothesis === "function" ? hypo.getHypothesis(id) : null);
+}
+const _hypothesisOwned = (idOf, method, argsOf) => async (ctx, input = {}) =>
+  (await _hypothesisGuard(ctx, idOf(input))) || _hypothesisEngineCall(method, argsOf(input));
 register("hypothesis", "metrics", () => _hypothesisEngineCall("getHypothesisMetrics", []), { public: true });
-register("hypothesis", "add_test", (_ctx, input = {}) => _hypothesisEngineCall("addTest", [input.hypothesisId, input.description]), { public: false });
-register("hypothesis", "delete", (_ctx, input = {}) => _hypothesisEngineCall("deleteHypothesis", [input.id]), { public: false });
-register("hypothesis", "add_evidence", (_ctx, input = {}) => _hypothesisEngineCall("addEvidence", [
-  input.hypothesisId, input.side, input.dtuId, input.weight, input.summary,
+register("hypothesis", "add_test", _hypothesisOwned((i) => i.hypothesisId, "addTest", (i) => [i.hypothesisId, i.description]), { public: false });
+register("hypothesis", "delete", _hypothesisOwned((i) => i.id, "deleteHypothesis", (i) => [i.id]), { public: false });
+register("hypothesis", "add_evidence", _hypothesisOwned((i) => i.hypothesisId, "addEvidence", (i) => [
+  i.hypothesisId, i.side, i.dtuId, i.weight, i.summary,
 ]), { public: false });
 // FIX-hypothesis-004 (cont.): the remaining Lab lifecycle actions existed
 // ONLY as Ghost Fleet registrations, so before the fleet's boot timer
 // landed they were unregistered entirely. Same delegation, same engine.
-register("hypothesis", "update_test", (_ctx, input = {}) => _hypothesisEngineCall("updateTestResult", [input.hypothesisId, input.testId, input.result]), { public: false });
-register("hypothesis", "add_prediction", (_ctx, input = {}) => _hypothesisEngineCall("addPrediction", [input.hypothesisId, input.statement]), { public: false });
-register("hypothesis", "verify_prediction", (_ctx, input = {}) => _hypothesisEngineCall("verifyPrediction", [input.hypothesisId, input.predIndex, input.verified]), { public: false });
-register("hypothesis", "confirm", (_ctx, input = {}) => _hypothesisEngineCall("confirmHypothesis", [input.id]), { public: false });
-register("hypothesis", "reject", (_ctx, input = {}) => _hypothesisEngineCall("rejectHypothesis", [input.id, input.reason]), { public: false });
-register("hypothesis", "refine", (_ctx, input = {}) => _hypothesisEngineCall("refineHypothesis", [input.id, input.newStatement]), { public: false });
-register("hypothesis", "archive", (_ctx, input = {}) => _hypothesisEngineCall("archiveHypothesis", [input.id]), { public: false });
+register("hypothesis", "update_test", _hypothesisOwned((i) => i.hypothesisId, "updateTestResult", (i) => [i.hypothesisId, i.testId, i.result]), { public: false });
+register("hypothesis", "add_prediction", _hypothesisOwned((i) => i.hypothesisId, "addPrediction", (i) => [i.hypothesisId, i.statement]), { public: false });
+register("hypothesis", "verify_prediction", _hypothesisOwned((i) => i.hypothesisId, "verifyPrediction", (i) => [i.hypothesisId, i.predIndex, i.verified]), { public: false });
+register("hypothesis", "confirm", _hypothesisOwned((i) => i.id, "confirmHypothesis", (i) => [i.id]), { public: false });
+register("hypothesis", "reject", _hypothesisOwned((i) => i.id, "rejectHypothesis", (i) => [i.id, i.reason]), { public: false });
+register("hypothesis", "refine", _hypothesisOwned((i) => i.id, "refineHypothesis", (i) => [i.id, i.newStatement]), { public: false });
+register("hypothesis", "archive", _hypothesisOwned((i) => i.id, "archiveHypothesis", (i) => [i.id]), { public: false });
 
 // ===== END HYPOTHESIS ENGINE MACROS =====
 
@@ -22938,6 +22948,7 @@ async function initGhostFleet() {
   // 4. Hypothesis Engine — Formal hypothesis lifecycle
   try {
     const hypo = await import("./emergent/hypothesis-engine.js");
+    const { refuseIfNotHypothesisOwner } = await import("./lib/hypothesis-rest.js");
     GHOST_FLEET_STATUS.modules["hypothesis-engine"] = { loaded: true, loadedAt: new Date().toISOString() };
 
     // Ghost Fleet hypothesis engine — intentionally shadows the stub
@@ -22945,24 +22956,24 @@ async function initGhostFleet() {
     // from ./emergent/hypothesis-engine.js. Marked with note so the
     // duplicate-registration warning in register() stays quiet.
     register("hypothesis", "propose", (ctx, input = {}) => hypo.proposeHypothesis(input.statement, input.domain, input.priority, { force: input.force === true, ownerId: ctx?.actor?.userId || ctx?.userId || null }), { note: "ghost_fleet_shadow_ok" });
-    register("hypothesis", "get", (_ctx, input = {}) => {
+    register("hypothesis", "get", (ctx, input = {}) => {
       // Always return an envelope, never raw null — getHypothesis(undefined) and
       // unknown ids return null, which violates the macro contract (a macro must
       // return an object). Caught by the invariant engine (V2/V3 on hypothesis.get).
       const h = hypo.getHypothesis(input.id);
-      return h ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
+      return h && !refuseIfNotHypothesisOwner(ctx, h) ? { ok: true, hypothesis: h } : { ok: false, error: "not_found" };
     }, { note: "ghost_fleet_shadow_ok" });
-    register("hypothesis", "list", (_ctx, input = {}) => ghostFleetOk(hypo.listHypotheses(input.status)), { note: "ghost_fleet_shadow_ok" });
-    register("hypothesis", "add_evidence", (_ctx, input = {}) => hypo.addEvidence(input.hypothesisId, input.side, input.dtuId, input.weight, input.summary), { note: "intentional_shadow_ok" });
-    register("hypothesis", "add_test", (_ctx, input = {}) => hypo.addTest(input.hypothesisId, input.description), { note: "intentional_shadow_ok" });
-    register("hypothesis", "update_test", (_ctx, input = {}) => hypo.updateTestResult(input.hypothesisId, input.testId, input.result));
-    register("hypothesis", "add_prediction", (_ctx, input = {}) => hypo.addPrediction(input.hypothesisId, input.statement));
-    register("hypothesis", "verify_prediction", (_ctx, input = {}) => hypo.verifyPrediction(input.hypothesisId, input.predIndex, input.verified));
-    register("hypothesis", "confirm", (_ctx, input = {}) => hypo.confirmHypothesis(input.id));
-    register("hypothesis", "reject", (_ctx, input = {}) => hypo.rejectHypothesis(input.id, input.reason));
-    register("hypothesis", "refine", (_ctx, input = {}) => hypo.refineHypothesis(input.id, input.newStatement));
-    register("hypothesis", "archive", (_ctx, input = {}) => hypo.archiveHypothesis(input.id));
-    register("hypothesis", "delete", (_ctx, input = {}) => hypo.deleteHypothesis(input.id));
+    register("hypothesis", "list", (ctx, input = {}) => ghostFleetOk(hypo.listHypotheses(input.status).filter((h) => !refuseIfNotHypothesisOwner(ctx, h))), { note: "ghost_fleet_shadow_ok" });
+    register("hypothesis", "add_evidence", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addEvidence(input.hypothesisId, input.side, input.dtuId, input.weight, input.summary), { note: "intentional_shadow_ok" });
+    register("hypothesis", "add_test", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addTest(input.hypothesisId, input.description), { note: "intentional_shadow_ok" });
+    register("hypothesis", "update_test", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.updateTestResult(input.hypothesisId, input.testId, input.result));
+    register("hypothesis", "add_prediction", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.addPrediction(input.hypothesisId, input.statement));
+    register("hypothesis", "verify_prediction", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.hypothesisId)) || hypo.verifyPrediction(input.hypothesisId, input.predIndex, input.verified));
+    register("hypothesis", "confirm", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.confirmHypothesis(input.id));
+    register("hypothesis", "reject", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.rejectHypothesis(input.id, input.reason));
+    register("hypothesis", "refine", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.refineHypothesis(input.id, input.newStatement));
+    register("hypothesis", "archive", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.archiveHypothesis(input.id));
+    register("hypothesis", "delete", async (ctx, input = {}) => (await _hypothesisGuard(ctx, input.id)) || hypo.deleteHypothesis(input.id));
     register("hypothesis", "metrics", () => hypo.getHypothesisMetrics(), { note: "intentional_shadow_ok" });
 
     structuredLog("info", "ghost_fleet_module_loaded", { name: "hypothesis-engine", macros: 13 });
@@ -58700,7 +58711,7 @@ app.post("/api/council/vote", requireAuth(), (req, res) => {
   }
 });
 
-app.get("/api/council/proposals", (req, res) => {
+app.get("/api/council/proposals", requireAuth(), (req, res) => {
   const status = req.query.status || null;
   let proposals = Array.from(STATE.councilProposals?.values() || []);
   if (status) proposals = proposals.filter(p => p.status === status);
@@ -71415,7 +71426,7 @@ app.get("/api/lenses/templates", (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 // Council debate - structured debate sessions
-app.post("/api/council/debate", validate("councilDebate"), (req, res) => {
+app.post("/api/council/debate", requireAuth(), validate("councilDebate"), (req, res) => {
   const { topic, participants, rounds = 3 } = req.body || {};
   if (!topic) return res.status(400).json({ ok: false, error: "topic required" });
 
@@ -71428,6 +71439,8 @@ app.post("/api/council/debate", validate("councilDebate"), (req, res) => {
     rounds,
     arguments: [],
     status: "active",
+    // Owner comes from the session, never the request body.
+    ownerId: req.user?.id || req.actor?.userId || null,
     createdAt: new Date().toISOString()
   };
 
@@ -71442,8 +71455,17 @@ app.post("/api/council/debate", validate("councilDebate"), (req, res) => {
   res.json({ ok: true, debate });
 });
 
-app.get("/api/council/debate", (req, res) => {
-  const debates = Array.from(STATE.debates?.values() || []);
+// A caller sees only their own sessions and debates. Rows with no owner
+// (made before owners were recorded) are visible to admins only.
+const _councilCanSee = (req, row) => {
+  const me = String(req.user?.id || req.actor?.userId || "");
+  if (!me) return false;
+  if (req.user?.role === "admin" || req.user?.isAdmin === true) return true;
+  return !!row?.ownerId && String(row.ownerId) === me;
+};
+
+app.get("/api/council/debate", requireAuth(), (req, res) => {
+  const debates = Array.from(STATE.debates?.values() || []).filter((d) => _councilCanSee(req, d));
   res.json({ ok: true, debates });
 });
 
@@ -76796,30 +76818,34 @@ async function conveneCouncil(question, options = {}) {
 }
 
 // Brain Council API routes
-app.post("/api/council/deliberate", async (req, res) => {
+app.post("/api/council/deliberate", requireAuth(), async (req, res) => {
   const { question, domain, context } = req.body;
   if (!question) return res.status(400).json({ ok: false, error: "Question is required" });
 
   try {
     const session = await conveneCouncil(question, { domain, context });
+    // Record who convened it (from the session) so only they can read it back.
+    if (session && typeof session === "object") session.ownerId = req.user?.id || req.actor?.userId || null;
     res.json({ ok: true, session });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
 
-app.get("/api/council/sessions", (req, res) => {
+app.get("/api/council/sessions", requireAuth(), (req, res) => {
   const limit = parseInt(req.query.limit) || 20;
+  const mine = STATE.councilSessions.filter((s) => _councilCanSee(req, s));
   res.json({
     ok: true,
-    sessions: STATE.councilSessions.slice(-limit).reverse(),
-    total: STATE.councilSessions.length,
+    sessions: mine.slice(-limit).reverse(),
+    total: mine.length,
   });
 });
 
-app.get("/api/council/sessions/:id", (req, res) => {
+app.get("/api/council/sessions/:id", requireAuth(), (req, res) => {
   const session = STATE.councilSessions.find(s => s.id === req.params.id);
-  if (!session) return res.status(404).json({ ok: false, error: "Session not found" });
+  // Someone else's session answers the same as a missing one.
+  if (!session || !_councilCanSee(req, session)) return res.status(404).json({ ok: false, error: "Session not found" });
   res.json({ ok: true, session });
 });
 

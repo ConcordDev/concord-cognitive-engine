@@ -222,9 +222,10 @@ export default function registerCouncilActions(registerLensAction) {
     const v = String(value || "");
     return allowed.includes(v) ? v : fallback;
   }
-  function cActorName(ctx, params) {
-    const raw = params?.authorName || params?.actorName || params?.displayName
-      || ctx?.actor?.displayName || ctx?.actor?.username || "";
+  // The name on an audit row comes from the signed-in account, never from the
+  // request: a body field used to win here, so anyone could sign as someone else.
+  function cActorName(ctx, _params) {
+    const raw = ctx?.actor?.displayName || ctx?.actor?.username || "";
     const name = String(raw).trim().slice(0, 80);
     if (name && name.toLowerCase() !== "council chair") return name;
     return cUser(ctx) || cUid(ctx);
@@ -310,13 +311,18 @@ export default function registerCouncilActions(registerLensAction) {
     const quorumMet = eligible > 0 && required > 0 && votesCast > 0 && votesCast >= required;
     return { eligible, votesCast, required, quorumMet, tally };
   }
-  function cPublicProposal(s, proposal) {
+  // Ballots are secret: the caller gets their own choice and the counts, never
+  // who voted what. `viewerId` is the signed-in user, taken from the session.
+  function cPublicProposal(s, proposal, viewerId = null) {
     const q = cProposalQuorum(s, proposal);
-    const votes = { ...(proposal.voters || {}) };
+    const mine = viewerId && proposal.voters && Object.prototype.hasOwnProperty.call(proposal.voters, viewerId)
+      ? { [viewerId]: proposal.voters[viewerId] } : {};
+    const votes = { ...mine };
     return {
       ...proposal,
       votes,
       voters: votes,
+      myVote: viewerId ? (mine[viewerId] ?? null) : null,
       quorumRequired: q.required,
       eligible: q.eligible,
       votesCast: q.votesCast,
@@ -1062,7 +1068,7 @@ export default function registerCouncilActions(registerLensAction) {
       category: "proposal",
     });
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, proposal) } };
+    return { ok: true, result: { proposal: cPublicProposal(s, proposal, cUser(ctx)) } };
   });
 
   registerLensAction("council", "proposal-list", (ctx, _a, _params = {}) => {
@@ -1073,7 +1079,7 @@ export default function registerCouncilActions(registerLensAction) {
     const proposals = cShared(s.proposals).slice()
       .filter((p) => cCanSeeProposal(p, viewerId))
       .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
-      .map((p) => cPublicProposal(s, p));
+      .map((p) => cPublicProposal(s, p, viewerId));
     return { ok: true, result: { proposals, total: proposals.length, signedIn: true } };
   });
 
@@ -1117,7 +1123,7 @@ export default function registerCouncilActions(registerLensAction) {
     // Votes and authorship stay server-owned. A client blob cannot rewrite them.
     p.updatedAt = cNow();
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, p) } };
+    return { ok: true, result: { proposal: cPublicProposal(s, p, cUser(ctx)) } };
   });
 
   registerLensAction("council", "proposal-vote", (ctx, _a, params = {}) => {
@@ -1136,14 +1142,13 @@ export default function registerCouncilActions(registerLensAction) {
     p.updatedAt = cNow();
     const quorum = cProposalQuorum(s, p);
     cAppendAudit(s, ctx, {
-      authorName: cActorName(ctx, params),
-      action: "Voted",
+      action: "Ballot cast",
       target: p.id,
-      details: choice.replace(/_/g, " "),
+      details: "A ballot was cast",
       category: "vote",
     });
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, p), quorum } };
+    return { ok: true, result: { proposal: cPublicProposal(s, p, userId), quorum } };
   });
 
   registerLensAction("council", "proposal-delete", (ctx, _a, params = {}) => {
@@ -1168,7 +1173,8 @@ export default function registerCouncilActions(registerLensAction) {
     if (gate) return gate;
     const action = String(params.action || "").trim();
     if (!action) return { ok: false, error: "action required" };
-    const entry = cAppendAudit(s, ctx, params);
+    // Who did it comes from the account (cActorName), and the row can't be edited later.
+    const entry = cAppendAudit(s, ctx, { ...params, authorName: undefined, actorName: undefined });
     cSave();
     return { ok: true, result: { entry } };
   });
@@ -1185,34 +1191,14 @@ export default function registerCouncilActions(registerLensAction) {
     return { ok: true, result: { entries, total: entries.length, signedIn: true } };
   });
 
-  registerLensAction("council", "audit-update", (ctx, _a, params = {}) => {
-    const s = getCouncilState();
-    if (!s) return { ok: false, error: "STATE unavailable" };
-    const gate = cNeedUser(ctx);
-    if (gate) return gate;
-    const userId = cUser(ctx);
-    const entry = cShared(s.audit).find((e) => e.id === params.id);
-    if (!entry) return { ok: false, error: "audit entry not found" };
-    if (entry.authorId !== userId) return { ok: false, error: "only the author can edit" };
-    if (params.details !== undefined) entry.details = String(params.details).slice(0, 500);
-    cSave();
-    return { ok: true, result: { entry } };
-  });
-
-  registerLensAction("council", "audit-delete", (ctx, _a, params = {}) => {
-    const s = getCouncilState();
-    if (!s) return { ok: false, error: "STATE unavailable" };
-    const gate = cNeedUser(ctx);
-    if (gate) return gate;
-    const userId = cUser(ctx);
-    const list = cShared(s.audit);
-    const idx = list.findIndex((e) => e.id === params.id);
-    if (idx < 0) return { ok: false, error: "audit entry not found" };
-    if (list[idx].authorId !== userId) return { ok: false, error: "only the author can delete" };
-    list.splice(idx, 1);
-    cSave();
-    return { ok: true, result: { deleted: params.id } };
-  });
+  // The audit trail is append-only: nobody edits or deletes a row, the author included.
+  for (const name of ["audit-update", "audit-delete"]) {
+    registerLensAction("council", name, (ctx) => {
+      const gate = cNeedUser(ctx);
+      if (gate) return gate;
+      return { ok: false, error: "audit_is_append_only", message: "The audit trail can't be edited or deleted." };
+    });
+  }
 
   registerLensAction("council", "budget-simulate", (ctx, _a, params = {}) => {
     const s = getCouncilState();
@@ -1289,6 +1275,6 @@ export default function registerCouncilActions(registerLensAction) {
       category: "budget",
     });
     cSave();
-    return { ok: true, result: { simulation, proposal: cPublicProposal(s, p) } };
+    return { ok: true, result: { simulation, proposal: cPublicProposal(s, p, cUser(ctx)) } };
   });
 }
