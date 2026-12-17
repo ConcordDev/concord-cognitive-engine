@@ -1,6 +1,6 @@
 # Super apps: the merge map
 
-> **Superseded count (Dec 17).** The owner chose a deeper sort. The shelf is now **84 apps**, listed in `docs/SHELF_LIST.md` with the three merge tests. Earth's row is now Earth alone (Carbon and Mine have their own sheets). This file still holds the merge groups, splits and corrections that list builds on.
+> **Superseded count (Dec 17).** The owner chose a deeper sort. The shelf is now **83 apps**, listed in `docs/SHELF_LIST.md` with the three merge tests. Earth's row is now Earth alone (Carbon and Mine have their own sheets). This file still holds the merge groups, splits and corrections that list builds on.
 
 Status: plan, not a build · written 2026-12-17 · nothing in the code changes because of this file
 

@@ -145,7 +145,7 @@ Save: a serious learner reaches 5,000 cards with years of review logs; a transla
 ## After the Dec 17 walk
 
 - Translation passed all three merge tests and becomes Language's Translate room, saving into the same word store.
-- The walk suggests Study (`srs`) stays its own app. The owner hasn't decided; the shelf list counts it as its own app for now.
+- Study (`srs`) folds into Language as its Study room: the owner's call on Dec 17, against the walk's suggestion to keep it separate. Its decks, reviews and schedule take the walk's card fixes (language pair, two sides, again/hard/good/easy, next-review date).
 
 ## Build plan
 

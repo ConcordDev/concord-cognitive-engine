@@ -1,4 +1,4 @@
-# The shelf: 84 apps
+# The shelf: 83 apps
 
 Status: the owner's choice, Dec 17, 2026 · replaces the 164 count in `docs/SUPER_APPS_MERGE_MAP.md` · nothing in the code changes because of this file
 
@@ -12,11 +12,13 @@ Status: the owner's choice, Dec 17, 2026 · replaces the 164 count in `docs/SUPE
    - "Preserved depth: Does the merged app retain everything useful from both, with clear navigation?"
    Each of the 51 folds and 4 Concordia moves was tested against the code (table below). 10 failed and stay their own apps. Walks can overrule a code-read result: the Engineering walk failed Telecom (11 now stay their own apps).
 4. The owner chose to split Restaurant out of Food and to split Earth into Earth, Carbon and Mine (+3).
-5. Four leftovers from the merge map's splits leave the shelf as platform pages or system screens: `privacy`, `audit`, `ops` (platform pages) and `affect` (its engine goes to Mind of Concord, a person's mood check-ins to Mind). `srs` (flashcards) stays its own app.
+5. Four leftovers from the merge map's splits leave the shelf as platform pages or system screens: `privacy`, `audit`, `ops` (platform pages) and `affect` (its engine goes to Mind of Concord, a person's mood check-ins to Mind). `srs` (flashcards) folds into Language as its Study room (the owner's call, Dec 17).
 
-So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps that already have an identity + Concordia + Vault + 10 that failed a fold test + `srs` = 83, plus Telecom, which the Engineering walk moved out of Engineering on Dec 17 = **84 apps**, 8 of which wait on money work and 1 (Vault) the owner skipped.
+So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps that already have an identity + Concordia + Vault + 10 that failed a fold test + `srs` = 83, plus Telecom, which the Engineering walk moved out of Engineering on Dec 17 = 84, minus Flashcards, which the owner folded into Language on Dec 17 = **83 apps**, 8 of which wait on money work and 1 (Vault) the owner skipped.
 
 ## The 83 apps
+
+The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into Language, Voice stays its own app.
 
 | # | App | Home lens | Plan | Walk dossier (tier) |
 |---|---|---|---|---|
@@ -83,27 +85,26 @@ So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps tha
 | 61 | History | `history` | to come | not yet |
 | 62 | AR | `ar` | to come | not yet |
 | 63 | Observe | `observe` | to come | not yet |
-| 64 | Flashcards | `srs` | to come | not yet |
-| 65 | Board (The Cork Wall) | `board` | identity shipped | not yet |
-| 66 | Music (Liner Notes) | `music` | identity shipped | not yet |
-| 67 | News (The Situation Room) | `news` | identity shipped | not yet |
-| 68 | Podcast (The Transcript Page) | `podcast` | identity shipped | not yet |
-| 69 | Retail (The Stall) | `retail` | identity shipped | not yet |
-| 70 | Studio (The Booth) | `studio` | identity shipped | not yet |
-| 71 | Animation (The Light Table) | `animation` | identity shipped | not yet |
-| 72 | DTUs (The Binder) | `dtus` | identity shipped | not yet |
-| 73 | Conkay | `conkay` | identity shipped | not yet |
-| 74 | Concordia | `world` | to come; world-folds.md | not yet |
-| 75 | Finance | `finance` | waits on money work | not yet |
-| 76 | Accounting | `accounting` | waits on money work | not yet |
-| 77 | Insurance | `insurance` | waits on money work | not yet |
-| 78 | Real estate | `realestate` | waits on money work | not yet |
-| 79 | Auction House | `market` | waits on money work | not yet |
-| 80 | Marketplace | `marketplace` | waits on money work | not yet |
-| 81 | Crypto | `crypto` | waits on money work | not yet |
-| 82 | Bounties | `bounties` | waits on money work | not yet |
-| 83 | Vault | `vault` | skipped by the owner | not yet |
-| 84 | Telecom | `telecommunications` | to come (walk findings in `docs/lens-dossiers/engineering.md`) | walked inside Engineering (Not ready) |
+| 64 | Board (The Cork Wall) | `board` | identity shipped | not yet |
+| 65 | Music (Liner Notes) | `music` | identity shipped | not yet |
+| 66 | News (The Situation Room) | `news` | identity shipped | not yet |
+| 67 | Podcast (The Transcript Page) | `podcast` | identity shipped | not yet |
+| 68 | Retail (The Stall) | `retail` | identity shipped | not yet |
+| 69 | Studio (The Booth) | `studio` | identity shipped | not yet |
+| 70 | Animation (The Light Table) | `animation` | identity shipped | not yet |
+| 71 | DTUs (The Binder) | `dtus` | identity shipped | not yet |
+| 72 | Conkay | `conkay` | identity shipped | not yet |
+| 73 | Concordia | `world` | to come; world-folds.md | not yet |
+| 74 | Finance | `finance` | waits on money work | not yet |
+| 75 | Accounting | `accounting` | waits on money work | not yet |
+| 76 | Insurance | `insurance` | waits on money work | not yet |
+| 77 | Real estate | `realestate` | waits on money work | not yet |
+| 78 | Auction House | `market` | waits on money work | not yet |
+| 79 | Marketplace | `marketplace` | waits on money work | not yet |
+| 80 | Crypto | `crypto` | waits on money work | not yet |
+| 81 | Bounties | `bounties` | waits on money work | not yet |
+| 82 | Vault | `vault` | skipped by the owner | not yet |
+| 83 | Telecom | `telecommunications` | to come (walk findings in `docs/lens-dossiers/engineering.md`) | walked inside Engineering (Not ready) |
 
 Plans named `<parent>-folds.md` list every useful capability of each lens that folds into that app and where it lives in the app's navigation. Apps with a product sheet carry the same list in a "Folded lenses" section.
 

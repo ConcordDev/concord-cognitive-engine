@@ -1,5 +1,7 @@
 # Pets — product sheet
 
+> **Owner's call, Dec 17, 2026:** Pets folds into Home. This sheet's case for a separate app is kept for the record; its features become Home's Pets room.
+
 Status: stages 0–5 drafted, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
 
 **One line:** keep every pet's care straight for the whole household: shots and meds on time, who fed and walked them today, a record to hand the vet or the sitter, and a lost-pet card that works for a stranger with no account.
