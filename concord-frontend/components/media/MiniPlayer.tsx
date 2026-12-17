@@ -7,7 +7,8 @@
  */
 
 import React from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { showsPlayerBar } from '@/lib/lens-chrome';
 import { Play, Pause, SkipBack, SkipForward, X } from 'lucide-react';
 import { useMediaStore } from '@/store/media';
 
@@ -30,7 +31,12 @@ export function MiniPlayer() {
   const prev = useMediaStore((s) => s.prev);
   const stop = useMediaStore((s) => s.stop);
 
+  const pathname = usePathname();
+
   if (!track) return null;
+  // Inside a lens a paused leftover track would cover the lens's own work,
+  // so the bar shows there only while it is playing (lib/lens-chrome.ts).
+  if (!showsPlayerBar(pathname, isPlaying)) return null;
 
   const pct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 

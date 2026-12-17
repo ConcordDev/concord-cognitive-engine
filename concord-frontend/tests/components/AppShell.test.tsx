@@ -221,6 +221,24 @@ describe('AppShell', () => {
     expect(queryByTestId('legal-footer')).toBeNull();
   });
 
+  it('omits the legal footer inside every lens, not just full-height ones', async () => {
+    // The 2026-12-17 lens walks (docs/lens-walks/) found the footer making
+    // Code and Darkroom scroll; inside a lens the lens owns the screen.
+    for (const path of ['/lenses/code', '/lenses/photos', '/lenses/dashboard']) {
+      mockPathname = path;
+      const { queryByTestId, unmount } = render(<AppShell><div>Lens</div></AppShell>);
+      await waitFor(() => expect(queryByTestId('sidebar')).toBeInTheDocument());
+      expect(queryByTestId('legal-footer')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('keeps the legal footer on pages outside the lenses', async () => {
+    mockPathname = '/hub';
+    const { findByTestId } = render(<AppShell><div>Hub</div></AppShell>);
+    expect(await findByTestId('legal-footer')).toBeInTheDocument();
+  });
+
   it('does not handle Cmd/Ctrl+K itself (CommandPalette owns that binding)', async () => {
     // Regression pin for the double-mount race fixed in eecb0bec: AppShell
     // used to duplicate CommandPalette's own Mod+K toggle, and the two

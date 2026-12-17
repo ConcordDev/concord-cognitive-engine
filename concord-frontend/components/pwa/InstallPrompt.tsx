@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { showsInstallBanner } from '@/lib/lens-chrome';
 import { Download, X } from 'lucide-react';
 import { Z_INDEX } from '@/lib/ui/z-index';
 import { useUIStore } from '@/store/ui';
@@ -19,8 +20,10 @@ interface BeforeInstallPromptEvent extends Event {
  * indicating the app is installable. Dismissed if user declines
  * or has already installed. Dismissal is stored in localStorage.
  *
- * Hidden on `/lenses/studio` — the toast sits over the mixer and device
- * rack (same music-only hide as Topbar's health chip).
+ * Hidden inside every lens (lib/lens-chrome.ts). It used to be hidden only
+ * on `/lenses/studio`, but the 2026-12-17 lens walks found it sitting over
+ * Chat's composer, Code's editor and Darkroom's filmstrip; inside a lens the
+ * lens owns the screen below the top bar.
  *
  * While showing, the banner publishes its real viewport footprint to the
  * UI store (`installBannerFootprint`): the global Help launcher lifts
@@ -34,19 +37,20 @@ interface BeforeInstallPromptEvent extends Event {
  */
 export function InstallPrompt() {
   const pathname = usePathname();
-  const studioWorkspace = !!pathname && /^\/lenses\/studio(\/|$)/.test(pathname);
+  const lensWorkspace = !showsInstallBanner(pathname);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const bannerRef = useRef<HTMLDivElement | null>(null);
   const setInstallBannerFootprint = useUIStore((s) => s.setInstallBannerFootprint);
   const cookieVisible = useCookieConsentVisible();
   const [laterVisit] = useState(() => typeof window !== 'undefined' && pastFirstDay());
-  const showing = laterVisit && !cookieVisible && !studioWorkspace && !!deferredPrompt && !dismissed;
+  const showing = laterVisit && !cookieVisible && !lensWorkspace && !!deferredPrompt && !dismissed;
 
   useEffect(() => {
-    // Don't capture the one-shot beforeinstallprompt on Studio: preventDefault
-    // would swallow it, then navigating away would never show the toast.
-    if (studioWorkspace) return;
+    // Don't capture the one-shot beforeinstallprompt inside a lens:
+    // preventDefault would swallow it, then leaving the lens would never
+    // show the toast.
+    if (lensWorkspace) return;
 
     const handler = (e: Event) => {
       e.preventDefault();
@@ -56,7 +60,7 @@ export function InstallPrompt() {
 
     window.addEventListener('beforeinstallprompt', handler);
     return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, [studioWorkspace]);
+  }, [lensWorkspace]);
 
   // Publish the measured footprint whenever the banner shows, hides,
   // resizes, or unmounts. (jsdom reports a zero-height rect — treat that

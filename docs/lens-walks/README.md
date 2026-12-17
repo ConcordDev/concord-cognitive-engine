@@ -1,0 +1,28 @@
+# Lens walks
+
+Each file here is one lens walked on the live site as a real user doing that
+lens's actual job end to end, then written up as a ranked fix list. They are
+reference material for the lens redesigns (`docs/LENS_REDESIGN_PLAYBOOK.md`),
+not specs: each claim was true of the live site on the day of the walk.
+
+| Lens | Route | Walked | File |
+|---|---|---|---|
+| Chat | `/lenses/chat` | 2026-12-17 | [chat.md](chat.md) |
+| Code (Proof) | `/lenses/code` | 2026-12-17 | [code.md](code.md) |
+| Darkroom | `/lenses/photos` | 2026-12-17 | [darkroom.md](darkroom.md) |
+
+## Site chrome found by every walk
+
+All three walks hit the same problem outside the lenses themselves: the legal
+footer, the "Install Concord" banner and a music player bar left over from
+earlier listening crowded the bottom of every lens (Chat's composer at phone
+width, Code's editor, Darkroom's filmstrip and portrait photos). The branch
+that added these files also fixed that site-wide in `lib/lens-chrome.ts`:
+
+- the legal footer and install banner no longer show inside any lens;
+- the player bars (music lens `NowPlayingBar`, chat-song `MiniPlayer`) show
+  inside a lens only while something is actually playing, except on the music
+  lens, where the player is part of the lens.
+
+Lens-specific findings (the "Data tier: Live" banner, sub-nav tabs, the help
+bubble over Chat's Send button at phone width) are in each file.
