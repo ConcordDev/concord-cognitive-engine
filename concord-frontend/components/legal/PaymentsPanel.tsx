@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import { CreditCard, Loader2, Plus, Receipt, AlertCircle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -68,7 +69,8 @@ export function PaymentsPanel() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  const dataVersion = useLegalDataVersion();
+  useEffect(() => { void refresh(); }, [refresh, dataVersion]);
 
   async function recordPayment() {
     const amt = Number(amount);
@@ -90,6 +92,7 @@ export function PaymentsPanel() {
       if (r.data?.ok === false) { setError(r.data?.error || 'Failed to record payment'); return; }
       setAmount(''); setMemo(''); setInvoiceId(''); setMatterId('');
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Payments] record failed', e); setError('Failed to record payment'); }
     finally { setBusy(false); }
   }

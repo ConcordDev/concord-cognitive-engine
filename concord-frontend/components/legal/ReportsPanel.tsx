@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
+import { useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import {
   BarChart3, Loader2, Target, TrendingUp, AlertTriangle, Save,
 } from 'lucide-react';
@@ -116,7 +117,8 @@ export function ReportsPanel() {
     }
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  const dataVersion = useLegalDataVersion();
+  useEffect(() => { refresh(); }, [refresh, dataVersion]);
 
   const loadReport = useCallback(async (matterId: string) => {
     if (!matterId) { setReport(null); return; }

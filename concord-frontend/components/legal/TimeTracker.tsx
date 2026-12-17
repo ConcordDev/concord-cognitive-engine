@@ -3,6 +3,7 @@
 import { showToast } from '@/components/common/Toasts';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useEffect, useState, useRef } from 'react';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
 import { Timer, Loader2, Plus, Play, Square, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -33,7 +34,15 @@ export function TimeTracker() {
   const [showManual, setShowManual] = useState(false);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => { refresh(); }, []);
+  const openMatter = useOpenMatter();
+  const dataVersion = useLegalDataVersion();
+  useEffect(() => { refresh(); }, [dataVersion]);
+  // The matter open in Matters is the one the timer and the manual entry start on.
+  useEffect(() => {
+    if (!openMatter) return;
+    setDraft((d) => (d.matterId ? d : { ...d, matterId: openMatter }));
+    setManualDraft((d) => (d.matterId ? d : { ...d, matterId: openMatter }));
+  }, [openMatter]);
   useEffect(() => {
     // Live-tick running timers each second
     if (timers.length === 0) {
@@ -67,8 +76,9 @@ export function TimeTracker() {
     if (!draft.matterId) return;
     try {
       await lensRun({ domain: 'legal', action: 'timer-start', input: draft });
-      setDraft({ matterId: '', description: '' });
+      setDraft({ matterId: openMatter, description: '' });
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Time] start failed', e); }
   }
 
@@ -76,6 +86,7 @@ export function TimeTracker() {
     try {
       await lensRun({ domain: 'legal', action: 'timer-stop', input: { id } });
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Time] stop failed', e); }
   }
 
@@ -86,9 +97,10 @@ export function TimeTracker() {
         domain: 'legal', action: 'time-entries-create',
         input: { ...manualDraft, hours: Number(manualDraft.hours) },
       });
-      setManualDraft({ matterId: '', hours: '', description: '', billable: true });
+      setManualDraft({ matterId: openMatter, hours: '', description: '', billable: true });
       setShowManual(false);
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Time] manual failed', e); }
   }
 

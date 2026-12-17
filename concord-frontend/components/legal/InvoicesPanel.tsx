@@ -2,6 +2,7 @@
 
 import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
 import { FileText, Loader2, CheckCircle, Sparkles } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { calendarDateKey } from '@/lib/calendar-date';
@@ -31,7 +32,10 @@ export function InvoicesPanel() {
   const [expanded, setExpanded] = useState<string | null>(null);
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { refresh(); }, [filter]);
+  const dataVersion = useLegalDataVersion();
+  const openMatter = useOpenMatter();
+  useEffect(() => { refresh(); }, [filter, dataVersion]);
+  useEffect(() => { if (openMatter) setBillMatter((b) => b || openMatter); }, [openMatter]);
 
   async function refresh() {
     setLoading(true);
@@ -56,6 +60,7 @@ export function InvoicesPanel() {
       if (r.data?.ok === false) { showToast('error', r.data?.error || 'Action failed'); return; }
       setBillMatter(''); setTaxRate('');
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Invoices] bill failed', e); }
   }
 
@@ -84,6 +89,7 @@ export function InvoicesPanel() {
     try {
       await lensRun({ domain: 'legal', action: 'invoices-mark-paid', input: { id } });
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Invoices] mark-paid failed', e); }
   }
 

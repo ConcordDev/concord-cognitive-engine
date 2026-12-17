@@ -2,6 +2,7 @@
 
 import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
 import { Briefcase, Loader2, Plus, X, Archive, ChevronRight, Pencil, Sparkles } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
@@ -92,6 +93,7 @@ export function MattersPanel() {
 
   async function openDetail(id: string) {
     setActiveId(id);
+    setOpenMatter(id);
     setEditing(false);
     setAiUpdate(null);
     try {
