@@ -12,7 +12,7 @@
  * DepthBadge component renders.
  */
 
-import { useMemo } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { getLensManifest } from '@/lib/lenses/manifest';
 import type { DataTier } from '@/lib/lenses/manifest';
 
@@ -787,16 +787,44 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
   },
 };
 
+/**
+ * Runtime override: a lens whose tier claim depends on live state (e.g. the
+ * Literary corpus is "Real" only once works have been ingested) can replace
+ * its chip's label/caption while that state holds. Opt-in per lens id and
+ * cleared on unmount — no other lens is affected.
+ */
+type RuntimeOverride = Pick<DepthBadgeInfo, 'label' | 'caption'>;
+const runtimeOverrides = new Map<string, RuntimeOverride>();
+const runtimeListeners = new Set<() => void>();
+let runtimeVersion = 0;
+
+export function setDepthBadgeRuntimeOverride(lensId: string, override: RuntimeOverride | null): void {
+  const had = runtimeOverrides.get(lensId);
+  if (!override && !had) return;
+  if (override && had && had.label === override.label && had.caption === override.caption) return;
+  if (override) runtimeOverrides.set(lensId, override); else runtimeOverrides.delete(lensId);
+  runtimeVersion += 1;
+  runtimeListeners.forEach((l) => l());
+}
+
+function subscribeRuntime(cb: () => void) {
+  runtimeListeners.add(cb);
+  return () => { runtimeListeners.delete(cb); };
+}
+const getRuntimeVersion = () => runtimeVersion;
+
 export function useDepthBadge(lensId: string): DepthBadgeInfo | null {
+  const rtVersion = useSyncExternalStore(subscribeRuntime, getRuntimeVersion, getRuntimeVersion);
   return useMemo(() => {
     if (!lensId) return null;
     const manifest = getLensManifest(lensId);
     if (!manifest?.dataTier) return null;
     const info = TIER_INFO[manifest.dataTier];
     if (!info) return null;
-    const override = LENS_DEPTH_OVERRIDE[lensId];
+    const override = runtimeOverrides.get(lensId) ?? LENS_DEPTH_OVERRIDE[lensId];
     return override ? { ...info, ...override } : info;
-  }, [lensId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rtVersion invalidates on runtime override changes
+  }, [lensId, rtVersion]);
 }
 
 export { TIER_INFO };

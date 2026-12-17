@@ -899,7 +899,7 @@ export const LENS_STATUS_MAP: LensStatusEntry[] = [
   { id: 'desert', status: 'hybrid', mergeTarget: 'environment', postMergeRole: 'mode', rationale: 'Biome-specific environmental analysis.' },
   { id: 'animation', status: 'hybrid', mergeTarget: 'film-studios', postMergeRole: 'mode', rationale: 'Animation is a production mode within Film Studios.' },
   { id: 'artistry', status: 'hybrid', mergeTarget: 'art', postMergeRole: 'mode', rationale: 'Skill-tracking specialization of the Art lens.' },
-  { id: 'creative-writing', status: 'hybrid', mergeTarget: 'paper', postMergeRole: 'mode', rationale: 'Long-form authoring uses Paper artifacts.' },
+  { id: 'creative-writing', status: 'product', mergeTarget: null, postMergeRole: 'standalone', rationale: 'The Writing home: manuscript studio (binder, corkboard, characters, targets, compile) plus quick pages. Poetry and literary merge into it.' },
   { id: 'film-studios', status: 'product', mergeTarget: null, postMergeRole: 'standalone', rationale: 'Film production super-lens. Absorbs animation, cinematography, editing.' },
   { id: 'game-design', status: 'hybrid', mergeTarget: 'game', postMergeRole: 'mode', rationale: 'Design phase of game development; same artifact set.' },
   { id: 'photography', status: 'product', mergeTarget: null, postMergeRole: 'standalone', rationale: 'Vision-enabled photography product (LLaVA EXIF + composition + gear).' },
