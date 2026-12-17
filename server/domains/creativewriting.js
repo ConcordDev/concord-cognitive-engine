@@ -1,5 +1,6 @@
 // server/domains/creativewriting.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { addComment as wcAdd, listComments as wcList, deleteComment as wcDelete } from "../lib/writing-comments.js";
 export default function registerCreativeWritingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("creative-writing", "manuscriptAnalysis", (ctx, artifact, _params) => {
@@ -846,40 +847,44 @@ export default function registerCreativeWritingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  // ── Scene comments / annotations ────────────────────────────────────
+  // ── Comments: one passage-anchored store (lib/writing-comments.js) ───
+  // scene-comment-* keep their names and shapes; they read/write the same
+  // store the poetry workshop uses. The acting user is always the session.
+  registerLensAction("creative-writing", "comment-add", (ctx, _a, params = {}) => {
+    try { return wcAdd(ctx, { ...params, targetKind: params.targetKind || "scene", targetId: params.targetId || params.sceneId }); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+  registerLensAction("creative-writing", "comment-list", (ctx, _a, params = {}) => {
+    try { return wcList(ctx, params.targetKind || "scene", params.targetId || params.sceneId); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+  registerLensAction("creative-writing", "comment-delete", (ctx, _a, params = {}) => {
+    try { return wcDelete(ctx, params.id, params.targetKind, params.targetId); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
   registerLensAction("creative-writing", "scene-comment-add", (ctx, _a, params = {}) => {
-    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = cwAid(ctx);
-    const scene = (s.scenes.get(userId) || []).find((x) => x.id === params.sceneId);
-    if (!scene) return { ok: false, error: "scene not found" };
-    const body = cwClean(params.body, 1000);
-    if (!body) return { ok: false, error: "comment body required" };
-    const comment = {
-      id: cwId("cmt"), sceneId: scene.id, projectId: scene.projectId, body,
-      anchor: cwClean(params.anchor, 120) || null,
-      resolved: false, createdAt: cwNow(),
-    };
-    cwListB(s.comments, userId).push(comment);
-    saveCwState();
-    return { ok: true, result: { comment } };
+    try {
+      if (!getCwState()) return { ok: false, error: "STATE unavailable" };
+      const r = wcAdd(ctx, { ...params, targetKind: "scene", targetId: params.sceneId });
+      if (!r.ok && r.error === "target not found") return { ok: false, error: "scene not found" };
+      if (r.ok) { r.result.comment.sceneId = r.result.comment.targetId; r.result.comment.resolved = false; }
+      return r;
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
-
   registerLensAction("creative-writing", "scene-comment-list", (ctx, _a, params = {}) => {
-    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const comments = (s.comments.get(cwAid(ctx)) || [])
-      .filter((c) => c.sceneId === String(params.sceneId))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { ok: true, result: { comments, count: comments.length } };
+    try {
+      if (!getCwState()) return { ok: false, error: "STATE unavailable" };
+      const r = wcList(ctx, "scene", params.sceneId);
+      if (!r.ok && r.error === "target not found") return { ok: true, result: { comments: [], count: 0 } };
+      if (r.ok) for (const c of r.result.comments) c.sceneId = c.targetId;
+      return r;
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
-
   registerLensAction("creative-writing", "scene-comment-delete", (ctx, _a, params = {}) => {
-    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = s.comments.get(cwAid(ctx)) || [];
-    const i = arr.findIndex((c) => c.id === params.id);
-    if (i < 0) return { ok: false, error: "comment not found" };
-    arr.splice(i, 1);
-    saveCwState();
-    return { ok: true, result: { deleted: params.id } };
+    try {
+      if (!getCwState()) return { ok: false, error: "STATE unavailable" };
+      return wcDelete(ctx, params.id, "scene", undefined);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   // ── Character relationships ─────────────────────────────────────────

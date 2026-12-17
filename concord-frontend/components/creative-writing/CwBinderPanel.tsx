@@ -15,6 +15,7 @@ import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 import { FocusOverlay, useFocusMode } from './galley/FocusOverlay';
+import { anchorLabel, commentTime, liveRange, type PassageComment } from '@/lib/writing/passage-comments';
 
 interface Chapter { id: string; title: string; order: number }
 interface Scene {
@@ -60,7 +61,9 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
   const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const loadedProjectRef = useRef('');
   const [snapshots, setSnapshots] = useState<{ id: string; title: string; wordCount: number }[]>([]);
-  const [comments, setComments] = useState<{ id: string; body: string }[]>([]);
+  const [comments, setComments] = useState<PassageComment[]>([]);
+  const [selRange, setSelRange] = useState<{ start: number; end: number } | null>(null);
+  const [activeComment, setActiveComment] = useState('');
   const [sceneExtrasError, setSceneExtrasError] = useState<string | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   // Split-screen reference pane.
@@ -242,6 +245,7 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
   }, [selected]);
 
   useEffect(() => { void loadSceneExtras(); }, [loadSceneExtras]);
+  useEffect(() => { setSelRange(null); setActiveComment(''); }, [selected]);
 
   // Load notes for the reference pane on first open.
   const loadRefNotes = useCallback(async () => {
@@ -273,9 +277,25 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
   };
   const addComment = async () => {
     if (!selected || !commentDraft.trim()) return;
-    await lensRun('creative-writing', 'scene-comment-add', { sceneId: selected, body: commentDraft.trim() });
+    const text = draft?.content || '';
+    const anchored = selRange && selRange.end > selRange.start && selRange.end <= text.length;
+    // The server anchors against the saved text, so save unsaved words first.
+    if (anchored && draft && dirty) { const ok = await persistDraft(draft); if (!ok) return; }
+    const r = await lensRun('creative-writing', 'scene-comment-add', {
+      sceneId: selected, body: commentDraft.trim(),
+      anchor: anchored ? { start: selRange.start, end: selRange.end, quote: text.slice(selRange.start, selRange.end) } : null,
+    });
+    if (r.data?.ok === false) { setSceneExtrasError(r.data.error || 'Could not add the comment.'); return; }
     setCommentDraft('');
     await loadSceneExtras();
+  };
+  const showComment = (c: PassageComment) => {
+    setActiveComment(c.id);
+    const r = liveRange(c);
+    const el = focus.editorRef.current as HTMLTextAreaElement | null;
+    if (!r || !el) return;
+    el.focus();
+    el.setSelectionRange(r.start, r.end);
   };
 
   const addChapter = async () => {
@@ -402,6 +422,10 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
       placeholder="Write your scene…"
       aria-label="Scene text"
       onChange={(e) => editDraft({ content: e.target.value })}
+      onSelect={(e) => {
+        const t = e.currentTarget;
+        setSelRange(t.selectionEnd > t.selectionStart ? { start: t.selectionStart, end: t.selectionEnd } : null);
+      }}
       rows={focusMode ? undefined : 18}
       className="gl-prose-input"
     />
@@ -673,22 +697,38 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
 
             <div>
               <p className="gl-mono uppercase mb-1">Comments</p>
-              <ul className="space-y-1 mb-1.5">
+              <ul className="space-y-1 mb-1.5" aria-label="Comments">
                 {comments.map((c) => (
-                  <li key={c.id} className="gl-card flex items-start gap-2 text-[13px]">
-                    <span className="flex-1">{c.body}</span>
-                    <button type="button" aria-label="Delete comment"
-                      onClick={() => lensRun('creative-writing', 'scene-comment-delete', { id: c.id }).then(loadSceneExtras)}
-                      className="gl-link">×</button>
+                  <li key={c.id} className={cn('gl-card text-[13px]', activeComment === c.id && 'ring-1 ring-current')}
+                    data-testid="gl-comment" data-anchor-state={c.anchorState || 'none'}>
+                    <button type="button" onClick={() => showComment(c)} className="block w-full text-left"
+                      aria-label={c.anchor?.quote ? `Show passage: ${c.anchor.quote}` : 'Comment on the whole scene'}>
+                      {c.anchor?.quote && (
+                        <q className="block gl-mono italic truncate">{c.anchor.quote}</q>
+                      )}
+                      <span className="block">{c.body}</span>
+                      <span className="block gl-mono">
+                        {c.authorName || 'Writer'}{c.createdAt ? ` · ${commentTime(c.createdAt)}` : ''}
+                        {c.anchor?.quote && c.anchorState === 'changed' ? ` · ${anchorLabel(c)}` : ''}
+                      </span>
+                    </button>
+                    {c.canDelete !== false && (
+                      <button type="button" aria-label="Delete comment"
+                        onClick={() => lensRun('creative-writing', 'scene-comment-delete', { id: c.id }).then(loadSceneExtras)}
+                        className="gl-link">×</button>
+                    )}
                   </li>
                 ))}
               </ul>
+              <p className="gl-mono mb-1" data-testid="gl-comment-target">
+                {selRange ? `On selection: “${(draft?.content || '').slice(selRange.start, selRange.end).slice(0, 60)}”` : 'Select text in the scene to comment on a passage.'}
+              </p>
               <div className="flex items-center gap-2">
-                <input placeholder="Add an annotation" value={commentDraft}
+                <input placeholder={selRange ? 'Comment on selection' : 'Comment on the scene'} value={commentDraft}
                   onChange={(e) => setCommentDraft(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') void addComment(); }}
                   className="gl-input flex-1" />
-                <button type="button" onClick={addComment} className="gl-btn">Add</button>
+                <button type="button" onClick={addComment} className="gl-btn">{selRange ? 'Comment on selection' : 'Add'}</button>
               </div>
             </div>
           </>
