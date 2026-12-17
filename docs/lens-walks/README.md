@@ -14,6 +14,7 @@ not specs: each claim was true of the live site on the day of the walk.
 | Darkroom | `/lenses/photos` | 2026-12-17 | [darkroom.md](darkroom.md) |
 | Education (Reading Room) | `/lenses/education` | 2026-12-17 | [education.md](education.md) |
 | Film Studios | `/lenses/film-studios` | 2026-12-17 | [film-studios.md](film-studios.md) |
+| Graph (Star Chart) | `/lenses/graph` | 2026-12-17 | [graph.md](graph.md) |
 | Music | `/lenses/music` | 2026-12-17 | [music.md](music.md) |
 | News | `/lenses/news` | 2026-12-17 | [news.md](news.md) |
 
