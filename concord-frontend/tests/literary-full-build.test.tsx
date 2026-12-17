@@ -2,8 +2,8 @@
  * literary-full-build.test.tsx — build(literary) pins.
  *
  * (1) F1's surface half: a completed search over an EMPTY corpus renders an
- *     explicit outcome ("No passages can match yet — the corpus isn't
- *     ingested") instead of the walked silence (the results region used to be
+ *     honest library-empty state ("The library is being filled…") in place of a
+ *     search box that cannot return anything, instead of the walked silence (the results region used to be
  *     gated on !corpusEmpty, so the search completed into nothing).
  * (2) F7(ii): one submission, ONE error surface — a rejected search never
  *     fires the semantic_graph call (the parallel pair both rejected and the
@@ -73,7 +73,7 @@ function reply(result: Record<string, unknown>, ok = true) {
 beforeEach(() => { lensRun.mockReset(); annotationRemove.mockClear(); annotationItems = []; });
 
 describe('build(literary)', () => {
-  it('a search over the empty corpus renders the corpus-empty outcome, not silence', async () => {
+  it('an empty corpus replaces the search box with the honest library-empty state', async () => {
     lensRun.mockImplementation((_d: string, verb: string) => {
       if (verb === 'stats') return reply({ sources: 0, chunks: 0, embedded: 0 });
       if (verb === 'search') return reply({ ok: true, results: [], count: 0, semantic: false });
@@ -81,11 +81,8 @@ describe('build(literary)', () => {
       return reply({ ok: true });
     });
     render(<SearchPanel />);
-    const input = await screen.findByLabelText('Literary search query');
-    fireEvent.change(input, { target: { value: 'mortality and conscience' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Search$/ }));
-    await waitFor(() => expect(screen.getByText(/No passages can match yet/)).toBeTruthy());
-    expect(screen.queryByText(/No passages matched\. Try broader terms/)).toBeNull();
+    await waitFor(() => expect(screen.getByText(/The library is being filled/)).toBeTruthy());
+    expect(screen.queryByLabelText('Literary search query')).toBeNull();
   });
 
   it('a rejected search fires ONE error surface — the graph call never runs', async () => {
@@ -146,7 +143,7 @@ describe('build(literary)', () => {
 
   it('the views stay mounted — a search input survives a tab switch and back', async () => {
     lensRun.mockImplementation((_d: string, verb: string) => {
-      if (verb === 'stats') return reply({ sources: 0, chunks: 0, embedded: 0 });
+      if (verb === 'stats') return reply({ sources: 2, chunks: 30, embedded: 0 });
       if (verb === 'crystallize') return reply({ ok: true, crystals: [] });
       if (verb === 'resonance_graph') return reply({ ok: true, nodes: [], edges: [] });
       return reply({ ok: true });
