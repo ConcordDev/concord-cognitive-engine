@@ -91,3 +91,33 @@ describe("deadlines cross years and observed holidays", () => {
   });
   it("a plain weekday is not rolled", () => assert.equal(rollForward("2026-05-14").date, "2026-05-14"));
 });
+
+describe("research says plainly when a source isn't set up (dossier step 4)", () => {
+  it("patent search with no key returns a plain message and a setup flag, no setting name in `message`", async () => {
+    const { default: registerLaw } = await import("../domains/law.js");
+    const acts = new Map();
+    registerLaw((d, n, fn) => acts.set(`${d}.${n}`, fn));
+    const saved = process.env.PATENTSVIEW_API_KEY;
+    delete process.env.PATENTSVIEW_API_KEY;
+    try {
+      const r = await acts.get("law.uspto-patent-search")(ctx, { id: null, data: {}, meta: {} }, { query: "battery" });
+      assert.equal(r.ok, false);
+      assert.equal(r.setupNeeded, true);
+      assert.equal(r.message, "Patent search isn't set up yet.");
+      assert.doesNotMatch(r.message, /_API_KEY|env/);
+    } finally { if (saved) process.env.PATENTSVIEW_API_KEY = saved; }
+  });
+  it("research-status reports which sources are configured", async () => {
+    const { default: registerLaw } = await import("../domains/law.js");
+    const acts = new Map();
+    registerLaw((d, n, fn) => acts.set(`${d}.${n}`, fn));
+    const saved = process.env.COURTLISTENER_API_TOKEN;
+    delete process.env.COURTLISTENER_API_TOKEN;
+    try {
+      const r = acts.get("law.research-status")(ctx, { id: null, data: {}, meta: {} }, {});
+      assert.equal(r.result.caseLaw, false);
+      process.env.COURTLISTENER_API_TOKEN = "x";
+      assert.equal(acts.get("law.research-status")(ctx, { id: null, data: {}, meta: {} }, {}).result.caseLaw, true);
+    } finally { if (saved) process.env.COURTLISTENER_API_TOKEN = saved; else delete process.env.COURTLISTENER_API_TOKEN; }
+  });
+});

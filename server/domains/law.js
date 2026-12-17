@@ -66,6 +66,7 @@ async function courtlistenerGet(pathAndQuery) {
     const err = new Error(message);
     err.unavailable = true;
     err.upstreamStatus = r.status;
+    err.setupNeeded = !token && r.status !== 429;
     throw err;
   }
   return r.json();
@@ -77,6 +78,9 @@ function courtlistenerFailure(e) {
     ok: false,
     unavailable: true,
     error: e?.unavailable ? e.message : "Case law is unavailable right now. Try again shortly.",
+    // Plain line for the screen; the long `error` keeps the detail for logs and tests.
+    message: e?.setupNeeded ? "Case search isn't set up yet." : (e?.unavailable ? e.message : "Case law is unavailable right now. Try again shortly."),
+    setupNeeded: Boolean(e?.setupNeeded),
   };
 }
 // Granted-patent claim text never changes once granted — safe to cache
@@ -656,6 +660,9 @@ export default function registerLawActions(registerLensAction) {
       return {
         ok: false,
         error: "PATENTSVIEW_API_KEY env required — PatentsView's PatentSearch API has required an API key on every request since its keyless Legacy API was retired 2025-05-01 (free key: patentsview-support.atlassian.net/servicedesk/customer/portals)",
+        // What the screen shows: one plain line, no setting names.
+        message: "Patent search isn't set up yet.",
+        setupNeeded: true,
       };
     }
 
@@ -748,6 +755,9 @@ export default function registerLawActions(registerLensAction) {
       return {
         ok: false,
         error: "PATENTSVIEW_API_KEY env required — PatentsView's PatentSearch API has required an API key on every request since its keyless Legacy API was retired 2025-05-01 (free key: patentsview-support.atlassian.net/servicedesk/customer/portals)",
+        // What the screen shows: one plain line, no setting names.
+        message: "Patent search isn't set up yet.",
+        setupNeeded: true,
       };
     }
     const headers = { "X-Api-Key": apiKey, Accept: "application/json" };
@@ -908,6 +918,19 @@ export default function registerLawActions(registerLensAction) {
     }
   };
   registerLensAction("law", "courtlistener-search", courtlistenerSearchHandler);
+
+  /**
+   * research-status — which research sources are configured on this server.
+   * Lets the screen say plainly what works instead of claiming a live feed.
+   */
+  registerLensAction("law", "research-status", () => ({
+    ok: true,
+    result: {
+      caseLaw: Boolean(process.env.COURTLISTENER_API_TOKEN),
+      dockets: Boolean(process.env.COURTLISTENER_API_TOKEN),
+      patents: Boolean(process.env.PATENTSVIEW_API_KEY),
+    },
+  }));
 
   /**
    * recap-docket-search — Real federal court DOCKET search via
