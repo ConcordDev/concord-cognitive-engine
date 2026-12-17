@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import type { DAWProject } from '@/lib/daw/types';
+import { buildTemplate } from '@/lib/daw/templates';
 import { loadProject, resolveAudio } from '@/lib/daw/persistence';
 import { studioTransport, browserLocalStore } from '@/lib/daw/studio-api';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
@@ -10,7 +11,7 @@ import { showToast } from '@/components/common/Toasts';
 import { Opener } from './Opener';
 import { StudioEditor, LAST_PROJECT_KEY } from './Editor';
 
-type Open = { project: DAWProject; rev: number; key: number } | null;
+type Open = { project: DAWProject; rev: number; key: number; breakdown?: File } | null;
 
 export function StudioApp() {
   const [open, setOpen] = useState<Open>(null);
@@ -59,12 +60,17 @@ export function StudioApp() {
   }, []);
 
   if (booting) return <div className="flex h-full items-center justify-center text-zinc-500" role="status" aria-label="Opening your session"><Loader2 className="h-5 w-5 animate-spin" /></div>;
-  if (open) return <StudioEditor key={open.key} initial={open.project} initialRev={open.rev} onBack={back} />;
+  if (open) return <StudioEditor key={open.key} initial={open.project} initialRev={open.rev} onBack={back} breakdown={open.breakdown ?? null} />;
   return (
     <Opener
       opening={opening}
       onOpenProject={(id) => void openProject(id)}
       onNew={(p) => { void getStudioEngine().resume(); setOpen({ project: p, rev: 0, key: Date.now() }); }}
+      onBreakdown={(file) => {
+        void getStudioEngine().resume();
+        const p = buildTemplate('empty');
+        setOpen({ project: { ...p, title: file.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 80) || p.title }, rev: 0, key: Date.now(), breakdown: file });
+      }}
     />
   );
 }

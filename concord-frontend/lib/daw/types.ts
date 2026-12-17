@@ -212,6 +212,10 @@ export interface AudioAssetMeta {
   bytes?: number;
   /** Stock sound id when the audio came from the stock library, so placing it again reuses the asset. */
   stockId?: string;
+  /** On a stem split from a song in this project: which part it is (vocals, drums, bass, other...). */
+  stem?: string;
+  /** On a stem: the asset id of the song it was split from. */
+  stemOf?: string;
 }
 
 export interface MasterBus {
