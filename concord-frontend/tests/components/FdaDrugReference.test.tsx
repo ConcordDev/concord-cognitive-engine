@@ -173,8 +173,17 @@ describe('FdaDrugReference', () => {
       } } } };
       if (action === 'adverse-events') return { data: { ok: true, result: { ok: true, result: { drug: 'aspirin', reportCount: 0, topReactions: [], source: 'openfda-faers', disclaimer: '' } } } };
       if (action === 'drugInteractionCheck') return { data: { ok: true, result: { ok: true, result: {
-        medicationsChecked: 2, interactionsFound: 1, severity: 'major',
-        interactions: [{ drug1: 'aspirin', drug2: 'warfarin', severity: 'major', effect: 'Increased bleeding risk.' }],
+        medicationsChecked: 2, interactionsFound: 1, matched: true,
+        interactions: [{
+          drug1: 'aspirin', drug2: 'warfarin', severity: 'review-label', effect: 'x',
+          matches: [{
+            field: 'drug_interactions', matchedTerm: 'aspirin', matchKind: 'name',
+            sentence: 'Antiplatelet Agents aspirin, cilostazol, clopidogrel',
+            mentionedIn: 'warfarin', mentions: 'aspirin',
+            label: { name: 'Warfarin Sodium', setId: 'abc', effectiveDate: '2025-06-17' },
+          }],
+        }],
+        noMatch: [],
       } } } };
       return { data: { ok: false } };
     });
@@ -193,11 +202,14 @@ describe('FdaDrugReference', () => {
       const ixCall = runDomain.mock.calls.find((c) => c[1] === 'drugInteractionCheck');
       expect(ixCall?.[2]).toMatchObject({ input: { medications: ['aspirin', 'warfarin'] } });
     });
-    await waitFor(() => expect(screen.getByText(/Increased bleeding risk/i)).toBeInTheDocument());
-    expect(screen.getByText(/1 major/i)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/Antiplatelet Agents aspirin/i)).toBeInTheDocument());
+    expect(screen.getByText('Review')).toBeInTheDocument();
+    expect(screen.getByText(/Warfarin Sodium · label dated 2025-06-17/)).toBeInTheDocument();
+    // no severity tally is ever shown: the checker does not grade
+    expect(screen.queryByText(/major/i)).toBeNull();
   });
 
-  it('renders empty-state interactions card with calm green tone when no matches', async () => {
+  it('renders neutral grey no-match text (never green, never a 0 tally) when no matches', async () => {
     runDomain.mockImplementation(async (_d, action) => {
       if (action === 'drug-label') return { data: { ok: true, result: { ok: true, result: {
         query: 'tylenol', genericName: 'acetaminophen', brandName: 'Tylenol', manufacturer: null, productType: null,
@@ -207,7 +219,8 @@ describe('FdaDrugReference', () => {
       } } } };
       if (action === 'adverse-events') return { data: { ok: true, result: { ok: true, result: { drug: 'tylenol', reportCount: 0, topReactions: [], source: 'openfda-faers', disclaimer: '' } } } };
       if (action === 'drugInteractionCheck') return { data: { ok: true, result: { ok: true, result: {
-        medicationsChecked: 2, interactionsFound: 0, interactions: [],
+        medicationsChecked: 2, interactionsFound: 0, matched: false, interactions: [],
+        noMatch: [{ drug1: 'tylenol', drug2: 'water', reason: 'no_mention' }],
       } } } };
       return { data: { ok: false } };
     });
@@ -219,10 +232,12 @@ describe('FdaDrugReference', () => {
     const secondInput = await screen.findByPlaceholderText(/second drug/i);
     fireEvent.change(secondInput, { target: { value: 'water' } });
     fireEvent.click(screen.getByRole('button', { name: /^Check$/ }));
-    await waitFor(() =>
-      expect(screen.getByText(/No interaction mentions found/i)).toBeInTheDocument()
-    );
-    expect(screen.getByText(/absence of data/i)).toBeInTheDocument();
+    const note = await screen.findByTestId('interaction-no-match');
+    expect(note.textContent).toContain("No mention found in these two labels. That is not proof they're safe; ask a pharmacist.");
+    expect(note.className).toContain('text-zinc-400');
+    const html = document.body.innerHTML;
+    expect(html).not.toMatch(/green|#86efac/);
+    expect(screen.queryByText(/\d+ major|\d+ moderate|\d+ minor/)).toBeNull();
   });
 
   it('surfaces an error message when the macro returns ok=false', async () => {
