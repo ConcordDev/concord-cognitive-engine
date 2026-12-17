@@ -26,7 +26,7 @@ So this map is rebuilt from what the repo does have:
 
 ## Super apps
 
-Batch = the order product sheets get written. Sheets done: batch 1 and batch 2 (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
+Batch = the order product sheets get written. Sheets done: batches 1 and 2, and Calendar, Messages, Social, Home, Food from batch 3 (`docs/lens-specs/<home>-product-sheet.md`). Batch 1 follows the builders' approved first batch (Legal, HR, Darkroom, Writing, Mind), with Healthcare added. Darkroom's identity already shipped, so it only needs its merge.
 
 | Super app | Home lens | Absorbs | Lenses | Batch | Notes |
 |---|---|---|---|---|---|
@@ -83,6 +83,13 @@ Prediction markets and anything else with real money stay out of Concordia. Thos
 | `audit` | Compliance suite | Legal. The platform audit log stays as a platform page; CVE checks fit Security |
 | `ops` | Incident response | Security. Admin parts stay as platform pages |
 | `affect` | A person's mood check-ins | Mind (proposal; not in the count). The system affect engine stays with Mind of Concord |
+
+## Corrections found during intake
+
+- **Calendar.** `event-timeline` (a platform event log), `sessions` (the resume-where-you-left-off service) and `timeline` (a Facebook-style feed) are not calendar apps. event-timeline and sessions become platform pages and leave the shelf; timeline's feed goes to Social and its roadmap to Projects. The count is unchanged.
+- **Messages.** mail's player mail (in-game mail with Concord Coin escrow) moves to Concordia; mail's Gmail client stays in Messages.
+- **Food.** food is part home cooking, part restaurant back of house, part Yelp clone. Proposal: split a Restaurant app out of Food. If the owner agrees, the count becomes 165.
+- **Home.** `lens-status.ts:942–946` keeps home-improvement as its own app absorbing diy, and merges pets into household. The owner picks one plan.
 
 ## Plans that disagree
 
