@@ -15,6 +15,7 @@ vi.mock('@/hooks/useAuth', () => ({
 }));
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
 
+vi.mock('@/components/creative-writing/CreativeWritingSection', () => ({ CreativeWritingSection: () => null }));
 import CreativeWritingPage from '@/app/lenses/creative-writing/page';
 
 function listed(projects: { id: string; title: string; body?: string }[]) {
@@ -40,6 +41,7 @@ describe('creative writing save bar', () => {
   it('renders in page flow, not inside a fixed element', async () => {
     setup('ok');
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     const save = await view.findByRole('button', { name: 'Save page' });
     expect(save.closest('.fixed')).toBeNull();
     expect(view.getByTestId('creative-writing-savebar')).toBeInTheDocument();
@@ -49,6 +51,7 @@ describe('creative writing save bar', () => {
   it('word count and title update while typing; status goes Unsaved', async () => {
     setup('ok');
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     expect(view.getByTestId('creative-writing-savebar-count')).toHaveTextContent('0 words');
     fireEvent.change(view.getByTestId('creative-writing-body-input'), { target: { value: 'one two three' } });
@@ -61,6 +64,7 @@ describe('creative writing save bar', () => {
   it('clicking Save shows Saved hh:mm after a resolved save', async () => {
     setup('ok');
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'T' } });
     fireEvent.click(view.getByRole('button', { name: 'Save page' }));
@@ -71,6 +75,7 @@ describe('creative writing save bar', () => {
   it('shows the server reason after a rejected save', async () => {
     setup('fail');
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'T' } });
     fireEvent.click(view.getByRole('button', { name: 'Save page' }));
@@ -81,6 +86,7 @@ describe('creative writing save bar', () => {
   it('Ctrl+S (default prevented) and Cmd+Enter save while composing', async () => {
     setup('ok');
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'T' } });
     const ev = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
@@ -89,19 +95,24 @@ describe('creative writing save bar', () => {
     await waitFor(() => expect(lensRun.mock.calls.filter((c) => c[1] === 'project-create')).toHaveLength(1));
     await waitFor(() => expect(view.getByTestId('creative-writing-savebar-status')).toHaveTextContent(/Saved/));
 
-    fireEvent.click(view.getByRole('button', { name: '+ New page' }));
+    fireEvent.click(view.getByRole('button', { name: 'Start another page' }));
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'U' } });
     fireEvent.keyDown(view.getByTestId('creative-writing-body-input'), { key: 'Enter', metaKey: true });
     await waitFor(() => expect(lensRun.mock.calls.filter((c) => c[1] === 'project-create')).toHaveLength(2));
   });
 
-  it('shows the shortcut hint only while composing', async () => {
+  it('shows the shortcut hint only while composing (stays after save)', async () => {
     setup('ok');
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     expect(view.getByText('Ctrl/⌘ S')).toBeInTheDocument();
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'T' } });
     fireEvent.click(view.getByRole('button', { name: 'Save page' }));
+    await waitFor(() => expect(view.getByTestId('creative-writing-savebar-status')).toHaveTextContent(/Saved/));
+    // S3: the editor stays open after save, so the hint stays too.
+    expect(view.getByText('Ctrl/⌘ S')).toBeInTheDocument();
+    fireEvent.click(view.getByRole('button', { name: 'Back to pages' }));
     await view.findByRole('button', { name: '+ New page' });
     expect(view.queryByText('Ctrl/⌘ S')).toBeNull();
   });

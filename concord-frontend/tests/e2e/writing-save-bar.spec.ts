@@ -17,7 +17,10 @@ const LENSES = [
   {
     path: '/lenses/creative-writing',
     saveName: 'Save page',
-    open: async () => { /* composer is open immediately on an empty cabinet */ },
+    open: async (page: Page) => {
+      // The Writing home opens on Manuscripts; the quick-page composer is under Quick pages.
+      await page.getByRole('tab', { name: 'Quick pages' }).click();
+    },
   },
   {
     path: '/lenses/poetry',
