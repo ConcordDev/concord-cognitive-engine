@@ -22,6 +22,8 @@ import { registerEsignProvider, issueSigningLinks, deliverSigningLinks, revokeSi
 
 export default function registerLegalActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  const _legalHandlers = new Map();
+  { const _reg = registerLensAction; registerLensAction = (d, n, f) => { if (d === "legal") _legalHandlers.set(n, f); return _reg(d, n, f); }; }
   // Fail-CLOSED numeric coercion. parseFloat("Infinity") === Infinity and
   // Number("1e999") === Infinity both slip past a bare `|| 0`, leaking a
   // non-finite value into a rendered total. finiteNum rejects NaN/±Infinity and
@@ -2147,6 +2149,51 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
           disclaimer: PROCEDURE_DISCLAIMER,
         },
       };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // First ten minutes (Legal dossier step 15): a removable Sample matter with a time entry,
+  // a trust deposit and a deadline, so a new account sees a working practice. Everything it
+  // creates carries `sample: true`, and `sample-matter-remove` deletes exactly those rows.
+  registerLensAction("legal", "sample-matter-add", (ctx, _a, _p = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aid(ctx);
+      if (ensureBucket(s.matters, userId).some((m) => m.sample)) return { ok: false, error: "already_added", message: "The sample matter is already here." };
+      const h = (n) => _legalHandlers.get(n);
+      const m = h("matters-create")(ctx, null, { name: "Sample matter: Harbour Bakery lease dispute", clientName: "Harbour Bakery LLC", matterType: "litigation", hourlyRate: 250, jurisdiction: "California", description: "A made-up matter so you can try time, trust and the docket. Remove it any time." });
+      if (!m.ok) return m;
+      const matter = m.result.matter;
+      const mark = (list, id) => { const row = ensureBucket(list, userId).find((x) => x.id === id); if (row) row.sample = true; };
+      matter.sample = true;
+      mark(s.contacts, matter.clientId);
+      const te = h("time-entries-create")(ctx, null, { matterId: matter.id, hours: 1.5, description: "Sample: review lease and draft demand letter" });
+      if (te.ok) mark(s.timeEntries, te.result.entry.id);
+      const acct = h("trust-account-create")(ctx, null, { name: "Sample trust account", accountNumber: "0000" });
+      if (acct.ok) {
+        mark(s.trustAccts, acct.result.account.id);
+        const dep = h("trust-deposit")(ctx, null, { accountId: acct.result.account.id, matterId: matter.id, amount: 2500, memo: "Sample retainer" });
+        if (dep.ok) mark(s.trustTxns, dep.result.txn.id);
+      }
+      const due = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+      const ev = h("calendar-create")(ctx, null, { matterId: matter.id, title: "Sample: file response", kind: "deadline", date: due });
+      if (ev.ok) mark(s.calendar, ev.result.event.id);
+      saveLegalState();
+      return { ok: true, result: { matterId: matter.id } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("legal", "sample-matter-remove", (ctx, _a, _p = {}) => {
+    try {
+      const s = getLegalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = aid(ctx);
+      let removed = 0;
+      for (const key of ["matters", "contacts", "timeEntries", "trustAccts", "trustTxns", "calendar", "invoices"]) {
+        const list = ensureBucket(s[key], userId);
+        for (let i = list.length - 1; i >= 0; i--) if (list[i].sample) { list.splice(i, 1); removed++; }
+      }
+      saveLegalState();
+      return { ok: true, result: { removed } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 };

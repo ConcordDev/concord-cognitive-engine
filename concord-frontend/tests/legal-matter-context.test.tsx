@@ -63,3 +63,29 @@ describe('TimeTracker follows the shared context', () => {
     await waitFor(() => expect(listCalls()).toBe(before + 1));
   });
 });
+
+describe('Sample matter (dossier step 15)', () => {
+  it('empty Matters offers a sample; adding it calls the server and a banner can remove it', async () => {
+    const { MattersPanel } = await import('@/components/legal/MattersPanel');
+    let hasSample = false;
+    lensRunMock.mockImplementation((arg: { action: string }) => {
+      const r: Record<string, unknown> = {
+        'matters-list': { matters: hasSample ? [{ id: 's1', number: 'MAT-1', name: 'Sample matter', clientName: 'X', matterType: 'litigation', billingType: 'hourly', hourlyRate: 0, status: 'open', sample: true }] : [] },
+        'contacts-list': { contacts: [] },
+        'sample-matter-add': { matterId: 's1' },
+        'sample-matter-remove': { removed: 5 },
+      };
+      if (arg.action === 'sample-matter-add') hasSample = true;
+      if (arg.action === 'sample-matter-remove') hasSample = false;
+      return Promise.resolve({ data: { ok: true, result: r[arg.action] || {} } });
+    });
+    const { fireEvent } = await import('@testing-library/react');
+    render(React.createElement(MattersPanel));
+    fireEvent.click(await screen.findByText('Or try a sample matter first'));
+    fireEvent.click(await screen.findByText('Remove sample'));
+    await waitFor(() => expect(screen.getByText('Or try a sample matter first')).toBeTruthy());
+    const actions = lensRunMock.mock.calls.map((c) => (c[0] as { action: string }).action);
+    expect(actions).toContain('sample-matter-add');
+    expect(actions).toContain('sample-matter-remove');
+  });
+});

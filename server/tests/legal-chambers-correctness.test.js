@@ -257,3 +257,24 @@ describe("new matter: client becomes a contact, and the file carries who/when (d
     assert.equal(m.statuteOfLimitations, null);
   });
 });
+
+describe("Sample matter (dossier step 15)", () => {
+  it("adds one sample matter with time, trust and a deadline, and removes exactly it", () => {
+    const ctx = { actor: { userId: "sample_user" }, userId: "sample_user" };
+    const own = call("matters-create", ctx, { name: "Real matter", clientName: "Real Client" });
+    assert.ok(own.ok);
+    const add = call("sample-matter-add", ctx, {});
+    assert.ok(add.ok, JSON.stringify(add));
+    assert.equal(call("sample-matter-add", ctx, {}).error, "already_added");
+    const mid = add.result.matterId;
+    assert.equal(call("time-entries-list", ctx, {}).result.entries.filter((e) => e.matterId === mid).length, 1);
+    assert.ok(call("trust-accounts-list", ctx, {}).result.accounts.length >= 1);
+    assert.ok(call("calendar-list", ctx, {}).result.events.some((e) => e.matterId === mid));
+    const rm = call("sample-matter-remove", ctx, {});
+    assert.ok(rm.ok && rm.result.removed >= 5);
+    const left = call("matters-list", ctx, {}).result.matters;
+    assert.deepEqual(left.map((m) => m.name), ["Real matter"]);
+    assert.equal(call("time-entries-list", ctx, {}).result.entries.length, 0);
+    assert.equal(call("trust-accounts-list", ctx, {}).result.accounts.length, 0);
+  });
+});

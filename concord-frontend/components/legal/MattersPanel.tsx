@@ -18,7 +18,7 @@ interface Matter {
   jurisdiction: string; court: string; caseNumber: string;
   hourlyRate: number; billingType: string;
   openedAt: string; closedAt: string | null;
-  description: string; partyIds: string[];
+  description: string; partyIds: string[]; sample?: boolean;
 }
 interface Detail {
   matter: Matter;
@@ -89,6 +89,16 @@ export function MattersPanel() {
       await refresh();
       if (activeId === id) await openDetail(id);
     } catch (e) { console.error('[Matters] close failed', e); }
+  }
+
+  async function sampleAction(action: 'sample-matter-add' | 'sample-matter-remove') {
+    try {
+      const r = await lensRun({ domain: 'legal', action, input: {} });
+      if (r.data?.ok === false) { showToast('error', r.data?.message || r.data?.error || 'Could not do that.'); return; }
+      if (action === 'sample-matter-remove') { setActiveId(null); setDetail(null); setOpenMatter(''); }
+      await refresh();
+      bumpLegalData();
+    } catch (e) { console.error('[Matters] sample failed', e); }
   }
 
   async function openDetail(id: string) {
@@ -208,10 +218,23 @@ export function MattersPanel() {
             {loading ? (
               <div className="flex items-center justify-center py-10 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
             ) : list.length === 0 ? (
+              <>
               <EmptyStateCTA lensId="legal" accent="amber" headline="No matters yet"
                 caption="Open your first matter to track work, time, and billing."
                 buttonLabel="Open a matter" onAction={() => setCreating(true)} className="py-8" />
+              <div className="px-3 pb-4 text-center">
+                <button onClick={() => sampleAction('sample-matter-add')} className="text-xs underline text-amber-300 hover:text-amber-200">Or try a sample matter first</button>
+                <p className="mt-1 text-[10px] text-gray-400">A made-up matter with a time entry, a trust deposit and a deadline. Remove it any time.</p>
+              </div>
+              </>
             ) : (
+              <>
+              {list.some(m => m.sample) && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] bg-amber-500/10 text-amber-200">
+                  <span>The sample matter is made up so you can try things.</span>
+                  <button onClick={() => sampleAction('sample-matter-remove')} className="underline hover:text-amber-100 shrink-0">Remove sample</button>
+                </div>
+              )}
               <ul className="divide-y divide-white/5">
                 {list.map(m => (
                   <li key={m.id} onClick={() => openDetail(m.id)} className={cn('px-3 py-2.5 cursor-pointer flex items-center gap-2 hover:bg-white/[0.03]', activeId === m.id && 'bg-amber-500/[0.06]')}>
@@ -261,6 +284,7 @@ export function MattersPanel() {
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </div>
         </div>
