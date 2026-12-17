@@ -58,3 +58,33 @@ describe('Split into stems in the clip inspector', () => {
     expect(screen.getByRole('status').textContent).toMatch(/Splitting into stems/);
   });
 });
+
+describe('Keep song and stems as DTUs in the clip inspector', () => {
+  const setup = () => {
+    const base = buildTemplate('empty');
+    const t = createTrack('audio', base.tracks.length, { name: 'Vocals' });
+    const r = ops.addAudioClip({ ...base, tracks: [...base.tracks, t] }, t.id, 0, 16, 'aud_v', 'Vocals');
+    const track = r.project.tracks.find((x) => x.id === t.id)!;
+    const props = { recorder: {} as never, onTrack: () => {}, onClip: () => {}, onDeleteTrack: () => {}, onDuplicateTrack: () => {}, onTransport: () => {} };
+    return { project: r.project, track: { ...track, type: 'midi' as const }, clip: r.clip!, props };
+  };
+
+  it('offers Keep and calls it', () => {
+    const { project, track, clip, props } = setup();
+    const onKeep = vi.fn();
+    render(<Inspector project={project} track={track} clip={clip} {...props} onKeep={onKeep} />);
+    expect(screen.getByTestId('studio-keep-breakdown').textContent).toMatch(/Keep song and stems as DTUs/);
+    fireEvent.click(screen.getByTestId('studio-keep-breakdown'));
+    expect(onKeep).toHaveBeenCalledOnce();
+  });
+
+  it('says a new version once kept, and shows progress while keeping', () => {
+    const { project, track, clip, props } = setup();
+    const { unmount } = render(<Inspector project={project} track={track} clip={clip} {...props} onKeep={() => {}} kept />);
+    expect(screen.getByTestId('studio-keep-breakdown').textContent).toMatch(/Keep this version of the session/);
+    unmount();
+    render(<Inspector project={project} track={track} clip={clip} {...props} keeping="Keeping the drums" />);
+    expect(screen.queryByTestId('studio-keep-breakdown')).toBeNull();
+    expect(screen.getByTestId('studio-keep-status').textContent).toMatch(/Keeping the drums/);
+  });
+});
