@@ -1,0 +1,21 @@
+/* Patterns — your month as a ridge you have walked. Heights are real check-in averages. */
+.rg { position: relative; isolation: isolate; border-radius: 28px; padding: 18px 16px 20px; background: linear-gradient(180deg, #151b2b 0%, #272640 70%, #35293a 100%); color: #f1f4f1; max-width: 46rem; margin: 0 auto; overflow: hidden; }
+.rg-head { display: flex; align-items: center; justify-content: space-between; }
+.rg-month { font-family: var(--cn-font-head, Georgia, serif); font-weight: 500; font-size: clamp(1.5rem, 4vw, 2rem); margin: 0; }
+.rg-nav { min-width: 44px; min-height: 44px; display: grid; place-items: center; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(241,244,241,.18); cursor: pointer; }
+.rg-nav:disabled { opacity: .3; cursor: default; }
+.rg-line { display: block; width: 100%; height: 120px; margin: 8px 0 4px; }
+.rg-fill { fill: rgba(242,180,140,.18); }
+.rg-stroke { fill: none; stroke: #f2b48c; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rg-pt { fill: #f6c3a0; }
+.rg-empty { font-size: 13px; color: #c9d1c9; text-align: center; margin: 0 0 8px; }
+.rg-dow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #aeb7ae; margin: 10px 0 6px; font-family: var(--cn-font-mono, ui-monospace, monospace); }
+.rg-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; justify-items: center; }
+.rg-day { width: 100%; max-width: 52px; aspect-ratio: 1; min-height: 40px; border-radius: 46% 54% 50% 50% / 52% 48% 54% 46%; border: 1px solid rgba(241,244,241,.12); background: rgba(255,255,255,.04); color: #eef2ee; font-size: 13px; cursor: pointer; transition: transform 120ms; }
+.rg-day:hover { transform: translateY(-2px); }
+.rg-day[aria-pressed='true'] { outline: 2px solid #f2b48c; outline-offset: 2px; }
+.rg-day[data-has='1'] { color: #161a16; font-weight: 700; border-color: transparent; }
+.rg-note { font-size: 12px; color: #bfc8bf; margin: 12px 0 0; line-height: 1.5; }
+.rg-detail { margin-top: 14px; padding: 14px 16px; border-radius: 18px; background: rgba(255,255,255,.07); border: 1px solid rgba(241,244,241,.16); font-size: 14px; }
+.rg-learn { max-width: 46rem; margin: 18px auto 0; padding: 18px; border-radius: 24px; background: var(--cn-surface, rgba(255,255,255,.05)); border: 1px solid var(--cn-rule, rgba(241,244,241,.14)); }
+@media (prefers-reduced-motion: reduce) { .rg-day { transition: none; } }

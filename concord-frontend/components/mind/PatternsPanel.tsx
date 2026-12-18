@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import './ridge/ridge.css';
 
 interface CalDay { date: string; mood: number; count: number }
 interface Cal { days: CalDay[]; loggedDays: number }
@@ -75,6 +76,16 @@ export function PatternsPanel() {
   const count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: count }, (_, i) => `${year}-${String(month + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`)];
 
+  // Real points only: one per day with a check-in, x by day of month, y by that day's mood (1..5).
+  const ridge = useMemo(() => {
+    const pre = `${year}-${String(month + 1).padStart(2, '0')}-`;
+    const dim = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    return (cal?.days || []).filter((d) => d.date.startsWith(pre)).sort((a, b) => a.date.localeCompare(b.date))
+      .map((d) => ({ x: Math.round(((Number(d.date.slice(8)) - 1) / Math.max(1, dim - 1)) * 292 + 4), y: Math.round(92 - ((Math.max(1, Math.min(5, d.mood)) - 1) / 4) * 80) }));
+  }, [cal, year, month]);
+  const ridgeLine = ridge.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join(' ');
+  const ridgeFill = ridge.length ? `${ridgeLine} L${ridge[ridge.length - 1].x} 100 L${ridge[0].x} 100 Z` : '';
+
   if (loading) return <p className="text-sm flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>;
   if (error) return <p role="alert" className="text-sm text-red-300">{error}</p>;
 
@@ -84,14 +95,21 @@ export function PatternsPanel() {
 
   return (
     <section aria-label="Patterns" className="space-y-6">
-      <div className="w-full">
-        <div className="flex items-center justify-between mb-2">
-          <button aria-label="Previous month" onClick={() => shift(-1)} className="min-w-[44px] min-h-[44px] grid place-items-center"><ChevronLeft className="w-5 h-5" /></button>
-          <h3 className="text-lg font-semibold">{NAMES[month]} {year}</h3>
-          <button aria-label="Next month" disabled={nowIsLatest} onClick={() => shift(1)} className="min-w-[44px] min-h-[44px] grid place-items-center disabled:opacity-30"><ChevronRight className="w-5 h-5" /></button>
+      <div className="rg">
+        <div className="rg-head">
+          <button aria-label="Previous month" onClick={() => shift(-1)} className="rg-nav"><ChevronLeft className="w-5 h-5" /></button>
+          <h3 className="rg-month">{NAMES[month]} {year}</h3>
+          <button aria-label="Next month" disabled={nowIsLatest} onClick={() => shift(1)} className="rg-nav"><ChevronRight className="w-5 h-5" /></button>
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-xs opacity-70 mb-1">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d}>{d}</span>)}</div>
-        <div className="grid grid-cols-7 gap-1" role="grid" aria-label={`${NAMES[month]} ${year}`}>
+        {ridge.length >= 2 ? (
+          <svg className="rg-line" viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={`Your mood across ${NAMES[month]}, one point for each day you checked in`}>
+            <path className="rg-fill" d={ridgeFill} />
+            <path className="rg-stroke" d={ridgeLine} vectorEffect="non-scaling-stroke" />
+            {ridge.map((p) => <circle key={p.x} className="rg-pt" cx={p.x} cy={p.y} r="2.2" vectorEffect="non-scaling-stroke" />)}
+          </svg>
+        ) : <p className="rg-empty">{ridge.length === 1 ? 'One check-in this month — a ridge needs two.' : 'No check-ins this month yet.'}</p>}
+        <div className="rg-dow">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <span key={d}>{d}</span>)}</div>
+        <div className="rg-grid" role="grid" aria-label={`${NAMES[month]} ${year}`}>
           {cells.map((d, i) => {
             if (!d) return <span key={`b${i}`} />;
             const cell = byDate.get(d);
@@ -99,18 +117,18 @@ export function PatternsPanel() {
             const word = cell ? WORD[Math.round(cell.mood)] : 'no check-in';
             return (
               <button key={d} role="gridcell" aria-label={`${NAMES[month]} ${n}: ${word}`} aria-pressed={picked === d} onClick={() => pick(d)}
-                className={`aspect-square min-h-[44px] rounded-lg text-sm border ${picked === d ? 'border-white' : 'border-white/10'}`}
+                className="rg-day" data-has={cell ? '1' : '0'}
                 style={{ backgroundColor: cell ? COLOR[Math.max(1, Math.min(5, Math.round(cell.mood)))] : undefined }}>
                 {n}
               </button>
             );
           })}
         </div>
-        <p className="text-xs opacity-70 mt-2">Colour is that day&apos;s average mood: red Awful, orange Bad, yellow Okay, green Good, teal Great. Tap a day to see it.</p>
+        <p className="rg-note">Colour is that day&apos;s average mood: red Awful, orange Bad, yellow Okay, green Good, teal Great. The ridge rises with better days. Tap a day to see it.</p>
       </div>
 
       {picked && (
-        <div className="rounded-lg border border-white/20 p-4 space-y-2 text-sm" aria-live="polite">
+        <div className="rg-detail space-y-2" aria-live="polite">
           <h4 className="font-semibold">{picked}</h4>
           {!detail ? <Loader2 className="w-4 h-4 animate-spin" /> : (
             <>
@@ -125,7 +143,7 @@ export function PatternsPanel() {
         </div>
       )}
 
-      <div className="space-y-2">
+      <div className="rg-learn space-y-2">
         <h3 className="text-lg font-semibold">What goes with your better and worse days</h3>
         {!enough ? (
           <p className="text-sm opacity-80">Patterns appear after {MIN_CHECKINS} check-ins. You have {logged}. One a day is plenty.</p>
