@@ -23,7 +23,7 @@ const STAGES = ['applied', 'screening', 'interview', 'offer', 'hired', 'rejected
 const STAGE_LABEL: Record<string, string> = { applied: 'Applied', screening: 'Screening', interview: 'Interview', offer: 'Offer', hired: 'Hired', rejected: 'Not moving forward' };
 const field = 'bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100';
 
-export function HrRecruitingPanel({ onChange }: { onChange: () => void }) {
+export function HrRecruitingPanel({ onChange = () => {} }: { onChange?: () => void }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

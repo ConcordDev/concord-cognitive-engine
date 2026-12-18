@@ -8,10 +8,13 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Clock, CalendarPlus, FileText, User, Coffee } from 'lucide-react';
+import { Loader2, Coffee } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { downloadFile, fmtInZone, hoursHm, usd, plural } from './hrFormat';
+import { StampMark, announcePunch } from './StampMark';
+import './app/punchclock.css';
+import { punchclockFontVars } from './app/punchclockFonts';
 
 interface Shift { id: string; clockIn: string; clockOut: string; hours: number; approved: boolean }
 interface Balance { kind: string; accrued: number; used: number; remaining: number }
@@ -28,11 +31,11 @@ interface Summary {
 }
 
 type Tab = 'punch' | 'timeoff' | 'stubs' | 'me';
-const TABS: { id: Tab; label: string; icon: typeof Clock }[] = [
-  { id: 'punch', label: 'Punch', icon: Clock },
-  { id: 'timeoff', label: 'Time off', icon: CalendarPlus },
-  { id: 'stubs', label: 'Pay stubs', icon: FileText },
-  { id: 'me', label: 'Me', icon: User },
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'punch', label: 'Punch' },
+  { id: 'timeoff', label: 'Time off' },
+  { id: 'stubs', label: 'Pay stubs' },
+  { id: 'me', label: 'Me' },
 ];
 const input = 'w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-zinc-100';
 const STATUS: Record<string, string> = { pending: 'text-amber-400', approved: 'text-emerald-400', denied: 'text-rose-400' };
@@ -42,6 +45,7 @@ export function HrWorkerHome({ initial }: { initial?: Summary | null }) {
   const [tab, setTab] = useState<Tab>('punch');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [stamp, setStamp] = useState<{ kind: 'IN' | 'OUT'; at: string } | null>(null);
   const [pto, setPto] = useState({ kind: 'vacation', days: '', startDate: '' });
   const [contact, setContact] = useState({ phone: '', email: '', address: '', emergencyContact: '' });
 
@@ -61,6 +65,14 @@ export function HrWorkerHome({ initial }: { initial?: Summary | null }) {
     try {
       const r = await lensRun('hr', name, input);
       if (r.data?.ok === false || r.data?.result?.ok === false) setError(r.data?.result?.message || r.data?.result?.error || r.data?.error || 'That did not work.');
+      else if (name === 'me-clock-in' || name === 'me-clock-out') {
+        // Stamped only after the server confirmed the punch.
+        const entry = r.data?.result?.entry as { clockIn?: string; clockOut?: string | null } | undefined;
+        const kind = name === 'me-clock-in' ? 'IN' : 'OUT';
+        const at = (kind === 'IN' ? entry?.clockIn : entry?.clockOut) || new Date().toISOString();
+        setStamp({ kind, at });
+        announcePunch({ employeeId: sum?.profile.id ?? '', kind, at });
+      }
       await load();
     } finally { setBusy(false); }
   };
@@ -85,34 +97,34 @@ export function HrWorkerHome({ initial }: { initial?: Summary | null }) {
   const open = sum.clock.open;
 
   return (
-    <div className="mx-auto max-w-xl space-y-4" data-testid="hr-worker-home">
+    <div className={cn('pc pc-worker', punchclockFontVars)} data-testid="hr-worker-home" data-lens-theme="hr">
       <header>
-        <h2 className="text-lg font-bold text-zinc-100">{sum.profile.name}</h2>
-        <p className="text-xs text-zinc-400">{[sum.profile.title, sum.profile.department].filter(Boolean).join(' · ')}</p>
+        <h2 className="pc-title" style={{ fontSize: 30 }}>{sum.profile.name}</h2>
+        <p className="pc-sub">{[sum.profile.title, sum.profile.department].filter(Boolean).join(' · ')}</p>
       </header>
 
       {error && <div role="alert" className="text-xs text-rose-300 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {tab === 'punch' && (
         <section className="space-y-3">
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 text-center">
-            <p className="text-sm text-zinc-300">
-              {open ? (open.onBreak ? 'On a break' : `Clocked in since ${fmtInZone(open.since, sum.timeZone)}`) : 'Not clocked in'}
-            </p>
-            <p className="mt-1 text-xs text-zinc-400">This week: {hoursHm(sum.clock.weekHours)} hours</p>
-            <div className="mt-4 flex flex-col gap-2">
-              {!open && (
-                <button type="button" disabled={busy} onClick={() => act('me-clock-in')} className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-base font-semibold py-4 disabled:opacity-50">Clock in</button>
-              )}
-              {open && (
-                <>
-                  <button type="button" disabled={busy} onClick={() => act(open.onBreak ? 'me-break-end' : 'me-break-start')} className="flex items-center justify-center gap-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-sm font-medium py-3 disabled:opacity-50">
-                    <Coffee className="w-4 h-4" /> {open.onBreak ? 'End break' : 'Start break'}
-                  </button>
-                  <button type="button" disabled={busy} onClick={() => act('me-clock-out')} className="rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-base font-semibold py-4 disabled:opacity-50">Clock out</button>
-                </>
-              )}
-            </div>
+          <div className="pc-clockface" aria-live="polite">
+            <p className="text-sm">{open ? (open.onBreak ? 'On a break' : 'Clocked in') : 'Not clocked in'}</p>
+            <p className="pc-time">{open ? fmtInZone(open.since, sum.timeZone).replace(/^.*, /, '') : '--:--'}</p>
+            <p className="text-xs mt-1">This week: {hoursHm(sum.clock.weekHours)} hours</p>
+          </div>
+          {stamp && <div><StampMark kind={stamp.kind} time={fmtInZone(stamp.at, sum.timeZone).replace(/^.*, /, '')} fresh /></div>}
+          <div className="flex flex-col gap-2">
+            {!open && (
+              <button type="button" disabled={busy} onClick={() => act('me-clock-in')} className="pc-punch-btn">Clock in</button>
+            )}
+            {open && (
+              <>
+                <button type="button" disabled={busy} onClick={() => act('me-clock-out')} className="pc-punch-btn pc-punch-out">Clock out</button>
+                <button type="button" disabled={busy} onClick={() => act(open.onBreak ? 'me-break-end' : 'me-break-start')} className="pc-btn flex items-center justify-center gap-2 disabled:opacity-50">
+                  <Coffee className="w-4 h-4" /> {open.onBreak ? 'End break' : 'Start break'}
+                </button>
+              </>
+            )}
           </div>
           <h3 className="text-xs font-semibold text-zinc-300">Recent shifts</h3>
           {sum.recentShifts.length === 0 ? (
@@ -203,16 +215,10 @@ export function HrWorkerHome({ initial }: { initial?: Summary | null }) {
         </section>
       )}
 
-      <nav aria-label="Worker sections" className="sticky bottom-0 grid grid-cols-4 gap-1 rounded-xl border border-zinc-800 bg-zinc-950/95 p-1">
-        {TABS.map((t) => {
-          const Icon = t.icon;
-          return (
-            <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
-              className={cn('flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px]', tab === t.id ? 'bg-zinc-800 text-emerald-300' : 'text-zinc-400')}>
-              <Icon className="w-4 h-4" /> {t.label}
-            </button>
-          );
-        })}
+      <nav aria-label="Worker sections" className="pc-wnav">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>{t.label}</button>
+        ))}
       </nav>
     </div>
   );
