@@ -318,3 +318,66 @@
 .pc-machine-floor { margin: 0; font-family: var(--pc-font-display-stack); font-weight: 600; font-size: 22px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
 .pc-machine-floor b { font-size: 40px; color: var(--pc-manila); font-weight: 700; }
 @media (max-width: 767px) { .pc-machine-case { grid-template-columns: 1fr; text-align: center; gap: 12px; } .pc-machine-slot { display: none; } }
+
+/* ── Pay Window: a pay stub on a perforated tear-off ─────────────────────── */
+.pc-stub {
+  position: relative; background-color: #fffaf0; border: 0 !important; border-radius: 0 !important; padding: 20px 18px !important;
+  color: var(--pc-ink);
+  box-shadow: 0 4px 12px rgba(28,28,26,.25);
+  background-image: linear-gradient(var(--pc-rule-2) 1px, transparent 1px);
+  background-size: 100% 26px; background-position: 0 40px;
+  --pc-perf: radial-gradient(circle 5px at 7px 0, transparent 98%, #000 100%) 0 0 / 14px 100% repeat-x;
+  -webkit-mask: radial-gradient(circle 5px at 7px 0, transparent 98%, #000 100%) top / 14px 51% repeat-x, radial-gradient(circle 5px at 7px 100%, transparent 98%, #000 100%) bottom / 14px 51% repeat-x;
+  mask: radial-gradient(circle 5px at 7px 0, transparent 98%, #000 100%) top / 14px 51% repeat-x, radial-gradient(circle 5px at 7px 100%, transparent 98%, #000 100%) bottom / 14px 51% repeat-x;
+}
+.pc-stub-head { margin-bottom: 6px; border-bottom: 2px dashed var(--pc-rule) !important; }
+.pc-stub-head h3 { font-family: var(--pc-font-display-stack); font-size: 24px !important; text-transform: uppercase; letter-spacing: .02em; }
+.pc-stub-head .grid > * { background: transparent !important; border: 0 !important; border-left: 3px solid var(--pc-ink) !important; border-radius: 0 !important; }
+.pc-stub-head .grid p:last-child, .pc-stub-head .grid div:last-child { font-family: var(--pc-font-display-stack); }
+.pc-stub table { font-family: var(--pc-font-mono-stack); }
+.pc-calc-stamp {
+  position: absolute; top: 14px; right: 18px; transform: rotate(8deg); padding: 4px 10px; text-align: center;
+  border: 3px solid var(--pc-carbon); color: var(--pc-carbon); font-family: var(--pc-font-mono-stack); font-weight: 700;
+  font-size: 11px; letter-spacing: .12em; text-transform: uppercase; line-height: 1.3; opacity: .85; filter: url(#pc-ink); mix-blend-mode: multiply;
+}
+@media (max-width: 767px) { .pc-calc-stamp { position: static; display: inline-block; transform: rotate(-2deg); margin-bottom: 8px; } }
+
+/* ── Hiring Board: stage slots with hanging tickets ──────────────────────── */
+.pc-slotcol {
+  background: linear-gradient(180deg, var(--pc-steel-slot), #36403a) !important; border: 3px solid var(--pc-steel-dark) !important; border-radius: var(--pc-radius) !important;
+  box-shadow: inset 0 6px 10px rgba(0,0,0,.4); padding: 0 8px 10px !important; min-height: 220px;
+}
+.pc-slotcol-h {
+  margin: 0 -8px 10px !important; padding: 8px 10px; background: linear-gradient(180deg, #7a877f, var(--pc-steel));
+  color: var(--pc-ink) !important; font-family: var(--pc-font-display-stack); font-weight: 700; font-size: 18px !important; text-transform: uppercase; letter-spacing: .05em;
+  border-bottom: 2px solid rgba(0,0,0,.3); display: flex; justify-content: space-between; align-items: baseline;
+}
+.pc-slotcol-h span { color: var(--pc-ink) !important; font-family: var(--pc-font-mono-stack); font-size: 13px; }
+.pc-slotcol[data-stage='hired'] .pc-slotcol-h { background: linear-gradient(180deg, #5b78bf, var(--pc-carbon)); color: #fff !important; }
+.pc-slotcol[data-stage='hired'] .pc-slotcol-h span { color: #fff !important; }
+.pc-slotcol[data-stage='rejected'] { opacity: .85; }
+/* a ticket: stub edge on the left with a punched hole, torn corner; not an index card */
+.pc-ticket {
+  position: relative; padding-left: 26px !important; background: var(--pc-manila-2) !important; border: 1px solid var(--pc-manila-3) !important; border-radius: 2px !important;
+  color: var(--pc-ink); box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+.pc-ticket::before { content: ''; position: absolute; left: 7px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--pc-steel-slot); box-shadow: inset 0 2px 3px rgba(0,0,0,.6); }
+.pc-ticket::after { content: ''; position: absolute; left: 22px; top: 6px; bottom: 6px; border-left: 2px dotted var(--pc-rule); }
+.pc-ticket p:first-child { font-family: var(--pc-font-display-stack); font-size: 19px !important; text-transform: uppercase; line-height: 1.1; }
+.pc-ticket button[class*='emerald'] { background: var(--pc-carbon) !important; color: #fff !important; font-weight: 700; }
+
+/* ── Org design (moved in from organ) wears the same card stock ───────────── */
+.pc .panel, .pc .bg-lattice-surface, .pc .bg-lattice-deep { background: var(--pc-manila-2) !important; color: var(--pc-ink); border-color: var(--pc-manila-3) !important; box-shadow: var(--pc-shadow); }
+.pc .border-lattice-border, .pc .border-lattice-border\/50 { border-color: var(--pc-rule) !important; }
+.pc .bg-black\/60 { background: rgba(28,28,26,.55) !important; }
+.pc .text-gray-100, .pc .text-gray-200, .pc .text-gray-300 { color: var(--pc-ink); }
+.pc .text-gray-400, .pc .text-gray-500, .pc .text-gray-600 { color: var(--pc-ink-2); }
+.pc .text-neon-cyan, .pc .text-neon-green, .pc .text-neon-blue, .pc .text-neon-purple, .pc .hover\:text-neon-cyan:hover { color: var(--pc-carbon); }
+.pc .text-red-400, .pc .text-red-300, .pc .hover\:text-red-400:hover { color: var(--pc-ink); font-weight: 700; }
+.pc .bg-red-400\/5 { background: var(--pc-carbon-soft); }
+.pc .btn-neon { background: var(--pc-carbon) !important; color: var(--pc-on-carbon) !important; border: 1px solid var(--pc-carbon) !important; border-radius: var(--pc-radius); box-shadow: none; font-weight: 600; }
+.pc .btn-neon:hover { background: var(--pc-carbon-hover) !important; }
+.pc .focus\:border-neon-cyan:focus { border-color: var(--pc-carbon); }
+.pc .border-neon-cyan, .pc .border-b-neon-cyan { border-color: var(--pc-carbon); }
+.pc .hover\:text-white:hover { color: var(--pc-ink); }

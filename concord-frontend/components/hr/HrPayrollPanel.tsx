@@ -107,7 +107,7 @@ export function HrPayrollPanel() {
   }
 
   const table = (run: PayRun, onStub?: (s: Stub) => void) => (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto pc-stub pc-stub-body">
       <table className="w-full text-[11px]">
         <thead>
           <tr className="text-zinc-400 text-left border-b border-zinc-800">
@@ -147,7 +147,8 @@ export function HrPayrollPanel() {
   );
 
   const header = (run: PayRun) => (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 pc-stub pc-stub-head">
+      <span className="pc-calc-stamp" aria-hidden="true">Calculated<br />not paid</span>
       <h3 className="text-sm font-bold text-zinc-100">
         Period {fmtDay(run.periodStart)}–{fmtDay(run.periodEnd)} · Pay date {fmtDay(run.payDate)}
         {run.status === 'voided' && <span className="ml-2 text-xs text-rose-300">Voided</span>}
