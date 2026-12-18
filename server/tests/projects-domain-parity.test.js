@@ -476,15 +476,29 @@ describe("projects — GitHub / Slack / CI integrations", () => {
     assert.equal(call("integration-list", ctxA, { projectId: pid }).result.integrations[0].linkCount, 1);
   });
 
-  it("a passing CI link auto-advances an in-review task to done", () => {
+  it("a typed CI 'passed' link never changes the issue's status (no verified webhook exists)", () => {
     const pid = newProject();
     const itg = call("integration-connect", ctxA, { projectId: pid, kind: "ci", target: "build" }).result.integration;
     const t = call("task-create", ctxA, { projectId: pid, title: "Ship", status: "in_review" }).result.task;
     const linked = call("integration-link", ctxA, {
       taskId: t.id, integrationId: itg.id, url: "https://ci.example.com/run/1", ciStatus: "passed",
     });
-    assert.equal(linked.result.autoAdvanced, true);
-    assert.equal(call("task-detail", ctxA, { id: t.id }).result.task.status, "done");
+    assert.equal(linked.result.autoAdvanced, false);
+    assert.equal(call("task-detail", ctxA, { id: t.id }).result.task.status, "in_review");
+    // even when the caller asks for the old behaviour
+    const again = call("integration-link", ctxA, { taskId: t.id, integrationId: itg.id, url: "https://ci.example.com/run/2", ciStatus: "passed", autoAdvance: true });
+    assert.equal(again.result.autoAdvanced, false);
+    assert.equal(call("task-detail", ctxA, { id: t.id }).result.task.status, "in_review");
+  });
+
+  it("linking a Slack thread says Linked, never Posted", () => {
+    const pid = newProject();
+    const itg = call("integration-connect", ctxA, { projectId: pid, kind: "slack", target: "#dev" }).result.integration;
+    const t = call("task-create", ctxA, { projectId: pid, title: "Talk" }).result.task;
+    call("integration-link", ctxA, { taskId: t.id, integrationId: itg.id, url: "https://acme.slack.com/archives/C1/p1" });
+    const inbox = JSON.stringify(call("notifications-list", ctxA, {}).result);
+    assert.match(inbox, /Linked Slack thread/);
+    assert.doesNotMatch(inbox, /Posted/);
   });
 
   it("toggles and deletes an integration", () => {

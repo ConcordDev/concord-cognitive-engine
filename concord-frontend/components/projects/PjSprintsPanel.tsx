@@ -11,15 +11,16 @@ import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { SkeletonTableRows, ErrorState } from '@/components/ui';
 
+interface SprintIssue { id: string; ref: string; title: string; status: string; points: number }
 interface Sprint {
   id: string; name: string; startDate: string; endDate: string; status: string;
-  taskCount: number; donePoints: number; totalPoints: number;
+  taskCount: number; donePoints: number; totalPoints: number; issues?: SprintIssue[];
 }
 interface BurndownPoint { day: number; date: string; ideal: number; remaining: number }
 interface Burndown { sprint: string; totalPoints: number; donePoints: number; series: BurndownPoint[] }
 interface SprintReceipt {
   sprintId: string; sprintName: string; issuesDone: number; issuesTotal: number;
-  pointsDone: number; pointsTotal: number; settledInFull: boolean; carriedOver: number;
+  pointsDone: number; pointsTotal: number; settledInFull: boolean; carriedOver: number; carriedTo?: string | null;
 }
 
 export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onChange: () => void }) {
@@ -101,12 +102,23 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
     await refresh();
   };
 
-  const complete = async (id: string) => {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [completing, setCompleting] = useState<{ id: string; carryTo: string } | null>(null);
+  const toggleExpanded = (id: string) => setExpanded((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+
+  const complete = async (id: string, carryTo = '') => {
     // D1/D4: completing a sprint settles it — the domain returns the
     // receipt (the same numbers Reports reconciles from) and keeps a
     // copy on every settled issue's Activity. The card below is the
     // ceremony: it stamps in (≤300 ms, static under reduced motion).
-    const r = await lensRun('projects', 'sprint-complete', { id });
+    const r = await lensRun('projects', 'sprint-complete', { id, ...(carryTo ? { carryTo } : {}) });
+    if (r.data?.ok === false) { setError(r.data?.error || 'Could not complete that sprint.'); return; }
+    setError(null);
+    setCompleting(null);
     const rc = (r.data?.result as { receipt?: SprintReceipt } | null)?.receipt;
     if (rc && !(r.data as { unchanged?: boolean } | null)?.unchanged) setReceipt(rc);
     await refresh();
@@ -155,7 +167,7 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
               <p className="text-xs font-semibold text-white">{receipt.sprintName} — settled</p>
               <p className="text-[11px] text-gray-400 tabular-nums mt-0.5">
                 {receipt.issuesDone}/{receipt.issuesTotal} issues · {receipt.pointsDone}/{receipt.pointsTotal} points
-                {receipt.carriedOver > 0 && <> · {receipt.carriedOver} carried over</>}
+                {receipt.carriedOver > 0 && <> · {receipt.carriedOver} carried over to {receipt.carriedTo ? `“${receipt.carriedTo}”` : 'the backlog'}</>}
               </p>
               <p className="text-[11px] text-lattice-muted mt-1">Kept on the Activity feed of every settled issue — and in this project's Activity tab.</p>
             </div>
@@ -198,7 +210,10 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
                   <span className="text-sm font-semibold text-white">{sp.name}</span>
                   <span className="text-[10px] text-gray-400 ml-2 tabular-nums">{sp.startDate} → {sp.endDate}</span>
                 </button>
-                <span className="text-[11px] text-gray-400 tabular-nums">{sp.donePoints}/{sp.totalPoints} pts</span>
+                <button type="button" onClick={() => toggleExpanded(sp.id)} aria-expanded={expanded.has(sp.id)}
+                  className="text-[11px] text-gray-400 tabular-nums hover:text-gray-200">
+                  {sp.donePoints} of {sp.totalPoints} pts done · {sp.taskCount} issue{sp.taskCount === 1 ? '' : 's'}
+                </button>
                 {/* FIX-projects-001: rename control — the row offered
                     Complete and Delete but no way to rename a sprint. */}
                 {renaming?.id === sp.id ? (
@@ -218,7 +233,7 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
                 )}
                 <StickyDeleteConfirm onConfirm={() => void removeSprint(sp.id)} armAriaLabel={`Delete sprint ${sp.name}`} confirmAriaLabel={`Confirm delete sprint ${sp.name}`} className="text-rose-300" />
                 {sp.status === 'active' ? (
-                  <button type="button" onClick={() => complete(sp.id)}
+                  <button type="button" onClick={() => setCompleting({ id: sp.id, carryTo: '' })}
                     className="flex items-center gap-1 text-[10px] px-2 py-0.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded">
                     <CheckCircle2 className="w-3 h-3" /> Complete
                   </button>
@@ -231,6 +246,33 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
                   </span>
                 )}
               </div>
+              {completing?.id === sp.id && (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-lattice-border bg-lattice-void/60 px-3 py-2 text-[11px] text-gray-300">
+                  <span>{sp.taskCount - (sp.issues || []).filter((i) => i.status === 'done').length} open issue(s) carry over to</span>
+                  <select aria-label="Carry open issues to" value={completing.carryTo}
+                    onChange={(e) => setCompleting({ id: sp.id, carryTo: e.target.value })}
+                    className="rounded bg-lattice-elevated px-2 py-1 text-[11px] text-white">
+                    <option value="">The backlog</option>
+                    {sprints.filter((o) => o.id !== sp.id && o.status === 'active').map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                  </select>
+                  <button type="button" onClick={() => void complete(sp.id, completing.carryTo)}
+                    className="px-2 py-0.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded">Complete sprint</button>
+                  <button type="button" onClick={() => setCompleting(null)} className="text-gray-400 hover:text-gray-200">Cancel</button>
+                </div>
+              )}
+              {expanded.has(sp.id) && (
+                <ul className="mt-2 space-y-1 border-t border-lattice-border pt-2" aria-label={`Issues in ${sp.name}`}>
+                  {(sp.issues || []).length === 0 && <li className="text-[11px] italic text-gray-400">No issues in this sprint. Use Move to sprint in the backlog.</li>}
+                  {(sp.issues || []).map((i) => (
+                    <li key={i.id} className="flex items-center gap-2 text-[11px] text-gray-300">
+                      <span className="tabular-nums text-gray-500">{i.ref}</span>
+                      <span className="flex-1 truncate">{i.title}</span>
+                      <span className="text-gray-500">{i.status.replace(/_/g, ' ')}</span>
+                      <span className="tabular-nums text-gray-400">{i.points} pt{i.points === 1 ? '' : 's'}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

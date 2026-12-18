@@ -3,6 +3,8 @@
 // shift management, client profiles, recurring appointments + waitlist.
 // Pattern mirrors travel-domain-parity.test.js.
 
+// Payments are off by default (Projects dossier step 3); this file exercises the payment code itself.
+process.env.CONCORD_SERVICES_PAYMENTS = "on";
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerServicesActions from "../domains/services.js";

@@ -2,6 +2,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { createArtifactAcl, registerArtifactOwnerResolver } from "../lib/artifact-acl.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { parseCsv, toCsv } from "../lib/csv-lite.js";
 export default function registerProjectsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("projects", "ganttGenerate", (ctx, artifact, _params) => { const tasks = artifact.data?.tasks || []; if (tasks.length === 0) return { ok: true, result: { message: "Add tasks with duration and dependencies." } }; let dayOffset = 0; const gantt = tasks.map(t => { const duration = parseInt(t.duration) || 5; const start = dayOffset; dayOffset += duration; return { task: t.name || t.title, startDay: start, endDay: start + duration, duration, dependencies: t.dependencies || [] }; }); return { ok: true, result: { tasks: gantt, totalDays: dayOffset, totalWeeks: Math.ceil(dayOffset / 5), criticalPath: gantt.map(t => t.task) } }; });
@@ -144,6 +145,8 @@ export default function registerProjectsActions(registerLensAction) {
       };
     });
   }
+  // Read-only view of a project's members for the Consulting roster (see consulting.staffing-from-project).
+  globalThis._concordProjectMembers = (userId, projectId) => pjMemberRows(getPjState(), userId, projectId);
   // Migration (S4 plan §4, remove-and-receipt): legacy free-text member
   // records are name strings, not identities, and cannot be converted —
   // matching a name to a same-named account would fabricate attribution.
@@ -254,6 +257,44 @@ export default function registerProjectsActions(registerLensAction) {
     return seeded;
   }
 
+  // ── Project <-> engagement link (dossier step 11) ─────────────────────
+  // A project can point at one of the owner's consulting engagements (client, dates, billing live
+  // there). The link is stored on the project as engagementId; the engagement reads it back live,
+  // so deleting either side never leaves a stale name behind.
+  function pjEngagements(userId) {
+    const c = globalThis._concordSTATE?.consultingLens;
+    return (c && c.engagements instanceof Map && c.engagements.get(userId)) || [];
+  }
+  function pjEngagementOf(userId, project) {
+    if (!project?.engagementId) return null;
+    const e = pjEngagements(userId).find((x) => x.id === project.engagementId);
+    return e ? { id: e.id, name: e.name, client: e.client, status: e.status } : null;
+  }
+  // Returns an error string, or null when the link is fine (or none was asked for).
+  function pjApplyEngagement(userId, project, params) {
+    if (params.engagementId) {
+      const e = pjEngagements(userId).find((x) => x.id === String(params.engagementId));
+      if (!e) return "engagement not found";
+      project.engagementId = e.id;
+    } else if (params.newEngagement && typeof params.newEngagement === "object") {
+      const c = globalThis._concordSTATE;
+      if (!c) return "STATE unavailable";
+      if (!c.consultingLens) c.consultingLens = {};
+      if (!(c.consultingLens.engagements instanceof Map)) c.consultingLens.engagements = new Map();
+      if (!c.consultingLens.engagements.has(userId)) c.consultingLens.engagements.set(userId, []);
+      const ne = params.newEngagement;
+      const eng = {
+        id: `eng_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        name: project.name, client: pjClean(ne.client, 160) || "Unspecified",
+        rate: Math.max(0, Number(ne.rate) || 0), budgetHours: Math.max(0, Number(ne.budgetHours) || 0),
+        status: "active", timeEntries: [], createdAt: new Date().toISOString(), projectId: project.id,
+      };
+      c.consultingLens.engagements.get(userId).push(eng);
+      project.engagementId = eng.id;
+    }
+    return null;
+  }
+
   registerLensAction("projects", "project-create", (ctx, _a, params = {}) => {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = pjAid(ctx);
@@ -308,6 +349,8 @@ export default function registerProjectsActions(registerLensAction) {
       seq: 0,
       createdAt: pjNow(), updatedAt: pjNow(),
     };
+    const linkErr = pjApplyEngagement(userId, project, params);
+    if (linkErr) return { ok: false, error: linkErr };
     pjListB(s.projects, pjAid(ctx)).push(project);
     const starter = params.template ? PJ_STARTERS[String(params.template)] : null;
     const seeded = starter ? pjSeedTasks(s, userId, project, starter) : [];
@@ -400,6 +443,7 @@ export default function registerProjectsActions(registerLensAction) {
       ok: true,
       result: {
         project,
+        engagement: pjEngagementOf(userId, project),
         // A18 (R4 S4 re-review): the assignee pickers read project-get's
         // members — serve the ACL account rows (owner first), not the
         // legacy free-text store, which is empty on account-era projects.
@@ -411,6 +455,49 @@ export default function registerProjectsActions(registerLensAction) {
         views: forP("views"),
       },
     };
+  });
+
+  // ── Time on issues (dossier step 12) ────────────────────────────────────
+  // Time logged against an issue is a consulting time entry on the project's engagement, tagged with
+  // the issue key, so it bills and shows up in the same totals as time logged anywhere else.
+  function pjEngagementForTask(userId, task) {
+    const s = getPjState(); if (!s) return { error: "STATE unavailable" };
+    const project = pjProject(s, userId, task.projectId);
+    if (!project?.engagementId) return { error: "no_engagement", message: "Link this project to a client engagement first, then time can be logged on its issues." };
+    const eng = pjEngagements(userId).find((x) => x.id === project.engagementId);
+    if (!eng) return { error: "no_engagement", message: "This project's engagement no longer exists. Link it to another one." };
+    return { eng, project };
+  }
+  registerLensAction("projects", "task-log-time", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const task = (s.tasks.get(userId) || []).find((t) => t.id === params.taskId);
+    if (!task) return { ok: false, error: "task not found" };
+    const hours = Number(params.hours);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) return { ok: false, error: "hours must be more than 0 and no more than 24" };
+    const found = pjEngagementForTask(userId, task);
+    if (found.error) return { ok: false, error: found.error, message: found.message };
+    const entry = {
+      id: `te_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      hours: Math.round(hours * 100) / 100, note: pjClean(params.note, 300) || task.title,
+      date: new Date().toISOString().slice(0, 10), issueRef: task.ref || null, taskId: task.id,
+    };
+    found.eng.timeEntries.push(entry);
+    return { ok: true, result: { entry, engagementId: found.eng.id, engagementName: found.eng.name } };
+  });
+  registerLensAction("projects", "task-timer-start", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const task = (s.tasks.get(userId) || []).find((t) => t.id === params.taskId);
+    if (!task) return { ok: false, error: "task not found" };
+    const found = pjEngagementForTask(userId, task);
+    if (found.error) return { ok: false, error: found.error, message: found.message };
+    const c = globalThis._concordSTATE.consultingLens;
+    if (!(c.timers instanceof Map)) c.timers = new Map();
+    if (c.timers.get(userId)) return { ok: false, error: "timer already running", message: "A timer is already running. Stop it first." };
+    const timer = { engagementId: found.eng.id, engagementName: found.eng.name, note: task.title, startedAt: Date.now(), issueRef: task.ref || null, taskId: task.id };
+    c.timers.set(userId, timer);
+    return { ok: true, result: { timer } };
   });
 
   registerLensAction("projects", "project-update", (ctx, _a, params = {}) => {
@@ -436,6 +523,13 @@ export default function registerProjectsActions(registerLensAction) {
     if (params.leadId !== undefined) {
       const l = params.leadId ? String(params.leadId) : null;
       project.leadId = (l && pjAssigneeSet(userId, project.id).has(l)) ? l : null;
+    }
+    if (params.engagementId !== undefined) {
+      if (params.engagementId === null || params.engagementId === "") project.engagementId = null;
+      else {
+        const linkErr = pjApplyEngagement(userId, project, { engagementId: params.engagementId });
+        if (linkErr) return { ok: false, error: linkErr };
+      }
     }
     project.updatedAt = pjNow();
     savePjState();
@@ -663,6 +757,14 @@ export default function registerProjectsActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+  // Step 14: finishing a parent while sub-issues are still open is allowed, but never silent —
+  // the caller gets the sentence to show, and nothing is closed behind the user's back.
+  function pjOpenChildWarning(s, userId, task) {
+    const open = (s.tasks.get(userId) || []).filter((t) => t.parentId === task.id && t.status !== "done");
+    if (!open.length) return null;
+    return `${task.ref} is done, but ${open.length} sub-issue${open.length === 1 ? " is" : "s are"} still open: ${open.map((t) => t.ref).join(", ")}`;
+  }
+
   registerLensAction("projects", "task-update", (ctx, _a, params = {}) => {
   try {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -726,7 +828,8 @@ export default function registerProjectsActions(registerLensAction) {
     if (prevAssignee !== task.assigneeId && task.assigneeId) pjRunRules(s, userId, task, "assigned");
     task.updatedAt = pjNow();
     savePjState();
-    return { ok: true, result: { task } };
+    const warning = prevStatus !== task.status && task.status === "done" ? pjOpenChildWarning(s, userId, task) : null;
+    return { ok: true, result: { task, ...(warning ? { warning } : {}) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -748,7 +851,8 @@ export default function registerProjectsActions(registerLensAction) {
       pjRunRules(s, userId, task, "status_changed");
     }
     savePjState();
-    return { ok: true, result: { id: task.id, status: task.status } };
+    const warning = prev !== task.status && task.status === "done" ? pjOpenChildWarning(s, userId, task) : null;
+    return { ok: true, result: { id: task.id, status: task.status, ...(warning ? { warning } : {}) } };
   });
 
   // Reorder a task within the backlog rank.
@@ -820,6 +924,122 @@ export default function registerProjectsActions(registerLensAction) {
     return { ok: true, result: { comments, count: comments.length } };
   });
 
+
+  // ── Import / export (step 17) ───────────────────────────────────────
+  const PJ_HEAD = ["Key", "Title", "Description", "Type", "Status", "Priority", "Points", "Labels", "Due date", "Sprint"];
+  const pjUnguard = (v) => String(v == null ? "" : v).replace(/^'(?=[=+@-])/, "");
+  const PJ_STATUS_WORDS = {
+    backlog: "backlog", triage: "backlog", "to do": "todo", todo: "todo", open: "todo", new: "todo", unstarted: "todo",
+    "in progress": "in_progress", "in_progress": "in_progress", started: "in_progress", doing: "in_progress",
+    "in review": "in_review", "in_review": "in_review", review: "in_review", "code review": "in_review",
+    done: "done", closed: "done", resolved: "done", completed: "done", complete: "done",
+  };
+  const PJ_PRIORITY_WORDS = {
+    urgent: "urgent", highest: "urgent", critical: "urgent", blocker: "urgent", high: "high", major: "high",
+    medium: "medium", normal: "medium", low: "low", lowest: "low", minor: "low", trivial: "low",
+    none: "none", "no priority": "none",
+  };
+  const PJ_TYPE_WORDS = { story: "story", bug: "bug", task: "task", epic: "epic", chore: "chore", "sub-task": "task", subtask: "task", improvement: "task", feature: "story", "new feature": "story" };
+  const PJ_HEADER_ALIASES = {
+    title: ["title", "summary", "name"], description: ["description"], type: ["issue type", "type"],
+    status: ["status", "state"], priority: ["priority"], points: ["estimate", "story points", "points", "custom field (story point estimate)", "story point estimate"],
+    labels: ["labels", "label"], due: ["due date", "due", "duedate"], sprint: ["sprint", "cycle"], key: ["key", "id", "issue key", "issue id"],
+  };
+
+  registerLensAction("projects", "issues-export", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const project = pjProject(s, userId, params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const sprintName = (id) => ((s.sprints.get(userId) || []).find((x) => x.id === id) || {}).name || "";
+    const tasks = (s.tasks.get(userId) || []).filter((t) => t.projectId === project.id).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+    const rows = tasks.map((t) => [t.ref, t.title, t.description || "", t.type, t.status, t.priority, t.points || 0, (t.labels || []).join(";"), t.dueDate || "", sprintName(t.sprintId)]);
+    const csv = toCsv(PJ_HEAD, rows);
+    return { ok: true, result: { fileName: `${project.key}-issues.csv`, mime: "text/csv", text: csv, count: rows.length } };
+  });
+
+  registerLensAction("projects", "issues-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const project = pjProject(s, userId, params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const parsed = parseCsv(params.csv);
+    if (!parsed.ok) return { ok: false, error: "csv_unreadable", message: "A quoted field in this file is never closed, so it can't be read. Nothing was imported." };
+    const [head, ...body] = parsed.rows;
+    if (!head) return { ok: false, error: "csv_empty", message: "The file has no rows. Nothing was imported." };
+    if (body.length > 2000) return { ok: false, error: "csv_too_large", message: "Import up to 2,000 issues at a time. Nothing was imported." };
+    const col = {};
+    const lowered = head.map((h) => String(h).trim().toLowerCase());
+    for (const [field, names] of Object.entries(PJ_HEADER_ALIASES)) {
+      const i = lowered.findIndex((h) => names.includes(h));
+      if (i >= 0) col[field] = i;
+    }
+    if (col.title == null) return { ok: false, error: "no_title_column", message: "No Title or Summary column was found, so nothing was imported." };
+    const cell = (r, f) => (col[f] == null ? "" : pjUnguard(String(r[col[f]] ?? "").trim()));
+    const labelRecs = pjListB(s.labels, userId);
+    const sprints = (s.sprints.get(userId) || []).filter((x) => x.projectId === project.id);
+    const created = [], skipped = [];
+    body.forEach((r, idx) => {
+      const rowNo = idx + 2;
+      const title = pjClean(cell(r, "title"), 240);
+      if (!title) { skipped.push({ row: rowNo, reason: "no title" }); return; }
+      const statusRaw = cell(r, "status").toLowerCase();
+      const status = statusRaw ? PJ_STATUS_WORDS[statusRaw] : "backlog";
+      if (!status) { skipped.push({ row: rowNo, reason: `unknown status "${statusRaw}"` }); return; }
+      const prioRaw = cell(r, "priority").toLowerCase();
+      const priority = prioRaw ? (PJ_PRIORITY_WORDS[prioRaw] || "none") : "none";
+      const typeRaw = cell(r, "type").toLowerCase();
+      const type = typeRaw ? (PJ_TYPE_WORDS[typeRaw] || "task") : "task";
+      const dueRaw = cell(r, "due");
+      const dueDate = dueRaw ? pjDayStrict(dueRaw.slice(0, 10)) : null;
+      if (dueRaw && dueDate === null) { skipped.push({ row: rowNo, reason: `unreadable due date "${dueRaw}"` }); return; }
+      const labels = [...new Set(cell(r, "labels").split(/[;,]/).map((l) => pjClean(l, 30)).filter(Boolean))].slice(0, 12);
+      for (const l of labels) {
+        if (!labelRecs.some((x) => x.projectId === project.id && x.name === l)) labelRecs.push({ id: pjId("lbl"), projectId: project.id, name: l, color: "zinc" });
+      }
+      const sp = sprints.find((x) => x.name.toLowerCase() === cell(r, "sprint").toLowerCase());
+      project.seq += 1;
+      const siblings = (s.tasks.get(userId) || []).filter((t) => t.projectId === project.id);
+      const task = {
+        id: pjId("tsk"), projectId: project.id, ref: `${project.key}-${project.seq}`, title,
+        description: pjClean(cell(r, "description"), 4000) || null, type, status, priority,
+        assigneeId: null, sprintId: sp ? sp.id : null, milestoneId: null, parentId: null, labels, customFields: {},
+        points: Math.max(0, Math.round(pjNum(cell(r, "points")))), startDate: null, dueDate: dueDate || null,
+        rank: siblings.length, createdAt: pjNow(), updatedAt: pjNow(), completedAt: status === "done" ? pjNow() : null,
+      };
+      pjListB(s.tasks, userId).push(task);
+      pjLog(s, userId, task.id, "created", `${task.ref} (imported)`);
+      created.push(task.ref);
+    });
+    savePjState();
+    return { ok: true, result: { created: created.length, skipped, refs: created.slice(0, 50), note: "Assignees are not imported — add people in Team, then assign." } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // A calendar file (not a live feed): due dates as all-day events, sprints as date ranges.
+  registerLensAction("projects", "calendar-ics", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const project = pjProject(s, userId, params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const esc = (v) => String(v == null ? "" : v).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+    const ymd = (d) => d.replace(/-/g, "");
+    const nextDay = (d) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+    const ev = (uid, from, toExclusive, summary) => ["BEGIN:VEVENT", `UID:${uid}@concord`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${ymd(from)}`, `DTEND;VALUE=DATE:${ymd(toExclusive)}`, `SUMMARY:${esc(summary)}`, "END:VEVENT"];
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Concord//Projects//EN", "CALSCALE:GREGORIAN"];
+    let n = 0;
+    for (const t of (s.tasks.get(userId) || []).filter((x) => x.projectId === project.id && x.dueDate && x.status !== "done")) {
+      lines.push(...ev(t.id, t.dueDate, nextDay(t.dueDate), `${t.ref} due: ${t.title}`)); n += 1;
+    }
+    for (const sp of (s.sprints.get(userId) || []).filter((x) => x.projectId === project.id)) {
+      lines.push(...ev(sp.id, sp.startDate, nextDay(sp.endDate), `Sprint: ${sp.name}`)); n += 1;
+    }
+    lines.push("END:VCALENDAR");
+    return { ok: true, result: { fileName: `${project.key}-calendar.ics`, mime: "text/calendar", text: lines.join("\r\n") + "\r\n", count: n } };
+  });
+
   // ── Sprints / cycles ────────────────────────────────────────────────
   registerLensAction("projects", "sprint-create", (ctx, _a, params = {}) => {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -855,6 +1075,7 @@ export default function registerProjectsActions(registerLensAction) {
         const st = tasks.filter((t) => t.sprintId === sp.id);
         return {
           ...sp,
+          issues: st.map((t) => ({ id: t.id, ref: t.ref, title: t.title, status: t.status, points: t.points || 0 })),
           taskCount: st.length,
           donePoints: st.filter((t) => t.status === "done").reduce((a, t) => a + t.points, 0),
           totalPoints: st.reduce((a, t) => a + t.points, 0),
@@ -917,16 +1138,22 @@ export default function registerProjectsActions(registerLensAction) {
     sprint.status = "completed";
     // carry unfinished tasks back to the backlog (Linear-style cycle rollover)
     let carried = 0;
+    let carryTo = null;
+    if (params.carryTo) {
+      carryTo = (s.sprints.get(userId) || []).find((x) => x.id === String(params.carryTo) && x.projectId === sprint.projectId && x.id !== sprint.id && x.status === "active") || null;
+      if (!carryTo) { sprint.status = "active"; return { ok: false, error: "carry-over sprint not found, or it is not an active sprint of this project — nothing was completed" }; }
+    }
     if (params.carryOver !== false) {
       for (const t of s.tasks.get(userId) || []) {
-        if (t.sprintId === sprint.id && t.status !== "done") { t.sprintId = null; carried += 1; }
+        if (t.sprintId === sprint.id && t.status !== "done") { t.sprintId = carryTo ? carryTo.id : null; carried += 1; }
       }
     }
     receipt.carriedOver = carried;
+    receipt.carriedTo = carryTo ? carryTo.name : null;
     // The receipt is kept: one entry on every settled issue's feed
     // (and therefore in the project Activity stream), with the full
     // settlement line — it survives reload because it IS the record.
-    const line = `Sprint "${sprint.name}" settled: ${receipt.issuesDone}/${receipt.issuesTotal} issues, ${pointsDone}/${pointsTotal} points${receipt.settledInFull ? " — settled in full" : ""}${carried ? `; ${carried} carried over` : ""}`;
+    const line = `Sprint "${sprint.name}" settled: ${receipt.issuesDone}/${receipt.issuesTotal} issues, ${pointsDone}/${pointsTotal} points${receipt.settledInFull ? " — settled in full" : ""}${carried ? `; ${carried} carried over${carryTo ? ` to "${carryTo.name}"` : " to the backlog"}` : ""}`;
     for (const t of doneTasks) pjLog(s, userId, t.id, "sprint_receipt", line);
     // D1 remainder (R4 re-pass on #1720): the receipt must exist in
     // the project's Activity as a record in its own right and survive
@@ -2258,8 +2485,8 @@ export default function registerProjectsActions(registerLensAction) {
   });
 
   // Link an external artifact (GitHub PR/issue, CI run, Slack thread) to a
-  // task. Records the link as an attachment + activity entry, and — for CI
-  // links carrying a status — can auto-advance the task status.
+  // task. Records the link as an attachment + activity entry. It never posts
+  // anywhere and never changes the task's status.
   registerLensAction("projects", "integration-link", (ctx, _a, params = {}) => {
   try {
     const s = getPjExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -2282,26 +2509,14 @@ export default function registerProjectsActions(registerLensAction) {
     pjListB(s.attachments, userId).push(link);
     itg.linkCount += 1;
     pjLog(s, userId, task.id, "integration", `${itg.kind}: ${label}`);
-    // CI green can auto-advance an in-review task to done.
-    let autoAdvanced = false;
-    if (itg.kind === "ci" && link.ciStatus === "passed" && task.status === "in_review"
-        && params.autoAdvance !== false) {
-      const prev = task.status;
-      task.status = "done";
-      task.completedAt = task.completedAt || pjNow();
-      task.updatedAt = pjNow();
-      autoAdvanced = true;
-      pjLog(s, userId, task.id, "status", `${prev} → done (CI passed)`);
-      pjRunRules(s, userId, task, "status_changed");
-    }
-    // Slack/GitHub links generate a posted-to-channel notification.
-    if (itg.kind === "slack" || itg.kind === "github") {
-      pjNotify(s, userId, {
-        kind: "integration", projectId: task.projectId, taskId: task.id,
-        title: `${itg.kind === "slack" ? "Posted to" : "Linked"} ${itg.target}`,
-        detail: `${task.ref} — ${label}`,
-      });
-    }
+    // A link is a record, nothing more. Concord does not post to Slack, and a CI status someone
+    // typed in never changes an issue: only a verified CI webhook could, and none is wired.
+    const autoAdvanced = false;
+    pjNotify(s, userId, {
+      kind: "integration", projectId: task.projectId, taskId: task.id,
+      title: `Linked ${itg.kind === "slack" ? "Slack thread" : itg.kind === "ci" ? "CI run" : "GitHub item"} to ${itg.target}`,
+      detail: `${task.ref} — ${label}. Concord records the link; it does not send anything.`,
+    });
     savePjState();
     return { ok: true, result: { link, autoAdvanced } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }

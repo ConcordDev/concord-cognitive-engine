@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2, Tag, ListPlus, Zap, FileStack, Pencil, Check, X } from 'lucide-react';
+import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows, ErrorState } from '@/components/ui';
@@ -164,6 +165,7 @@ export function PjSettingsPanel({ projectId, project, onProjectSaved, onChange }
 
   return (
     <div className="space-y-5">
+      <DataSection projectId={projectId} onChange={onChange} />
       {/* Project identity */}
       {project && (
         <section>
@@ -359,6 +361,47 @@ export function PjSettingsPanel({ projectId, project, onProjectSaved, onChange }
         )}
       </section>
     </div>
+  );
+}
+
+function DataSection({ projectId, onChange }: { projectId: string; onChange: () => void }) {
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
+  const [skipped, setSkipped] = useState<{ row: number; reason: string }[]>([]);
+  const run = async (action: 'issues-export' | 'calendar-ics') => {
+    const r = await lensRun('projects', action, { projectId });
+    if (r.data?.ok === false || !saveServerFile(r.data?.result as ServerFile)) { setMsg({ tone: 'bad', text: r.data?.error || 'Could not make that file.' }); return; }
+    setMsg({ tone: 'ok', text: 'File saved to your downloads.' });
+  };
+  const importFile = async (file: File | undefined) => {
+    if (!file) return;
+    setSkipped([]);
+    const csv = await file.text();
+    const r = await lensRun('projects', 'issues-import', { projectId, csv });
+    if (r.data?.ok === false) { setMsg({ tone: 'bad', text: r.data?.message || r.data?.error || 'Import failed. Nothing was imported.' }); return; }
+    const res = r.data?.result as { created: number; skipped: { row: number; reason: string }[]; note: string };
+    setSkipped(res.skipped);
+    setMsg({ tone: 'ok', text: `Imported ${res.created} issue${res.created === 1 ? '' : 's'}${res.skipped.length ? `; ${res.skipped.length} row${res.skipped.length === 1 ? '' : 's'} skipped` : ''}. ${res.note}` });
+    onChange();
+  };
+  return (
+    <section aria-label="Import and export" className="space-y-2 bg-lattice-surface/70 border border-lattice-border rounded-xl p-3">
+      <h3 className="text-xs font-semibold text-gray-300">Import and export</h3>
+      <p className="text-[11px] text-gray-400">Bring issues in from Linear or Jira (CSV export), or take them out. The calendar file holds open due dates and sprints.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-[11px] px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg cursor-pointer">
+          Import issues from CSV
+          <input type="file" accept=".csv,text/csv" className="sr-only" aria-label="Import issues from CSV" onChange={(e) => { void importFile(e.target.files?.[0]); e.target.value = ''; }} />
+        </label>
+        <button type="button" onClick={() => void run('issues-export')} className="text-[11px] px-2.5 py-1.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded-lg">Export issues as CSV</button>
+        <button type="button" onClick={() => void run('calendar-ics')} className="text-[11px] px-2.5 py-1.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded-lg">Download calendar file (.ics)</button>
+      </div>
+      {msg && <p role="status" className={`text-[11px] ${msg.tone === 'ok' ? 'text-emerald-300' : 'text-rose-300'}`}>{msg.text}</p>}
+      {skipped.length > 0 && (
+        <ul className="text-[11px] text-amber-200 space-y-0.5" aria-label="Skipped rows">
+          {skipped.slice(0, 20).map((x) => <li key={x.row}>Row {x.row}: {x.reason}</li>)}
+        </ul>
+      )}
+    </section>
   );
 }
 
