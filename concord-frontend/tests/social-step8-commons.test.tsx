@@ -28,6 +28,7 @@ describe('the Commons identity', () => {
     const css = readFileSync('components/social/commons/commons.css', 'utf8');
     expect(css).toMatch(/--cm-marigold: #f2a93b/);
     expect(css).toMatch(/prefers-reduced-motion: reduce/);
+    expect(css).toMatch(/color-scheme: dark/);
     expect(css).toMatch(/animation: commons-tack-drop 160ms/);
   });
   it('analytics label says the hours are in the viewer\'s time', () => {

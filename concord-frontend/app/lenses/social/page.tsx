@@ -57,11 +57,11 @@ import { NotificationBell } from '@/components/social/NotificationBell';
 import { NotificationCenter } from '@/components/social/NotificationCenter';
 import { UserProfile } from '@/components/social/UserProfile';
 import { SuggestedFollows } from '@/components/social/SuggestedFollows';
-import { TrendingTopics } from '@/components/social/TrendingTopics';
 import { ForumSection } from '@/components/forum/ForumSection';
 import { ThreadsRoom } from '@/components/social/ThreadsRoom';
 import { SocialPreferencesForm } from '@/components/social/SocialPreferencesForm';
 import { PushEnableButton } from '@/components/social/PushEnableButton';
+import { TrendingTopics } from '@/components/social/TrendingTopics';
 import { PresenceIndicator } from '@/components/social/PresenceIndicator';
 import { DMIndicator } from '@/components/social/DMIndicator';
 import { CreatorAnalytics } from '@/components/social/CreatorAnalytics';
@@ -482,6 +482,9 @@ export default function SocialHubPage() {
                 {view === 'explore' && (
                   <>
                     <Discovery currentUserId={currentUserId || ''} onOpenPost={openPost} />
+                    <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
+                      <TrendingTopics onTopicClick={() => setView('explore')} />
+                    </div>
                     <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
                       <h2 className="mb-2 font-vault text-lg text-zinc-100">Clips</h2>
                       <ReelsFeed />
@@ -576,22 +579,12 @@ export default function SocialHubPage() {
               </main>
 
               <aside className="hidden lg:block space-y-4 lg:sticky lg:top-6 lg:self-start">
-                <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
-                  <h2 className="mb-2 text-sm font-medium text-zinc-200">Live Rooms now</h2>
-                  <RoomList
-                    currentUserId={me?.user?.id || null}
-                    onJoin={(roomId) => setActiveRoomId(roomId)}
-                  />
-                </div>
                 <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
                   <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Who to follow</h2>
                   <SuggestedFollows currentUserId={currentUserId} />
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <TrendingTopics onTopicClick={() => setView('explore')} />
-                </div>
-                <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Follow packs</h2>
+                  <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Search, lists and packs</h2>
                   <SocialLists />
                 </div>
               </aside>

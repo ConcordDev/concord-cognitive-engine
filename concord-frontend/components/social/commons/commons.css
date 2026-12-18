@@ -22,16 +22,9 @@
   line-height: 1.5;
   border-radius: 20px;
 }
-@media (prefers-color-scheme: light) {
-  .commons {
-    --cm-ground: #eef1f4;
-    --cm-surface: #ffffff;
-    --cm-line: #cfd6dd;
-    --cm-thread: #c3ccd5;
-    --cm-ink: #1b1f24;
-    --cm-muted: #5d6b79;
-  }
-}
+/* One dusk theme: the rest of the app is dark, so the Commons stays dusk blue-grey in every scheme. */
+.commons { color-scheme: dark; }
+.commons .bg-\[\#111\] { background-color: var(--cm-surface) !important; }
 .commons :focus-visible { outline: 2px solid var(--cm-marigold); outline-offset: 2px; }
 .commons-title { font-family: var(--cm-font-head); font-weight: 400; letter-spacing: -0.01em; color: var(--cm-ink); }
 .commons-count, .commons time { font-family: var(--cm-font-mono-stack); font-size: 12px; color: var(--cm-muted); }
@@ -71,11 +64,13 @@
 /* The phone bar: four places and one round compose button. */
 .commons-bar { position: fixed; left: 0; right: 0; bottom: 56px; height: 56px; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; background: var(--cm-ground); border-top: 1px solid var(--cm-line); }
 @media (min-width: 768px) { .commons-bar { bottom: 0; } }
-@media (min-width: 1024px) { .commons-bar, .commons-compose { display: none; } }
 .commons-bar button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: 0; color: var(--cm-muted); font: inherit; font-size: 11px; }
 .commons-bar button[aria-current='page'] { color: var(--cm-ink); }
 .commons-compose { position: fixed; right: 16px; bottom: 124px; z-index: 41; width: 56px; height: 56px; border-radius: 999px; border: 0; background: var(--cm-marigold); color: var(--cm-marigold-ink); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
 @media (min-width: 768px) { .commons-compose { bottom: 80px; } }
+
+/* Desktop has the left rail; the phone bar and round button go away. Placed last so it wins. */
+@media (min-width: 1024px) { .commons .commons-bar, .commons .commons-compose { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .commons-tack, .commons article[data-new='true'] { animation: none; }
