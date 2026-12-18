@@ -986,6 +986,28 @@ const SENSITIVE_KEYS = {
   },
 };
 
+// Numeric ranges Home accepts (a negative or absurd amount is never real).
+const NUMERIC_BOUNDS = {
+  household: {
+    amount: [0, 10_000_000], cost: [0, 10_000_000], servings: [0, 1000], prepTime: [0, 1440],
+    estimatedMinutes: [0, 1440], points: [0, 100_000], weight: [0, 2000],
+  },
+};
+
+/** Out-of-range numeric fields as readable messages. */
+function numericBoundErrors(domain, data) {
+  const b = NUMERIC_BOUNDS[domain];
+  if (!b || !data || typeof data !== "object") return [];
+  const errs = [];
+  for (const [key, [lo, hi]] of Object.entries(b)) {
+    const v = data[key];
+    if (v === undefined || v === null || v === "") continue;
+    const n = typeof v === "number" ? v : Number(v);
+    if (!Number.isFinite(n) || n < lo || n > hi) errs.push(`${key} must be between ${lo.toLocaleString("en-US")} and ${hi.toLocaleString("en-US")}`);
+  }
+  return errs;
+}
+
 function sensitiveKeysFor(domain, type) {
   const d = SENSITIVE_KEYS[domain];
   if (!d) return [];
@@ -1018,6 +1040,9 @@ function validateArtifact(domain, type, data, meta) {
     errors.push(`Home does not store ${forbidden.join(", ")}. Remove these fields.`);
     return { ok: false, errors, warnings };
   }
+
+  const outOfRange = numericBoundErrors(domain, data);
+  if (outOfRange.length) return { ok: false, errors: outOfRange, warnings };
 
   if (!rule) {
     // Unknown domains pass validation with a warning
@@ -1083,4 +1108,4 @@ function getDomainSchema(domain) {
   };
 }
 
-export { findForbiddenKeys, stripForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema };
+export { numericBoundErrors, findForbiddenKeys, stripForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema };

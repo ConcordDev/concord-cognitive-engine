@@ -383,14 +383,18 @@ export function HouseholdHome() {
     // FIX-household-005: the numeric fields below are counts, durations,
     // money and weights — a negative is never a real value, and the form
     // used to store it silently. Refuse the save and name the field.
-    const NON_NEGATIVE: Record<string, string> = {
-      servings: 'Servings', prepTime: 'Prep Time', estimatedMinutes: 'Est. Minutes',
-      points: 'Points', cost: 'Est. Cost', amount: 'Amount', weight: 'Weight',
+    const NON_NEGATIVE: Record<string, { label: string; max: number }> = {
+      servings: { label: 'Servings', max: 1000 }, prepTime: { label: 'Prep Time', max: 1440 }, estimatedMinutes: { label: 'Est. Minutes', max: 1440 },
+      points: { label: 'Points', max: 100_000 }, cost: { label: 'Est. Cost', max: 10_000_000 }, amount: { label: 'Amount', max: 10_000_000 }, weight: { label: 'Weight', max: 2000 },
     };
-    for (const [key, label] of Object.entries(NON_NEGATIVE)) {
+    for (const [key, { label, max }] of Object.entries(NON_NEGATIVE)) {
       const v = formData[key];
       if (typeof v === 'number' && (!Number.isFinite(v) || v < 0)) {
         setFormError(`${label} can't be negative — enter 0 or more.`);
+        return;
+      }
+      if (typeof v === 'number' && v > max) {
+        setFormError(`${label} is too large — the most Home accepts is ${max.toLocaleString('en-US')}.`);
         return;
       }
     }

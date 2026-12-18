@@ -87,4 +87,15 @@ describe('FIX-household-005 — negative numeric fields refused with the field n
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
   });
+
+  it('Home step 5: an absurdly large Servings is refused in words', async () => {
+    render(<HouseholdHome />);
+    openMealEditor();
+    fireEvent.change(screen.getByPlaceholderText('Name...'), { target: { value: 'Soup night' } });
+    const servings = screen.getByText('Servings').parentElement!.querySelector('input') as HTMLInputElement;
+    fireEvent.change(servings, { target: { value: '99999999999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Servings is too large');
+    expect(createSpy).not.toHaveBeenCalled();
+  });
 });

@@ -2347,7 +2347,7 @@ import {
   rememberCompletedChatTurn,
 } from "./lib/chat/turn-pipeline.js";
 import { initializeManifests, getManifestStats, registerUserLens, registerEmergentLens } from "./lib/lens-manifest.js";
-import { stripForbiddenKeys, findForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
+import { numericBoundErrors, stripForbiddenKeys, findForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
 import { resolveMeshSendDtu } from "./lib/mesh-send-dtu.js";
 import { EXTENDED_DOMAIN_RULES } from "./lib/domain-logic-extended.js";
 import { reconcileArtifactTypes } from "./lib/lens-artifact-types.js";
@@ -51862,6 +51862,8 @@ register("lens", "update", async (ctx, input={}) => {
   if (data !== undefined) {
     const _forbidden = findForbiddenKeys(artifact.domain, artifact.type, data);
     if (_forbidden.length) return { ok: false, error: "validation_failed", errors: [`Home does not store ${_forbidden.join(", ")}. Remove these fields.`] };
+    const _rangeErrs = numericBoundErrors(artifact.domain, data);
+    if (_rangeErrs.length) return { ok: false, error: "validation_failed", errors: _rangeErrs };
     const merged = stripForbiddenKeys(artifact.domain, artifact.type, { ...artifact.data, ...data });
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
   }

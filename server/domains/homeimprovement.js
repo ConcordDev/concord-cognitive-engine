@@ -614,18 +614,22 @@ export default function registerHomeImprovementActions(registerLensAction) {
     return { ok: true, result: { asset } };
   });
 
-  registerLensAction("home-improvement", "inventory-list", (ctx, _a, _params = {}) => {
+  registerLensAction("home-improvement", "inventory-list", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const now = Date.now();
-    const SOON = 90 * 24 * 60 * 60 * 1000;
+    // Whole calendar days, so "2027-01-10" from 2026-12-17 is 24 days whatever the hour.
+    // `params.today` is the viewer's own date (YYYY-MM-DD); the server's UTC date is the fallback.
+    const DAY = 24 * 60 * 60 * 1000;
+    const todayStr = typeof params.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.today) ? params.today : new Date().toISOString().slice(0, 10);
+    const todayDay = Math.floor(Date.parse(todayStr) / DAY);
+    const SOON_DAYS = 90;
     const assets = hiList(s, "inventory", hiActor(ctx)).map((a) => {
       let warrantyStatus = "none";
       let daysToExpiry = null;
       if (a.warrantyExpires) {
-        const exp = Date.parse(a.warrantyExpires);
+        const exp = Date.parse(String(a.warrantyExpires).slice(0, 10));
         if (Number.isFinite(exp)) {
-          daysToExpiry = Math.round((exp - now) / (24 * 60 * 60 * 1000));
-          warrantyStatus = exp < now ? "expired" : (exp - now) < SOON ? "expiring" : "active";
+          daysToExpiry = Math.floor(exp / DAY) - todayDay;
+          warrantyStatus = daysToExpiry < 0 ? "expired" : daysToExpiry < SOON_DAYS ? "expiring" : "active";
         }
       }
       return { ...a, warrantyStatus, daysToExpiry };
