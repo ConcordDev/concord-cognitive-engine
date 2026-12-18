@@ -2258,8 +2258,8 @@ export default function registerProjectsActions(registerLensAction) {
   });
 
   // Link an external artifact (GitHub PR/issue, CI run, Slack thread) to a
-  // task. Records the link as an attachment + activity entry, and — for CI
-  // links carrying a status — can auto-advance the task status.
+  // task. Records the link as an attachment + activity entry. It never posts
+  // anywhere and never changes the task's status.
   registerLensAction("projects", "integration-link", (ctx, _a, params = {}) => {
   try {
     const s = getPjExtra(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -2282,26 +2282,14 @@ export default function registerProjectsActions(registerLensAction) {
     pjListB(s.attachments, userId).push(link);
     itg.linkCount += 1;
     pjLog(s, userId, task.id, "integration", `${itg.kind}: ${label}`);
-    // CI green can auto-advance an in-review task to done.
-    let autoAdvanced = false;
-    if (itg.kind === "ci" && link.ciStatus === "passed" && task.status === "in_review"
-        && params.autoAdvance !== false) {
-      const prev = task.status;
-      task.status = "done";
-      task.completedAt = task.completedAt || pjNow();
-      task.updatedAt = pjNow();
-      autoAdvanced = true;
-      pjLog(s, userId, task.id, "status", `${prev} → done (CI passed)`);
-      pjRunRules(s, userId, task, "status_changed");
-    }
-    // Slack/GitHub links generate a posted-to-channel notification.
-    if (itg.kind === "slack" || itg.kind === "github") {
-      pjNotify(s, userId, {
-        kind: "integration", projectId: task.projectId, taskId: task.id,
-        title: `${itg.kind === "slack" ? "Posted to" : "Linked"} ${itg.target}`,
-        detail: `${task.ref} — ${label}`,
-      });
-    }
+    // A link is a record, nothing more. Concord does not post to Slack, and a CI status someone
+    // typed in never changes an issue: only a verified CI webhook could, and none is wired.
+    const autoAdvanced = false;
+    pjNotify(s, userId, {
+      kind: "integration", projectId: task.projectId, taskId: task.id,
+      title: `Linked ${itg.kind === "slack" ? "Slack thread" : itg.kind === "ci" ? "CI run" : "GitHub item"} to ${itg.target}`,
+      detail: `${task.ref} — ${label}. Concord records the link; it does not send anything.`,
+    });
     savePjState();
     return { ok: true, result: { link, autoAdvanced } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
