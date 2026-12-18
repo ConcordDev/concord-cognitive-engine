@@ -64,3 +64,17 @@ describe("messages", () => {
     assert.equal(setSocialPreferences(STATE, "carol", {}).dmPolicy, "followers");
   });
 });
+
+describe("preferences read back", () => {
+  it("GET preferences shows what was saved, and DM notices carry no ids", async () => {
+    const { getSocialPreferences } = await import("../lib/social-loop.js");
+    setSocialPreferences(STATE, "alice", { privateAccount: true, dmPolicy: "nobody" });
+    const got = getSocialPreferences(STATE, "alice");
+    assert.equal(got.privateAccount, true);
+    assert.equal(got.dmPolicy, "nobody");
+    sendMessage(STATE, { fromUserId: "bob", toUserId: "carol", content: "hi" });
+    const text = getNotifications(STATE, "carol").notifications[0].content;
+    assert.equal(text, "sent you a message request");
+    assert.ok(!text.includes("bob"));
+  });
+});

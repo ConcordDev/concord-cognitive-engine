@@ -45,6 +45,7 @@ import {
   listDrafts,
   deleteDraft,
   setSocialPreferences,
+  getSocialPreferences,
   findUserByUsername,
   acceptMessageRequest,
   declineMessageRequest,
@@ -89,9 +90,11 @@ function asAuth(requireAuth) {
   return requireAuth();
 }
 
-function presentNotification(note) {
+function presentNotification(note, db) {
+  const ident = note.fromUserId ? lookupUserIdentity(db, note.fromUserId) : null;
   return {
     ...note,
+    actorName: note.actorName || ident?.displayName || ident?.username || null,
     title: note.title || note.type || "Notification",
     message: note.message || note.content || "",
     actorId: note.actorId || note.fromUserId || null,
@@ -261,7 +264,7 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     const result = getNotifications(STATE, userId, { limit, unreadOnly });
     res.json({
       ok: true,
-      notifications: (result.notifications || []).map(presentNotification),
+      notifications: (result.notifications || []).map((n) => presentNotification(n, db)),
       grouped: groupNotifications(result.notifications),
       total: result.total,
     });
@@ -483,6 +486,14 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     const STATE = stateOf();
     if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
     sendLayer(res, deleteDraft(STATE, { userId, draftId: req.params.id }));
+  });
+
+  router.get("/preferences", auth, (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    res.json(getSocialPreferences(STATE, userId));
   });
 
   router.post("/preferences", auth, (req, res) => {

@@ -61,7 +61,6 @@ import { SocialPreferencesForm } from '@/components/social/SocialPreferencesForm
 import { PushEnableButton } from '@/components/social/PushEnableButton';
 import { PresenceIndicator } from '@/components/social/PresenceIndicator';
 import { DMIndicator } from '@/components/social/DMIndicator';
-import { StreakIndicator } from '@/components/social/StreakIndicator';
 import { CreatorAnalytics } from '@/components/social/CreatorAnalytics';
 import { UserLink } from '@/components/social/UserLink';
 import { BookmarksList } from '@/components/social/BookmarksList';
@@ -399,7 +398,6 @@ export default function SocialHubPage() {
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2 sm:gap-3">
                 <PushEnableButton />
-                {currentUserId ? <StreakIndicator userId={currentUserId} /> : null}
                 {currentUserId ? <DMIndicator userId={currentUserId} /> : null}
                 {currentUserId ? (
                   /* Mobile (FIX-social-010): the Inbox place in the phone nav

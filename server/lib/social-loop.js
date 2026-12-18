@@ -107,6 +107,20 @@ export function setSocialPreferences(STATE, userId, prefs = {}) {
   };
 }
 
+export function getSocialPreferences(STATE, userId) {
+  const profile = canonicalSocial(STATE).profiles.get(userId);
+  return {
+    ok: true,
+    dmPolicy: profile?.dmPolicy || "followers",
+    readReceipts: profile ? profile.readReceipts !== false : true,
+    interests: profile?.interests || [],
+    notificationTypes: profile?.notificationTypes || {},
+    keywordMutes: profile?.keywordMutes || [],
+    showSensitive: profile?.showSensitive === true,
+    privateAccount: profile?.privateAccount === true,
+  };
+}
+
 export function findUserByUsername(STATE, username, db) {
   const raw = String(username || "").trim();
   const name = raw.toLowerCase();

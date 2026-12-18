@@ -1527,7 +1527,7 @@ export function sendMessage(STATE, { fromUserId, toUserId, content, mediaUrl }) 
     userId: toUserId,
     type: requestStatus === "pending" ? "message_request" : "dm",
     fromUserId,
-    content: requestStatus === "pending" ? `Message request from ${fromUserId}` : `New message from ${fromUserId}`,
+    content: requestStatus === "pending" ? "sent you a message request" : "sent you a message",
   });
   scheduleSocialFlush(STATE);
 
@@ -1695,7 +1695,7 @@ export function getUnreadCount(STATE, userId) {
   if (typePrefs && typeof typePrefs === "object") {
     notifs = notifs.filter((n) => typePrefs[n.type] !== false);
   }
-  const count = notifs.filter(n => !n.read).length;
+  const count = notifs.filter(n => !n.read && n.type !== "achievement_unlocked").length;
   return { ok: true, userId, unreadCount: count };
 }
 
