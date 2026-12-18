@@ -311,7 +311,7 @@ describe("mental-health — factors + correlations", () => {
     call("mood-log-tagged", ctxA, { mood: 1, factors: [work] });
     call("mood-log-tagged", ctxA, { mood: 2, factors: [work] });
     call("mood-log-tagged", ctxA, { mood: 1, factors: [work] });
-    const c = call("factor-correlations", ctxA, { minSamples: 3 });
+    const c = call("factor-correlations", ctxA, { minSamples: 3, minDays: 1 }); // all logged today: delta math, not the 10-day rule
     assert.equal(c.result.hasData, true);
     const exCorr = c.result.correlations.find((x) => x.factorId === ex);
     const workCorr = c.result.correlations.find((x) => x.factorId === work);

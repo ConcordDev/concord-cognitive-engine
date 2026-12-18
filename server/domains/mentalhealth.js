@@ -829,15 +829,80 @@ export default function registerMentalhealthActions(registerLensAction) {
     return { ok: true, result: { entry, riskFlag: riskCheck(entry.note).flag } };
   });
 
+  // ── One check-in: faces with words, feelings, factors, a note ───────
+  // The single door for "how are you right now". Writes the same mood store
+  // every pattern reads. Nothing is pre-selected: a mood must be chosen.
+  const CHECKIN_FACES = [
+    { value: 1, label: "Awful" }, { value: 2, label: "Bad" }, { value: 3, label: "Okay" },
+    { value: 4, label: "Good" }, { value: 5, label: "Great" },
+  ];
+  const CHECKIN_FEELINGS = ["calm", "anxious", "sad", "angry", "tired", "hopeful", "lonely", "grateful", "stressed", "content", "restless", "overwhelmed"];
+  const STARTER_FACTORS = [
+    { name: "Sleep", group: "body" }, { name: "Exercise", group: "body" }, { name: "Caffeine", group: "body" },
+    { name: "Alcohol", group: "body" }, { name: "Work", group: "life" }, { name: "Social", group: "life" },
+    { name: "Family", group: "life" }, { name: "Weather", group: "life" }, { name: "Outdoors", group: "activity" },
+    { name: "Screen time", group: "activity" },
+  ];
+
+  registerLensAction("mental-health", "checkin-options", (ctx, _a, _params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const mine = [...(s.factors.get(mhAid(ctx)) || [])];
+    const have = new Set(mine.map((f) => f.name.toLowerCase()));
+    const factors = [
+      ...STARTER_FACTORS.filter((f) => !have.has(f.name.toLowerCase())).map((f) => ({ ...f, custom: false })),
+      ...mine.map((f) => ({ name: f.name, group: f.group, custom: !STARTER_FACTORS.some((x) => x.name.toLowerCase() === f.name.toLowerCase()) })),
+    ];
+    return { ok: true, result: { faces: CHECKIN_FACES, feelings: CHECKIN_FEELINGS, factors } };
+  });
+
+  registerLensAction("mental-health", "checkin-save", (ctx, _a, params = {}) => {
+    try {
+      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      if (params.mood == null || params.mood === "") return { ok: false, error: "mood_required", message: "Pick how you are first." };
+      const mood = Math.round(mhNum(params.mood));
+      if (mood < 1 || mood > 5) return { ok: false, error: "mood must be 1–5" };
+      const userId = mhAid(ctx);
+      const factorList = mhListB(s.factors, userId);
+      const factorIds = [];
+      for (const raw of (Array.isArray(params.factors) ? params.factors : []).slice(0, 25)) {
+        const name = mhClean(raw, 40);
+        if (!name) continue;
+        let f = factorList.find((x) => x.name.toLowerCase() === name.toLowerCase());
+        if (!f) {
+          const starter = STARTER_FACTORS.find((x) => x.name.toLowerCase() === name.toLowerCase());
+          f = { id: mhId("fac"), name: starter ? starter.name : name, group: starter ? starter.group : "activity", icon: null, createdAt: mhNow() };
+          factorList.push(f);
+        }
+        if (!factorIds.includes(f.id)) factorIds.push(f.id);
+      }
+      const feelings = (Array.isArray(params.feelings) ? params.feelings : []).map((x) => mhClean(x, 24).toLowerCase()).filter(Boolean).slice(0, 12);
+      const face = CHECKIN_FACES.find((f) => f.value === mood);
+      const entry = {
+        id: mhId("mood"), mood, label: face.label.toLowerCase(), feelings,
+        energy: null, factors: factorIds, note: mhClean(params.note, 500) || null,
+        date: mhDay(params.date) || mhDay(mhNow()), at: mhNow(),
+      };
+      mhListB(s.moods, userId).push(entry);
+      saveMhState();
+      return { ok: true, result: { entry, riskFlag: riskCheck([entry.note, ...feelings]).flag } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
   // ── [M] Correlation insights — which factors lift / lower mood ──────
   registerLensAction("mental-health", "factor-correlations", (ctx, _a, params = {}) => {
   try {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = mhAid(ctx);
     const minSamples = Math.max(2, Math.round(mhNum(params.minSamples, 3)));
+    // Below this many distinct days a factor "pattern" is noise, so none is shown.
+    const minDays = Math.max(1, Math.round(mhNum(params.minDays, 10)));
     const moods = (s.moods.get(userId) || []).filter((m) => Array.isArray(m.factors) && m.factors.length);
+    const daysCovered = new Set(moods.map((m) => m.date)).size;
+    if (daysCovered < minDays) {
+      return { ok: true, result: { hasData: false, tooFewDays: true, daysCovered, minDays, message: "Too few days to tell yet.", baseline: null, correlations: [] } };
+    }
     if (moods.length < minSamples) {
-      return { ok: true, result: { hasData: false, baseline: null, correlations: [] } };
+      return { ok: true, result: { hasData: false, daysCovered, minDays, baseline: null, correlations: [] } };
     }
     const baseline = moods.reduce((a, m) => a + m.mood, 0) / moods.length;
     const factorMeta = new Map((s.factors.get(userId) || []).map((f) => [f.id, f]));
@@ -869,6 +934,7 @@ export default function registerMentalhealthActions(registerLensAction) {
       ok: true,
       result: {
         hasData: true,
+        daysCovered, minDays,
         baseline: Math.round(baseline * 100) / 100,
         entriesAnalyzed: moods.length,
         correlations,

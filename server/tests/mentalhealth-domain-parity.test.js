@@ -196,7 +196,7 @@ describe("mental-health.factor-correlations", () => {
     call("mood-log-tagged", ctxA, { mood: 5, factors: [ex.id] });
     call("mood-log-tagged", ctxA, { mood: 1, factors: [wk.id] });
     call("mood-log-tagged", ctxA, { mood: 1, factors: [wk.id] });
-    const r = call("factor-correlations", ctxA, { minSamples: 2 });
+    const r = call("factor-correlations", ctxA, { minSamples: 2, minDays: 1 }); // delta math, not the 10-day rule
     assert.equal(r.result.hasData, true);
     const walk = r.result.correlations.find((c) => c.name === "Walk");
     assert.equal(walk.effect, "lifts");
