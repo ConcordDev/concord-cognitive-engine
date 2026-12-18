@@ -78,14 +78,14 @@ export default function HealthcareLensPage() {
         </a>
         <ShellPreview lensId="healthcare" defaultOpen={true} />
 
-        <header className="flex items-start justify-between gap-4 px-4 pt-2 lg:px-3">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-4 pt-2 lg:px-3">
           <div className="min-w-0">
             <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Healthcare</h1>
           </div>
-          <div className="flex shrink-0 items-center gap-3 pt-2">
-            <div role="group" aria-label="View" className="flex overflow-hidden rounded border border-white/15 text-xs">
-              <button onClick={() => pickMode('my')} aria-pressed={mode === 'my'} className={mode === 'my' ? 'bg-white/15 px-3 py-1 text-white' : 'px-3 py-1 text-gray-400 hover:text-white'}>My Health</button>
-              <button onClick={() => pickMode('clinic')} aria-pressed={mode === 'clinic'} className={mode === 'clinic' ? 'bg-white/15 px-3 py-1 text-white' : 'px-3 py-1 text-gray-400 hover:text-white'}>Clinic (training and demos)</button>
+          <div className="flex min-w-0 max-w-full items-center gap-3 pt-2">
+            <div role="group" aria-label="View" className="flex max-w-full overflow-hidden rounded border border-white/15 text-xs">
+              <button onClick={() => pickMode('my')} aria-pressed={mode === 'my'} className={mode === 'my' ? 'bg-white/15 px-3 py-1.5 whitespace-nowrap text-white' : 'px-3 py-1.5 whitespace-nowrap text-gray-400 hover:text-white'}>My Health</button>
+              <button onClick={() => pickMode('clinic')} aria-pressed={mode === 'clinic'} className={mode === 'clinic' ? 'bg-white/15 px-3 py-1.5 whitespace-nowrap text-white' : 'px-3 py-1.5 whitespace-nowrap text-gray-400 hover:text-white'}>Clinic (training and demos)</button>
             </div>
             <HeartPulse className="h-4 w-4 text-blue-300" aria-hidden />
           </div>
