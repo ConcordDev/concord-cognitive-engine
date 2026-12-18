@@ -219,11 +219,26 @@ export function ProjectsSection() {
 
   const [dupNameWarn, setDupNameWarn] = useState(false);
   const [starter, setStarter] = useState('');
+  // A project can be tied to a consulting engagement (client, rate and time live there).
+  const [engagementPick, setEngagementPick] = useState(''); // '' none | '__new' | engagement id
+  const [newClient, setNewClient] = useState('');
+  const [engagementOptions, setEngagementOptions] = useState<{ id: string; name: string; client: string }[]>([]);
+  useEffect(() => {
+    if (!composerOpen) return;
+    let stale = false;
+    void (async () => {
+      const r = await lensRun('consulting', 'engagement-list', {});
+      const list = (r.data?.result as { engagements?: { id: string; name: string; client: string; projectId?: string | null }[] } | null)?.engagements || [];
+      if (!stale) setEngagementOptions(list.filter((e) => !e.projectId));
+    })();
+    return () => { stale = true; };
+  }, [composerOpen]);
   const addProject = async (confirmDuplicateName = false) => {
     if (!form.name.trim()) { setError('Project name is required.'); return; }
     const r = await lensRun('projects', 'project-create', {
       name: form.name.trim(), key: form.key.trim(),
       ...(starter ? { template: starter } : {}),
+      ...(engagementPick === '__new' ? { newEngagement: { client: newClient.trim() } } : engagementPick ? { engagementId: engagementPick } : {}),
       ...(confirmDuplicateName ? { confirmDuplicateName: true } : {}),
     });
     if (r.data?.ok === false) {
@@ -242,6 +257,7 @@ export function ProjectsSection() {
     const createdId = (r.data?.result as { project?: { id?: string } } | null)?.project?.id;
     setForm({ name: '', key: '' });
     setStarter('');
+    setEngagementPick(''); setNewClient('');
     setDupNameWarn(false);
     setComposerOpen(false);
     setError(null);
@@ -397,6 +413,18 @@ export function ProjectsSection() {
                     className="w-full bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white" />
                   <input aria-label="Project key" placeholder="KEY" value={form.key} onChange={(e) => { setForm({ ...form, key: e.target.value }); setDupNameWarn(false); }}
                     className="w-full bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white uppercase" />
+                  <label className="block text-[11px] text-gray-300">Client engagement
+                    <select aria-label="Client engagement" value={engagementPick} onChange={(e) => setEngagementPick(e.target.value)}
+                      className="mt-1 w-full bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
+                      <option value="">Not tied to a client</option>
+                      <option value="__new">Start a new engagement for this project</option>
+                      {engagementOptions.map((e) => <option key={e.id} value={e.id}>{e.name} — {e.client}</option>)}
+                    </select>
+                  </label>
+                  {engagementPick === '__new' && (
+                    <input aria-label="Client name" placeholder="Client name" value={newClient} onChange={(e) => setNewClient(e.target.value)}
+                      className="w-full bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white" />
+                  )}
                   {dupNameWarn && (
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-amber-300 bg-amber-950/40 border border-amber-900/50 rounded-lg px-3 py-2">
                       <span>A project named “{form.name.trim()}” already exists.</span>

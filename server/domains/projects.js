@@ -254,6 +254,44 @@ export default function registerProjectsActions(registerLensAction) {
     return seeded;
   }
 
+  // ── Project <-> engagement link (dossier step 11) ─────────────────────
+  // A project can point at one of the owner's consulting engagements (client, dates, billing live
+  // there). The link is stored on the project as engagementId; the engagement reads it back live,
+  // so deleting either side never leaves a stale name behind.
+  function pjEngagements(userId) {
+    const c = globalThis._concordSTATE?.consultingLens;
+    return (c && c.engagements instanceof Map && c.engagements.get(userId)) || [];
+  }
+  function pjEngagementOf(userId, project) {
+    if (!project?.engagementId) return null;
+    const e = pjEngagements(userId).find((x) => x.id === project.engagementId);
+    return e ? { id: e.id, name: e.name, client: e.client, status: e.status } : null;
+  }
+  // Returns an error string, or null when the link is fine (or none was asked for).
+  function pjApplyEngagement(userId, project, params) {
+    if (params.engagementId) {
+      const e = pjEngagements(userId).find((x) => x.id === String(params.engagementId));
+      if (!e) return "engagement not found";
+      project.engagementId = e.id;
+    } else if (params.newEngagement && typeof params.newEngagement === "object") {
+      const c = globalThis._concordSTATE;
+      if (!c) return "STATE unavailable";
+      if (!c.consultingLens) c.consultingLens = {};
+      if (!(c.consultingLens.engagements instanceof Map)) c.consultingLens.engagements = new Map();
+      if (!c.consultingLens.engagements.has(userId)) c.consultingLens.engagements.set(userId, []);
+      const ne = params.newEngagement;
+      const eng = {
+        id: `eng_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        name: project.name, client: pjClean(ne.client, 160) || "Unspecified",
+        rate: Math.max(0, Number(ne.rate) || 0), budgetHours: Math.max(0, Number(ne.budgetHours) || 0),
+        status: "active", timeEntries: [], createdAt: new Date().toISOString(), projectId: project.id,
+      };
+      c.consultingLens.engagements.get(userId).push(eng);
+      project.engagementId = eng.id;
+    }
+    return null;
+  }
+
   registerLensAction("projects", "project-create", (ctx, _a, params = {}) => {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = pjAid(ctx);
@@ -308,6 +346,8 @@ export default function registerProjectsActions(registerLensAction) {
       seq: 0,
       createdAt: pjNow(), updatedAt: pjNow(),
     };
+    const linkErr = pjApplyEngagement(userId, project, params);
+    if (linkErr) return { ok: false, error: linkErr };
     pjListB(s.projects, pjAid(ctx)).push(project);
     const starter = params.template ? PJ_STARTERS[String(params.template)] : null;
     const seeded = starter ? pjSeedTasks(s, userId, project, starter) : [];
@@ -400,6 +440,7 @@ export default function registerProjectsActions(registerLensAction) {
       ok: true,
       result: {
         project,
+        engagement: pjEngagementOf(userId, project),
         // A18 (R4 S4 re-review): the assignee pickers read project-get's
         // members — serve the ACL account rows (owner first), not the
         // legacy free-text store, which is empty on account-era projects.
@@ -436,6 +477,13 @@ export default function registerProjectsActions(registerLensAction) {
     if (params.leadId !== undefined) {
       const l = params.leadId ? String(params.leadId) : null;
       project.leadId = (l && pjAssigneeSet(userId, project.id).has(l)) ? l : null;
+    }
+    if (params.engagementId !== undefined) {
+      if (params.engagementId === null || params.engagementId === "") project.engagementId = null;
+      else {
+        const linkErr = pjApplyEngagement(userId, project, { engagementId: params.engagementId });
+        if (linkErr) return { ok: false, error: linkErr };
+      }
     }
     project.updatedAt = pjNow();
     savePjState();

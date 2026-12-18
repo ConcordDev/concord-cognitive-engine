@@ -90,10 +90,19 @@ export default function registerConsultingActions(registerLensAction) {
   });
   registerLensAction("consulting", "engagement-list", (ctx, _a, _p = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const engs = csEng(s, csActor(ctx)).map((e) => {
+    const u = csActor(ctx);
+    const pj = globalThis._concordSTATE?.projectsLens;
+    const myProjects = (pj && pj.projects instanceof Map && pj.projects.get(u)) || [];
+    const myTasks = (pj && pj.tasks instanceof Map && pj.tasks.get(u)) || [];
+    const engs = csEng(s, u).map((e) => {
+      const linked = myProjects.find((p) => p.engagementId === e.id && !p.archived);
+      const projectInfo = linked ? {
+        projectId: linked.id, projectName: linked.name, projectKey: linked.key,
+        openIssues: myTasks.filter((t) => t.projectId === linked.id && t.status !== "done" && t.status !== "cancelled").length,
+      } : { projectId: null, projectName: null, projectKey: null, openIssues: 0 };
       const hours = e.timeEntries.reduce((n, t) => n + t.hours, 0);
       const billedHours = e.timeEntries.filter((t) => t.invoiceId).reduce((n, t) => n + t.hours, 0);
-      return { ...e, loggedHours: csRound2(hours), billed: csRound2(hours * e.rate),
+      return { ...e, ...projectInfo, loggedHours: csRound2(hours), billed: csRound2(hours * e.rate),
         unbilled: csRound2((hours - billedHours) * e.rate), invoiced: csRound2(billedHours * e.rate),
         utilizationPct: e.budgetHours > 0 ? Math.round((hours / e.budgetHours) * 100) : 0 };
     });
