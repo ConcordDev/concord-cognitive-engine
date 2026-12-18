@@ -2,6 +2,21 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 export default function registerManufacturingActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
+  // saveAfterWrites() guesses writes from the action name, and "raise",
+  // "advance" and "allocate" are not on its list, so those records were only
+  // saved when some other write happened to follow. Name them here so every
+  // shop-floor write schedules the state save itself.
+  const EXPLICIT_SAVE = new Set(["andon-raise", "ncr-advance", "inventory-allocate"]);
+  const baseRegister = registerLensAction;
+  registerLensAction = function (domain, name, handler, ...rest) {
+    if (!EXPLICIT_SAVE.has(name) || typeof handler !== "function") return baseRegister.call(this, domain, name, handler, ...rest);
+    const saving = function (...args) {
+      const res = handler.apply(this, args);
+      if (res && res.ok !== false && !res.error) saveMfg();
+      return res;
+    };
+    return baseRegister.call(this, domain, name, saving, ...rest);
+  };
   registerLensAction("manufacturing", "scheduleOptimize", (ctx, artifact, _params) => {
     const workOrders = artifact.data?.workOrders || [artifact];
     const sorted = [...workOrders].sort((a, b) => {
