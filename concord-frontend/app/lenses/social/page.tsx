@@ -71,7 +71,6 @@ import RoomStage from '@/components/audio-rooms/RoomStage';
 import { DMInbox } from '@/components/social/feed/DMInbox';
 import { RankedFeed } from '@/components/social/RankedFeed';
 import { SocialLists } from '@/components/social/SocialLists';
-import { SocialGroups } from '@/components/social/SocialGroups';
 import { AdminModerationQueue } from '@/components/social/AdminModerationQueue';
 import { WelcomeChecklist } from '@/components/social/WelcomeChecklist';
 import { PostMediaCard } from '@/components/social/PostMediaCard';
@@ -487,10 +486,7 @@ export default function SocialHubPage() {
                 )}
 
                 {view === 'communities' && (
-                  <>
-                    <ForumSection />
-                    <SocialGroups currentUserId={currentUserId} />
-                  </>
+                  <ForumSection />
                 )}
 
                 {view === 'threads' && <ThreadsRoom />}
