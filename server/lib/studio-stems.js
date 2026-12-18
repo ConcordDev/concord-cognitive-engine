@@ -47,11 +47,15 @@ const JOB_TTL_MS = 60 * 60 * 1000;
 const MAX_QUEUE = 8;
 
 /** Find the splitter: CONCORD_STEMS_PYTHON, else a known venv. Null when none is installed. */
-export function resolveSeparator(env = process.env) {
+export async function resolveSeparator(env = process.env) {
   const script = env.CONCORD_STEMS_SCRIPT || REPO_SCRIPT;
   const candidates = env.CONCORD_STEMS_PYTHON ? [env.CONCORD_STEMS_PYTHON] : DEFAULT_PYTHONS;
-  const python = candidates.find((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } });
-  if (!python || !fs.existsSync(script)) return null;
+  let python = null;
+  for (const p of candidates) {
+    try { if ((await fs.promises.stat(p)).isFile()) { python = p; break; } } catch { /* not there */ }
+  }
+  if (!python) return null;
+  try { await fs.promises.access(script); } catch { return null; }
   return { python, script, model: env.CONCORD_STEMS_MODEL || DEFAULT_MODEL };
 }
 
@@ -85,7 +89,7 @@ export function spawnSeparator(sep, { input, outDir, timeoutMs }) {
 
 /**
  * createStemService({ audioRoot?, getState?, separator?, run?, now? })
- *  - separator: () => { python, script, model } | null  (defaults to resolveSeparator)
+ *  - separator: () => { python, script, model } | null, or a promise of one  (defaults to resolveSeparator)
  *  - run: (sep, { input, outDir, timeoutMs }) => Promise<result>  (tests inject a fake)
  */
 export function createStemService(opts = {}) {
@@ -121,7 +125,7 @@ export function createStemService(opts = {}) {
   }
 
   async function work(j) {
-    const sep = separator();
+    const sep = await separator();
     if (!sep) return fail(j, "no_separator", NO_SEPARATOR_DETAIL);
     const input = store.assetPath(j.ownerUserId, j.projectId, j.assetId);
     const info = readWavInfo(input);
@@ -129,7 +133,7 @@ export function createStemService(opts = {}) {
     const projectDir = store.projectDir(j.ownerUserId, j.projectId);
     // Measured before the temp folder exists: the temp folder sits inside the
     // user's folder, so measuring after the split would count the stems twice.
-    const usedBefore = dirBytes(store.userDir(j.ownerUserId));
+    const usedBefore = await dirBytes(store.userDir(j.ownerUserId));
     if (usedBefore >= quota) return fail(j, "quota", "audio storage quota reached");
     const tmp = store.under(path.relative(store.root, projectDir), `.stems-${j.id}`);
     fs.mkdirSync(tmp, { recursive: true });
@@ -149,19 +153,20 @@ export function createStemService(opts = {}) {
         if (path.dirname(resolved) !== tmp) return fail(j, "separator_failed", `unexpected output path for ${stem}`);
         const wav = readWavInfo(resolved);
         if (!wav || wav.frames <= 0) return fail(j, "separator_failed", `${stem} is not a WAV`);
-        bytes += fs.statSync(resolved).size;
-        made.push({ stem, file: resolved, wav });
+        const size = (await fs.promises.stat(resolved)).size;
+        bytes += size;
+        made.push({ stem, file: resolved, wav, size });
       }
       if (made.length < 2) return fail(j, "separator_failed", "the splitter returned no stems");
       if (usedBefore + bytes > quota) return fail(j, "quota", "audio storage quota reached");
       const tag = j.id.slice(-8);
-      j.stems = made.map(({ stem, file, wav }) => {
+      j.stems = made.map(({ stem, file, wav, size }) => {
         const assetId = `${j.assetId}`.slice(0, 64) + `-${stem}-${tag}`;
         fs.renameSync(file, store.assetPath(j.ownerUserId, j.projectId, assetId));
         return {
           stem, assetId, name: STEM_ROLES[stem].name, role: STEM_ROLES[stem].role,
           sampleRate: wav.sampleRate, channels: wav.channels, duration: wav.duration,
-          frames: wav.frames, bytes: fs.statSync(store.assetPath(j.ownerUserId, j.projectId, assetId)).size,
+          frames: wav.frames, bytes: size, // a rename keeps the size
         };
       });
       j.seconds = typeof r.seconds === "number" ? r.seconds : undefined;
@@ -187,15 +192,15 @@ export function createStemService(opts = {}) {
     }
   }
 
-  /** Start a split. Returns { ok, job } or { ok:false, reason, detail }. */
-  function start({ userId, projectId, assetId }) {
+  /** Start a split. Resolves to { ok, job } or { ok:false, reason, detail }. */
+  async function start({ userId, projectId, assetId }) {
     prune();
     if (!SAFE_ID.test(String(projectId || "")) || !SAFE_ID.test(String(assetId || ""))) {
       return { ok: false, reason: "bad_id", detail: "projectId and assetId are required" };
     }
     const owner = studioProjectOwner(userId, projectId, getState());
     if (!owner) return { ok: false, reason: "not_found", detail: "project not found" };
-    const sep = separator();
+    const sep = await separator();
     if (!sep) return { ok: false, reason: "no_separator", detail: NO_SEPARATOR_DETAIL };
     const info = readWavInfo(store.assetPath(owner, projectId, assetId));
     if (!info) {
@@ -233,8 +238,8 @@ export function createStemService(opts = {}) {
   }
 
   /** Whether a split can run here at all, for the UI. */
-  function available() {
-    const sep = separator();
+  async function available() {
+    const sep = await separator();
     return sep ? { ok: true, model: sep.model } : { ok: false, reason: "no_separator", detail: NO_SEPARATOR_DETAIL };
   }
 

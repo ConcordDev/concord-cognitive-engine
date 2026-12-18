@@ -50,18 +50,22 @@ export function checkSystemDuplicate(dtu, { memory, db } = {}) {
     }
   }
   if (db) {
+    // Two indexed lookups per table: one for the title, one for all the
+    // content hashes at once (IN list), instead of one query per hash.
+    const hashSql = hashes.length ? hashes.map(() => "?").join(", ") : null;
     for (const table of ["dtu_store", "dtu_store_archive"]) {
+      const archived = table === "dtu_store_archive";
       if (title) {
-        try {
-          const row = db.prepare("SELECT id FROM " + table + " WHERE lower(trim(title)) = ? AND id != ? LIMIT 1").get(title, String(dtu.id));
-          if (row) return { block: true, reason: table === "dtu_store_archive" ? "duplicate_title_archived" : "duplicate_title_persisted", duplicateOf: row.id };
-        } catch { /* table absent */ }
+        let byTitle = null;
+        try { byTitle = db.prepare("SELECT id FROM " + table + " WHERE lower(trim(title)) = ? AND id != ? LIMIT 1"); } catch { /* table absent */ }
+        const row = byTitle ? byTitle.get(title, String(dtu.id)) : null;
+        if (row) return { block: true, reason: archived ? "duplicate_title_archived" : "duplicate_title_persisted", duplicateOf: row.id };
       }
-      for (const h of hashes) {
-        try {
-          const row = db.prepare("SELECT id FROM " + table + " WHERE content_hash = ? AND id != ? LIMIT 1").get(h, String(dtu.id));
-          if (row) return { block: true, reason: table === "dtu_store_archive" ? "duplicate_content_archived" : "duplicate_content_persisted", duplicateOf: row.id };
-        } catch { /* table or content_hash column absent */ }
+      if (hashSql) {
+        let byHash = null;
+        try { byHash = db.prepare("SELECT id FROM " + table + " WHERE content_hash IN (" + hashSql + ") AND id != ? LIMIT 1"); } catch { /* table or content_hash column absent */ }
+        const row = byHash ? byHash.get(...hashes, String(dtu.id)) : null;
+        if (row) return { block: true, reason: archived ? "duplicate_content_archived" : "duplicate_content_persisted", duplicateOf: row.id };
       }
     }
   }

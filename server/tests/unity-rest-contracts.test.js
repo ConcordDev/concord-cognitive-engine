@@ -246,7 +246,10 @@ test("inventory: equip an owned weapon and armour into the canonical loadout", a
   assert.equal(eq.body_id, ids["it-coat"]);
 
   const after = await api("GET", inv, a.token);
-  assert.deepEqual(after.data.inventory.items.map((i) => i.id).sort(), ["it-coat", "it-sword"], "equipping keeps the items in the bag");
+  // A new player also starts with starter supplies in the bag; only the two
+  // equipped items are checked here.
+  const held = after.data.inventory.items.map((i) => i.id).filter((id) => id === "it-coat" || id === "it-sword").sort();
+  assert.deepEqual(held, ["it-coat", "it-sword"], "equipping keeps the items in the bag");
   assert.equal(after.data.inventory.equipped.main_hand, "it-sword");
 });
 
