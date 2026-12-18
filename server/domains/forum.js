@@ -1,5 +1,6 @@
 // server/domains/forum.js
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { findUserByUsername } from "../lib/social-loop.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerForumActions(registerLensAction) {
@@ -156,8 +157,30 @@ export default function registerForumActions(registerLensAction) {
     const uid = fmUser(ctx);
     if (!uid) return false;
     if (item.authorId === uid) return true;
+    if (Array.isArray(item.invitedIds) && item.invitedIds.includes(uid)) return true;
     return Array.isArray(item.memberIds) && item.memberIds.includes(uid);
   }
+  // Community access (dossier step 7): Public = anyone sees and joins;
+  // Invite-only = anyone sees it, joining needs an invite; Private = only
+  // members and invitees can even see it.
+  function fmAccess(params) {
+    const a = String(params?.access || "").toLowerCase();
+    if (a === "private") return { visibility: "private", joinPolicy: "invite" };
+    if (a === "invite" || a === "invite-only") return { visibility: "public", joinPolicy: "invite" };
+    if (params?.visibility === "private" || params?.private === true) return { visibility: "private", joinPolicy: "invite" };
+    return { visibility: "public", joinPolicy: "open" };
+  }
+  const fmIsCommunityMod = (sf, ctx) => {
+    const uid = fmUser(ctx);
+    return !!uid && (sf.authorId === uid || (Array.isArray(sf.moderatorIds) && sf.moderatorIds.includes(uid)));
+  };
+  const fmCanManage = (sf, ctx) => fmIsMod(ctx) || fmIsCommunityMod(sf, ctx);
+  const fmNameOf = (uid) => {
+    const db = globalThis._concordSTATE?.db || null;
+    const id = lookupUserIdentity(db, uid);
+    const prof = globalThis._concordSTATE?._social?.profiles?.get?.(uid);
+    return fmClean(id.displayName || id.username || prof?.displayName || prof?.username, 60) || "Member";
+  };
   function fmTopicInPrivateContainer(s, topic) {
     if (!topic) return false;
     if (topic.categoryId) {
@@ -785,8 +808,10 @@ export default function registerForumActions(registerLensAction) {
       rules: Array.isArray(params.rules)
         ? params.rules.map((r) => fmClean(r, 200)).filter(Boolean).slice(0, 12) : [],
       moderators: [fmAuthorName(ctx, params)],
+      moderatorIds: [authorId],
       authorId,
-      visibility: fmVisibility(params),
+      ...fmAccess(params),
+      invitedIds: [],
       memberIds: fmMemberIds(params, authorId),
       createdAt: fmNow(),
     };
@@ -803,6 +828,13 @@ export default function registerForumActions(registerLensAction) {
       ...f,
       topicCount: topics.filter((t) => t.subforumId === f.id).length,
       memberCount: Array.isArray(f.memberIds) ? f.memberIds.length : (1 + (f.moderators ? Math.max(0, f.moderators.length - 1) : 0)),
+      access: f.visibility === "private" ? "private" : f.joinPolicy === "invite" ? "invite" : "public",
+      authorName: fmNameOf(f.authorId),
+      isMember: Array.isArray(f.memberIds) && f.memberIds.includes(fmUser(ctx)),
+      isInvited: Array.isArray(f.invitedIds) && f.invitedIds.includes(fmUser(ctx)),
+      canManage: fmCanManage(f, ctx),
+      invitedIds: undefined,
+      memberIds: undefined,
     }));
     return { ok: true, result: { subforums, count: subforums.length } };
   });
@@ -812,7 +844,7 @@ export default function registerForumActions(registerLensAction) {
     const gate = fmNeedUser(ctx); if (gate) return gate;
     const sf = fmShared(s.subforums).find((f) => f.id === params.id);
     if (!sf || !fmCanSeeContainer(sf, ctx)) return { ok: false, error: "subforum not found" };
-    if (!fmAuthorOrMod(sf, ctx)) return { ok: false, error: "only the author can edit" };
+    if (!fmCanManage(sf, ctx)) return { ok: false, error: "only the owner or a moderator can edit" };
     if (Array.isArray(params.rules)) {
       sf.rules = params.rules.map((r) => fmClean(r, 200)).filter(Boolean).slice(0, 12);
     }
@@ -826,13 +858,83 @@ export default function registerForumActions(registerLensAction) {
     const gate = fmNeedUser(ctx); if (gate) return gate;
     const sf = fmShared(s.subforums).find((f) => f.id === params.id);
     if (!sf || !fmCanSeeContainer(sf, ctx)) return { ok: false, error: "subforum not found" };
-    if (!fmAuthorOrMod(sf, ctx)) return { ok: false, error: "only the author can edit" };
+    if (!(fmIsMod(ctx) || sf.authorId === fmUser(ctx))) return { ok: false, error: "only the owner can add moderators" };
     const mod = fmClean(params.moderator, 60);
     if (!mod) return { ok: false, error: "moderator name required" };
+    const found = findUserByUsername(globalThis._concordSTATE, mod, globalThis._concordSTATE?.db);
+    if (!found.ok) return { ok: false, error: "No one with that name" };
     if (!Array.isArray(sf.moderators)) sf.moderators = [];
-    if (!sf.moderators.includes(mod)) sf.moderators.push(mod);
+    if (!Array.isArray(sf.moderatorIds)) sf.moderatorIds = [sf.authorId];
+    // A moderator is a member who can edit rules and invite; they cannot delete the community.
+    if (!sf.moderatorIds.includes(found.user.id)) {
+      sf.moderatorIds.push(found.user.id);
+      sf.moderators.push(found.user.username);
+    }
+    if (!Array.isArray(sf.memberIds)) sf.memberIds = [];
+    if (!sf.memberIds.includes(found.user.id)) sf.memberIds.push(found.user.id);
     saveFmState();
     return { ok: true, result: { id: sf.id, moderators: sf.moderators } };
+  });
+
+  registerLensAction("forum", "subforum-join", (ctx, _a, params = {}) => {
+    const s = getFmState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = fmNeedUser(ctx); if (gate) return gate;
+    const uid = fmUser(ctx);
+    const sf = fmShared(s.subforums).find((f) => f.id === params.id);
+    if (!sf || !fmCanSeeContainer(sf, ctx)) return { ok: false, error: "subforum not found" };
+    if (!Array.isArray(sf.memberIds)) sf.memberIds = [sf.authorId];
+    if (sf.memberIds.includes(uid)) return { ok: true, result: { id: sf.id, joined: true } };
+    const invited = Array.isArray(sf.invitedIds) && sf.invitedIds.includes(uid);
+    if (sf.joinPolicy === "invite" && !invited) {
+      return { ok: false, error: "This community is invite-only. Ask a moderator for an invite." };
+    }
+    sf.memberIds.push(uid);
+    if (invited) sf.invitedIds = sf.invitedIds.filter((x) => x !== uid);
+    saveFmState();
+    return { ok: true, result: { id: sf.id, joined: true } };
+  });
+
+  registerLensAction("forum", "subforum-leave", (ctx, _a, params = {}) => {
+    const s = getFmState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = fmNeedUser(ctx); if (gate) return gate;
+    const uid = fmUser(ctx);
+    const sf = fmShared(s.subforums).find((f) => f.id === params.id);
+    if (!sf || !fmCanSeeContainer(sf, ctx)) return { ok: false, error: "subforum not found" };
+    if (sf.authorId === uid) return { ok: false, error: "The owner cannot leave. Delete the community instead." };
+    sf.memberIds = (sf.memberIds || []).filter((x) => x !== uid);
+    sf.moderatorIds = (sf.moderatorIds || []).filter((x) => x !== uid);
+    saveFmState();
+    return { ok: true, result: { id: sf.id, joined: false } };
+  });
+
+  registerLensAction("forum", "subforum-invite", (ctx, _a, params = {}) => {
+    const s = getFmState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = fmNeedUser(ctx); if (gate) return gate;
+    const sf = fmShared(s.subforums).find((f) => f.id === params.id);
+    if (!sf || !fmCanSeeContainer(sf, ctx)) return { ok: false, error: "subforum not found" };
+    if (!fmCanManage(sf, ctx)) return { ok: false, error: "only the owner or a moderator can invite" };
+    const found = findUserByUsername(globalThis._concordSTATE, fmClean(params.username, 60), globalThis._concordSTATE?.db);
+    if (!found.ok) return { ok: false, error: "No one with that name" };
+    if (!Array.isArray(sf.invitedIds)) sf.invitedIds = [];
+    if (!(sf.memberIds || []).includes(found.user.id) && !sf.invitedIds.includes(found.user.id)) {
+      sf.invitedIds.push(found.user.id);
+    }
+    saveFmState();
+    return { ok: true, result: { id: sf.id, invited: found.user.username } };
+  });
+
+  registerLensAction("forum", "subforum-members", (ctx, _a, params = {}) => {
+    const s = getFmState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const gate = fmNeedUser(ctx); if (gate) return gate;
+    const sf = fmShared(s.subforums).find((f) => f.id === params.id);
+    if (!sf || !fmCanSeeContainer(sf, ctx)) return { ok: false, error: "subforum not found" };
+    const members = (sf.memberIds || []).map((id) => ({
+      userId: id,
+      name: fmNameOf(id),
+      role: id === sf.authorId ? "owner" : (sf.moderatorIds || []).includes(id) ? "moderator" : "member",
+    }));
+    const invited = fmCanManage(sf, ctx) ? (sf.invitedIds || []).map((id) => ({ userId: id, name: fmNameOf(id) })) : [];
+    return { ok: true, result: { members, invited, count: members.length } };
   });
 
   registerLensAction("forum", "subforum-delete", (ctx, _a, params = {}) => {
@@ -841,7 +943,7 @@ export default function registerForumActions(registerLensAction) {
     const arr = fmShared(s.subforums);
     const i = arr.findIndex((f) => f.id === params.id);
     if (i < 0 || !fmCanSeeContainer(arr[i], ctx)) return { ok: false, error: "subforum not found" };
-    if (!fmAuthorOrMod(arr[i], ctx)) return { ok: false, error: "only the author can delete" };
+    if (!fmAuthorOrMod(arr[i], ctx)) return { ok: false, error: "only the owner can delete" };
     arr.splice(i, 1);
     for (const t of fmShared(s.topics)) {
       if (t.subforumId === params.id) t.subforumId = null;
