@@ -283,6 +283,10 @@ describe("clinic day and signing an AI-drafted note", () => {
     assert.equal(today(me.id).status, "perfect");
     assert.equal(today(kid.id).scheduled, 2);
     assert.equal(today(kid.id).taken, 0);
+    // a brand-new schedule has no history: earlier days are "none", never "missed"
+    const cells = rx("adherence-calendar", { personId: me.id, days: 30 }).result.cells;
+    assert.equal(cells[0].status, "none");
+    assert.equal(cells.filter((c) => c.status === "missed").length, 0);
     assert.equal(rx("adherence-streak", { personId: me.id }).result.currentStreak, 1);
     assert.equal(rx("adherence-streak", { personId: kid.id }).result.currentStreak, 0);
   });

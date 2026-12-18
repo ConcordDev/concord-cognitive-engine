@@ -135,8 +135,8 @@ describe('one-page summary', () => {
   it('the cabinet shows one bottle per medicine with its supply, and the day dial counts doses honestly', async () => {
     people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
     render(<MyHealth onOpenChart={() => {}} />);
-    expect(await screen.findByRole('button', { name: /^Warfarin/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Ibuprofen/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Warfarin.*about 10 days|^Warfarin.*10 on hand/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Ibuprofen.*5 on hand/ })).toBeTruthy();
     expect(screen.getByRole('img', { name: /Today's doses on the day: 0 of 0 taken/ })).toBeTruthy();
     expect(screen.getByRole('img', { name: /No dose history yet/ })).toBeTruthy();
   });

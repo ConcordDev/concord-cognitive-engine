@@ -212,12 +212,12 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
     await run('pharmacy', 'dose-undo', { medId: u.medId, id: u.doseId });
   }
 
-  async function addMed(name: string, strength: string, timesText: string): Promise<boolean> {
+  async function addMed(name: string, strength: string, timesText: string, quantity = 0): Promise<boolean> {
     const names = [...meds.map((m) => m.name), name.trim()];
     const times = parseTimes(timesText);
     let newId: string | null = null;
     try {
-      const r = await lensRun('pharmacy', 'med-add', { name, strength, personId: pid });
+      const r = await lensRun('pharmacy', 'med-add', { name, strength, quantity, personId: pid });
       const d = r.data as { ok?: boolean; error?: string; message?: string; result?: { medication?: { id?: string } } };
       if (d?.ok === false) { onNotice({ text: d.message || d.error || 'That did not work.', tone: 'error' }); return false; }
       newId = d?.result?.medication?.id || null;

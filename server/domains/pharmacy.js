@@ -1744,8 +1744,9 @@ export default function registerPharmacyActions(registerLensAction) {
       const sched = s.schedules.get(med.id);
       if (!sched) continue;
       const perDay = scheduledPerDay(sched);
+      const since = rday(sched.createdAt); // days before the schedule existed are not misses
       for (const [, cell] of grid) {
-        if (sched.daysOfWeek.includes(cell.dow)) cell.scheduled += perDay;
+        if (sched.daysOfWeek.includes(cell.dow) && (!since || cell.date >= since)) cell.scheduled += perDay;
       }
       for (const log of s.doses.get(med.id) || []) {
         const cell = grid.get(log.date);
@@ -1792,8 +1793,9 @@ export default function registerPharmacyActions(registerLensAction) {
       const sched = s.schedules.get(med.id);
       if (!sched) continue;
       const perDay = scheduledPerDay(sched);
-      for (const [, cell] of dayPct) {
-        if (sched.daysOfWeek.includes(cell.dow)) cell.scheduled += perDay;
+      const since = rday(sched.createdAt); // days before the schedule existed are not misses
+      for (const [date, cell] of dayPct) {
+        if (sched.daysOfWeek.includes(cell.dow) && (!since || date >= since)) cell.scheduled += perDay;
       }
       for (const log of s.doses.get(med.id) || []) {
         const cell = dayPct.get(log.date);

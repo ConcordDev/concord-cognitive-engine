@@ -42,7 +42,7 @@ export interface CabinetHeroProps {
   checking: boolean;
   onLog: (d: CDose, status: 'taken' | 'skipped') => void;
   onUndo: () => void;
-  onAddMed: (name: string, strength: string, timesText: string) => Promise<boolean>;
+  onAddMed: (name: string, strength: string, timesText: string, quantity: number) => Promise<boolean>;
   onSetTimes: (medId: string, times: string[]) => Promise<boolean>;
   onRefill: (m: CMed) => void;
   onCancelRefill: (refillId: string) => void;
@@ -56,13 +56,13 @@ function MedBottle({ med, supplyDays, dosesToday, selected, onPick }: {
   const uid = useId().replace(/:/g, '');
   const waiting = dosesToday.some((d) => d.status === 'pending');
   const allTaken = dosesToday.length > 0 && dosesToday.every((d) => d.status === 'taken');
-  const fill = supplyDays == null ? (med.quantity > 0 ? 0.55 : 0.04) : Math.max(0.04, Math.min(1, supplyDays / 30));
+  const fill = supplyDays == null ? (med.quantity > 0 ? 0.5 : 0.08) : Math.max(0.06, Math.min(1, supplyDays / 30)); // level = days of supply (30 d = full); half when the count has no schedule to divide by
   const low = supplyDays != null && supplyDays < 7;
   const name = med.name.length > 13 ? `${med.name.slice(0, 12)}…` : med.name;
   const bodyTop = 34, bodyH = 106;
   const fillH = bodyH * fill;
   return (
-    <button type="button" onClick={onPick} aria-pressed={selected} aria-label={`${med.name}${med.strength ? ` ${med.strength}` : ''}: ${supplyDays == null ? `${med.quantity} on hand` : `about ${supplyDays} days left`}${waiting ? ', a dose is waiting' : allTaken ? ', taken today' : ''}`}
+    <button type="button" onClick={onPick} aria-pressed={selected} aria-label={`${med.name}${med.strength ? ` ${med.strength}` : ''}: ${med.quantity <= 0 ? 'count not set' : supplyDays == null ? `${med.quantity} on hand` : `about ${supplyDays} days left`}${waiting ? ', a dose is waiting' : allTaken ? ', taken today' : ''}`}
       className="cbh-bottle" data-selected={selected} data-waiting={waiting} data-low={low}>
       <svg viewBox="0 0 96 150" width="96" height="150" aria-hidden="true">
         <defs>
@@ -81,8 +81,8 @@ function MedBottle({ med, supplyDays, dosesToday, selected, onPick }: {
         <rect className="cbh-label" x="14" y="62" width="68" height="54" />
         <rect x="14" y="62" width="68" height="5" fill="#c47a1c" />
         <text x="48" y="84" textAnchor="middle" className="cbh-label-name">{name}</text>
-        <text x="48" y="97" textAnchor="middle" className="cbh-label-sub">{med.strength || `${med.quantity} on hand`}</text>
-        <text x="48" y="109" textAnchor="middle" className="cbh-label-sub">{supplyDays == null ? '' : `${supplyDays} d`}</text>
+        <text x="48" y="97" textAnchor="middle" className="cbh-label-sub">{med.strength || (med.quantity > 0 ? `${med.quantity} on hand` : '')}</text>
+        <text x="48" y="109" textAnchor="middle" className="cbh-label-sub">{med.quantity <= 0 ? 'count not set' : supplyDays == null ? `${med.quantity} on hand` : `${supplyDays} d left`}</text>
         <path d="M22 40c-2 20-2 60 0 90" stroke="#fff" strokeOpacity="0.22" strokeWidth="4" strokeLinecap="round" fill="none" />
         {allTaken && <g><circle cx="74" cy="64" r="9" fill="#2f7d52" /><path d="M69.5 64l3 3 5-6" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></g>}
       </svg>
@@ -93,7 +93,7 @@ function MedBottle({ med, supplyDays, dosesToday, selected, onPick }: {
 export function CabinetHero(p: CabinetHeroProps) {
   const [pick, setPick] = useState<string | 'new' | null>(null);
   const [timesText, setTimesText] = useState('');
-  const [nName, setNName] = useState(''); const [nStrength, setNStrength] = useState(''); const [nTimes, setNTimes] = useState('');
+  const [nName, setNName] = useState(''); const [nStrength, setNStrength] = useState(''); const [nTimes, setNTimes] = useState(''); const [nQty, setNQty] = useState('');
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const hour = now.getHours();
@@ -102,8 +102,14 @@ export function CabinetHero(p: CabinetHeroProps) {
   const empty = p.meds.length === 0;
   const selected = pick === 'new' || (pick === null && empty) ? 'new' : pick;
   const selMed = selected && selected !== 'new' ? p.meds.find((m) => m.id === selected) || null : null;
-  const supplyOf = (id: string) => p.due.find((x) => x.medId === id)?.daysOfSupply ?? null;
   const dosesByMed = useMemo(() => { const m = new Map<string, CDose[]>(); for (const d of p.doses) m.set(d.medId, [...(m.get(d.medId) || []), d]); return m; }, [p.doses]);
+  // Days of supply: the pharmacy record when it has one, else the count divided by today's doses. Never invented.
+  const supplyOf = (id: string, qty = 0) => {
+    const fromDue = p.due.find((x) => x.medId === id)?.daysOfSupply;
+    if (fromDue != null) return fromDue;
+    const per = (dosesByMed.get(id) || []).length;
+    return qty > 0 && per > 0 ? Math.floor(qty / per) : null;
+  };
   const openRefill = (id: string) => p.refills.find((r) => r.medId === id && ['requested', 'processing'].includes(r.status));
   const scored = p.cal.filter((c) => c.scheduled > 0);
   const perfect = p.cal.filter((c) => c.status === 'perfect').length;
@@ -112,7 +118,7 @@ export function CabinetHero(p: CabinetHeroProps) {
   async function add() {
     if (!nName.trim()) { p.onNotice('Add the medicine name.'); return; }
     if (nTimes.trim() && !parseTimes(nTimes).length) { p.onNotice('Write times like 08:00, 20:00.'); return; }
-    if (await p.onAddMed(nName, nStrength, nTimes)) { setNName(''); setNStrength(''); setNTimes(''); setPick(null); }
+    if (await p.onAddMed(nName, nStrength, nTimes, Math.max(0, Math.floor(+nQty || 0)))) { setNName(''); setNStrength(''); setNTimes(''); setNQty(''); setPick(null); }
   }
 
   return (
@@ -129,7 +135,7 @@ export function CabinetHero(p: CabinetHeroProps) {
         <div className="cbh-dial" role="img" aria-label={`Today's doses on the day: ${taken} of ${p.doses.length} taken`}>
           <svg viewBox="0 0 320 124">
             <path d="M20 104A140 86 0 0 1 300 104" className="cbh-arc" />
-            {[6, 12, 18].map((h) => { const a = arcPoint(h * 60); return <text key={h} x={a.x} y={a.y - 12} textAnchor="middle" className="cbh-tick">{h === 12 ? 'noon' : `${h}:00`}</text>; })}
+            {[6, 12, 18].map((h) => { const a = arcPoint(h * 60); return <text key={h} x={a.x} y={a.y + 22} textAnchor="middle" className="cbh-tick">{h === 12 ? 'noon' : `${h}:00`}</text>; })}
             <circle className="cbh-sun" cx={arcPoint(nowMin).x} cy={arcPoint(nowMin).y} r="5" />
             {p.doses.map((d) => {
               const a = arcPoint(mins(d.time)); const late = d.status === 'pending' && mins(d.time) < nowMin;
@@ -145,7 +151,7 @@ export function CabinetHero(p: CabinetHeroProps) {
         </div>
         <ul className="cbh-shelf">
           {p.meds.map((m) => (
-            <li key={m.id}><MedBottle med={m} supplyDays={supplyOf(m.id)} dosesToday={dosesByMed.get(m.id) || []} selected={selected === m.id} onPick={() => setPick(selected === m.id ? null : m.id)} /></li>
+            <li key={m.id}><MedBottle med={m} supplyDays={supplyOf(m.id, m.quantity)} dosesToday={dosesByMed.get(m.id) || []} selected={selected === m.id} onPick={() => setPick(selected === m.id ? null : m.id)} /></li>
           ))}
           <li><button type="button" className="cbh-ghost" data-selected={selected === 'new'} onClick={() => setPick(selected === 'new' && !empty ? null : 'new')} aria-label="Add a medicine"><span>+</span><small>Add a medicine</small></button></li>
         </ul>
@@ -189,20 +195,21 @@ export function CabinetHero(p: CabinetHeroProps) {
               <div className="cbh-form">
                 <input aria-label="Medicine name" value={nName} onChange={(e) => setNName(e.target.value)} placeholder="Medicine name" />
                 <input aria-label="Strength" value={nStrength} onChange={(e) => setNStrength(e.target.value)} placeholder="Strength (500 mg)" />
+                <input aria-label="Pills on hand" inputMode="numeric" value={nQty} onChange={(e) => setNQty(e.target.value.replace(/[^0-9]/g, ''))} placeholder="Pills on hand (30)" />
                 <input aria-label="Times a day" value={nTimes} onChange={(e) => setNTimes(e.target.value)} placeholder="Times (08:00, 20:00)" />
                 <button type="button" onClick={add} className="cbh-take">Add medicine</button>
               </div>
-              <p className="cbh-note">Give it times and its doses show up on the day dial. Each new medicine is checked against the rest of the list by reading the FDA labels.</p>
+              <p className="cbh-note">Give it times and its doses show up on the day dial. The bottle level is days of supply (a full bottle is 30 days or more). Each new medicine is checked against the rest of the list by reading the FDA labels.</p>
             </>
           )}
           {selMed && (() => {
-            const rf = openRefill(selMed.id); const sd = supplyOf(selMed.id);
+            const rf = openRefill(selMed.id); const sd = supplyOf(selMed.id, selMed.quantity);
             return (
               <>
                 <div className="cbh-plate"><span>{selMed.name}</span></div>
                 <p className="cbh-facts">
                   <b>{selMed.strength || 'No strength recorded'}</b><br />
-                  {selMed.quantity} on hand{sd != null ? ` · about ${sd} day${sd === 1 ? '' : 's'}` : ''} · {selMed.refillsRemaining} refill{selMed.refillsRemaining === 1 ? '' : 's'} left
+                  {selMed.quantity > 0 ? `${selMed.quantity} on hand${sd != null ? ` · about ${sd} day${sd === 1 ? '' : 's'}` : ''}` : 'Pill count not set'} · {selMed.refillsRemaining} refill{selMed.refillsRemaining === 1 ? '' : 's'} left
                 </p>
                 <div className="cbh-form">
                   <input aria-label={`Times for ${selMed.name}`} value={timesText} onChange={(e) => setTimesText(e.target.value)} placeholder={selMed.hasSchedule ? 'Change times: 08:00, 20:00' : 'Set times: 08:00, 20:00'} />
