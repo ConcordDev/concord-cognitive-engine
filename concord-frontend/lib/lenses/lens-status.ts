@@ -891,7 +891,7 @@ export const LENS_STATUS_MAP: LensStatusEntry[] = [
   { id: 'ocean', status: 'hybrid', mergeTarget: 'environment', postMergeRole: 'mode', rationale: 'Marine ecosystem analysis is a mode of environmental science.' },
   { id: 'pharmacy', status: 'hybrid', mergeTarget: 'healthcare', postMergeRole: 'mode', rationale: 'Pharmacy operations integrate with patient records.' },
   { id: 'plumbing', status: 'hybrid', mergeTarget: 'trades', postMergeRole: 'mode', rationale: 'Trade specialty.' },
-  { id: 'supplychain', status: 'hybrid', mergeTarget: 'logistics', postMergeRole: 'mode', rationale: 'Supply chain operations overlap with logistics.' },
+  { id: 'supplychain', status: 'hybrid', mergeTarget: 'manufacturing', postMergeRole: 'mode', rationale: 'Supply chain, logistics and manufacturing are one Operations app (Make, Stock, Buy, Ship); manufacturing is the home.' },
   { id: 'telecommunications', status: 'hybrid', mergeTarget: 'engineering', postMergeRole: 'mode', rationale: 'Network engineering sub-discipline.' },
   { id: 'urban-planning', status: 'hybrid', mergeTarget: 'government', postMergeRole: 'mode', rationale: 'Civic planning under government.' },
   { id: 'veterinary', status: 'hybrid', mergeTarget: 'healthcare', postMergeRole: 'mode', rationale: 'Animal healthcare uses the same patient/diagnosis pipeline.' },

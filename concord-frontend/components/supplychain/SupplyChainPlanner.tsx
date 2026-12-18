@@ -1077,8 +1077,8 @@ const TABS: { id: PlannerTab; label: string; icon: typeof Ship }[] = [
   { id: 'spend', label: 'Spend analytics', icon: DollarSign },
 ];
 
-export function SupplyChainPlanner() {
-  const [tab, setTab] = useState<PlannerTab>('shipments');
+export function SupplyChainPlanner({ initialTab = 'shipments' }: { initialTab?: PlannerTab } = {}) {
+  const [tab, setTab] = useState<PlannerTab>(initialTab);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const notify = useCallback((f: Feedback) => {
