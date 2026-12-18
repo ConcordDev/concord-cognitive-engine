@@ -1733,7 +1733,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
     const days = Math.max(7, Math.min(180, Math.round(rnum(params.days, 30))));
-    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived);
+    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)));
     // Build a day → {scheduled, taken} map.
     const grid = new Map();
     for (let i = 0; i < days; i++) {
@@ -1777,11 +1777,11 @@ export default function registerPharmacyActions(registerLensAction) {
 
   // adherence-streak — current + best consecutive perfect-adherence
   // run, plus earned badges. All computed from real dose logs.
-  registerLensAction("pharmacy", "adherence-streak", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "adherence-streak", (ctx, _a, params = {}) => {
   try {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
-    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived);
+    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)));
     // Per-day perfect flag over the last 180 days.
     const dayPct = new Map();
     for (let i = 0; i < 180; i++) {

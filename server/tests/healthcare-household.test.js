@@ -268,4 +268,22 @@ describe("clinic day and signing an AI-drafted note", () => {
     hc("encounters-save-soap", { id: enc.id, assessment: "Viral URI", plan: "Fluids" });
     assert.equal(hc("encounters-sign", { id: enc.id }).ok, true);
   });
+
+  it("the thirty-day history and streak belong to one person, not the whole household", () => {
+    const me = hc("people-add", { kind: "self" }).result.person;
+    const kid = hc("people-add", { kind: "dependent", name: "Ada", dob: "2018-05-14" }).result.person;
+    const m1 = rx("med-add", { name: "Lisinopril", personId: me.id, quantity: 30 }).result.medication;
+    const m2 = rx("med-add", { name: "Amoxicillin", personId: kid.id, quantity: 30 }).result.medication;
+    rx("schedule-set", { medId: m1.id, times: ["08:00"] });
+    rx("schedule-set", { medId: m2.id, times: ["08:00", "20:00"] });
+    rx("dose-log", { medId: m1.id, status: "taken", scheduledTime: "08:00" });
+    const today = (id) => rx("adherence-calendar", { personId: id, days: 30 }).result.cells.at(-1);
+    assert.equal(today(me.id).scheduled, 1);
+    assert.equal(today(me.id).taken, 1);
+    assert.equal(today(me.id).status, "perfect");
+    assert.equal(today(kid.id).scheduled, 2);
+    assert.equal(today(kid.id).taken, 0);
+    assert.equal(rx("adherence-streak", { personId: me.id }).result.currentStreak, 1);
+    assert.equal(rx("adherence-streak", { personId: kid.id }).result.currentStreak, 0);
+  });
 });

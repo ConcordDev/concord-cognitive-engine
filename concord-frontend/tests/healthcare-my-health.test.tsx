@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 type Call = { domain: string; action: string; input: Record<string, unknown> };
 const calls: Call[] = [];
 let people: Array<Record<string, unknown>> = [];
+let medsOverride: Array<Record<string, unknown>> | null = null;
 
 vi.mock('@/lib/api/client', () => {
   const run = async (domain: string, action: string, input: Record<string, unknown>) => {
@@ -16,6 +17,7 @@ vi.mock('@/lib/api/client', () => {
     }
     if (action === 'today-doses') return { data: { ok: true, result: { doses: [] } } };
     if (action === 'med-add') return { data: { ok: true, result: { medication: { id: 'm9', name: input.name } } } };
+    if (action === 'med-list' && medsOverride) return { data: { ok: true, result: { medications: medsOverride } } };
     if (action === 'med-list') return { data: { ok: true, result: { medications: [{ id: 'm1', name: 'Warfarin', quantity: 10, refillsRemaining: 1 }, { id: 'm2', name: 'Ibuprofen', quantity: 5, refillsRemaining: 0 }] } } };
     if (action === 'refill-list') return { data: { ok: true, result: { refills: [] } } };
     if (action === 'refills-due') return { data: { ok: true, result: { due: [] } } };
@@ -70,7 +72,8 @@ describe('My Health', () => {
   it('a refill is requested for the medicine of the chosen person', async () => {
     people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
     render(<MyHealth onOpenChart={() => {}} />);
-    fireEvent.click((await screen.findAllByText('Request refill'))[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /^Warfarin/ })); // pick the bottle, then ask for its refill
+    fireEvent.click(await screen.findByText('Request refill'));
     await waitFor(() => expect(calls.some((c) => c.action === 'refill-request' && c.input.medId === 'm1')).toBe(true));
   });
 });
@@ -107,6 +110,7 @@ describe('one-page summary', () => {
     calls.length = 0;
     people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
     render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a medicine' }));
     fireEvent.change(await screen.findByLabelText('Medicine name'), { target: { value: 'Lisinopril' } });
     fireEvent.change(screen.getByLabelText('Times a day'), { target: { value: '8:00, 20:00' } });
     fireEvent.click(screen.getByText('Add medicine'));
@@ -120,10 +124,30 @@ describe('one-page summary', () => {
     calls.length = 0;
     people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
     render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a medicine' }));
     fireEvent.change(await screen.findByLabelText('Medicine name'), { target: { value: 'Lisinopril' } });
     fireEvent.change(screen.getByLabelText('Times a day'), { target: { value: 'morning' } });
     fireEvent.click(screen.getByText('Add medicine'));
     expect(await screen.findByText(/Write times like 08:00, 20:00/)).toBeTruthy();
     expect(calls.some((c) => c.action === 'med-add')).toBe(false);
+  });
+
+  it('the cabinet shows one bottle per medicine with its supply, and the day dial counts doses honestly', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByRole('button', { name: /^Warfarin/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Ibuprofen/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /Today's doses on the day: 0 of 0 taken/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /No dose history yet/ })).toBeTruthy();
+  });
+
+  it('a person with no medicines sees an empty shelf and the first bottle form, not a blank page', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
+    medsOverride = [];
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByText('The shelf is empty.')).toBeTruthy();
+    expect(screen.getByText('Fill the first bottle')).toBeTruthy();
+    expect(screen.getByLabelText('Medicine name')).toBeTruthy();
+    medsOverride = null;
   });
 });
