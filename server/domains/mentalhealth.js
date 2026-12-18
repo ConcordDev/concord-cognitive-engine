@@ -888,6 +888,83 @@ export default function registerMentalhealthActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
+  // ── One store per thing (Mind step 10) ────────────────────────
+  // Meditation and Wellness used to keep their own mood, session, reminder and
+  // CBT lists. mind-migrate copies the caller's old rows into this domain's
+  // stores once (each copied row carries `migratedFrom`, so a second run adds
+  // nothing). Old stores are only read, never changed or deleted.
+  registerLensAction("mental-health", "mind-migrate", (ctx, _a, _params = {}) => {
+    try {
+      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const STATE = globalThis._concordSTATE;
+      const uid = mhAid(ctx);
+      const med = STATE.meditationLens || {};
+      const well = STATE.wellnessLens || {};
+      const ther = STATE.wellnessTherapy || {};
+      const out = { moods: 0, sessions: 0, reminders: 0, worksheets: 0 };
+      const moods = mhListB(s.moods, uid);
+      const sessions = mhListB(s.sessions, uid);
+      const reminders = mhListB(s.reminders, uid);
+      const sheets = mhListB(s.worksheets, uid);
+      const seen = (list) => new Set(list.map((x) => x.migratedFrom).filter(Boolean));
+      const haveMood = seen(moods), haveSes = seen(sessions), haveRem = seen(reminders), haveWs = seen(sheets);
+      const lookup = (m) => (m instanceof Map ? m.get(uid) || [] : []);
+      for (const m of lookup(med.moods)) {
+        const from = `meditation:${m.id}`; if (haveMood.has(from)) continue;
+        moods.push({ id: mhId("mood"), mood: m.mood, energy: null, label: null, note: m.note || null, date: mhDay(m.at), at: m.at, migratedFrom: from });
+        haveMood.add(from); out.moods++;
+      }
+      for (const m of lookup(well.moods)) {
+        const from = `wellness:${m.id}`; if (haveMood.has(from)) continue;
+        moods.push({ id: mhId("mood"), mood: Math.max(1, Math.min(5, (m.moodScore ?? 2) + 1)), energy: null, label: m.mood || null, note: m.note || null, date: mhDay(m.date), at: m.at, migratedFrom: from });
+        haveMood.add(from); out.moods++;
+      }
+      for (const x of lookup(med.sessions)) {
+        const from = `meditation:${x.id}`; if (haveSes.has(from)) continue;
+        const type = x.category === "breathwork" ? "breathing" : x.category === "sleep_story" ? "sleep" : "meditation";
+        sessions.push({ id: mhId("ses"), type, durationMin: Math.max(1, x.durationMin || 0), title: x.title || null, notes: x.journal || null, date: mhDay(x.completedAt), at: x.completedAt, migratedFrom: from });
+        haveSes.add(from); out.sessions++;
+      }
+      for (const x of lookup(ther.sessions)) {
+        const from = `wellness:${x.id}`; if (haveSes.has(from)) continue;
+        const type = SESSION_TYPES.includes(x.kind) ? x.kind : "meditation";
+        sessions.push({ id: mhId("ses"), type, durationMin: Math.max(1, x.durationMin || 0), title: x.title || null, notes: x.note || null, date: mhDay(x.date), at: x.at, migratedFrom: from });
+        haveSes.add(from); out.sessions++;
+      }
+      for (const r of lookup(med.reminders)) {
+        const from = `meditation:${r.id}`; if (haveRem.has(from)) continue;
+        reminders.push({ id: mhId("rem"), kind: "meditation", time: r.time, enabled: r.enabled !== false, createdAt: r.createdAt || mhNow(), migratedFrom: from });
+        haveRem.add(from); out.reminders++;
+      }
+      for (const r of lookup(ther.thoughtRecords)) {
+        const from = `wellness:${r.id}`; if (haveWs.has(from)) continue;
+        const tpl = WORKSHEET_TEMPLATES.thought_record;
+        const responses = {
+          situation: mhClean(r.situation, 1000) || null, emotion: mhClean(r.emotion, 1000) || null,
+          automaticThought: mhClean(r.automaticThought, 1000) || null, evidenceFor: mhClean(r.evidenceFor, 1000) || null,
+          evidenceAgainst: mhClean(r.evidenceAgainst, 1000) || null, balancedThought: mhClean(r.reframe, 1000) || null,
+          outcomeEmotion: r.intensityAfter != null ? String(r.intensityAfter) : null,
+        };
+        sheets.push({ id: mhId("wks"), templateId: "thought_record", title: tpl.title, modality: tpl.modality, date: mhDay(r.date), at: r.at, responses, answered: Object.values(responses).filter(Boolean).length, totalFields: tpl.fields.length, status: "done", step: 0, migratedFrom: from });
+        haveWs.add(from); out.worksheets++;
+      }
+      const total = out.moods + out.sessions + out.reminders + out.worksheets;
+      if (total > 0) saveMhState();
+      return { ok: true, result: { migrated: out, total } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // mind-export — everything this account has in Mind, as one object (the
+  // caller's own rows only). The round-trip test pins that it covers every store.
+  registerLensAction("mental-health", "mind-export", (ctx, _a, _params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const uid = mhAid(ctx);
+    const data = {};
+    for (const k of ["moods", "sessions", "sleep", "gratitude", "factors", "reminders", "worksheets", "journal", "breathing"]) data[k] = [...(s[k].get(uid) || [])];
+    data.safetyPlan = s.safetyPlan.get(uid) || null;
+    return { ok: true, result: { exportedAt: mhNow(), version: 1, data } };
+  });
+
   // ── [M] Correlation insights — which factors lift / lower mood ──────
   registerLensAction("mental-health", "factor-correlations", (ctx, _a, params = {}) => {
   try {
