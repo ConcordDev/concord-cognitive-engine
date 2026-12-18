@@ -37,6 +37,7 @@ function getSocialState(STATE) {
     STATE._social = {
       profiles: new Map(),       // userId → profile object
       follows: new Map(),        // userId → Set<followedUserId>
+      followRequests: new Map(), // targetUserId → Set<requesterUserId> (private accounts)
       followers: new Map(),      // userId → Set<followerUserId>
       publicDtus: new Set(),     // dtuIds that are marked public
       citedBy: new Map(),        // dtuId → Set<citingDtuId>
@@ -356,6 +357,24 @@ export function followUser(STATE, followerId, followedId) {
   if (!social.followers.has(followedId)) social.followers.set(followedId, new Set());
 
   const alreadyFollowing = social.follows.get(followerId).has(followedId);
+  // Private account: a new follow becomes a request the owner must approve.
+  if (!alreadyFollowing && social.profiles.get(followedId)?.privateAccount === true) {
+    if (!social.followRequests) social.followRequests = new Map();
+    if (!social.followRequests.has(followedId)) social.followRequests.set(followedId, new Set());
+    const pending = social.followRequests.get(followedId);
+    const isNew = !pending.has(followerId);
+    pending.add(followerId);
+    if (isNew) {
+      createNotification(STATE, {
+        userId: followedId,
+        type: "follow_request",
+        fromUserId: followerId,
+        content: "asked to follow you",
+      });
+    }
+    scheduleSocialFlush(STATE);
+    return { ok: true, pending: true, status: "requested" };
+  }
   social.follows.get(followerId).add(followedId);
   social.followers.get(followedId).add(followerId);
 
@@ -387,6 +406,12 @@ export function unfollowUser(STATE, followerId, followedId) {
 
   const followSet = social.follows.get(followerId);
   const followerSet = social.followers.get(followedId);
+  const pendingReq = social.followRequests?.get(followedId);
+  if (pendingReq?.has(followerId)) {
+    pendingReq.delete(followerId);
+    scheduleSocialFlush(STATE);
+    return { ok: true, followerId, followedId, cancelledRequest: true };
+  }
   if (!followSet?.has(followedId)) return { ok: false, error: "Not following this user" };
 
   followSet.delete(followedId);
@@ -793,7 +818,39 @@ export function canViewPost(viewer, post, state) {
     if (!STATE || !viewerId) return false;
     return followsAuthor(getSocialState(STATE), viewerId, authorId);
   }
+  // A private account's posts are visible to approved followers only.
+  if (STATE && authorId && getSocialState(STATE).profiles.get(authorId)?.privateAccount === true) {
+    if (!viewerId) return false;
+    return followsAuthor(getSocialState(STATE), viewerId, authorId);
+  }
   return true;
+}
+
+export function listFollowRequests(STATE, userId) {
+  const social = getSocialState(STATE);
+  const ids = [...(social.followRequests?.get(userId) || [])];
+  return { ok: true, requests: ids.map((id) => ({
+    userId: id,
+    username: social.profiles.get(id)?.username || social.profiles.get(id)?.displayName || null,
+  })) };
+}
+
+export function resolveFollowRequest(STATE, ownerId, requesterId, approve) {
+  const social = getSocialState(STATE);
+  const pending = social.followRequests?.get(ownerId);
+  if (!pending || !pending.has(requesterId)) return { ok: false, status: 404, error: "No such request" };
+  pending.delete(requesterId);
+  if (approve) {
+    if (!social.follows.has(requesterId)) social.follows.set(requesterId, new Set());
+    if (!social.followers.has(ownerId)) social.followers.set(ownerId, new Set());
+    social.follows.get(requesterId).add(ownerId);
+    social.followers.get(ownerId).add(requesterId);
+    social.metrics.totalFollows++;
+    social.feedCache.delete(requesterId);
+    createNotification(STATE, { userId: requesterId, type: "follow", fromUserId: ownerId, content: "approved your follow request" });
+  }
+  scheduleSocialFlush(STATE);
+  return { ok: true, approved: !!approve };
 }
 
 function requireVisiblePost(STATE, postId, viewerId) {
@@ -1441,7 +1498,7 @@ export function sendMessage(STATE, { fromUserId, toUserId, content, mediaUrl }) 
   if (!dmLimit.ok) return dmLimit;
 
   const recipient = social.profiles.get(toUserId);
-  const policy = recipient?.dmPolicy || "everyone";
+  const policy = recipient?.dmPolicy || "followers";
   if (policy === "nobody") return { ok: false, status: 403, error: "recipient does not accept messages" };
   const followedByRecipient = social.follows.get(toUserId);
   const requestStatus = policy === "followers" && !(followedByRecipient && followedByRecipient.has(fromUserId))
@@ -1603,6 +1660,8 @@ export function getNotifications(STATE, userId, { limit = 30, offset = 0, unread
   if (typePrefs && typeof typePrefs === "object") {
     notifs = notifs.filter((n) => typePrefs[n.type] !== false);
   }
+  // Game achievement notices belong to the world, not the social inbox.
+  notifs = notifs.filter((n) => n.type !== "achievement_unlocked");
   if (unreadOnly) notifs = notifs.filter(n => !n.read);
   return { ok: true, notifications: notifs.slice(offset, offset + limit), total: notifs.length };
 }

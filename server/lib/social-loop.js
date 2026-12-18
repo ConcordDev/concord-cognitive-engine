@@ -79,7 +79,7 @@ export function setSocialPreferences(STATE, userId, prefs = {}) {
   }
   if (typeof readReceipts === "boolean") profile.readReceipts = readReceipts;
   if (prefs && typeof prefs.notificationTypes === "object" && prefs.notificationTypes) {
-    const allowed = ["comment", "mention", "share", "repost", "dm", "message_request", "like", "follow"];
+    const allowed = ["comment", "mention", "share", "repost", "dm", "message_request", "like", "follow", "follow_request"];
     const next = { ...(profile.notificationTypes || {}) };
     for (const key of allowed) {
       if (typeof prefs.notificationTypes[key] === "boolean") next[key] = prefs.notificationTypes[key];
@@ -93,10 +93,12 @@ export function setSocialPreferences(STATE, userId, prefs = {}) {
     profile.keywordMutes = [...new Set(prefs.keywordMutes.map((word) => String(word).trim().toLowerCase()).filter(Boolean))].slice(0, 50);
   }
   if (typeof prefs.showSensitive === "boolean") profile.showSensitive = prefs.showSensitive;
+  if (typeof prefs.privateAccount === "boolean") profile.privateAccount = prefs.privateAccount;
   scheduleSocialFlush(STATE);
   return {
     ok: true,
-    dmPolicy: profile.dmPolicy || "everyone",
+    dmPolicy: profile.dmPolicy || "followers",
+    privateAccount: profile.privateAccount === true,
     readReceipts: profile.readReceipts !== false,
     interests: profile.interests || [],
     notificationTypes: profile.notificationTypes || {},

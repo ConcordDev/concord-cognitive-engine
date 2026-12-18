@@ -7,9 +7,21 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { sendMessage, recallMessage, getMessages, markMessagesRead, getConversations } from "../emergent/social-layer.js";
+import { upsertProfile, sendMessage, recallMessage, getMessages, markMessagesRead, getConversations } from "../emergent/social-layer.js";
+import { setSocialPreferences } from "../lib/social-loop.js";
 
-function makeSTATE() { return { dtus: new Map() }; }
+// Recipients accept messages from everyone here; the default (People I follow)
+// would hold these as requests, which is not what recall is about.
+function makeSTATE() {
+  const STATE = { dtus: new Map() };
+  globalThis._concordSTATE = STATE;
+  globalThis._concordSaveStateDebounced = () => {};
+  for (const id of ["u1", "u2", "u3"]) {
+    upsertProfile(STATE, id, { displayName: id });
+    setSocialPreferences(STATE, id, { dmPolicy: "everyone" });
+  }
+  return STATE;
+}
 
 describe("social-layer: recallMessage", () => {
   it("recalls a message within the window and blanks the body", () => {

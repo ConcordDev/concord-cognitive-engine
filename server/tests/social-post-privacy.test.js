@@ -25,11 +25,12 @@ test("createPost validates and stores the composer's privacy choice", () => {
   assert.doesNotMatch(block, /privacy: "public",\n\s+sensitive:/, "privacy is no longer hardcoded public");
 });
 
-test("composer resets the audience to Public after a successful post", () => {
+test("composer keeps the chosen audience after a successful post", () => {
   const i = composer.indexOf("onSuccess: (data) => {");
   assert.ok(i >= 0, "composer onSuccess present");
   const block = composer.slice(i, i + 700);
-  assert.match(block, /choosePrivacy\('public'\)/, "selector resets to Public on success");
+  // Dossier step 5: a Followers-only person stays Followers-only until they change it.
+  assert.doesNotMatch(block, /choosePrivacy\('public'\)/, "selector keeps the chosen audience on success");
 });
 
 test("social home card shows an audience badge on non-public posts", () => {

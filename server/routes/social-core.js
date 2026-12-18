@@ -15,6 +15,8 @@ import {
   deleteNotification,
   addComment,
   followUser,
+  listFollowRequests,
+  resolveFollowRequest,
   sharePost,
   sendMessage,
   getMessages,
@@ -356,6 +358,24 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     res.json({ ok: true, topics });
   });
 
+  router.get("/follow-requests", auth, (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    res.json(listFollowRequests(STATE, userId));
+  });
+
+  router.post("/follow-requests/:requesterId/:action", auth, (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
+    const action = req.params.action;
+    if (action !== "approve" && action !== "deny") return res.status(400).json({ ok: false, error: "action must be approve or deny" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    sendLayer(res, resolveFollowRequest(STATE, userId, req.params.requesterId, action === "approve"));
+  });
+
   router.post("/follow", auth, (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
@@ -477,6 +497,7 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
       notificationTypes: req.body?.notificationTypes,
       keywordMutes: req.body?.keywordMutes,
       showSensitive: req.body?.showSensitive,
+      privateAccount: req.body?.privateAccount,
     }));
   });
 
