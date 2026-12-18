@@ -1,6 +1,7 @@
 // server/domains/logistics.js
 // Domain actions for logistics: route optimization, HOS compliance, vehicle maintenance, inventory audit.
 
+import { createShipment as createShipmentRecord, setStatus as setShipmentStatus, findShipment as findShipmentRecord } from "../lib/ops-shipments.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { stockList, findSku, ensureSku, requestSave, qtyOrNull } from "../lib/ops-stock.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -881,56 +882,27 @@ export default function registerLogisticsActions(registerLensAction) {
     const userId = logActor(ctx);
     const origin = String(params.origin || "").trim();
     const destination = String(params.destination || "").trim();
-    if (!origin || !destination) return { ok: false, error: "origin and destination required" };
-    const carrierId = String(params.carrierId || "");
-    const mode = ["parcel", "ltl", "ftl", "ocean", "air", "intermodal", "drayage"].includes(params.mode) ? params.mode : "parcel";
-    const weightLbs = Math.max(0, Number(params.weightLbs) || 0);
-    // FIX-logistics-006: the estimated delivery date was stored
-    // verbatim — '275760-01-01' saved without a murmur. A supplied
-    // date must be a real calendar date in a sane year range.
-    let estimatedDelivery = null;
-    if (params.estimatedDelivery != null && String(params.estimatedDelivery).trim() !== "") {
-      const raw = String(params.estimatedDelivery).trim();
-      const parsed = new Date(raw);
-      const year = parsed.getUTCFullYear();
-      if (Number.isNaN(parsed.getTime()) || year < 2000 || year > new Date().getFullYear() + 10) {
-        return { ok: false, error: "invalid_input", message: "Estimated delivery must be a valid date." };
-      }
-      estimatedDelivery = raw;
-    }
-    // FIX-logistics-008: a shipment had no line items anywhere — the
-    // create form offered no items field and the record stored none,
-    // so what was IN the shipment could not be recorded. Items are
-    // {description, quantity} rows, sanitized the way the rest of the
-    // record is: descriptions trimmed and capped, quantity a positive
-    // number, blank rows dropped, at most 50 rows.
-    const items = (Array.isArray(params.items) ? params.items : [])
-      .map((it) => ({
-        description: String(it?.description || "").trim().slice(0, 120),
-        quantity: Math.max(0, Number(it?.quantity) || 0),
-      }))
-      .filter((it) => it.description && it.quantity > 0)
-      .slice(0, 50);
-    // Concord does not buy labels from carriers, so it never invents a carrier
-    // tracking number: the user records the one their carrier issued.
-    const id = uidLog("shp");
-    const shipment = {
-      id,
-      trackingNumber: String(params.trackingNumber || "").trim().slice(0, 40) || null,
-      reference: `SHP-${id.slice(-6).toUpperCase()}`,
-      origin, destination, carrierId, mode, weightLbs, items,
-      dimensions: params.dimensions || null,
-      serviceLevel: String(params.serviceLevel || "standard"),
-      status: "label_created",
-      createdAt: new Date().toISOString(),
-      estimatedDelivery,
-      actualDelivery: null,
-      poNumber: String(params.poNumber || ""),
-      consignee: String(params.consignee || ""),
-    };
-    ensureLogBucket(s, "shipments", userId).push(shipment);
+    const fromPo = params.direction === "inbound" && String(params.poNumber || "").trim();
+    // An inbound shipment made from a purchase order takes its origin from the supplier.
+    if ((!origin && !fromPo) || !destination) return { ok: false, error: "origin and destination required" };
+    // One store with Supply Chain (lib/ops-shipments.js): validates the date and
+    // stock lines, numbers it SH-<n>, and records inbound/outbound.
+    const r = createShipmentRecord(userId, params, "logistics");
+    if (!r.ok) return r;
     saveLogState();
-    return { ok: true, result: { shipment } };
+    return { ok: true, result: { shipment: r.shipment } };
+  });
+
+  // Outbound: take the shipment's stock lines off the shelf and send it.
+  registerLensAction("logistics", "shipments-dispatch", (ctx, _a, params = {}) => {
+    const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = logActor(ctx);
+    const shp = findShipmentRecord(userId, params.id);
+    if (!shp) return { ok: false, error: "shipment not found" };
+    const r = setShipmentStatus(userId, shp, "picked_up", { location: String(params.location || ""), byHand: true });
+    if (!r.ok) return r;
+    saveLogState();
+    return { ok: true, result: { shipment: shp, stockMoved: r.moved } };
   });
 
   registerLensAction("logistics", "shipments-get", (ctx, _a, params = {}) => {
@@ -1008,19 +980,15 @@ export default function registerLogisticsActions(registerLensAction) {
     const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = logActor(ctx);
     const id = String(params.id || "");
-    const status = ["label_created", "picked_up", "in_transit", "out_for_delivery", "delivered", "exception", "returned"].includes(params.status) ? params.status : null;
+    const status = ["label_created", "picked_up", "in_transit", "out_for_delivery", "delivered", "exception", "returned", "booked", "customs"].includes(params.status) ? params.status : null;
     if (!status) return { ok: false, error: "invalid status" };
     const shp = ensureLogBucket(s, "shipments", userId).find(x => x.id === id);
     if (!shp) return { ok: false, error: "shipment not found" };
-    shp.status = status;
-    if (status === "delivered") shp.actualDelivery = new Date().toISOString();
-    // Log event
-    ensureLogBucket(s, "shipmentEvents", userId).push({
-      id: uidLog("evt"), shipmentId: id, kind: status,
-      timestamp: new Date().toISOString(), location: String(params.location || ""),
-    });
+    // Going out moves outbound stock first; a refusal leaves everything as it was.
+    const r = setShipmentStatus(userId, shp, status, { location: String(params.location || ""), byHand: true });
+    if (!r.ok) return r;
     saveLogState();
-    return { ok: true, result: { shipment: shp } };
+    return { ok: true, result: { shipment: shp, stockMoved: r.moved } };
   });
 
   // ── Carriers ──────────────────────────────────────────────────

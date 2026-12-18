@@ -9,13 +9,16 @@ import { cn } from '@/lib/utils';
 
 const ShipmentsMap = dynamic(() => import('./ShipmentsMap').then(m => m.ShipmentsMap), { ssr: false });
 
-interface ShipmentItem { description: string; quantity: number }
+interface ShipmentItem { description: string; quantity: number; sku?: string }
+interface StockRow { sku: string; name: string; onHand: number }
+interface OpenPo { id: string; poNumber: string; item: string; supplier: string; quantity: number; receivedQty: number; sku?: string | null; stage: string }
 
 interface Shipment {
   id: string; trackingNumber: string | null; reference?: string; origin: string; destination: string;
   carrierId: string; mode: string; weightLbs: number; serviceLevel: string; poNumber?: string; consignee?: string;
   status: string; estimatedDelivery: string | null; actualDelivery: string | null;
   items?: ShipmentItem[];
+  direction?: 'inbound' | 'outbound'; stockMoved?: boolean; statusByHand?: boolean;
 }
 
 const STATUS_COLOUR: Record<string, string> = {
@@ -28,20 +31,24 @@ const STATUS_COLOUR: Record<string, string> = {
   returned: 'bg-amber-500/15 text-amber-300',
 };
 
-const STATUSES = ['label_created', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered', 'exception', 'returned'];
+const STATUSES = ['booked', 'label_created', 'picked_up', 'in_transit', 'customs', 'out_for_delivery', 'delivered', 'exception', 'returned'];
 
 export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSelect?: (s: Shipment) => void; createSignal?: number; onDataChanged?: () => void }) {
   const [shipments, setShipments] = useState<Shipment[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState('');
+  const [rowError, setRowError] = useState('');
+  const [stock, setStock] = useState<StockRow[]>([]);
+  const [pos, setPos] = useState<OpenPo[]>([]);
+  const [direction, setDirection] = useState<'outbound' | 'inbound'>('outbound');
   const [editing, setEditing] = useState<string | null>(null);
   const [edit, setEdit] = useState({ origin: '', destination: '', poNumber: '', consignee: '' });
   const [form, setForm] = useState({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
   // FIX-logistics-008: the create form had no items field and the
   // record stored none — what was IN the shipment could not be
   // recorded. Line items are description + quantity rows.
-  const [items, setItems] = useState<{ description: string; quantity: string }[]>([]);
+  const [items, setItems] = useState<{ description: string; quantity: string; sku: string }[]>([]);
   // FIX-logistics-008: the page's 'New shipment' CTA bumps this signal —
   // the form opens instead of the click only switching tabs.
   useEffect(() => { if (createSignal && createSignal > 0) setCreating(true); }, [createSignal]);
@@ -62,6 +69,19 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
       : sortBy === 'status' ? a.status.localeCompare(b.status) : 0);
 
   useEffect(() => { refresh(); }, []);
+  useEffect(() => {
+    // Stock items and open purchase orders feed the pickers; failures leave them empty.
+    lensRun({ domain: 'logistics', action: 'inventory-list', input: {} })
+      .then(r => setStock((r.data?.result?.items || []) as StockRow[])).catch(() => setStock([]));
+    lensRun({ domain: 'supplychain', action: 'workOrderList', input: {} })
+      .then(r => setPos(((r.data?.result?.workOrders || []) as OpenPo[]).filter(o => o.stage !== 'closed' && o.receivedQty < o.quantity))).catch(() => setPos([]));
+  }, [creating]);
+  function pickPo(poNumber: string) {
+    const po = pos.find(o => o.poNumber === poNumber);
+    if (!po) { setForm(f => ({ ...f, poNumber: '' })); return; }
+    setForm(f => ({ ...f, poNumber: po.poNumber, origin: po.supplier || f.origin }));
+    setItems([{ description: po.item, quantity: String(po.quantity - po.receivedQty), sku: po.sku || '' }]);
+  }
 
   async function refresh() {
     setLoading(true);
@@ -74,7 +94,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
   }
 
   async function create() {
-    if (!form.origin.trim() || !form.destination.trim()) { setFormError('Origin and destination are required.'); return; }
+    if ((!form.origin.trim() && !(direction === 'inbound' && form.poNumber)) || !form.destination.trim()) { setFormError('Origin and destination are required.'); return; }
     // FIX-logistics-006 (load legs): the form silently substituted 0 for a
     // blank weight and passed any delivery date through, so blank-weight
     // shipments saved with no message, a negative weight drew only a
@@ -94,15 +114,16 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
       const res = await lensRun({
         domain: 'logistics', action: 'shipments-create',
         input: {
-          origin: form.origin, destination: form.destination, mode: form.mode, weightLbs: Number(form.weightLbs) || 0, poNumber: form.poNumber, consignee: form.consignee, trackingNumber: form.trackingNumber, estimatedDelivery: form.estimatedDelivery || null,
+          direction, origin: form.origin, destination: form.destination, mode: form.mode, weightLbs: Number(form.weightLbs) || 0, poNumber: form.poNumber, consignee: form.consignee, trackingNumber: form.trackingNumber, estimatedDelivery: form.estimatedDelivery || null,
           items: items
-            .map(it => ({ description: it.description.trim(), quantity: Number(it.quantity) || 0 }))
+            .map(it => ({ description: it.description.trim() || it.sku, quantity: Number(it.quantity) || 0, ...(it.sku ? { sku: it.sku } : {}) }))
             .filter(it => it.description && it.quantity > 0),
         },
       });
       if (res.data?.ok === false) { setFormError(res.data?.message || res.data?.error || 'Could not create that shipment.'); return; }
       setForm({ origin: '', destination: '', mode: 'parcel', weightLbs: '', poNumber: '', consignee: '', trackingNumber: '', estimatedDelivery: '' });
       setItems([]);
+      setDirection('outbound');
       setCreating(false);
       await refresh();
       onDataChanged?.();
@@ -110,11 +131,23 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
   }
 
   async function setStatus(id: string, status: string) {
+    setRowError('');
     try {
-      await lensRun({ domain: 'logistics', action: 'shipments-set-status', input: { id, status } });
+      const res = await lensRun({ domain: 'logistics', action: 'shipments-set-status', input: { id, status } });
+      if (res.data?.ok === false) setRowError(res.data?.message || res.data?.error || 'Could not change that status.');
       await refresh();
       onDataChanged?.();
-    } catch (e) { console.error('[Shipments] status', e); }
+    } catch (e) { setRowError(e instanceof Error ? e.message : 'Could not change that status.'); }
+  }
+
+  async function ship(id: string) {
+    setRowError('');
+    try {
+      const res = await lensRun({ domain: 'logistics', action: 'shipments-dispatch', input: { id } });
+      if (res.data?.ok === false) setRowError(res.data?.message || res.data?.error || 'Could not ship that.');
+      await refresh();
+      onDataChanged?.();
+    } catch (e) { setRowError(e instanceof Error ? e.message : 'Could not ship that.'); }
   }
 
   async function saveEdit(id: string) {
@@ -165,13 +198,22 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
       {creating && (
         <div className="p-3 border-b border-white/10 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
           {formError && <p className="text-xs text-rose-400 col-span-full" role="alert">{formError}</p>}
+          <select aria-label="Direction" value={direction} onChange={e => { setDirection(e.target.value as 'inbound' | 'outbound'); setForm(f => ({ ...f, poNumber: '' })); }} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+            <option value="outbound">Going out</option><option value="inbound">Coming in</option>
+          </select>
+          {direction === 'inbound' && (
+            <select aria-label="Purchase order" value={form.poNumber} onChange={e => pickPo(e.target.value)} className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+              <option value="">{pos.length ? 'Pick a purchase order' : 'No open purchase orders'}</option>
+              {pos.map(o => <option key={o.id} value={o.poNumber}>{o.poNumber} · {o.item} · {o.supplier || 'no supplier'}</option>)}
+            </select>
+          )}
           <input value={form.origin} onChange={e => setForm({ ...form, origin: e.target.value })} placeholder="Origin" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.destination} onChange={e => setForm({ ...form, destination: e.target.value })} placeholder="Destination" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <select value={form.mode} onChange={e => setForm({ ...form, mode: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
             <option value="parcel">Parcel</option><option value="ltl">LTL</option><option value="ftl">FTL</option><option value="ocean">Ocean</option><option value="air">Air</option><option value="intermodal">Intermodal</option><option value="drayage">Drayage</option>
           </select>
           <input type="number" value={form.weightLbs} onChange={e => setForm({ ...form, weightLbs: e.target.value })} placeholder="Weight lbs" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <input value={form.poNumber} onChange={e => setForm({ ...form, poNumber: e.target.value })} placeholder="PO #" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          {direction === 'outbound' && <input value={form.poNumber} onChange={e => setForm({ ...form, poNumber: e.target.value })} placeholder="PO # (optional)" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />}
           <input value={form.consignee} onChange={e => setForm({ ...form, consignee: e.target.value })} placeholder="Consignee" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input value={form.trackingNumber} onChange={e => setForm({ ...form, trackingNumber: e.target.value })} placeholder="Carrier tracking # (optional)" title="Concord does not buy labels; enter the tracking number your carrier issued" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
           <input type="date" aria-label="Estimated delivery date" value={form.estimatedDelivery} onChange={e => setForm({ ...form, estimatedDelivery: e.target.value })} className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
@@ -179,10 +221,14 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
           <div className="col-span-2 sm:col-span-3 lg:col-span-5 space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-[10px] uppercase tracking-wider text-gray-400">Items in this shipment</span>
-              <button type="button" onClick={() => setItems(prev => [...prev, { description: '', quantity: '1' }])} className="text-[10px] text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-0.5"><Plus className="w-3 h-3" />Add item</button>
+              <button type="button" onClick={() => setItems(prev => [...prev, { description: '', quantity: '1', sku: '' }])} className="text-[10px] text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-0.5"><Plus className="w-3 h-3" />Add item</button>
             </div>
             {items.map((it, idx) => (
               <div key={idx} className="flex items-center gap-2">
+                <select aria-label="Stock item" value={it.sku} onChange={e => setItems(prev => prev.map((r, i) => i === idx ? { ...r, sku: e.target.value, description: r.description || stock.find(x => x.sku === e.target.value)?.name || '' } : r))} className="w-36 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+                  <option value="">Not from stock</option>
+                  {stock.map(x => <option key={x.sku} value={x.sku}>{x.sku} ({x.onHand} on hand)</option>)}
+                </select>
                 <input aria-label="Item description" value={it.description} onChange={e => setItems(prev => prev.map((r, i) => i === idx ? { ...r, description: e.target.value } : r))} placeholder="Item description" className="flex-1 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
                 <input aria-label="Item quantity" type="number" min="1" value={it.quantity} onChange={e => setItems(prev => prev.map((r, i) => i === idx ? { ...r, quantity: e.target.value } : r))} className="w-20 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
                 <button type="button" aria-label="Remove item" onClick={() => setItems(prev => prev.filter((_, i) => i !== idx))} className="p-1 text-gray-400 hover:text-rose-400"><Trash2 className="w-3 h-3" /></button>
@@ -192,6 +238,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
         </div>
       )}
 
+      {rowError && <p className="px-3 py-2 text-xs text-rose-300 border-b border-white/10" role="alert">{rowError}</p>}
       <div className="max-h-96 overflow-y-auto">
         {loading ? (
           <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
@@ -207,10 +254,15 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
                   <span className="text-xs font-mono text-cyan-300" title="Use this reference in exceptions and GPS">{s.reference || s.id}</span>
                   {s.poNumber ? <span className="text-[10px] text-gray-300">PO {s.poNumber}</span> : null}
                   <span className="text-[9px] uppercase text-gray-400">{s.mode}</span>
+                  <span className="text-[9px] uppercase text-gray-400">{s.direction === 'inbound' ? 'in' : 'out'}</span>
                   <select value={s.status} onChange={e => { e.stopPropagation(); setStatus(s.id, e.target.value); }} onClick={e => e.stopPropagation()} className={cn('text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded border-0 cursor-pointer', STATUS_COLOUR[s.status])}>
                     {STATUSES.map(st => <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>)}
                   </select>
-                  <button type="button" onClick={(e) => { e.stopPropagation(); setEditing(s.id); setEdit({ origin: s.origin, destination: s.destination, poNumber: s.poNumber || '', consignee: s.consignee || '' }); }} className="ml-auto text-[10px] text-gray-400 hover:text-white">Edit</button>
+                  <span className="flex-1" />
+                  {s.direction !== 'inbound' && !s.stockMoved && (s.items || []).some(it => it.sku) && (
+                    <button type="button" aria-label={`Ship ${s.reference || s.id}`} onClick={(e) => { e.stopPropagation(); void ship(s.id); }} className="px-2 py-0.5 text-[10px] rounded bg-cyan-500 text-black font-bold">Ship, take stock off</button>
+                  )}
+                  <button type="button" onClick={(e) => { e.stopPropagation(); setEditing(s.id); setEdit({ origin: s.origin, destination: s.destination, poNumber: s.poNumber || '', consignee: s.consignee || '' }); }} className="text-[10px] text-gray-400 hover:text-white">Edit</button>
                   <span onClick={e => e.stopPropagation()}><StickyDeleteConfirm onConfirm={() => remove(s.id)} armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel="Delete shipment" confirmLabel="Delete shipment?" className="p-1 text-gray-400 hover:text-rose-400" /></span>
                 </div>
                 <div className="flex items-center gap-2 text-xs text-gray-200">
@@ -219,7 +271,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
                   <span className="truncate flex-1">{s.destination}</span>
                 </div>
                 {s.weightLbs > 0 && <div className="text-[10px] text-gray-400 mt-0.5">{s.weightLbs}lbs · {s.serviceLevel}</div>}
-                {s.items && s.items.length > 0 && <div className="text-[10px] text-gray-400 mt-0.5">{s.items.map(it => `${it.quantity} × ${it.description}`).join(' · ')}</div>}
+                {s.items && s.items.length > 0 && <div className="text-[10px] text-gray-400 mt-0.5">{s.items.map(it => `${it.quantity} × ${it.sku ? `${it.sku} ` : ''}${it.description}`).join(' · ')}{s.stockMoved ? ' · stock taken off' : ''}</div>}
                 {editing === s.id && (
                   <div className="mt-1 grid grid-cols-2 gap-1" onClick={e => e.stopPropagation()}>
                     <input value={edit.origin} onChange={e => setEdit({ ...edit, origin: e.target.value })} placeholder="Origin" className="px-2 py-1 text-[11px] bg-lattice-deep border border-lattice-border rounded text-white" />

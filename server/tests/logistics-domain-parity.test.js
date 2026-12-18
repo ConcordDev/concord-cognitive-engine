@@ -129,7 +129,7 @@ describe("logistics.shipments-create/get/delete/set-status", () => {
     const a = call("shipments-create", ctxA, { origin: "Austin, TX", destination: "Boston, MA", carrierId: "c1", mode: "parcel", weightLbs: 12 });
     assert.equal(a.ok, true);
     assert.equal(a.result.shipment.trackingNumber, null);
-    assert.match(a.result.shipment.reference, /^SHP-/);
+    assert.match(a.result.shipment.reference, /^SH-\d+$/);
     const id = a.result.shipment.id;
     const got = call("shipments-get", ctxA, { id });
     assert.equal(got.result.shipment.origin, "Austin, TX");

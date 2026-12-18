@@ -2,6 +2,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { randomBytes } from "crypto";
 import { findSku, ensureSku, stockList, qtyOrNull } from "../lib/ops-stock.js";
+import { createShipment, setStatus, adoptLegacy, findShipment, createdMs, SHIPMENT_STATUSES } from "../lib/ops-shipments.js";
 import { up as ensureScOrgAuthSchema } from "../migrations/475_supplychain_org_access.js";
 import {
   createOrganization, getOrganization, joinOrganization, leaveOrganization,
@@ -28,7 +29,20 @@ export default function registerSupplychainActions(registerLensAction) {
     if (!STATE) return null;
     if (!STATE.supplychainLens) STATE.supplychainLens = {};
     const s = STATE.supplychainLens;
-    if (!(s.shipments instanceof Map)) s.shipments = new Map();   // userId -> Array<shipment>
+    // Shipments live in the one store shared with Logistics (lib/ops-shipments.js).
+    // `shipments` is a non-enumerable view onto it, so state saves keep one copy.
+    if (!Object.getOwnPropertyDescriptor(s, "shipments")?.get) {
+      const legacy = s.shipments;
+      Object.defineProperty(s, "shipments", {
+        configurable: true, enumerable: false,
+        get() {
+          const ls = STATE.logisticsLens && typeof STATE.logisticsLens === "object" ? STATE.logisticsLens : (STATE.logisticsLens = {});
+          if (!(ls.shipments instanceof Map)) ls.shipments = new Map();
+          return ls.shipments;
+        },
+      });
+      adoptLegacy(legacy);
+    }
     if (!(s.network instanceof Map)) s.network = new Map();       // userId -> { nodes:[], edges:[] }
     if (!(s.scenarios instanceof Map)) s.scenarios = new Map();   // userId -> Array<scenario>
     if (!(s.workOrders instanceof Map)) s.workOrders = new Map(); // userId -> Array<workOrder>
@@ -256,20 +270,9 @@ export default function registerSupplychainActions(registerLensAction) {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
       const scope = scScope(ctx, params, PLANNER_OR_BUYER_WRITE);
       if (!scope.ok) return scope;
-      const arr = scArr(s, s.shipments, scope.key);
-      const now = Date.now();
-      const sh = {
-        id: scId("ship"), reference: scClean(params?.reference) || `SHP-${arr.length + 1}`,
-        carrier: scClean(params?.carrier) || "Unassigned",
-        trackingNumber: scClean(params?.trackingNumber),
-        origin: scClean(params?.origin), destination: scClean(params?.destination),
-        status: "booked", value: scNum(params?.value),
-        plannedEtaDays: Math.max(1, scNum(params?.plannedEtaDays, 14)),
-        createdAt: now, etaAt: now + Math.max(1, scNum(params?.plannedEtaDays, 14)) * 86400000,
-        checkpoints: [{ at: now, status: "booked", location: scClean(params?.origin) || "origin" }],
-      };
-      arr.unshift(sh); scSave();
-      return { ok: true, result: { shipment: sh } };
+      const r = createShipment(scope.key, params || {}, "control-tower");
+      if (!r.ok) return r;
+      return { ok: true, result: { shipment: r.shipment } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -278,17 +281,12 @@ export default function registerSupplychainActions(registerLensAction) {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
       const scope = scScope(ctx, params, PLANNER_OR_BUYER_WRITE);
       if (!scope.ok) return scope;
-      const arr = scArr(s, s.shipments, scope.key);
-      const sh = arr.find(x => x.id === params?.shipmentId);
+      const sh = findShipment(scope.key, params?.shipmentId);
       if (!sh) return { ok: false, error: "shipment not found" };
-      const STATUSES = ["booked", "picked_up", "in_transit", "customs", "out_for_delivery", "delivered", "exception"];
-      const status = STATUSES.includes(params?.status) ? params.status : "in_transit";
-      const now = Date.now();
-      sh.checkpoints.push({ at: now, status, location: scClean(params?.location) || "in transit" });
-      sh.status = status;
-      if (status === "delivered") sh.deliveredAt = now;
-      scSave();
-      return { ok: true, result: { shipment: sh } };
+      const status = SHIPMENT_STATUSES.includes(params?.status) ? params.status : "in_transit";
+      const r = setStatus(scope.key, sh, status, { location: scClean(params?.location) || "in transit", byHand: true });
+      if (!r.ok) return r;
+      return { ok: true, result: { shipment: sh, stockMoved: r.moved } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -302,7 +300,7 @@ export default function registerSupplychainActions(registerLensAction) {
       const shipments = arr.map(sh => {
         const delivered = sh.status === "delivered";
         const etaDriftDays = delivered
-          ? Math.round(((sh.deliveredAt - sh.createdAt) / 86400000) - sh.plannedEtaDays)
+          ? Math.round(((sh.deliveredAt - createdMs(sh)) / 86400000) - (sh.plannedEtaDays || 14))
           : Math.round((now - sh.etaAt) / 86400000);
         const late = !delivered && now > sh.etaAt;
         return {
