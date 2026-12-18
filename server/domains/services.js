@@ -556,7 +556,13 @@ export default function registerServicesActions(registerLensAction) {
     return { subtotal, tax, tip, discount, total };
   }
 
+  // Money is off for now: Concord does not take payments yet. The payment macros below keep
+  // their code (and tests) but refuse unless an operator turns them on deliberately.
+  const PAYMENTS_OFF = { ok: false, error: "Concord doesn't take payments yet.", code: "payments_off" };
+  const paymentsOff = () => process.env.CONCORD_SERVICES_PAYMENTS !== "on";
+
   registerLensAction("services", "paymentCapture", (ctx, artifact, params) => {
+    if (paymentsOff()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
       const userId = svcActor(ctx);
@@ -706,6 +712,7 @@ export default function registerServicesActions(registerLensAction) {
   }
 
   registerLensAction("services", "bookingCreatePaymentIntent", async (ctx, artifact, params) => {
+    if (paymentsOff()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
       const userId = svcActor(ctx);
@@ -783,6 +790,7 @@ export default function registerServicesActions(registerLensAction) {
   });
 
   registerLensAction("services", "bookingConfirmPayment", async (ctx, artifact, params) => {
+    if (paymentsOff()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
       const userId = svcActor(ctx);
@@ -830,6 +838,7 @@ export default function registerServicesActions(registerLensAction) {
   });
 
   registerLensAction("services", "paymentRefund", (ctx, artifact, params) => {
+    if (paymentsOff()) return PAYMENTS_OFF;
     try {
       const s = svcStore();
       const userId = svcActor(ctx);

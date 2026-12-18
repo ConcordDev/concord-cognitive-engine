@@ -17,7 +17,7 @@
 
 import { useState, useCallback, useEffect } from 'react';
 import {
-  CalendarDays, Globe, CreditCard, Bell, Clock, UserCircle, Repeat,
+  CalendarDays, Globe, Bell, Clock, UserCircle, Repeat,
   Plus, RefreshCw, X, Check, AlertTriangle, Trash2, ArrowUpRight,
 } from 'lucide-react';
 import { lensRun, api } from '@/lib/api/client';
@@ -27,7 +27,6 @@ import type { LensItem } from '@/lib/hooks/use-lens-data';
 import { ChartKit } from '@/components/viz';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
-import { StripePaymentForm } from '@/components/payment/StripePaymentForm';
 
 /* ------------------------------------------------------------------ */
 /*  Shared types                                                       */
@@ -46,19 +45,6 @@ interface Booking {
   source: string;
 }
 interface Slot { staff: string; date: string; time: string; duration: number }
-interface Payment {
-  id: string;
-  receiptNumber: string;
-  client: string;
-  subtotal: number;
-  tax: number;
-  tip: number;
-  discount: number;
-  total: number;
-  method: string;
-  status: string;
-  capturedAt: string | null;
-}
 interface Reminder {
   id: string;
   client: string;
@@ -100,12 +86,11 @@ interface WaitEntry {
   bookingId?: string;
 }
 
-type SubTool = 'grid' | 'selfbook' | 'pos' | 'reminders' | 'shifts' | 'profiles' | 'recurring';
+type SubTool = 'grid' | 'selfbook' | 'reminders' | 'shifts' | 'profiles' | 'recurring';
 
 const SUB_TOOLS: { id: SubTool; label: string; icon: typeof CalendarDays }[] = [
   { id: 'grid', label: 'Booking Grid', icon: CalendarDays },
   { id: 'selfbook', label: 'Self-Booking', icon: Globe },
-  { id: 'pos', label: 'POS Payments', icon: CreditCard },
   { id: 'reminders', label: 'Reminders', icon: Bell },
   { id: 'shifts', label: 'Staff Shifts', icon: Clock },
   { id: 'profiles', label: 'Client Profiles', icon: UserCircle },
@@ -368,164 +353,6 @@ function SelfBooking() {
       )}
       {msg && <p className="text-sm text-green-400"><Check className="w-4 h-4 inline mr-1" />{msg}</p>}
       {err && <p className="text-sm text-red-400"><AlertTriangle className="w-4 h-4 inline mr-1" />{err}</p>}
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  POS Payments                                                       */
-/* ------------------------------------------------------------------ */
-
-function POSPayments() {
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [totals, setTotals] = useState({ gross: 0, tips: 0 });
-  const [byMethod, setByMethod] = useState<Record<string, number>>({});
-  const [form, setForm] = useState({ client: '', subtotal: 0, taxRate: 8.25, tipPercent: 18, discount: 0, method: 'card', cardLast4: '' });
-  const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  // Real Stripe card-confirmation flow (services.bookingCreatePaymentIntent
-  // + bookingConfirmPayment, mirroring domains/retail.js's cart PaymentIntent
-  // pattern). Set only after the server has actually created a PaymentIntent
-  // — clientSecret always comes from Stripe, never fabricated client-side.
-  const [cardIntent, setCardIntent] = useState<{ clientSecret: string; paymentIntentId: string; total: number } | null>(null);
-  const [cardBusy, setCardBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const { result } = await svc<{ payments: Payment[]; gross: number; tips: number; byMethod: Record<string, number> }>('paymentList', {});
-    if (result) { setPayments(result.payments); setTotals({ gross: result.gross, tips: result.tips }); setByMethod(result.byMethod); }
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  const capture = async () => {
-    setErr(null); setMsg(null);
-    if (form.subtotal <= 0) { setErr('subtotal must be positive'); return; }
-
-    if (form.method === 'card') {
-      // Try the real Stripe PaymentIntent flow first. If Stripe isn't
-      // configured server-side, bookingCreatePaymentIntent honestly refuses
-      // with "stripe_not_configured" and we fall through to the existing
-      // pay-on-site quick-capture below — same behavior as before this
-      // flow existed. Any OTHER honest failure (e.g. below Stripe's $0.50
-      // minimum) is surfaced too, but we still fall through so the sale
-      // is at least recorded pay-on-site rather than lost.
-      setCardBusy(true);
-      const { result, error } = await svc<{ clientSecret: string; paymentIntentId: string; paymentId: string; total: number }>(
-        'bookingCreatePaymentIntent',
-        { client: form.client, subtotal: form.subtotal, taxRate: form.taxRate, tipPercent: form.tipPercent, discount: form.discount },
-      );
-      setCardBusy(false);
-      if (result) {
-        setCardIntent({ clientSecret: result.clientSecret, paymentIntentId: result.paymentIntentId, total: result.total });
-        return;
-      }
-      if (error && error !== 'stripe_not_configured') setErr(error);
-    }
-
-    const { result, error } = await svc<{ payment: Payment; authStatus?: string; note?: string }>('paymentCapture', form);
-    if (!result) { setErr(error || 'payment failed'); load(); return; }
-    if (result.authStatus === 'unprovisioned') {
-      // Honest state: no processor charge was made — sale recorded, pay on site.
-      setMsg(`Booked — payment on site (${result.payment.receiptNumber}, $${result.payment.total}). ${result.note || 'Card processing not configured.'}`);
-    } else {
-      setMsg(`Captured ${result.payment.receiptNumber} — $${result.payment.total}`);
-    }
-    setForm({ ...form, client: '', subtotal: 0, cardLast4: '' });
-    load();
-  };
-
-  // Stripe.js itself confirmed the card (a real signal from Stripe, not
-  // fabricated here) — but the booking is only marked paid once the SERVER
-  // independently re-fetches the PaymentIntent from Stripe and sees
-  // status:"succeeded". bookingConfirmPayment never trusts this call alone.
-  const onCardSuccess = async ({ paymentIntentId }: { paymentIntentId: string }) => {
-    setErr(null);
-    const { result, error } = await svc<{ payment: Payment }>('bookingConfirmPayment', { paymentIntentId });
-    if (!result) { setErr(error || 'card capture verification failed (payment may need manual reconcile)'); return; }
-    setMsg(`Captured ${result.payment.receiptNumber} — $${result.payment.total} via Stripe`);
-    setCardIntent(null);
-    setForm({ ...form, client: '', subtotal: 0, cardLast4: '' });
-    load();
-  };
-
-  const refund = async (id: string) => {
-    const { error } = await svc<unknown>('paymentRefund', { id });
-    if (error) setErr(error); else { setMsg('Refund processed'); load(); }
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className={ds.grid3}>
-        <div className={ds.panel}><p className={ds.textMuted}>Gross captured</p><p className="text-2xl font-bold text-green-400">${totals.gross.toLocaleString()}</p></div>
-        <div className={ds.panel}><p className={ds.textMuted}>Tips</p><p className="text-2xl font-bold text-yellow-400">${totals.tips.toLocaleString()}</p></div>
-        <div className={ds.panel}><p className={ds.textMuted}>Transactions</p><p className="text-2xl font-bold text-white">{payments.length}</p></div>
-      </div>
-
-      <div className={cn(ds.panel, 'space-y-2')}>
-        <p className={ds.heading3}>Take a payment</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          <input className={ds.input} placeholder="Client" value={form.client} onChange={e => setForm({ ...form, client: e.target.value })} />
-          <input type="number" className={ds.input} placeholder="Subtotal $" value={form.subtotal || ''} onChange={e => setForm({ ...form, subtotal: parseFloat(e.target.value) || 0 })} />
-          <input type="number" className={ds.input} placeholder="Tax %" value={form.taxRate || ''} onChange={e => setForm({ ...form, taxRate: parseFloat(e.target.value) || 0 })} />
-          <input type="number" className={ds.input} placeholder="Tip %" value={form.tipPercent || ''} onChange={e => setForm({ ...form, tipPercent: parseFloat(e.target.value) || 0 })} />
-          <input type="number" className={ds.input} placeholder="Discount $" value={form.discount || ''} onChange={e => setForm({ ...form, discount: parseFloat(e.target.value) || 0 })} />
-          <select className={ds.select} value={form.method} onChange={e => setForm({ ...form, method: e.target.value })}>
-            {['card', 'cash', 'gift_card', 'other'].map(m => <option key={m} value={m}>{m.replace(/_/g, ' ')}</option>)}
-          </select>
-          {form.method === 'card' && (
-            <input className={ds.input} placeholder="Card last4 (pay-on-site fallback only)" maxLength={4} value={form.cardLast4} onChange={e => setForm({ ...form, cardLast4: e.target.value })} />
-          )}
-        </div>
-        <p className="text-[11px] text-gray-400">
-          Card charges use a real Stripe PaymentIntent when a valid Stripe key is configured server-side — you&apos;ll confirm the card below. Until then, card sales are recorded as pay-on-site (no charge is made).
-        </p>
-        {!cardIntent && (
-          <button onClick={capture} disabled={cardBusy} className={ds.btnPrimary}>
-            <CreditCard className="w-4 h-4" /> {cardBusy ? 'Preparing…' : 'Charge'}
-          </button>
-        )}
-        {err && <p className="text-xs text-red-400"><AlertTriangle className="w-3 h-3 inline mr-1" />{err}</p>}
-        {msg && <p className="text-xs text-green-400"><Check className="w-3 h-3 inline mr-1" />{msg}</p>}
-        {cardIntent && (
-          <div className="mt-2 border-t border-lattice-border/40 pt-3">
-            <StripePaymentForm
-              clientSecret={cardIntent.clientSecret}
-              amountUsd={cardIntent.total}
-              description="Booking payment"
-              onSuccess={onCardSuccess}
-              onCancel={() => setCardIntent(null)}
-            />
-          </div>
-        )}
-      </div>
-
-      {Object.keys(byMethod).length > 0 && (
-        <div className={ds.panel}>
-          <p className={cn(ds.heading3, 'mb-2')}>Revenue by method</p>
-          <ChartKit
-            kind="bar"
-            xKey="method"
-            data={Object.entries(byMethod).map(([method, amount]) => ({ method, amount }))}
-            series={[{ key: 'amount', label: 'Captured' }]}
-            height={140}
-          />
-        </div>
-      )}
-
-      <div className="space-y-1.5">
-        {payments.map(p => (
-          <div key={p.id} className="flex items-center gap-3 p-2.5 rounded bg-lattice-elevated/40 text-sm">
-            <span className={cn('font-mono text-xs', ds.textMuted)}>{p.receiptNumber}</span>
-            <span className="flex-1 truncate">{p.client}</span>
-            <span className={ds.badge(p.status === 'captured' ? 'green-400' : p.status === 'unprovisioned' ? 'yellow-400' : p.status === 'awaiting_confirmation' ? 'cyan-400' : p.status === 'declined' ? 'red-400' : 'gray-400')}>{p.status === 'unprovisioned' ? 'pay on site' : p.status === 'awaiting_confirmation' ? 'awaiting confirmation' : p.status}</span>
-            <span className="text-green-400 font-bold">${p.total}</span>
-            {p.status === 'captured' && (
-              <button onClick={() => refund(p.id)} className="text-red-400 text-xs hover:underline">Refund</button>
-            )}
-            <button aria-label="Delete payment record" onClick={async () => { const { error } = await svc<unknown>('paymentDelete', { id: p.id }); if (error) setErr(error); else load(); }} className="text-red-400 text-xs hover:underline"><Trash2 className="w-3.5 h-3.5" /></button>
-          </div>
-        ))}
-        {payments.length === 0 && <p className={ds.textMuted}>No payments captured yet.</p>}
-      </div>
     </div>
   );
 }
@@ -998,7 +825,7 @@ export function BookingSuite() {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <CalendarDays className="w-5 h-5 text-pink-400" />
-        <h2 className={ds.heading3}>Booking &amp; POS Suite</h2>
+        <h2 className={ds.heading3}>Bookings</h2>
       </div>
       <nav className="flex items-center gap-1.5 flex-wrap">
         {SUB_TOOLS.map(t => {
@@ -1015,7 +842,6 @@ export function BookingSuite() {
       <div>
         {tool === 'grid' && <BookingGrid />}
         {tool === 'selfbook' && <SelfBooking />}
-        {tool === 'pos' && <POSPayments />}
         {tool === 'reminders' && <Reminders />}
         {tool === 'shifts' && <StaffShifts />}
         {tool === 'profiles' && <ClientProfiles />}
