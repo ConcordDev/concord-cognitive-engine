@@ -176,7 +176,7 @@ export default function MentalHealthLensPage() {
       {/* Privacy notice — FIX-mental-health-004: the lens never stated
           that tracking records are private to the account. */}
       <p role="note" className="rounded-2xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs text-gray-300">
-        Private to you: your mood check-ins, journal entries, and other records in this lens are visible only to your account. Nothing on your tracking views is public. The only public action anywhere in this lens is publishing a CDC public-statistics card from the Toolkit — it contains public CDC data, never your records, and it asks for confirmation first.
+        Private to you: your mood check-ins, journal entries, and other records in this lens are visible only to your account. Nothing in this lens is public and nothing here can message another person.
       </p>
       {/* Disclaimer */}
       <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl px-4 py-3 flex items-start gap-3">

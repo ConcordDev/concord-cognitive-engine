@@ -214,104 +214,43 @@ describe('MhCompanionPanel — F5 crisis pointer', () => {
 });
 
 // ── MentalHealthActionPanel ──────────────────────────────────────────
-describe('MentalHealthActionPanel — S-MH-1 tracked tiles', () => {
-  const macroBackend = async (_d: string, action: string) => {
-    if (action === 'mood-insights') return { data: { ok: true, result: { entries: 3, average: 3.7, trend: 'not-enough-data', distribution: { 3: 1, 4: 2 } } } };
-    if (action === 'gratitude-list') return { data: { ok: true, result: { entries: [{ id: 'g1', items: ['morning light', 'a call with Sam'], date: '2026-11-03' }], count: 1 } } };
-    if (action === 'journalPrompt') return { data: { ok: true, result: { mood: 'neutral', prompts: ['What is one small thing that went right today?'], instruction: 'Write for five minutes.', reminder: 'No judgement.' } } };
-    if (action === 'crisis-hotlines') return { data: { ok: true, result: { country: 'US', available: true, hotlines: { primary: { name: '988 Suicide & Crisis Lifeline', phone: '988' } }, disclaimer: 'Free, 24/7.' } } };
-    return { data: { ok: true, result: {} } };
-  };
-
-  it('the tracked mood card renders from mood-insights on mount — no CSV typed', async () => {
-    runDomain.mockImplementation(macroBackend);
-    render(<MentalHealthActionPanel />);
-    expect(await screen.findByText('Your mood · tracked check-ins')).toBeTruthy();
-    expect(screen.getByText(/3 check-ins · trend not-enough-data/)).toBeTruthy();
-  });
-
-  it('the Mood tile with an empty CSV reads tracked check-ins instead of refusing', async () => {
-    runDomain.mockImplementation(macroBackend);
-    render(<MentalHealthActionPanel />);
-    await screen.findByText('Your mood · tracked check-ins');
-    fireEvent.click(screen.getByRole('button', { name: /Mood/ }));
-    expect(await screen.findByText(/3 tracked check-ins — avg 3.7\/5/)).toBeTruthy();
-    expect(screen.queryByText(/csv required/i)).toBeNull();
-  });
-
-  it('the Journal tile renders prompts AND the member\u2019s recent entries', async () => {
-    runDomain.mockImplementation(macroBackend);
-    render(<MentalHealthActionPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: /Journal/ }));
-    expect(await screen.findByText(/What is one small thing that went right today\?/)).toBeTruthy();
-    expect(await screen.findByText('Your recent journal entries')).toBeTruthy();
-    expect(screen.getByText(/morning light · a call with Sam/)).toBeTruthy();
-  });
-
-  it('the Hotlines tile renders the crisis directory', async () => {
-    runDomain.mockImplementation(macroBackend);
-    render(<MentalHealthActionPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: /Hotlines/ }));
-    expect(await screen.findByText(/988 Suicide & Crisis Lifeline/)).toBeTruthy();
-  });
-});
-
-describe('MentalHealthActionPanel — remaining tiles (stats / mint / DM / publish / agent)', () => {
-  const backend = async (arg1: unknown, arg2?: string) => {
-    // object-form lensRun calls (dtu create, chat_agent)
-    if (arg1 && typeof arg1 === 'object') {
-      const o = arg1 as { domain?: string; name?: string };
-      if (o.domain === 'dtu') return { data: { result: { dtu: { id: 'dtu_abcdef123456' } } } };
-      if (o.domain === 'chat_agent') return { data: { result: { answer: 'Take a ten-minute walk around the block.' } } };
-      return { data: { result: {} } };
-    }
-    void arg2;
-    return { data: { result: {} } };
-  };
+// Mind step 9: the Toolkit panel is read-only reference (crisis lines + CDC
+// statistics). The tracked-mood tile, journal tile, mood series box, Mint, DM,
+// Publish and agent action were removed on purpose; these tests changed with them.
+describe('MentalHealthActionPanel — read-only Toolkit reference', () => {
   const macro = async (_d: string, action: string) => {
-    if (action === 'mood-insights') return { data: { ok: true, result: { entries: 0, average: null, trend: 'no_data', distribution: {} } } };
-    if (action === 'gratitude-list') return { data: { ok: true, result: { entries: [], count: 0 } } };
+    if (action === 'crisis-hotlines') return { data: { ok: true, result: { country: 'US', hotlines: { primary: { name: '988 Suicide & Crisis Lifeline', phone: '988' } }, lastChecked: '2026-05-16' } } };
     if (action === 'cdc-mental-health-stats') return { data: { ok: true, result: { year: 2023, stateAbbr: 'NY', count: 2, measures: [
       { measure: 'Frequent mental distress', value: 13.2, confidenceLow: 12.1, confidenceHigh: 14.3 },
-      { measure: 'Depression prevalence', value: 19.8, confidenceLow: 18.4, confidenceHigh: 21.2 },
     ] } } };
     return { data: { ok: true, result: {} } };
   };
 
-  it('CDC stats requires year+state, then renders measures; publish + mint + DM + agent all complete', async () => {
-    lensRun.mockImplementation(backend);
+  it('renders the crisis directory with its last-checked date', async () => {
     runDomain.mockImplementation(macro);
     render(<MentalHealthActionPanel />);
-    // stats validation error first
-    fireEvent.click(await screen.findByRole('button', { name: /CDC stats/ }));
-    expect(await screen.findByText('Year + state abbr required.')).toBeTruthy();
-    fireEvent.change(screen.getByPlaceholderText('State (CA, US)'), { target: { value: 'NY' } });
-    fireEvent.change(screen.getByPlaceholderText('Year'), { target: { value: '2023' } });
-    fireEvent.click(screen.getByRole('button', { name: /CDC stats/ }));
-    expect(await screen.findByText('Frequent mental distress')).toBeTruthy();
-    expect(screen.getByText('13.2%')).toBeTruthy();
-    // publish the stats card — FIX-mental-health-004: the first click
-    // arms the public-action confirmation, the second publishes
-    fireEvent.click(screen.getByRole('button', { name: /Publish/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Confirm publish/ }));
-    expect(await screen.findByText(/Published dtu_abcd/)).toBeTruthy();
-    // mint a private wellness DTU
-    fireEvent.click(screen.getByRole('button', { name: /Mint/ }));
-    expect(await screen.findByText(/Wellness DTU dtu_abcd/)).toBeTruthy();
-    // DM a wellness check
-    fireEvent.change(screen.getByPlaceholderText('DM recipient'), { target: { value: 'user_42' } });
-    fireEvent.click(screen.getByRole('button', { name: /DM/ }));
-    expect(await screen.findByText('Sent. 60s to recall.')).toBeTruthy();
-    // agent action
-    fireEvent.click(screen.getByRole('button', { name: /Action/ }));
-    expect(await screen.findByText(/Take a ten-minute walk around the block\./)).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Crisis lines/ }));
+    expect(await screen.findByText(/988 Suicide & Crisis Lifeline/)).toBeTruthy();
+    expect(screen.getByText(/Last checked 2026-05-16/)).toBeTruthy();
   });
 
-  it('DM without a recipient errors instead of sending', async () => {
-    lensRun.mockImplementation(backend);
+  it('CDC statistics needs a year and state, then shows the measures', async () => {
     runDomain.mockImplementation(macro);
     render(<MentalHealthActionPanel />);
-    fireEvent.click(await screen.findByRole('button', { name: /DM/ }));
-    expect(await screen.findByText('Recipient required.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /CDC statistics/ }));
+    expect(await screen.findByText('Enter a year and a two-letter state.')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('State'), { target: { value: 'NY' } });
+    fireEvent.change(screen.getByPlaceholderText('Year'), { target: { value: '2023' } });
+    fireEvent.click(screen.getByRole('button', { name: /CDC statistics/ }));
+    expect(await screen.findByText('Frequent mental distress')).toBeTruthy();
+    expect(screen.getByText('13.2%')).toBeTruthy();
+  });
+
+  it('has no free-text recipient, no Mint, no Publish, no DM', async () => {
+    runDomain.mockImplementation(macro);
+    render(<MentalHealthActionPanel />);
+    await screen.findByRole('button', { name: /Crisis lines/ });
+    expect(screen.queryByPlaceholderText(/recipient/i)).toBeNull();
+    for (const n of [/Mint/, /Publish/, /^DM/]) expect(screen.queryByRole('button', { name: n })).toBeNull();
   });
 });

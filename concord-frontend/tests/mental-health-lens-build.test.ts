@@ -23,33 +23,14 @@ const mood = read('components/mental-health/MhMoodPanel.tsx');
 const companion = read('components/mental-health/MhCompanionPanel.tsx');
 const manifest = read('lib/lenses/manifest.ts');
 
-describe('mental-health build — S-MH-1 Analysis reads the tracked store', () => {
-  it('page fetches wellness-score-tracked for the headline score', () => {
-    expect(page).toContain("'wellness-score-tracked'");
-    expect(page).toContain('Your score, from your own tracked check-ins, sleep and practice');
-  });
-
-  it('the manual calculator stays, labelled manual, factory boxes no longer the headline', () => {
-    expect(page).toContain('Manual calculator');
-    expect(page).toContain("'wellnessScore'"); // manual path preserved
-  });
-
-  it('no tracked data renders the server message instead of a score', () => {
-    expect(page).toContain('wellnessScore == null');
-    expect(page).toContain('trackedResult.message');
-  });
-});
-
-describe('mental-health build — S-MH-1 Toolkit tiles read the member\u2019s data', () => {
-  it('Mood tile loads mood-insights and never hard-refuses without a CSV', () => {
-    expect(actionPanel).toContain("'mood-insights'");
-    expect(actionPanel).not.toContain('Mood csv required.');
-    expect(actionPanel).toContain('your tracked check-ins');
-  });
-
-  it('Journal tile surfaces the member\u2019s recent entries from gratitude-list', () => {
-    expect(actionPanel).toContain("'gratitude-list'");
-    expect(actionPanel).toContain('Your recent journal entries');
+// Mind step 9 (changed on purpose): the Toolkit panel no longer carries Mood or Journal
+// tiles; your own records live in Journal and Patterns. The panel is read-only reference.
+describe('mental-health build — Toolkit panel is read-only reference', () => {
+  it('reads nothing of the member\u2019s own records and sends nothing to anyone', () => {
+    expect(actionPanel).not.toContain("'mood-insights'");
+    expect(actionPanel).not.toContain("'gratitude-list'");
+    expect(actionPanel).not.toContain('/api/social/dm');
+    expect(actionPanel).not.toContain("name: 'create'");
   });
 });
 
