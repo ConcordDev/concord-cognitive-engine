@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ComponentType } from 'react';
 import { Home as HomeIcon, CheckSquare, UtensilsCrossed, Wrench, MoreHorizontal } from 'lucide-react';
 
-export type RoomId = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Kids' | 'Pets';
+export type RoomId = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Kids' | 'Pets' | 'Projects' | 'Workshop';
 
 const MAIN: { id: RoomId; label: string; icon: ComponentType<{ className?: string }> }[] = [
   { id: 'Dashboard', label: 'Today', icon: HomeIcon },
@@ -15,7 +15,7 @@ const MAIN: { id: RoomId; label: string; icon: ComponentType<{ className?: strin
   { id: 'Meals', label: 'Food', icon: UtensilsCrossed },
   { id: 'Home', label: 'House', icon: Wrench },
 ];
-const MORE: RoomId[] = ['Family', 'Kids', 'Pets', 'Calendar', 'Budget', 'Emergency'];
+const MORE: RoomId[] = ['Family', 'Kids', 'Pets', 'Projects', 'Workshop', 'Calendar', 'Budget', 'Emergency'];
 
 export function nextRoomIndex(current: number, key: string, count: number): number | null {
   if (key === 'ArrowRight') return (current + 1) % count;
@@ -53,7 +53,7 @@ export function RoomBar({ room, onRoom }: { room: RoomId; onRoom: (r: RoomId) =>
           {MORE.map((r) => (
             <button key={r} role="menuitem" type="button" onClick={() => { onRoom(r); setMore(false); }}
               className={`min-h-[48px] rounded-lg border border-[#A9C9BA] px-2 text-sm ${room === r ? 'bg-[#1C1C1A] text-[#FBF6EA]' : 'bg-white'}`}>
-              {r === 'Emergency' ? 'Contacts' : r}
+              {r === 'Emergency' ? 'Contacts' : r === 'Workshop' ? 'DIY' : r}
             </button>
           ))}
         </div>

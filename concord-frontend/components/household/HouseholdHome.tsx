@@ -3,6 +3,11 @@
 import '@/components/household/door/door.css';
 import { doorFontVars } from '@/components/household/door/doorFonts';
 import { RoomBar } from '@/components/household/door/RoomBar';
+import { WhoLivesHere, MoveChecklistCard, ExportBox, starterJobsFor } from '@/components/household/door/DoorPanels';
+import { HomeImprovementWorkbench } from '@/components/home-improvement/HomeImprovementWorkbench';
+import { DiyWorkbench } from '@/components/diy/DiyWorkbench';
+import { ChildBriefPanel } from '@/components/parenting/ChildBriefPanel';
+import { type ExportType } from '@/components/household/door/householdExport';
 import { motion } from 'framer-motion';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -30,7 +35,7 @@ import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
-import {
+import { Hammer,
   Home, Users, UtensilsCrossed, CheckSquare, Wrench, PawPrint,
   Plus, Search, Filter, X, Edit3, Trash2,
   ShoppingCart, RotateCcw, AlertTriangle, Clock,
@@ -59,7 +64,7 @@ import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type ModeTab = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Kids' | 'Pets';
+type ModeTab = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Kids' | 'Pets' | 'Projects' | 'Workshop';
 
 type ArtifactType =
   | 'FamilyMember' | 'MealPlan' | 'Chore' | 'MaintenanceItem'
@@ -139,15 +144,17 @@ const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Emergency', icon: Shield, types: ['EmergencyContact'] },
   { id: 'Kids', icon: Baby, types: ['FamilyMember'] },
   { id: 'Pets', icon: PawPrint, types: ['Pet'] },
+  { id: 'Projects', icon: Hammer, types: ['FamilyMember'] },
+  { id: 'Workshop', icon: Wrench, types: ['FamilyMember'] },
 ];
 
 const MODE_KEYS: Record<ModeTab, string> = {
-  Dashboard: 'd', Meals: 'm', Chores: 'c', Home: 'h', Calendar: 'a', Budget: 'b', Emergency: 'e', Family: 'f', Kids: 'k', Pets: 'p',
+  Dashboard: 'd', Meals: 'm', Chores: 'c', Home: 'h', Calendar: 'a', Budget: 'b', Emergency: 'e', Family: 'f', Kids: 'k', Pets: 'p', Projects: 'j', Workshop: 'w',
 };
 
 const MODE_CTA: Record<ModeTab, string> = {
   Dashboard: 'Add a person', Meals: 'Plan a meal', Chores: 'Add a chore', Home: 'Add a house job',
-  Calendar: 'Add an event', Budget: 'Add a bill', Emergency: 'Add a contact', Family: 'Add a person', Kids: 'Add a person', Pets: 'Add a pet',
+  Calendar: 'Add an event', Budget: 'Add a bill', Emergency: 'Add a contact', Family: 'Add a person', Kids: 'Add a person', Pets: 'Add a pet', Projects: 'New project', Workshop: 'Start a DIY project',
 };
 
 const STATUS_COLORS: Record<Status, string> = {
@@ -198,12 +205,12 @@ function getCurrentWeekDates(offset = 0): { day: string; date: string }[] {
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
-export function HouseholdHome() {
+export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
   useLensNav('household');
   useLensIdentity('household');
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('household');
 
-  const [mode, setMode] = useState<ModeTab>('Dashboard');
+  const [mode, setMode] = useState<ModeTab>(() => (MODE_TABS.some((t) => t.id === initialRoom) ? (initialRoom as ModeTab) : 'Dashboard'));
 
   // Lens-scoped keyboard commands (auto-wired by codemod).
 
@@ -283,14 +290,14 @@ export function HouseholdHome() {
   });
 
   // Load all types for dashboard
-  const { items: familyItems } = useLensData<FamilyMember>('household', 'FamilyMember', { noSeed: true });
-  const { items: mealItems } = useLensData<MealPlan>('household', 'MealPlan', { noSeed: true });
-  const { items: choreItems } = useLensData<Chore>('household', 'Chore', { noSeed: true });
-  const { items: maintenanceItems } = useLensData<MaintenanceItem>('household', 'MaintenanceItem', { noSeed: true });
-  const { items: calendarItems } = useLensData<CalendarEvent>('household', 'CalendarEvent', { noSeed: true });
-  const { items: budgetItems } = useLensData<BudgetEntry>('household', 'BudgetEntry', { noSeed: true });
-  const { items: emergencyItems } = useLensData<EmergencyContact>('household', 'EmergencyContact', { noSeed: true });
-  const { items: petItems } = useLensData<Pet>('household', 'Pet', { noSeed: true });
+  const { items: familyItems, create: createFamilyMember } = useLensData<FamilyMember>('household', 'FamilyMember', { noSeed: true });
+  const { items: mealItems, create: createMealPlan } = useLensData<MealPlan>('household', 'MealPlan', { noSeed: true });
+  const { items: choreItems, create: createChore } = useLensData<Chore>('household', 'Chore', { noSeed: true });
+  const { items: maintenanceItems, create: createMaintenanceItem } = useLensData<MaintenanceItem>('household', 'MaintenanceItem', { noSeed: true });
+  const { items: calendarItems, create: createCalendarEvent } = useLensData<CalendarEvent>('household', 'CalendarEvent', { noSeed: true });
+  const { items: budgetItems, create: createBudgetEntry } = useLensData<BudgetEntry>('household', 'BudgetEntry', { noSeed: true });
+  const { items: emergencyItems, create: createEmergencyContact } = useLensData<EmergencyContact>('household', 'EmergencyContact', { noSeed: true });
+  const { items: petItems, create: createPet } = useLensData<Pet>('household', 'Pet', { noSeed: true });
 
   const runAction = useRunArtifact('household');
 
@@ -571,8 +578,29 @@ export function HouseholdHome() {
   /* ================================================================ */
   /*  DASHBOARD TAB                                                    */
   /* ================================================================ */
+  const [firstRunDone, setFirstRunDone] = useState(() => { try { return typeof window !== 'undefined' && window.localStorage.getItem('household:first-run-done') === '1'; } catch { return false; } });
+  const finishFirstRun = () => { try { window.localStorage.setItem('household:first-run-done', '1'); } catch { /* private mode */ } setFirstRunDone(true); };
+  const exportByType: Partial<Record<ExportType, { title: string; data: unknown; meta?: { status?: string } }[]>> = {
+    FamilyMember: familyItems, Pet: petItems, Chore: choreItems, MealPlan: mealItems, CalendarEvent: calendarItems,
+    BudgetEntry: budgetItems, EmergencyContact: emergencyItems, MaintenanceItem: maintenanceItems,
+  };
+  const creators = {
+    FamilyMember: createFamilyMember, Pet: createPet, Chore: createChore, MealPlan: createMealPlan, CalendarEvent: createCalendarEvent,
+    BudgetEntry: createBudgetEntry, EmergencyContact: createEmergencyContact, MaintenanceItem: createMaintenanceItem,
+  } as unknown as Parameters<typeof ExportBox>[0]['creators'];
+  const importJobs = async (jobs: Parameters<typeof ExportBox>[0]['houseJobs']) => {
+    await lensRun('home-improvement', 'maintenance-import', { items: jobs.map((j) => ({ name: j.task, area: j.area, dueDate: j.dueDate, intervalDays: j.intervalDays, season: j.season, notes: j.notes, lastDone: j.lastDone })) });
+    await houseJobs.reload();
+  };
   const renderDashboard = () => (
     <div className="space-y-6">
+      {!firstRunDone && familyItems.length === 0 && (
+        <WhoLivesHere
+          onCreatePerson={(name) => createFamilyMember({ title: name, data: { name, role: '', birthday: '', allergies: [], dietaryPrefs: [], color: FAMILY_COLORS[familyItems.length % FAMILY_COLORS.length], notes: '' } as never })}
+          onStarterJobs={async (tenure) => { await importJobs(starterJobsFor(tenure, localDateString())); }}
+          onDone={finishFirstRun}
+        />
+      )}
       {/* Top Metrics */}
       <div className={ds.grid4}>
         <div className={cn(ds.panel, 'border-l-4 border-l-neon-cyan')}>
@@ -1510,7 +1538,7 @@ export function HouseholdHome() {
       activeTab={mode}
       onTab={(id) => { setMode(id as ModeTab); setStatusFilter('all'); setSearchQuery(''); }}
       tabsLabel="Household sections"
-      cta={{ label: MODE_CTA[mode], icon: Plus, onClick: () => openNew(), title: MODE_CTA[mode] }}
+      cta={mode === 'Projects' || mode === 'Workshop' ? undefined : { label: MODE_CTA[mode], icon: Plus, onClick: () => openNew(), title: MODE_CTA[mode] }}
     >
     <div data-lens-theme="household" className={`fridge-door ${doorFontVars} space-y-6`}>
       <RoomBar room={mode} onRoom={(r) => { setMode(r); setStatusFilter('all'); setSearchQuery(''); }} />
@@ -1711,10 +1739,23 @@ export function HouseholdHome() {
         </div>
       )}
       {mode === 'Kids' && (
-        <section className="mt-6" aria-label="Kids">
+        <section className="mt-6 space-y-6" aria-label="Kids">
           <ParentingSection />
+          <ChildBriefPanel />
         </section>
       )}
+      {mode === 'Dashboard' && (
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          <MoveChecklistCard onCreateEvents={async (items) => {
+            for (const it of items) await createCalendarEvent({ title: it.title, data: { name: it.title, date: it.date, endDate: '', time: '', assignee: '', color: '#C8321F', isRecurring: false, recurrenceRule: '', location: '', isShared: true, notes: it.note } as never });
+            return items.length;
+          }} />
+          <ExportBox byType={exportByType} houseJobs={houseJobs.jobs.map((j) => ({ task: j.task, area: j.area, dueDate: j.dueDate, intervalDays: j.intervalDays, season: j.season, notes: j.notes, lastDone: j.lastDone }))}
+            creators={creators} onImportJobs={importJobs} />
+        </div>
+      )}
+      {mode === 'Projects' && <section className="mt-6" aria-label="Projects"><HomeImprovementWorkbench /></section>}
+      {mode === 'Workshop' && <section className="mt-6" aria-label="Workshop"><DiyWorkbench /></section>}
       {mode === 'Calendar' && (
         <section className="mt-6 rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
           <FamilyCalendar overlay={calendarOverlay} />
