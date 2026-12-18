@@ -74,6 +74,12 @@ export function FollowButton({ targetUserId, currentUserId, compact = false, cla
       // their own caches; without these they kept the pre-follow number
       // until a reload (FIX-social-021). PeopleToFollow's own mutation
       // already invalidates the same keys.
+      // Profile pages read their own keys; refresh the counts and the
+      // viewer's follow list there too so nothing waits for a reload (S9).
+      queryClient.invalidateQueries({ queryKey: ['profile', targetUserId] });
+      queryClient.invalidateQueries({ queryKey: ['followers', targetUserId] });
+      queryClient.invalidateQueries({ queryKey: ['following', currentUserId] });
+      queryClient.invalidateQueries({ queryKey: ['my-following', currentUserId] });
       queryClient.invalidateQueries({ queryKey: ['discover-users'] });
       queryClient.invalidateQueries({ queryKey: ['suggested-follows'] });
     },

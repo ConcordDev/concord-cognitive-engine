@@ -17,6 +17,7 @@ import { api, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { deleteOwnPost } from '../deleteOwnPost';
 import { BookmarkButton } from '../BookmarkButton';
+import { PostMediaCard } from '../PostMediaCard';
 import type { SocialPost, PollOption } from './types';
 import { authorLabel } from './authorLabel';
 import { ReplyTree } from './ReplyTree';
@@ -72,6 +73,26 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
   const media = Array.isArray(post?.media) ? post.media : [];
 
   const permalink = `/lenses/social/post/${post.id}`;
+  const isPrivate = post.privacy === 'private';
+
+  // Escape closes only the top layer: an open reaction picker, share menu,
+  // report list or post menu goes first, so the open post stays put. The
+  // capture-phase listener runs before the one that closes the whole post.
+  const layerOpen = showMenu || showShare || showReactions || showReports;
+  useEffect(() => {
+    if (!layerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (showReports) setShowReports(false);
+      else if (showMenu) setShowMenu(false);
+      else if (showShare) setShowShare(false);
+      else setShowReactions(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [layerOpen, showMenu, showShare, showReactions, showReports]);
 
   // Fetch the authoritative reaction catalog once (cached module-wide) so
   // the picker never drifts from what `social.react` actually accepts.
@@ -220,6 +241,8 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         <span className="text-sm font-medium text-zinc-100">{author.name}</span>
         {author.handle && author.handle !== author.name && <span className="text-xs text-zinc-400">@{author.handle}</span>}
         <span className="text-[10px] text-zinc-400">{relTime(post.createdAt)}</span>
+        {post.privacy === 'private' && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200">Private</span>}
+        {post.privacy === 'followers' && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">Followers only</span>}
         <div className="relative ml-auto">
           <button
             type="button"
@@ -254,6 +277,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
                   <Trash2 className="w-3.5 h-3.5" /> {confirmDelete ? 'Confirm delete' : 'Delete post'}
                 </button>
               )}
+              {!mine && (<>
               <button type="button" onClick={() => void moderate('mute')} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
                 <VolumeX className="w-3.5 h-3.5" /> Mute {author.handle ? `@${author.handle}` : author.name}
               </button>
@@ -277,6 +301,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
                   ))}
                 </div>
               )}
+              </>)}
             </div>
           )}
         </div>
@@ -312,23 +337,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         <p className="mt-2 text-xs text-zinc-400">Sensitive media hidden</p>
       )}
 
-      {media.length > 0 && (
-        <div className={cn('mt-2 grid gap-1.5', media.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
-          {media.map((m, i) => (
-            <div key={`${m.url.slice(0, 24)}-${i}`} className="overflow-hidden rounded border border-zinc-800">
-              {m.kind === 'image' ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={m.url} alt={m.alt || 'attachment'} className="w-full max-h-72 object-cover" />
-              ) : m.kind === 'audio' ? (
-                <audio controls src={m.url} className="w-full" />
-              ) : (
-                <video src={m.url} controls className="w-full max-h-72 motion-reduce:transition-none" />
-              )}
-              {m.caption && <p className="px-1 py-0.5 text-[11px] text-zinc-400">{m.caption}</p>}
-            </div>
-          ))}
-        </div>
-      )}
+      {media.length > 0 && <PostMediaCard media={media} contentWarning={post.contentWarning} />}
 
       {poll && (
         <div className="mt-2 space-y-1.5 rounded border border-zinc-800 bg-zinc-900/40 p-2">
@@ -421,8 +430,9 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
           className="flex items-center gap-1 text-xs hover:text-indigo-300"
         >
           <MessageSquare className="w-4 h-4" />
-          {post.replyCount > 0 && post.replyCount}
+          <span aria-label={`${post.replyCount ?? 0} replies`}>{post.replyCount ?? 0}</span>
         </button>
+        {!isPrivate && (<>
         <button
           type="button"
           aria-label={post.viewerReposted ? 'Reposted' : 'Repost post'}
@@ -441,6 +451,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         >
           <Quote className="w-4 h-4" />
         </button>
+        </>)}
         {/* The bookmark control the Saved tab's empty state describes —
             the standing platform button over /api/social/bookmarks. */}
         <BookmarkButton postId={post.id} />
@@ -462,9 +473,9 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
               <button type="button" onClick={() => { setShowShare(false); onOpenDetail(post.id); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
                 <MessageSquare className="w-3.5 h-3.5" /> Open detail view
               </button>
-              <button type="button" onClick={() => { setShowShare(false); onQuote(post); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
+              {!isPrivate && <button type="button" onClick={() => { setShowShare(false); onQuote(post); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
                 <Quote className="w-3.5 h-3.5" /> Quote this post
-              </button>
+              </button>}
             </div>
           )}
         </div>

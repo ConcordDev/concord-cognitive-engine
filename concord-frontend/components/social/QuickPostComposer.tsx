@@ -232,10 +232,8 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
       setWarning('');
       setTagsRaw('');
       setMentionedUsers([]);
-      // FIX-social-006 — a one-off audience choice (e.g. Private) must
-      // not silently become the next post's audience: reset to the
-      // Public default after every successful post.
-      choosePrivacy('public');
+      // The audience stays where you left it (S2): a Private choice keeps the
+      // next post private too, and the select always shows what will happen.
       setShowSuccess(true);
       useUIStore.getState().addToast({ type: 'success', message: 'Posted.' });
       // Refresh every surface that shows the viewer's posts — the feeds,

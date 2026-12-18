@@ -41,6 +41,9 @@ export interface SocialPost {
   content?: string;
   createdAt: string;
   sensitiveHidden?: boolean;
+  /** Who can see the post: public, followers or private. */
+  privacy?: 'public' | 'followers' | 'private';
+  contentWarning?: string;
   replyCount: number;
   reactionCounts: Record<string, number>;
   reactionTotal: number;

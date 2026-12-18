@@ -459,13 +459,6 @@ export default function SocialHubPage() {
                         storyRequest={storyRequest}
                       />
                     ) : null}
-                    {currentUserId ? (
-                      <WelcomeChecklist
-                        currentUserId={currentUserId}
-                        fallbackDisplayName={me?.user?.username || me?.user?.displayName || null}
-                        onStartPost={startPost}
-                      />
-                    ) : null}
                     {homeFeed === 'following' ? (
                       <FollowingTimeline
                         currentUserId={currentUserId}
@@ -526,6 +519,13 @@ export default function SocialHubPage() {
 
                 {view === 'you' && (
                   <>
+                    {currentUserId ? (
+                      <WelcomeChecklist
+                        currentUserId={currentUserId}
+                        fallbackDisplayName={me?.user?.username || me?.user?.displayName || null}
+                        onStartPost={startPost}
+                      />
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="inline-flex flex-wrap rounded-full border border-white/10 bg-white/[0.03] p-1" role="tablist" aria-label="You">
                         {([
