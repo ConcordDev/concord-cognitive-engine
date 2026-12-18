@@ -8,8 +8,9 @@
  * surfaces extracted to panels. Page is a thin shell (paper/government gold).
  */
 
-import { useState, type ComponentType } from 'react';
-import { Inbox, Wrench, Tags, Plug, Plus } from 'lucide-react';
+import { useEffect, useState, type ComponentType } from 'react';
+import { Inbox, Wrench, Tags, Plug, Plus, Mail } from 'lucide-react';
+import { MailClient } from '@/components/mail/client/MailClient';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
@@ -23,17 +24,23 @@ import { WorkbenchPanel } from '@/components/message/WorkbenchPanel';
 import { LabelManagerPanel } from '@/components/message/LabelManagerPanel';
 import { ConnectPanel } from '@/components/message/ConnectPanel';
 
-type MessageView = 'inbox' | 'workbench' | 'labels' | 'connect';
+type MessageView = 'inbox' | 'gmail' | 'workbench' | 'labels' | 'connect';
 
 const VIEWS: { id: MessageView; label: string; keys: string; hint: string; icon: typeof Inbox }[] = [
   { id: 'inbox', label: 'Inbox', keys: '1', hint: 'Direct messages', icon: Inbox },
+  { id: 'gmail', label: 'Gmail', keys: '5', hint: 'Your Gmail inbox and player mail', icon: Mail },
   { id: 'workbench', label: 'Workbench', keys: '2', hint: 'Saved · search · voice', icon: Wrench },
   { id: 'labels', label: 'Labels', keys: '3', hint: 'Label manager', icon: Tags },
   { id: 'connect', label: 'Connect', keys: '4', hint: 'Gmail · Slack · repos', icon: Plug },
 ];
 
+function GmailPanel() {
+  return <MailClient />;
+}
+
 const PANELS: Record<MessageView, ComponentType> = {
   inbox: InboxPanel,
+  gmail: GmailPanel,
   workbench: WorkbenchPanel,
   labels: LabelManagerPanel,
   connect: ConnectPanel,
@@ -44,6 +51,11 @@ export default function MessageLensPage() {
   useLensIdentity('message');
   const { isLive, lastUpdated } = useRealtimeLens('message');
   const [active, setActive] = useState<MessageView>('inbox');
+  // The old Mail page and the Gmail sign-in return land here with ?view=gmail.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('view') === 'gmail') setActive('gmail');
+  }, []);
 
   const compose = () => {
     setActive('inbox');
