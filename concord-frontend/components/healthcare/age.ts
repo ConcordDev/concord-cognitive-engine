@@ -21,3 +21,8 @@ export function sexLabel(sex: string | null | undefined): string {
     default: return 'Unknown';
   }
 }
+
+/** "Last, First" for Clinic patients; just the name for household people who have no last name. */
+export function chartName(p: { firstName: string; lastName?: string }): string {
+  return p.lastName ? `${p.lastName}, ${p.firstName}` : p.firstName;
+}

@@ -1,0 +1,252 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText } from 'lucide-react';
+import { lensRun } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
+import { InlineNotice, type Notice } from './InlineNotice';
+import { ageLabel } from './age';
+
+/**
+ * My Health — the default view. Answers "who are you keeping track of?",
+ * then shows that person's day: Today's doses, what is Due soon, and their
+ * Medicines. One household store: people live in healthcare, medicines in
+ * pharmacy, both keyed by the same personId.
+ */
+
+export interface Person { id: string; kind: 'self' | 'dependent' | 'pet'; displayName: string; dob?: string; species?: string }
+interface Dose { medId: string; medName: string; time: string; doseAmount: string; status: string }
+interface Med { id: string; name: string; strength?: string | null; quantity: number; refillsRemaining: number; hasSchedule?: boolean }
+interface Refill { id: string; medId: string; medName: string; status: string; requestedAt: string }
+interface Due { medId: string; name: string; daysOfSupply: number; urgency: string }
+interface Appt { id: string; title: string; date: string; time: string; place?: string; status: string }
+interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null }
+interface LabelNoMatch { drug1: string; drug2: string; reason: string }
+interface CheckResult { interactions: LabelPair[]; noMatch: LabelNoMatch[]; disclaimer?: string }
+
+const KIND_LABEL: Record<Person['kind'], string> = { self: 'Me', dependent: 'Someone I care for', pet: 'A pet' };
+
+export interface MyHealthProps { onOpenChart: (personId: string) => void }
+
+export function MyHealth({ onOpenChart }: MyHealthProps) {
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const [personId, setPersonId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [adding, setAdding] = useState<Person['kind'] | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftDob, setDraftDob] = useState('');
+  const [draftSpecies, setDraftSpecies] = useState('');
+
+  const loadPeople = useCallback(async () => {
+    try {
+      const r = await lensRun<{ people: Person[] }>({ domain: 'healthcare', action: 'people-list', input: {} });
+      const list = r.data?.result?.people || [];
+      setPeople(list);
+      setPersonId((cur) => (cur && list.some((p) => p.id === cur) ? cur : list[0]?.id ?? null));
+    } catch { setNotice({ text: 'Could not load your list. Try again.', tone: 'error' }); setPeople([]); }
+  }, []);
+  useEffect(() => { void loadPeople(); }, [loadPeople]);
+
+  async function addPerson(kind: Person['kind']) {
+    if (kind !== 'self' && !draftName.trim()) { setNotice({ text: 'Add a name.', tone: 'error' }); return; }
+    try {
+      const r = await lensRun({ domain: 'healthcare', action: 'people-add', input: { kind, name: draftName, dob: draftDob || undefined, species: draftSpecies || undefined } });
+      const d = r.data as { ok?: boolean; message?: string; result?: { person: Person } };
+      if (d.ok === false || !d.result) { setNotice({ text: d.message || 'Could not add. Try again.', tone: 'error' }); return; }
+      setAdding(null); setDraftName(''); setDraftDob(''); setDraftSpecies('');
+      await loadPeople();
+      setPersonId(d.result.person.id);
+    } catch { setNotice({ text: 'Could not add. Try again.', tone: 'error' }); }
+  }
+
+  if (people === null) return <div className="flex justify-center py-16 text-gray-400"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>;
+
+  const form = adding && (
+    <div className="mt-3 grid grid-cols-1 gap-2 rounded border border-white/10 p-3 sm:grid-cols-2">
+      {adding !== 'self' && <input aria-label="Name" value={draftName} onChange={(e) => setDraftName(e.target.value)} placeholder={adding === 'pet' ? "Pet's name" : 'Name'} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white sm:col-span-2" />}
+      {adding !== 'self' && <input aria-label="Date of birth" type="date" value={draftDob} onChange={(e) => setDraftDob(e.target.value)} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />}
+      {adding === 'pet' && <input aria-label="Species" value={draftSpecies} onChange={(e) => setDraftSpecies(e.target.value)} placeholder="Species (dog, cat…)" className="rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />}
+      <div className="flex justify-end gap-2 sm:col-span-2">
+        <button onClick={() => setAdding(null)} className="px-3 py-1.5 text-xs text-gray-300 hover:text-white">Cancel</button>
+        <button onClick={() => addPerson(adding)} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Save</button>
+      </div>
+    </div>
+  );
+
+  if (people.length === 0) {
+    return (
+      <section className="mx-auto max-w-xl space-y-3 py-8 text-center" aria-labelledby="mh-who">
+        <InlineNotice notice={notice} onClose={() => setNotice(null)} />
+        <h2 id="mh-who" className="text-xl font-semibold text-white">Who are you keeping track of?</h2>
+        <p className="text-xs text-gray-400">Medicines, doses, appointments and vaccines are kept for one person at a time. You can add more later.</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button onClick={() => addPerson('self')} className="rounded border border-white/15 px-4 py-2 text-sm text-white hover:bg-white/5">Me</button>
+          <button onClick={() => setAdding('dependent')} className="rounded border border-white/15 px-4 py-2 text-sm text-white hover:bg-white/5">Someone I care for</button>
+          <button onClick={() => setAdding('pet')} className="rounded border border-white/15 px-4 py-2 text-sm text-white hover:bg-white/5">A pet</button>
+        </div>
+        {form}
+      </section>
+    );
+  }
+
+  const person = people.find((p) => p.id === personId) || people[0];
+  return (
+    <div className="space-y-4">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
+      <nav aria-label="People" className="flex flex-wrap items-center gap-2">
+        {people.map((p) => (
+          <button key={p.id} onClick={() => setPersonId(p.id)} aria-pressed={p.id === person.id}
+            className={cn('rounded-full border px-3 py-1 text-xs', p.id === person.id ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100' : 'border-white/15 text-gray-300 hover:text-white')}>
+            {p.displayName}{p.kind === 'pet' && p.species ? ` · ${p.species}` : ''}
+          </button>
+        ))}
+        {!people.some((p) => p.kind === 'self') && <button onClick={() => addPerson('self')} className="rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white">+ Me</button>}
+        <button onClick={() => setAdding('dependent')} className="inline-flex items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white"><UserPlus className="h-3 w-3" />Someone I care for</button>
+        <button onClick={() => setAdding('pet')} className="inline-flex items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white"><Plus className="h-3 w-3" />A pet</button>
+      </nav>
+      {form}
+      <PersonDay key={person.id} person={person} onOpenChart={onOpenChart} onNotice={setNotice} />
+    </div>
+  );
+}
+
+function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenChart: (id: string) => void; onNotice: (n: Notice) => void }) {
+  const [doses, setDoses] = useState<Dose[]>([]);
+  const [meds, setMeds] = useState<Med[]>([]);
+  const [refills, setRefills] = useState<Refill[]>([]);
+  const [due, setDue] = useState<Due[]>([]);
+  const [appts, setAppts] = useState<Appt[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [medName, setMedName] = useState('');
+  const [medStrength, setMedStrength] = useState('');
+  const [check, setCheck] = useState<CheckResult | null>(null);
+  const [checking, setChecking] = useState(false);
+  const pid = person.id;
+
+  const load = useCallback(async () => {
+    try {
+      const [t, m, r, d, a] = await Promise.all([
+        lensRun<{ doses: Dose[] }>('pharmacy', 'today-doses', { personId: pid }),
+        lensRun<{ medications: Med[] }>('pharmacy', 'med-list', { personId: pid }),
+        lensRun<{ refills: Refill[] }>('pharmacy', 'refill-list', { personId: pid }),
+        lensRun<{ due: Due[] }>('pharmacy', 'refills-due', { personId: pid }),
+        lensRun<{ appointments: Appt[] }>({ domain: 'healthcare', action: 'appointment-list', input: { status: 'upcoming', personId: pid } }),
+      ]);
+      setDoses(t.data?.result?.doses || []); setMeds(m.data?.result?.medications || []);
+      setRefills(r.data?.result?.refills || []); setDue(d.data?.result?.due || []);
+      setAppts(a.data?.result?.appointments || []);
+    } catch { onNotice({ text: 'Could not load this person. Try again.', tone: 'error' }); }
+    finally { setLoading(false); }
+  }, [pid, onNotice]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function run(domain: string, action: string, input: Record<string, unknown>, okText?: string) {
+    try {
+      const r = await lensRun(domain, action, input);
+      const d = r.data as { ok?: boolean; error?: string; message?: string };
+      if (d?.ok === false) { onNotice({ text: d.message || d.error || 'That did not work.', tone: 'error' }); return false; }
+      if (okText) onNotice({ text: okText, tone: 'ok' });
+      await load();
+      return true;
+    } catch { onNotice({ text: 'That did not work. Try again.', tone: 'error' }); return false; }
+  }
+
+  async function addMed() {
+    if (!medName.trim()) { onNotice({ text: 'Add the medicine name.', tone: 'error' }); return; }
+    const names = [...meds.map((m) => m.name), medName.trim()];
+    if (await run('pharmacy', 'med-add', { name: medName, strength: medStrength, personId: pid })) {
+      setMedName(''); setMedStrength(''); setCheck(null);
+      if (names.length >= 2) void checkList(names); // every new medicine is checked against the rest of the list
+    }
+  }
+
+  async function checkList(names: string[] = meds.map((m) => m.name)) {
+    setChecking(true); setCheck(null);
+    try {
+      const r = await lensRun('pharmacy', 'drugInteractionCheck', { medications: names });
+      const d = r.data as { ok?: boolean; error?: string; result?: CheckResult };
+      if (d?.ok === false || !d.result) onNotice({ text: d?.error || 'Could not read the FDA labels. Try again.', tone: 'error' });
+      else setCheck(d.result);
+    } catch { onNotice({ text: 'Could not read the FDA labels. Try again.', tone: 'error' }); }
+    finally { setChecking(false); }
+  }
+
+  if (loading) return <div className="flex justify-center py-10 text-gray-400"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>;
+  const open = (medId: string) => refills.find((r) => r.medId === medId && ['requested', 'processing'].includes(r.status));
+  const sec = 'rounded-lg border border-white/10 bg-black/20 p-4';
+  const h = 'mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-300';
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <header className="flex flex-wrap items-center gap-3 lg:col-span-2">
+        <h2 className="text-lg font-semibold text-white">{person.displayName}</h2>
+        <span className="text-xs text-gray-400">{KIND_LABEL[person.kind]}{person.dob ? ` · ${ageLabel(person.dob)}` : ''}</span>
+        <button onClick={() => onOpenChart(pid)} className="ml-auto inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><FileText className="h-3 w-3" />Open chart</button>
+      </header>
+
+      <section className={sec} aria-labelledby="mh-today">
+        <h3 id="mh-today" className={h}><Pill className="h-3.5 w-3.5" />Today</h3>
+        {doses.length === 0 ? <p className="text-xs text-gray-400">Nothing scheduled today. Set times for a medicine below to see it here.</p> : (
+          <ul className="divide-y divide-white/5">
+            {doses.map((d) => (
+              <li key={`${d.medId}-${d.time}`} className="flex items-center gap-3 py-2 text-sm">
+                <span className="w-12 font-mono text-xs text-gray-400">{d.time}</span>
+                <span className="flex-1 text-white">{d.medName} <span className="text-gray-400">{d.doseAmount}</span></span>
+                {d.status === 'pending'
+                  ? <button onClick={() => run('pharmacy', 'dose-log', { medId: d.medId, scheduledTime: d.time, status: 'taken' })} className="rounded border border-cyan-500/40 px-2 py-0.5 text-xs text-cyan-200 hover:bg-cyan-500/10">Mark taken</button>
+                  : <span className="text-xs text-gray-300">{d.status === 'taken' ? 'Taken' : d.status}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className={sec} aria-labelledby="mh-due">
+        <h3 id="mh-due" className={h}><Calendar className="h-3.5 w-3.5" />Due soon</h3>
+        {due.length === 0 && appts.length === 0 ? <p className="text-xs text-gray-400">No refills running low and no appointments on your list.</p> : (
+          <ul className="space-y-1.5 text-sm">
+            {due.map((x) => <li key={x.medId} className="text-gray-200">{x.name}: about {x.daysOfSupply} day{x.daysOfSupply === 1 ? '' : 's'} left{x.urgency === 'critical' ? ' — order a refill now' : ''}</li>)}
+            {appts.slice(0, 5).map((a) => <li key={a.id} className="text-gray-200">{a.title} · {a.date} at {a.time}{a.place ? ` · ${a.place}` : ''}</li>)}
+          </ul>
+        )}
+      </section>
+
+      <section className={cn(sec, 'lg:col-span-2')} aria-labelledby="mh-meds">
+        <h3 id="mh-meds" className={h}><Pill className="h-3.5 w-3.5" />Medicines</h3>
+        {meds.length === 0 && <p className="mb-2 text-xs text-gray-400">No medicines on {person.displayName}&apos;s list yet.</p>}
+        <ul className="divide-y divide-white/5">
+          {meds.map((m) => {
+            const rf = open(m.id);
+            return (
+              <li key={m.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                <span className="flex-1 text-white">{m.name}{m.strength ? <span className="text-gray-400"> · {m.strength}</span> : null}</span>
+                {rf
+                  ? <span className="inline-flex items-center gap-2 text-xs text-gray-300">Refill requested <button onClick={() => run('pharmacy', 'refill-update', { id: rf.id, status: 'cancelled' }, 'Refill request cancelled.')} className="underline hover:text-white">Cancel request</button></span>
+                  : <button onClick={() => run('pharmacy', 'refill-request', { medId: m.id }, `Refill requested for ${m.name}. Call your pharmacy to confirm; this app does not send it.`)} className="rounded border border-white/15 px-2 py-0.5 text-xs text-gray-200 hover:text-white">Request refill</button>}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input aria-label="Medicine name" value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name" className="min-w-0 flex-1 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <input aria-label="Strength" value={medStrength} onChange={(e) => setMedStrength(e.target.value)} placeholder="Strength (500 mg)" className="w-40 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <button onClick={addMed} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Add medicine</button>
+          <button onClick={() => checkList()} disabled={meds.length < 2 || checking} className="inline-flex items-center gap-1 rounded border border-white/15 px-3 py-1.5 text-xs text-gray-200 hover:text-white disabled:opacity-40"><ShieldAlert className="h-3 w-3" />{checking ? 'Reading labels…' : 'Check my list'}</button>
+        </div>
+        {check && (
+          <div className="mt-3 space-y-2" aria-live="polite">
+            {check.interactions.map((ix, i) => (
+              <div key={i} className="rounded border border-amber-700/50 bg-amber-950/30 p-2 text-xs text-amber-100">
+                <strong>Review with a pharmacist:</strong> {ix.drug1} + {ix.drug2}. The {ix.labelName} label says: &ldquo;{ix.sentence}&rdquo;{ix.labelDate ? ` (label dated ${ix.labelDate})` : ''}
+              </div>
+            ))}
+            {check.noMatch.map((n, i) => <p key={i} className="text-xs text-gray-400">{n.drug1} + {n.drug2}: no match found in the label text. That is not proof they are safe together.</p>)}
+            <p className="text-[10px] italic text-gray-400">{check.disclaimer || 'Not medical advice. Ask a pharmacist or doctor.'}</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+export default MyHealth;

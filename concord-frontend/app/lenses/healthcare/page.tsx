@@ -8,7 +8,7 @@
  * components/healthcare/ (ClinicalArtifactsPanel + EpicSection router).
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   Activity,
   Archive,
@@ -28,6 +28,8 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { EpicSection } from '@/components/healthcare/EpicSection';
+import { MyHealth } from '@/components/healthcare/MyHealth';
+import { PatientChartPanel } from '@/components/healthcare/PatientChartPanel';
 import type { EpicNav } from '@/components/healthcare/EpicShell';
 
 const COMMANDS: { id: EpicNav; keys: string; description: string }[] = [
@@ -46,6 +48,11 @@ export default function HealthcareLensPage() {
   useLensNav('healthcare');
   useLensIdentity('healthcare');
   const [active, setActive] = useState<EpicNav>('dashboard');
+  // My Health is the default. Clinic is the training/demo desk and sits behind a labelled switch.
+  const [mode, setMode] = useState<'my' | 'clinic'>('my');
+  const [chartFor, setChartFor] = useState<string | null>(null);
+  useEffect(() => { try { if (localStorage.getItem('healthcare-mode') === 'clinic') setMode('clinic'); } catch { /* storage unavailable */ } }, []);
+  const pickMode = (m: 'my' | 'clinic') => { setMode(m); setChartFor(null); try { localStorage.setItem('healthcare-mode', m); } catch { /* storage unavailable */ } };
 
   const go = useCallback((id: EpicNav) => setActive(id), []);
 
@@ -74,12 +81,25 @@ export default function HealthcareLensPage() {
             <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Healthcare</h1>
           </div>
           <div className="flex shrink-0 items-center gap-3 pt-2">
+            <div role="group" aria-label="View" className="flex overflow-hidden rounded border border-white/15 text-xs">
+              <button onClick={() => pickMode('my')} aria-pressed={mode === 'my'} className={mode === 'my' ? 'bg-white/15 px-3 py-1 text-white' : 'px-3 py-1 text-gray-400 hover:text-white'}>My Health</button>
+              <button onClick={() => pickMode('clinic')} aria-pressed={mode === 'clinic'} className={mode === 'clinic' ? 'bg-white/15 px-3 py-1 text-white' : 'px-3 py-1 text-gray-400 hover:text-white'}>Clinic (training and demos)</button>
+            </div>
             <HeartPulse className="h-4 w-4 text-blue-300" aria-hidden />
           </div>
         </header>
 
         <main id="healthcare-main" className="min-w-0">
-          <EpicSection activeNav={active} onNavChange={go} />
+          {mode === 'clinic' ? (
+            <EpicSection activeNav={active} onNavChange={go} />
+          ) : chartFor ? (
+            <div className="space-y-3">
+              <button onClick={() => setChartFor(null)} className="text-xs text-gray-300 underline hover:text-white">← Back to My Health</button>
+              <PatientChartPanel patientId={chartFor} />
+            </div>
+          ) : (
+            <MyHealth onOpenChart={setChartFor} />
+          )}
         </main>
 
         {/* No live feed, realtime panel or live indicator here: nothing on this lens is live, and a feed of unrelated items
@@ -94,7 +114,7 @@ export default function HealthcareLensPage() {
         </div>
       </div>
 
-      <MobileTabBar
+      {mode === 'clinic' && <MobileTabBar
         tabs={[
           { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
           { id: 'patients', label: 'Pts', icon: Users },
@@ -107,7 +127,7 @@ export default function HealthcareLensPage() {
         ]}
         active={active}
         onSelect={(id) => go(id as EpicNav)}
-      />
+      />}
     </LensShell>
   );
 }

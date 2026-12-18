@@ -684,14 +684,14 @@ export default function registerPharmacyActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  registerLensAction("pharmacy", "today-doses", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "today-doses", (ctx, _a, params = {}) => {
   try {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
     const today = rday(rnow());
     const dow = new Date().getDay();
     const doses = [];
-    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived)) {
+    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)))) {
       const schedule = s.schedules.get(med.id);
       if (!schedule || !schedule.daysOfWeek.includes(dow)) continue;
       const logs = (s.doses.get(med.id) || []).filter((d) => d.date === today);
@@ -760,11 +760,11 @@ export default function registerPharmacyActions(registerLensAction) {
     return { ok: true, result: { refill } };
   });
 
-  registerLensAction("pharmacy", "refills-due", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "refills-due", (ctx, _a, params = {}) => {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
     const due = [];
-    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived)) {
+    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)))) {
       const perDay = scheduledPerDay(s.schedules.get(med.id));
       const daysOfSupply = perDay > 0 ? Math.floor(med.quantity / perDay) : null;
       if (daysOfSupply != null && daysOfSupply <= 7) {

@@ -1,0 +1,73 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+type Call = { domain: string; action: string; input: Record<string, unknown> };
+const calls: Call[] = [];
+let people: Array<Record<string, unknown>> = [];
+
+vi.mock('@/lib/api/client', () => {
+  const run = async (domain: string, action: string, input: Record<string, unknown>) => {
+    calls.push({ domain, action, input });
+    if (action === 'people-list') return { data: { ok: true, result: { people } } };
+    if (action === 'people-add') {
+      const p = { id: `p${people.length + 1}`, kind: input.kind, displayName: input.kind === 'self' ? 'Me' : String(input.name), dob: input.dob };
+      people = [...people, p];
+      return { data: { ok: true, result: { person: p } } };
+    }
+    if (action === 'today-doses') return { data: { ok: true, result: { doses: [] } } };
+    if (action === 'med-list') return { data: { ok: true, result: { medications: [{ id: 'm1', name: 'Warfarin', quantity: 10, refillsRemaining: 1 }, { id: 'm2', name: 'Ibuprofen', quantity: 5, refillsRemaining: 0 }] } } };
+    if (action === 'refill-list') return { data: { ok: true, result: { refills: [] } } };
+    if (action === 'refills-due') return { data: { ok: true, result: { due: [] } } };
+    if (action === 'appointment-list') return { data: { ok: true, result: { appointments: [] } } };
+    if (action === 'drugInteractionCheck') return { data: { ok: true, result: { interactions: [{ drug1: 'Warfarin', drug2: 'Ibuprofen', sentence: 'NSAIDs increase bleeding risk.', labelName: 'Warfarin Sodium', labelDate: '2024-01-01' }], noMatch: [], disclaimer: 'x' } } };
+    return { data: { ok: true, result: {} } };
+  };
+  return {
+    lensRun: vi.fn((a: unknown, b?: string, c?: Record<string, unknown>) =>
+      typeof a === 'string' ? run(a, b as string, c || {}) : run((a as Call).domain, (a as Call).action, (a as Call).input)),
+  };
+});
+
+import { MyHealth } from '@/components/healthcare/MyHealth';
+
+describe('My Health', () => {
+  beforeEach(() => { calls.length = 0; people = []; });
+
+  it('a fresh account is asked who it is keeping track of', async () => {
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByText('Who are you keeping track of?')).toBeTruthy();
+    expect(screen.getByText('Me')).toBeTruthy();
+    expect(screen.getByText('Someone I care for')).toBeTruthy();
+    expect(screen.getByText('A pet')).toBeTruthy();
+  });
+
+  it('picking "Someone I care for" creates a dependent and lands on their day', async () => {
+    render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.click(await screen.findByText('Someone I care for'));
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ada Reyes' } });
+    fireEvent.click(screen.getByText('Save'));
+    await waitFor(() => expect(screen.getByText('Today')).toBeTruthy());
+    expect(screen.getByText('Due soon')).toBeTruthy();
+    expect(screen.getByText('Medicines')).toBeTruthy();
+    const add = calls.find((c) => c.action === 'people-add');
+    expect(add?.input.kind).toBe('dependent');
+    // everything on the person's day is asked for that person only
+    expect(calls.filter((c) => c.action === 'med-list').every((c) => c.input.personId === 'p1')).toBe(true);
+  });
+
+  it('check my list shows a review row with the label sentence, in amber, never green', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
+    const { container } = render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.click(await screen.findByText('Check my list'));
+    expect(await screen.findByText(/NSAIDs increase bleeding risk/)).toBeTruthy();
+    expect(screen.getByText(/Review with a pharmacist/)).toBeTruthy();
+    expect(container.innerHTML).not.toMatch(/emerald|green|#86efac/);
+  });
+
+  it('a refill is requested for the medicine of the chosen person', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.click((await screen.findAllByText('Request refill'))[0]);
+    await waitFor(() => expect(calls.some((c) => c.action === 'refill-request' && c.input.medId === 'm1')).toBe(true));
+  });
+});

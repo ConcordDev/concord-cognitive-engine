@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Stethoscope, AlertTriangle, Activity, FlaskConical, Syringe, ClipboardList, Loader2, Plus, Search, Pencil, X, Check, Camera, Trash2, AlertCircle, Download } from 'lucide-react';
-import { ageLabel, sexLabel } from './age';
+import { ageLabel, sexLabel, chartName } from './age';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
@@ -324,9 +324,9 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
             <div className={cn(
               'w-12 h-12 rounded-full flex items-center justify-center text-base font-bold',
               p.sex === 'F' ? 'bg-rose-500/20 text-rose-200' : p.sex === 'M' ? 'bg-cyan-500/20 text-cyan-200' : 'bg-amber-500/20 text-amber-200',
-            )}>{p.firstName.slice(0, 1)}{p.lastName.slice(0, 1)}</div>
+            )}>{p.firstName.slice(0, 1)}{(p.lastName || '').slice(0, 1)}</div>
             <div>
-              <div className="text-base font-semibold text-white">{p.lastName}, {p.firstName}</div>
+              <div className="text-base font-semibold text-white">{chartName(p)}</div>
               <div className="text-[10px] text-gray-400 font-mono">{p.mrn}</div>
             </div>
           </div>
