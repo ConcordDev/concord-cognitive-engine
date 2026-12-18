@@ -454,6 +454,10 @@ export default function registerPharmacyActions(registerLensAction) {
     if (!schedule) return 0;
     return (schedule.times || []).length;
   }
+  // Only days the schedule has existed count as "scheduled". A schedule set up
+  // today with one dose taken is 1 of 1, not 1 of 30. A schedule saved before
+  // createdAt existed starts at its first logged dose; with neither there is
+  // nothing to measure against, so pct is null rather than a made-up number.
   function adherenceFor(s, medId, days) {
     const schedule = s.schedules.get(medId);
     if (!schedule) return { scheduled: 0, taken: 0, pct: null };
@@ -462,8 +466,15 @@ export default function registerPharmacyActions(registerLensAction) {
     const cutoff = Date.now() - days * RX_DAY;
     const recent = logs.filter((d) => new Date(d.createdAt).getTime() >= cutoff);
     const taken = recent.filter((d) => d.status === "taken").length;
-    const scheduled = perDay * days;
-    return { scheduled, taken, pct: scheduled > 0 ? Math.round((taken / scheduled) * 100) : null };
+    const firstLog = logs.map((d) => rday(d.date || d.createdAt)).filter(Boolean).sort()[0] || null;
+    const startDay = [schedule.createdAt && rday(schedule.createdAt), firstLog].filter(Boolean).sort()[0] || null;
+    let daysActive = 0;
+    if (startDay) {
+      const elapsed = Math.floor((Date.parse(`${rday(rnow())}T00:00:00Z`) - Date.parse(`${startDay}T00:00:00Z`)) / RX_DAY) + 1;
+      daysActive = Math.max(1, Math.min(days, elapsed));
+    }
+    const scheduled = perDay * daysActive;
+    return { scheduled, taken, pct: scheduled > 0 ? Math.min(100, Math.round((taken / scheduled) * 100)) : null, daysActive };
   }
 
   // ── Adherence RISK score ────────────────────────────────────────────
@@ -584,6 +595,7 @@ export default function registerPharmacyActions(registerLensAction) {
       daysOfWeek: Array.isArray(params.daysOfWeek) && params.daysOfWeek.length
         ? params.daysOfWeek.map((d) => Math.max(0, Math.min(6, Math.round(rnum(d)))))
         : [0, 1, 2, 3, 4, 5, 6],
+      createdAt: s.schedules.get(med.id)?.createdAt || rnow(),
       updatedAt: rnow(),
     };
     s.schedules.set(med.id, schedule);
