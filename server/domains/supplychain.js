@@ -1,6 +1,7 @@
 // server/domains/supplychain.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { randomBytes } from "crypto";
+import { findSku, ensureSku, stockList, qtyOrNull } from "../lib/ops-stock.js";
 import { up as ensureScOrgAuthSchema } from "../migrations/475_supplychain_org_access.js";
 import {
   createOrganization, getOrganization, joinOrganization, leaveOrganization,
@@ -858,13 +859,25 @@ export default function registerSupplychainActions(registerLensAction) {
       const scope = scScope(ctx, params, PLANNER_ONLY_WRITE);
       if (!scope.ok) return scope;
       const arr = scArr(s, s.workOrders, scope.key);
-      const qty = Math.max(1, scNum(params?.quantity, 1));
-      const unitCost = Math.max(0, scNum(params?.unitCost));
+      // Junk or negative numbers are refused, not quietly turned into 1 or 0.
+      let qty = 1;
+      if (params?.quantity !== undefined && params.quantity !== "") {
+        qty = Number(params.quantity);
+        if (typeof params.quantity === "boolean" || !Number.isFinite(qty) || qty <= 0) return { ok: false, error: "Quantity must be a number above 0" };
+      }
+      let unitCost = 0;
+      if (params?.unitCost !== undefined && params.unitCost !== "") {
+        unitCost = Number(params.unitCost);
+        if (typeof params.unitCost === "boolean" || !Number.isFinite(unitCost) || unitCost < 0) return { ok: false, error: "Unit cost must be zero or more" };
+      }
+      const skuIn = scClean(params?.sku);
+      const stockItem = skuIn ? findSku(scActor(ctx), skuIn) : null;
       const now = Date.now();
       const wo = {
         id: scId("wo"),
         poNumber: scClean(params?.poNumber) || nextPoNumber(s),
-        item: scClean(params?.item) || "Item",
+        item: scClean(params?.item) || (stockItem ? stockItem.name : "") || "Item",
+        sku: skuIn || null,
         supplier: scClean(params?.supplier),
         category: scClean(params?.category),
         quantity: qty, unitCost, totalCost: Math.round(qty * unitCost * 100) / 100,
@@ -872,7 +885,8 @@ export default function registerSupplychainActions(registerLensAction) {
         createdAt: now,
         dueAt: now + Math.max(1, scNum(params?.leadTimeDays, 14)) * 86400000,
         receivedQty: 0,
-        history: [{ at: now, stage: "requisition" }],
+        receipts: [],
+        history: [{ at: now, stage: "requisition", by: scActor(ctx) }],
       };
       arr.unshift(wo); scSave();
       return { ok: true, result: { workOrder: wo } };
@@ -893,11 +907,80 @@ export default function registerSupplychainActions(registerLensAction) {
       const curIdx = WO_STAGES.indexOf(wo.stage);
       const tgtIdx = WO_STAGES.indexOf(target);
       if (tgtIdx < curIdx) return { ok: false, error: "cannot move work order backward" };
+      // "received" and "closed" follow what actually arrived: Receive records
+      // the quantity and adds it to stock, then the order moves itself.
+      if (target === "received" && (wo.receivedQty || 0) < wo.quantity) return { ok: false, error: `Use Receive to record what arrived (${wo.quantity - (wo.receivedQty || 0)} still to come). Marking it received without counting would add nothing to stock.` };
+      if (target === "closed" && (wo.receivedQty || 0) < wo.quantity && wo.stage !== "closed") return { ok: false, error: "Receive the rest of this order before closing it" };
       wo.stage = target;
-      if (target === "received") wo.receivedQty = Math.min(wo.quantity, scNum(params?.receivedQty, wo.quantity));
-      wo.history.push({ at: Date.now(), stage: target });
+      wo.history.push({ at: Date.now(), stage: target, by: scActor(ctx) });
+      if (target === "approved") { wo.approvedBy = scActor(ctx); wo.approvedAt = Date.now(); }
       scSave();
       return { ok: true, result: { workOrder: wo } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Receiving adds what arrived to the one stock store and registers a lot.
+  // Partial receipts leave the order open at its current stage.
+  registerLensAction("supplychain", "poReceive", (ctx, _artifact, params) => {
+    try {
+      const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
+      const scope = scScope(ctx, params, PLANNER_ONLY_WRITE);
+      if (!scope.ok) return scope;
+      const arr = scArr(s, s.workOrders, scope.key);
+      const wo = arr.find(x => x.id === params?.workOrderId);
+      if (!wo) return { ok: false, error: "purchase order not found" };
+      if (wo.stage === "requisition" || wo.stage === "approved") return { ok: false, error: `${wo.poNumber} has not been ordered yet; mark it ordered first` };
+      const remaining = wo.quantity - (wo.receivedQty || 0);
+      if (remaining <= 0) return { ok: false, error: `${wo.poNumber} is fully received` };
+      const qty = qtyOrNull(params?.quantity);
+      if (qty == null || qty <= 0) return { ok: false, error: "Quantity received must be a number above 0" };
+      if (qty > remaining) return { ok: false, error: `Only ${remaining} are still to come on ${wo.poNumber}` };
+      const sku = scClean(params?.sku) || wo.sku;
+      if (!sku) return { ok: false, error: "Choose which stock item this adds to (SKU)" };
+      const userId = scActor(ctx);
+      if (!stockList(userId)) return { ok: false, error: "state unavailable" };
+      const lotNumber = scClean(params?.lot, 80) || `${wo.poNumber}-${(wo.receipts?.length || 0) + 1}`;
+      const mfg = globalThis._concordSTATE.manufacturingLens;
+      if (!(mfg.lots instanceof Map)) mfg.lots = new Map();
+      if (!mfg.lots.has(userId)) mfg.lots.set(userId, []);
+      const lots = mfg.lots.get(userId);
+      if (lots.some((l) => l.lotNumber === lotNumber)) return { ok: false, error: `Lot ${lotNumber} already exists; use another lot number` };
+      const item = ensureSku(userId, sku, { name: wo.item, kind: "raw_material" });
+      const before = item.onHand;
+      // Weighted-average cost, so the BOM roll-up follows what was really paid.
+      if (wo.unitCost > 0) item.unitCost = Math.round(((before * (item.unitCost || 0) + qty * wo.unitCost) / (before + qty)) * 10000) / 10000;
+      item.onHand = before + qty;
+      lots.push({ id: scId("lot"), lotNumber, material: item.name, sku, kind: "raw_material", quantity: qty, supplier: wo.supplier || null, workOrderId: null, poNumber: wo.poNumber, parentLots: [], createdAt: new Date().toISOString() });
+      wo.sku = wo.sku || sku;
+      wo.receivedQty = (wo.receivedQty || 0) + qty;
+      (wo.receipts = wo.receipts || []).push({ at: Date.now(), quantity: qty, lot: lotNumber, sku, by: userId });
+      if (wo.receivedQty >= wo.quantity) { wo.stage = "received"; wo.history.push({ at: Date.now(), stage: "received", by: userId }); }
+      scSave();
+      return { ok: true, result: { workOrder: wo, stock: { sku, before, after: item.onHand }, lot: lotNumber, open: wo.receivedQty < wo.quantity } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Items at or under their reorder point, with a quantity that would bring
+  // them back to it, and the supplier they were last received from.
+  registerLensAction("supplychain", "reorderSuggestions", (ctx, _artifact, params) => {
+    try {
+      const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
+      const userId = scActor(ctx);
+      const list = stockList(userId) || [];
+      const scope = scScope(ctx, params, null);
+      if (!scope.ok) return scope;
+      const pos = scArr(s, s.workOrders, scope.key);
+      const suggestions = [];
+      for (const it of list) {
+        if (!(it.reorderPoint > 0)) continue;
+        const available = it.onHand - it.allocated;
+        if (available > it.reorderPoint) continue;
+        const open = pos.filter((w) => w.sku === it.sku && w.stage !== "received" && w.stage !== "closed").reduce((t, w) => t + (w.quantity - (w.receivedQty || 0)), 0);
+        const need = Math.round((it.reorderPoint - available - open) * 10000) / 10000;
+        const last = pos.find((w) => w.sku === it.sku && w.supplier);
+        suggestions.push({ sku: it.sku, name: it.name, available, reorderPoint: it.reorderPoint, onOrder: open, quantity: need > 0 ? need : 0, supplier: last?.supplier || null, unitCost: it.unitCost || 0 });
+      }
+      return { ok: true, result: { suggestions: suggestions.filter((x) => x.quantity > 0) } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 

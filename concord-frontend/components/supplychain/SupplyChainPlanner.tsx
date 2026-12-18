@@ -97,8 +97,12 @@ interface WorkOrder {
   id: string; poNumber: string; item: string; supplier: string; quantity: number;
   unitCost: number; totalCost: number; stage: string; createdAt: number; dueAt: number;
   receivedQty: number; overdue: boolean; progressPct: number;
-  history: { at: number; stage: string }[];
+  history: { at: number; stage: string; by?: string }[];
+  sku?: string | null;
+  approvedAt?: number;
+  receipts?: { at: number; quantity: number; lot: string; sku: string }[];
 }
+interface ReorderSuggestion { sku: string; name: string; available: number; reorderPoint: number; onOrder: number; quantity: number; supplier: string | null; unitCost: number }
 interface WorkOrderList {
   workOrders: WorkOrder[]; byStage: Record<string, number>; stages: string[];
   openValue: number; overdueCount: number;
@@ -803,11 +807,19 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
   const [item, setItem] = useState(''); const [supplier, setSupplier] = useState('');
   const [qty, setQty] = useState('1'); const [cost, setCost] = useState('');
   const [lead, setLead] = useState('14'); const [category, setCategory] = useState('');
+  const [sku, setSku] = useState('');
+  const [suggestions, setSuggestions] = useState<ReorderSuggestion[]>([]);
+  const [receiving, setReceiving] = useState<{ id: string; quantity: string; lot: string; sku: string } | null>(null);
+  const [receiveError, setReceiveError] = useState<string | null>(null);
   // FIX-supplychain-007: in-lens search over the held purchase orders.
   const [poQuery, setPoQuery] = useState('');
 
   const load = useCallback(async () => {
-    try { setData(await run<WorkOrderList>('workOrderList')); }
+    try {
+      setData(await run<WorkOrderList>('workOrderList'));
+      const sug = await run<{ suggestions: ReorderSuggestion[] }>('reorderSuggestions').catch(() => null);
+      setSuggestions(sug?.suggestions ?? []);
+    }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
   }, [notify]);
 
@@ -818,15 +830,29 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
     setBusy(true);
     try {
       await run('workOrderCreate', {
-        item, supplier, quantity: num(qty, 1), unitCost: num(cost), leadTimeDays: num(lead, 14), category,
+        item, supplier, quantity: qty, unitCost: cost, leadTimeDays: num(lead, 14), category, sku,
       });
-      setItem(''); setSupplier(''); setQty('1'); setCost(''); setCategory('');
+      setItem(''); setSupplier(''); setQty('1'); setCost(''); setCategory(''); setSku('');
       await load(); notify({ kind: 'ok', text: 'Requisition created.' });
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   };
   const advance = async (id: string) => {
     try { await run('workOrderAdvance', { workOrderId: id }); await load(); }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
+  };
+  const orderSuggestion = async (sg: ReorderSuggestion) => {
+    try {
+      await run('workOrderCreate', { item: sg.name, sku: sg.sku, supplier: sg.supplier ?? '', quantity: sg.quantity, unitCost: sg.unitCost });
+      await load(); notify({ kind: 'ok', text: `Requisition drafted for ${sg.quantity} ${sg.sku}.` });
+    } catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
+  };
+  const receive = async () => {
+    if (!receiving) return;
+    setReceiveError(null);
+    try {
+      await run('poReceive', { workOrderId: receiving.id, quantity: receiving.quantity, lot: receiving.lot, sku: receiving.sku });
+      setReceiving(null); await load(); notify({ kind: 'ok', text: 'Received. Stock updated.' });
+    } catch (e) { setReceiveError((e as Error).message); }
   };
   const del = async (id: string) => {
     try { await run('workOrderDelete', { workOrderId: id }); await load(); }
@@ -837,6 +863,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
     <div className="space-y-3">
       <div className="rounded-md border border-zinc-800 bg-zinc-900/30 p-2.5 grid grid-cols-2 md:grid-cols-3 gap-2">
         <div><div className={LABEL}>Item</div><input className={INPUT} value={item} onChange={(e) => setItem(e.target.value)} /></div>
+        <div><div className={LABEL}>Stock SKU</div><input aria-label="Stock SKU" className={INPUT} value={sku} onChange={(e) => setSku(e.target.value)} placeholder="Adds to this SKU when received" /></div>
         <div><div className={LABEL}>Supplier</div><input className={INPUT} value={supplier} onChange={(e) => setSupplier(e.target.value)} /></div>
         <div><div className={LABEL}>Category</div><input className={INPUT} value={category} onChange={(e) => setCategory(e.target.value)} /></div>
         <div><div className={LABEL}>Quantity</div><input className={INPUT} type="number" value={qty} onChange={(e) => setQty(e.target.value)} /></div>
@@ -846,6 +873,21 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} New requisition
         </button>
       </div>
+
+      {suggestions.length > 0 && (
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-1" aria-label="Reorder suggestions">
+          <div className={LABEL}>Below reorder point</div>
+          {suggestions.map((sg) => (
+            <div key={sg.sku} className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-200">
+              <span className="font-mono">{sg.sku}</span>
+              <span className="text-zinc-400">{sg.available} available, reorder at {sg.reorderPoint}{sg.onOrder > 0 ? `, ${sg.onOrder} on order` : ''}</span>
+              <button type="button" onClick={() => void orderSuggestion(sg)} className={cn(BTN, 'ml-auto bg-amber-600 text-white hover:bg-amber-500 text-[10px]')}>
+                Order {sg.quantity}{sg.supplier ? ` from ${sg.supplier}` : ''}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {data && (
         <>
@@ -890,10 +932,28 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                     </div>
                   ))}
                 </div>
-                {wo.stage !== 'closed' && (
-                  <button onClick={() => advance(wo.id)} className={cn(BTN, 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 mt-1.5 text-[10px]')}>
-                    <ArrowRight className="w-3 h-3" /> Advance to next stage
+                <div className="mt-1 flex flex-wrap gap-x-3 text-[9px] text-zinc-400">
+                  {wo.history.map((h, i) => <span key={i}>{h.stage} {new Date(h.at).toLocaleDateString()}</span>)}
+                  {(wo.receivedQty > 0 || wo.stage === 'received') && <span className="text-emerald-300">{wo.receivedQty} of {wo.quantity} received</span>}
+                </div>
+                {wo.stage !== 'closed' && wo.stage !== 'received' && (wo.stage === 'ordered' || wo.stage === 'shipped') && (
+                  <button onClick={() => { setReceiveError(null); setReceiving({ id: wo.id, quantity: String(wo.quantity - wo.receivedQty), lot: '', sku: wo.sku ?? '' }); }} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 mt-1.5 text-[10px]')} aria-label={`Receive ${wo.poNumber}`}>
+                    Receive
                   </button>
+                )}
+                {wo.stage !== 'closed' && wo.stage !== 'shipped' && (
+                  <button onClick={() => advance(wo.id)} className={cn(BTN, 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 mt-1.5 ml-1.5 text-[10px]')}>
+                    <ArrowRight className="w-3 h-3" /> {wo.stage === 'received' ? 'Close order' : wo.stage === 'ordered' ? 'Mark shipped' : 'Advance to next stage'}
+                  </button>
+                )}
+                {receiving?.id === wo.id && (
+                  <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2 rounded-md border border-emerald-500/30 p-2">
+                    <div><div className={LABEL}>Quantity received</div><input aria-label="Quantity received" className={INPUT} type="number" min="0" value={receiving.quantity} onChange={(e) => setReceiving({ ...receiving, quantity: e.target.value })} /></div>
+                    <div><div className={LABEL}>Lot</div><input aria-label="Lot" className={INPUT} value={receiving.lot} onChange={(e) => setReceiving({ ...receiving, lot: e.target.value })} placeholder={`${wo.poNumber}-${(wo.receipts?.length ?? 0) + 1}`} /></div>
+                    <div><div className={LABEL}>Stock SKU</div><input aria-label="Receive into SKU" className={INPUT} value={receiving.sku} onChange={(e) => setReceiving({ ...receiving, sku: e.target.value })} /></div>
+                    <div className="flex items-end gap-1.5"><button onClick={() => void receive()} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 min-h-11')}>Add to stock</button><button onClick={() => setReceiving(null)} className={cn(BTN, 'bg-zinc-800 text-zinc-300 min-h-11')}>Cancel</button></div>
+                    {receiveError && <p role="alert" className="col-span-full text-[11px] text-rose-300">{receiveError}</p>}
+                  </div>
                 )}
               </div>
             ))}
