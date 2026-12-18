@@ -20,6 +20,8 @@ interface ChartDetail {
   patient: Patient;
   problems: Problem[];
   allergies: Allergy[];
+  /** Someone stated "no known allergies". An empty list alone never means that. */
+  nkda?: { at: string; by: string } | null;
   vitals: Vital[];
   labs: Lab[];
   immunizations: Immun[];
@@ -186,6 +188,13 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
     } catch (e) { console.error('[Chart] resolve', e); }
   }
 
+
+  async function setNkda(on: boolean) {
+    try {
+      await lensRun({ domain: 'healthcare', action: on ? 'allergies-nkda-set' : 'allergies-nkda-clear', input: { patientId } });
+      await refresh(true);
+    } catch (e) { console.error('[Chart] nkda', e); }
+  }
 
   async function deleteAllergy(id: string) {
     if (!confirm('Remove this allergy?')) return;
@@ -437,7 +446,17 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
                 <AllergyDraftForm patientId={patientId} onSaved={() => void refresh(true)} onClose={() => setShowAllergyForm(false)} />
               )}
               {data.allergies.length === 0 ? (
-                <div className="py-6 text-center text-xs text-emerald-300/70">No known allergies (NKDA)</div>
+                data.nkda ? (
+                  <div className="py-6 text-center text-xs text-gray-300 space-y-2">
+                    <span className="inline-block px-2 py-1 rounded bg-white/10">No known allergies · stated {new Date(data.nkda.at).toLocaleDateString()}</span>
+                    <div><button onClick={() => void setNkda(false)} className="text-[11px] underline text-gray-400">Undo</button></div>
+                  </div>
+                ) : (
+                  <div className="py-6 text-center text-xs text-gray-400 space-y-2">
+                    <div className="italic">No allergies recorded yet</div>
+                    <button onClick={() => void setNkda(true)} className="px-2.5 py-1 rounded border border-white/20 text-gray-200 hover:bg-white/10">Mark no known allergies</button>
+                  </div>
+                )
               ) : (
                 <ul className="divide-y divide-white/5">
                   {data.allergies.map(a => (

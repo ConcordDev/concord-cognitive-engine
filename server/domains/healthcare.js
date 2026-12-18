@@ -469,6 +469,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (!s.patients)      s.patients      = new Map();
     if (!s.problems)      s.problems      = new Map();
     if (!s.allergies)     s.allergies     = new Map();
+    if (!s.nkda)          s.nkda          = new Map(); // userId -> [{ patientId, at, by }] — someone stated "no known allergies"
     if (!s.vitals)        s.vitals        = new Map();
     if (!s.labs)          s.labs          = new Map();
     if (!s.immunizations) s.immunizations = new Map();
@@ -993,6 +994,7 @@ export default function registerHealthcareActions(registerLensAction) {
         patient: p,
         problems: filter(bucketH(s.problems, userId)),
         allergies: filter(bucketH(s.allergies, userId)),
+        nkda: bucketH(s.nkda, userId).find(x => x.patientId === id) || null,
         vitals: filter(bucketH(s.vitals, userId)).slice().sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 30),
         labs: filter(bucketH(s.labs, userId)).slice().sort((a, b) => b.collectedAt.localeCompare(a.collectedAt)).slice(0, 50),
         immunizations: filter(bucketH(s.immunizations, userId)),
@@ -1128,7 +1130,8 @@ export default function registerHealthcareActions(registerLensAction) {
     const patientId = String(params.patientId || "");
     if (!patientId) return { ok: false, error: "patientId required" };
     const list = bucketH(s.allergies, aidH(ctx)).filter(a => a.patientId === patientId);
-    return { ok: true, result: { allergies: list } };
+    const nkda = bucketH(s.nkda, aidH(ctx)).find(x => x.patientId === patientId) || null;
+    return { ok: true, result: { allergies: list, nkda } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -1153,8 +1156,40 @@ export default function registerHealthcareActions(registerLensAction) {
     };
     seq.alg++;
     bucketH(s.allergies, userId).push(allergy);
+    // Recording an allergy contradicts an earlier "no known allergies" statement.
+    const nk = bucketH(s.nkda, userId);
+    for (let k = nk.length - 1; k >= 0; k--) if (nk[k].patientId === patientId) nk.splice(k, 1);
     saveStateIfAvailable();
     return { ok: true, result: { allergy } };
+  });
+
+  // "No known allergies" is a clinical statement someone has to make. An empty
+  // list only means nothing has been recorded. This stores who said it and when.
+  registerLensAction("healthcare", "allergies-nkda-set", (ctx, _a, params = {}) => {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const patientId = String(params.patientId || "");
+    if (!patientId) return { ok: false, error: "patientId required" };
+    if (!bucketH(s.patients, userId).some(p => p.id === patientId)) return { ok: false, error: "patient not found" };
+    if (bucketH(s.allergies, userId).some(a => a.patientId === patientId)) {
+      return { ok: false, error: "has_allergies", message: "This person has allergies recorded. Remove them first if none are real." };
+    }
+    const nk = bucketH(s.nkda, userId);
+    for (let k = nk.length - 1; k >= 0; k--) if (nk[k].patientId === patientId) nk.splice(k, 1);
+    const entry = { patientId, at: isoH(), by: userId };
+    nk.push(entry);
+    saveStateIfAvailable();
+    return { ok: true, result: { nkda: entry } };
+  });
+
+  registerLensAction("healthcare", "allergies-nkda-clear", (ctx, _a, params = {}) => {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const patientId = String(params.patientId || "");
+    const nk = bucketH(s.nkda, aidH(ctx));
+    const before = nk.length;
+    for (let k = nk.length - 1; k >= 0; k--) if (nk[k].patientId === patientId) nk.splice(k, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { cleared: before - nk.length } };
   });
 
   registerLensAction("healthcare", "allergies-delete", (ctx, _a, params = {}) => {
@@ -2055,6 +2090,7 @@ Use only facts present in the input — never invent. If a section has no data, 
       activeProblems: problems.map(p => ({ name: p.name, icd10: p.icd10 })),
       medications: meds.map(m => ({ name: m.name, dose: m.dose, frequency: m.frequency })),
       allergies: allergies.map(a => a.allergen || a.name),
+      nkda: !!bucketH(s.nkda, userId).find(x => x.patientId === enc.patientId),
     };
     const text = [
       `AFTER-VISIT SUMMARY`,
@@ -2069,7 +2105,7 @@ Use only facts present in the input — never invent. If a section has no data, 
       ``,
       `Active problems: ${summary.activeProblems.map(p => p.name).join('; ') || 'none'}`,
       `Current medications: ${summary.medications.map(m => `${m.name}${m.dose ? ` ${m.dose}` : ''}`).join('; ') || 'none'}`,
-      `Allergies: ${summary.allergies.join('; ') || 'NKDA'}`,
+      `Allergies: ${summary.allergies.join('; ') || (summary.nkda ? 'No known allergies (stated)' : 'None recorded yet')}`,
     ].join('\n');
     return { ok: true, result: { summary, text } };
     } catch (e) { return handlerFailure(e); }
