@@ -92,7 +92,9 @@ export default function registerConsultingActions(registerLensAction) {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const engs = csEng(s, csActor(ctx)).map((e) => {
       const hours = e.timeEntries.reduce((n, t) => n + t.hours, 0);
-      return { ...e, loggedHours: hours, billed: Math.round(hours * e.rate),
+      const billedHours = e.timeEntries.filter((t) => t.invoiceId).reduce((n, t) => n + t.hours, 0);
+      return { ...e, loggedHours: csRound2(hours), billed: csRound2(hours * e.rate),
+        unbilled: csRound2((hours - billedHours) * e.rate), invoiced: csRound2(billedHours * e.rate),
         utilizationPct: e.budgetHours > 0 ? Math.round((hours / e.budgetHours) * 100) : 0 };
     });
     return { ok: true, result: { engagements: engs, count: engs.length } };
@@ -118,7 +120,8 @@ export default function registerConsultingActions(registerLensAction) {
         ok: false,
         error: "engagement_has_time",
         hours: csRound2(hours),
-        message: `This engagement has ${csRound2(hours)}h logged. Deleting it also deletes those time records.`,
+        entries: (arr[i].timeEntries || []).length,
+        message: `This engagement has ${(arr[i].timeEntries || []).length} time ${(arr[i].timeEntries || []).length === 1 ? "entry" : "entries"} (${csRound2(hours)} h) logged. Deleting it also deletes those time records.`,
       };
     }
     arr.splice(i, 1); saveConsulting();
@@ -133,7 +136,7 @@ export default function registerConsultingActions(registerLensAction) {
     const entry = { id: csId("te"), hours, note: csClean(params.note, 300) || "",
       date: csClean(params.date, 30) || new Date().toISOString().slice(0, 10) };
     e.timeEntries.push(entry); saveConsulting();
-    return { ok: true, result: { entry, billed: Math.round(hours * e.rate) } };
+    return { ok: true, result: { entry, billed: csRound2(hours * e.rate) } };
   });
   registerLensAction("consulting", "consulting-dashboard", (ctx, _a, _p = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -141,7 +144,7 @@ export default function registerConsultingActions(registerLensAction) {
     let hours = 0, billed = 0;
     for (const e of engs) { const h = e.timeEntries.reduce((n, t) => n + t.hours, 0); hours += h; billed += h * e.rate; }
     return { ok: true, result: { engagements: engs.length, active: engs.filter((e) => e.status === "active").length,
-      loggedHours: Math.round(hours * 10) / 10, billed: Math.round(billed) } };
+      loggedHours: csRound2(hours), billed: csRound2(billed) } };
   });
 
   // ─── Per-user collection helpers for the extended workflow ──────────
@@ -193,7 +196,8 @@ export default function registerConsultingActions(registerLensAction) {
     const invoice = {
       id: csId("inv"), number, engagementId: eng.id, engagementName: eng.name,
       client: eng.client, lineItems, subtotal, taxRate, tax, total: csRound2(subtotal + tax),
-      status: "issued", issuedAt: issued.toISOString().slice(0, 10),
+      // A new invoice is a draft: nothing is owed until the owner issues it on purpose.
+      status: "draft", dueInDays, issuedAt: null,
       dueDate: due.toISOString().slice(0, 10), paidAt: null, createdAt: issued.toISOString(),
     };
     for (const t of unbilled) t.invoiceId = invoice.id;
@@ -209,7 +213,7 @@ export default function registerConsultingActions(registerLensAction) {
       ...inv,
       status: inv.status === "issued" && inv.dueDate < today ? "overdue" : inv.status,
     }));
-    const outstanding = csRound2(invoices.filter((i) => i.status !== "paid").reduce((n, i) => n + i.total, 0));
+    const outstanding = csRound2(invoices.filter((i) => i.status === "issued" || i.status === "overdue").reduce((n, i) => n + i.total, 0));
     const overdue = csRound2(invoices.filter((i) => i.status === "overdue").reduce((n, i) => n + i.total, 0));
     const collected = csRound2(invoices.filter((i) => i.status === "paid").reduce((n, i) => n + i.total, 0));
     return { ok: true, result: { invoices, count: invoices.length, outstanding, overdue, collected } };
@@ -219,22 +223,50 @@ export default function registerConsultingActions(registerLensAction) {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const inv = csColl(s, "invoices", csActor(ctx)).find((x) => x.id === params.id);
     if (!inv) return { ok: false, error: "invoice not found" };
+    if (inv.status !== "issued") return { ok: false, error: "invoice_not_issued", message: inv.status === "draft" ? "Issue the invoice before marking it paid." : `A ${inv.status} invoice cannot be marked paid.` };
     inv.status = "paid";
     inv.paidAt = csClean(params.paidAt, 30) || new Date().toISOString().slice(0, 10);
     saveConsulting();
     return { ok: true, result: { invoice: inv } };
   });
+  registerLensAction("consulting", "invoice-issue", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const inv = csColl(s, "invoices", csActor(ctx)).find((x) => x.id === params.id);
+    if (!inv) return { ok: false, error: "invoice not found" };
+    if (inv.status !== "draft") return { ok: false, error: "invoice_not_draft", message: "Only a draft can be issued." };
+    const now = new Date();
+    inv.status = "issued";
+    inv.issuedAt = now.toISOString().slice(0, 10);
+    inv.dueDate = new Date(now.getTime() + (inv.dueInDays || 30) * 86400000).toISOString().slice(0, 10);
+    saveConsulting();
+    return { ok: true, result: { invoice: inv } };
+  });
+  function csReleaseEntries(s, u, inv) {
+    const eng = csEng(s, u).find((x) => x.id === inv.engagementId);
+    if (eng) for (const t of eng.timeEntries) if (t.invoiceId === inv.id) delete t.invoiceId;
+  }
+  // Only a draft can be deleted. An invoice that was issued stays on the books and is voided.
   registerLensAction("consulting", "invoice-delete", (ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = csColl(s, "invoices", csActor(ctx));
+    const u = csActor(ctx);
+    const arr = csColl(s, "invoices", u);
     const i = arr.findIndex((x) => x.id === params.id);
     if (i < 0) return { ok: false, error: "invoice not found" };
-    const removed = arr[i];
-    // Release time entries back to unbilled.
-    const eng = csEng(s, csActor(ctx)).find((x) => x.id === removed.engagementId);
-    if (eng) for (const t of eng.timeEntries) if (t.invoiceId === removed.id) delete t.invoiceId;
+    if (arr[i].status !== "draft") return { ok: false, error: "invoice_not_draft", message: "An issued invoice cannot be deleted. Void it instead; it stays on the record." };
+    csReleaseEntries(s, u, arr[i]);
     arr.splice(i, 1); saveConsulting();
     return { ok: true, result: { deleted: params.id } };
+  });
+  registerLensAction("consulting", "invoice-void", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const u = csActor(ctx);
+    const inv = csColl(s, "invoices", u).find((x) => x.id === params.id);
+    if (!inv) return { ok: false, error: "invoice not found" };
+    if (inv.status !== "issued") return { ok: false, error: "invoice_not_voidable", message: inv.status === "paid" ? "A paid invoice cannot be voided." : `A ${inv.status} invoice cannot be voided.` };
+    inv.status = "void"; inv.voidedAt = new Date().toISOString().slice(0, 10);
+    csReleaseEntries(s, u, inv);
+    saveConsulting();
+    return { ok: true, result: { invoice: inv } };
   });
   // Plain-text invoice document for PDF/print export (client renders to PDF).
   registerLensAction("consulting", "invoice-export", (ctx, _a, params = {}) => {
@@ -562,7 +594,7 @@ export default function registerConsultingActions(registerLensAction) {
     const entry = { id: csId("te"), hours, note: csClean(params.note, 300) || timer.note,
       date: new Date().toISOString().slice(0, 10) };
     eng.timeEntries.push(entry); s.timers.delete(u); saveConsulting();
-    return { ok: true, result: { entry, billed: Math.round(hours * eng.rate) } };
+    return { ok: true, result: { entry, billed: csRound2(hours * eng.rate) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
   registerLensAction("consulting", "timer-cancel", (ctx, _a, _p = {}) => {

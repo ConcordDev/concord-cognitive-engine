@@ -73,7 +73,7 @@ const LENS_MACROS = [
   "engagementScope", "utilizationRate", "proposalScore", "clientHealth",
   "engagement-create", "engagement-list", "engagement-update", "engagement-delete",
   "time-log", "consulting-dashboard",
-  "invoice-create", "invoice-list", "invoice-mark-paid", "invoice-delete", "invoice-export",
+  "invoice-create", "invoice-list", "invoice-mark-paid", "invoice-issue", "invoice-void", "invoice-delete", "invoice-export",
   "proposal-templates", "proposal-create", "proposal-list", "proposal-update-section",
   "proposal-sign", "proposal-delete",
   "consultant-create", "consultant-delete", "allocation-create", "allocation-delete", "staffing-plan",
@@ -216,9 +216,12 @@ describe("consulting.invoice-create — subtotal/tax/total + no double-bill", ()
     assert.equal(r.result.invoice.subtotal, 1600); // 8h × 200
     assert.equal(r.result.invoice.tax, 160);
     assert.equal(r.result.invoice.total, 1760);
-    assert.equal(r.result.invoice.status, "issued");
+    assert.equal(r.result.invoice.status, "draft"); // changed on purpose: invoices start as drafts
     assert.equal(r.result.invoice.lineItems.length, 2);
     // invoice-list rollup the InvoiceManager reads
+    // Changed on purpose: a draft is not owed yet; only an issued invoice counts as outstanding.
+    assert.equal(call("invoice-list", ctxA, {}).result.outstanding, 0);
+    call("invoice-issue", ctxA, { id: r.result.invoice.id });
     const list = call("invoice-list", ctxA, {});
     assert.equal(list.result.outstanding, 1760);
   });

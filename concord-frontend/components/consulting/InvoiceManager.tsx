@@ -3,8 +3,10 @@
 /**
  * InvoiceManager — generate invoices from logged time, mark paid,
  * export a printable document, and track outstanding / overdue / collected
- * totals. Wires consulting.invoice-create / invoice-list / invoice-mark-paid
- * / invoice-delete / invoice-export.
+ * totals. A new invoice is a Draft; Issue is a confirmed step; an issued
+ * invoice is voided, never deleted. Wires consulting.invoice-create /
+ * invoice-list / invoice-issue / invoice-mark-paid / invoice-void /
+ * invoice-delete (drafts only) / invoice-export.
  */
 
 import { useState } from 'react';
@@ -12,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FileText, Loader2, Trash2, Check, Download, Plus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { usd } from './money';
 
 interface LineItem { timeEntryId: string; hours: number; date: string; note: string; rate: number; amount: number }
 interface Invoice {
@@ -22,6 +25,8 @@ interface Invoice {
 interface EngagementOption { id: string; name: string }
 
 const STATUS_COLOR: Record<string, string> = {
+  draft: 'text-zinc-300 bg-zinc-700/40',
+  void: 'text-zinc-500 bg-zinc-800 line-through',
   issued: 'text-sky-400 bg-sky-500/10',
   paid: 'text-emerald-400 bg-emerald-500/10',
   overdue: 'text-rose-400 bg-rose-500/10',
@@ -65,6 +70,18 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
     setEngId(''); setTaxRate(''); setDueInDays('');
     await refetch();
   }
+  const [confirmIssue, setConfirmIssue] = useState<Invoice | null>(null);
+  async function issue(inv: Invoice) {
+    const r = await lensRun('consulting', 'invoice-issue', { id: inv.id });
+    if (!r.data?.ok) setError(r.data?.message || r.data?.error || 'Could not issue the invoice');
+    setConfirmIssue(null);
+    await refetch();
+  }
+  async function voidInvoice(id: string) {
+    const r = await lensRun('consulting', 'invoice-void', { id });
+    if (!r.data?.ok) setError(r.data?.message || r.data?.error || 'Could not void the invoice');
+    await refetch();
+  }
   async function markPaid(id: string) {
     await lensRun('consulting', 'invoice-mark-paid', { id });
     await refetch();
@@ -96,7 +113,7 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         {([['Outstanding', totals.outstanding, 'text-amber-400'], ['Overdue', totals.overdue, 'text-rose-400'], ['Collected', totals.collected, 'text-emerald-400']] as const).map(([l, v, c]) => (
           <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2 text-center">
-            <p className={`text-base font-bold ${c}`}>${v.toLocaleString()}</p>
+            <p className={`text-base font-bold ${c}`}>{usd(v)}</p>
             <p className="text-[10px] text-zinc-400 uppercase tracking-wide">{l}</p>
           </div>
         ))}
@@ -136,19 +153,37 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
               <FileText className="w-4 h-4 text-indigo-400 shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold text-zinc-100 truncate">{inv.number} · {inv.client}</p>
-                <p className="text-[10px] text-zinc-400">{inv.engagementName} · {inv.lineItems.length} items · issued {inv.issuedAt} · due {inv.dueDate}</p>
+                <p className="text-[10px] text-zinc-400">{inv.engagementName} · {inv.lineItems.length} items · {inv.issuedAt ? `issued ${inv.issuedAt} · due ${inv.dueDate}` : 'not issued yet'}</p>
               </div>
-              <span className="text-sm font-bold text-zinc-100">${inv.total.toLocaleString()}</span>
+              <span className="text-sm font-bold text-zinc-100">{usd(inv.total)}</span>
               <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold uppercase ${STATUS_COLOR[inv.status] || 'text-zinc-400 bg-zinc-800'}`}>{inv.status}</span>
               <button onClick={() => exportInvoice(inv)} aria-label="Export" className="text-zinc-400 hover:text-indigo-400"><Download className="w-3.5 h-3.5" /></button>
-              {inv.status !== 'paid' && (
-                <button onClick={() => markPaid(inv.id)} aria-label="Mark paid" className="text-zinc-400 hover:text-emerald-400"><Check className="w-3.5 h-3.5" /></button>
+              {inv.status === 'draft' && (
+                <button onClick={() => setConfirmIssue(inv)} className="min-h-11 px-2 text-[11px] rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Issue</button>
               )}
-              <StickyDeleteConfirm onConfirm={() => { void del(inv.id); }} armLabel={<Trash2 className="w-3.5 h-3.5" />} armAriaLabel={`Delete invoice ${inv.number}`} confirmAriaLabel={`Confirm delete invoice ${inv.number}`} className="opacity-0 group-hover:opacity-100 text-rose-400" />
+              {(inv.status === 'issued' || inv.status === 'overdue') && (
+                <>
+                  <button onClick={() => markPaid(inv.id)} aria-label="Mark paid" className="text-zinc-400 hover:text-emerald-400"><Check className="w-3.5 h-3.5" /></button>
+                  <StickyDeleteConfirm onConfirm={() => { void voidInvoice(inv.id); }} armLabel={<span className="text-[11px]">Void</span>} armAriaLabel={`Void invoice ${inv.number}`} confirmAriaLabel={`Confirm void invoice ${inv.number}`} className="text-zinc-400 hover:text-rose-400" />
+                </>
+              )}
+              {inv.status === 'draft' && (
+                <StickyDeleteConfirm onConfirm={() => { void del(inv.id); }} armLabel={<Trash2 className="w-3.5 h-3.5" />} armAriaLabel={`Delete invoice ${inv.number}`} confirmAriaLabel={`Confirm delete invoice ${inv.number}`} className="text-rose-400" />
+              )}
             </div>
           </li>
         ))}
       </ul>
+
+      {confirmIssue && (
+        <div role="alertdialog" aria-label="Issue invoice" className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 p-3 text-xs text-zinc-200">
+          <p>Issue {confirmIssue.number} to {confirmIssue.client} for {usd(confirmIssue.total)}? It will count as owed and can no longer be deleted, only voided. Concord does not send it for you.</p>
+          <div className="mt-2 flex gap-2">
+            <button onClick={() => issue(confirmIssue)} className="min-h-11 rounded bg-indigo-600 px-3 font-semibold text-white">Issue invoice</button>
+            <button onClick={() => setConfirmIssue(null)} className="min-h-11 rounded bg-zinc-800 px-3 text-zinc-300">Keep as draft</button>
+          </div>
+        </div>
+      )}
 
       {exportDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setExportDoc(null)} role="button" tabIndex={0}>

@@ -12,9 +12,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Trash2, Loader2, Pencil, Check, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { usd } from './money';
 
 interface TimeEntry { id: string; hours: number; note: string; date: string }
-interface Engagement { id: string; name: string; client: string; rate: number; budgetHours: number; status: string; timeEntries: TimeEntry[]; loggedHours: number; billed: number; utilizationPct: number }
+interface Engagement { id: string; name: string; client: string; rate: number; budgetHours: number; status: string; timeEntries: TimeEntry[]; loggedHours: number; billed: number; unbilled: number; invoiced: number; utilizationPct: number }
 interface Dash { engagements: number; active: number; loggedHours: number; billed: number }
 
 const EDITABLE_STATUSES = ['active', 'on_hold', 'complete'] as const;
@@ -145,7 +146,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
 
       {dash && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-          {([['Engagements', dash.engagements], ['Active', dash.active], ['Hours', dash.loggedHours], ['Billed', `$${dash.billed.toLocaleString()}`]] as const).map(([l, v]) => (
+          {([['Engagements', dash.engagements], ['Active', dash.active], ['Hours', dash.loggedHours], ['Billed', usd(dash.billed)]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>
               <p className="text-[9px] text-zinc-400 uppercase tracking-wide">{l}</p>
@@ -181,7 +182,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
             <div className="group flex items-center gap-2">
               <button onClick={() => setActive(active === e.id ? null : e.id)} className="text-left min-w-0 flex-1">
                 <p className="text-xs font-semibold text-zinc-100 truncate">{e.name}</p>
-                <p className="text-[10px] text-zinc-400">{e.client} · {e.loggedHours}h logged · ${e.billed.toLocaleString()} billed · {e.utilizationPct}% of budget · {e.status}</p>
+                <p className="text-[10px] text-zinc-400">{e.client} · {e.loggedHours} h logged · {usd(e.unbilled)} unbilled · {usd(e.invoiced)} invoiced · {e.utilizationPct}% of budget · {e.status}</p>
               </button>
               <button aria-label={`Edit ${e.name}`} onClick={() => openEdit(e)} className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-indigo-300"><Pencil className="w-3 h-3" /></button>
               <StickyDeleteConfirm onConfirm={() => { void delEng(e); }} className="text-rose-400" armAriaLabel={`Delete ${e.name}`} confirmLabel={e.loggedHours > 0 ? `Delete “${e.name}”? Also deletes ${e.loggedHours}h of logged time.` : `Delete “${e.name}”?`} confirmAriaLabel={`Confirm delete ${e.name}`} armLabel={<Trash2 className="w-3 h-3" />} />

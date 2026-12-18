@@ -39,7 +39,7 @@ describe("consulting.invoice-* (invoicing from logged time)", () => {
     assert.equal(r.result.invoice.subtotal, 1600);
     assert.equal(r.result.invoice.tax, 160);
     assert.equal(r.result.invoice.total, 1760);
-    assert.equal(r.result.invoice.status, "issued");
+    assert.equal(r.result.invoice.status, "draft"); // changed on purpose: invoices start as drafts
     assert.equal(r.result.invoice.lineItems.length, 2);
   });
 
@@ -61,11 +61,48 @@ describe("consulting.invoice-* (invoicing from logged time)", () => {
     const eng = makeEngagement();
     call("time-log", ctxA, { engagementId: eng.id, hours: 2 });
     const inv = call("invoice-create", ctxA, { engagementId: eng.id }).result.invoice;
+    assert.equal(call("invoice-mark-paid", ctxA, { id: inv.id }).error, "invoice_not_issued");
+    assert.equal(call("invoice-issue", ctxA, { id: inv.id }).ok, true);
     const paid = call("invoice-mark-paid", ctxA, { id: inv.id });
     assert.equal(paid.ok, true);
     assert.equal(paid.result.invoice.status, "paid");
     const list = call("invoice-list", ctxA, {});
     assert.equal(list.result.collected, 400);
+  });
+
+  it("a draft can be deleted; an issued invoice is voided, never deleted, and its time is freed", () => {
+    const eng = makeEngagement();
+    call("time-log", ctxA, { engagementId: eng.id, hours: 1 });
+    const d = call("invoice-create", ctxA, { engagementId: eng.id }).result.invoice;
+    assert.equal(call("invoice-delete", ctxA, { id: d.id }).ok, true);
+    const inv = call("invoice-create", ctxA, { engagementId: eng.id }).result.invoice;
+    assert.equal(call("invoice-void", ctxA, { id: inv.id }).error, "invoice_not_voidable");
+    call("invoice-issue", ctxA, { id: inv.id });
+    assert.equal(call("invoice-list", ctxA, {}).result.outstanding, 200);
+    assert.equal(call("invoice-delete", ctxA, { id: inv.id }).error, "invoice_not_draft");
+    assert.equal(call("invoice-void", ctxA, { id: inv.id }).result.invoice.status, "void");
+    assert.equal(call("invoice-list", ctxA, {}).result.outstanding, 0);
+    assert.equal(call("invoice-create", ctxA, { engagementId: eng.id }).ok, true, "time is billable again after a void");
+  });
+
+  it("money is to the cent: 36 s at $85/h is $0.85 in the log, the list and the dashboard", () => {
+    const eng = call("engagement-create", ctxA, { name: "Cents", client: "Acme", rate: 85 }).result.engagement;
+    const e = call("time-log", ctxA, { engagementId: eng.id, hours: 0.01 });
+    assert.equal(e.result.billed, 0.85);
+    const row = call("engagement-list", ctxA, {}).result.engagements.find((x) => x.id === eng.id);
+    assert.equal(row.billed, 0.85);
+    assert.equal(row.unbilled, 0.85);
+    assert.equal(row.invoiced, 0);
+    assert.equal(call("consulting-dashboard", ctxA, {}).result.billed, 0.85);
+  });
+
+  it("deleting an engagement with time says how many entries go with it", () => {
+    const eng = makeEngagement();
+    call("time-log", ctxA, { engagementId: eng.id, hours: 1 });
+    call("time-log", ctxA, { engagementId: eng.id, hours: 2 });
+    const r = call("engagement-delete", ctxA, { id: eng.id });
+    assert.equal(r.entries, 2);
+    assert.match(r.message, /2 time entries/);
   });
 
   it("exports a printable invoice document", () => {
