@@ -1401,61 +1401,64 @@ export default function registerMentalhealthActions(registerLensAction) {
     const days = Math.max(7, Math.min(365, Math.round(mhNum(params.days, 30))));
     const cutoff = new Date(Date.now() - days * MH_DAY).toISOString().slice(0, 10);
 
-    const moods = (s.moods.get(userId) || []).filter((m) => m.date >= cutoff)
-      .sort((a, b) => a.date.localeCompare(b.date));
-    const sleep = (s.sleep.get(userId) || []).filter((x) => x.date >= cutoff);
-    const sessions = (s.sessions.get(userId) || []).filter((x) => x.date >= cutoff);
-    const worksheets = (s.worksheets.get(userId) || []).filter((w) => w.date >= cutoff && w.status !== "draft");
-    const gratitude = (s.gratitude.get(userId) || []).filter((g) => g.date >= cutoff);
+    // Only the sections the person ticks go into the report. Journal is never
+    // included unless asked for by name.
+    const ALL = ["mood", "sleep", "practice", "worksheets", "gratitude", "journal"];
+    const picked = new Set(Array.isArray(params.sections) ? params.sections.filter((x) => ALL.includes(x)) : ["mood", "sleep", "practice"]);
+    const today = mhDay(mhNow());
 
-    const moodAvg = moods.length
-      ? Math.round((moods.reduce((a, m) => a + m.mood, 0) / moods.length) * 100) / 100 : null;
-    const sleepAvg = sleep.length
-      ? Math.round((sleep.reduce((a, x) => a + x.hoursSlept, 0) / sleep.length) * 100) / 100 : null;
+    const out = {};
+    const lines = [`Mind Self-Tracking Report`, `Period: ${cutoff} to ${today} (${days} days)`, ``];
+    const summary = { periodDays: days, from: cutoff, to: today, sections: ALL.filter((x) => picked.has(x)) };
+    let csv = "";
+    let moodLog = [];
 
-    const summary = {
-      periodDays: days,
-      from: cutoff,
-      to: mhDay(mhNow()),
-      moodEntries: moods.length,
-      avgMood: moodAvg,
-      lowestMood: moods.length ? Math.min(...moods.map((m) => m.mood)) : null,
-      highestMood: moods.length ? Math.max(...moods.map((m) => m.mood)) : null,
-      sleepNights: sleep.length,
-      avgSleepHours: sleepAvg,
-      mindfulnessSessions: sessions.length,
-      mindfulnessMinutes: sessions.reduce((a, x) => a + x.durationMin, 0),
-      worksheetsCompleted: worksheets.length,
-      gratitudeEntries: gratitude.length,
-    };
+    if (picked.has("mood")) {
+      moodLog = (s.moods.get(userId) || []).filter((m) => m.date >= cutoff).sort((a, b) => a.date.localeCompare(b.date));
+      const avg = moodLog.length ? Math.round((moodLog.reduce((a, m) => a + m.mood, 0) / moodLog.length) * 100) / 100 : null;
+      Object.assign(summary, {
+        moodEntries: moodLog.length, avgMood: avg,
+        lowestMood: moodLog.length ? Math.min(...moodLog.map((m) => m.mood)) : null,
+        highestMood: moodLog.length ? Math.max(...moodLog.map((m) => m.mood)) : null,
+      });
+      const header = "date,mood,energy,label,note";
+      const rows = moodLog.map((m) => [m.date, m.mood, m.energy == null ? "" : m.energy, m.label || "", (m.note || "").replace(/"/g, '""')]
+        .map((c) => (/[",\n]/.test(String(c)) ? `"${c}"` : String(c))).join(","));
+      csv = [header, ...rows].join("\n");
+      lines.push(`Mood: ${moodLog.length} check-ins, average ${avg ?? "n/a"}/5 (range ${summary.lowestMood ?? "-"}-${summary.highestMood ?? "-"})`);
+      out.moodLog = moodLog;
+    }
+    if (picked.has("sleep")) {
+      const sleep = (s.sleep.get(userId) || []).filter((x) => x.date >= cutoff);
+      const avg = sleep.length ? Math.round((sleep.reduce((a, x) => a + x.hoursSlept, 0) / sleep.length) * 100) / 100 : null;
+      Object.assign(summary, { sleepNights: sleep.length, avgSleepHours: avg });
+      lines.push(`Sleep: ${sleep.length} nights logged, average ${avg ?? "n/a"} hours`);
+    }
+    if (picked.has("practice")) {
+      const sessions = (s.sessions.get(userId) || []).filter((x) => x.date >= cutoff);
+      Object.assign(summary, { mindfulnessSessions: sessions.length, mindfulnessMinutes: sessions.reduce((a, x) => a + x.durationMin, 0) });
+      lines.push(`Practice: ${sessions.length} sits, ${summary.mindfulnessMinutes} minutes`);
+    }
+    if (picked.has("worksheets")) {
+      const w = (s.worksheets.get(userId) || []).filter((x) => x.date >= cutoff && x.status !== "draft");
+      summary.worksheetsCompleted = w.length;
+      lines.push(`Worksheets completed: ${w.length}`);
+      out.worksheets = w;
+    }
+    if (picked.has("gratitude")) {
+      const g = (s.gratitude.get(userId) || []).filter((x) => x.date >= cutoff);
+      summary.gratitudeEntries = g.length;
+      lines.push(`Gratitude entries: ${g.length}`);
+    }
+    if (picked.has("journal")) {
+      const j = mhListB(s.journal, userId).filter((x) => String(x.date || x.createdAt || "").slice(0, 10) >= cutoff);
+      summary.journalEntries = j.length;
+      lines.push(`Journal entries: ${j.length} (titles only)`);
+      out.journalTitles = j.map((x) => ({ date: String(x.date || x.createdAt || "").slice(0, 10), title: x.title || "" }));
+    }
+    lines.push(``, `Generated from Concord Mind for sharing with a care provider.`, `This is self-reported tracking data, not a clinical assessment.`);
 
-    // CSV of the day-level mood log — the part a clinician most often wants.
-    const header = "date,mood,energy,label,note";
-    const rows = moods.map((m) => [
-      m.date, m.mood, m.energy == null ? "" : m.energy,
-      m.label || "",
-      (m.note || "").replace(/"/g, '""'),
-    ].map((c) => (/[",\n]/.test(String(c)) ? `"${c}"` : String(c))).join(","));
-    const csv = [header, ...rows].join("\n");
-
-    const text = [
-      `Mental Health Self-Tracking Report`,
-      `Period: ${cutoff} to ${mhDay(mhNow())} (${days} days)`,
-      ``,
-      `Mood: ${summary.moodEntries} entries, average ${moodAvg ?? "n/a"}/5 (range ${summary.lowestMood ?? "-"}-${summary.highestMood ?? "-"})`,
-      `Sleep: ${summary.sleepNights} nights logged, average ${sleepAvg ?? "n/a"} hours`,
-      `Mindfulness: ${summary.mindfulnessSessions} sessions, ${summary.mindfulnessMinutes} minutes`,
-      `CBT/DBT worksheets completed: ${summary.worksheetsCompleted}`,
-      `Gratitude entries: ${summary.gratitudeEntries}`,
-      ``,
-      `Generated by Concord Mental Health lens for sharing with a care provider.`,
-      `This is self-reported tracking data, not a clinical assessment.`,
-    ].join("\n");
-
-    return {
-      ok: true,
-      result: { summary, csv, text, moodLog: moods, worksheets },
-    };
+    return { ok: true, result: { summary, csv, text: lines.join("\n"), ...out } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 }
