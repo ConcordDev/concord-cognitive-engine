@@ -62,7 +62,7 @@ function MedBottle({ med, supplyDays, dosesToday, selected, onPick }: {
   const bodyTop = 34, bodyH = 106;
   const fillH = bodyH * fill;
   return (
-    <button type="button" onClick={onPick} aria-pressed={selected} aria-label={`${med.name}${med.strength ? ` ${med.strength}` : ''}: ${med.quantity <= 0 ? 'count not set' : supplyDays == null ? `${med.quantity} on hand` : `about ${supplyDays} days left`}${waiting ? ', a dose is waiting' : allTaken ? ', taken today' : ''}`}
+    <button type="button" onClick={onPick} aria-pressed={selected} aria-label={`${med.name}${med.strength ? ` ${med.strength}` : ''}: ${med.quantity <= 0 ? 'no count' : supplyDays == null ? `${med.quantity} on hand` : `about ${supplyDays} days left`}${waiting ? ', a dose is waiting' : allTaken ? ', taken today' : ''}`}
       className="cbh-bottle" data-selected={selected} data-waiting={waiting} data-low={low}>
       <svg viewBox="0 0 96 150" width="96" height="150" aria-hidden="true">
         <defs>
@@ -82,7 +82,7 @@ function MedBottle({ med, supplyDays, dosesToday, selected, onPick }: {
         <rect x="14" y="62" width="68" height="5" fill="#c47a1c" />
         <text x="48" y="84" textAnchor="middle" className="cbh-label-name">{name}</text>
         <text x="48" y="97" textAnchor="middle" className="cbh-label-sub">{med.strength || (med.quantity > 0 ? `${med.quantity} on hand` : '')}</text>
-        <text x="48" y="109" textAnchor="middle" className="cbh-label-sub">{med.quantity <= 0 ? 'count not set' : supplyDays == null ? `${med.quantity} on hand` : `${supplyDays} d left`}</text>
+        <text x="48" y="109" textAnchor="middle" className="cbh-label-sub">{med.quantity <= 0 ? 'no count' : supplyDays == null ? `${med.quantity} on hand` : `${supplyDays} d left`}</text>
         <path d="M22 40c-2 20-2 60 0 90" stroke="#fff" strokeOpacity="0.22" strokeWidth="4" strokeLinecap="round" fill="none" />
         {allTaken && <g><circle cx="74" cy="64" r="9" fill="#2f7d52" /><path d="M69.5 64l3 3 5-6" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></g>}
       </svg>

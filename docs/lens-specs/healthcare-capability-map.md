@@ -3,6 +3,13 @@
 Built from `docs/lens-dossiers/healthcare.md`, steps 1–21. Identity: **The Medicine Cabinet**
 (`components/healthcare/cabinet/`). Trust the code over this file.
 
+**Signature surface (redesign pass):** `CabinetHero.tsx` is a walnut cabinet that stays dark in both
+page themes. Each medicine is a bottle; the level is days of supply (full = 30 or more, half when
+there is no schedule to divide the count by, "no count" when none was entered), and the cap lights
+when a dose is waiting. A day dial puts each dose where it falls in the day; dose cards carry
+Take / Skip / Undo; a thirty-day rail comes from `adherence-calendar` and shows a day only once a
+schedule existed for it. Every mark is a `pharmacy.*` result.
+
 ## What the lens is
 
 Two views behind one switch: **My Health** (default) and **Clinic (training and demos)**.
