@@ -8,8 +8,7 @@
  * surfaces extracted to panels. Page is a thin shell (paper/government gold).
  */
 
-import { useMemo, useState, type ComponentType } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useState, type ComponentType } from 'react';
 import { Inbox, Wrench, Tags, Plug, Plus } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -45,7 +44,6 @@ export default function MessageLensPage() {
   useLensNav('message');
   useLensIdentity('message');
   const { isLive, lastUpdated } = useRealtimeLens('message');
-  const reduceMotion = useReducedMotion();
   const [active, setActive] = useState<MessageView>('inbox');
 
   const compose = () => {
@@ -70,17 +68,6 @@ export default function MessageLensPage() {
 
 
   const Panel = PANELS[active];
-  const motionProps = useMemo(
-    () => (reduceMotion
-      ? { initial: false as const, animate: { opacity: 1 }, exit: { opacity: 1 }, transition: { duration: 0 } }
-      : {
-          initial: { opacity: 0, y: 8 },
-          animate: { opacity: 1, y: 0 },
-          exit: { opacity: 0, y: -6 },
-          transition: { duration: 0.16 },
-        }),
-    [reduceMotion],
-  );
 
   return (
     <LensShell lensId="message" asMain={false}>
@@ -120,11 +107,8 @@ export default function MessageLensPage() {
           })}
         </nav>
 
-        <AnimatePresence mode="wait">
-          <motion.div key={active} {...motionProps}>
-            <Panel />
-          </motion.div>
-        </AnimatePresence>
+        {/* No exit animation: the panel changes in the same frame as the tab (FIX-messages-004). */}
+        <Panel key={active} />
 
         <CrossLensRecentsPanel lensId="message" sinceDays={7} limit={6} hideWhenEmpty className="mt-6" />
 
