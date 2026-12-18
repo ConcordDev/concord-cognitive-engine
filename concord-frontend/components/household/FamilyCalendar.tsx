@@ -51,7 +51,12 @@ function monthGrid(year: number, month: number) {
   return cells;
 }
 
-export function FamilyCalendar() {
+export interface CalendarOverlayEntry { id: string; date: string; label: string; kind: 'bill' | 'job' | 'pet' | 'event' }
+const OVERLAY_STYLE: Record<CalendarOverlayEntry['kind'], { tag: string; color: string }> = {
+  bill: { tag: 'Bill', color: '#F59E0B' }, job: { tag: 'House job', color: '#10B981' }, pet: { tag: 'Pet', color: '#EC4899' }, event: { tag: 'Event', color: '#06B6D4' },
+};
+
+export function FamilyCalendar({ overlay = [] }: { overlay?: CalendarOverlayEntry[] }) {
   const [events, setEvents] = useState<CalEvent[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,6 +81,11 @@ export function FamilyCalendar() {
     for (const e of events) { if (!m.has(e.date)) m.set(e.date, []); m.get(e.date)!.push(e); }
     return m;
   }, [events]);
+  const overlayByDate = useMemo(() => {
+    const m = new Map<string, CalendarOverlayEntry[]>();
+    for (const o of overlay) { if (!m.has(o.date)) m.set(o.date, []); m.get(o.date)!.push(o); }
+    return m;
+  }, [overlay]);
   const monthLabel = new Date(cursor.y, cursor.m, 1).toLocaleString('default', { month: 'long', year: 'numeric' });
   const today = calendarDateKey();
 
@@ -105,7 +115,7 @@ export function FamilyCalendar() {
     <div>
       <div className="flex items-center gap-2 mb-3">
         <CalendarDays className="w-4 h-4 text-sky-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Family Calendar</h3>
+        <h3 className="text-sm font-bold text-zinc-100">Calendar</h3>
         <div className="ml-auto flex items-center gap-1">
           <button onClick={() => setCursor(c => { const m = c.m - 1; return m < 0 ? { y: c.y - 1, m: 11 } : { y: c.y, m }; })}
             className="p-1 rounded text-zinc-400 hover:bg-zinc-800" aria-label="Previous month"><ChevronLeft className="w-4 h-4" /></button>
@@ -147,6 +157,12 @@ export function FamilyCalendar() {
                   style={{ backgroundColor: `${e.color}26`, color: e.color }}
                   onClick={ev => { ev.stopPropagation(); setEditing({ ...emptyForm, ...e, time: e.time || '', endDate: e.endDate || '', assignee: e.assignee || '', location: e.location || '', notes: e.notes || '' }); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
                   {e.time ? `${e.time} ` : ''}{e.title}
+                </div>
+              ))}
+              {(overlayByDate.get(c.date) || []).slice(0, 2).map(o => (
+                <div key={o.id} data-testid="calendar-overlay" title={`${OVERLAY_STYLE[o.kind].tag}: ${o.label}`} className="text-[9px] px-1 py-0.5 rounded mb-0.5 truncate border border-dashed"
+                  style={{ borderColor: OVERLAY_STYLE[o.kind].color, color: OVERLAY_STYLE[o.kind].color }}>
+                  {o.label}
                 </div>
               ))}
               {dayEvents.length > 3 && <p className="text-[9px] text-zinc-400">+{dayEvents.length - 3}</p>}

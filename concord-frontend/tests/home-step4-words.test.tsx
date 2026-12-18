@@ -70,7 +70,7 @@ describe('Home step 4 — plain words in forms and empty states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Family' }));
     expect(screen.getByText('No one added yet')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/FamilyMember|MaintenanceItem|BudgetEntry/);
-    fireEvent.click(screen.getByRole('button', { name: /New person/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Add a person/ }));
     expect(screen.getByRole('heading', { name: 'New person' })).toBeInTheDocument();
     expect(screen.getAllByText('Name')).toHaveLength(1);
     expect(screen.queryByText('Title')).toBeNull();

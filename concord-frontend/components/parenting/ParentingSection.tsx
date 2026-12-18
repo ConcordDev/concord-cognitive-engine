@@ -53,7 +53,7 @@ export function ParentingSection() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', birthDate: '', sex: 'boy' });
+  const [form, setForm] = useState({ name: '', birthDate: '', sex: '' });
 
   const refreshChildren = useCallback(async () => {
     const r = await lensRun('parenting', 'child-list', {});
@@ -78,7 +78,7 @@ export function ParentingSection() {
       name: form.name.trim(), birthDate: form.birthDate, sex: form.sex,
     });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
-    setForm({ name: '', birthDate: '', sex: 'boy' });
+    setForm({ name: '', birthDate: '', sex: '' });
     setError(null);
     await refreshChildren();
   };
@@ -96,7 +96,7 @@ export function ParentingSection() {
   };
   const cancelEditChild = () => {
     setEditingChild(null);
-    setForm({ name: '', birthDate: '', sex: 'boy' });
+    setForm({ name: '', birthDate: '', sex: '' });
   };
   const saveChild = async () => {
     if (!editingChild) return;
@@ -159,12 +159,13 @@ export function ParentingSection() {
               ))}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <input placeholder="Child name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+              <input placeholder="Child name" aria-label="Child name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-              <input type="date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
+              <input type="date" aria-label="Birth date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
-              <select value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value })}
+              <select aria-label="Boy or girl, for growth percentiles" value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value })}
                 className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
+                <option value="">Not set</option>
                 <option value="boy">Boy</option>
                 <option value="girl">Girl</option>
               </select>

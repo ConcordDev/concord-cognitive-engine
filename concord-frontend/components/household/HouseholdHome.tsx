@@ -9,7 +9,8 @@ import { MaintenanceReminders } from '@/components/home-improvement/MaintenanceR
 import { useHouseJobs } from '@/components/home-improvement/useHouseJobs';
 import { ChoreRotation } from '@/components/household/ChoreRotation';
 import { ChoreBoard } from '@/components/household/ChoreBoard';
-import { FamilyCalendar } from '@/components/household/FamilyCalendar';
+import { ParentingSection } from '@/components/parenting/ParentingSection';
+import { FamilyCalendar, type CalendarOverlayEntry } from '@/components/household/FamilyCalendar';
 import { MealPlanner } from '@/components/household/MealPlanner';
 import { AllowanceTracker } from '@/components/household/AllowanceTracker';
 import { MemberNotifications } from '@/components/household/MemberNotifications';
@@ -38,6 +39,7 @@ import {
   Sun, Snowflake, Leaf, CloudRain, ClipboardList,
   CheckCircle2, Coffee,
   Salad, Soup, Cake,
+  Baby,
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import {
@@ -54,7 +56,7 @@ import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type ModeTab = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Pets';
+type ModeTab = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Kids' | 'Pets';
 
 type ArtifactType =
   | 'FamilyMember' | 'MealPlan' | 'Chore' | 'MaintenanceItem'
@@ -132,16 +134,17 @@ const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Calendar', icon: Calendar, types: ['CalendarEvent'] },
   { id: 'Budget', icon: DollarSign, types: ['BudgetEntry'] },
   { id: 'Emergency', icon: Shield, types: ['EmergencyContact'] },
+  { id: 'Kids', icon: Baby, types: ['FamilyMember'] },
   { id: 'Pets', icon: PawPrint, types: ['Pet'] },
 ];
 
 const MODE_KEYS: Record<ModeTab, string> = {
-  Dashboard: 'd', Meals: 'm', Chores: 'c', Home: 'h', Calendar: 'a', Budget: 'b', Emergency: 'e', Family: 'f', Pets: 'p',
+  Dashboard: 'd', Meals: 'm', Chores: 'c', Home: 'h', Calendar: 'a', Budget: 'b', Emergency: 'e', Family: 'f', Kids: 'k', Pets: 'p',
 };
 
 const MODE_CTA: Record<ModeTab, string> = {
   Dashboard: 'Add a person', Meals: 'Plan a meal', Chores: 'Add a chore', Home: 'Add a house job',
-  Calendar: 'Add an event', Budget: 'Add a bill', Emergency: 'Add a contact', Family: 'Add a person', Pets: 'Add a pet',
+  Calendar: 'Add an event', Budget: 'Add a bill', Emergency: 'Add a contact', Family: 'Add a person', Kids: 'Add a person', Pets: 'Add a pet',
 };
 
 const STATUS_COLORS: Record<Status, string> = {
@@ -242,8 +245,6 @@ export function HouseholdHome() {
     return () => window.removeEventListener('keydown', onKey);
   }, [showEditor]);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [calendarView, setCalendarView] = useState<'week' | 'month'>('week');
-  const [calendarOffset, setCalendarOffset] = useState(0);
   const [mealWeekOffset, setMealWeekOffset] = useState(0);
   const [selectedBudgetMonth, setSelectedBudgetMonth] = useState(() => {
     const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -305,6 +306,24 @@ export function HouseholdHome() {
     choreItems.filter(i => i.meta.status === 'overdue'), [choreItems]);
 
   const houseJobs = useHouseJobs();
+  // The one calendar also shows everything else with a date: unpaid bills, house jobs, pet vet dates and older events.
+  const calendarOverlay = useMemo<CalendarOverlayEntry[]>(() => {
+    const out: CalendarOverlayEntry[] = [];
+    for (const i of budgetItems) {
+      const d = i.data as unknown as BudgetEntry;
+      if (d.entryType !== 'income' && !d.isPaid && d.dueDate) out.push({ id: `bill:${i.id}`, date: d.dueDate.slice(0, 10), label: `${i.title} due`, kind: 'bill' });
+    }
+    for (const j of houseJobs.jobs) if (!j.done && j.dueDate) out.push({ id: `job:${j.id}`, date: j.dueDate.slice(0, 10), label: j.task, kind: 'job' });
+    for (const i of petItems) {
+      const d = i.data as unknown as Pet;
+      if (d.vetDate) out.push({ id: `pet:${i.id}`, date: d.vetDate.slice(0, 10), label: `${i.title}: vet`, kind: 'pet' });
+    }
+    for (const i of calendarItems) {
+      const d = i.data as unknown as CalendarEvent;
+      if (d.date) out.push({ id: `ev:${i.id}`, date: d.date.slice(0, 10), label: i.title, kind: 'event' });
+    }
+    return out;
+  }, [budgetItems, houseJobs.jobs, petItems, calendarItems]);
   const upcomingMaintenance = useMemo(
     () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil >= 0 && j.daysUntil <= 30),
     [houseJobs.jobs]);
@@ -959,157 +978,6 @@ export function HouseholdHome() {
     />
   );
 
-  /* ================================================================ */
-  /*  FAMILY CALENDAR TAB                                              */
-  /* ================================================================ */
-  const renderCalendar = () => {
-    const weekDates = getCurrentWeekDates();
-
-    const getMonthDays = () => {
-      const now = new Date();
-      now.setMonth(now.getMonth() + calendarOffset);
-      const year = now.getFullYear();
-      const month = now.getMonth();
-      const firstDay = new Date(year, month, 1);
-      const lastDay = new Date(year, month + 1, 0);
-      const startPad = (firstDay.getDay() + 6) % 7;
-      const days: { date: string; day: number; isCurrentMonth: boolean }[] = [];
-      for (let i = startPad - 1; i >= 0; i--) {
-        const d = new Date(year, month, -i);
-        days.push({ date: d.toISOString().split('T')[0], day: d.getDate(), isCurrentMonth: false });
-      }
-      for (let d = 1; d <= lastDay.getDate(); d++) {
-        const dt = new Date(year, month, d);
-        days.push({ date: dt.toISOString().split('T')[0], day: d, isCurrentMonth: true });
-      }
-      const remaining = 42 - days.length;
-      for (let d = 1; d <= remaining; d++) {
-        const dt = new Date(year, month + 1, d);
-        days.push({ date: dt.toISOString().split('T')[0], day: d, isCurrentMonth: false });
-      }
-      return { days, monthName: now.toLocaleString('default', { month: 'long', year: 'numeric' }) };
-    };
-
-    const eventsByDate: Record<string, LensItem<ArtifactData>[]> = {};
-    (items as LensItem<ArtifactData>[]).forEach(ev => {
-      const d = ev.data as unknown as CalendarEvent;
-      if (d.date) {
-        if (!eventsByDate[d.date]) eventsByDate[d.date] = [];
-        eventsByDate[d.date].push(ev);
-      }
-    });
-
-    return (
-      <div className="space-y-6">
-        <div className={ds.sectionHeader}>
-          <div className="flex items-center gap-2">
-            <button className={cn(calendarView === 'week' ? ds.btnPrimary : ds.btnSecondary, ds.btnSmall)} onClick={() => setCalendarView('week')}>Week</button>
-            <button className={cn(calendarView === 'month' ? ds.btnPrimary : ds.btnSecondary, ds.btnSmall)} onClick={() => setCalendarView('month')}>Month</button>
-          </div>
-          <div className="flex items-center gap-2">
-            <button className={ds.btnGhost} onClick={() => setCalendarOffset(p => p - 1)} aria-label="Previous"><ChevronLeft className="w-4 h-4" /></button>
-            <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => setCalendarOffset(0)}>Today</button>
-            <button className={ds.btnGhost} onClick={() => setCalendarOffset(p => p + 1)} aria-label="Next"><ChevronRight className="w-4 h-4" /></button>
-          </div>
-          <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> Add Event</button>
-        </div>
-
-        {/* Color Legend for family members */}
-        {familyItems.length > 0 && (
-          <div className="flex items-center gap-3 flex-wrap">
-            {familyItems.map(m => {
-              const d = m.data as unknown as FamilyMember;
-              return (
-                <div key={m.id} className="flex items-center gap-1.5">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: d.color || '#3B82F6' }} />
-                  <span className="text-xs text-gray-400">{d.name}</span>
-                </div>
-              );
-            })}
-            <div className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-full bg-gray-400" />
-              <span className="text-xs text-gray-400">Shared</span>
-            </div>
-          </div>
-        )}
-
-        {calendarView === 'month' ? (() => {
-          const { days, monthName } = getMonthDays();
-          return (
-            <div>
-              <h3 className={cn(ds.heading3, 'mb-3 text-center')}>{monthName}</h3>
-              <div className="grid grid-cols-7 gap-1">
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
-                  <div key={d} className="p-2 text-center text-xs text-gray-400 font-medium">{d}</div>
-                ))}
-                {days.map((day, idx) => {
-                  const dayEvents = eventsByDate[day.date] || [];
-                  const isToday = day.date === new Date().toISOString().split('T')[0];
-                  return (
-                    <div key={idx} className={cn(
-                      'p-1 min-h-[80px] rounded-lg border border-lattice-border bg-lattice-surface',
-                      !day.isCurrentMonth && 'opacity-40',
-                      isToday && 'border-neon-cyan/50 bg-neon-cyan/5',
-                      'hover:border-neon-cyan/30 transition-colors cursor-pointer'
-                    )} onClick={() => { setFormData({ date: day.date }); openNew(); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                      <p className={cn('text-xs font-medium mb-1', isToday ? 'text-neon-cyan' : 'text-gray-400')}>{day.day}</p>
-                      {dayEvents.slice(0, 3).map(ev => {
-                        const evd = ev.data as unknown as CalendarEvent;
-                        return (
-                          <div key={ev.id} className="text-xs p-0.5 rounded mb-0.5 truncate cursor-pointer"
-                            style={{ backgroundColor: `${evd.color || '#3B82F6'}20`, color: evd.color || '#3B82F6' }}
-                            onClick={e => { e.stopPropagation(); openEdit(ev); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                            {ev.title}
-                          </div>
-                        );
-                      })}
-                      {dayEvents.length > 3 && <p className="text-xs text-gray-400">+{dayEvents.length - 3}</p>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })() : (
-          <div>
-            <div className="grid grid-cols-7 gap-2">
-              {weekDates.map(({ day, date }) => {
-                const dayEvents = eventsByDate[date] || [];
-                const isToday = date === new Date().toISOString().split('T')[0];
-                return (
-                  <div key={day} className={cn(
-                    'rounded-lg border border-lattice-border bg-lattice-surface p-3 min-h-[200px]',
-                    isToday && 'border-neon-cyan/50 bg-neon-cyan/5'
-                  )}>
-                    <p className={cn('text-sm font-medium mb-2', isToday ? 'text-neon-cyan' : 'text-white')}>{day.slice(0, 3)}</p>
-                    <p className="text-xs text-gray-400 mb-3">{date.slice(5)}</p>
-                    <div className="space-y-1.5">
-                      {dayEvents.map(ev => {
-                        const evd = ev.data as unknown as CalendarEvent;
-                        return (
-                          <div key={ev.id} className="p-1.5 rounded text-xs cursor-pointer hover:opacity-80 transition-opacity"
-                            style={{ backgroundColor: `${evd.color || '#3B82F6'}20`, color: evd.color || '#3B82F6', borderLeft: `3px solid ${evd.color || '#3B82F6'}` }}
-                            onClick={() => openEdit(ev)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                            <p className="font-medium truncate">{ev.title}</p>
-                            {evd.time && <p className="opacity-70">{evd.time}</p>}
-                            {evd.isShared && <span className="opacity-60">Shared</span>}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <button className="mt-2 w-full p-1 rounded text-xs text-gray-400 hover:text-neon-cyan hover:bg-lattice-elevated transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      onClick={() => { setFormData({ date }); openNew(); }} aria-label="Add">
-                      <Plus className="w-3 h-3 mx-auto" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
 
   /* ================================================================ */
   /*  BUDGET / EXPENSE TAB                                             */
@@ -1332,7 +1200,6 @@ export function HouseholdHome() {
             <option value="completed">Completed</option>
           </select>}
         </div>
-        <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> New {TYPE_NAMES[currentType as ArtifactType]?.one ?? 'record'}</button>
       </div>
       {isLoading ? (
         <div className="flex items-center justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-t-2 border-neon-cyan" /></div>
@@ -1747,7 +1614,6 @@ export function HouseholdHome() {
       {mode === 'Meals' && renderMealPlanner()}
       {mode === 'Chores' && renderChoreSystem()}
       {mode === 'Home' && renderHomeMaintenance()}
-      {mode === 'Calendar' && renderCalendar()}
       {mode === 'Budget' && renderBudget()}
       {mode === 'Emergency' && renderEmergency()}
       {(mode === 'Family' || mode === 'Pets') && renderLibrary()}
@@ -1826,9 +1692,14 @@ export function HouseholdHome() {
           </section>
         </div>
       )}
+      {mode === 'Kids' && (
+        <section className="mt-6" aria-label="Kids">
+          <ParentingSection />
+        </section>
+      )}
       {mode === 'Calendar' && (
         <section className="mt-6 rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
-          <FamilyCalendar />
+          <FamilyCalendar overlay={calendarOverlay} />
         </section>
       )}
       {mode === 'Budget' && (
