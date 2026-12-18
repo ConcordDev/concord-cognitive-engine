@@ -105,12 +105,12 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
   });
 
   // ── User Agreements ─────────────────────────────────────────────────
-  // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
   // Registered before /agreements/:userId so "types" isn't read as a user id.
   router.get("/agreements/types", (_req, res) => {
     res.json({ ok: true, types: TERMS_OF_SERVICE.agreements });
   });
 
+  // AUTH: actAsSession — returns 401 without a session and pins userId to the caller (admins excepted)
   router.post("/agreements", actAsSession, (req, res) => {
     const { userId, agreementType, ipAddress } = req.body || {};
     if (!userId || !agreementType) {
