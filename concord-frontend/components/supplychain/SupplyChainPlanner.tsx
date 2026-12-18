@@ -220,7 +220,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
         <div><div className={LABEL}>Destination</div><input className={INPUT} value={dest} onChange={(e) => setDest(e.target.value)} placeholder="e.g. Los Angeles" /></div>
         <div><div className={LABEL}>Planned ETA (days)</div><input className={INPUT} type="number" value={eta} onChange={(e) => setEta(e.target.value)} /></div>
         <button onClick={create} disabled={busy} className={cn(BTN, 'bg-blue-600 text-white hover:bg-blue-500 col-span-2 md:col-span-1 justify-center')}>
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Book shipment
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Add shipment
         </button>
       </div>
 

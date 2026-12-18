@@ -155,3 +155,6 @@
   .db-flap-flip .db-flap-letter, .db-drawer { animation: none; }
 }
 [data-reduced-motion='true'] .db-flap-flip .db-flap-letter, [data-reduced-motion='true'] .db-drawer { animation: none; }
+
+/* P2: a disabled button must read as off, not as a dim live one */
+.db button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }

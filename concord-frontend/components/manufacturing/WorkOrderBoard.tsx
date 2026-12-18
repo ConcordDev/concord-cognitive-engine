@@ -225,7 +225,7 @@ export function WorkOrderBoard() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search number, product, machine, assignee…"
           aria-label="Search work orders"
-          className="ml-2 min-w-0 flex-1 px-2 py-1 text-[11px] bg-[#0a0e17] border border-white/10 rounded text-white placeholder:text-gray-600"
+          className="ml-2 min-w-0 flex-1 basis-full sm:basis-0 px-2 py-1 text-[11px] bg-[#0a0e17] border border-white/10 rounded text-white placeholder:text-gray-600"
         />
         <select
           value={statusFilter}

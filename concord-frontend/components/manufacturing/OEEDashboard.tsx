@@ -94,12 +94,41 @@ export function OEEDashboard() {
       }
       setMachineId('');
       setName('');
+      setLine('');
+      setIdealCycleTime('');
       const result = await load();
       setMachines(result.machines);
       setNotes(result.notes);
       notifyManufacturingMutated();
     } catch (e) {
       setError(lensError(e, 'Could not register machine.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const [downId, setDownId] = useState<string | null>(null);
+  const [downReason, setDownReason] = useState('');
+
+  async function logDowntime(ev: FormEvent, m: MachineOEE) {
+    ev.preventDefault();
+    if (!downReason.trim()) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.post('/api/lens/run', {
+        domain: 'manufacturing', action: 'iot-reading-ingest',
+        input: { machineId: m.id, machineState: 'down', downtimeReason: downReason.trim() },
+      });
+      if (res.data?.ok === false) { setError(res.data.error || 'Could not log downtime.'); return; }
+      setDownId(null);
+      setDownReason('');
+      const result = await load();
+      setMachines(result.machines);
+      setNotes(result.notes);
+      notifyManufacturingMutated();
+    } catch (e) {
+      setError(lensError(e, 'Could not log downtime.'));
     } finally {
       setSaving(false);
     }
@@ -202,6 +231,13 @@ export function OEEDashboard() {
                         m.status === 'down' ? 'bg-red-500/20 text-red-300' :
                         'bg-yellow-500/20 text-yellow-300'
                       )}>{m.status}</span>
+                      {m.lastDowntimeReason ? <span className="block text-[10px] text-gray-500">{m.lastDowntimeReason}</span> : null}
+                      {downId === m.id && (
+                        <form onSubmit={(e) => logDowntime(e, m)} className="mt-1 flex items-center gap-1">
+                          <input aria-label={`Downtime reason for ${m.name}`} value={downReason} onChange={(e) => setDownReason(e.target.value)} placeholder="Why is it down?" className={fieldCls} />
+                          <button type="submit" disabled={saving || !downReason.trim()} className="px-2 py-1 text-[10px] uppercase rounded bg-red-500/20 text-red-200 disabled:opacity-50">Log</button>
+                        </form>
+                      )}
                     </td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.availability == null ? 'No data yet' : `${m.availability}%`}</td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums">{pct(m.performance)}</td>
@@ -211,6 +247,11 @@ export function OEEDashboard() {
                     )}>{pct(m.oee)}</td>
                     <td className="px-3 py-1.5 text-right">
                       <span className="inline-flex items-center gap-2">
+                        <button type="button" aria-label={`Log downtime for ${m.name}`}
+                          onClick={() => { setDownId(downId === m.id ? null : m.id); setDownReason(''); }}
+                          className="text-gray-400 underline hover:text-red-200">
+                          Log downtime
+                        </button>
                         <button type="button" aria-label={`Edit machine ${m.name}`}
                           onClick={() => { setMachineId(m.id); setName(m.name); setLine(m.line || ''); setIdealCycleTime(''); }}
                           className="text-gray-400 underline hover:text-cyan-200">

@@ -76,7 +76,7 @@ function ShipNumbers() {
   return isLoading ? null : <DashboardKpisPanel summary={data} />;
 }
 
-interface MakeNumbersData { machines: number; running: number; orders: number; andon: number; ncr: number }
+interface MakeNumbersData { machines: number; running: number; orders: number; activeOrders: number; andon: number; ncr: number }
 function MakeNumbers({ refreshKey }: { refreshKey: number }) {
   const [n, setN] = useState<MakeNumbersData | null>(null);
   useEffect(() => {
@@ -87,13 +87,13 @@ function MakeNumbers({ refreshKey }: { refreshKey: number }) {
     ]).then(([oee, wo, andon, ncr]) => {
       if (!live) return;
       const machines = (oee.data?.result?.machines || []) as Array<{ status?: string }>;
-      setN({ machines: machines.length, running: machines.filter((m) => m.status === 'running').length, orders: ((wo.data?.result?.orders || []) as unknown[]).length, andon: Number(andon.data?.result?.openCount) || 0, ncr: Number(ncr.data?.result?.openCount) || 0 });
+      setN({ machines: machines.length, running: machines.filter((m) => m.status === 'running').length, orders: ((wo.data?.result?.orders || []) as unknown[]).length, activeOrders: ((wo.data?.result?.orders || []) as Array<{ status?: string }>).filter((o) => o.status === 'in_progress').length, andon: Number(andon.data?.result?.openCount) || 0, ncr: Number(ncr.data?.result?.openCount) || 0 });
     }).catch(() => { if (live) setN(null); });
     return () => { live = false; };
   }, [refreshKey]);
   if (!n) return null;
   const cell = (label: string, value: string | number) => (<div className="db-board" style={{ padding: '8px 14px' }}><div className="db-sub">{label}</div><div className="db-code" style={{ fontSize: 22 }}>{value}</div></div>);
-  return <div className="grid grid-cols-2 gap-3 md:grid-cols-4 mb-4">{cell('Machines', `${n.running} of ${n.machines} running`)}{cell('Work orders', n.orders)}{cell('Open andon calls', n.andon)}{cell('Open NCRs', n.ncr)}</div>;
+  return <div className="grid grid-cols-2 gap-3 md:grid-cols-4 mb-4">{cell('Machines', `${n.running} of ${n.machines} running`)}{cell('Work orders', `${n.orders} total, ${n.activeOrders} active`)}{cell('Open andon calls', n.andon)}{cell('Open NCRs', n.ncr)}</div>;
 }
 
 const PLACES: Place[] = [
