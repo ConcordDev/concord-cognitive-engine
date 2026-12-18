@@ -135,7 +135,7 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
     // simply stays in its column and the reason shows.
     const r = await lensRun('projects', 'task-move-status', { id, status });
     if (r.data?.ok === false) { setError(r.data?.error || 'That move was refused.'); }
-    else setError(null);
+    else setError((r.data?.result as { warning?: string } | undefined)?.warning || null);
     await refresh();
   };
 
@@ -215,11 +215,11 @@ export function PjBoardPanel({ projectId, onChange, openTaskRequest, onOpenTaskR
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addTask(); } }}
           className="flex-1 min-w-[140px] bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white" />
         <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}
-          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white capitalize">
+          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
           {['task', 'story', 'bug', 'epic', 'chore'].map((x) => <option key={x} value={x}>{x}</option>)}
         </select>
         <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })}
-          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white capitalize">
+          className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1.5 text-xs text-white">
           {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
         </select>
         <button type="button" onClick={addTask}

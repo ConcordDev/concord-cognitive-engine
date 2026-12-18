@@ -754,6 +754,14 @@ export default function registerProjectsActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+  // Step 14: finishing a parent while sub-issues are still open is allowed, but never silent —
+  // the caller gets the sentence to show, and nothing is closed behind the user's back.
+  function pjOpenChildWarning(s, userId, task) {
+    const open = (s.tasks.get(userId) || []).filter((t) => t.parentId === task.id && t.status !== "done");
+    if (!open.length) return null;
+    return `${task.ref} is done, but ${open.length} sub-issue${open.length === 1 ? " is" : "s are"} still open: ${open.map((t) => t.ref).join(", ")}`;
+  }
+
   registerLensAction("projects", "task-update", (ctx, _a, params = {}) => {
   try {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -817,7 +825,8 @@ export default function registerProjectsActions(registerLensAction) {
     if (prevAssignee !== task.assigneeId && task.assigneeId) pjRunRules(s, userId, task, "assigned");
     task.updatedAt = pjNow();
     savePjState();
-    return { ok: true, result: { task } };
+    const warning = prevStatus !== task.status && task.status === "done" ? pjOpenChildWarning(s, userId, task) : null;
+    return { ok: true, result: { task, ...(warning ? { warning } : {}) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -839,7 +848,8 @@ export default function registerProjectsActions(registerLensAction) {
       pjRunRules(s, userId, task, "status_changed");
     }
     savePjState();
-    return { ok: true, result: { id: task.id, status: task.status } };
+    const warning = prev !== task.status && task.status === "done" ? pjOpenChildWarning(s, userId, task) : null;
+    return { ok: true, result: { id: task.id, status: task.status, ...(warning ? { warning } : {}) } };
   });
 
   // Reorder a task within the backlog rank.
@@ -946,6 +956,7 @@ export default function registerProjectsActions(registerLensAction) {
         const st = tasks.filter((t) => t.sprintId === sp.id);
         return {
           ...sp,
+          issues: st.map((t) => ({ id: t.id, ref: t.ref, title: t.title, status: t.status, points: t.points || 0 })),
           taskCount: st.length,
           donePoints: st.filter((t) => t.status === "done").reduce((a, t) => a + t.points, 0),
           totalPoints: st.reduce((a, t) => a + t.points, 0),
@@ -1008,16 +1019,22 @@ export default function registerProjectsActions(registerLensAction) {
     sprint.status = "completed";
     // carry unfinished tasks back to the backlog (Linear-style cycle rollover)
     let carried = 0;
+    let carryTo = null;
+    if (params.carryTo) {
+      carryTo = (s.sprints.get(userId) || []).find((x) => x.id === String(params.carryTo) && x.projectId === sprint.projectId && x.id !== sprint.id && x.status === "active") || null;
+      if (!carryTo) { sprint.status = "active"; return { ok: false, error: "carry-over sprint not found, or it is not an active sprint of this project — nothing was completed" }; }
+    }
     if (params.carryOver !== false) {
       for (const t of s.tasks.get(userId) || []) {
-        if (t.sprintId === sprint.id && t.status !== "done") { t.sprintId = null; carried += 1; }
+        if (t.sprintId === sprint.id && t.status !== "done") { t.sprintId = carryTo ? carryTo.id : null; carried += 1; }
       }
     }
     receipt.carriedOver = carried;
+    receipt.carriedTo = carryTo ? carryTo.name : null;
     // The receipt is kept: one entry on every settled issue's feed
     // (and therefore in the project Activity stream), with the full
     // settlement line — it survives reload because it IS the record.
-    const line = `Sprint "${sprint.name}" settled: ${receipt.issuesDone}/${receipt.issuesTotal} issues, ${pointsDone}/${pointsTotal} points${receipt.settledInFull ? " — settled in full" : ""}${carried ? `; ${carried} carried over` : ""}`;
+    const line = `Sprint "${sprint.name}" settled: ${receipt.issuesDone}/${receipt.issuesTotal} issues, ${pointsDone}/${pointsTotal} points${receipt.settledInFull ? " — settled in full" : ""}${carried ? `; ${carried} carried over${carryTo ? ` to "${carryTo.name}"` : " to the backlog"}` : ""}`;
     for (const t of doneTasks) pjLog(s, userId, t.id, "sprint_receipt", line);
     // D1 remainder (R4 re-pass on #1720): the receipt must exist in
     // the project's Activity as a record in its own right and survive

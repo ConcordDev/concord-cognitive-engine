@@ -488,7 +488,7 @@ export function ProjectsSection() {
               )}
               <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-lattice-border">
                 <select value={project.status} onChange={(e) => updateProject({ status: e.target.value })}
-                  className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1 text-[11px] text-white capitalize">
+                  className="bg-lattice-void border border-lattice-border rounded-lg px-2 py-1 text-[11px] text-white">
                   {PROJECT_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
                 <select value={project.health} onChange={(e) => updateProject({ health: e.target.value })}

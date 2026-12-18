@@ -136,6 +136,20 @@ export function PjTaskDetail({
 
   const [patchError, setPatchError] = useState<string | null>(null);
   const [blockedPatch, setBlockedPatch] = useState<Record<string, unknown> | null>(null);
+  const [patchWarning, setPatchWarning] = useState<string | null>(null);
+  const [newLabel, setNewLabel] = useState('');
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const addLabelInline = async () => {
+    const name = newLabel.trim();
+    if (!name) return;
+    const made = await lensRun('projects', 'label-create', { projectId, name });
+    if (made.data?.ok === false) { setLabelError(made.data?.error || 'Could not create that label.'); return; }
+    const label = (made.data?.result as { label?: { name: string } } | undefined)?.label;
+    setLabelError(null);
+    setNewLabel('');
+    onChange();
+    if (label && !t?.labels.includes(label.name)) await patch({ labels: [...(t?.labels || []), label.name] });
+  };
   const patch = async (p: Record<string, unknown>) => {
     const r = await lensRun('projects', 'task-update', { id: taskId, ...p });
     if (r.data?.ok === false) {
@@ -150,6 +164,7 @@ export function PjTaskDetail({
     }
     setPatchError(null);
     setBlockedPatch(null);
+    setPatchWarning((r.data?.result as { warning?: string } | undefined)?.warning || null);
     await refresh();
     onChange();
   };
@@ -322,7 +337,7 @@ export function PjTaskDetail({
         <div className="flex items-center gap-2 px-4 py-3 border-b border-lattice-border">
           <span className="text-[10px] font-mono text-indigo-400">{t.ref}</span>
           <select value={t.type} onChange={(e) => patch({ type: e.target.value })}
-            className="bg-lattice-surface border border-lattice-border rounded px-1.5 py-0.5 text-[10px] text-gray-200 capitalize">
+            className="bg-lattice-surface border border-lattice-border rounded px-1.5 py-0.5 text-[10px] text-gray-200">
             {TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
           <span className="flex-1" />
@@ -350,6 +365,13 @@ export function PjTaskDetail({
                   Move anyway — recorded in Activity
                 </button>
               )}
+            </div>
+          )}
+
+          {patchWarning && (
+            <div role="status" className="flex items-center justify-between gap-2 text-[11px] text-amber-200 bg-amber-950/40 border border-amber-900/50 rounded-lg px-3 py-2">
+              <span>{patchWarning}</span>
+              <button type="button" onClick={() => setPatchWarning(null)} className="text-amber-300 hover:text-amber-100" aria-label="Dismiss warning">✕</button>
             </div>
           )}
 
@@ -422,7 +444,7 @@ export function PjTaskDetail({
           </Field>
 
           {/* Labels */}
-          {labels.length > 0 && (
+          {(
             <div>
               <p className="text-[10px] text-gray-400 uppercase mb-1">Labels</p>
               <div className="flex flex-wrap gap-1">
@@ -439,6 +461,15 @@ export function PjTaskDetail({
                     </button>
                   );
                 })}
+              </div>
+              <div className="mt-1.5 flex items-center gap-1">
+                <input aria-label="New label name" placeholder="New label" value={newLabel} maxLength={30}
+                  onChange={(e) => setNewLabel(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addLabelInline(); } }}
+                  className="w-32 rounded border border-lattice-border bg-lattice-void px-2 py-0.5 text-[11px] text-white" />
+                <button type="button" onClick={() => void addLabelInline()} disabled={!newLabel.trim()}
+                  className="text-[10px] px-2 py-0.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded disabled:opacity-40">Add label</button>
+                {labelError && <span className="text-[10px] text-rose-300">{labelError}</span>}
               </div>
             </div>
           )}
