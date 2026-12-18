@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Stethoscope, AlertTriangle, Activity, FlaskConical, Syringe, ClipboardList, Loader2, Plus, Search, Pencil, X, Check, Camera, Trash2, AlertCircle, Download } from 'lucide-react';
+import { ageLabel, sexLabel } from './age';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
@@ -326,8 +327,8 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
               <div className="text-[10px] text-gray-400 font-mono">{p.mrn}</div>
             </div>
           </div>
-          <div className="col-span-2"><div className="text-[10px] text-gray-400">DOB / Age</div><div className="text-xs text-white">{p.dob || '—'}</div></div>
-          <div className="col-span-1"><div className="text-[10px] text-gray-400">Sex</div><div className="text-xs text-white">{p.sex}</div></div>
+          <div className="col-span-2"><div className="text-[10px] text-gray-400">DOB / Age</div><div className="text-xs text-white">{p.dob || '—'}{ageLabel(p.dob) ? ` · ${ageLabel(p.dob)}` : ''}</div></div>
+          <div className="col-span-1"><div className="text-[10px] text-gray-400">Sex</div><div className="text-xs text-white">{sexLabel(p.sex)}</div></div>
           <div className="col-span-2"><div className="text-[10px] text-gray-400">Phone / Email</div><div className="text-xs text-white truncate">{p.phone || '—'} {p.email && `· ${p.email}`}</div></div>
           <div className="col-span-3"><div className="text-[10px] text-gray-400">Insurance</div><div className="text-xs text-white truncate">{p.insurancePlan || '—'}</div></div>
           <div className="col-span-1 flex justify-end">
@@ -743,10 +744,13 @@ function ProblemDraftForm({ patientId, onSaved, onClose }: { patientId: string; 
 }
 
 function AllergyDraftForm({ patientId, onSaved, onClose }: { patientId: string; onSaved: () => void; onClose: () => void }) {
-  const [allergyDraft, setAllergyDraft] = useState({ allergen: '', kind: 'drug', severity: 'moderate' as Allergy['severity'], reaction: '' });
+  const [formError, setFormError] = useState<string | null>(null);
+  const [allergyDraft, setAllergyDraft] = useState({ allergen: '', kind: '', severity: 'moderate' as Allergy['severity'], reaction: '' });
 
   async function addAllergy() {
-    if (!allergyDraft.allergen.trim()) return;
+    if (!allergyDraft.allergen.trim()) { setFormError('Enter what they are allergic to.'); return; }
+    if (!allergyDraft.kind) { setFormError('Pick a type: food, drug, environment or other.'); return; }
+    setFormError(null);
     try {
       await lensRun({ domain: 'healthcare', action: 'allergies-add', input: { ...allergyDraft, patientId } });
       onSaved();
@@ -757,14 +761,15 @@ function AllergyDraftForm({ patientId, onSaved, onClose }: { patientId: string; 
   return (
     <div className="border border-white/10 rounded p-3 grid grid-cols-12 gap-2 bg-black/30">
       <input value={allergyDraft.allergen} onChange={e => setAllergyDraft({ ...allergyDraft, allergen: e.target.value })} placeholder="Allergen *" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-      <select value={allergyDraft.kind} onChange={e => setAllergyDraft({ ...allergyDraft, kind: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
-        <option value="drug">Drug</option><option value="food">Food</option><option value="environmental">Environmental</option><option value="other">Other</option>
+      <select aria-label="Allergy type" required value={allergyDraft.kind} onChange={e => setAllergyDraft({ ...allergyDraft, kind: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+        <option value="" disabled>Type *</option><option value="food">Food</option><option value="drug">Drug</option><option value="environmental">Environment</option><option value="other">Other</option>
       </select>
       <select value={allergyDraft.severity} onChange={e => setAllergyDraft({ ...allergyDraft, severity: e.target.value as Allergy['severity'] })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
         <option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option><option value="life_threatening">Life-threatening</option>
       </select>
       <button onClick={addAllergy} className="col-span-2 px-2 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Save</button>
       <input value={allergyDraft.reaction} onChange={e => setAllergyDraft({ ...allergyDraft, reaction: e.target.value })} placeholder="Reaction (e.g. hives, anaphylaxis)" className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+      {formError && <p role="alert" className="col-span-12 text-xs text-rose-300">{formError}</p>}
     </div>
   );
 }
