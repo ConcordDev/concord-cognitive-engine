@@ -53,7 +53,7 @@ describe("GB-1767: indexed evaluable-creations read", () => {
     assert.ok(!RECENT_EVALUABLE_SQL.includes("json_extract"), "no per-row json_extract remains");
   });
 
-  it("buildStructure writes structure_type, and the new shelter stays out of the read", async (t) => {
+  it("buildStructure no longer writes shelters, so none reach the read", async (t) => {
     if (!DatabaseSync) return t.skip("node:sqlite unavailable in this runtime");
     const db = seededDb();
     up(db);
@@ -62,7 +62,7 @@ describe("GB-1767: indexed evaluable-creations read", () => {
       "shelter", { x: 1, y: 2 }, db,
     );
     const row = db.prepare(`SELECT structure_type FROM dtus WHERE creator_id = 'npc-9'`).get();
-    assert.equal(row?.structure_type, "shelter");
+    assert.equal(row, undefined, "shelters are no longer saved as DTUs");
     assert.ok(!recentEvaluableCreations(db, "w1").some((r) => r.creator_id === "npc-9"));
   });
 
