@@ -15,7 +15,8 @@ import { lensRun, depthCtx } from "./depth/_harness.js";
 
 describe("organ comp-rollup missing comp (FIX-organ-004)", () => {
   let ctx;
-  before(async () => { ctx = await depthCtx("organ-comp-missing"); });
+  let ctx2;
+  before(async () => { ctx = await depthCtx("organ-comp-missing"); ctx2 = await depthCtx("organ-comp-missing-solo"); });
 
   it("averages exclude blank comp and the missing count is reported", async () => {
     await lensRun("organ", "roster-set", {
@@ -44,8 +45,8 @@ describe("organ comp-rollup missing comp (FIX-organ-004)", () => {
   it("the walker's case: one blank-comp person — avg is null, missing is named", async () => {
     await lensRun("organ", "roster-set", {
       params: { employees: [{ id: "solo", name: "Solo", department: "Ops" }] },
-    }, ctx);
-    const r = await lensRun("organ", "comp-rollup", {}, ctx);
+    }, ctx2);
+    const r = await lensRun("organ", "comp-rollup", {}, ctx2);
     assert.equal(r.result.headcount, 1);
     assert.equal(r.result.totalComp, 0);
     assert.equal(r.result.avgComp, null);
