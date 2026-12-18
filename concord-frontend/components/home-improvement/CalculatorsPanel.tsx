@@ -112,6 +112,7 @@ export function CalculatorsPanel() {
           return (
             <div className="space-y-3 pt-2 border-t border-lattice-border">
               <h3 className="text-sm font-semibold text-amber-400">Project Estimate — {d.projectType}</h3>
+              <p role="note" className="text-xs text-amber-300">Rough guide only. {(d as { note?: string }).note || 'Get real quotes before you plan around this.'}</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
                   { label: 'Materials', value: `$${(d.materialsCost || 0).toLocaleString()}`, color: 'text-neon-cyan' },
@@ -184,6 +185,7 @@ export function CalculatorsPanel() {
           return (
             <div className="space-y-3 pt-2 border-t border-lattice-border">
               <h3 className="text-sm font-semibold text-neon-cyan">Permit Check — {d.projectType}</h3>
+              <p role="note" className="text-xs text-amber-300">{(d as { note?: string }).note || 'Rules and fees vary by city and county. Ask your local building department.'}</p>
               <div className="flex items-center gap-3">
                 <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${d.requiresPermit ? 'bg-yellow-400/20 text-yellow-400' : 'bg-neon-green/20 text-neon-green'}`}>
                   {d.requiresPermit ? 'Permit Required' : 'No Permit Needed'}

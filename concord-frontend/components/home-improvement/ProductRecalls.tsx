@@ -20,6 +20,12 @@ interface RecallSummary {
   remedy: string;
   recallDate: string | null;
   dtuId: string;
+  ownedItem?: { id: string; name: string } | null;
+}
+
+function recallDay(v: string): string {
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 export function ProductRecalls() {
@@ -32,7 +38,7 @@ export function ProductRecalls() {
   const loadList = useCallback(async () => {
     setLoading(true);
     try {
-      const r = await lensRun<{ recalls: RecallSummary[]; count: number }>('home-improvement', 'feed', { op: 'list' });
+      const r = await lensRun<{ recalls: RecallSummary[]; count: number }>('home-improvement', 'recalls-match', {});
       if (r.data?.ok && r.data.result) setRecalls(r.data.result.recalls || []);
     } catch (e) { console.error('[ProductRecalls] list failed', e); }
     finally { setLoading(false); }
@@ -94,7 +100,8 @@ export function ProductRecalls() {
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] text-zinc-100">{r.product}</p>
                   <p className="text-[10px] text-zinc-400">Hazard: {r.hazard}{r.remedy && r.remedy !== '?' ? ` · Remedy: ${r.remedy}` : ''}</p>
-                  {r.recallDate && <p className="text-[9px] text-zinc-400 font-mono mt-0.5">{r.recallDate}</p>}
+                  {r.ownedItem && <p className="text-[11px] font-semibold text-amber-300 mt-0.5">You own this: {r.ownedItem.name}</p>}
+                  {r.recallDate && <p className="text-[10px] text-zinc-400 mt-0.5">{recallDay(r.recallDate)}</p>}
                 </div>
               </div>
             </li>

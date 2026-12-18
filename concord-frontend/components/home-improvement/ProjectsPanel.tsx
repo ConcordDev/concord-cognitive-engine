@@ -7,6 +7,7 @@
  * Extracted from page.tsx; macros preserved.
  */
 
+import { QuoteCompare } from './QuoteCompare';
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
@@ -385,6 +386,7 @@ export function ProjectsPanel() {
                         <div className="space-y-1.5">
                           <p className="text-xs font-semibold text-gray-300 flex items-center gap-1.5"><ListChecks className="w-3.5 h-3.5" />Tasks</p>
                           {p.tasks.length === 0 && <p className="text-xs text-gray-400">No tasks yet.</p>}
+                          <QuoteCompare projectId={p.id} onPicked={refreshAll} />
                           {p.tasks.map(t => (
                             <label key={t.id} className="flex items-center gap-2 text-sm cursor-pointer">
                               <input type="checkbox" checked={t.done} onChange={() => toggleTask(p.id, t.id)} disabled={busy} className="accent-neon-green" />

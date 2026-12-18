@@ -20,7 +20,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const laborCost = Math.round(sqft * rate * 0.4);
     const permits = sqft > 200 || projectType === "addition" ? Math.round(sqft * 2) : 0;
     const total = materialsCost + laborCost + permits;
-    return { ok: true, result: { projectType, squareFootage: sqft, materialsCost, laborCost, permits, total, diyEstimate: Math.round(total * 0.55), contractorEstimate: total, savings: Math.round(total * 0.45), timeline: sqft > 500 ? "4-8 weeks" : sqft > 200 ? "2-4 weeks" : "1-2 weeks" } };
+    return { ok: true, result: { projectType, squareFootage: sqft, materialsCost, laborCost, permits, total, diyEstimate: Math.round(total * 0.55), contractorEstimate: total, savings: Math.round(total * 0.45), rough: true, note: "A rough guide from fixed rates per square foot, not a quote. Get two or three real quotes.", timeline: sqft > 500 ? "4-8 weeks" : sqft > 200 ? "2-4 weeks" : "1-2 weeks" } };
   });
   registerLensAction("home-improvement", "roiCalculator", (ctx, artifact, _params) => {
     const projects = artifact.data?.projects || [];
@@ -33,7 +33,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const projectType = (data.projectType || "").toLowerCase();
     const requiresPermit = ["addition", "electrical", "plumbing", "structural", "roofing", "hvac", "deck", "fence-over-6ft", "demolition", "foundation"].some(t => projectType.includes(t));
     const noPermit = ["painting", "flooring", "cabinet", "countertop", "landscaping", "minor-repair"].some(t => projectType.includes(t));
-    return { ok: true, result: { projectType, requiresPermit: requiresPermit && !noPermit, permitType: requiresPermit ? "building-permit" : "none", estimatedCost: requiresPermit ? "$100-$500" : "$0", processingTime: requiresPermit ? "2-6 weeks" : "N/A", inspectionsRequired: requiresPermit ? ["rough inspection", "final inspection"] : [], tip: requiresPermit ? "Apply for permit before starting work — unpermitted work can affect resale" : "No permit needed for this type of work" } };
+    return { ok: true, result: { projectType, requiresPermit: requiresPermit && !noPermit, permitType: requiresPermit ? "building-permit" : "none", estimatedCost: requiresPermit ? "$100\u2013$500" : "$0", rough: true, note: "Rules and fees vary by city and county. Ask your local building department before you start.", processingTime: requiresPermit ? "2-6 weeks" : "N/A", inspectionsRequired: requiresPermit ? ["rough inspection", "final inspection"] : [], tip: requiresPermit ? "Apply for permit before starting work — unpermitted work can affect resale" : "No permit needed for this type of work" } };
   });
   registerLensAction("home-improvement", "colorPalette", (ctx, artifact, _params) => {
     const data = artifact.data || {};
@@ -471,6 +471,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const quote = {
       id: hiId("quote"),
       project: hiClean(params.project, 160) || "quote",
+      projectId: hiClean(params.projectId, 60) || "",
       amount: Math.max(0, hiNum(params.amount)),
       scope: hiClean(params.scope, 800) || "",
       validUntil: hiClean(params.validUntil, 30) || "",
@@ -480,6 +481,62 @@ export default function registerHomeImprovementActions(registerLensAction) {
     pro.quotes.push(quote);
     saveHi();
     return { ok: true, result: { quote, proId: pro.id } };
+  });
+
+  // project-quotes — every quote tied to one project, side by side, cheapest first.
+  registerLensAction("home-improvement", "project-quotes", (ctx, _a, params = {}) => {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const project = hiProjects(s, hiActor(ctx)).find((p) => p.id === params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const quotes = [];
+    for (const pro of hiList(s, "pros", hiActor(ctx))) {
+      for (const q of pro.quotes || []) {
+        if (q.projectId === project.id) quotes.push({ ...q, proId: pro.id, proName: pro.name, trade: pro.trade });
+      }
+    }
+    quotes.sort((a, b) => a.amount - b.amount);
+    return { ok: true, result: { project: { id: project.id, name: project.name, budget: project.budget }, quotes, count: quotes.length } };
+  });
+
+  // quote-pick — choose one quote: it becomes the project's budget; the others are marked declined.
+  registerLensAction("home-improvement", "quote-pick", (ctx, _a, params = {}) => {
+  try {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const project = hiProjects(s, hiActor(ctx)).find((p) => p.id === params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    let picked = null;
+    const pros = hiList(s, "pros", hiActor(ctx));
+    for (const pro of pros) {
+      for (const q of pro.quotes || []) {
+        if (q.projectId === project.id && q.id === params.quoteId) picked = { q, pro };
+      }
+    }
+    if (!picked) return { ok: false, error: "quote not found for this project" };
+    for (const pro of pros) {
+      for (const q of pro.quotes || []) {
+        if (q.projectId === project.id) q.status = q.id === picked.q.id ? "accepted" : "declined";
+      }
+    }
+    project.budget = picked.q.amount;
+    project.kind = "contractor";
+    project.chosenQuoteId = picked.q.id;
+    saveHi();
+    return { ok: true, result: { projectId: project.id, budget: project.budget, quoteId: picked.q.id, proName: picked.pro.name } };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // recalls-match — recalls that name something you own come first.
+  registerLensAction("home-improvement", "recalls-match", (ctx, _a, _params = {}) => {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const owned = hiList(s, "inventory", hiActor(ctx));
+    const words = (t) => String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+    const recalls = (Array.isArray(s.recalls) ? s.recalls : []).map((r) => {
+      const rw = new Set(words(r.product));
+      const hit = owned.find((a) => words(a.name).some((w) => rw.has(w)) || words(a.model).some((w) => rw.has(w)));
+      return { ...r, ownedItem: hit ? { id: hit.id, name: hit.name } : null };
+    });
+    recalls.sort((a, b) => (b.ownedItem ? 1 : 0) - (a.ownedItem ? 1 : 0));
+    return { ok: true, result: { recalls, matchedCount: recalls.filter((r) => r.ownedItem).length } };
   });
 
   registerLensAction("home-improvement", "pro-review-add", (ctx, _a, params = {}) => {
