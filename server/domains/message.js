@@ -174,12 +174,8 @@ export default function registerMessageActions(registerLensAction) {
   // it just reported "0 messages indexed". Backfill walks the caller's
   // own channels (plus shared channels they belong to) and indexes every
   // message not already in the corpus. Idempotent.
-  registerLensAction("message", "index-backfill", (ctx, _artifact, _params = {}) => {
-    const s = getMessageState();
-    if (!s) return { ok: false, error: "STATE unavailable" };
-    // SB-13: same unclassified persisting path as index-message.
-    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
-    const userId = msgActor(ctx);
+  // Index whatever the person can read that is not indexed yet. Search runs this first, so there is no separate "index" step.
+  function backfillSearchIndex(s, userId) {
     const seen = new Set((s.searchIdx.get(userId) || []).map((m) => m.messageId));
     const before = seen.size;
     let added = 0;
@@ -202,6 +198,16 @@ export default function registerMessageActions(registerLensAction) {
         added++;
       }
     }
+    return { added, before };
+  }
+
+  registerLensAction("message", "index-backfill", (ctx, _artifact, _params = {}) => {
+    const s = getMessageState();
+    if (!s) return { ok: false, error: "STATE unavailable" };
+    // SB-13: same unclassified persisting path as index-message.
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const { added, before } = backfillSearchIndex(s, userId);
     if (added > 0) saveMessageState();
     return { ok: true, result: { added, before, total: (s.searchIdx.get(userId) || []).length } };
   });
@@ -217,6 +223,7 @@ export default function registerMessageActions(registerLensAction) {
     if (!query) return { ok: false, error: "query required" };
     if (query.length < 2) return { ok: false, error: "query too short (min 2 chars)" };
     const limit = Math.max(1, Math.min(50, Number(params.limit) || 20));
+    if (backfillSearchIndex(s, userId).added > 0) saveMessageState();
     const arr = s.searchIdx.get(userId) || [];
     const terms = query.split(/\s+/).filter(Boolean);
     const fromSender = params.sender ? String(params.sender).toLowerCase() : null;
@@ -628,6 +635,28 @@ export default function registerMessageActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+  function resolveHandle(ctx, handle) {
+    try {
+      const row = ctx?.db?.prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE AND is_active = 1").get(String(handle));
+      return row?.id ? String(row.id) : null;
+    } catch (_e) { return null; }
+  }
+  function deliverMentions(ctx, s, channel, msg, senderId, handles) {
+    const ids = [];
+    for (const h of handles) {
+      const target = resolveHandle(ctx, h) || (isChannelMember(channel, h) ? String(h) : null);
+      if (!target || target === String(senderId) || ids.includes(target)) continue;
+      if (!isChannelMember(channel, target) && !canRead(channel, target)) continue;
+      ids.push(target);
+      const list = listB(s.mentions, target);
+      if (!list.some((x) => x.messageId === msg.id)) {
+        list.push({ messageId: msg.id, channelId: channel.id, senderId, senderName: msg.senderName, ts: msg.ts });
+      }
+      emitToUserRoom(target, "message:mention", { channelId: channel.id, messageId: msg.id, fromUserId: senderId });
+    }
+    return ids;
+  }
+
   registerLensAction("message", "messages-send", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
@@ -651,15 +680,11 @@ export default function registerMessageActions(registerLensAction) {
       attachments: Array.isArray(params.attachments) ? params.attachments : [],
     };
     seq.msg++;
-    // Extract @mentions for the activity feed.
+    // @mentions are resolved to people here, at post time, and kept by user id. Only people who are in
+    // the conversation are notified, and you are never notified of your own mention.
     const mentions = Array.from(new Set((body.match(/@([\w-]+)/g) || []).map(m => m.slice(1))));
-    if (mentions.length > 0) {
-      msg.mentions = mentions;
-      for (const target of mentions) {
-        const mentionList = listB(s.mentions, target);
-        mentionList.push({ messageId: msg.id, channelId, senderId: userId, body, ts: msg.ts });
-      }
-    }
+    msg.mentions = mentions;
+    msg.mentionIds = deliverMentions(ctx, s, channel, msg, userId, mentions);
     const msgs = channelMessages(s, userId, channel);
     msgs.push(msg);
     // Author auto-reads their own message
@@ -668,7 +693,7 @@ export default function registerMessageActions(registerLensAction) {
     emitToUserRoom(userId, 'message:new', { channelId, messageId: msg.id });
     for (const member of otherMembers(s, channelId, userId)) emitToUserRoom(member, 'message:new', { channelId, messageId: msg.id, fromUserId: userId });
     saveMessageState();
-    return { ok: true, result: { message: msg, mentionsFanout: mentions.length } };
+    return { ok: true, result: { message: msg, mentionsFanout: msg.mentionIds.length } };
   });
 
   registerLensAction("message", "messages-edit", (ctx, _a, params = {}) => {
@@ -686,6 +711,7 @@ export default function registerMessageActions(registerLensAction) {
     m.body = newBody;
     m.edited = true;
     m.editedAt = nowIsoMsg();
+    { const ch = s.channelIndex.get(channelId); if (ch) m.mentionIds = deliverMentions(ctx, s, ch, m, userId, Array.from(new Set((newBody.match(/@([\w-]+)/g) || []).map(x => x.slice(1))))); }
     indexMessageEntry(s, userId, { messageId: m.id, threadId: channelId, body: newBody, sender: m.senderName, ts: m.ts });
     for (const member of otherMembers(s, channelId, userId)) emitToUserRoom(member, 'message:edited', { channelId, messageId: m.id, fromUserId: userId });
     saveMessageState();
@@ -781,10 +807,24 @@ export default function registerMessageActions(registerLensAction) {
     const asked = params.handle != null && params.handle !== "" ? String(params.handle) : null;
     if (asked && !own.includes(asked)) return { ok: false, error: "forbidden", reason: "activity-feed reads only your own mentions" };
     const limit = Math.max(1, Math.min(200, Number(params.limit) || 50));
-    // No handle named: every bucket of the caller's own identities, oldest → newest, then newest first.
-    const handles = asked ? [asked] : [...new Set(own)];
-    const merged = handles.flatMap((h) => (s.mentions.get(h) || [])).sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
-    const list = merged.slice(-limit).reverse();
+    // Naming one of your own handles only validates it; mentions are kept by user id, so read every identity you own.
+    const handles = [...new Set(own)];
+    const merged = handles.flatMap((h) => (s.mentions.get(h) || []));
+    // Each row shows the message as it reads now (edits included), who said it and where. Deleted messages drop out,
+    // and so do messages from conversations you are no longer allowed to read.
+    const seen = new Set();
+    const rows = [];
+    for (const m of merged) {
+      if (seen.has(m.messageId)) continue; seen.add(m.messageId);
+      const ch = s.channelIndex.get(m.channelId);
+      if (ch && !canRead(ch, userId)) continue;
+      const live = (ch ? (s.sharedMessages.get(m.channelId) || []) : listB(mapB(s.messages, userId), m.channelId)).find((x) => x.id === m.messageId);
+      if (!live) continue;
+      if (String(live.senderId) === String(userId)) continue; // your own mention of yourself is not news
+      rows.push({ messageId: m.messageId, channelId: m.channelId, channelName: ch?.name || "", senderId: live.senderId, senderName: live.senderName || m.senderName || "", body: live.body, edited: Boolean(live.edited), ts: m.ts });
+    }
+    rows.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+    const list = rows.slice(0, limit);
     return { ok: true, result: { mentions: list, handle: asked || own[0] } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });

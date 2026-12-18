@@ -260,7 +260,8 @@ describe("message — messages send / edit / delete", () => {
     assert.equal(r.ok, true);
     assert.equal(r.result.message.body, "Hello @bob check this out");
     assert.deepEqual(r.result.message.mentions, ["bob"]);
-    assert.equal(r.result.mentionsFanout, 1);
+    // The fanout counts people actually notified (messages step 8); nobody here is called bob.
+    assert.equal(r.result.mentionsFanout, 0);
   });
 
   it("only sender can edit", () => {
@@ -706,7 +707,8 @@ describe("message — activity-feed privacy", () => {
   });
 
   it("the mentioned user reads their own feed (by default and by naming their own handle)", () => {
-    const ch = call("channels-create", ctxA, { name: "ops" });
+    // Mentions reach people in the conversation (messages step 8).
+    const ch = call("channels-create", ctxA, { name: "ops", participants: ["user_b"] });
     call("messages-send", ctxA, { channelId: ch.result.channel.id, body: "ping @user_b" });
     const d = call("activity-feed", ctxB);
     assert.equal(d.ok, true);
@@ -716,8 +718,10 @@ describe("message — activity-feed privacy", () => {
   });
 
   it("a username is one of the caller's own handles", () => {
-    const ch = call("channels-create", ctxA, { name: "ops2" });
-    call("messages-send", ctxA, { channelId: ch.result.channel.id, body: "hi @carol" });
+    // "carol" is a username; it resolves to her user id through the users table (step 8).
+    const ch = call("channels-create", ctxA, { name: "ops2", participants: ["user_c"] });
+    const db = { prepare: () => ({ get: (h) => (String(h).toLowerCase() === "carol" ? { id: "user_c" } : undefined) }) };
+    call("messages-send", { ...ctxA, db }, { channelId: ch.result.channel.id, body: "hi @carol" });
     const carol = { actor: { userId: "user_c", username: "carol" }, userId: "user_c" };
     const r = call("activity-feed", carol, { handle: "carol" });
     assert.equal(r.ok, true);

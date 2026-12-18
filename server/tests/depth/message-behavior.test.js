@@ -48,8 +48,9 @@ describe("message — channel + message CRUD round-trips (shared ctx)", () => {
   });
 
   it("messages-send extracts @mentions into a fanout count", async () => {
-    const ch = await lensRun("message", "channels-create", { params: { name: `mn-${randomUUID().slice(0, 8)}` } }, ctx);
+    // Mentions go to people in the conversation (messages step 8), so the mentioned user is added to the channel.
     const handle = `dev-${randomUUID().slice(0, 8)}`;
+    const ch = await lensRun("message", "channels-create", { params: { name: `mn-${randomUUID().slice(0, 8)}`, participants: [handle] } }, ctx);
     const sent = await lensRun("message", "messages-send", { params: { channelId: ch.result.channel.id, body: `ping @${handle} please` } }, ctx);
     assert.equal(sent.ok, true);
     assert.equal(sent.result.mentionsFanout, 1);
