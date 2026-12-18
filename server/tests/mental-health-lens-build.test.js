@@ -40,27 +40,28 @@ const ctxA = { actor: { userId: "user_a" } };
 const today = () => new Date().toISOString().slice(0, 10);
 const dayOffset = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
-describe("mental-health build — S-MH-3 streak semantics", () => {
-  it("a mood check-in + sleep log + gratitude entry today make the streak 1 with no practice session", () => {
+describe("mental-health build — days-you-showed-up semantics (Mind step 4: a count, never a chain)", () => {
+  it("a mood check-in + sleep log + gratitude entry today count as 1 day you showed up with no practice session", () => {
     call("mood-log", ctxA, { mood: 3, date: today() });
     call("sleep-log", ctxA, { hoursSlept: 7.5, quality: 3, date: today() });
     call("gratitude-add", ctxA, { entries: ["a quiet morning"] });
     const dash = call("wellness-dashboard", ctxA, {}).result;
-    assert.equal(dash.streak, 1);
+    assert.equal(dash.daysShowedUp, 1);
     assert.equal(dash.sessionsThisWeek, 0);
   });
 
-  it("activity yesterday + today makes the streak 2 across activity kinds", () => {
+  it("activity yesterday + today counts 2 days across activity kinds", () => {
     call("mood-log", ctxA, { mood: 4, date: dayOffset(1) });
     call("sleep-log", ctxA, { hoursSlept: 7, quality: 3, date: today() });
     const dash = call("wellness-dashboard", ctxA, {}).result;
-    assert.equal(dash.streak, 2);
+    assert.equal(dash.daysShowedUp, 2);
   });
 
-  it("a gap day breaks the streak even with older activity", () => {
+  it("a missed day resets nothing: older activity still counts", () => {
     call("mood-log", ctxA, { mood: 4, date: dayOffset(2) });
     const dash = call("wellness-dashboard", ctxA, {}).result;
-    assert.equal(dash.streak, 0);
+    assert.equal(dash.daysShowedUp, 1);
+    assert.equal("streak" in dash, false);
   });
 });
 

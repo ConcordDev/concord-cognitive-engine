@@ -164,13 +164,18 @@ export default function registerMentalhealthActions(registerLensAction) {
     { id: "physiological_sigh", name: "Physiological sigh", inhale: 2, hold1: 1, exhale: 6, hold2: 0, use: "Fast stress relief" },
   ];
 
-  function streakFromDates(dateset) {
-    if (!dateset.size) return 0;
-    let streak = 0;
+  // "Days you showed up": how many of the last 30 calendar days hold any
+  // check-in, practice, sleep or gratitude entry. A count, not a chain: a
+  // missed day never resets anything.
+  const SHOWED_UP_WINDOW_DAYS = 30;
+  function daysShowedUp(dateset) {
+    let n = 0;
     const d = new Date();
-    if (!dateset.has(d.toISOString().slice(0, 10))) d.setUTCDate(d.getUTCDate() - 1);
-    while (dateset.has(d.toISOString().slice(0, 10))) { streak += 1; d.setUTCDate(d.getUTCDate() - 1); }
-    return streak;
+    for (let i = 0; i < SHOWED_UP_WINDOW_DAYS; i++) {
+      if (dateset.has(d.toISOString().slice(0, 10))) n += 1;
+      d.setUTCDate(d.getUTCDate() - 1);
+    }
+    return n;
   }
 
   // ── Meditation sessions ─────────────────────────────────────────────
@@ -205,10 +210,10 @@ export default function registerMentalhealthActions(registerLensAction) {
     const totalMin = sessions.reduce((a, x) => a + x.durationMin, 0);
     const byType = {};
     for (const x of sessions) byType[x.type] = (byType[x.type] || 0) + x.durationMin;
-    const streak = streakFromDates(new Set(sessions.map((x) => x.date)));
+    const daysPractised = daysShowedUp(new Set(sessions.map((x) => x.date)));
     return {
       ok: true,
-      result: { totalSessions: sessions.length, totalMinutes: totalMin, byType, streak },
+      result: { totalSessions: sessions.length, totalMinutes: totalMin, byType, daysPractised, windowDays: SHOWED_UP_WINDOW_DAYS },
     };
   });
 
@@ -534,7 +539,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        streak: streakFromDates(new Set([
+        daysShowedUp: daysShowedUp(new Set([
           ...sessions.map((x) => x.date),
           ...moods.map((x) => x.date),
           ...sleep.map((x) => x.date),

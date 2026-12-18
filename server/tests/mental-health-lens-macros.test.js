@@ -183,14 +183,14 @@ describe("mental-health — sessions / streaks / goals round-trip", () => {
     assert.equal(stats.result.totalMinutes, 15);
     assert.equal(stats.result.byType.meditation, 10);
     assert.equal(stats.result.byType.breathing, 5);
-    assert.equal(stats.result.streak, 1); // logged today
+    assert.equal(stats.result.daysPractised, 1); // logged today
   });
 
-  it("session-stats streak counts consecutive days back from today", () => {
+  it("session-stats counts days practised in the last 30", () => {
     call("session-log", ctxA, { type: "meditation", durationMin: 10, date: today() });
     call("session-log", ctxA, { type: "meditation", durationMin: 10, date: dayOffset(1) });
     call("session-log", ctxA, { type: "meditation", durationMin: 10, date: dayOffset(2) });
-    assert.equal(call("session-stats", ctxA, {}).result.streak, 3);
+    assert.equal(call("session-stats", ctxA, {}).result.daysPractised, 3);
   });
 
   it("session-log clamps invalid duration to a sane minimum (>=1) and defaults type", () => {
@@ -482,7 +482,7 @@ describe("mental-health — wellness dashboard, isolation, degrade, fail-closed"
     assert.equal(d.result.latestMood, 4);
     assert.equal(d.result.avgSleepHours, 7);
     assert.equal(d.result.gratitudeEntries, 1);
-    assert.equal(d.result.streak, 1);
+    assert.equal(d.result.daysShowedUp, 1);
   });
 
   it("wellness-dashboard on an empty user is degrade-graceful (ok:true, zeros)", () => {
@@ -490,7 +490,7 @@ describe("mental-health — wellness dashboard, isolation, degrade, fail-closed"
     assert.equal(d.ok, true);
     assert.equal(d.result.sessionsThisWeek, 0);
     assert.equal(d.result.latestMood, null);
-    assert.equal(d.result.streak, 0);
+    assert.equal(d.result.daysShowedUp, 0);
   });
 
   it("per-user isolation — user_b never sees user_a's logs", () => {
