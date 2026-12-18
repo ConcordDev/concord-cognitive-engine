@@ -8,6 +8,7 @@ import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
 import { HealthcareKeepMenu } from './HealthcareKeepMenu';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface Patient { id: string; mrn: string; firstName: string; lastName: string; dob: string; sex: string; phone: string; email: string; insurancePlan: string; insuranceMemberId?: string; address: string; emergencyContact?: string; preferredPharmacy?: string }
 interface Problem { id: string; name: string; icd10: string; status: 'active' | 'resolved' | 'inactive'; onsetDate: string; resolvedDate: string | null }
@@ -104,6 +105,7 @@ export function patientChartExport(data: ChartDetail): { filename: string; json:
 }
 
 export function PatientChartPanel({ patientId }: { patientId: string }) {
+  const [notice, setNotice] = useState<Notice>(null);
   const [data, setData] = useState<ChartDetail | null>(null);
   const [tab, setTab] = useState<'problems' | 'allergies' | 'meds' | 'vitals' | 'labs' | 'immunizations' | 'encounters' | 'photos'>('problems');
   const [loading, setLoading] = useState(true);
@@ -173,7 +175,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
     setSavingPatient(true);
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'patients-update', input: { id: data.patient.id, ...patientDraft } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setEditingPatient(false);
       await refresh(true);
     } catch (e) { console.error('[Chart] patients-update', e); }
@@ -280,6 +282,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
   if (loading) {
     return (
       <div className="space-y-3">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
         <div className="bg-lattice-deep border border-cyan-500/15 rounded-lg p-3">
           <div className="grid grid-cols-12 gap-3 items-center">
             <div className="col-span-3 flex items-center gap-3">

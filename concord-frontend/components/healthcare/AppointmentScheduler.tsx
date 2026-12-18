@@ -6,6 +6,7 @@ import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { StripePaymentForm } from '@/components/payment/StripePaymentForm';
 import { SkeletonTableRows } from '@/components/ui';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface MyAppointment {
   id: string; providerId: string; date: string; time: string; kind: 'in_person' | 'telehealth';
@@ -32,6 +33,7 @@ export interface AppointmentSlot {
 }
 
 export function AppointmentScheduler() {
+  const [notice, setNotice] = useState<Notice>(null);
   const [specialty, setSpecialty] = useState('Primary care');
   const [insurance, setInsurance] = useState('');
   const [zipCode, setZipCode] = useState('');
@@ -73,7 +75,7 @@ export function AppointmentScheduler() {
       const res = await lensRun({ domain: 'healthcare', action: 'appointment-charge-copay', input: { appointmentId } });
       const data = res.data as { ok?: boolean; error?: string; result?: { clientSecret: string; copayUsd: number } };
       if (data.ok && data.result) setMyCopayIntent({ appointmentId, clientSecret: data.result.clientSecret, copayUsd: data.result.copayUsd });
-      else alert(data.error || 'Co-pay charge unavailable');
+      else setNotice({ text: String(data.error || 'Co-pay charge unavailable'), tone: 'error' });
     } catch (e) { console.error('[MyAppointments] chargeCopay', e); }
     finally { setPayingId(null); }
   }
@@ -149,6 +151,7 @@ export function AppointmentScheduler() {
 
   return (
     <div className="bg-lattice-deep border border-cyan-500/20 rounded-lg overflow-hidden">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
       <header className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
         <Calendar className="w-4 h-4 text-cyan-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Appointments</span>

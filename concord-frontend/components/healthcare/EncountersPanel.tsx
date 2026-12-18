@@ -6,6 +6,7 @@ import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows } from '@/components/ui';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface Patient { id: string; firstName: string; lastName: string; mrn: string }
 interface Encounter {
@@ -24,6 +25,7 @@ interface SmartPhrase { id: string; name: string; text: string }
 const TYPES = ['office_visit','telehealth','urgent_care','er','admission','followup','annual'];
 
 export function EncountersPanel({ patientId }: { patientId: string }) {
+  const [notice, setNotice] = useState<Notice>(null);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [list, setList] = useState<Encounter[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -67,7 +69,7 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
   async function create() {
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'encounters-create', input: { patientId, ...newEnc } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setNewEnc({ encounterType: 'office_visit', chiefComplaint: '', provider: '' });
       setCreating(false);
       const enc = r.data?.result?.encounter;
@@ -96,7 +98,7 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
     setSigning(true);
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'encounters-sign', input: { id: active.id } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       await refresh();
     } catch (e) { console.error('[Encounters] sign', e); }
     finally { setSigning(false); }
@@ -115,7 +117,7 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
     if (!active) return;
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'visit-summary', input: { encounterId: active.id } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setAvsText(String(r.data?.result?.text || ''));
     } catch (e) { console.error('[Encounters] avs', e); }
   }
@@ -139,7 +141,7 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
           },
         },
       });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setExportJson(JSON.stringify(r.data?.result, null, 2));
     } catch (e) { console.error('[Encounters] export', e); }
     finally { setExporting(false); }
@@ -159,6 +161,7 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
 
   return (
     <div className="grid grid-cols-12 gap-3">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
       <div className="col-span-4 bg-lattice-deep border border-cyan-500/15 rounded-lg overflow-hidden">
         <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
           <ClipboardList className="w-4 h-4 text-cyan-400" />
