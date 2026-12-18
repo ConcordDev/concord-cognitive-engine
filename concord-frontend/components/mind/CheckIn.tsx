@@ -11,11 +11,25 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { CrisisCard } from '@/components/mental-health/CrisisCard';
+import { stoneTone } from './cairn/CairnScene';
 
 interface Face { value: number; label: string }
 interface Factor { name: string; custom: boolean }
 
-const FACE_GLYPH: Record<number, string> = { 1: '😣', 2: '🙁', 3: '😐', 4: '🙂', 5: '😄' };
+// A river stone for each answer: low days are wide, flat and cool; good days are small, round and warm.
+const STONE_SHAPE: Record<number, { w: number; h: number }> = { 1: { w: 66, h: 28 }, 2: { w: 60, h: 31 }, 3: { w: 54, h: 34 }, 4: { w: 48, h: 37 }, 5: { w: 42, h: 40 } };
+function MoodStone({ value }: { value: number }) {
+  const { w, h } = STONE_SHAPE[value];
+  const [a, b] = stoneTone(value);
+  const id = `ms${value}`;
+  return (
+    <svg width="72" height="46" viewBox="0 0 72 46" aria-hidden="true">
+      <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient></defs>
+      <rect x={36 - w / 2} y={44 - h} width={w} height={h} rx={Math.min(h / 2, 18)} fill={`url(#${id})`} />
+      <rect x={36 - w / 2 + 8} y={44 - h + 4} width={w - 16} height="3" rx="1.5" fill="#fff" opacity="0.25" />
+    </svg>
+  );
+}
 
 export function CheckIn({ onSaved }: { onSaved?: () => void }) {
   const [faces, setFaces] = useState<Face[]>([]);
@@ -71,11 +85,11 @@ export function CheckIn({ onSaved }: { onSaved?: () => void }) {
   if (loadError) return <p role="alert" className="text-sm">{loadError}</p>;
   if (!faces.length) return <p className="text-sm flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>;
 
-  const chip = (on: boolean) => `min-h-[44px] px-3 rounded-full border text-sm ${on ? 'bg-white/20 border-white/60' : 'border-white/20'}`;
+  const chip = () => 'ck-pebble';
 
   return (
     <section aria-label="Check in" className="space-y-4">
-      <div role="radiogroup" aria-label="How are you?" className="flex gap-2">
+      <div role="radiogroup" aria-label="How are you?" className="ck-tray">
         {faces.map((f) => (
           <button
             key={f.value}
@@ -83,19 +97,20 @@ export function CheckIn({ onSaved }: { onSaved?: () => void }) {
             aria-checked={mood === f.value}
             aria-label={f.label}
             onClick={() => { setMood(f.value); setError(null); }}
-            className={`flex-1 min-h-[64px] flex flex-col items-center justify-center rounded-xl border ${mood === f.value ? 'bg-white/20 border-white/60' : 'border-white/20'}`}
+            className="ck-stone"
           >
-            <span aria-hidden className="text-2xl">{FACE_GLYPH[f.value]}</span>
-            <span className="text-xs">{f.label}</span>
+            <MoodStone value={f.value} />
+            <span>{f.label}</span>
           </button>
         ))}
       </div>
 
+      <div className="ck-sheet space-y-4">
       <div>
         <p className="text-sm mb-2">What fits? (optional)</p>
         <div className="flex flex-wrap gap-2">
           {feelings.map((f) => (
-            <button key={f} aria-pressed={pickedFeelings.includes(f)} onClick={() => toggle(pickedFeelings, setPickedFeelings, f)} className={chip(pickedFeelings.includes(f))}>{f}</button>
+            <button key={f} aria-pressed={pickedFeelings.includes(f)} onClick={() => toggle(pickedFeelings, setPickedFeelings, f)} className={chip()}>{f}</button>
           ))}
         </div>
       </div>
@@ -104,7 +119,7 @@ export function CheckIn({ onSaved }: { onSaved?: () => void }) {
         <p className="text-sm mb-2">What was part of today? (optional)</p>
         <div className="flex flex-wrap gap-2">
           {factors.map((f) => (
-            <button key={f.name} aria-pressed={pickedFactors.includes(f.name)} onClick={() => toggle(pickedFactors, setPickedFactors, f.name)} className={chip(pickedFactors.includes(f.name))}>{f.name}</button>
+            <button key={f.name} aria-pressed={pickedFactors.includes(f.name)} onClick={() => toggle(pickedFactors, setPickedFactors, f.name)} className={chip()}>{f.name}</button>
           ))}
         </div>
         <input
@@ -127,11 +142,12 @@ export function CheckIn({ onSaved }: { onSaved?: () => void }) {
       />
 
       <div className="flex items-center gap-3">
-        <button onClick={save} disabled={saving} className="min-h-[44px] px-5 rounded-lg border border-white/60 text-sm font-medium disabled:opacity-50">
+        <button onClick={save} disabled={saving} className="ck-set">
           {saving ? 'Saving…' : 'Save'}
         </button>
         {saved && <span role="status" className="text-sm">Saved</span>}
         {error && <span role="alert" className="text-sm">{error}</span>}
+      </div>
       </div>
       {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
     </section>

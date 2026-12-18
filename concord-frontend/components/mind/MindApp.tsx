@@ -37,7 +37,8 @@ import { MhReportPanel } from '@/components/mental-health/MhReportPanel';
 import { ScreenersPanel } from '@/components/mind/ScreenersPanel';
 import './cairn/cairn.css';
 import { cairnFontVars } from './cairn/cairnFonts';
-import { Cairn } from './cairn/Cairn';
+import './cairn/scene.css';
+import { CairnScene } from './cairn/CairnScene';
 import { MhSafetyPlanPanel } from '@/components/mental-health/MhSafetyPlanPanel';
 import { MhCompanionPanel } from '@/components/mental-health/MhCompanionPanel';
 import { CrisisPanel } from '@/components/mental-health/CrisisPanel';
@@ -105,10 +106,12 @@ export function MindApp() {
           </p>
 
           <div data-place="today" hidden={hid(place === 'today')} className="space-y-6">
-            <h2 className="text-2xl font-semibold">How are you right now?</h2>
-            <CheckIn onSaved={bump} />
-            <Cairn refreshKey={tick} />
-            <p className="text-sm opacity-80">One small thing: drink a glass of water, then look out a window for a minute.</p>
+            <CairnScene refreshKey={tick} />
+            <div className="mx-auto max-w-2xl space-y-4">
+              <h2 className="text-2xl font-semibold">How are you right now?</h2>
+              <CheckIn onSaved={bump} />
+              <p className="text-sm opacity-80">One small thing: drink a glass of water, then look out a window for a minute.</p>
+            </div>
             <MhRemindersPanel />
           </div>
 

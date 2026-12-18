@@ -642,9 +642,27 @@ export default function registerMentalhealthActions(registerLensAction) {
     const sleep = s.sleep.get(userId) || [];
     const weekAgo = new Date(Date.now() - 7 * MH_DAY).toISOString().slice(0, 10);
     const recentMood = moods.length ? moods[moods.length - 1].mood : null;
+    // One entry per day of the last 30 (oldest first): did you show up, and what was the day's check-in mood.
+    // The cairn is drawn from this; a day with no record is simply absent, never a gap to be filled.
+    const kindsByDate = new Map();
+    const mark = (date, kind) => { if (!date) return; const k = kindsByDate.get(date) || new Set(); k.add(kind); kindsByDate.set(date, k); };
+    for (const x of sessions) mark(x.date, "practice");
+    for (const x of moods) mark(x.date, "checkin");
+    for (const x of sleep) mark(x.date, "sleep");
+    for (const x of (s.gratitude.get(userId) || [])) mark(x.date, "gratitude");
+    for (const x of (s.breathing.get(userId) || [])) mark(x.date, "breathing");
+    const recentDays = [];
+    const cur = new Date();
+    for (let i = 0; i < SHOWED_UP_WINDOW_DAYS; i++) {
+      const date = cur.toISOString().slice(0, 10);
+      const ms = moods.filter((m) => m.date === date).map((m) => m.mood);
+      recentDays.unshift({ date, showedUp: kindsByDate.has(date), kinds: [...(kindsByDate.get(date) || [])], mood: ms.length ? Math.round((ms.reduce((a, v) => a + v, 0) / ms.length) * 10) / 10 : null });
+      cur.setUTCDate(cur.getUTCDate() - 1);
+    }
     return {
       ok: true,
       result: {
+        recentDays,
         daysShowedUp: daysShowedUp(new Set([
           ...sessions.map((x) => x.date),
           ...moods.map((x) => x.date),

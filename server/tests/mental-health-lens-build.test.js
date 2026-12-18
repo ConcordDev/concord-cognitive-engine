@@ -65,6 +65,29 @@ describe("mental-health build — days-you-showed-up semantics (Mind step 4: a c
   });
 });
 
+describe("mental-health build — the cairn's days (recentDays)", () => {
+  it("lists the last 30 days oldest first, marks days you showed up, and carries that day's mood only when there was a check-in", () => {
+    call("mood-log", ctxA, { mood: 4, date: dayOffset(3) });
+    call("mood-log", ctxA, { mood: 2, date: dayOffset(3) });
+    call("sleep-log", ctxA, { hoursSlept: 7, quality: 3, date: today() });
+    const days = call("wellness-dashboard", ctxA, {}).result.recentDays;
+    assert.equal(days.length, 30);
+    assert.equal(days.at(-1).date, today());
+    assert.ok(days[0].date < days.at(-1).date);
+    const d3 = days.find((d) => d.date === dayOffset(3));
+    assert.equal(d3.showedUp, true);
+    assert.equal(d3.mood, 3); // two check-ins that day average 4 and 2
+    assert.deepEqual(d3.kinds, ["checkin"]);
+    const t = days.at(-1);
+    assert.equal(t.showedUp, true);
+    assert.equal(t.mood, null); // sleep only: no mood invented
+    const quiet = days.find((d) => d.date === dayOffset(10));
+    assert.equal(quiet.showedUp, false);
+    assert.equal(quiet.mood, null);
+    assert.equal(days.filter((d) => d.showedUp).length, call("wellness-dashboard", ctxA, {}).result.daysShowedUp);
+  });
+});
+
 describe("mental-health build — S-MH-3 mood trend honesty", () => {
   it("one check-in reports not-enough-data, not stable", () => {
     call("mood-log", ctxA, { mood: 3, date: today() });
