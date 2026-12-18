@@ -50,7 +50,7 @@ import { RetainerManager } from './RetainerManager';
 import { StaffingPlanner } from './StaffingPlanner';
 import type { ModeTab } from './consulting-shared';
 
-type ConsultingTool =
+export type ConsultingTool =
   | 'engagements'
   | 'timer'
   | 'invoices'
@@ -135,14 +135,23 @@ function isConsultingTool(value: unknown): value is ConsultingTool {
   return typeof value === 'string' && TOOL_IDS.has(value as ConsultingTool);
 }
 
-export function ConsultingWorkspace() {
+/**
+ * `scope` embeds the workspace as one room of the Projects shell: only the listed tools show, the
+ * page chrome (title bar, New button, ⇧R) is left to the shell, and nothing is persisted under the
+ * old Consulting key. Without `scope` it is the standalone Consulting workspace, unchanged.
+ */
+export interface ConsultingScope { tools: ConsultingTool[]; initial: ConsultingTool }
+
+export function ConsultingWorkspace({ scope }: { scope?: ConsultingScope } = {}) {
   useLensIdentity('consulting');
   useLensNav('consulting');
   const { restore, persist } = useLensStatePersistence('consulting');
-  const [initialState] = useState(() => restore());
+  const [initialState] = useState(() => (scope ? null : restore()));
   const [tool, setTool] = useState<ConsultingTool>(() => (
-    isConsultingTool(initialState?.tool) ? initialState.tool : 'engagements'
+    scope ? scope.initial : isConsultingTool(initialState?.tool) ? initialState.tool : 'engagements'
   ));
+  const visibleTools = scope ? TOOLS.filter((item) => scope.tools.includes(item.id)) : TOOLS;
+  const visibleGroups = GROUPS.filter((g) => visibleTools.some((item) => item.group === g));
   const [refreshKey, setRefreshKey] = useState(0);
   const [newFocusSignal, setNewFocusSignal] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -161,8 +170,8 @@ export function ConsultingWorkspace() {
   });
   const selectTool = useCallback((next: ConsultingTool) => {
     setTool(next);
-    persist({ tool: next });
-  }, [persist]);
+    if (!scope) persist({ tool: next });
+  }, [persist, scope]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -189,7 +198,7 @@ export function ConsultingWorkspace() {
   }, [refetchEngagements]);
 
   useLensCommand(
-    [
+    scope ? [] : [
       ...TOOLS.map((item) => ({
         id: `consulting-${item.id}`,
         keys: item.key,
@@ -233,34 +242,13 @@ export function ConsultingWorkspace() {
   else if (tool === 'firms') panel = <ConsultingFirmReference />;
   else panel = null;
 
-  return (
-    <NorthStarFrame
-      lensId="consulting"
-      crumb="Consulting"
-      subtitle={active.description}
-      actions={(
-        <>
-          <button
-            type="button"
-            onClick={() => void refresh()}
-            disabled={refreshing}
-            className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] disabled:opacity-60"
-          >
-            {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            Refresh
-            <kbd aria-hidden="true" className="font-mono text-[10px] text-stone-400">⇧R</kbd>
-          </button>
-          <DTUExportButton domain="consulting" data={latestData || {}} compact />
-        </>
-      )}
-      cta={{ label: 'New', icon: Plus, onClick: () => { selectTool('engagements'); setNewFocusSignal((n) => n + 1); }, title: 'Start a new engagement (1)' }}
-    >
+  const body = (
       <div className="grid gap-6 rounded-2xl border border-white/10 bg-zinc-950 p-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
         <nav aria-label="Consulting tools" className="flex gap-2 overflow-x-auto border-b border-amber-100/10 pb-3 lg:block lg:border-b-0 lg:border-r lg:pb-0 lg:pr-4">
-          {GROUPS.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group} className="flex shrink-0 gap-1 lg:mb-5 lg:block">
               <p className="hidden px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-stone-400 lg:block">{group}</p>
-              {TOOLS.filter((item) => item.group === group).map((item) => {
+              {visibleTools.filter((item) => item.group === group).map((item) => {
                 const Icon: ComponentType<{ className?: string }> = item.icon;
                 const selected = item.id === tool;
                 return (
@@ -302,6 +290,32 @@ export function ConsultingWorkspace() {
           ) : panel}
         </motion.main>
       </div>
+  );
+  if (scope) return body;
+
+  return (
+    <NorthStarFrame
+      lensId="consulting"
+      crumb="Consulting"
+      subtitle={active.description}
+      actions={(
+        <>
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            disabled={refreshing}
+            className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[13px] text-zinc-300 hover:bg-white/[0.06] disabled:opacity-60"
+          >
+            {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            Refresh
+            <kbd aria-hidden="true" className="font-mono text-[10px] text-stone-400">⇧R</kbd>
+          </button>
+          <DTUExportButton domain="consulting" data={latestData || {}} compact />
+        </>
+      )}
+      cta={{ label: 'New', icon: Plus, onClick: () => { selectTool('engagements'); setNewFocusSignal((n) => n + 1); }, title: 'Start a new engagement (1)' }}
+    >
+      {body}
     </NorthStarFrame>
   );
 }
