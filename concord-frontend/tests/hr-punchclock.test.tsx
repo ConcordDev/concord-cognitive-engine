@@ -13,6 +13,11 @@ vi.mock('@/lib/api/client', () => ({
   lensRun: (...a: unknown[]) => lensRunMock(...a),
 }));
 
+vi.mock('next/font/google', () => {
+  const f = (name: string) => () => ({ variable: `--${name}`, className: name });
+  return { Big_Shoulders: f('d'), Mulish: f('s'), Sometype_Mono: f('m') };
+});
+
 import { HrWorkerHome } from '@/components/hr/HrWorkerHome';
 import { HrPayrollPanel } from '@/components/hr/HrPayrollPanel';
 import { HrClockPanel } from '@/components/hr/HrClockPanel';
@@ -57,6 +62,22 @@ describe('HrWorkerHome', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clock in' })); });
     expect(lensRunMock).toHaveBeenCalledWith('hr', 'me-clock-in', {});
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('already clocked in'));
+    // a refused punch is never stamped
+    expect(screen.queryByTestId('stamp-mark')).toBeNull();
+  });
+
+  it('stamps IN only after the server confirms the punch', async () => {
+    let punched = false;
+    lensRunMock.mockImplementation((_l: string, action: string) => {
+      if (action === 'me-summary') return Promise.resolve(env(SUMMARY(punched ? { since: '2026-12-17T13:02:00Z', onBreak: false } : null)));
+      if (action === 'me-clock-in') { punched = true; return Promise.resolve(env({ entry: { clockIn: '2026-12-17T13:02:00Z' } })); }
+      return Promise.resolve(env({}));
+    });
+    render(<HrWorkerHome />);
+    await screen.findByText('Not clocked in');
+    expect(screen.queryByTestId('stamp-mark')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Clock in' })); });
+    await waitFor(() => expect(screen.getByTestId('stamp-mark')).toHaveTextContent('IN 8:02 AM'));
   });
 
   it('offers break and clock out when clocked in', async () => {

@@ -1,0 +1,228 @@
+/*
+ * The Punch Clock — HR lens identity (CONCEPT TOKENS).
+ * Approved by the owner 2026-12-18 (direction A).
+ *
+ * A shop-floor time clock: manila time cards in a steel rack, a rubber stamp
+ * that prints the time in carbon-copy blue only when the server confirms,
+ * an enamel-black wall clock. Every colour the lens uses is a token here;
+ * components reference var(--pc-*) only (playbook §5: one token file,
+ * colours as CSS variables, textures, motion keyframes, reduced-motion off-switch,
+ * no inline hex in TSX). Intended repo location once approved:
+ * concord-frontend/components/hr/app/punchclock.css
+ *
+ * Fonts load through next/font/google in one module (e.g. punchclockFonts.ts):
+ *   Big_Shoulders -> --pc-font-display
+ *   Mulish                -> --pc-font-sans
+ *   Sometype_Mono         -> --pc-font-mono
+ * Load the real faces: the concept images rendered a Courier-like mono.
+ */
+
+.pc {
+  /* Palette (from the concept) */
+  --pc-manila: #e8d5a3;        /* card stock, the main surface */
+  --pc-carbon: #2b4c9b;        /* carbon-copy blue: the one action colour (stamps, primary buttons) */
+  --pc-steel: #5e6b63;         /* steel grey-green: rack, rail. Keep mid tone; the concept rail rendered too dark */
+  --pc-enamel: #1c1c1a;        /* enamel black: ink, clock case */
+
+  /* Derived surfaces and lines (tints/shades of the palette only) */
+  --pc-manila-2: #f1e3be;      /* lighter card face / paper panels */
+  --pc-manila-3: #dcc793;      /* card edge, printed grid lines */
+  --pc-steel-dark: #4a554e;    /* rack frame depth */
+  --pc-steel-slot: #3f4943;    /* inside of a rack slot */
+  --pc-on-steel: #e8d5a3;      /* manila text/icons on the steel rail */
+  --pc-on-steel-muted: #c9d1cb;/* inactive room labels on the steel rail */
+  --pc-on-carbon: #ffffff;     /* label on a carbon primary button */
+  --pc-ink: var(--pc-enamel);
+  --pc-ink-2: #3a3f3b;         /* secondary text on manila (steel #5e6b63 on manila is 3.85:1, below AA for small text) */
+  --pc-rule: rgba(28, 28, 26, 0.35);
+  --pc-rule-2: rgba(28, 28, 26, 0.18);
+  --pc-carbon-soft: rgba(43, 76, 155, 0.12);
+  --pc-focus: rgba(43, 76, 155, 0.55);
+  --pc-paper: #fbf4df;          /* inputs: a lighter sheet than the card */
+  --pc-carbon-hover: #3a5fb5;
+  --pc-shadow: 0 1px 0 rgba(28, 28, 26, 0.08), 0 2px 6px rgba(28, 28, 26, 0.22);
+  --pc-lift: 0 8px 20px rgba(28, 28, 26, 0.28), 0 2px 4px rgba(28, 28, 26, 0.18);
+
+  /* Shape: small, square corners like a card, never pill-shaped */
+  --pc-radius: 2px;
+  --pc-radius-card: 3px;
+  --pc-control: 44px;          /* kit minimum touch target */
+
+  /* Type */
+  --pc-font-display-stack: var(--pc-font-display), 'Big Shoulders', 'Arial Narrow', sans-serif;
+  --pc-font-ui: var(--pc-font-sans), 'Mulish', system-ui, sans-serif;
+  --pc-font-mono-stack: var(--pc-font-mono), 'Sometype Mono', ui-monospace, monospace;
+
+  color: var(--pc-ink);
+  background-color: var(--pc-manila);
+  font-family: var(--pc-font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Textures */
+/* fine manila grain */
+.pc {
+  background-image:
+    radial-gradient(rgba(28, 28, 26, 0.05) 1px, transparent 1.4px),
+    radial-gradient(rgba(255, 250, 235, 0.25) 1px, transparent 1.6px);
+  background-size: 5px 5px, 9px 9px;
+  background-position: 0 0, 3px 2px;
+}
+/* printed day grid on each card */
+.pc-card-grid {
+  background-image: linear-gradient(var(--pc-rule-2) 1px, transparent 1px);
+  background-size: 100% 28px;
+}
+/* pressed rubber-stamp edge on every time stamp */
+.pc-stamp {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 2px solid var(--pc-carbon);
+  border-radius: var(--pc-radius);
+  color: var(--pc-carbon);
+  font-family: var(--pc-font-mono-stack);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  transform: rotate(-2deg);
+  mix-blend-mode: multiply;
+  -webkit-mask-image: radial-gradient(rgba(0, 0, 0, 0.92) 60%, rgba(0, 0, 0, 0.6) 100%);
+  mask-image: radial-gradient(rgba(0, 0, 0, 0.92) 60%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+/* Type roles */
+.pc-display { font-family: var(--pc-font-display-stack); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+.pc-mono { font-family: var(--pc-font-mono-stack); font-variant-numeric: tabular-nums; }
+
+/* Layout pieces */
+.pc-rail { background: var(--pc-steel); color: var(--pc-on-steel); }   /* mid steel grey-green, never enamel black */
+.pc-rack { background: var(--pc-steel); border: 4px solid var(--pc-steel-dark); border-radius: var(--pc-radius); }
+.pc-slot { background: var(--pc-steel-slot); border-radius: var(--pc-radius); }
+.pc-card {
+  position: relative;
+  background: var(--pc-manila-2);
+  color: var(--pc-ink);
+  border: 1px solid var(--pc-manila-3);
+  border-radius: var(--pc-radius-card);
+  box-shadow: var(--pc-shadow);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.pc-btn { min-height: var(--pc-control); padding: 0 14px; border-radius: var(--pc-radius); border: 1px solid var(--pc-rule); background: var(--pc-manila-2); color: var(--pc-ink); font-weight: 600; }
+.pc-btn-punch { background: var(--pc-carbon); border-color: var(--pc-carbon); color: var(--pc-on-carbon); }
+.pc-btn:focus-visible, .pc-card:focus-visible { outline: 3px solid var(--pc-focus); outline-offset: 2px; }
+/* in-flight: the button says "sending"; nothing is stamped yet */
+.pc-pending { opacity: 0.7; cursor: progress; }
+/* refusal: the server's reason in words on the card; no stamp */
+.pc-refused { border-left: 3px solid var(--pc-enamel); color: var(--pc-ink); font-family: var(--pc-font-ui); }
+/* missing number (e.g. state tax with no rate): a dash plus the reason, never zero */
+.pc-missing { color: var(--pc-ink-2); }
+
+/*
+ * Motion — every keyframe here is triggered by a confirmed server event only:
+ * clock-in / clock-out / timeoff-approve / onboarding-complete / applicant-advance returning ok.
+ * No optimistic stamp.
+ */
+@keyframes pc-stamp-in {
+  0% { opacity: 0; transform: rotate(-2deg) scale(1.5); }
+  70% { opacity: 1; transform: rotate(-2deg) scale(0.95); }
+  100% { opacity: 1; transform: rotate(-2deg) scale(1); }
+}
+.pc-stamp-in { animation: pc-stamp-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes pc-card-move {
+  from { opacity: 0.4; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pc-card-move { animation: pc-card-move 260ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pc-stamp-in, .pc-card-move { animation: none; }
+  .pc-card { transition: none; }
+}
+[data-reduced-motion='true'] .pc-stamp-in,
+[data-reduced-motion='true'] .pc-card-move { animation: none; }
+[data-reduced-motion='true'] .pc-card { transition: none; }
+
+
+/* ── The app frame: a steel rail of five rooms beside the work ───────────── */
+.pc-app { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100%; scrollbar-gutter: stable; }
+.pc-rail { display: flex; flex-direction: column; gap: 4px; padding: 16px 12px; }
+.pc-rail-title { font-family: var(--pc-font-display-stack); font-weight: 700; font-size: 26px; text-transform: uppercase; letter-spacing: .03em; padding: 4px 8px 12px; color: var(--pc-on-steel); }
+.pc-room { display: flex; align-items: center; gap: 10px; min-height: var(--pc-control); padding: 6px 10px; border-radius: var(--pc-radius); border: 0; background: transparent; color: var(--pc-on-steel-muted); font-family: var(--pc-font-display-stack); font-weight: 600; font-size: 22px; text-transform: uppercase; letter-spacing: .03em; text-align: left; cursor: pointer; }
+.pc-room:hover { color: var(--pc-on-steel); background: var(--pc-steel-dark); }
+.pc-room[aria-current='page'] { background: var(--pc-manila); color: var(--pc-ink); box-shadow: var(--pc-shadow); }
+.pc-room:focus-visible { outline: 3px solid var(--pc-manila); outline-offset: 2px; }
+.pc-room kbd { margin-left: auto; font-family: var(--pc-font-mono-stack); font-size: 11px; opacity: .75; }
+.pc-main { min-width: 0; padding: 20px 24px 32px; }
+.pc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.pc-title { font-family: var(--pc-font-display-stack); font-weight: 700; font-size: 34px; line-height: 1.05; text-transform: uppercase; letter-spacing: .02em; margin: 0; }
+.pc-sub { font-size: 13px; color: var(--pc-ink-2); margin: 2px 0 0; }
+.pc-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 2px solid var(--pc-rule); margin-bottom: 16px; }
+.pc-tab { min-height: var(--pc-control); padding: 0 16px; border: 0; background: transparent; font-family: var(--pc-font-display-stack); font-weight: 600; font-size: 19px; text-transform: uppercase; letter-spacing: .03em; color: var(--pc-ink-2); border-radius: var(--pc-radius) var(--pc-radius) 0 0; cursor: pointer; }
+.pc-tab[aria-current='page'] { background: var(--pc-manila-2); color: var(--pc-ink); box-shadow: inset 0 3px 0 var(--pc-carbon); }
+.pc-tab:focus-visible { outline: 3px solid var(--pc-focus); outline-offset: -3px; }
+.pc-note { font-size: 12px; color: var(--pc-ink-2); }
+
+/* the rack: one tall time card per person, in a steel slot */
+.pc-rack-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; padding: 14px; }
+.pc-rack-card { min-height: 150px; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 6px; background-image: linear-gradient(var(--pc-rule-2) 1px, transparent 1px); background-size: 100% 28px; background-position: 0 38px; -webkit-mask: none; }
+.pc-rack-card::before { content: ''; position: absolute; top: 6px; left: 50%; width: 36px; height: 8px; margin-left: -18px; border-radius: 4px; background: var(--pc-steel-slot); opacity: .55; }
+.pc-rack-name { font-family: var(--pc-font-display-stack); font-weight: 700; font-size: 22px; line-height: 1.1; text-transform: uppercase; margin-top: 8px; }
+.pc-rack-meta { font-size: 13px; color: var(--pc-ink-2); }
+.pc-rack-time { margin-top: auto; font-family: var(--pc-font-mono-stack); font-variant-numeric: tabular-nums; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pc-chip { display: inline-block; padding: 1px 8px; border: 1px solid var(--pc-rule); border-radius: var(--pc-radius); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.pc-chip-in { border-color: var(--pc-carbon); color: var(--pc-carbon); }
+
+/* ── Scoped theme layer: the existing panels, read as paper ──────────────────
+ * The panels were written with Tailwind's dark zinc/emerald utility classes.
+ * Inside .pc they are remapped to the lens's own tokens, so no panel reads as
+ * generic. Carbon blue is the only action colour; status is carried by words
+ * and ink weight, never a red/green wash. */
+.pc .bg-zinc-950, .pc .bg-zinc-950\/60, .pc .bg-zinc-950\/95 { background-color: var(--pc-paper); }
+.pc .bg-zinc-900, .pc .bg-zinc-900\/40, .pc .bg-zinc-900\/70 { background-color: var(--pc-manila-2); }
+.pc .bg-zinc-800, .pc .bg-zinc-800\/60, .pc .bg-zinc-700, .pc .hover\:bg-zinc-800\/60:hover, .pc .hover\:bg-zinc-700:hover, .pc .hover\:bg-zinc-600:hover { background-color: var(--pc-manila-3); }
+.pc .bg-white\/10 { background-color: var(--pc-manila-3); }
+.pc .border-zinc-900, .pc .border-zinc-800, .pc .border-zinc-800\/70, .pc .border-zinc-700, .pc .border-zinc-700\/60, .pc .border-zinc-600, .pc .hover\:border-zinc-700:hover { border-color: var(--pc-rule); }
+.pc .text-zinc-100, .pc .text-zinc-200, .pc .text-zinc-300, .pc .text-white, .pc .hover\:text-zinc-200:hover, .pc .hover\:text-zinc-300:hover, .pc .hover\:text-white:hover { color: var(--pc-ink); }
+.pc .text-zinc-400, .pc .text-zinc-500, .pc .text-zinc-700 { color: var(--pc-ink-2); }
+.pc .text-emerald-200, .pc .text-emerald-300, .pc .text-emerald-400, .pc .text-cyan-200, .pc .text-cyan-300, .pc .text-cyan-400, .pc .text-sky-300, .pc .text-sky-400, .pc .text-blue-200, .pc .text-blue-400, .pc .text-purple-300 { color: var(--pc-carbon); }
+.pc .text-amber-200, .pc .text-amber-300, .pc .text-amber-400, .pc .text-amber-300\/90, .pc .text-rose-200, .pc .text-rose-300, .pc .text-rose-400, .pc .text-red-300, .pc .hover\:text-rose-400:hover { color: var(--pc-ink); font-weight: 700; }
+.pc :is(.bg-emerald-700, .bg-emerald-600, .bg-emerald-600\/70, .bg-emerald-500, .bg-sky-600, .bg-rose-600, .bg-rose-700\/80) { background-color: var(--pc-carbon); border-color: var(--pc-carbon); }
+.pc :is(.bg-emerald-700, .bg-emerald-600, .bg-emerald-600\/70, .bg-emerald-500, .bg-sky-600, .bg-rose-600, .bg-rose-700\/80).text-white { color: var(--pc-on-carbon); }
+.pc :is(.hover\:bg-emerald-600, .hover\:bg-emerald-500, .hover\:bg-sky-500, .hover\:bg-rose-500):hover { background-color: var(--pc-carbon-hover); }
+.pc :is(.bg-emerald-700\/30, .bg-emerald-700\/40, .hover\:bg-emerald-700\/50, .bg-emerald-500\/5, .bg-emerald-500\/10, .bg-emerald-900\/40, .bg-emerald-950\/40, .bg-sky-700\/30, .bg-sky-900\/30, .bg-cyan-500\/5, .bg-cyan-500\/20, .hover\:bg-sky-700\/50) { background-color: var(--pc-carbon-soft); }
+.pc :is(.bg-amber-500\/5, .bg-amber-500\/20, .bg-amber-500\/25, .bg-amber-500\/40, .bg-amber-900\/40, .bg-amber-300, .hover\:bg-amber-500\/30) { background-color: var(--pc-manila-3); }
+.pc :is(.bg-rose-950\/40, .bg-rose-950\/50, .bg-rose-900\/40, .bg-rose-700\/30, .bg-rose-500\/5, .bg-red-500\/5, .bg-red-500\/10, .bg-red-700\/25, .hover\:bg-rose-700\/50, .hover\:bg-red-700\/45) { background-color: var(--pc-paper); }
+.pc :is(.border-emerald-500\/30, .border-emerald-500\/40, .border-emerald-600, .border-emerald-700, .border-emerald-700\/50, .border-emerald-800, .border-emerald-800\/60, .border-cyan-500\/15, .border-cyan-500\/20, .border-cyan-500\/30, .border-blue-500\/10, .border-blue-500\/20, .border-sky-800\/60) { border-color: var(--pc-carbon); }
+.pc :is(.border-rose-900\/50, .border-rose-800\/60, .border-rose-500, .border-rose-500\/40, .border-red-500\/20, .border-red-500\/30, .border-amber-400, .border-amber-500\/15, .border-amber-500\/20, .border-amber-500\/40, .border-amber-800\/60) { border-color: var(--pc-ink); }
+.pc [role='alert'] { border-left-width: 4px; border-color: var(--pc-carbon); background-color: var(--pc-paper); color: var(--pc-ink); }
+.pc input, .pc select, .pc textarea { color: var(--pc-ink); background-color: var(--pc-paper); border-color: var(--pc-rule); border-radius: var(--pc-radius); }
+.pc input::placeholder, .pc textarea::placeholder { color: var(--pc-ink-2); opacity: 1; }
+.pc input:focus-visible, .pc select:focus-visible, .pc textarea:focus-visible, .pc button:focus-visible, .pc a:focus-visible { outline: 3px solid var(--pc-focus); outline-offset: 2px; }
+.pc .rounded-xl, .pc .rounded-2xl, .pc .rounded-lg { border-radius: var(--pc-radius-card); }
+.pc .tabular-nums, .pc .font-mono { font-family: var(--pc-font-mono-stack); }
+.pc h3, .pc h4 { font-family: var(--pc-font-display-stack); text-transform: uppercase; letter-spacing: .03em; font-weight: 700; font-size: 17px; }
+.pc table th { color: var(--pc-ink-2); }
+
+/* ── The worker's phone view ───────────────────────────────────────────────── */
+.pc-worker { max-width: 520px; margin: 0 auto; padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 14px; min-height: 100%; }
+.pc-clockface { background: var(--pc-enamel); color: var(--pc-manila); border-radius: var(--pc-radius-card); padding: 16px 18px; border: 4px solid var(--pc-steel-dark); }
+.pc-clockface .pc-time { font-family: var(--pc-font-mono-stack); font-variant-numeric: tabular-nums; font-weight: 500; font-size: 40px; line-height: 1.1; }
+.pc-punch-btn { width: 100%; min-height: 96px; border-radius: var(--pc-radius-card); border: 0; background: var(--pc-carbon); color: var(--pc-on-carbon); font-family: var(--pc-font-display-stack); font-weight: 700; font-size: 36px; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; box-shadow: 0 5px 0 #1c3470; }
+.pc-punch-btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #1c3470; }
+.pc-punch-btn:disabled { opacity: .6; cursor: progress; }
+.pc-punch-out { background: var(--pc-enamel); box-shadow: 0 5px 0 #000; }
+.pc-wnav { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 6px; background: var(--pc-steel); border-radius: var(--pc-radius-card); }
+.pc-wnav button { min-height: var(--pc-control); border: 0; border-radius: var(--pc-radius); background: transparent; color: var(--pc-on-steel-muted); font-family: var(--pc-font-display-stack); font-weight: 600; font-size: 18px; text-transform: uppercase; cursor: pointer; }
+.pc-wnav button[aria-current='page'] { background: var(--pc-manila); color: var(--pc-ink); }
+
+/* ── 390 px: the rail becomes a bottom bar of five rooms ─────────────────── */
+@media (max-width: 768px) {
+  .pc-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .pc-rail { order: 2; flex-direction: row; padding: 6px; gap: 2px; position: sticky; bottom: 0; z-index: 5; }
+  .pc-rail-title { display: none; }
+  .pc-room { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0; font-size: 14px; padding: 4px 2px; text-align: center; }
+  .pc-room kbd { display: none; }
+  .pc-main { padding: 14px 12px 20px; }
+  .pc-title { font-size: 28px; }
+}

@@ -23,7 +23,7 @@ const STATUS_COLOR: Record<string, string> = {
   pending: 'text-amber-400', approved: 'text-emerald-400', denied: 'text-rose-400',
 };
 
-export function HrTimeOffPanel({ onChange }: { onChange: () => void }) {
+export function HrTimeOffPanel({ onChange = () => {} }: { onChange?: () => void }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [requests, setRequests] = useState<TimeoffRequest[]>([]);
   const [loading, setLoading] = useState(true);

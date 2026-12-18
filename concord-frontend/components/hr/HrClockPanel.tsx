@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, LogIn, LogOut, Coffee, Check, Download } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { announcePunch, StampMark } from './StampMark';
 import { downloadFile, fmtInZone, hoursHm, plural } from './hrFormat';
 
 interface Employee { id: string; name: string; status?: string }
@@ -35,6 +36,7 @@ export function HrClockPanel() {
   const [tzDraft, setTzDraft] = useState('');
   const [fix, setFix] = useState({ employeeId: '', day: '', from: '', to: '', breakMinutes: '', reason: '' });
   const [showFix, setShowFix] = useState(false);
+  const [stamp, setStamp] = useState<{ employeeId: string; kind: 'IN' | 'OUT'; at: string } | null>(null);
 
   const refresh = useCallback(async () => {
     const [e, t, w] = await Promise.all([
@@ -57,6 +59,15 @@ export function HrClockPanel() {
     const r = await lensRun('hr', action, input);
     if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'That did not work.'); return false; }
     setError(null);
+    // The stamp is printed only now, after the server confirmed the punch.
+    if (action === 'clock-in' || action === 'clock-out') {
+      const entry = r.data?.result?.entry as { employeeId?: string; clockIn?: string; clockOut?: string | null } | undefined;
+      const employeeId = entry?.employeeId || (input.employeeId as string | undefined) || who;
+      const kind = action === 'clock-in' ? 'IN' : 'OUT';
+      const at = (kind === 'IN' ? entry?.clockIn : entry?.clockOut) || new Date().toISOString();
+      setStamp({ employeeId, kind, at });
+      announcePunch({ employeeId, kind, at });
+    }
     await refresh();
     return true;
   };
@@ -95,6 +106,7 @@ export function HrClockPanel() {
             <option value="">Choose a person</option>
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
+          {stamp && stamp.employeeId === who && <StampMark kind={stamp.kind} time={fmtInZone(stamp.at, timeZone).replace(/^.*, /, '')} fresh />}
           {who && !open && (
             <button type="button" onClick={() => act('clock-in', { employeeId: who })}
               className="flex items-center gap-1 bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium rounded-lg px-3 py-1.5">

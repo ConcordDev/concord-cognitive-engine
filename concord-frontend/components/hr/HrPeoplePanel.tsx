@@ -27,7 +27,7 @@ interface ImportRow { row: number; name: string; ok: boolean; error?: string }
 const BLANK = { name: '', title: '', department: '', managerId: '', payType: 'hourly', rate: '', startDate: '', employmentType: 'full_time', email: '', phone: '' };
 const field = 'bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100';
 
-export function HrPeoplePanel({ onChange }: { onChange: () => void }) {
+export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }) {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [dirQuery, setDirQuery] = useState('');
   const [loading, setLoading] = useState(true);
