@@ -500,8 +500,9 @@ describe("message — files, huddles, ai-search (wave 13 top-up)", () => {
     assert.equal(start.result.huddle.mode, "video");
     const huddleId = start.result.huddle.id;
 
-    const join = await lensRun("message", "huddle-join", { params: { huddleId, handle: "bob" } }, ctx);
-    assert.ok(join.result.huddle.participants.some((p) => p.handle === "bob"));
+    assert.equal(start.result.huddle.participants.length, 1); // the starter is already in the call
+    const again = await lensRun("message", "huddle-join", { params: { huddleId } }, ctx);
+    assert.equal(again.result.ok, false);
 
     const list = await lensRun("message", "huddle-list", { params: { channelId, liveOnly: true } }, ctx);
     assert.equal(list.result.liveCount, 1);

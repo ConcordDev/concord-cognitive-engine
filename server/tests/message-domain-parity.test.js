@@ -477,11 +477,9 @@ describe("message — huddles", () => {
     assert.equal(start.ok, true);
     assert.equal(start.result.huddle.status, "live");
     const hid = start.result.huddle.id;
-    const join = call("huddle-join", ctxA, { huddleId: hid, handle: "bob" });
-    assert.equal(join.ok, true);
-    assert.equal(join.result.huddle.participants.length, 2);
-    const leave = call("huddle-leave", ctxA, { huddleId: hid, handle: "bob" });
-    assert.equal(leave.ok, true);
+    // The starter is already in the call (one person can't be in it twice).
+    assert.equal(start.result.huddle.participants.length, 1);
+    assert.equal(call("huddle-join", ctxA, { huddleId: hid }).ok, false);
     const end = call("huddle-end", ctxA, { huddleId: hid });
     assert.equal(end.ok, true);
     assert.equal(end.result.huddle.status, "ended");

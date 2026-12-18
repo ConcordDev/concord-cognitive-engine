@@ -1434,6 +1434,23 @@ export default function registerMessageActions(registerLensAction) {
 
   // ── Huddles — live audio/video sessions in a channel ───────────
 
+  // One huddle list for everyone in the conversation (it used to be one per person, so nobody else ever saw it).
+  function huddleStore(s) {
+    if (!(s.sharedHuddles instanceof Map)) s.sharedHuddles = new Map();
+    return s.sharedHuddles;
+  }
+  // The call signalling asks this before it lets a socket into a huddle room: members of a live huddle's channel only.
+  globalThis.__concordHuddleAuthorize = (roomId, userId) => {
+    try {
+      const s = getMessageState(); if (!s || !userId) return false;
+      const id = String(roomId || "").replace(/^huddle:/, "");
+      const h = huddleStore(s).get(id);
+      if (!h || h.status !== "live") return false;
+      const ch = s.channelIndex.get(h.channelId);
+      return !!ch && isChannelMember(ch, userId);
+    } catch (_e) { return false; }
+  };
+
   registerLensAction("message", "huddle-start", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
@@ -1442,7 +1459,7 @@ export default function registerMessageActions(registerLensAction) {
     if (!channelId) return { ok: false, error: "channelId required" };
     const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
-    const map = mapB(s.huddles, userId);
+    const map = huddleStore(s);
     const liveOnChannel = Array.from(map.values()).find(h => h.channelId === channelId && h.status === "live");
     if (liveOnChannel) return { ok: false, error: "huddle already live on this channel" };
     const mode = ["audio", "video"].includes(params.mode) ? params.mode : "audio";
@@ -1455,13 +1472,14 @@ export default function registerMessageActions(registerLensAction) {
       status: "live",
       topic: String(params.topic || "").slice(0, 120),
       host: handle,
-      participants: [{ handle, joinedAt: nowIsoMsg(), muted: false, video: mode === "video" }],
+      hostId: userId,
+      participants: [{ userId, handle, joinedAt: nowIsoMsg(), muted: false, video: mode === "video" }],
       startedAt: nowIsoMsg(),
       endedAt: null,
     };
     map.set(huddle.id, huddle);
     saveMessageState();
-    emitToUserRoom(userId, "message:huddle-started", { huddleId: huddle.id, channelId, mode });
+    for (const m of otherMembers(s, channelId, userId)) emitToUserRoom(m, "message:huddle-started", { huddleId: huddle.id, channelId, mode, host: handle });
     return { ok: true, result: { huddle } };
   });
 
@@ -1470,14 +1488,15 @@ export default function registerMessageActions(registerLensAction) {
     const userId = msgActor(ctx);
     const huddleId = String(params.huddleId || "");
     if (!huddleId) return { ok: false, error: "huddleId required" };
-    const huddle = mapB(s.huddles, userId).get(huddleId);
+    const huddle = huddleStore(s).get(huddleId);
     if (!huddle) return { ok: false, error: "huddle not found" };
+    { const gate = memberGate(s, userId, huddle.channelId); if (gate) return gate; }
     if (huddle.status !== "live") return { ok: false, error: "huddle has ended" };
-    const handle = String(params.handle || ctx?.actor?.handle || ctx?.actor?.displayName || userId);
-    if (huddle.participants.some(p => p.handle === handle)) return { ok: false, error: "already in huddle" };
-    huddle.participants.push({ handle, joinedAt: nowIsoMsg(), muted: false, video: false });
+    const handle = String(ctx?.actor?.handle || ctx?.actor?.displayName || userId);
+    if (huddle.participants.some(p => p.userId === userId)) return { ok: false, error: "already in huddle" };
+    huddle.participants.push({ userId, handle, joinedAt: nowIsoMsg(), muted: false, video: false });
     saveMessageState();
-    emitToUserRoom(userId, "message:huddle-joined", { huddleId, handle });
+    { for (const m of otherMembers(s, huddle.channelId, userId)) emitToUserRoom(m, "message:huddle-joined", { huddleId, handle }); }
     return { ok: true, result: { huddle } };
   });
 
@@ -1485,10 +1504,11 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const huddleId = String(params.huddleId || "");
-    const huddle = mapB(s.huddles, userId).get(huddleId);
+    const huddle = huddleStore(s).get(huddleId);
     if (!huddle) return { ok: false, error: "huddle not found" };
-    const handle = String(params.handle || ctx?.actor?.handle || ctx?.actor?.displayName || userId);
-    const i = huddle.participants.findIndex(p => p.handle === handle);
+    { const gate = memberGate(s, userId, huddle.channelId); if (gate) return gate; }
+    const handle = String(ctx?.actor?.handle || ctx?.actor?.displayName || userId);
+    const i = huddle.participants.findIndex(p => p.userId === userId);
     if (i < 0) return { ok: false, error: "not in huddle" };
     huddle.participants.splice(i, 1);
     if (huddle.participants.length === 0 && huddle.status === "live") {
@@ -1496,21 +1516,23 @@ export default function registerMessageActions(registerLensAction) {
       huddle.endedAt = nowIsoMsg();
     }
     saveMessageState();
-    emitToUserRoom(userId, "message:huddle-left", { huddleId, handle });
+    { for (const m of otherMembers(s, huddle.channelId, userId)) emitToUserRoom(m, "message:huddle-left", { huddleId, handle }); }
     return { ok: true, result: { huddle } };
   });
 
   registerLensAction("message", "huddle-end", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
-    const huddle = mapB(s.huddles, userId).get(String(params.huddleId || ""));
+    const huddle = huddleStore(s).get(String(params.huddleId || ""));
     if (!huddle) return { ok: false, error: "huddle not found" };
+    { const gate = memberGate(s, userId, huddle.channelId); if (gate) return gate; }
+    if (huddle.hostId && huddle.hostId !== userId) return { ok: false, error: "only the host can end it" };
     if (huddle.status === "ended") return { ok: false, error: "already ended" };
     huddle.status = "ended";
     huddle.endedAt = nowIsoMsg();
     huddle.durationMs = new Date(huddle.endedAt).getTime() - new Date(huddle.startedAt).getTime();
     saveMessageState();
-    emitToUserRoom(userId, "message:huddle-ended", { huddleId: huddle.id, channelId: huddle.channelId });
+    { for (const m of otherMembers(s, huddle.channelId, userId)) emitToUserRoom(m, "message:huddle-ended", { huddleId: huddle.id, channelId: huddle.channelId }); }
     return { ok: true, result: { huddle } };
   });
 
@@ -1519,7 +1541,7 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = params.channelId ? String(params.channelId) : null;
-    let huddles = Array.from(mapB(s.huddles, userId).values());
+    let huddles = Array.from(huddleStore(s).values()).filter((h) => { const ch = s.channelIndex.get(h.channelId); return !!ch && isChannelMember(ch, userId); });
     if (channelId) huddles = huddles.filter(h => h.channelId === channelId);
     if (params.liveOnly) huddles = huddles.filter(h => h.status === "live");
     huddles.sort((a, b) => b.startedAt.localeCompare(a.startedAt));
