@@ -737,7 +737,7 @@ export default function registerHealthcareActions(registerLensAction) {
   // provider, books a slot or takes a payment. Provider search (NPI registry)
   // is for finding a phone number and address.
   const APPT_KINDS = ["telehealth", "in_person"];
-  const APPT_STATUS = ["upcoming", "done", "cancelled"];
+  const APPT_STATUS = ["upcoming", "checked_in", "done", "no_show", "cancelled"];
   const cleanAppt = (params, base = {}) => {
     const title = String(params.title ?? params.providerName ?? base.title ?? "").trim().slice(0, 120);
     const date = String(params.date ?? base.date ?? "").trim();
@@ -752,6 +752,7 @@ export default function registerHealthcareActions(registerLensAction) {
       value: {
         title, date, time,
         kind: APPT_KINDS.includes(params.kind) ? params.kind : (base.kind || "in_person"),
+        provider: String(params.provider ?? base.provider ?? "").trim().slice(0, 120),
         place: String(params.place ?? base.place ?? "").trim().slice(0, 200),
         note: String(params.note ?? base.note ?? "").trim().slice(0, 1000),
         personId: String(params.personId ?? base.personId ?? "").trim() || null,
@@ -792,6 +793,19 @@ export default function registerHealthcareActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
+  registerLensAction("healthcare", "appointment-check-in", (ctx, _artifact, params = {}) => {
+  try {
+    const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const appt = (state.appointments.get(userId) || []).find((a) => a.id === String(params.id || ""));
+    if (!appt) return { ok: false, error: "appointment not found" };
+    if (appt.status !== "upcoming") return { ok: false, error: "invalid_state", message: `This visit is already ${appt.status.replace("_", " ")}.` };
+    appt.status = "checked_in"; appt.checkedInAt = new Date().toISOString();
+    saveStateIfAvailable();
+    return { ok: true, result: { appointment: appt } };
+    } catch (e) { return handlerFailure(e); }
+});
+
   registerLensAction("healthcare", "appointment-delete", (ctx, _artifact, params = {}) => {
   try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
@@ -816,8 +830,9 @@ export default function registerHealthcareActions(registerLensAction) {
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const status = [...APPT_STATUS, "all"].includes(params.status) ? params.status : "all";
     const personId = params.personId ? String(params.personId) : null;
+    const onDate = /^\d{4}-\d{2}-\d{2}$/.test(String(params.date || "")) ? String(params.date) : null;
     const list = state.appointments.get(userId) || [];
-    const filtered = list.filter((a) => (status === "all" || a.status === status) && (!personId || a.personId === personId))
+    const filtered = list.filter((a) => (status === "all" || a.status === status) && (!personId || a.personId === personId) && (!onDate || a.date === onDate))
       .slice().sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
     return { ok: true, result: { appointments: filtered } };
     } catch (e) { return handlerFailure(e); }
@@ -934,9 +949,10 @@ export default function registerHealthcareActions(registerLensAction) {
   const isHouseholdKind = (k) => HOUSEHOLD_KINDS.includes(k);
   function personDisplayName(p) { return [p.firstName, p.lastName].filter(Boolean).join(" ").trim(); }
   function householdOf(s, userId) { return bucketH(s.patients, userId).filter((p) => isHouseholdKind(p.kind)); }
+  // Any chart the caller owns (a household person or a Clinic patient) can be a personId.
   function householdPersonExists(userId, personId) {
     const s = getHealthState(); if (!s || !personId) return false;
-    return householdOf(s, userId).some((p) => p.id === String(personId));
+    return bucketH(s.patients, userId).some((p) => p.id === String(personId));
   }
   globalThis._concordHouseholdPersonExists = householdPersonExists;
   function ensureSelf(s, userId) {
@@ -1742,6 +1758,9 @@ export default function registerHealthcareActions(registerLensAction) {
     }
     if (Array.isArray(params.diagnosisCodes)) enc.diagnosisCodes = params.diagnosisCodes.map(String);
     if (Array.isArray(params.cptCodes)) enc.cptCodes = params.cptCodes.map(String);
+    // Text the AI scribe drafted must be read and confirmed by the person signing it.
+    if (params.aiDraft === true) enc.aiDraft = true;
+    else if (params.aiDraft === false || params.reviewed === true) enc.aiDraft = false;
     saveStateIfAvailable();
     return { ok: true, result: { encounter: enc } };
   });
@@ -1752,6 +1771,8 @@ export default function registerHealthcareActions(registerLensAction) {
     if (!enc) return { ok: false, error: "encounter not found" };
     if (enc.status === 'signed') return { ok: false, error: "already signed" };
     if (!enc.assessment || !enc.plan) return { ok: false, error: "Assessment + Plan required before signing (CMS audit rule)" };
+    if (enc.aiDraft && params.reviewed !== true) return { ok: false, error: "review_required", message: "An AI scribe drafted part of this note. Read it, then confirm you reviewed it before signing." };
+    enc.aiDraft = false;
     enc.status = 'signed';
     enc.signedAt = isoH();
     saveStateIfAvailable();

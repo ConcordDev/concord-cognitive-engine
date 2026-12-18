@@ -43,7 +43,7 @@ const REMINDERS: Array<[number, string]> = [
 interface Draft { title: string; date: string; time: string; place: string; note: string; reminderMinutes: number }
 const EMPTY: Draft = { title: '', date: '', time: '', place: '', note: '', reminderMinutes: 1440 };
 
-export function AppointmentScheduler() {
+export function AppointmentScheduler({ personId }: { personId?: string } = {}) {
   const [notice, setNotice] = useState<Notice>(null);
   const [view, setView] = useState<'mine' | 'find'>('mine');
 
@@ -63,11 +63,11 @@ export function AppointmentScheduler() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await lensRun<{ appointments: Appointment[] }>({ domain: 'healthcare', action: 'appointment-list', input: { status: 'all' } });
+      const res = await lensRun<{ appointments: Appointment[] }>({ domain: 'healthcare', action: 'appointment-list', input: { status: 'all', ...(personId ? { personId } : {}) } });
       setList(res.data?.result?.appointments || []);
     } catch { setNotice({ text: 'Could not load your appointments. Try again.', tone: 'error' }); }
     finally { setLoading(false); }
-  }, []);
+  }, [personId]);
   useEffect(() => { void load(); }, [load]);
 
   async function search() {
@@ -90,7 +90,7 @@ export function AppointmentScheduler() {
       return;
     }
     const action = editingId ? 'appointment-update' : 'appointment-add';
-    const input = { ...draft, ...(editingId ? { id: editingId } : {}) };
+    const input = { ...draft, ...(personId ? { personId } : {}), ...(editingId ? { id: editingId } : {}) };
     try {
       const res = await lensRun({ domain: 'healthcare', action, input });
       const data = res.data as { ok?: boolean; error?: string };

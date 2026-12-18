@@ -18,6 +18,7 @@ interface Encounter {
   diagnosisCodes: string[]; cptCodes: string[];
   provider: string;
   status: 'open' | 'signed' | 'amended';
+  aiDraft?: boolean;
   signedAt: string | null;
 }
 interface SmartPhrase { id: string; name: string; text: string }
@@ -36,6 +37,9 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
   const [newEnc, setNewEnc] = useState({ encounterType: 'office_visit', chiefComplaint: '', provider: '' });
   const [saving, setSaving] = useState(false);
   const [signing, setSigning] = useState(false);
+  const [reviewed, setReviewed] = useState(false);
+  // The confirmation belongs to one note: reset it whenever another opens.
+  useEffect(() => { setReviewed(false); }, [activeId]);
   const [avsText, setAvsText] = useState<string | null>(null);
   // healthcare.exportEncounter — a real macro (structured export: patient +
   // encounter + vitals + diagnosis + plan) with no caller anywhere; the
@@ -97,7 +101,7 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
     if (!active) return;
     setSigning(true);
     try {
-      const r = await lensRun({ domain: 'healthcare', action: 'encounters-sign', input: { id: active.id } });
+      const r = await lensRun({ domain: 'healthcare', action: 'encounters-sign', input: { id: active.id, reviewed: reviewed || undefined } });
       if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       await refresh();
     } catch (e) { console.error('[Encounters] sign', e); }
@@ -224,7 +228,13 @@ export function EncountersPanel({ patientId }: { patientId: string }) {
                   <button onClick={save} disabled={saving} className="px-2.5 py-1 text-xs rounded border border-white/15 text-gray-300 hover:bg-white/[0.05] disabled:opacity-40 inline-flex items-center gap-1">
                     {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}Save
                   </button>
-                  <button onClick={sign} disabled={signing} className="px-2.5 py-1 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-40 inline-flex items-center gap-1">
+                  {active.aiDraft && (
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-200">
+                      <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+                      AI-drafted. I read it and it is correct.
+                    </label>
+                  )}
+                  <button onClick={sign} disabled={signing || (!!active.aiDraft && !reviewed)} className="px-2.5 py-1 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-40 inline-flex items-center gap-1">
                     <CheckCircle className="w-3 h-3" />Sign note
                   </button>
                 </div>

@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { InlineNotice, type Notice } from './InlineNotice';
 import { ageLabel } from './age';
 import { Bottle } from './cabinet/Bottle';
+import AppointmentScheduler from './AppointmentScheduler';
 import { summaryHtml, printHtml, downloadText } from './healthSummary';
 
 /**
@@ -396,6 +397,9 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           <input aria-label="Vaccine date" type="date" value={vDate} onChange={(e) => setVDate(e.target.value)} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
           <button onClick={async () => { if (!vName.trim() || !vDate) { onNotice({ text: 'Add the vaccine and the date it was given.', tone: 'error' }); return; } if (await run('healthcare', 'immunizations-add', { patientId: pid, vaccine: vName, administeredAt: vDate })) { setVName(''); setVDate(''); } }} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Record vaccine</button>
         </div>
+      </section>
+      <section id="mh-appts" className="scroll-mt-4 lg:col-span-2" aria-label="Appointments">
+        <AppointmentScheduler personId={pid} />
       </section>
     </div>
   );

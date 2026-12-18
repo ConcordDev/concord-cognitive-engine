@@ -22,7 +22,7 @@ import { InsurancePanel } from './InsurancePanel';
 import { RecordSharingPanel } from './RecordSharingPanel';
 import { CdsOrderCheckPanel } from './CdsOrderCheckPanel';
 import { ProtocolsPanel } from './ProtocolsPanel';
-import AppointmentScheduler from './AppointmentScheduler';
+import { ClinicDay } from './ClinicDay';
 import { ClinicalArtifactsPanel } from './ClinicalArtifactsPanel';
 import { ImmunizationsPanel } from './ImmunizationsPanel';
 import { HealthcareActionPanel } from './HealthcareActionPanel';
@@ -89,7 +89,7 @@ export function EpicSection({ activeNav, onNavChange }: EpicSectionProps = {} as
       {nav === 'protocols'    && <ProtocolsPanel patientId={patientId} />}
       {nav === 'care'         && (patientId ? <CareManagementPanel patientId={patientId} /> : <NoPatient onJump={() => setNav('patients')} />)}
       {nav === 'encounters'   && (patientId ? <EncountersPanel patientId={patientId} /> : <NoPatient onJump={() => setNav('patients')} />)}
-      {nav === 'schedule'     && <AppointmentScheduler />}
+      {nav === 'schedule'     && <ClinicDay />}
       {nav === 'telehealth'   && (patientId ? <TelehealthPanel patientId={patientId} /> : <NoPatient onJump={() => setNav('patients')} />)}
       {nav === 'results'      && (patientId ? <ResultsReleasePanel patientId={patientId} /> : <NoPatient onJump={() => setNav('patients')} />)}
       {nav === 'devices'      && (patientId ? <DeviceDataPanel patientId={patientId} /> : <NoPatient onJump={() => setNav('patients')} />)}

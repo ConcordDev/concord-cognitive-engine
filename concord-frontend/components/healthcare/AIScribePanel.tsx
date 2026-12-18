@@ -92,6 +92,7 @@ export function AIScribePanel({
         objective: soap.objective,
         assessment: soap.assessment,
         plan: soap.plan,
+        aiDraft: true,
       } });
       setApplied(true);
       onApplied?.();

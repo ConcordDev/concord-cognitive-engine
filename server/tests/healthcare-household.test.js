@@ -233,3 +233,39 @@ describe("refill roles", () => {
     assert.equal(rx("refill-update", { id: r3.id, status: "cancelled" }).result.refill.status, "cancelled");
   });
 });
+
+describe("clinic day and signing an AI-drafted note", () => {
+  const patient = () => hc("patients-create", { firstName: "Pat", lastName: "Lee", dob: "1980-01-01" }).result.patient;
+  it("a visit goes booked → checked in → seen, a booked one can be a no-show, and a finished one can't be checked in again", () => {
+    const p = patient();
+    const a = hc("appointment-add", { title: "Visit", personId: p.id, provider: "Dr Moss", date: "2027-03-01", time: "09:00" }).result.appointment;
+    assert.equal(hc("appointment-check-in", { id: a.id }).result.appointment.status, "checked_in");
+    assert.equal(hc("appointment-check-in", { id: a.id }).ok, false); // already checked in
+    assert.equal(hc("appointment-update", { id: a.id, status: "done" }).result.appointment.status, "done");
+    const b = hc("appointment-add", { title: "Visit 2", personId: p.id, provider: "Dr Moss", date: "2027-03-01", time: "10:00" }).result.appointment;
+    assert.equal(hc("appointment-update", { id: b.id, status: "no_show" }).result.appointment.status, "no_show");
+    assert.equal(hc("appointment-check-in", { id: b.id }).ok, false);
+    assert.equal(hc("appointment-check-in", { id: a.id }, u2).ok, false); // not account 2's
+  });
+  it("the day view returns only that day, by provider", () => {
+    const p = patient();
+    hc("appointment-add", { title: "A", personId: p.id, provider: "Dr Moss", date: "2027-03-01", time: "09:00" });
+    hc("appointment-add", { title: "B", personId: p.id, provider: "Dr Kim", date: "2027-03-02", time: "09:00" });
+    const day = hc("appointment-list", { date: "2027-03-01" }).result.appointments;
+    assert.equal(day.length, 1); assert.equal(day[0].provider, "Dr Moss");
+  });
+  it("a note the AI scribe drafted can't be signed until it is confirmed as reviewed", () => {
+    const p = patient();
+    const enc = hc("encounters-create", { patientId: p.id, encounterType: "office_visit", chiefComplaint: "cough" }).result.encounter;
+    hc("encounters-save-soap", { id: enc.id, assessment: "Viral URI", plan: "Fluids", aiDraft: true });
+    const blocked = hc("encounters-sign", { id: enc.id });
+    assert.equal(blocked.ok, false); assert.equal(blocked.error, "review_required");
+    assert.equal(hc("encounters-sign", { id: enc.id, reviewed: true }).result.encounter.status, "signed");
+  });
+  it("a note written by hand signs without the review step", () => {
+    const p = patient();
+    const enc = hc("encounters-create", { patientId: p.id, encounterType: "office_visit", chiefComplaint: "cough" }).result.encounter;
+    hc("encounters-save-soap", { id: enc.id, assessment: "Viral URI", plan: "Fluids" });
+    assert.equal(hc("encounters-sign", { id: enc.id }).ok, true);
+  });
+});
