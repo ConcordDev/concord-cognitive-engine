@@ -6,6 +6,7 @@ import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { InlineNotice, type Notice } from './InlineNotice';
 import { ageLabel } from './age';
+import './cabinet/record-book.css';
 import { CabinetHero, parseTimes, type CCell, type CStreak } from './cabinet/CabinetHero';
 import AppointmentScheduler from './AppointmentScheduler';
 import { summaryHtml, printHtml, downloadText } from './healthSummary';
@@ -268,8 +269,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
 
   if (loading) return <div className="flex justify-center py-10 text-gray-400"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>;
   const open = (medId: string) => refills.find((r) => r.medId === medId && ['requested', 'processing'].includes(r.status));
-  const sec = 'rounded-lg border border-white/10 bg-black/20 p-4';
-  const h = 'mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-300';
+  const sec = 'cbr';
+  const h = '';
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -304,7 +305,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         )}
       </div>
 
-      <section className={sec} aria-labelledby="mh-due">
+      <section className={cn(sec, 'cbr-due')} aria-labelledby="mh-due">
         <h3 id="mh-due" className={h}><Calendar className="h-3.5 w-3.5" />Due soon</h3>
         {due.length === 0 && appts.length === 0 ? <p className="text-xs text-gray-400">No refills running low and no appointments on your list.</p> : (
           <ul className="space-y-1.5 text-sm">
@@ -314,7 +315,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         )}
       </section>
 
-      <section id="mh-vax" className={cn(sec, 'lg:col-span-2 scroll-mt-4')} aria-labelledby="mh-vax-h">
+      <section id="mh-vax" className={cn(sec, 'cbr-vax lg:col-span-2 scroll-mt-4')} aria-labelledby="mh-vax-h">
         <h3 id="mh-vax-h" className={h}><Syringe className="h-3.5 w-3.5" />Vaccines</h3>
         {vdue && !vdue.supported && <p className="mb-2 text-xs text-gray-400">{vdue.message}</p>}
         {vdue?.supported && (
@@ -336,7 +337,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           <ul className="divide-y divide-white/5 text-sm">
             {imms.map((v) => (
               <li key={v.id} className="flex flex-wrap items-center gap-3 py-1.5">
-                <span className="flex-1 text-white">{v.vaccine}</span>
+                <span className="cbr-seal" aria-hidden="true">{"\u2019" + (v.administeredAt || "").slice(2, 4)}</span><span className="flex-1 text-white">{v.vaccine}</span>
                 {editVac?.id === v.id ? (
                   <span className="inline-flex items-center gap-2">
                     <input aria-label="Date given" type="date" value={editVac.date} onChange={(e) => setEditVac({ id: v.id, date: e.target.value })} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1 text-xs text-white" />
@@ -362,7 +363,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           <button onClick={async () => { if (!vName.trim() || !vDate) { onNotice({ text: 'Add the vaccine and the date it was given.', tone: 'error' }); return; } if (await run('healthcare', 'immunizations-add', { patientId: pid, vaccine: vName, administeredAt: vDate })) { setVName(''); setVDate(''); } }} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Record vaccine</button>
         </div>
       </section>
-      <section id="mh-appts" className="scroll-mt-4 lg:col-span-2" aria-label="Appointments">
+      <section id="mh-appts" className="cbr scroll-mt-4 lg:col-span-2" aria-label="Appointments">
         <AppointmentScheduler personId={pid} />
       </section>
     </div>
