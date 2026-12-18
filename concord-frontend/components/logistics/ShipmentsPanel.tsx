@@ -18,7 +18,7 @@ interface Shipment {
   carrierId: string; mode: string; weightLbs: number; serviceLevel: string; poNumber?: string; consignee?: string;
   status: string; estimatedDelivery: string | null; actualDelivery: string | null;
   items?: ShipmentItem[];
-  direction?: 'inbound' | 'outbound'; stockMoved?: boolean; statusByHand?: boolean;
+  direction?: 'inbound' | 'outbound'; stockMoved?: boolean; statusByHand?: boolean; source?: string;
 }
 
 const STATUS_COLOUR: Record<string, string> = {
@@ -258,6 +258,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
                   <select value={s.status} onChange={e => { e.stopPropagation(); setStatus(s.id, e.target.value); }} onClick={e => e.stopPropagation()} className={cn('text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded border-0 cursor-pointer', STATUS_COLOUR[s.status])}>
                     {STATUSES.map(st => <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>)}
                   </select>
+                  <span className="text-[9px] text-gray-400" title={s.statusByHand === false ? 'This status came from the carrier' : 'Someone typed this status; the carrier has not confirmed it'}>{s.statusByHand === false ? 'from carrier' : 'by hand'}</span>
                   <span className="flex-1" />
                   {s.direction !== 'inbound' && !s.stockMoved && (s.items || []).some(it => it.sku) && (
                     <button type="button" aria-label={`Ship ${s.reference || s.id}`} onClick={(e) => { e.stopPropagation(); void ship(s.id); }} className="px-2 py-0.5 text-[10px] rounded bg-cyan-500 text-black font-bold">Ship, take stock off</button>

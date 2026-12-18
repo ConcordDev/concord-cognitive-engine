@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { ShipmentPicker } from './ShipmentPicker';
 import dynamic from 'next/dynamic';
 import {
   Activity,
@@ -196,13 +197,8 @@ function GpsPanel() {
   const [tracks, setTracks] = useState<GpsTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
-  const [initForm, setInitForm] = useState({
-    shipmentId: '',
-    originLat: '',
-    originLng: '',
-    destLat: '',
-    destLng: '',
-  });
+  const [initId, setInitId] = useState('');
+  const [busyInit, setBusyInit] = useState(false);
   const [pingForm, setPingForm] = useState({ shipmentId: '', lat: '', lng: '', speedMph: '' });
 
   const refresh = useCallback(async () => {
@@ -218,16 +214,13 @@ function GpsPanel() {
 
   async function createTrack() {
     setErr('');
-    const r = await lensRun('logistics', 'gps-track-init', {
-      shipmentId: initForm.shipmentId.trim(),
-      originLat: Number(initForm.originLat),
-      originLng: Number(initForm.originLng),
-      destLat: Number(initForm.destLat),
-      destLng: Number(initForm.destLng),
-    });
-    if (!r.data?.ok) { setErr(r.data?.error || 'failed to create track'); return; }
-    setInitForm({ shipmentId: '', originLat: '', originLng: '', destLat: '', destLng: '' });
-    await refresh();
+    setBusyInit(true);
+    try {
+      const r = await lensRun('logistics', 'gps-track-from-shipment', { shipmentId: initId });
+      if (!r.data?.ok) { setErr(r.data?.error || 'failed to create track'); return; }
+      setInitId('');
+      await refresh();
+    } finally { setBusyInit(false); }
   }
 
   async function sendPing() {
@@ -264,30 +257,15 @@ function GpsPanel() {
       <div className="grid md:grid-cols-2 gap-3">
         <div className="p-3 bg-lattice-deep/40 border border-white/10 rounded space-y-2">
           <p className="text-[10px] uppercase font-semibold text-gray-400">Start a track</p>
-          <input
-            value={initForm.shipmentId}
-            onChange={(e) => setInitForm({ ...initForm, shipmentId: e.target.value })}
-            placeholder="Shipment ID or SH- reference"
-            className={INPUT}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input value={initForm.originLat} onChange={(e) => setInitForm({ ...initForm, originLat: e.target.value })} placeholder="Origin lat" className={INPUT} />
-            <input value={initForm.originLng} onChange={(e) => setInitForm({ ...initForm, originLng: e.target.value })} placeholder="Origin lng" className={INPUT} />
-            <input value={initForm.destLat} onChange={(e) => setInitForm({ ...initForm, destLat: e.target.value })} placeholder="Dest lat" className={INPUT} />
-            <input value={initForm.destLng} onChange={(e) => setInitForm({ ...initForm, destLng: e.target.value })} placeholder="Dest lng" className={INPUT} />
-          </div>
-          <button onClick={createTrack} disabled={!initForm.shipmentId.trim()} className={BTN}>
-            <Plus className="w-3 h-3" /> Create track
+          <ShipmentPicker value={initId} onChange={setInitId} className={INPUT} />
+          <p className="text-[10px] text-gray-400">Both cities are looked up for you (OpenStreetMap), so there are no coordinates to type.</p>
+          <button onClick={createTrack} disabled={!initId || busyInit} className={BTN}>
+            {busyInit ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Create track
           </button>
         </div>
         <div className="p-3 bg-lattice-deep/40 border border-white/10 rounded space-y-2">
           <p className="text-[10px] uppercase font-semibold text-gray-400">Record a GPS / ELD ping</p>
-          <input
-            value={pingForm.shipmentId}
-            onChange={(e) => setPingForm({ ...pingForm, shipmentId: e.target.value })}
-            placeholder="Shipment ID or SH- reference"
-            className={INPUT}
-          />
+          <ShipmentPicker value={pingForm.shipmentId} onChange={(id) => setPingForm({ ...pingForm, shipmentId: id })} className={INPUT} />
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             <input value={pingForm.lat} onChange={(e) => setPingForm({ ...pingForm, lat: e.target.value })} placeholder="Lat" className={INPUT} />
             <input value={pingForm.lng} onChange={(e) => setPingForm({ ...pingForm, lng: e.target.value })} placeholder="Lng" className={INPUT} />
@@ -368,12 +346,7 @@ function RiskPanel() {
   return (
     <div className="space-y-3">
       <div className="flex gap-2">
-        <input
-          value={shipmentId}
-          onChange={(e) => setShipmentId(e.target.value)}
-          placeholder="Shipment ID, SH- reference, or PO"
-          className={INPUT}
-        />
+        <ShipmentPicker value={shipmentId} onChange={setShipmentId} className={INPUT} />
         <button onClick={score} disabled={!shipmentId.trim() || busy} className={BTN}>
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <TrendingUp className="w-3 h-3" />}
           Score
@@ -629,12 +602,7 @@ function ScorecardPanel() {
         </div>
         <div className="p-3 bg-lattice-deep/40 border border-white/10 rounded space-y-2">
           <p className="text-[10px] uppercase font-semibold text-gray-400">Report cargo damage</p>
-          <input
-            value={damage.shipmentId}
-            onChange={(e) => setDamage({ ...damage, shipmentId: e.target.value })}
-            placeholder="Shipment ID or SH- reference"
-            className={INPUT}
-          />
+          <ShipmentPicker value={damage.shipmentId} onChange={(id) => setDamage({ ...damage, shipmentId: id })} className={INPUT} />
           <div className="grid grid-cols-2 gap-2">
             <select
               value={damage.severity}
@@ -789,7 +757,7 @@ function GeofencePanel() {
         </div>
         <div className="p-3 bg-lattice-deep/40 border border-white/10 rounded space-y-2">
           <p className="text-[10px] uppercase font-semibold text-gray-400">Evaluate a GPS position</p>
-          <input value={evalForm.shipmentId} onChange={(e) => setEvalForm({ ...evalForm, shipmentId: e.target.value })} placeholder="Shipment ID or SH- reference" className={INPUT} />
+          <ShipmentPicker value={evalForm.shipmentId} onChange={(id) => setEvalForm({ ...evalForm, shipmentId: id })} className={INPUT} />
           <div className="grid grid-cols-2 gap-2">
             <input value={evalForm.lat} onChange={(e) => setEvalForm({ ...evalForm, lat: e.target.value })} placeholder="lat" className={INPUT} />
             <input value={evalForm.lng} onChange={(e) => setEvalForm({ ...evalForm, lng: e.target.value })} placeholder="lng" className={INPUT} />

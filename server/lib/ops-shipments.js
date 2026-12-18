@@ -171,10 +171,15 @@ export function moveStockOut(key, shp) {
 export function setStatus(key, shp, status, { location = "", byHand = true } = {}) {
   if (!SHIPMENT_STATUSES.includes(status)) return { ok: false, error: "invalid status" };
   let moved = [];
+  let warning = null;
   if (MOVING.has(status) && !shp.stockMoved && shp.direction !== "inbound") {
     const r = moveStockOut(key, shp);
-    if (!r.ok) return r;
-    moved = r.moved;
+    if (!r.ok) {
+      // A person's change is refused. A carrier event is a fact about the
+      // world, so it is recorded and the stock shortfall is named.
+      if (byHand) return r;
+      warning = r.message;
+    } else moved = r.moved;
   }
   const now = Date.now();
   shp.status = status;
@@ -187,7 +192,22 @@ export function setStatus(key, shp, status, { location = "", byHand = true } = {
     timestamp: new Date(now).toISOString(), location: String(location || ""), byHand,
   });
   requestSave();
-  return { ok: true, shipment: shp, moved };
+  return { ok: true, shipment: shp, moved, ...(warning ? { warning } : {}) };
 }
 
 export function createdMs(sh) { return toMs(sh.createdAt); }
+
+/** Carrier status words (ShipEngine codes, EasyPost words) -> our statuses; null when unknown. */
+export function carrierStatus(raw) {
+  const k = String(raw ?? "").trim().toLowerCase();
+  if (SHIPMENT_STATUSES.includes(k)) return k;
+  const map = {
+    ny: "label_created", pre_transit: "label_created", ac: "picked_up", accepted: "picked_up",
+    it: "in_transit", transit: "in_transit", in_transit: "in_transit",
+    out_for_delivery: "out_for_delivery", available_for_pickup: "out_for_delivery",
+    de: "delivered", delivered: "delivered",
+    ex: "exception", at: "exception", failure: "exception", error: "exception", delivery_attempt: "exception",
+    return_to_sender: "returned", returned: "returned",
+  };
+  return map[k] || null;
+}

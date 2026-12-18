@@ -15,7 +15,8 @@ export interface Shipment {
   destination?: string;
   from?: string;
   to?: string;
-  status: 'label_created' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'exception';
+  status: 'booked' | 'label_created' | 'picked_up' | 'in_transit' | 'customs' | 'out_for_delivery' | 'delivered' | 'exception' | 'returned';
+  statusByHand?: boolean;
   currentLocation?: string;
   etaDate?: string;
   events: Array<{ at: string; location: string; description: string }>;
@@ -70,6 +71,9 @@ export function ShipmentTracker() {
     out_for_delivery: { label: 'Out for delivery', color: 'bg-yellow-500/20 text-yellow-300' },
     delivered: { label: 'Delivered', color: 'bg-green-500/20 text-green-300' },
     exception: { label: 'Exception', color: 'bg-red-500/20 text-red-300' },
+    booked: { label: 'Booked', color: 'bg-gray-500/20 text-gray-300' },
+    customs: { label: 'In customs', color: 'bg-violet-500/20 text-violet-300' },
+    returned: { label: 'Returned', color: 'bg-amber-500/20 text-amber-300' },
   };
 
   return (
@@ -114,7 +118,8 @@ export function ShipmentTracker() {
                      <Package className="w-4 h-4 text-cyan-400" />}
                     <span className="text-sm text-white font-mono">{s.trackingNumber || s.reference || 'No tracking #'}</span>
                     <span className="text-[10px] text-gray-400">{s.carrier}</span>
-                    <span className={cn('ml-auto text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold', st.color)}>{st.label}</span>
+                    <span className="ml-auto text-[9px] text-gray-400">{s.statusByHand === false ? 'from carrier' : 'by hand'}</span>
+                    <span className={cn('text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold', st.color)}>{st.label}</span>
                   </div>
                   <div className="text-[10px] text-gray-400 mt-0.5 flex items-center gap-3 flex-wrap">
                     <span className="inline-flex items-center gap-0.5"><MapPin className="w-3 h-3" /> {s.origin || s.from || 'Unknown origin'} → {s.destination || s.to || 'Unknown destination'}</span>

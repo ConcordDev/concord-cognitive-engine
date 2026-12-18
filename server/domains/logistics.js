@@ -1,7 +1,7 @@
 // server/domains/logistics.js
 // Domain actions for logistics: route optimization, HOS compliance, vehicle maintenance, inventory audit.
 
-import { createShipment as createShipmentRecord, setStatus as setShipmentStatus, findShipment as findShipmentRecord } from "../lib/ops-shipments.js";
+import { createShipment as createShipmentRecord, setStatus as setShipmentStatus, findShipment as findShipmentRecord, carrierStatus } from "../lib/ops-shipments.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { stockList, findSku, ensureSku, requestSave, qtyOrNull } from "../lib/ops-stock.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -569,8 +569,10 @@ export default function registerLogisticsActions(registerLensAction) {
   registerLensAction("logistics", "shipment-track", async (ctx, _artifact, params = {}) => {
     const state = getLogState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const trackingNumber = String(params.trackingNumber || "").trim();
-    const carrier = ["UPS", "FedEx", "USPS", "DHL", "Other"].includes(params.carrier) ? params.carrier : "UPS";
+    const saved = params.shipmentId ? findShipmentRecord(userId, params.shipmentId) : null;
+    if (params.shipmentId && !saved) return { ok: false, error: "shipment not found" };
+    const trackingNumber = String(params.trackingNumber || saved?.trackingNumber || "").trim();
+    const carrier = ["UPS", "FedEx", "USPS", "DHL", "Other"].includes(params.carrier) ? params.carrier : (["UPS", "FedEx", "USPS", "DHL", "Other"].includes(saved?.carrier) ? saved.carrier : "UPS");
     if (!trackingNumber) return { ok: false, error: "trackingNumber required" };
 
     const apiKey = process.env.SHIPENGINE_API_KEY || process.env.EASYPOST_API_KEY;
@@ -584,7 +586,8 @@ export default function registerLogisticsActions(registerLensAction) {
         meta: { trackingNumber, carrier },
       };
     }
-    // ShipEngine has the broadest free dev tier; try it first.
+    // Ask the carrier broker. ShipEngine has the broadest free dev tier; try it first.
+    let seen;
     if (process.env.SHIPENGINE_API_KEY) {
       try {
         const url = `https://api.shipengine.com/v1/tracking?carrier_code=${encodeURIComponent(carrier.toLowerCase())}&tracking_number=${encodeURIComponent(trackingNumber)}`;
@@ -596,57 +599,56 @@ export default function registerLogisticsActions(registerLensAction) {
           location: [e.city_locality, e.state_province, e.country_code].filter(Boolean).join(", "),
           description: e.description,
         }));
-        const ship = {
-          id: `ship_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          trackingNumber, carrier,
-          status: data.status_code,
-          currentLocation: events[events.length - 1]?.location,
-          etaDate: data.estimated_delivery_date,
-          events,
-          source: "shipengine",
-        };
-        if (!state.shipments.has(userId)) state.shipments.set(userId, []);
-        state.shipments.get(userId).push(ship);
-        saveLogState();
-        return { ok: true, result: { shipment: ship } };
+        seen = { rawStatus: data.status_code, events, etaDate: data.estimated_delivery_date, source: "shipengine" };
       } catch (e) {
         return { ok: false, error: `shipengine unreachable: ${e instanceof Error ? e.message : String(e)}` };
       }
+    } else {
+      try {
+        const r = await fetch(`https://api.easypost.com/v2/trackers`, {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ tracker: { tracking_code: trackingNumber, carrier } }),
+        });
+        if (!r.ok) throw new Error(`easypost ${r.status}`);
+        const data = await r.json();
+        const events = (data.tracking_details || []).map((e) => ({
+          at: e.datetime,
+          location: [e.tracking_location?.city, e.tracking_location?.state, e.tracking_location?.country].filter(Boolean).join(", "),
+          description: e.message,
+        }));
+        seen = { rawStatus: data.status, events, etaDate: data.est_delivery_date, source: "easypost" };
+      } catch (e) {
+        return { ok: false, error: `easypost unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      }
     }
-    // EasyPost path
-    try {
-      const url = `https://api.easypost.com/v2/trackers`;
-      const r = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ tracker: { tracking_code: trackingNumber, carrier } }),
-      });
-      if (!r.ok) throw new Error(`easypost ${r.status}`);
-      const data = await r.json();
-      const events = (data.tracking_details || []).map((e) => ({
-        at: e.datetime,
-        location: [e.tracking_location?.city, e.tracking_location?.state, e.tracking_location?.country].filter(Boolean).join(", "),
-        description: e.message,
-      }));
-      const ship = {
-        id: `ship_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        trackingNumber, carrier,
-        status: data.status,
-        currentLocation: events[events.length - 1]?.location,
-        etaDate: data.est_delivery_date,
-        events,
-        source: "easypost",
-      };
-      if (!state.shipments.has(userId)) state.shipments.set(userId, []);
-      state.shipments.get(userId).push(ship);
-      saveLogState();
-      return { ok: true, result: { shipment: ship } };
-    } catch (e) {
-      return { ok: false, error: `easypost unreachable: ${e instanceof Error ? e.message : String(e)}` };
+    // The carrier's word updates the saved shipment (the one matching this
+    // tracking number, or the one named); a number we have not saved becomes one.
+    let ship = saved || findShipmentRecord(userId, trackingNumber);
+    if (!ship) {
+      const made = createShipmentRecord(userId, { trackingNumber, carrier }, "logistics");
+      if (!made.ok) return made;
+      ship = made.shipment;
     }
+    if (saved && !saved.trackingNumber) saved.trackingNumber = trackingNumber;
+    const mapped = carrierStatus(seen.rawStatus);
+    let warning = null;
+    if (mapped && mapped !== ship.status) {
+      const r = setShipmentStatus(userId, ship, mapped, { location: seen.events[seen.events.length - 1]?.location || "", byHand: false });
+      if (r.warning) warning = r.warning;
+    } else if (mapped) {
+      ship.statusByHand = false;
+    }
+    Object.assign(ship, {
+      carrier, events: seen.events, source: seen.source,
+      currentLocation: seen.events[seen.events.length - 1]?.location || ship.currentLocation,
+      etaDate: seen.etaDate || ship.etaDate,
+    });
+    saveLogState();
+    return { ok: true, result: { shipment: ship, ...(warning ? { warning } : {}) } };
   });
 
   /**
@@ -1723,7 +1725,7 @@ export default function registerLogisticsActions(registerLensAction) {
   // distance. Each ping recomputes remaining distance + a live ETA from
   // the average speed measured between the last two real pings.
 
-  registerLensAction("logistics", "gps-track-init", (ctx, _a, params = {}) => {
+  function initGpsTrack(ctx, _a, params = {}) {
   try {
     const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = logActor(ctx);
@@ -1754,7 +1756,25 @@ export default function registerLogisticsActions(registerLensAction) {
     saveLogState();
     return { ok: true, result: { track } };
     } catch (e) { return handlerFailure(e); }
-});
+}
+  registerLensAction("logistics", "gps-track-init", initGpsTrack);
+
+  // Start a track for a saved shipment: its two cities are looked up (OpenStreetMap
+  // Nominatim, the same lookup route-optimize uses), so nobody types coordinates.
+  registerLensAction("logistics", "gps-track-from-shipment", async (ctx, _a, params = {}) => {
+    const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = logActor(ctx);
+    const shp = findOwnedShipment(s, userId, params.shipmentId);
+    if (!shp) return { ok: false, error: "shipment not found" };
+    if (!shp.origin || !shp.destination) return { ok: false, error: "This shipment needs an origin and a destination first." };
+    try {
+      const from = await geocodeAddress(shp.origin);
+      const to = await geocodeAddress(shp.destination);
+      return initGpsTrack(ctx, _a, { shipmentId: shp.id, originLat: from.lat, originLng: from.lng, destLat: to.lat, destLng: to.lng });
+    } catch (e) {
+      return { ok: false, error: `Could not look up the cities: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  });
 
   registerLensAction("logistics", "gps-ping", (ctx, _a, params = {}) => {
   try {
