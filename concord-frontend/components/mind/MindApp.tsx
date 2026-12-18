@@ -34,6 +34,7 @@ import { MhSleepPanel } from '@/components/mental-health/MhSleepPanel';
 import { MhFactorsPanel } from '@/components/mental-health/MhFactorsPanel';
 import { MhRemindersPanel } from '@/components/mental-health/MhRemindersPanel';
 import { MhReportPanel } from '@/components/mental-health/MhReportPanel';
+import { ScreenersPanel } from '@/components/mind/ScreenersPanel';
 import { MhSafetyPlanPanel } from '@/components/mental-health/MhSafetyPlanPanel';
 import { MhCompanionPanel } from '@/components/mental-health/MhCompanionPanel';
 import { CrisisPanel } from '@/components/mental-health/CrisisPanel';
@@ -65,7 +66,7 @@ export function MindApp() {
   const [place, setPlace] = useState<MindPlace>('today');
   const [writing, setWriting] = useState<'journal' | 'worksheets'>('journal');
   const [practise, setPractise] = useState<'sit' | 'breathe' | 'library' | 'courses' | 'sounds' | 'foryou'>('sit');
-  const [patterns, setPatterns] = useState<'overview' | 'mood' | 'sleep' | 'factors' | 'report'>('overview');
+  const [patterns, setPatterns] = useState<'overview' | 'mood' | 'sleep' | 'factors' | 'checkups' | 'report'>('overview');
   const [help, setHelp] = useState<'lines' | 'plan' | 'try' | 'talk' | 'lookup'>('lines');
   const [preset, setPreset] = useState<PractisePreset | null>(null);
   const [tick, setTick] = useState(0);
@@ -128,12 +129,13 @@ export function MindApp() {
           <div data-place="patterns" hidden={hid(place === 'patterns')}>
             <Sub label="Patterns" value={patterns} onChange={setPatterns} items={[
               { id: 'overview', label: 'Overview' }, { id: 'mood', label: 'Mood log' }, { id: 'sleep', label: 'Sleep' },
-              { id: 'factors', label: 'Your factors' }, { id: 'report', label: 'Report' },
+              { id: 'factors', label: 'Your factors' }, { id: 'checkups', label: 'Check-ups' }, { id: 'report', label: 'Report' },
             ]} />
             <div hidden={hid(patterns === 'overview')}><PatternsPanel key={tick} /></div>
             <div hidden={hid(patterns === 'mood')}><MhMoodPanel onChange={bump} /></div>
             <div hidden={hid(patterns === 'sleep')}><MhSleepPanel onChange={bump} /></div>
             <div hidden={hid(patterns === 'factors')}><MhFactorsPanel onChange={bump} /></div>
+            <div hidden={hid(patterns === 'checkups')}><ScreenersPanel /></div>
             <div hidden={hid(patterns === 'report')}><MhReportPanel /></div>
           </div>
 

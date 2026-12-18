@@ -125,7 +125,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const s = STATE.mentalHealthLens;
     for (const k of [
       "sessions", "courses", "moods", "breathing", "sleep", "gratitude", "goal",
-      "companion", "factors", "reminders", "worksheets", "safetyPlan", "journal",
+      "companion", "factors", "reminders", "worksheets", "safetyPlan", "journal", "screeners",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -1391,6 +1391,75 @@ export default function registerMentalhealthActions(registerLensAction) {
         hasPlan: !!plan,
       },
     };
+  });
+
+  // ── Screeners: PHQ-9 and GAD-7 (public-domain instruments) ───────────
+  // Scores and plain bands only. A screener is a prompt to talk to someone,
+  // never a diagnosis. PHQ-9 item 9 above zero always raises riskFlag.
+  const SCREENER_OPTIONS = [
+    { value: 0, label: "Not at all" }, { value: 1, label: "Several days" },
+    { value: 2, label: "More than half the days" }, { value: 3, label: "Nearly every day" },
+  ];
+  const SCREENERS = {
+    phq9: {
+      id: "phq9", name: "PHQ-9", about: "Mood over the last two weeks",
+      items: [
+        "Little interest or pleasure in doing things",
+        "Feeling down, depressed, or hopeless",
+        "Trouble falling or staying asleep, or sleeping too much",
+        "Feeling tired or having little energy",
+        "Poor appetite or overeating",
+        "Feeling bad about yourself, or that you are a failure or have let yourself or your family down",
+        "Trouble concentrating on things, such as reading or watching television",
+        "Moving or speaking so slowly that other people could have noticed, or the opposite: being so fidgety or restless that you have been moving around a lot more than usual",
+        "Thoughts that you would be better off dead, or of hurting yourself in some way",
+      ],
+      bands: [[4, "Minimal"], [9, "Mild"], [14, "Moderate"], [19, "Moderately severe"], [27, "Severe"]],
+    },
+    gad7: {
+      id: "gad7", name: "GAD-7", about: "Anxiety over the last two weeks",
+      items: [
+        "Feeling nervous, anxious, or on edge",
+        "Not being able to stop or control worrying",
+        "Worrying too much about different things",
+        "Trouble relaxing",
+        "Being so restless that it is hard to sit still",
+        "Becoming easily annoyed or irritable",
+        "Feeling afraid, as if something awful might happen",
+      ],
+      bands: [[4, "Minimal"], [9, "Mild"], [14, "Moderate"], [21, "Severe"]],
+    },
+  };
+
+  registerLensAction("mental-health", "screener-items", (_ctx, _a, params = {}) => {
+    const def = SCREENERS[String(params.id || "")];
+    if (!def) return { ok: true, result: { screeners: Object.values(SCREENERS).map((d) => ({ id: d.id, name: d.name, about: d.about })) } };
+    return { ok: true, result: { id: def.id, name: def.name, about: def.about, prompt: "Over the last 2 weeks, how often have you been bothered by the following?", items: def.items, options: SCREENER_OPTIONS } };
+  });
+
+  registerLensAction("mental-health", "screener-score", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const def = SCREENERS[String(params.id || "")];
+    if (!def) return { ok: false, error: "unknown screener" };
+    const ans = Array.isArray(params.answers) ? params.answers : [];
+    if (ans.length !== def.items.length || ans.some((v) => !Number.isInteger(v) || v < 0 || v > 3)) {
+      return { ok: false, error: `Answer all ${def.items.length} questions with a number from 0 to 3.` };
+    }
+    const score = ans.reduce((a, b) => a + b, 0);
+    const band = (def.bands.find(([max]) => score <= max) || def.bands[def.bands.length - 1])[1];
+    const riskFlag = def.id === "phq9" && ans[8] > 0;
+    const entry = { id: mhId("scr"), screener: def.id, score, band, answers: ans, date: mhDay(mhNow()), at: mhNow() };
+    mhListB(s.screeners, mhAid(ctx)).push(entry);
+    saveMhState();
+    return { ok: true, result: { entry: { id: entry.id, screener: def.id, score, band, date: entry.date, max: def.items.length * 3 }, riskFlag } };
+  });
+
+  registerLensAction("mental-health", "screener-history", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const id = params.id ? String(params.id) : null;
+    const rows = (s.screeners.get(mhAid(ctx)) || []).filter((e) => !id || e.screener === id)
+      .map((e) => ({ id: e.id, screener: e.screener, score: e.score, band: e.band, date: e.date, at: e.at }));
+    return { ok: true, result: { entries: rows.slice(-50).reverse() } };
   });
 
   // ── [S] Export / shareable report for a therapist ──────────────────
