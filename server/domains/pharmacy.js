@@ -398,7 +398,16 @@ export default function registerPharmacyActions(registerLensAction) {
       quantity: Math.max(0, Math.round(rnum(params.quantity))),
       refillsRemaining: Math.max(0, Math.round(rnum(params.refillsRemaining))),
       archived: false, createdAt: rnow(),
+      personId: null,
     };
+    // personId ties the medicine to someone on the household list (owned by
+    // healthcare.js). A person who isn't the caller's is refused, never
+    // silently dropped.
+    if (params.personId) {
+      const ok = typeof globalThis._concordHouseholdPersonExists === "function" && globalThis._concordHouseholdPersonExists(raid(ctx), params.personId);
+      if (!ok) return { ok: false, error: "invalid_input", message: "That person isn't on your list." };
+      med.personId = String(params.personId);
+    }
     rlistB(s.medications, raid(ctx)).push(med);
     saveRxState();
     return { ok: true, result: { medication: med } };
@@ -408,6 +417,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let meds = (s.medications.get(raid(ctx)) || []);
     if (!params.includeArchived) meds = meds.filter((m) => !m.archived);
+    if (params.personId) meds = meds.filter((m) => m.personId === String(params.personId));
     return {
       ok: true,
       result: {
@@ -713,7 +723,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const med = findMed(s, raid(ctx), params.medId);
     if (!med) return { ok: false, error: "medication not found" };
     const refill = {
-      id: rid("rf"), medId: med.id, medName: med.name,
+      id: rid("rf"), medId: med.id, medName: med.name, personId: med.personId || null,
       pharmacy: rclean(params.pharmacy, 120) || null,
       status: "requested",
       requestedAt: rnow(),
@@ -723,9 +733,10 @@ export default function registerPharmacyActions(registerLensAction) {
     return { ok: true, result: { refill } };
   });
 
-  registerLensAction("pharmacy", "refill-list", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "refill-list", (ctx, _a, params = {}) => {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const refills = [...(s.refills.get(raid(ctx)) || [])]
+      .filter((r) => !params.personId || (findMed(s, raid(ctx), r.medId)?.personId === String(params.personId)))
       .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
     return { ok: true, result: { refills, count: refills.length } };
   });

@@ -765,6 +765,7 @@ export default function registerHealthcareActions(registerLensAction) {
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const c = cleanAppt(params);
     if (c.error) return { ok: false, error: "invalid_input", message: c.error };
+    if (c.value.personId && !householdPersonExists(userId, c.value.personId)) return { ok: false, error: "invalid_input", message: "That person isn't on your list." };
     if (!state.appointments.has(userId)) state.appointments.set(userId, []);
     const appt = { id: `appt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, ...c.value, status: "upcoming", addedAt: new Date().toISOString() };
     state.appointments.get(userId).push(appt);
@@ -781,6 +782,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (!appt) return { ok: false, error: "appointment not found" };
     const c = cleanAppt(params, appt);
     if (c.error) return { ok: false, error: "invalid_input", message: c.error };
+    if (c.value.personId && !householdPersonExists(userId, c.value.personId)) return { ok: false, error: "invalid_input", message: "That person isn't on your list." };
     Object.assign(appt, c.value);
     if (APPT_STATUS.includes(params.status)) appt.status = params.status;
     appt.updatedAt = new Date().toISOString();
@@ -868,7 +870,9 @@ export default function registerHealthcareActions(registerLensAction) {
   registerLensAction("healthcare", "patients-list", (ctx, _a, params = {}) => {
   try {
     const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const list = bucketH(s.patients, aidH(ctx));
+    // Household people (self / dependent / pet) share the store but are not
+    // Clinic patients; they come from people-list unless scope=all.
+    const list = bucketH(s.patients, aidH(ctx)).filter((p) => params.scope === "all" || !isHouseholdKind(p.kind));
     const q = String(params.q || "").trim().toLowerCase();
     const filtered = q ? list.filter(p =>
       `${p.firstName} ${p.lastName} ${p.mrn}`.toLowerCase().includes(q)
@@ -917,6 +921,169 @@ export default function registerHealthcareActions(registerLensAction) {
     saveStateIfAvailable();
     return { ok: true, result: { patient } };
   });
+
+  // ── Household people (My Health) ───────────────────────────────
+  // One household store (dossier blocker 2). A "person" is a chart record
+  // with kind self | dependent | pet; Clinic patients have no kind (or
+  // "patient"). Allergies, vaccines, problems, vitals, appointments and
+  // encounters already key on the patient id, so that id is the personId.
+  // Pharmacy medications and refills carry the same personId (pharmacy.js
+  // validates it through globalThis._concordHouseholdPersonExists).
+  const HOUSEHOLD_KINDS = ["self", "dependent", "pet"];
+  const isHouseholdKind = (k) => HOUSEHOLD_KINDS.includes(k);
+  function personDisplayName(p) { return [p.firstName, p.lastName].filter(Boolean).join(" ").trim(); }
+  function householdOf(s, userId) { return bucketH(s.patients, userId).filter((p) => isHouseholdKind(p.kind)); }
+  function householdPersonExists(userId, personId) {
+    const s = getHealthState(); if (!s || !personId) return false;
+    return householdOf(s, userId).some((p) => p.id === String(personId));
+  }
+  globalThis._concordHouseholdPersonExists = householdPersonExists;
+  function ensureSelf(s, userId) {
+    let me = householdOf(s, userId).find((p) => p.kind === "self");
+    if (me) return me;
+    const seq = ensureSeqH(s, userId);
+    me = {
+      id: uidH("pat"), mrn: `MRN-${String(seq.pat).padStart(6, "0")}`, kind: "self",
+      firstName: "Me", lastName: "", dob: "", sex: "U", species: "", pronouns: "", phone: "", email: "", address: "",
+      insurancePlan: "", insuranceMemberId: "", emergencyContact: "", preferredPharmacy: "", createdAt: isoH(),
+    };
+    seq.pat++;
+    bucketH(s.patients, userId).push(me);
+    return me;
+  }
+  // Old saves: pharmacy meds without a person, and the legacy quick-list in
+  // healthLens.medications, belong to "Me". Idempotent; creates "Me" only when
+  // there is something to move.
+  function migrateToHousehold(s, userId) {
+    const rx = globalThis._concordSTATE?.pharmacyLens;
+    const rxMeds = rx?.medications instanceof Map ? (rx.medications.get(userId) || []) : [];
+    const legacy = bucketH(s.medications, userId);
+    const orphans = rxMeds.filter((m) => !m.personId);
+    if (!orphans.length && !legacy.length) return 0;
+    const me = ensureSelf(s, userId);
+    for (const m of orphans) m.personId = me.id;
+    let moved = 0;
+    if (rx && rx.medications instanceof Map && legacy.length) {
+      if (!rx.medications.has(userId)) rx.medications.set(userId, []);
+      for (const m of legacy.splice(0)) {
+        rx.medications.get(userId).push({
+          id: `rx_${m.id}`, name: m.name, strength: m.dose || null, form: "tablet", condition: null,
+          prescriber: m.prescribedBy || null, quantity: 0, refillsRemaining: Math.max(0, Math.round(Number(m.refillRemaining) || 0)),
+          archived: m.status === "stopped", createdAt: m.createdAt || isoH(), personId: me.id, migratedFrom: "healthcare.medications",
+        });
+        moved++;
+      }
+    }
+    saveStateIfAvailable();
+    return orphans.length + moved;
+  }
+
+  registerLensAction("healthcare", "people-list", (ctx, _a, _params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const migrated = migrateToHousehold(s, userId);
+    const people = householdOf(s, userId).map((p) => ({ ...p, displayName: personDisplayName(p) }))
+      .sort((a, b) => (a.kind === "self" ? -1 : b.kind === "self" ? 1 : a.createdAt.localeCompare(b.createdAt)));
+    return { ok: true, result: { people, count: people.length, migrated } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("healthcare", "people-add", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const kind = String(params.kind || "");
+    if (!isHouseholdKind(kind)) return { ok: false, error: "invalid_input", message: "Pick who this is: me, someone I care for, or a pet." };
+    if (kind === "self") { const me = ensureSelf(s, userId); saveStateIfAvailable(); return { ok: true, result: { person: { ...me, displayName: personDisplayName(me) } } }; }
+    const name = String(params.name || "").trim();
+    if (!name) return { ok: false, error: "invalid_input", message: "Add a name." };
+    if (name.length > 80) return { ok: false, error: "invalid_input", message: "Name must be at most 80 characters." };
+    const dob = String(params.dob || "");
+    if (dob) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return { ok: false, error: "invalid_input", message: "Date of birth must look like 2018-04-30." };
+      const born = new Date(`${dob}T00:00:00Z`);
+      if (Number.isNaN(born.getTime()) || born.getTime() > Date.now()) return { ok: false, error: "invalid_input", message: "Date of birth cannot be in the future." };
+    }
+    const species = kind === "pet" ? String(params.species || "").trim().slice(0, 40) : "";
+    const [firstName, ...rest] = name.split(/\s+/);
+    const seq = ensureSeqH(s, userId);
+    const person = {
+      id: uidH("pat"), mrn: `MRN-${String(seq.pat).padStart(6, "0")}`, kind,
+      firstName, lastName: rest.join(" "), dob, sex: ["M", "F", "X", "U"].includes(params.sex) ? params.sex : "U", species,
+      pronouns: "", phone: "", email: "", address: "", insurancePlan: "", insuranceMemberId: "", emergencyContact: "", preferredPharmacy: "",
+      createdAt: isoH(),
+    };
+    seq.pat++;
+    bucketH(s.patients, userId).push(person);
+    saveStateIfAvailable();
+    return { ok: true, result: { person: { ...person, displayName: personDisplayName(person) } } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("healthcare", "people-update", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const p = householdOf(s, aidH(ctx)).find((x) => x.id === String(params.id || ""));
+    if (!p) return { ok: false, error: "person not found" };
+    if (params.name != null) {
+      const name = String(params.name).trim();
+      if (!name || name.length > 80) return { ok: false, error: "invalid_input", message: "Name must be 1 to 80 characters." };
+      const [f, ...rest] = name.split(/\s+/); p.firstName = f; p.lastName = rest.join(" ");
+    }
+    if (params.dob != null) {
+      const dob = String(params.dob);
+      if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(Date.parse(`${dob}T00:00:00Z`)) || Date.parse(`${dob}T00:00:00Z`) > Date.now())) return { ok: false, error: "invalid_input", message: "Date of birth must be a past date like 2018-04-30." };
+      p.dob = dob;
+    }
+    if (params.species != null && p.kind === "pet") p.species = String(params.species).trim().slice(0, 40);
+    if (["M", "F", "X", "U"].includes(params.sex)) p.sex = params.sex;
+    p.updatedAt = isoH();
+    saveStateIfAvailable();
+    return { ok: true, result: { person: { ...p, displayName: personDisplayName(p) } } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  // Removing a person removes everything recorded for them. The UI shows the
+  // counts first; "Me" cannot be removed.
+  registerLensAction("healthcare", "people-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const arr = bucketH(s.patients, userId);
+    const i = arr.findIndex((x) => x.id === String(params.id || "") && isHouseholdKind(x.kind));
+    if (i < 0) return { ok: false, error: "person not found" };
+    if (arr[i].kind === "self") return { ok: false, error: "cannot_remove_self", message: "You can't remove yourself." };
+    const id = arr[i].id;
+    const counts = {};
+    for (const key of ["allergies", "nkda", "immunizations", "problems", "vitals", "labs", "encounters", "messages", "refills", "orders", "photoNotes", "careTeam"]) {
+      const list = s[key] instanceof Map ? s[key].get(userId) : null;
+      if (!Array.isArray(list)) continue;
+      const before = list.length;
+      const kept = list.filter((r) => r.patientId !== id);
+      list.splice(0, list.length, ...kept);
+      if (before - kept.length) counts[key] = before - kept.length;
+    }
+    const appts = s.appointments.get(userId) || [];
+    const keptAppts = appts.filter((a) => a.personId !== id);
+    if (appts.length - keptAppts.length) counts.appointments = appts.length - keptAppts.length;
+    s.appointments.set(userId, keptAppts);
+    const rx = globalThis._concordSTATE?.pharmacyLens;
+    if (rx?.medications instanceof Map) {
+      const meds = rx.medications.get(userId) || [];
+      const gone = new Set(meds.filter((m) => m.personId === id).map((m) => m.id));
+      if (gone.size) {
+        counts.medications = gone.size;
+        rx.medications.set(userId, meds.filter((m) => !gone.has(m.id)));
+        for (const mid of gone) { rx.schedules?.delete(mid); }
+        if (rx.refills instanceof Map) rx.refills.set(userId, (rx.refills.get(userId) || []).filter((r) => !gone.has(r.medId)));
+      }
+    }
+    arr.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: id, removed: counts } };
+    } catch (e) { return handlerFailure(e); }
+});
 
   registerLensAction("healthcare", "patients-delete", (ctx, _a, params = {}) => {
     const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
