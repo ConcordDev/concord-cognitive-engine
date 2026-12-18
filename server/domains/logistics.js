@@ -2,6 +2,7 @@
 // Domain actions for logistics: route optimization, HOS compliance, vehicle maintenance, inventory audit.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { stockList, findSku, ensureSku, requestSave, qtyOrNull } from "../lib/ops-stock.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { measuredPercent } from "../lib/measured-rate.js";
@@ -760,20 +761,74 @@ export default function registerLogisticsActions(registerLensAction) {
     };
   });
 
-  registerLensAction("logistics", "inventory-list", (_ctx, _artifact, _params = {}) => {
-    // Per "everything must be real" directive: inventory comes from the
-    // user's real catalog (managed via retail.product-* or warehouse
-    // intake macros). No SAMPLE_SKUS seed. Returns empty + setup hint
-    // until a real inventory feed is wired (warehouse WMS export,
-    // Shopify catalog sync, or per-user warehouse macros).
+  // The Warehouse tab reads and writes the one stock store the shop floor uses
+  // (lib/ops-stock.js), so a SKU added in Manufacturing shows here and back.
+  function warehouseRow(x) {
+    const available = x.onHand - x.allocated;
+    return {
+      id: x.id, sku: x.sku, name: x.name,
+      quantity: x.onHand, allocated: x.allocated, available,
+      reorderPoint: x.reorderPoint, bin: x.location, category: x.kind,
+      unitCost: x.unitCost,
+      // No sales history is recorded, so no velocity or days-of-stock is shown.
+      weeklyVelocity: null, daysOfStock: null,
+    };
+  }
+
+  registerLensAction("logistics", "inventory-list", (ctx, _artifact, _params = {}) => {
+    const list = stockList(logActor(ctx)) || [];
     return {
       ok: true,
       result: {
-        items: [],
-        source: "empty",
-        notes: "No inventory loaded. Wire a real warehouse feed (WMS export, Shopify catalog sync, or per-user logistics.warehouse-* macros) to populate.",
+        items: list.map(warehouseRow),
+        source: list.length === 0 ? "empty" : "entered-by-hand",
+        notes: list.length === 0 ? "Add the first SKU to start your stock list." : null,
       },
     };
+  });
+
+  registerLensAction("logistics", "inventory-add", (ctx, _artifact, params = {}) => {
+    const userId = logActor(ctx);
+    const sku = String(params.sku ?? "").trim();
+    if (!sku) return { ok: false, error: "SKU is required" };
+    if (!stockList(userId)) return { ok: false, error: "STATE unavailable" };
+    if (findSku(userId, sku)) return { ok: false, error: `${sku} is already in stock; use Count to change the quantity` };
+    const qty = params.quantity == null || params.quantity === "" ? 0 : qtyOrNull(params.quantity);
+    if (qty == null) return { ok: false, error: "Quantity must be zero or more" };
+    const reorder = params.reorderPoint == null || params.reorderPoint === "" ? 0 : qtyOrNull(params.reorderPoint);
+    if (reorder == null) return { ok: false, error: "Reorder point must be zero or more" };
+    const item = ensureSku(userId, sku, { name: String(params.name || "").trim() || sku, location: String(params.bin || "").trim() || "Stockroom", kind: params.category || "raw_material" });
+    item.onHand = qty; item.reorderPoint = reorder;
+    if (params.unitCost != null && params.unitCost !== "") {
+      const c = qtyOrNull(params.unitCost);
+      if (c == null) return { ok: false, error: "Unit cost must be zero or more" };
+      item.unitCost = c;
+    }
+    requestSave();
+    return { ok: true, result: { item: warehouseRow(item) } };
+  });
+
+  registerLensAction("logistics", "inventory-count", (ctx, _artifact, params = {}) => {
+    const item = findSku(logActor(ctx), params.sku);
+    if (!item) return { ok: false, error: "SKU not found" };
+    const counted = qtyOrNull(params.counted);
+    if (counted == null) return { ok: false, error: "Counted quantity must be zero or more" };
+    if (counted < item.allocated) return { ok: false, error: `${item.allocated} are allocated to work orders; the count cannot be lower` };
+    const before = item.onHand;
+    item.onHand = counted;
+    requestSave();
+    return { ok: true, result: { item: warehouseRow(item), before, after: counted, difference: counted - before } };
+  });
+
+  registerLensAction("logistics", "inventory-move", (ctx, _artifact, params = {}) => {
+    const item = findSku(logActor(ctx), params.sku);
+    if (!item) return { ok: false, error: "SKU not found" };
+    const bin = String(params.bin ?? "").trim();
+    if (!bin) return { ok: false, error: "Bin is required" };
+    const from = item.location;
+    item.location = bin;
+    requestSave();
+    return { ok: true, result: { item: warehouseRow(item), from, to: bin } };
   });
 
   // ─── Full-app parity: FedEx + Project44 + SAP TMS 2026 ─────────────

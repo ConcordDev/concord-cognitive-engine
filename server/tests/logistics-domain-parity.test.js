@@ -109,12 +109,12 @@ describe("logistics.route-optimize (real OSRM routing)", () => {
 });
 
 describe("logistics.inventory-list", () => {
-  it("returns empty + setup hint when no real inventory feed is wired (no SAMPLE_SKUS fallback)", () => {
+  it("returns empty + a plain next step when no stock has been entered (no SAMPLE_SKUS fallback)", () => {
     const r = call("inventory-list", ctxA, {});
     assert.equal(r.ok, true);
     assert.deepEqual(r.result.items, []);
     assert.equal(r.result.source, "empty");
-    assert.match(r.result.notes, /warehouse feed|WMS|Shopify/);
+    assert.match(r.result.notes, /Add the first SKU/);
   });
 });
 
