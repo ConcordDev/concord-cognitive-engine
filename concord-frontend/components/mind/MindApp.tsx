@@ -35,6 +35,9 @@ import { MhFactorsPanel } from '@/components/mental-health/MhFactorsPanel';
 import { MhRemindersPanel } from '@/components/mental-health/MhRemindersPanel';
 import { MhReportPanel } from '@/components/mental-health/MhReportPanel';
 import { ScreenersPanel } from '@/components/mind/ScreenersPanel';
+import './cairn/cairn.css';
+import { cairnFontVars } from './cairn/cairnFonts';
+import { Cairn } from './cairn/Cairn';
 import { MhSafetyPlanPanel } from '@/components/mental-health/MhSafetyPlanPanel';
 import { MhCompanionPanel } from '@/components/mental-health/MhCompanionPanel';
 import { CrisisPanel } from '@/components/mental-health/CrisisPanel';
@@ -95,7 +98,7 @@ export function MindApp() {
         onTab={(id) => setPlace(id as MindPlace)}
         tabsLabel="Mind places"
       >
-        <div data-lens-theme="mind" className="space-y-4 pb-28">
+        <div data-lens-theme="mind" className={`space-y-4 pb-28 ${cairnFontVars}`}>
           <p role="note" className="text-xs opacity-80">
             Private to you. Not medical advice or treatment. In danger now, call your local emergency number.
           </p>
@@ -103,6 +106,7 @@ export function MindApp() {
           <div data-place="today" hidden={hid(place === 'today')} className="space-y-6">
             <h2 className="text-2xl font-semibold">How are you right now?</h2>
             <CheckIn onSaved={bump} />
+            <Cairn refreshKey={tick} />
             <p className="text-sm opacity-80">One small thing: drink a glass of water, then look out a window for a minute.</p>
             <MhRemindersPanel />
           </div>

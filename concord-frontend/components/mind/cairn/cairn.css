@@ -1,0 +1,72 @@
+/*
+ * The Cairn: Mind lens identity (dossier option A, the recommended one).
+ *
+ * Stone grey with sage and mist white. Dawn apricot is the only action
+ * colour. Each check-in or practice the server confirms sets one stone on a
+ * small cairn. No streaks, no flames: the count is "days you showed up".
+ * Every colour is a token here. The scope remaps the shared utility colours
+ * used by the older panels so the whole lens reads as one place.
+ * Fonts: cairnFonts.ts (Fraunces, Nunito Sans, Recursive).
+ */
+
+[data-lens-theme="mind"] {
+  --cn-bg: #1c1f1e;
+  --cn-surface: #252a28;
+  --cn-surface-2: #2d3330;
+  --cn-rule: #3a423f;
+  --cn-text: #e9edea;       /* 13.6:1 on --cn-bg */
+  --cn-muted: #a7b0ab;      /* 7.2:1 on --cn-bg, 6.3:1 on --cn-surface */
+  --cn-sage: #8faf9a;       /* 6.9:1 on --cn-bg: quiet accents, links */
+  --cn-apricot: #f2b48c;    /* the one action colour. 9.4:1 on --cn-bg */
+  --cn-on-apricot: #2a1d14; /* text on apricot: 9.9:1 */
+  --cn-alert: #e8a0a0;      /* a refusal or a failure, 8:1 on --cn-bg */
+
+  font-family: var(--cn-font-body, 'Nunito Sans', system-ui, sans-serif);
+  color: var(--cn-text);
+}
+[data-lens-theme="mind"] h1, [data-lens-theme="mind"] h2, [data-lens-theme="mind"] h3 {
+  font-family: var(--cn-font-head, 'Fraunces', Georgia, serif);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+[data-lens-theme="mind"] code, [data-lens-theme="mind"] .font-mono, [data-lens-theme="mind"] input[type="time"], [data-lens-theme="mind"] input[type="date"] {
+  font-family: var(--cn-font-mono, 'Recursive', ui-monospace, monospace);
+}
+
+/* Surfaces */
+[data-lens-theme="mind"] .bg-zinc-900\/70, [data-lens-theme="mind"] .bg-zinc-900,
+[data-lens-theme="mind"] .bg-zinc-900\/60, [data-lens-theme="mind"] .bg-zinc-900\/50 { background-color: var(--cn-surface) !important; }
+[data-lens-theme="mind"] .bg-zinc-950, [data-lens-theme="mind"] .bg-zinc-950\/60 { background-color: var(--cn-bg) !important; }
+[data-lens-theme="mind"] .bg-zinc-800, [data-lens-theme="mind"] .bg-zinc-800\/60 { background-color: var(--cn-surface-2) !important; }
+[data-lens-theme="mind"] .border-zinc-800, [data-lens-theme="mind"] .border-zinc-700 { border-color: var(--cn-rule) !important; }
+[data-lens-theme="mind"] .rounded-xl { border-radius: 18px; }
+
+/* Text */
+[data-lens-theme="mind"] .text-zinc-100, [data-lens-theme="mind"] .text-zinc-200 { color: var(--cn-text) !important; }
+[data-lens-theme="mind"] .text-zinc-300, [data-lens-theme="mind"] .text-zinc-400, [data-lens-theme="mind"] .text-zinc-500 { color: var(--cn-muted) !important; }
+[data-lens-theme="mind"] .text-sky-300, [data-lens-theme="mind"] .text-sky-400 { color: var(--cn-sage) !important; }
+[data-lens-theme="mind"] .text-rose-400, [data-lens-theme="mind"] .text-rose-300 { color: var(--cn-alert) !important; }
+
+/* The one action colour */
+[data-lens-theme="mind"] .bg-sky-600, [data-lens-theme="mind"] .bg-sky-500, [data-lens-theme="mind"] .hover\:bg-sky-500:hover {
+  background-color: var(--cn-apricot) !important; color: var(--cn-on-apricot) !important; font-weight: 600;
+}
+[data-lens-theme="mind"] .border-sky-500 { border-color: var(--cn-apricot) !important; }
+[data-lens-theme="mind"] :focus-visible { outline: 2px solid var(--cn-apricot); outline-offset: 2px; }
+[data-lens-theme="mind"] ::placeholder { color: var(--cn-muted); opacity: 1; }
+[data-lens-theme="mind"] input, [data-lens-theme="mind"] select, [data-lens-theme="mind"] textarea { color: var(--cn-text); }
+
+/* The cairn: stones set by confirmed check-ins and practice */
+.cn-cairn { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; min-height: 96px; justify-content: flex-start; }
+.cn-stone {
+  height: 14px; border-radius: 999px; background: var(--cn-surface-2); border: 1px solid var(--cn-rule);
+  animation: cn-set 420ms ease-out both;
+}
+.cn-stone:nth-child(3n) { background: #343b38; }
+.cn-stone:nth-child(5n) { background: #3b4440; }
+.cn-stone[data-top="true"] { background: var(--cn-sage); border-color: var(--cn-sage); }
+@keyframes cn-set { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cn-stone { animation: none; }
+  [data-lens-theme="mind"] * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
