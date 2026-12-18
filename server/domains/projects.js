@@ -454,6 +454,49 @@ export default function registerProjectsActions(registerLensAction) {
     };
   });
 
+  // ── Time on issues (dossier step 12) ────────────────────────────────────
+  // Time logged against an issue is a consulting time entry on the project's engagement, tagged with
+  // the issue key, so it bills and shows up in the same totals as time logged anywhere else.
+  function pjEngagementForTask(userId, task) {
+    const s = getPjState(); if (!s) return { error: "STATE unavailable" };
+    const project = pjProject(s, userId, task.projectId);
+    if (!project?.engagementId) return { error: "no_engagement", message: "Link this project to a client engagement first, then time can be logged on its issues." };
+    const eng = pjEngagements(userId).find((x) => x.id === project.engagementId);
+    if (!eng) return { error: "no_engagement", message: "This project's engagement no longer exists. Link it to another one." };
+    return { eng, project };
+  }
+  registerLensAction("projects", "task-log-time", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const task = (s.tasks.get(userId) || []).find((t) => t.id === params.taskId);
+    if (!task) return { ok: false, error: "task not found" };
+    const hours = Number(params.hours);
+    if (!Number.isFinite(hours) || hours <= 0 || hours > 24) return { ok: false, error: "hours must be more than 0 and no more than 24" };
+    const found = pjEngagementForTask(userId, task);
+    if (found.error) return { ok: false, error: found.error, message: found.message };
+    const entry = {
+      id: `te_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      hours: Math.round(hours * 100) / 100, note: pjClean(params.note, 300) || task.title,
+      date: new Date().toISOString().slice(0, 10), issueRef: task.ref || null, taskId: task.id,
+    };
+    found.eng.timeEntries.push(entry);
+    return { ok: true, result: { entry, engagementId: found.eng.id, engagementName: found.eng.name } };
+  });
+  registerLensAction("projects", "task-timer-start", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const task = (s.tasks.get(userId) || []).find((t) => t.id === params.taskId);
+    if (!task) return { ok: false, error: "task not found" };
+    const found = pjEngagementForTask(userId, task);
+    if (found.error) return { ok: false, error: found.error, message: found.message };
+    const c = globalThis._concordSTATE.consultingLens;
+    if (!(c.timers instanceof Map)) c.timers = new Map();
+    if (c.timers.get(userId)) return { ok: false, error: "timer already running", message: "A timer is already running. Stop it first." };
+    const timer = { engagementId: found.eng.id, engagementName: found.eng.name, note: task.title, startedAt: Date.now(), issueRef: task.ref || null, taskId: task.id };
+    c.timers.set(userId, timer);
+    return { ok: true, result: { timer } };
+  });
+
   registerLensAction("projects", "project-update", (ctx, _a, params = {}) => {
     const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const project = pjProject(s, pjAid(ctx), params.id);

@@ -656,6 +656,7 @@ export default function registerConsultingActions(registerLensAction) {
     }
     const entry = { id: csId("te"), hours, note: csClean(params.note, 300) || timer.note,
       date: new Date().toISOString().slice(0, 10) };
+    if (timer.issueRef) { entry.issueRef = timer.issueRef; entry.taskId = timer.taskId || null; }
     eng.timeEntries.push(entry); s.timers.delete(u); saveConsulting();
     return { ok: true, result: { entry, billed: csRound2(hours * eng.rate) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }

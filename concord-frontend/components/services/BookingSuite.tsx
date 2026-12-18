@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { lensRun, api } from '@/lib/api/client';
 import { calendarDateKey } from '@/lib/calendar-date';
-import { deskAppointmentAsBooking, type AppointmentData } from '@/components/services/services-model';
+import { deskAppointmentAsBooking, normalizeClientKey, type AppointmentData } from '@/components/services/services-model';
 import type { LensItem } from '@/lib/hooks/use-lens-data';
 import { ChartKit } from '@/components/viz';
 import { ds } from '@/lib/design-system';
@@ -589,9 +589,19 @@ function ClientProfiles() {
   const [history, setHistory] = useState<HistoryResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
+  // One client list: Desk clients the booking suite has no profile for yet show here too, with one
+  // click to bring them across (FIX-services-002). Same normalised name, so they link at once.
+  const [deskOnly, setDeskOnly] = useState<{ name: string; phone: string; email: string }[]>([]);
   const load = useCallback(async () => {
     const { result } = await svc<{ profiles: ClientProfile[] }>('clientProfileList', {});
     if (result) setProfiles(result.profiles);
+    try {
+      const { data } = await api.get('/api/lens/services?type=Client&limit=200');
+      const arts = ((data as { artifacts?: { title: string; data?: { phone?: string; email?: string } }[] })?.artifacts || []);
+      const have = new Set((result?.profiles || []).map(p => p.clientKey));
+      setDeskOnly(arts.filter(a => a.title && !have.has(normalizeClientKey(a.title)))
+        .map(a => ({ name: a.title, phone: a.data?.phone || '', email: a.data?.email || '' })));
+    } catch { setDeskOnly([]); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -642,7 +652,17 @@ function ClientProfiles() {
             }} className="absolute top-2 right-2 text-red-400 hover:text-red-300"><Trash2 className="w-3.5 h-3.5" /></button>
           </div>
         ))}
-        {profiles.length === 0 && <p className={ds.textMuted}>No client profiles yet.</p>}
+        {deskOnly.map(c => (
+          <div key={`desk-${c.name}`} className={cn(ds.panel, 'space-y-1')}>
+            <p className={ds.heading3}>{c.name}</p>
+            <p className={cn(ds.textMuted, 'text-xs')}>In your client Desk, no booking profile yet</p>
+            <button onClick={async () => {
+              const { error } = await svc<unknown>('clientProfileUpsert', { client: c.name, phone: c.phone, email: c.email });
+              if (error) setErr(error); else load();
+            }} className={ds.btnSecondary}>Add to bookings</button>
+          </div>
+        ))}
+        {profiles.length === 0 && deskOnly.length === 0 && <p className={ds.textMuted}>No client profiles yet.</p>}
       </div>
 
       {history && (

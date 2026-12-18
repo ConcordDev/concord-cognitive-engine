@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Loader2, X, Trash2, Link2, Paperclip, MessageSquare, History, GitBranch, Upload, FileDown,
-  Code2 as Github, MessageCircle, CheckCircle2,
+  Code2 as Github, MessageCircle, CheckCircle2, Clock,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -77,6 +77,8 @@ export function PjTaskDetail({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [rel, setRel] = useState({ toTaskId: '', kind: 'blocks' });
   const [subtaskTitle, setSubtaskTitle] = useState('');
+  const [timeForm, setTimeForm] = useState({ hours: '', note: '' });
+  const [timeMsg, setTimeMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [itgLink, setItgLink] = useState({ integrationId: '', url: '', label: '', ciStatus: 'passed' });
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -194,6 +196,23 @@ export function PjTaskDetail({
     await setField(fieldId, v);
   };
 
+  const logTime = async () => {
+    setTimeMsg(null);
+    const r = await lensRun('projects', 'task-log-time', { taskId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    const body = r.data as { ok?: boolean; error?: string; message?: string; result?: { entry?: { hours: number }; engagementName?: string } } | undefined;
+    if (body?.ok) {
+      setTimeMsg({ tone: 'ok', text: `Logged ${body.result?.entry?.hours} h to ${body.result?.engagementName}.` });
+      setTimeForm({ hours: '', note: '' });
+    } else setTimeMsg({ tone: 'bad', text: body?.message || body?.error || 'Could not log the time.' });
+  };
+  const startTimer = async () => {
+    setTimeMsg(null);
+    const r = await lensRun('projects', 'task-timer-start', { taskId });
+    const body = r.data as { ok?: boolean; error?: string; message?: string } | undefined;
+    setTimeMsg(body?.ok
+      ? { tone: 'ok', text: 'Timer started. Stop it in the Timer room; the time lands on this issue.' }
+      : { tone: 'bad', text: body?.message || body?.error || 'Could not start the timer.' });
+  };
   const addSubtask = async () => {
     if (!subtaskTitle.trim()) return;
     await lensRun('projects', 'task-create', { projectId, title: subtaskTitle.trim(), parentId: taskId });
@@ -480,6 +499,19 @@ export function PjTaskDetail({
           </Section>
 
           {/* Relations */}
+          <Section icon={Clock} title="Time">
+            <div className="flex flex-wrap items-center gap-2">
+              <input aria-label="Hours" type="number" min="0.01" max="24" step="0.25" placeholder="Hours" value={timeForm.hours}
+                onChange={(e) => setTimeForm({ ...timeForm, hours: e.target.value })}
+                className="w-20 bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" />
+              <input aria-label="Time note" placeholder="What was done (optional)" value={timeForm.note}
+                onChange={(e) => setTimeForm({ ...timeForm, note: e.target.value })}
+                className="flex-1 min-w-[120px] bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" />
+              <button type="button" onClick={logTime} className="text-[11px] px-2 py-1 bg-lattice-elevated hover:bg-lattice-border rounded text-gray-200">Log time</button>
+              <button type="button" onClick={startTimer} className="text-[11px] px-2 py-1 bg-lattice-elevated hover:bg-lattice-border rounded text-gray-200">Start timer</button>
+            </div>
+            {timeMsg && <p role="status" className={timeMsg.tone === 'ok' ? 'mt-1 text-[11px] text-emerald-300' : 'mt-1 text-[11px] text-amber-300'}>{timeMsg.text}</p>}
+          </Section>
           <Section icon={Link2} title="Dependencies">
             <ul className="space-y-1 mb-1.5">
               {detail.relations.map((r) => (
