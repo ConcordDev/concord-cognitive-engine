@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { Stethoscope, AlertTriangle, Activity, FlaskConical, Syringe, ClipboardList, Loader2, Plus, Search, Pencil, X, Check, Camera, Trash2, AlertCircle, Download } from 'lucide-react';
+import { Stethoscope, AlertTriangle, Activity, FlaskConical, Syringe, ClipboardList, Loader2, Plus, Search, Pencil, X, Check, Camera, Trash2, AlertCircle, Download, Pill } from 'lucide-react';
 import { ageLabel, sexLabel, chartName } from './age';
+import { ChartMedications } from './ChartMedications';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
@@ -104,7 +105,7 @@ export function patientChartExport(data: ChartDetail): { filename: string; json:
   };
 }
 
-export function PatientChartPanel({ patientId }: { patientId: string }) {
+export function PatientChartPanel({ patientId, role = 'clinic' }: { patientId: string; role?: 'my' | 'clinic' }) {
   const [notice, setNotice] = useState<Notice>(null);
   const [data, setData] = useState<ChartDetail | null>(null);
   const [tab, setTab] = useState<'problems' | 'allergies' | 'meds' | 'vitals' | 'labs' | 'immunizations' | 'encounters' | 'photos'>('problems');
@@ -385,6 +386,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
           {([
             { id: 'problems',      label: 'Problem List', count: activeProblems.length, icon: ClipboardList },
             { id: 'allergies',     label: 'Allergies',    count: data.allergies.length, icon: AlertTriangle },
+            { id: 'meds',          label: 'Medications',  count: null, icon: Pill },
             { id: 'vitals',        label: 'Vitals',       count: data.vitals.length,    icon: Activity },
             { id: 'labs',          label: 'Labs',         count: data.labs.length,      icon: FlaskConical },
             { id: 'immunizations', label: 'Immunizations',count: data.immunizations.length, icon: Syringe },
@@ -400,7 +402,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
               )}>
                 <Icon className="w-3 h-3" />
                 {t.label}
-                <span className="text-[10px] text-gray-400 font-mono">({t.count})</span>
+                {t.count != null && <span className="text-[10px] text-gray-400 font-mono">({t.count})</span>}
               </button>
             );
           })}
@@ -479,6 +481,8 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
           )}
 
           {/* VITALS */}
+          {tab === 'meds' && <ChartMedications patientId={patientId} role={role} />}
+
           {tab === 'vitals' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">

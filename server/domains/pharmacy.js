@@ -746,9 +746,10 @@ export default function registerPharmacyActions(registerLensAction) {
     const userId = raid(ctx);
     const refill = (s.refills.get(userId) || []).find((r) => r.id === params.id);
     if (!refill) return { ok: false, error: "refill not found" };
-    const status = ["requested", "processing", "ready", "picked_up", "cancelled"].includes(String(params.status).toLowerCase())
+    const status = ["requested", "processing", "ready", "picked_up", "cancelled", "denied"].includes(String(params.status).toLowerCase())
       ? String(params.status).toLowerCase() : refill.status;
     refill.status = status;
+    if (params.responseNote != null) refill.responseNote = rclean(params.responseNote, 300);
     if (status === "picked_up") {
       const med = findMed(s, userId, refill.medId);
       if (med) {

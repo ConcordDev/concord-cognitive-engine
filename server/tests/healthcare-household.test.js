@@ -219,3 +219,17 @@ describe("vaccines due (CDC routine schedule)", () => {
     assert.equal(hc("immunizations-list", { patientId: p.id }).result.immunizations.length, 0);
   });
 });
+
+describe("refill roles", () => {
+  it("a refill can be approved, denied (with a note) or cancelled", () => {
+    const kid = hc("people-add", { kind: "dependent", name: "Ada" }).result.person;
+    const med = rx("med-add", { name: "Amoxicillin", personId: kid.id }).result.medication;
+    const r1 = rx("refill-request", { medId: med.id }).result.refill;
+    assert.equal(rx("refill-update", { id: r1.id, status: "processing" }).result.refill.status, "processing");
+    const r2 = rx("refill-request", { medId: med.id }).result.refill;
+    const d = rx("refill-update", { id: r2.id, status: "denied", responseNote: "Needs a visit first" }).result.refill;
+    assert.equal(d.status, "denied"); assert.equal(d.responseNote, "Needs a visit first");
+    const r3 = rx("refill-request", { medId: med.id }).result.refill;
+    assert.equal(rx("refill-update", { id: r3.id, status: "cancelled" }).result.refill.status, "cancelled");
+  });
+});

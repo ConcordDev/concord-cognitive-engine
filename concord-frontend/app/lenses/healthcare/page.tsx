@@ -95,7 +95,7 @@ export default function HealthcareLensPage() {
           ) : chartFor ? (
             <div className="space-y-3">
               <button onClick={() => setChartFor(null)} className="text-xs text-gray-300 underline hover:text-white">← Back to My Health</button>
-              <PatientChartPanel patientId={chartFor} />
+              <PatientChartPanel patientId={chartFor} role="my" />
             </div>
           ) : (
             <MyHealth onOpenChart={setChartFor} />
