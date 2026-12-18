@@ -153,6 +153,9 @@ export default function registerConsultingActions(registerLensAction) {
   const csRound2 = (n) => Math.round(n * 100) / 100;
   // A forgotten timer must not bill days. The clock and the logged entry
   // both stop at 12 hours; the caller can still discard instead of logging.
+  // After CS_TIMER_ASK_HOURS the timer will not log on a plain Stop: the person is asked how many
+  // hours were really worked (FIX-consulting-002), so a forgotten timer never bills by accident.
+  const CS_TIMER_ASK_HOURS = 4;
   function csTimerElapsed(startedAt, now = Date.now()) {
     const raw = Math.max(0, (now - Number(startedAt || 0)) / 3600000);
     const capped = raw > 12;
@@ -528,7 +531,8 @@ export default function registerConsultingActions(registerLensAction) {
     if (!timer) return { ok: true, result: { running: false } };
     const elapsed = csTimerElapsed(timer.startedAt);
     return { ok: true, result: { running: true, timer,
-      elapsedHours: elapsed.hours, capped: elapsed.capped, capHours: 12 } };
+      elapsedHours: elapsed.hours, capped: elapsed.capped, capHours: 12,
+      needsConfirm: elapsed.raw > CS_TIMER_ASK_HOURS, askAfterHours: CS_TIMER_ASK_HOURS } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
   registerLensAction("consulting", "timer-stop", (ctx, _a, params = {}) => {
@@ -541,7 +545,20 @@ export default function registerConsultingActions(registerLensAction) {
     const eng = csEng(s, u).find((x) => x.id === timer.engagementId);
     if (!eng) { s.timers.delete(u); return { ok: false, error: "engagement no longer exists" }; }
     const elapsed = csTimerElapsed(timer.startedAt);
-    const hours = Math.max(0.01, elapsed.hours);
+    let hours = Math.max(0.01, elapsed.hours);
+    if (elapsed.raw > CS_TIMER_ASK_HOURS) {
+      const said = params.confirmHours == null ? null : csNum(params.confirmHours);
+      if (said == null) {
+        return { ok: false, error: "timer_needs_confirm",
+          message: `This timer has run ${elapsed.hours} hours. Say how many hours you actually worked, or discard it.`,
+          elapsedHours: elapsed.hours, capped: elapsed.capped, askAfterHours: CS_TIMER_ASK_HOURS };
+      }
+      if (!(said > 0) || said > elapsed.hours) {
+        return { ok: false, error: "confirm_hours_out_of_range",
+          message: `Hours must be more than 0 and no more than ${elapsed.hours}.` };
+      }
+      hours = csRound2(said);
+    }
     const entry = { id: csId("te"), hours, note: csClean(params.note, 300) || timer.note,
       date: new Date().toISOString().slice(0, 10) };
     eng.timeEntries.push(entry); s.timers.delete(u); saveConsulting();
