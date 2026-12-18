@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Loader2, Trash2, Check, Download, Plus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { usd } from './money';
 
@@ -95,6 +96,12 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
     const res = r.data?.result as { document?: string } | null;
     if (res?.document) setExportDoc({ number: inv.number, text: res.document });
   }
+  const [fileError, setFileError] = useState('');
+  async function downloadPdf(inv: Invoice) {
+    setFileError('');
+    const r = await lensRun('consulting', 'invoice-pdf', { id: inv.id });
+    if (!r.data?.ok || !saveServerFile(r.data?.result as ServerFile)) setFileError(`Could not make the PDF for ${inv.number}.`);
+  }
   function downloadDoc() {
     if (!exportDoc) return;
     const blob = new Blob([exportDoc.text], { type: 'text/plain' });
@@ -145,6 +152,7 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
       </div>
       {error && <p className="text-[11px] text-rose-400">{error}</p>}
 
+      {fileError && <p role="alert" className="text-xs text-rose-300">{fileError}</p>}
       <ul className="space-y-1.5">
         {invoices.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No invoices yet — log time on an engagement, then generate.</li>}
         {invoices.map(inv => (
@@ -158,6 +166,7 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
               <span className="text-sm font-bold text-zinc-100">{usd(inv.total)}</span>
               <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold uppercase ${STATUS_COLOR[inv.status] || 'text-zinc-400 bg-zinc-800'}`}>{inv.status}</span>
               <button onClick={() => exportInvoice(inv)} aria-label="Export" className="text-zinc-400 hover:text-indigo-400"><Download className="w-3.5 h-3.5" /></button>
+              <button onClick={() => { void downloadPdf(inv); }} aria-label={`Download PDF for ${inv.number}`} className="min-h-11 px-2 text-[11px] text-zinc-300 hover:text-indigo-400">PDF</button>
               {inv.status === 'draft' && (
                 <button onClick={() => setConfirmIssue(inv)} className="min-h-11 px-2 text-[11px] rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Issue</button>
               )}

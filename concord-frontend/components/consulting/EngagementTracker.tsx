@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Trash2, Loader2, Pencil, Check, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { usd } from './money';
 
@@ -138,6 +139,8 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
       <div className="flex items-center gap-2 mb-1">
         <Briefcase className="w-4 h-4 text-indigo-400" />
         <h2 className="text-sm font-bold text-zinc-100">Engagement Tracker</h2>
+        <button type="button" onClick={() => { void lensRun('consulting', 'time-export', {}).then((r) => { saveServerFile(r.data?.result as ServerFile); }); }}
+          className="ml-auto min-h-11 rounded border border-zinc-700 px-2 text-[11px] text-zinc-300 hover:text-white">Export time as CSV</button>
       </div>
       <p className="text-[10px] text-zinc-400 mb-3">
         Engagement status, rates, and time logs — for freeform briefs and scope notes,

@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileSignature, Loader2, Trash2, Plus, PenTool } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Section { key: string; prompt: string; content: string }
@@ -154,6 +155,8 @@ export function ProposalBuilder() {
                   <PenTool className="w-3 h-3" />{copied === p.id ? 'Client link copied' : p.status === 'sent' ? 'Copy a new client link' : 'Send to client'}
                 </button>
               )}
+              <button type="button" onClick={() => { void lensRun('consulting', 'proposal-pdf', { id: p.id }).then((r) => { saveServerFile(r.data?.result as ServerFile); }); }}
+                aria-label={`Download PDF of ${p.title}`} className="min-h-11 text-[10px] px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300">PDF</button>
               <StickyDeleteConfirm onConfirm={() => { void del(p.id); }} armLabel={<Trash2 className="w-3.5 h-3.5" />} armAriaLabel={`Delete proposal ${p.title}`} confirmAriaLabel={`Confirm delete proposal ${p.title}`} className="opacity-0 group-hover:opacity-100 text-rose-400" />
             </div>
             <div className="mt-1.5 h-1 rounded-full bg-zinc-800 overflow-hidden">

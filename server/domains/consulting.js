@@ -2,6 +2,8 @@
 import { randomBytes } from "node:crypto";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { isHarnessFixtureName } from "../lib/harness-fixture.js";
+import { toCsv } from "../lib/csv-lite.js";
+import { buildInvoicePdf, buildProposalPdf, invoiceFigures } from "../lib/consulting-pdf.js";
 export default function registerConsultingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   // Fail-CLOSED numeric coercion for the pure-compute money macros below.
@@ -228,6 +230,35 @@ export default function registerConsultingActions(registerLensAction) {
     return { ok: true, result: { invoices, count: invoices.length, outstanding, overdue, collected } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // ── Files to hand to a client or an accountant (step 17) ────────────
+  // The PDF and the CSV read the same records the screen shows, to the cent, with the same rounding.
+  registerLensAction("consulting", "invoice-pdf", async (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const inv = csColl(s, "invoices", csActor(ctx)).find((x) => x.id === params.id);
+    if (!inv) return { ok: false, error: "invoice not found" };
+    const buf = await buildInvoicePdf(inv);
+    return { ok: true, result: { fileName: `${inv.number}.pdf`, mime: "application/pdf", base64: buf.toString("base64"), total: inv.total, printed: invoiceFigures(inv) } };
+  });
+  registerLensAction("consulting", "proposal-pdf", async (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const p = csColl(s, "proposals", csActor(ctx)).find((x) => x.id === params.id);
+    if (!p) return { ok: false, error: "proposal not found" };
+    const buf = await buildProposalPdf(p);
+    return { ok: true, result: { fileName: `${String(p.title).replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60) || "proposal"}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
+  });
+  registerLensAction("consulting", "time-export", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const engs = csEng(s, csActor(ctx)).filter((e) => !params.engagementId || e.id === params.engagementId);
+    if (params.engagementId && !engs.length) return { ok: false, error: "engagement not found" };
+    const rows = [];
+    for (const e of engs) for (const t of e.timeEntries || []) {
+      rows.push([e.client, e.name, t.date, t.hours, e.rate, csRound2(t.hours * e.rate), t.issueRef || "", t.note || "", t.invoiceId ? "Invoiced" : "Unbilled"]);
+    }
+    rows.sort((a, b) => String(a[2]).localeCompare(String(b[2])));
+    const csv = toCsv(["Client", "Engagement", "Date", "Hours", "Rate", "Amount", "Issue", "Note", "Billing"], rows);
+    return { ok: true, result: { fileName: "time-entries.csv", mime: "text/csv", text: csv, count: rows.length, hours: csRound2(rows.reduce((n, r) => n + Number(r[3]), 0)) } };
+  });
   registerLensAction("consulting", "invoice-mark-paid", (ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const inv = csColl(s, "invoices", csActor(ctx)).find((x) => x.id === params.id);

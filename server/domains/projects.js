@@ -2,6 +2,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { createArtifactAcl, registerArtifactOwnerResolver } from "../lib/artifact-acl.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { parseCsv, toCsv } from "../lib/csv-lite.js";
 export default function registerProjectsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("projects", "ganttGenerate", (ctx, artifact, _params) => { const tasks = artifact.data?.tasks || []; if (tasks.length === 0) return { ok: true, result: { message: "Add tasks with duration and dependencies." } }; let dayOffset = 0; const gantt = tasks.map(t => { const duration = parseInt(t.duration) || 5; const start = dayOffset; dayOffset += duration; return { task: t.name || t.title, startDay: start, endDay: start + duration, duration, dependencies: t.dependencies || [] }; }); return { ok: true, result: { tasks: gantt, totalDays: dayOffset, totalWeeks: Math.ceil(dayOffset / 5), criticalPath: gantt.map(t => t.task) } }; });
@@ -919,6 +920,122 @@ export default function registerProjectsActions(registerLensAction) {
       .filter((c) => c.taskId === String(params.taskId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     return { ok: true, result: { comments, count: comments.length } };
+  });
+
+
+  // ── Import / export (step 17) ───────────────────────────────────────
+  const PJ_HEAD = ["Key", "Title", "Description", "Type", "Status", "Priority", "Points", "Labels", "Due date", "Sprint"];
+  const pjUnguard = (v) => String(v == null ? "" : v).replace(/^'(?=[=+@-])/, "");
+  const PJ_STATUS_WORDS = {
+    backlog: "backlog", triage: "backlog", "to do": "todo", todo: "todo", open: "todo", new: "todo", unstarted: "todo",
+    "in progress": "in_progress", "in_progress": "in_progress", started: "in_progress", doing: "in_progress",
+    "in review": "in_review", "in_review": "in_review", review: "in_review", "code review": "in_review",
+    done: "done", closed: "done", resolved: "done", completed: "done", complete: "done",
+  };
+  const PJ_PRIORITY_WORDS = {
+    urgent: "urgent", highest: "urgent", critical: "urgent", blocker: "urgent", high: "high", major: "high",
+    medium: "medium", normal: "medium", low: "low", lowest: "low", minor: "low", trivial: "low",
+    none: "none", "no priority": "none",
+  };
+  const PJ_TYPE_WORDS = { story: "story", bug: "bug", task: "task", epic: "epic", chore: "chore", "sub-task": "task", subtask: "task", improvement: "task", feature: "story", "new feature": "story" };
+  const PJ_HEADER_ALIASES = {
+    title: ["title", "summary", "name"], description: ["description"], type: ["issue type", "type"],
+    status: ["status", "state"], priority: ["priority"], points: ["estimate", "story points", "points", "custom field (story point estimate)", "story point estimate"],
+    labels: ["labels", "label"], due: ["due date", "due", "duedate"], sprint: ["sprint", "cycle"], key: ["key", "id", "issue key", "issue id"],
+  };
+
+  registerLensAction("projects", "issues-export", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const project = pjProject(s, userId, params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const sprintName = (id) => ((s.sprints.get(userId) || []).find((x) => x.id === id) || {}).name || "";
+    const tasks = (s.tasks.get(userId) || []).filter((t) => t.projectId === project.id).sort((a, b) => (a.rank || 0) - (b.rank || 0));
+    const rows = tasks.map((t) => [t.ref, t.title, t.description || "", t.type, t.status, t.priority, t.points || 0, (t.labels || []).join(";"), t.dueDate || "", sprintName(t.sprintId)]);
+    const csv = toCsv(PJ_HEAD, rows);
+    return { ok: true, result: { fileName: `${project.key}-issues.csv`, mime: "text/csv", text: csv, count: rows.length } };
+  });
+
+  registerLensAction("projects", "issues-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const project = pjProject(s, userId, params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const parsed = parseCsv(params.csv);
+    if (!parsed.ok) return { ok: false, error: "csv_unreadable", message: "A quoted field in this file is never closed, so it can't be read. Nothing was imported." };
+    const [head, ...body] = parsed.rows;
+    if (!head) return { ok: false, error: "csv_empty", message: "The file has no rows. Nothing was imported." };
+    if (body.length > 2000) return { ok: false, error: "csv_too_large", message: "Import up to 2,000 issues at a time. Nothing was imported." };
+    const col = {};
+    const lowered = head.map((h) => String(h).trim().toLowerCase());
+    for (const [field, names] of Object.entries(PJ_HEADER_ALIASES)) {
+      const i = lowered.findIndex((h) => names.includes(h));
+      if (i >= 0) col[field] = i;
+    }
+    if (col.title == null) return { ok: false, error: "no_title_column", message: "No Title or Summary column was found, so nothing was imported." };
+    const cell = (r, f) => (col[f] == null ? "" : pjUnguard(String(r[col[f]] ?? "").trim()));
+    const labelRecs = pjListB(s.labels, userId);
+    const sprints = (s.sprints.get(userId) || []).filter((x) => x.projectId === project.id);
+    const created = [], skipped = [];
+    body.forEach((r, idx) => {
+      const rowNo = idx + 2;
+      const title = pjClean(cell(r, "title"), 240);
+      if (!title) { skipped.push({ row: rowNo, reason: "no title" }); return; }
+      const statusRaw = cell(r, "status").toLowerCase();
+      const status = statusRaw ? PJ_STATUS_WORDS[statusRaw] : "backlog";
+      if (!status) { skipped.push({ row: rowNo, reason: `unknown status "${statusRaw}"` }); return; }
+      const prioRaw = cell(r, "priority").toLowerCase();
+      const priority = prioRaw ? (PJ_PRIORITY_WORDS[prioRaw] || "none") : "none";
+      const typeRaw = cell(r, "type").toLowerCase();
+      const type = typeRaw ? (PJ_TYPE_WORDS[typeRaw] || "task") : "task";
+      const dueRaw = cell(r, "due");
+      const dueDate = dueRaw ? pjDayStrict(dueRaw.slice(0, 10)) : null;
+      if (dueRaw && dueDate === null) { skipped.push({ row: rowNo, reason: `unreadable due date "${dueRaw}"` }); return; }
+      const labels = [...new Set(cell(r, "labels").split(/[;,]/).map((l) => pjClean(l, 30)).filter(Boolean))].slice(0, 12);
+      for (const l of labels) {
+        if (!labelRecs.some((x) => x.projectId === project.id && x.name === l)) labelRecs.push({ id: pjId("lbl"), projectId: project.id, name: l, color: "zinc" });
+      }
+      const sp = sprints.find((x) => x.name.toLowerCase() === cell(r, "sprint").toLowerCase());
+      project.seq += 1;
+      const siblings = (s.tasks.get(userId) || []).filter((t) => t.projectId === project.id);
+      const task = {
+        id: pjId("tsk"), projectId: project.id, ref: `${project.key}-${project.seq}`, title,
+        description: pjClean(cell(r, "description"), 4000) || null, type, status, priority,
+        assigneeId: null, sprintId: sp ? sp.id : null, milestoneId: null, parentId: null, labels, customFields: {},
+        points: Math.max(0, Math.round(pjNum(cell(r, "points")))), startDate: null, dueDate: dueDate || null,
+        rank: siblings.length, createdAt: pjNow(), updatedAt: pjNow(), completedAt: status === "done" ? pjNow() : null,
+      };
+      pjListB(s.tasks, userId).push(task);
+      pjLog(s, userId, task.id, "created", `${task.ref} (imported)`);
+      created.push(task.ref);
+    });
+    savePjState();
+    return { ok: true, result: { created: created.length, skipped, refs: created.slice(0, 50), note: "Assignees are not imported — add people in Team, then assign." } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // A calendar file (not a live feed): due dates as all-day events, sprints as date ranges.
+  registerLensAction("projects", "calendar-ics", (ctx, _a, params = {}) => {
+    const s = getPjState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = pjAid(ctx);
+    const project = pjProject(s, userId, params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const esc = (v) => String(v == null ? "" : v).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+    const ymd = (d) => d.replace(/-/g, "");
+    const nextDay = (d) => { const t = new Date(`${d}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+    const ev = (uid, from, toExclusive, summary) => ["BEGIN:VEVENT", `UID:${uid}@concord`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${ymd(from)}`, `DTEND;VALUE=DATE:${ymd(toExclusive)}`, `SUMMARY:${esc(summary)}`, "END:VEVENT"];
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Concord//Projects//EN", "CALSCALE:GREGORIAN"];
+    let n = 0;
+    for (const t of (s.tasks.get(userId) || []).filter((x) => x.projectId === project.id && x.dueDate && x.status !== "done")) {
+      lines.push(...ev(t.id, t.dueDate, nextDay(t.dueDate), `${t.ref} due: ${t.title}`)); n += 1;
+    }
+    for (const sp of (s.sprints.get(userId) || []).filter((x) => x.projectId === project.id)) {
+      lines.push(...ev(sp.id, sp.startDate, nextDay(sp.endDate), `Sprint: ${sp.name}`)); n += 1;
+    }
+    lines.push("END:VCALENDAR");
+    return { ok: true, result: { fileName: `${project.key}-calendar.ics`, mime: "text/calendar", text: lines.join("\r\n") + "\r\n", count: n } };
   });
 
   // ── Sprints / cycles ────────────────────────────────────────────────
