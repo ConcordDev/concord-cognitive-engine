@@ -91,6 +91,30 @@ export function ProjectsSection() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  // C starts a new issue from anywhere in Projects. It yields while you are typing in a field
+  // and while an issue or dialog is open, so it never eats a letter.
+  const [newPending, setNewPending] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      e.preventDefault();
+      setTab('board');
+      setNewPending(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  useEffect(() => {
+    if (tab === 'board' && newPending) {
+      setNewPending(false);
+      // The board panel is already mounted on this tab; a microtask lets its listener attach first.
+      queueMicrotask(() => window.dispatchEvent(new Event('projects:new-issue')));
+    }
+  }, [tab, newPending]);
+
   useEffect(() => {
     if (tab === 'collab' && cmdPending) {
       window.dispatchEvent(new Event('projects:open-command'));

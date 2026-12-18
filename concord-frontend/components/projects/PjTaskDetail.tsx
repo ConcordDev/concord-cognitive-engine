@@ -100,6 +100,26 @@ export function PjTaskDetail({
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // Keyboard + focus: Escape closes the issue (a text field in focus is blurred first so its
+  // draft commits), and focus goes back to whatever opened the issue.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) el.blur();
+      e.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+    };
+  }, []);
+
   // Connected integrations for this project — used to attach an external
   // tracker item (GitHub PR/issue, CI run, Slack thread) to this issue.
   useEffect(() => {
@@ -276,7 +296,8 @@ export function PjTaskDetail({
   const t = detail.task;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 overflow-y-auto p-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 overflow-y-auto p-4"
+      role="dialog" aria-modal="true" aria-label={`Issue ${t.ref}`}>
       <div className="w-full max-w-3xl bg-lattice-void border border-lattice-border rounded-2xl my-4">
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-lattice-border">
@@ -452,6 +473,7 @@ export function PjTaskDetail({
             </ul>
             <div className="flex items-center gap-2">
               <input placeholder="New sub-issue" value={subtaskTitle} onChange={(e) => setSubtaskTitle(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addSubtask(); } }}
                 className="flex-1 bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" />
               <button type="button" onClick={addSubtask} className="text-[11px] px-2 py-1 bg-lattice-elevated hover:bg-lattice-border rounded text-gray-200">Add</button>
             </div>
