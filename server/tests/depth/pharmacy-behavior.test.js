@@ -7,7 +7,7 @@
 // grader credits it as a behavioral invocation.
 //
 // The OpenFDA / RxNorm / NADAC network macros (drugInteractionCheck, drug-label,
-// adverse-events, price-lookup, pill-identify, interaction-grade, feed) are NOT
+// adverse-events, price-lookup, pill-identify, feed) are NOT
 // exercised here — they hit the live internet (blocked by the no-egress preload)
 // and are non-deterministic. They're intentionally skipped per the honest-only rule.
 //
