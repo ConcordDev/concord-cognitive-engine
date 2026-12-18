@@ -29,6 +29,7 @@ import { HrBenefitsPanel } from './HrBenefitsPanel';
 import { HrRecruitingPanel } from './HrRecruitingPanel';
 import { HrCompliancePanel } from './HrCompliancePanel';
 import { HrLearningPanel } from './HrLearningPanel';
+import { BlsWageLookup } from './BlsWageLookup';
 import { OrgDesigner } from '@/components/organ/OrgDesigner';
 import { OrgAnalysisPanel } from '@/components/organ/OrgAnalysisPanel';
 import { HrAnalyticsPanel } from './HrAnalyticsPanel';
@@ -68,7 +69,7 @@ const ROOMS: Room[] = [
       { id: 'numbers', label: 'Numbers', render: () => <HrAnalyticsPanel /> },
       { id: 'calc', label: 'Calculators', render: () => (<PipingProvider><HrActionPanel /></PipingProvider>) },
       { id: 'labour', label: 'Labour data', render: () => (
-        <section className="space-y-4"><BlsSeriesExplorer /><div className="border-t border-[color:var(--pc-rule)] pt-4"><BlsWageForecast /></div></section>
+        <section className="space-y-4"><BlsWageLookup /><div className="border-t border-[color:var(--pc-rule)] pt-4"><BlsSeriesExplorer /></div><div className="border-t border-[color:var(--pc-rule)] pt-4"><BlsWageForecast /></div></section>
       ) },
     ] },
 ];

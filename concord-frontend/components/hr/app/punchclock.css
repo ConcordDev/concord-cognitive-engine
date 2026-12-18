@@ -218,11 +218,16 @@
 
 /* ── 390 px: the rail becomes a bottom bar of five rooms ─────────────────── */
 @media (max-width: 768px) {
-  .pc-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-  .pc-rail { order: 2; flex-direction: row; padding: 6px; gap: 2px; position: sticky; bottom: 0; z-index: 5; }
-  .pc-rail-title { display: none; }
-  .pc-room { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0; font-size: 14px; padding: 4px 2px; text-align: center; }
+  /* The site's own bottom bar owns the bottom edge on phones, so the five rooms sit at the top
+     as one strip that scrolls sideways instead of fighting it. */
+  .pc-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .pc-rail { order: 0; flex-direction: row; padding: 6px; gap: 2px; position: sticky; top: 0; z-index: 5; overflow-x: auto; scrollbar-width: none; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .pc-rail::-webkit-scrollbar { display: none; }
+  .pc-rail-title, .pc-rail-foot { display: none; }
+  .pc-room { flex: 1 1 0; min-width: 0; flex-direction: column; justify-content: center; gap: 0; font-size: 14px; line-height: 1.05; padding: 4px 2px; text-align: center; white-space: normal; }
   .pc-room kbd { display: none; }
+  .pc-wnav { bottom: 84px; }
+  .pc-worker { padding-bottom: 104px; }
   .pc-main { padding: 14px 12px 20px; }
   .pc-title { font-size: 28px; }
 }
@@ -287,7 +292,7 @@
   background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.04) 0 1px, transparent 1px 3px), linear-gradient(90deg, rgba(0,0,0,.16), transparent 14%, transparent 86%, rgba(0,0,0,.2));
   box-shadow: inset -3px 0 6px rgba(0,0,0,.25);
 }
-.pc-rail-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid rgba(232,213,163,.25); font-size: 12px; color: var(--pc-on-steel-muted); }
+.pc-rail-foot { margin-top: auto; padding: 10px 8px 72px; border-top: 1px solid rgba(232,213,163,.25); font-size: 12px; color: var(--pc-on-steel-muted); }
 .pc-sound { display: flex; align-items: center; gap: 8px; min-height: var(--pc-control); background: transparent; border: 0; color: var(--pc-on-steel); cursor: pointer; font-family: var(--pc-font-mono-stack); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
 .pc-sound:focus-visible { outline: 3px solid var(--pc-manila); outline-offset: 2px; }
 .pc-sound i { width: 30px; height: 16px; border-radius: 8px; background: var(--pc-steel-slot); position: relative; box-shadow: inset 0 1px 3px rgba(0,0,0,.6); }
