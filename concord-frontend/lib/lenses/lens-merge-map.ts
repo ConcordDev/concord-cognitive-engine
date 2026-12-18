@@ -168,6 +168,22 @@ export const LENS_MERGE_GROUPS: MergeGroup[] = [
     rationale: 'Knowledge is alive. Conflicts are first-class. DTUs keep reasoning explicit.',
   },
 
+  // ── MERGE GROUP D2: Social (Dec 2026 dossier) ─────────────────
+  // Feed, Forum and Thread merge into Social, not into Collaboration
+  // (docs/SUPER_APPS_MERGE_MAP.md, docs/lens-dossiers/social.md).
+  {
+    targetId: 'social',
+    targetName: 'Social',
+    artifacts: ['Post', 'Reply', 'Community', 'Thread', 'Profile'],
+    engines: ['feed-ranking', 'moderation', 'thread-splitting'],
+    pipelines: ['write → publish → reply', 'follow → feed → react'],
+    sources: [
+      { id: 'forum', role: 'mode', capabilities: ['threaded-discussion', 'moderation'] },
+      { id: 'thread', role: 'mode', capabilities: ['conversation-branching', 'summarization'] },
+      { id: 'feed', role: 'mode', capabilities: ['content-aggregation', 'social-interaction'] },
+    ],
+    rationale: 'One place to post, follow, discuss and write threads.',
+  },
   // ── MERGE GROUP D: Collaboration / Discourse Super-Lens ───────
   {
     targetId: 'whiteboard',
@@ -196,9 +212,6 @@ export const LENS_MERGE_GROUPS: MergeGroup[] = [
       'plan → schedule → track → review',
     ],
     sources: [
-      { id: 'forum', role: 'mode', capabilities: ['threaded-discussion', 'moderation'] },
-      { id: 'thread', role: 'mode', capabilities: ['conversation-branching', 'summarization'] },
-      { id: 'feed', role: 'mode', capabilities: ['content-aggregation', 'social-interaction'] },
       { id: 'daily', role: 'mode', capabilities: ['journaling', 'daily-summary'] },
       { id: 'news', role: 'mode', capabilities: ['news-aggregation', 'headline-tracking'] },
       { id: 'docs', role: 'mode', capabilities: ['documentation', 'reference-browsing'] },

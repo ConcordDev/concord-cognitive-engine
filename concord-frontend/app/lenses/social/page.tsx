@@ -31,7 +31,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useReducedMotion } from 'framer-motion';
 import {
-  Activity, Loader2, Plus, Home, Compass, Inbox, User,
+  Activity, Loader2, Plus, Home, Compass, Inbox, User, Users, PenLine,
 } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -55,7 +55,8 @@ import { NotificationCenter } from '@/components/social/NotificationCenter';
 import { UserProfile } from '@/components/social/UserProfile';
 import { SuggestedFollows } from '@/components/social/SuggestedFollows';
 import { TrendingTopics } from '@/components/social/TrendingTopics';
-import { FindPeople } from '@/components/social/FindPeople';
+import { ForumSection } from '@/components/forum/ForumSection';
+import { ThreadsRoom } from '@/components/social/ThreadsRoom';
 import { SocialPreferencesForm } from '@/components/social/SocialPreferencesForm';
 import { PushEnableButton } from '@/components/social/PushEnableButton';
 import { PresenceIndicator } from '@/components/social/PresenceIndicator';
@@ -73,7 +74,6 @@ import { RankedFeed } from '@/components/social/RankedFeed';
 import { SocialLists } from '@/components/social/SocialLists';
 import { SocialGroups } from '@/components/social/SocialGroups';
 import { AdminModerationQueue } from '@/components/social/AdminModerationQueue';
-import { PeopleToFollow } from '@/components/social/PeopleToFollow';
 import { WelcomeChecklist } from '@/components/social/WelcomeChecklist';
 import { PostMediaCard } from '@/components/social/PostMediaCard';
 import { PublicFallbackFeed } from '@/components/social/PublicFallbackFeed';
@@ -260,6 +260,8 @@ export default function SocialHubPage() {
   const PLACES: { id: PlaceId | 'create'; label: string; keys: string; icon: typeof Home; badge?: number }[] = [
     { id: 'home', label: 'Home', keys: '1', icon: Home },
     { id: 'explore', label: 'Explore', keys: '2', icon: Compass },
+    { id: 'communities', label: 'Communities', keys: '5', icon: Users },
+    { id: 'threads', label: 'Threads', keys: '6', icon: PenLine },
     { id: 'create', label: 'Create', keys: 'n', icon: Plus },
     { id: 'inbox', label: 'Inbox', keys: '3', icon: Inbox, badge: unreadCount },
     { id: 'you', label: 'You', keys: '4', icon: User },
@@ -358,7 +360,7 @@ export default function SocialHubPage() {
             <nav
               data-testid="social-mobile-places"
               aria-label="Social places"
-              className="mb-3 grid grid-cols-5 gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-1 lg:hidden"
+              className="mb-3 flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.03] p-1 lg:hidden"
             >
               {PLACES.map((t) => {
                 const Icon = t.icon;
@@ -371,7 +373,7 @@ export default function SocialHubPage() {
                     aria-label={t.label}
                     aria-current={on ? 'page' : undefined}
                     className={cn(
-                      'relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] transition-colors',
+                      'relative flex min-h-[44px] min-w-[72px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] transition-colors',
                       t.id === 'create'
                         ? 'border border-teal-400/40 font-medium text-teal-300'
                         : on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
@@ -462,12 +464,6 @@ export default function SocialHubPage() {
                         onStartPost={startPost}
                       />
                     ) : null}
-                    {currentUserId ? (
-                      <PeopleToFollow
-                        currentUserId={currentUserId}
-                        onOpenProfile={(userId) => router.push(`/lenses/social/u/${encodeURIComponent(userId)}`)}
-                      />
-                    ) : null}
                     {homeFeed === 'following' ? (
                       <FollowingTimeline
                         currentUserId={currentUserId}
@@ -482,10 +478,7 @@ export default function SocialHubPage() {
 
                 {view === 'explore' && (
                   <>
-                    {currentUserId ? <FindPeople /> : null}
                     <Discovery currentUserId={currentUserId || ''} onOpenPost={openPost} />
-                    <SocialLists />
-                    <SocialGroups currentUserId={currentUserId} />
                     <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
                       <h2 className="mb-2 font-vault text-lg text-zinc-100">Clips</h2>
                       <ReelsFeed />
@@ -499,6 +492,15 @@ export default function SocialHubPage() {
                     </div>
                   </>
                 )}
+
+                {view === 'communities' && (
+                  <>
+                    <ForumSection />
+                    <SocialGroups currentUserId={currentUserId} />
+                  </>
+                )}
+
+                {view === 'threads' && <ThreadsRoom />}
 
                 {view === 'inbox' && (
                   <>

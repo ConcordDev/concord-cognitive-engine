@@ -128,12 +128,12 @@ describe('social mobile nav (five places reachable on phones)', () => {
     // cannot collide with the global Home/Lenses/Chat/Wallet/Profile bar.
     expect(bar.className).toContain('lg:hidden');
     expect(bar.className).not.toContain('fixed');
-    for (const label of ['Home', 'Explore', 'Create', 'Inbox', 'You']) {
+    for (const label of ['Home', 'Explore', 'Communities', 'Threads', 'Create', 'Inbox', 'You']) {
       const btn = within(bar).getByRole('button', { name: label });
       expect(btn.getAttribute('aria-label')).toBe(label);
       expect(btn.className).toContain('min-h-[44px]');
     }
-    expect(within(bar).getAllByRole('button')).toHaveLength(5);
+    expect(within(bar).getAllByRole('button')).toHaveLength(7);
   });
 
   it('switching places writes the same ?view= URL state the desktop nav uses', async () => {
