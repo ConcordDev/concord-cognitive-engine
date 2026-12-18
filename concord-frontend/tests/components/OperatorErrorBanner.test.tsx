@@ -7,6 +7,9 @@ vi.mock('next/navigation', () => ({
   usePathname: () => mockPathname(),
 }));
 
+// The debug banner is for operators only (Messages step 3), so these tests sign in as an admin.
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'op', username: 'op', email: 'o@p.q', role: 'admin' } }) }));
+
 // Mock lucide-react — explicit named exports (Proxy crashes vitest)
 vi.mock('lucide-react', async () => {
   const React = await import('react');

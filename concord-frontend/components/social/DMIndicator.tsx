@@ -70,7 +70,7 @@ function DMIndicator({ userId, className }: DMIndicatorProps) {
 
   return (
     <button
-      onClick={() => router.push('/messages')}
+      onClick={() => router.push('/lenses/message')}
       className={cn(
         'relative p-2 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-elevated transition-colors',
         className

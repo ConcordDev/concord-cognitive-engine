@@ -105,6 +105,8 @@ function sendLayer(res, result, okStatus = 200) {
   return res.status(okStatus).json(result);
 }
 
+import { lookupUserIdentity } from "../lib/user-identity.js";
+
 export default function createSocialCoreRoutes({ db, requireAuth }) {
   const router = Router();
   const auth = asAuth(requireAuth);
@@ -458,7 +460,15 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
     const STATE = stateOf();
     if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
-    res.json(listMessageRequests(STATE, userId));
+    const out = listMessageRequests(STATE, userId);
+    // Name the sender; the request text itself stays unread until it is accepted.
+    if (Array.isArray(out.requests)) {
+      out.requests = out.requests.map((r) => {
+        const ident = lookupUserIdentity(db, r.fromUserId);
+        return { ...r, fromName: ident.displayName || null, fromHandle: ident.username || null };
+      });
+    }
+    res.json(out);
   });
 
   router.post("/dm/requests/accept", auth, (req, res) => {

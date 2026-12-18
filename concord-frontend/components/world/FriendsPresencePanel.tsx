@@ -335,7 +335,7 @@ export function FriendsPresencePanel({ myWorldId }: FriendsPresencePanelProps) {
                         )}
                         {/* Mail works whether the friend is online or offline. */}
                         <a
-                          href={`/lenses/mail?to=${encodeURIComponent(f.friendUserId)}`}
+                          href="/lenses/message"
                           className="flex items-center gap-1 rounded bg-slate-700/40 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-600/40"
                         >
                           <Mail className="h-3 w-3" />
