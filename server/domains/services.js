@@ -911,6 +911,34 @@ export default function registerServicesActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // A reminder made from a booking carries that booking's client, service and time. Concord has no
+  // SMS or email gateway, so it is a note to copy and send yourself; the result says so plainly.
+  registerLensAction("services", "reminderFromBooking", (ctx, artifact, params) => {
+    try {
+      const s = svcStore();
+      const userId = svcActor(ctx);
+      const p = params || {};
+      const booking = svcList(s.bookings, userId).find(b => b.id === String(p.bookingId || ""));
+      if (!booking) return { ok: false, error: "booking not found" };
+      if (booking.status === "cancelled") return { ok: false, error: "booking_cancelled", message: "That booking is cancelled." };
+      const list = svcList(s.reminders, userId);
+      const existing = list.find(r => r.bookingId === booking.id && r.status !== "failed");
+      const hoursBefore = Math.min(168, Math.max(0, Number(p.hoursBefore) || 24));
+      const startMs = new Date(`${booking.date}T${booking.time}:00`).getTime();
+      const sendAt = new Date((Number.isFinite(startMs) ? startMs : Date.now()) - hoursBefore * 3600000).toISOString();
+      const body = `Hi ${booking.client}, a reminder of your ${booking.service} with ${booking.staff} on ${booking.date} at ${booking.time}.`;
+      const reminder = existing || {
+        id: svcId("rm"), bookingId: booking.id, client: booking.client,
+        channel: "none", target: "", sendAt, body, status: "scheduled", createdAt: new Date().toISOString(),
+      };
+      if (!existing) list.push(reminder);
+      return { ok: true, result: {
+        reminder, copyText: reminder.body, alreadyExisted: !!existing,
+        note: "Concord does not send reminders. Copy this text and send it to your client yourself.",
+      } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("services", "reminderDispatch", (ctx, artifact, params) => {
     try {
       const s = svcStore();

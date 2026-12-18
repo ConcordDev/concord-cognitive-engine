@@ -157,6 +157,15 @@ function BookingGrid() {
     if (error) setErr(error); else load(date);
   };
 
+  // A reminder from a booking is a note to copy: Concord has no SMS or email gateway.
+  const [reminderNote, setReminderNote] = useState<{ copyText: string; note: string } | null>(null);
+  const makeReminder = async (id: string) => {
+    setErr(null);
+    const { result, error } = await svc<{ copyText: string; note: string }>('reminderFromBooking', { bookingId: id });
+    if (result) setReminderNote({ copyText: result.copyText, note: result.note });
+    else setErr(error || 'Could not make the reminder');
+  };
+
   const slots: number[] = [];
   for (let t = GRID_OPEN; t < GRID_CLOSE; t += 30) slots.push(t);
   // SV-F1: a booking whose start is not exactly on a rendered slot
@@ -196,6 +205,14 @@ function BookingGrid() {
         </div>
         <button onClick={create} className={ds.btnPrimary}><Plus className="w-4 h-4" /> Book slot</button>
         {err && <p className="text-xs text-red-400"><AlertTriangle className="w-3 h-3 inline mr-1" />{err}</p>}
+        {reminderNote && (
+          <div role="status" className="rounded border border-sky-500/30 bg-sky-500/10 p-2 text-xs text-gray-200" data-testid="booking-reminder-note">
+            <p className="mb-1 text-gray-300">{reminderNote.note}</p>
+            <p className="select-all rounded bg-lattice-void/60 p-2 font-mono">{reminderNote.copyText}</p>
+            <button onClick={() => { void navigator.clipboard?.writeText(reminderNote.copyText); }} className="mt-1 text-sky-300 hover:underline">Copy text</button>
+            <button onClick={() => setReminderNote(null)} className="ml-3 text-gray-400 hover:underline">Close</button>
+          </div>
+        )}
       </div>
 
       {laneList.length === 0 ? (
@@ -234,6 +251,7 @@ function BookingGrid() {
                             ) : (
                               <div className="flex gap-1 mt-1">
                                 <button onClick={() => move(b.id, fmt(t + 30), s)} className="text-cyan-400 hover:underline" title="Move +30m"><ArrowUpRight className="w-3 h-3" /></button>
+                                <button onClick={() => makeReminder(b.id)} className="text-sky-300 hover:underline" title="Make a reminder to copy"><Bell className="w-3 h-3" /></button>
                                 <button onClick={() => cancel(b.id)} className="text-red-400 hover:underline" title="Cancel"><X className="w-3 h-3" /></button>
                               </div>
                             )}
@@ -265,7 +283,12 @@ function BookingGrid() {
               {b.source === 'desk' ? (
                 <span className="ml-auto text-[10px] text-purple-300">Desk appointment — manage in the Desk view</span>
               ) : (
-                <button onClick={() => cancel(b.id)} className="ml-auto text-red-400 hover:underline inline-flex items-center gap-1" title="Cancel">
+                <button onClick={() => makeReminder(b.id)} className="ml-auto text-sky-300 hover:underline inline-flex items-center gap-1" title="Make a reminder to copy">
+                  <Bell className="w-3 h-3" /> Reminder
+                </button>
+              )}
+              {b.source !== 'desk' && (
+                <button onClick={() => cancel(b.id)} className="text-red-400 hover:underline inline-flex items-center gap-1" title="Cancel">
                   <X className="w-3 h-3" /> Cancel
                 </button>
               )}
