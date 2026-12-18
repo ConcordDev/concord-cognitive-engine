@@ -116,9 +116,9 @@ export default function registerManufacturingActions(registerLensAction) {
       ok: true,
       result: {
         machines,
-        source: machines.length === 0 ? "empty" : "wired-feed",
+        source: machines.length === 0 ? "empty" : "entered-by-hand",
         notes: machines.length === 0
-          ? "No machines registered yet. Register one on this board (manufacturing.machine-register), then log readings via manufacturing.iot-reading-ingest to populate it."
+          ? "Add a machine on this board, then enter readings from its card."
           : null,
       },
     };
@@ -133,9 +133,9 @@ export default function registerManufacturingActions(registerLensAction) {
       ok: true,
       result: {
         orders,
-        source: orders.length === 0 ? "empty" : "wired-feed",
+        source: orders.length === 0 ? "empty" : "entered-by-hand",
         notes: orders.length === 0
-          ? "No work orders yet. Create one on this board (manufacturing.work-order-create) to populate."
+          ? "Create one with New work order."
           : null,
       },
     };
@@ -156,7 +156,7 @@ export default function registerManufacturingActions(registerLensAction) {
           product,
           samples: [],
           source: "empty",
-          notes: "No SPC samples logged for this product. Log samples via manufacturing.spc-sample-log to populate.",
+          notes: "Enter a measurement to start the chart.",
         },
       };
     }
@@ -191,7 +191,7 @@ export default function registerManufacturingActions(registerLensAction) {
         ppm: Math.round(ppm),
         inControl,
         specSource: specSample ? "samples" : "derived",
-        source: "wired-feed",
+        source: "entered-by-hand",
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -339,7 +339,7 @@ export default function registerManufacturingActions(registerLensAction) {
           line,
           idealCycleTime: ideal,
           status: "idle",
-          availability: 0,
+          availability: null, // no readings yet: unknown, not 0%
           performance: null,
           quality: null,
           oee: null,
@@ -621,7 +621,7 @@ export default function registerManufacturingActions(registerLensAction) {
       if (!machineId) return { ok: false, error: "machineId required" };
       const list = getList(s.iotReadings, `${uid(ctx)}::${machineId}`);
       if (list.length === 0) {
-        return { ok: true, result: { machineId, source: "empty", readings: [], notes: "No IoT readings for this machine yet. Ingest a reading via manufacturing.iot-reading-ingest to populate." } };
+        return { ok: true, result: { machineId, source: "empty", readings: [], notes: "Enter a reading by hand to start this machine's history." } };
       }
       const latest = list[list.length - 1];
       const downtimeReasons = {};
@@ -644,7 +644,7 @@ export default function registerManufacturingActions(registerLensAction) {
           downtimeReasons: Object.entries(downtimeReasons).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
           latest,
           readings: list.slice(-60),
-          source: "wired-feed",
+          source: "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -759,10 +759,15 @@ export default function registerManufacturingActions(registerLensAction) {
       if (lots.some((l) => l.lotNumber === lotNumber)) return { ok: false, error: "lot already registered" };
       const parentLots = Array.isArray(params.parentLots) ? params.parentLots.map(String) : [];
       if (parentLots.includes(lotNumber)) return { ok: false, error: "a lot cannot be its own parent" };
+      const skuKey = String(params.sku ?? "").trim();
+      if (skuKey && !(getList(s.inventory, uid(ctx)).some((x) => x.sku === skuKey))) {
+        return { ok: false, error: `${skuKey} is not in stock; add the SKU first` };
+      }
       const lot = {
         id: nid("lot"),
         lotNumber,
         material,
+        sku: skuKey || null,
         kind: params.kind || "raw_material", // raw_material | wip | finished_good
         quantity: Number(params.quantity) || 0,
         supplier: params.supplier || null,
@@ -920,7 +925,7 @@ export default function registerManufacturingActions(registerLensAction) {
           openCount: open.length,
           criticalOpen: open.filter((a) => a.severity === "critical").length,
           avgResponseSeconds,
-          source: alerts.length === 0 ? "empty" : "wired-feed",
+          source: alerts.length === 0 ? "empty" : "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -985,7 +990,7 @@ export default function registerManufacturingActions(registerLensAction) {
       let ncrs = getList(s.ncrs, uid(ctx));
       if (params.stage) ncrs = ncrs.filter((n) => n.stage === params.stage);
       const open = ncrs.filter((n) => n.stage !== "closed").length;
-      return { ok: true, result: { ncrs, count: ncrs.length, openCount: open, source: ncrs.length === 0 ? "empty" : "wired-feed" } };
+      return { ok: true, result: { ncrs, count: ncrs.length, openCount: open, source: ncrs.length === 0 ? "empty" : "entered-by-hand" } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
@@ -1044,7 +1049,7 @@ export default function registerManufacturingActions(registerLensAction) {
           plans: annotated,
           overdueCount: annotated.filter((p) => p.state === "overdue").length,
           dueSoonCount: annotated.filter((p) => p.state === "due_soon").length,
-          source: plans.length === 0 ? "empty" : "wired-feed",
+          source: plans.length === 0 ? "empty" : "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -1108,7 +1113,7 @@ export default function registerManufacturingActions(registerLensAction) {
           totalValue: Math.round(enriched.reduce((t, x) => t + x.value, 0) * 100) / 100,
           belowReorderCount: enriched.filter((x) => x.belowReorder).length,
           wipCount: enriched.filter((x) => x.kind === "wip").length,
-          source: items.length === 0 ? "empty" : "wired-feed",
+          source: items.length === 0 ? "empty" : "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }

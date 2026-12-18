@@ -11,7 +11,7 @@ const overview = readFileSync(new URL('../../concord-frontend/components/supplyc
 
 test('smallest supplychain targets carry the size floor', () => {
   assert.match(planner, /min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete shipment"/, 'shipment delete floored');
-  assert.match(planner, /min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete work order"/, 'work-order delete floored');
+  assert.match(planner, /min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label=\{`Delete \$\{wo.poNumber\}`\}/, 'work-order delete floored');
   assert.match(planner, /inline-flex min-h-6 items-center rounded bg-zinc-800 px-2/, 'checkpoint chips floored');
   assert.match(planner, /inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400"\s*\/>/, 'scenario delete floored');
   assert.match(overview, /flex min-h-6 items-center gap-1\.5 text-\[11px\] text-zinc-400/, 'refresh floored');

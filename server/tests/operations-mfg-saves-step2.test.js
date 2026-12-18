@@ -74,3 +74,17 @@ describe("Operations step 2: every shop-floor write is saved", () => {
     await savesOnWrite("inventory-delete", { sku: "OAK-LEG" });
   });
 });
+
+describe("Operations step 3: honest labels", () => {
+  it("a registered machine with no readings has no availability figure (not 0%)", async () => {
+    await call("machine-register", { machineId: "SAW-1", name: "Bandsaw", idealCycleTime: 2 });
+    const r = await call("oee-status", {});
+    assert.equal(r.result.machines.length, 1);
+    assert.equal(r.result.machines[0].availability, null);
+    assert.equal(r.result.machines[0].oee, null);
+  });
+  it("the entry flag says the data was entered by hand", async () => {
+    await call("work-order-create", { product: "Stool", quantity: 5 });
+    assert.equal((await call("work-orders", {})).result.source, "entered-by-hand");
+  });
+});

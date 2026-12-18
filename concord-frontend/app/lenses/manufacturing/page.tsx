@@ -30,7 +30,6 @@ import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import LiveFeed from '@/components/lens/LiveFeed';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import {
   Cog,
   Gauge,
@@ -174,7 +173,6 @@ export default function ManufacturingLensPage() {
         subtitle="OEE, work orders, quality/SPC and shop-floor execution (MES)."
         actions={(
           <>
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
             <DTUExportButton domain="manufacturing" data={{}} compact />
           </>
         )}

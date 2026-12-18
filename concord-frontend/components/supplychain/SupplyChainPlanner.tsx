@@ -879,7 +879,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-emerald-300 font-mono">${wo.totalCost.toLocaleString()}</span>
-                    <button onClick={() => del(wo.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete work order"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => del(wo.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label={`Delete ${wo.poNumber}`}><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1">
@@ -897,7 +897,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                 )}
               </div>
             ))}
-            {data.workOrders.length === 0 && <p className="text-[11px] text-zinc-400 py-3 text-center">No work orders yet.</p>}
+            {data.workOrders.length === 0 && <p className="text-[11px] text-zinc-400 py-3 text-center">No purchase orders yet.</p>}
             {data.workOrders.length > 0 && poQuery.trim() !== '' && !data.workOrders.some((wo) => [wo.poNumber, wo.item, wo.supplier].some((f) => f.toLowerCase().includes(poQuery.trim().toLowerCase()))) && (
               <p className="text-[11px] text-zinc-400 py-3 text-center">No purchase orders match &ldquo;{poQuery}&rdquo;.</p>
             )}
@@ -1031,9 +1031,6 @@ export function SupplyChainPlanner() {
       <header className="flex items-center gap-2 border-b border-teal-500/10 pb-2">
         <Network className="h-4 w-4 text-teal-400" />
         <h2 className="text-sm font-semibold text-white">Integrated Planning Workbench</h2>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-          SAP-IBP parity
-        </span>
       </header>
 
       <nav className="flex flex-wrap gap-1">

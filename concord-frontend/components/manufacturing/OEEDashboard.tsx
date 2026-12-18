@@ -12,7 +12,8 @@ export interface MachineOEE {
   id: string;
   name: string;
   line?: string;
-  availability: number; // 0-100
+  /** Null until a reading exists. */
+  availability: number | null; // 0-100
   /** Null until derivable — performance needs two readings spanning run time. */
   performance: number | null;
   /** Null until a real quality signal exists. IoT readings do not carry one. */
@@ -171,7 +172,7 @@ export function OEEDashboard() {
           </div>
           {visibleMachines.length === 0 ? (
             <p className="px-4 pb-4 text-xs text-gray-400">
-              No machines registered.
+              No machines yet.
               {notes && <span className="block mt-1 text-[10px] text-gray-500">{notes}</span>}
             </p>
           ) : (
@@ -202,7 +203,7 @@ export function OEEDashboard() {
                         'bg-yellow-500/20 text-yellow-300'
                       )}>{m.status}</span>
                     </td>
-                    <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.availability}%</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.availability == null ? 'No data yet' : `${m.availability}%`}</td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums">{pct(m.performance)}</td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums">{pct(m.quality)}</td>
                     <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums font-bold',

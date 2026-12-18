@@ -25,10 +25,10 @@ const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
 const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
 
 describe("S1 — empty-state notes name real writes, never a feed that does not exist", () => {
-  it("iot-machine-state empty note names iot-reading-ingest and no bridge", () => {
+  it("iot-machine-state empty note says to enter a reading by hand, in plain words, and names no bridge", () => {
     const r = call("iot-machine-state", ctxA, { machineId: "CNC-99" });
     assert.equal(r.ok, true);
-    assert.match(r.result.notes, /iot-reading-ingest/);
+    assert.match(r.result.notes, /Enter a reading by hand/);
     assert.doesNotMatch(r.result.notes, /OPC-UA|MQTT|bridge/);
   });
 });

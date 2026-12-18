@@ -1682,9 +1682,12 @@ export const LENS_MANIFESTS: LensManifest[] = [
     artifacts: ['Vehicle', 'Driver', 'Shipment', 'WarehouseItem', 'Route', 'ComplianceLog', 'Manifest'],
     macros: { list: 'lens.logistics.list', get: 'lens.logistics.get', create: 'lens.logistics.create', update: 'lens.logistics.update', delete: 'lens.logistics.delete', run: 'lens.logistics.run', export: 'lens.logistics.export' },
     exports: ['json', 'csv', 'pdf', 'edi'],
-    actions: ['optimizeRoute', 'hosCheck', 'maintenanceDue', 'inventoryAudit', 'etaCalculate', 'loadOptimize', 'complianceReport', 'warehouseSlotting'],
+    actions: ['optimizeRoute', 'hosCheck', 'maintenanceDue', 'inventoryAudit'],
     category: 'operations',
-    dataTier: 'SIM_GRADE_A',
+    // Fleet, shipments and stock are the user's own saved records
+    // (server/domains/logistics.js), not a simulation; SIM_GRADE_A painted a
+    // false "Simulated · Not real data" chip over them (Operations dossier S2).
+    dataTier: 'REAL_FREE',
     emptyState: {
       headline: "Logistics ops.",
       caption: "Vehicles, drivers, shipments, routes, compliance \u2014 optimize, audit, ETA, slot warehouse.",
@@ -1859,7 +1862,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     artifacts: ['WorkOrder', 'BOM', 'QCInspection', 'Machine', 'SafetyItem', 'Part', 'ProductionRun'],
     macros: { list: 'lens.manufacturing.list', get: 'lens.manufacturing.get', create: 'lens.manufacturing.create', update: 'lens.manufacturing.update', delete: 'lens.manufacturing.delete', run: 'lens.manufacturing.run', export: 'lens.manufacturing.export' },
     exports: ['json', 'csv', 'pdf', 'xlsx'],
-    actions: ['scheduleOptimize', 'bomCost', 'oeeCalculate', 'safetyRate', 'defectTrend', 'maintenancePredict', 'batchTrace', 'capacityPlan'],
+    actions: ['scheduleOptimize', 'bomCost', 'oeeCalculate', 'safetyRate'],
     category: 'operations',
     // The shop floor is the user's own persisted per-user workspace
     // (server/domains/manufacturing.js — machines, work orders, lots,

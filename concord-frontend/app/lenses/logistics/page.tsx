@@ -28,7 +28,6 @@ import { TmsWorkbenchPanel } from '@/components/logistics/TmsWorkbenchPanel';
 import { VisibilityPanel } from '@/components/logistics/VisibilityPanel';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import LiveFeed from '@/components/lens/LiveFeed';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import {
   Truck, Package, Warehouse, Route, ShieldCheck, Navigation, Map, LayoutGrid, TowerControl, Plus,
   Truck as MTabTruck, Package as MTabShip, Warehouse as MTabWh, MapPin as MTabRoute, ShieldCheck as MTabCompliance,
@@ -87,7 +86,6 @@ export default function LogisticsLensPage() {
         subtitle="Fleet, shipments, warehouse, routes, and compliance"
         actions={(
           <>
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
             {isError && (
               <button type="button" onClick={() => void refetch()} className="text-xs text-rose-300 underline">
                 Retry KPIs

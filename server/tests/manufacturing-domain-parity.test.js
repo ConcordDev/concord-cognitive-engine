@@ -20,7 +20,7 @@ describe("manufacturing parity macros (board writes only — no external feeds)"
     assert.equal(r.result.source, "empty");
     // The hint names the real registered verb; it must not promise an
     // MES/SCADA feed or protocol bridge that does not exist.
-    assert.match(r.result.notes, /machine-register/);
+    assert.match(r.result.notes, /Add a machine/);
     assert.doesNotMatch(r.result.notes, /Wire an|OPC-UA|MQTT|MTConnect/);
   });
 
@@ -35,7 +35,7 @@ describe("manufacturing parity macros (board writes only — no external feeds)"
     };
     const r = call("oee-status", ctxA, {});
     assert.equal(r.result.machines.length, 1);
-    assert.equal(r.result.source, "wired-feed");
+    assert.equal(r.result.source, "entered-by-hand");
   });
 
   it("work-orders returns empty + setup hint naming the board's own write", () => {
@@ -43,7 +43,7 @@ describe("manufacturing parity macros (board writes only — no external feeds)"
     assert.equal(r.ok, true);
     assert.deepEqual(r.result.orders, []);
     assert.equal(r.result.source, "empty");
-    assert.match(r.result.notes, /work-order-create/);
+    assert.match(r.result.notes, /New work order/);
     assert.doesNotMatch(r.result.notes, /ERP|Tulip|Plex|NetSuite/);
   });
 
@@ -52,7 +52,7 @@ describe("manufacturing parity macros (board writes only — no external feeds)"
     assert.equal(r.ok, true);
     assert.deepEqual(r.result.samples, []);
     assert.equal(r.result.source, "empty");
-    assert.match(r.result.notes, /QA gauge|spc-sample-log/);
+    assert.match(r.result.notes, /Enter a measurement/);
   });
 
   it("spc-chart computes Cpk + PPM from real logged samples", () => {
@@ -71,7 +71,7 @@ describe("manufacturing parity macros (board writes only — no external feeds)"
     const r = call("spc-chart", ctxA, { product: "Widget-001" });
     assert.equal(r.result.samples.length, 5);
     assert.ok(typeof r.result.cpk === "number");
-    assert.equal(r.result.source, "wired-feed");
+    assert.equal(r.result.source, "entered-by-hand");
     assert.ok(r.result.upperSpec > r.result.lowerSpec);
   });
 
@@ -113,7 +113,7 @@ describe("manufacturing shop-floor execution suite (parity backlog)", () => {
     call("iot-reading-ingest", ctxA, { machineId: "M1", machineState: "running", cycleCount: 140 });
     const st = call("iot-machine-state", ctxA, { machineId: "M1" });
     assert.equal(st.ok, true);
-    assert.equal(st.result.source, "wired-feed");
+    assert.equal(st.result.source, "entered-by-hand");
     assert.equal(st.result.cyclesInWindow, 40);
     assert.equal(st.result.uptimePct, 67);
     assert.equal(st.result.downtimeReasons[0].reason, "tool change");

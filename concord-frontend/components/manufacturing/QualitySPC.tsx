@@ -8,7 +8,7 @@ import { notifyManufacturingMutated } from './mfg-events';
 // Mirrors the REAL handler contract (server/domains/manufacturing.js#spc-chart).
 // On the empty path the handler returns only { product, samples:[], source,
 // notes } — cpk/ppm/inControl/centerLine are ABSENT, so they are optional here
-// and the render guards on `source === 'wired-feed'`.
+// and the render guards on `source === 'entered-by-hand'`.
 export interface SPCResult {
   product: string;
   upperSpec?: number;
@@ -173,7 +173,7 @@ export function QualitySPC() {
         <p className="px-4 py-6 text-center text-xs text-gray-400">Enter a product, then log gauge readings. The chart uses those samples.</p>
       ) : loading || (data != null && data.product !== product.trim()) ? (
         <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
-      ) : !data || data.source !== 'wired-feed' || data.samples.length === 0 ? (
+      ) : !data || data.source !== 'entered-by-hand' || data.samples.length === 0 ? (
         <div className="px-4 py-6 text-center text-xs text-gray-400">
           <p>No SPC samples for <span className="text-cyan-300 font-mono">{data?.product || product.trim()}</span> yet.</p>
           {data?.notes && <p className="mt-1 text-[10px] text-gray-500">{data.notes}</p>}
