@@ -28,6 +28,8 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { EpicSection } from '@/components/healthcare/EpicSection';
+import '@/components/healthcare/cabinet/cabinet.css';
+import { cabinetFontVars } from '@/components/healthcare/cabinet/cabinetFonts';
 import { MyHealth } from '@/components/healthcare/MyHealth';
 import { PatientChartPanel } from '@/components/healthcare/PatientChartPanel';
 import type { EpicNav } from '@/components/healthcare/EpicShell';
@@ -70,7 +72,7 @@ export default function HealthcareLensPage() {
   return (
     <LensShell lensId="healthcare" asMain={false}>
 
-      <div data-lens-theme="healthcare" className="space-y-4 p-4 pb-20 lg:p-5 lg:pb-6">
+      <div data-lens-theme="healthcare" className={`space-y-4 ${cabinetFontVars}`}>
         <a href="#healthcare-main" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-[var(--lens-accent)]">
           Skip to clinical ops
         </a>

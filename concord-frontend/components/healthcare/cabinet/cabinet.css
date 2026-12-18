@@ -1,0 +1,126 @@
+/*
+ * The Medicine Cabinet: Healthcare lens identity (dossier section 4).
+ *
+ * Enamel white and pharmacy amber, like a dispensed label. Amber is the only
+ * action colour. Review and danger colours are for safety and nothing else;
+ * green is used only for "Taken". Light theme first; the dark theme mirrors it.
+ * The lens paints its own ground and remaps the shared utility colours the
+ * older panels were written with, so the whole lens reads as one place.
+ * Fonts: cabinetFonts.ts (IBM Plex Serif, Inter Tight, IBM Plex Mono).
+ */
+
+[data-lens-theme="healthcare"] {
+  --cb-bg: #f7f5f0;
+  --cb-card: #ffffff;
+  --cb-card-2: #f1efe9;
+  --cb-rule: #d9dce0;
+  --cb-text: #16181b;       /* 16.9:1 on --cb-bg */
+  --cb-muted: #5b6168;      /* 5.9:1 on --cb-bg, 6.4:1 on --cb-card */
+  --cb-amber: #c77d12;      /* label stripe, selected tab edge */
+  --cb-amber-text: #8a5200; /* amber used as text: 5.6:1 on --cb-bg */
+  --cb-on-amber: #16181b;   /* text on the amber button: 6.6:1 */
+  --cb-review: #b54708;     /* needs a pharmacist */
+  --cb-review-bg: #fef3e2;
+  --cb-danger: #b42318;
+  --cb-danger-bg: #fee4e2;
+  --cb-taken: #1f7a4d;      /* "Taken" only */
+
+  font-family: var(--cb-font-sans, 'Inter Tight', system-ui, sans-serif);
+  color: var(--cb-text);
+  background: var(--cb-bg);
+  border: 1px solid var(--cb-rule);
+  border-radius: 14px;
+  padding: 16px 12px 112px;
+}
+@media (min-width: 768px) { [data-lens-theme="healthcare"] { padding: 24px 28px 48px; } }
+
+@media (prefers-color-scheme: dark) {
+  [data-lens-theme="healthcare"] {
+    --cb-bg: #121315;
+    --cb-card: #1b1d20;
+    --cb-card-2: #232629;
+    --cb-rule: #2c2f33;
+    --cb-text: #ecedee;       /* 15.3:1 on --cb-bg */
+    --cb-muted: #a3a8ad;      /* 7.6:1 on --cb-bg */
+    --cb-amber: #e5a13a;
+    --cb-amber-text: #e5a13a; /* 8.6:1 on --cb-bg */
+    --cb-on-amber: #16181b;
+    --cb-review: #f2a45d;
+    --cb-review-bg: #3a2a14;
+    --cb-danger: #f0928a;
+    --cb-danger-bg: #3d1d1a;
+    --cb-taken: #6fcf9b;
+  }
+}
+
+/* Type */
+[data-lens-theme="healthcare"] h1, [data-lens-theme="healthcare"] h2, [data-lens-theme="healthcare"] h3 {
+  font-family: var(--cb-font-serif, 'IBM Plex Serif', Georgia, serif); font-weight: 600; letter-spacing: 0;
+}
+[data-lens-theme="healthcare"] h3 { font-family: var(--cb-font-sans, 'Inter Tight', system-ui, sans-serif); font-weight: 600; }
+[data-lens-theme="healthcare"] code, [data-lens-theme="healthcare"] .font-mono, [data-lens-theme="healthcare"] input[type="time"], [data-lens-theme="healthcare"] input[type="date"] {
+  font-family: var(--cb-font-mono, 'IBM Plex Mono', ui-monospace, monospace); font-weight: 500;
+}
+
+/* Surfaces written for a dark page */
+[data-lens-theme="healthcare"] .bg-lattice-deep, [data-lens-theme="healthcare"] .bg-lattice-void,
+[data-lens-theme="healthcare"] .bg-lattice-surface\/60, [data-lens-theme="healthcare"] .bg-black\/20, [data-lens-theme="healthcare"] .bg-black\/30 { background-color: var(--cb-card) !important; }
+[data-lens-theme="healthcare"] .bg-lattice-void\/60 { background-color: var(--cb-card-2) !important; }
+[data-lens-theme="healthcare"] .bg-white\/5, [data-lens-theme="healthcare"] .bg-white\/15 { background-color: var(--cb-card-2) !important; }
+[data-lens-theme="healthcare"] [class*="hover:bg-white"]:hover, [data-lens-theme="healthcare"] .hover\:bg-white\/5:hover { background-color: var(--cb-card-2) !important; }
+[data-lens-theme="healthcare"] [class*="border-white\/"], [data-lens-theme="healthcare"] .border-lattice-border,
+[data-lens-theme="healthcare"] [class*="border-cyan-500\/"] { border-color: var(--cb-rule) !important; }
+[data-lens-theme="healthcare"] .divide-white\/5 > * + * { border-color: var(--cb-rule) !important; }
+[data-lens-theme="healthcare"] .rounded-lg { border-radius: 12px; }
+
+/* Text written for a dark page */
+[data-lens-theme="healthcare"] .text-white, [data-lens-theme="healthcare"] .text-gray-100, [data-lens-theme="healthcare"] .text-gray-200,
+[data-lens-theme="healthcare"] .text-zinc-100, [data-lens-theme="healthcare"] .text-zinc-200 { color: var(--cb-text) !important; }
+[data-lens-theme="healthcare"] .text-gray-300, [data-lens-theme="healthcare"] .text-gray-400, [data-lens-theme="healthcare"] .text-gray-500,
+[data-lens-theme="healthcare"] .text-zinc-300, [data-lens-theme="healthcare"] .text-zinc-400, [data-lens-theme="healthcare"] .text-zinc-500 { color: var(--cb-muted) !important; }
+[data-lens-theme="healthcare"] .text-cyan-200, [data-lens-theme="healthcare"] .text-cyan-300, [data-lens-theme="healthcare"] .text-cyan-400,
+[data-lens-theme="healthcare"] .text-blue-300 { color: var(--cb-amber-text) !important; }
+[data-lens-theme="healthcare"] .text-rose-200, [data-lens-theme="healthcare"] .text-rose-300, [data-lens-theme="healthcare"] .text-red-300 { color: var(--cb-danger) !important; }
+[data-lens-theme="healthcare"] ::placeholder { color: var(--cb-muted); opacity: 1; }
+[data-lens-theme="healthcare"] input, [data-lens-theme="healthcare"] select, [data-lens-theme="healthcare"] textarea { color: var(--cb-text) !important; background-color: var(--cb-card) !important; }
+
+/* The one action colour */
+[data-lens-theme="healthcare"] .bg-cyan-500, [data-lens-theme="healthcare"] .hover\:bg-cyan-400:hover {
+  background-color: var(--cb-amber) !important; color: var(--cb-on-amber) !important; font-weight: 600;
+}
+[data-lens-theme="healthcare"] .bg-cyan-500\/10, [data-lens-theme="healthcare"] .bg-cyan-500\/15, [data-lens-theme="healthcare"] .bg-cyan-500\/20 {
+  background-color: var(--cb-card-2) !important; box-shadow: inset 3px 0 0 var(--cb-amber);
+}
+[data-lens-theme="healthcare"] [aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--cb-amber); }
+[data-lens-theme="healthcare"] :focus-visible { outline: 2px solid var(--cb-amber); outline-offset: 2px; }
+
+/* Safety colours: review needs a pharmacist, danger is a refusal or a failure */
+[data-lens-theme="healthcare"] .bg-amber-950\/30, [data-lens-theme="healthcare"] .bg-amber-500\/10 { background-color: var(--cb-review-bg) !important; }
+[data-lens-theme="healthcare"] .border-amber-700\/50, [data-lens-theme="healthcare"] .border-amber-500\/25 { border-color: var(--cb-review) !important; border-left-width: 4px; }
+[data-lens-theme="healthcare"] .text-amber-100, [data-lens-theme="healthcare"] .text-amber-200, [data-lens-theme="healthcare"] .text-amber-400 { color: var(--cb-review) !important; }
+[data-lens-theme="healthcare"] .bg-rose-950\/40, [data-lens-theme="healthcare"] .bg-rose-500\/10 { background-color: var(--cb-danger-bg) !important; }
+[data-lens-theme="healthcare"] .border-rose-900\/60, [data-lens-theme="healthcare"] .border-rose-500\/25 { border-color: var(--cb-danger) !important; }
+
+/* A dispensed-label stripe on medicine rows */
+[data-lens-theme="healthcare"] .cb-med { border-left: 4px solid var(--cb-amber); padding-left: 12px; }
+[data-lens-theme="healthcare"] .cb-taken { color: var(--cb-taken) !important; font-weight: 600; }
+[data-lens-theme="healthcare"] .cb-supply { height: 4px; border-radius: 2px; background: var(--cb-rule); overflow: hidden; }
+[data-lens-theme="healthcare"] .cb-supply > span { display: block; height: 100%; background: var(--cb-muted); }
+[data-lens-theme="healthcare"] .cb-supply[data-low="true"] > span { background: var(--cb-amber); }
+
+/* The bottle: tips 20 degrees and drops a pill, 420 ms, only after the server confirms */
+.cb-bottle { display: inline-flex; width: 24px; height: 24px; color: var(--cb-taken, currentColor); }
+.cb-bottle .cb-bottle-body { transform-origin: 12px 20px; }
+.cb-bottle .cb-pill { fill: currentColor; stroke: none; opacity: 0; }
+.cb-bottle[data-play="true"] .cb-bottle-body { animation: cb-tip 420ms ease-out both; }
+.cb-bottle[data-play="true"] .cb-pill { animation: cb-drop 420ms ease-out both; }
+@keyframes cb-tip { 0% { transform: rotate(0); } 40% { transform: rotate(20deg); } 100% { transform: rotate(0); } }
+@keyframes cb-drop { 0% { opacity: 0; transform: translateY(-8px); } 40% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes cb-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+[data-lens-theme="healthcare"] .cb-shake { animation: cb-shake 200ms ease-out 2; }
+@media (prefers-reduced-motion: reduce) {
+  .cb-bottle[data-play="true"] .cb-bottle-body { animation: none; }
+  .cb-bottle[data-play="true"] .cb-pill { animation: none; opacity: 1; }
+  [data-lens-theme="healthcare"] .cb-shake { animation: none; }
+  [data-lens-theme="healthcare"] * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}

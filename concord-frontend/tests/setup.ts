@@ -76,6 +76,8 @@ vi.mock('next/font/google', () => {
     Fraunces: face('Fraunces'),
     Inter_Tight: face('Inter Tight'),
     IBM_Plex_Mono: face('IBM Plex Mono'),
+    // Healthcare — the Medicine Cabinet (components/healthcare/cabinet/cabinetFonts.ts)
+    IBM_Plex_Serif: face('IBM Plex Serif'),
     // Code — Proof (components/code/proof/proofFonts.ts)
     Geist: face('Geist'),
     Geist_Mono: face('Geist Mono'),

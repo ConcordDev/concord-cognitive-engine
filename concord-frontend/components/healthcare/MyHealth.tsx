@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText, Printer, Download, Upload, Syringe } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { InlineNotice, type Notice } from './InlineNotice';
 import { ageLabel } from './age';
+import { Bottle } from './cabinet/Bottle';
 import { summaryHtml, printHtml, downloadText } from './healthSummary';
 
 /**
@@ -146,6 +147,11 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   const [vDate, setVDate] = useState('');
   const [editVac, setEditVac] = useState<{ id: string; date: string } | null>(null);
   const [delVac, setDelVac] = useState<string | null>(null);
+  const [tookKey, setTookKey] = useState<string | null>(null);
+  const [failKey, setFailKey] = useState<string | null>(null);
+  const [undo, setUndo] = useState<{ key: string; medId: string; doseId: string } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const pid = person.id;
@@ -179,6 +185,27 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
       await load();
       return true;
     } catch { onNotice({ text: 'That did not work. Try again.', tone: 'error' }); return false; }
+  }
+
+  // A dose counts only once the server says so: the bottle moves after ok, a failure shakes the row.
+  async function logDose(d: Dose, status: 'taken' | 'skipped') {
+    const key = `${d.medId}-${d.time}`;
+    setFailKey(null);
+    try {
+      const r = await lensRun('pharmacy', 'dose-log', { medId: d.medId, scheduledTime: d.time, status });
+      const res = r.data as { ok?: boolean; error?: string; result?: { dose: { id: string } } };
+      if (res?.ok === false || !res.result) { setFailKey(key); onNotice({ text: res?.error || 'That dose was not saved. Try again.', tone: 'error' }); return; }
+      if (status === 'taken') setTookKey(key);
+      setUndo({ key, medId: d.medId, doseId: res.result.dose.id });
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+      undoTimer.current = setTimeout(() => setUndo(null), 10_000);
+      await load();
+    } catch { setFailKey(key); onNotice({ text: 'That dose was not saved. Try again.', tone: 'error' }); }
+  }
+  async function undoDose() {
+    if (!undo) return;
+    const u = undo; setUndo(null); setTookKey(null);
+    await run('pharmacy', 'dose-undo', { medId: u.medId, id: u.doseId });
   }
 
   async function addMed() {
@@ -233,7 +260,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <header id="mh-person" className="flex scroll-mt-4 flex-wrap items-center gap-3 lg:col-span-2">
-        <h2 className="text-lg font-semibold text-white">{person.displayName}</h2>
+        <h2 className="text-[1.75rem] leading-tight font-semibold text-white">{person.displayName}</h2>
         <span className="text-xs text-gray-400">{KIND_LABEL[person.kind]}{person.dob ? ` · ${ageLabel(person.dob)}` : ''}</span>
         <div className="ml-auto flex flex-wrap gap-2">
           <button onClick={printSummary} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><Printer className="h-3 w-3" />Print summary</button>
@@ -246,15 +273,27 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         <h3 id="mh-today-h" className={h}><Pill className="h-3.5 w-3.5" />Today</h3>
         {doses.length === 0 ? <p className="text-xs text-gray-400">Nothing scheduled today. Set times for a medicine below to see it here.</p> : (
           <ul className="divide-y divide-white/5">
-            {doses.map((d) => (
-              <li key={`${d.medId}-${d.time}`} className="flex items-center gap-3 py-2 text-sm">
-                <span className="w-12 font-mono text-xs text-gray-400">{d.time}</span>
-                <span className="flex-1 text-white">{d.medName} <span className="text-gray-400">{d.doseAmount}</span></span>
-                {d.status === 'pending'
-                  ? <button onClick={() => run('pharmacy', 'dose-log', { medId: d.medId, scheduledTime: d.time, status: 'taken' })} className="rounded border border-cyan-500/40 px-2 py-0.5 text-xs text-cyan-200 hover:bg-cyan-500/10">Mark taken</button>
-                  : <span className="text-xs text-gray-300">{d.status === 'taken' ? 'Taken' : d.status}</span>}
-              </li>
-            ))}
+            {doses.map((d) => {
+              const key = `${d.medId}-${d.time}`;
+              return (
+                <li key={key} className={cn('flex min-h-11 items-center gap-3 py-2 text-sm', failKey === key && 'cb-shake')}>
+                  <span className="w-12 font-mono text-xs text-gray-400">{d.time}</span>
+                  <span className="flex-1 text-white">{d.medName} <span className="font-mono text-xs text-gray-400">{d.doseAmount}</span></span>
+                  {d.status === 'pending' ? (
+                    <span className="inline-flex items-center gap-3">
+                      <button onClick={() => logDose(d, 'skipped')} className="min-h-9 text-xs text-gray-300 underline hover:text-white">Skip</button>
+                      <button onClick={() => logDose(d, 'taken')} className="min-h-9 w-24 rounded bg-cyan-500 px-3 text-xs font-bold text-black hover:bg-cyan-400">Take</button>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-2 text-xs">
+                      {d.status === 'taken' && <Bottle play={tookKey === key} />}
+                      <span className={d.status === 'taken' ? 'cb-taken' : 'text-gray-300'}>{d.status === 'taken' ? 'Taken' : d.status === 'skipped' ? 'Skipped' : d.status}</span>
+                      {undo?.key === key && <button onClick={undoDose} className="underline text-gray-300 hover:text-white">Undo</button>}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
@@ -276,8 +315,14 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
           {meds.map((m) => {
             const rf = open(m.id);
             return (
-              <li key={m.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-                <span className="flex-1 text-white">{m.name}{m.strength ? <span className="text-gray-400"> · {m.strength}</span> : null}</span>
+              <li key={m.id} className="cb-med flex flex-wrap items-center gap-3 py-2 text-sm">
+                <span className="min-w-0 flex-1 text-white">
+                  <span className="font-serif font-semibold">{m.name}</span>{m.strength ? <span className="font-mono text-xs text-gray-400"> · {m.strength}</span> : null}
+                  <span className="block font-mono text-[11px] text-gray-400">{m.quantity} on hand · {m.refillsRemaining} refill{m.refillsRemaining === 1 ? '' : 's'} left</span>
+                  {due.find((x) => x.medId === m.id) && (
+                    <span className="mt-1 block max-w-48"><span className="cb-supply" data-low={due.find((x) => x.medId === m.id)!.daysOfSupply < 7 ? 'true' : 'false'} role="img" aria-label={`About ${due.find((x) => x.medId === m.id)!.daysOfSupply} days of supply left`}><span style={{ width: `${Math.max(4, Math.min(100, (due.find((x) => x.medId === m.id)!.daysOfSupply / 30) * 100))}%` }} /></span></span>
+                  )}
+                </span>
                 {rf
                   ? <span className="inline-flex items-center gap-2 text-xs text-gray-300">Refill requested <button onClick={() => run('pharmacy', 'refill-update', { id: rf.id, status: 'cancelled' }, 'Refill request cancelled.')} className="underline hover:text-white">Cancel request</button></span>
                   : <button onClick={() => run('pharmacy', 'refill-request', { medId: m.id }, `Refill requested for ${m.name}. Call your pharmacy to confirm; this app does not send it.`)} className="rounded border border-white/15 px-2 py-0.5 text-xs text-gray-200 hover:text-white">Request refill</button>}
