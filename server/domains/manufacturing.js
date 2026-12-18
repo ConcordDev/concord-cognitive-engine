@@ -1,3 +1,4 @@
+import { runMrp } from "../lib/ops-mrp.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 import { nextNumber, releaseReservation, reserveForOrder, applyProduction } from "../lib/ops-production.js";
@@ -124,6 +125,12 @@ export default function registerManufacturingActions(registerLensAction) {
           : null,
       },
     };
+  });
+
+  registerLensAction("manufacturing", "mrp-run", (ctx, _artifact, _params = {}) => {
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    if (!globalThis._concordSTATE) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: runMrp(userId) };
   });
 
   registerLensAction("manufacturing", "work-orders", (ctx, _artifact, _params = {}) => {

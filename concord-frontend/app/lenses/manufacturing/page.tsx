@@ -18,6 +18,7 @@ import { PipingProvider } from '@/components/panel-polish';
 import OEEDashboard from '@/components/manufacturing/OEEDashboard';
 import WorkOrderBoard from '@/components/manufacturing/WorkOrderBoard';
 import BomEditor from '@/components/manufacturing/BomEditor';
+import MrpPanel from '@/components/manufacturing/MrpPanel';
 import QualitySPC from '@/components/manufacturing/QualitySPC';
 import ShopFloorSuite from '@/components/manufacturing/ShopFloorSuite';
 import { useEffect, useState } from 'react';
@@ -35,6 +36,7 @@ import {
   Cog,
   Gauge,
   Layers,
+  ShoppingCart,
   ClipboardList,
   ShieldCheck,
   Factory,
@@ -46,13 +48,14 @@ import {
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-type ModeTab = 'oeeBoard' | 'woBoard' | 'bom' | 'spc' | 'shopFloor' | 'tools' | 'actions' | 'community';
+type ModeTab = 'oeeBoard' | 'woBoard' | 'bom' | 'plan' | 'spc' | 'shopFloor' | 'tools' | 'actions' | 'community';
 
 const MODE_TABS: { id: ModeTab; label: string; keys?: string; icon: typeof Cog }[] = [
   { id: 'shopFloor', label: 'Shop Floor', keys: 's', icon: Factory },
   { id: 'oeeBoard', label: 'OEE Board', keys: 'o', icon: Gauge },
   { id: 'woBoard', label: 'Work Orders', keys: 'w', icon: ClipboardList },
   { id: 'bom', label: 'BOMs', keys: 'b', icon: Layers },
+  { id: 'plan', label: 'Plan', keys: 'p', icon: ShoppingCart },
   { id: 'spc', label: 'Quality / SPC', keys: 'q', icon: ShieldCheck },
   { id: 'tools', label: 'Tools', keys: 't', icon: Wrench },
   { id: 'actions', label: 'Actions', icon: Zap },
@@ -114,6 +117,7 @@ export default function ManufacturingLensPage() {
       { id: 'tab-oee', keys: 'o', description: 'OEE Board', category: 'navigation', action: () => setMode('oeeBoard') },
       { id: 'tab-wo', keys: 'w', description: 'Work Orders', category: 'navigation', action: () => setMode('woBoard') },
       { id: 'tab-bom', keys: 'b', description: 'BOMs', category: 'navigation', action: () => setMode('bom') },
+      { id: 'tab-plan', keys: 'p', description: 'Plan (what to buy)', category: 'navigation', action: () => setMode('plan') },
       { id: 'tab-spc', keys: 'q', description: 'Quality / SPC', category: 'navigation', action: () => setMode('spc') },
       { id: 'tab-shopfloor', keys: 's', description: 'Shop Floor', category: 'navigation', action: () => setMode('shopFloor') },
       { id: 'tab-tools', keys: 't', description: 'Tools', category: 'navigation', action: () => setMode('tools') },
@@ -235,6 +239,7 @@ export default function ManufacturingLensPage() {
             {mode === 'oeeBoard' && <OEEDashboard />}
             {mode === 'woBoard' && <WorkOrderBoard />}
             {mode === 'bom' && <BomEditor />}
+            {mode === 'plan' && <MrpPanel />}
             {mode === 'spc' && <QualitySPC />}
             {mode === 'shopFloor' && <ShopFloorSuite />}
             {mode === 'tools' && <ShopFloorToolsPanel />}
