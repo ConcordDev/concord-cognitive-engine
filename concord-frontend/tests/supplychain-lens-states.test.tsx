@@ -53,6 +53,8 @@ vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
 // heavy supplychain children (their own backend macros are covered by the
 // supplychain server test) → inert here; the Overview destination (default
 // on mount) is the one under test.
+vi.mock('@/components/operations/BoardView', () => ({ BoardView: () => null, default: () => null }));
+vi.mock('next/font/google', () => { const f = () => () => ({ variable: '--f', className: 'f' }); return { Archivo_Narrow: f(), Archivo: f(), Space_Mono: f() }; });
 vi.mock('@/components/supplychain/SupplyChainFeed', () => ({ SupplyChainFeed: () => null }));
 vi.mock('@/components/supplychain/SupplyChainActionPanel', () => ({ SupplyChainActionPanel: () => null }));
 vi.mock('@/components/supplychain/SupplyChainPlanner', () => ({ SupplyChainPlanner: () => null }));
@@ -72,7 +74,20 @@ vi.mock('lucide-react', async (importOriginal) => {
   });
 });
 
-import SupplyChainLensPage from '@/app/lenses/supplychain/page';
+import SupplyChainPage from '@/app/lenses/supplychain/page';
+
+// The Supply Chain route now opens the Operations app on Buy. The Control Tower
+// overview these states belong to is its "Overview" section, so open it first;
+// the board has its own tests (operations-app-step11).
+function SupplyChainLensPage() {
+  const r = React.createElement(SupplyChainPage);
+  return r;
+}
+function renderPage() {
+  const out = render(<SupplyChainLensPage />);
+  fireEvent.click(out.getByRole('button', { name: 'Overview' }));
+  return out;
+}
 
 function neverResolves() {
   return new Promise<never>(() => {});
@@ -104,7 +119,7 @@ beforeEach(() => {
 describe('supplychain lens — four UX states (Control Tower Overview)', () => {
   it('WIRING: the overview dispatches real macros on the supplychain domain', async () => {
     mockResolveWith(EMPTY_RESULTS);
-    render(<SupplyChainLensPage />);
+    renderPage();
     await waitFor(() => expect(lensRunMock).toHaveBeenCalled());
     const domains = lensRunMock.mock.calls.map((c) => c[0]);
     expect(domains.every((d) => d === 'supplychain')).toBe(true);
@@ -114,13 +129,13 @@ describe('supplychain lens — four UX states (Control Tower Overview)', () => {
 
   it('LOADING: an in-flight overview shows a role=status indicator', async () => {
     lensRunMock.mockImplementation(() => neverResolves());
-    const { container } = render(<SupplyChainLensPage />);
+    const { container } = renderPage();
     await waitFor(() => expect(container.querySelector('[role="status"]')).toBeTruthy());
   });
 
   it('EMPTY: an empty control tower shows the honest empty-state CTA (not fabricated data)', async () => {
     mockResolveWith(EMPTY_RESULTS);
-    const { getByText, getAllByText } = render(<SupplyChainLensPage />);
+    const { getByText, getAllByText } = renderPage();
     await waitFor(() => expect(getByText(/control tower is empty/i)).toBeInTheDocument());
     // the CTA is a real navigation affordance into the Control Tower destination
     // (it appears both in the empty-state CTA and the quick-link card below).
@@ -129,7 +144,7 @@ describe('supplychain lens — four UX states (Control Tower Overview)', () => {
 
   it('ERROR: a failed macro call shows role=alert with the real error (not a silent empty page)', async () => {
     lensRunMock.mockImplementation(() => Promise.reject(new Error('supplychain store offline')));
-    const { container, getByText, queryByText } = render(<SupplyChainLensPage />);
+    const { container, getByText, queryByText } = renderPage();
 
     await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeTruthy());
     expect(getByText(/supplychain store offline/i)).toBeInTheDocument();
@@ -139,7 +154,7 @@ describe('supplychain lens — four UX states (Control Tower Overview)', () => {
 
   it('POPULATED: real shipment/network/PO/exception counts render as KPI tiles', async () => {
     mockResolveWith(POPULATED_RESULTS);
-    const { getByText, getAllByText } = render(<SupplyChainLensPage />);
+    const { getByText, getAllByText } = renderPage();
     // Shipments-in-transit tile: real value 3 from the mocked shipmentList.
     await waitFor(() => expect(getAllByText('3').length).toBeGreaterThan(0));
     // Open PO value tile: real $500 from the mocked workOrderList.
@@ -150,7 +165,7 @@ describe('supplychain lens — four UX states (Control Tower Overview)', () => {
 
   it('REFRESH: clicking Refresh re-dispatches all four macros and updates the "Updated" timestamp (real state change, not decorative)', async () => {
     mockResolveWith(EMPTY_RESULTS);
-    const { getByText, getAllByText } = render(<SupplyChainLensPage />);
+    const { getByText, getAllByText } = renderPage();
     await waitFor(() => expect(getByText(/control tower is empty/i)).toBeInTheDocument());
     const callsBeforeRefresh = lensRunMock.mock.calls.length;
 
@@ -188,7 +203,7 @@ describe('supplychain lens — four UX states (Control Tower Overview)', () => {
       },
     };
     mockResolveWith(MULTI_KIND_RESULTS);
-    const { getByText, queryByText } = render(<SupplyChainLensPage />);
+    const { getByText, queryByText } = renderPage();
     await waitFor(() => expect(getByText(/Shipment SHP-1 is 6d late/i)).toBeInTheDocument());
     // Both alerts visible by default ("All" filter).
     expect(getByText(/PO 1002 overdue/i)).toBeInTheDocument();
