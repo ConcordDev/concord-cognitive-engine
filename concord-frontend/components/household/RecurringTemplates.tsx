@@ -9,6 +9,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Repeat, Plus, Trash2, Loader2, Zap } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useLensData } from '@/lib/hooks/use-lens-data';
+import { choreFromTemplate, type ChoreData } from './chore-model';
 import { cn } from '@/lib/utils';
 
 interface Template {
@@ -24,6 +26,7 @@ export function RecurringTemplates() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [spawned, setSpawned] = useState<string | null>(null);
+  const choreStore = useLensData<ChoreData>('household', 'Chore', { noSeed: true });
   const [form, setForm] = useState({ name: '', frequency: 'weekly', room: '', assignee: '', effort: 'medium' });
 
   const refresh = useCallback(async () => {
@@ -49,11 +52,11 @@ export function RecurringTemplates() {
     await refresh();
   }
   async function spawn(t: Template) {
-    const r = await lensRun<{ task: { name: string }; room: { name: string } }>('household', 'task-template-spawn', { id: t.id });
-    if (r.data?.ok && r.data.result) {
-      setSpawned(`"${r.data.result.task.name}" added to the ${r.data.result.room.name} chore board`);
-      setTimeout(() => setSpawned(null), 4000);
-    }
+    // A template becomes a normal chore, the same record Chore Management shows.
+    const chore = choreFromTemplate(t);
+    await choreStore.create({ title: chore.title, data: chore.data as unknown as ChoreData, meta: chore.meta });
+    setSpawned(`"${t.name}" added to your chores`);
+    setTimeout(() => setSpawned(null), 4000);
     await refresh();
   }
 
@@ -92,7 +95,7 @@ export function RecurringTemplates() {
       {spawned && <p className="mb-2 text-[11px] text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 rounded px-2 py-1">{spawned}</p>}
 
       {templates.length === 0 ? (
-        <p className="text-xs text-zinc-400 italic">No data yet — define a recurring task template above, then spawn it onto the chore board.</p>
+        <p className="text-xs text-zinc-400 italic">No data yet — define a recurring task template above, then spawn it as a chore.</p>
       ) : (
         <ul className="space-y-1">
           {templates.map(t => (
@@ -102,10 +105,10 @@ export function RecurringTemplates() {
                 <p className="text-[10px] text-zinc-400">
                   <span className="text-cyan-400">{t.frequency}</span>
                   {t.room ? ` · ${t.room}` : ''}{t.assignee ? ` · ${t.assignee}` : ''} · {t.effort}
-                  {t.lastSpawnedAt && ` · last spawned ${new Date(t.lastSpawnedAt).toLocaleDateString()}`}
+                  
                 </p>
               </div>
-              <button onClick={() => spawn(t)} title="Spawn onto chore board"
+              <button onClick={() => spawn(t)} title="Add as a chore"
                 className={cn('px-2 py-1 text-[11px] rounded inline-flex items-center gap-1',
                   'bg-cyan-700/40 hover:bg-cyan-600 text-cyan-200 hover:text-white')}>
                 <Zap className="w-3 h-3" />Spawn
