@@ -18,6 +18,7 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { daysUntil, formatMoney, billsDueWithin, localDateString, remainingLabel } from '@/components/household/household-math';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { ds } from '@/lib/design-system';
@@ -105,10 +106,6 @@ type ArtifactData =
   | FamilyMember | MealPlan | Chore | MaintenanceItem
   | Pet | CalendarEvent | BudgetEntry | EmergencyContact;
 
-function localDateString(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Dashboard', icon: Home, types: ['FamilyMember'] },
   { id: 'Family', icon: Users, types: ['FamilyMember'] },
@@ -156,16 +153,9 @@ const seedData: Record<ArtifactType, { title: string; data: Record<string, unkno
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function getDaysUntil(dateStr: string): number {
-  if (!dateStr) return 999;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr); target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
+const getDaysUntil = (dateStr: string): number => daysUntil(dateStr);
 
-function formatCurrency(n: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
-}
+const formatCurrency = formatMoney;
 
 function getSeasonIcon(season: string) {
   switch (season) {
@@ -334,13 +324,12 @@ export function HouseholdHome() {
     return { byCategory, totalBudgeted, totalSpent };
   }, [budgetItems]);
 
-  const billsDueThisWeek = useMemo(() => {
-    return budgetItems.filter(i => {
-      const d = i.data as unknown as BudgetEntry;
-      const days = getDaysUntil(d.dueDate);
-      return days >= 0 && days <= 7 && !d.isPaid;
-    });
-  }, [budgetItems]);
+  const billsDueThisWeek = useMemo(
+    () => billsDueWithin(budgetItems.map(i => ({ item: i, ...(i.data as unknown as BudgetEntry) })), 7).map(x => x.item),
+    [budgetItems]);
+  const billsDueIn30 = useMemo(
+    () => billsDueWithin(budgetItems.map(i => i.data as unknown as BudgetEntry), 30),
+    [budgetItems]);
 
   const birthdaysThisMonth = useMemo(() => {
     const now = new Date();
@@ -526,8 +515,8 @@ export function HouseholdHome() {
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-green-400')}>
           <div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-400" /><span className={ds.textMuted}>Bills Due</span></div>
-          <p className={ds.heading2}>{billsDueThisWeek.length}</p>
-          <p className={ds.textMuted}>this week</p>
+          <p className={ds.heading2}>{billsDueIn30.length}</p>
+          <p className={ds.textMuted}>next 30 days</p>
         </div>
       </div>
 
@@ -1215,9 +1204,13 @@ export function HouseholdHome() {
           </div>
           <div className={cn(ds.panel, 'border-l-4 border-l-neon-cyan')}>
             <p className={ds.textMuted}>Remaining</p>
-            <p className={cn(ds.heading2, totalIncome - totalBudgeted >= 0 ? 'text-neon-cyan' : 'text-red-400')}>
-              {formatCurrency(totalIncome - totalBudgeted)}
-            </p>
+            {remainingLabel(totalIncome, totalBudgeted).show ? (
+              <p className={cn(ds.heading2, totalIncome - totalBudgeted >= 0 ? 'text-neon-cyan' : 'text-red-400')}>
+                {formatCurrency(totalIncome - totalBudgeted)}
+              </p>
+            ) : (
+              <p className={ds.textMuted}>Add income to see what&apos;s left</p>
+            )}
           </div>
         </div>
 
@@ -1697,9 +1690,9 @@ export function HouseholdHome() {
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Rooms', value: maintenanceItems.length, icon: Home },
+          { label: 'House jobs', value: maintenanceItems.length, icon: Home },
           { label: 'Chores Pending', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
-          { label: 'Bills Due', value: items.filter(i => (i.data as unknown as Record<string, unknown>).type === 'BudgetEntry' && i.meta?.status === 'planned').length, icon: CreditCard },
+          { label: 'Bills Due', value: billsDueIn30.length, icon: CreditCard },
           { label: 'Family', value: familyItems.length, icon: Users },
         ].map((stat) => (
           <div key={stat.label} className={ds.panel + ' flex items-center gap-3 p-3'}>

@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import {
   DOMAIN, ROOM_OPTIONS, roomLabel, STATUS_OPTIONS, STATUS_COLORS, statusLabel,
   EXPENSE_KINDS, cardVariants, MAX_MONEY, moneyOutOfRange,
-  type HiProject, type HiDashboard, type HiExpense,
+  type HiProject, type HiDashboard, type HiExpense, HI_CHANGED_EVENT,
 } from './hi-shared';
 
 export function HiStatsHeader() {
@@ -30,14 +30,20 @@ export function HiStatsHeader() {
   const [dashboard, setDashboard] = useState<HiDashboard | null>(null);
 
   useEffect(() => {
-    (async () => {
+    let live = true;
+    const load = async () => {
       const [{ data: list }, { data: dash }] = await Promise.all([
         lensRun<{ projects: HiProject[] }>(DOMAIN, 'project-list', {}),
         lensRun<HiDashboard>(DOMAIN, 'home-improvement-dashboard', {}),
       ]);
+      if (!live) return;
       if (list.ok && list.result) setProjects(list.result.projects || []);
       if (dash.ok && dash.result) setDashboard(dash.result);
-    })();
+    };
+    load();
+    // Any change in a panel below (project, task, expense) tells the tiles to re-read.
+    window.addEventListener(HI_CHANGED_EVENT, load);
+    return () => { live = false; window.removeEventListener(HI_CHANGED_EVENT, load); };
   }, []);
 
   const stats = useMemo(() => ({
@@ -99,6 +105,7 @@ export function ProjectsPanel() {
     const { data } = await lensRun<{ projects: HiProject[] }>(DOMAIN, 'project-list', {});
     if (data.ok && data.result) setProjects(data.result.projects || []);
     setLoading(false);
+    window.dispatchEvent(new Event(HI_CHANGED_EVENT));
   }, []);
 
   const refreshAll = useCallback(async () => { await loadProjects(); }, [loadProjects]);

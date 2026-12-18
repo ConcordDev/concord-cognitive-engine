@@ -7,6 +7,9 @@
 
 export const DOMAIN = 'home-improvement';
 
+/** Fired after any project/task/expense change so the stat tiles re-read the same store as the list. */
+export const HI_CHANGED_EVENT = 'home-improvement:changed';
+
 /**
  * FIX-home-improvement-005 (upper-bound leg): one ceiling for every money
  * field in the lens. The walked absurd value (99999999999) sits four orders
