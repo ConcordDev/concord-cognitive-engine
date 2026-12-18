@@ -15,6 +15,7 @@ vi.mock('@/lib/api/client', () => {
       return { data: { ok: true, result: { person: p } } };
     }
     if (action === 'today-doses') return { data: { ok: true, result: { doses: [] } } };
+    if (action === 'med-add') return { data: { ok: true, result: { medication: { id: 'm9', name: input.name } } } };
     if (action === 'med-list') return { data: { ok: true, result: { medications: [{ id: 'm1', name: 'Warfarin', quantity: 10, refillsRemaining: 1 }, { id: 'm2', name: 'Ibuprofen', quantity: 5, refillsRemaining: 0 }] } } };
     if (action === 'refill-list') return { data: { ok: true, result: { refills: [] } } };
     if (action === 'refills-due') return { data: { ok: true, result: { due: [] } } };
@@ -100,5 +101,27 @@ describe('one-page summary', () => {
     expect(h).toContain('Amoxicillin 250 mg');
     expect(h).toContain('MMR — 2019-06-01');
     expect(h).toContain('Checkup — 2027-01-05 09:00');
+  });
+
+  it('times written with a new medicine become its dose schedule, so a dose can appear in Today', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Medicine name'), { target: { value: 'Lisinopril' } });
+    fireEvent.change(screen.getByLabelText('Times a day'), { target: { value: '8:00, 20:00' } });
+    fireEvent.click(screen.getByText('Add medicine'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'schedule-set')).toBe(true));
+    const sch = calls.find((c) => c.action === 'schedule-set');
+    expect(sch?.input.medId).toBe('m9');
+    expect(sch?.input.times).toEqual(['08:00', '20:00']);
+  });
+
+  it('times that are not times are refused before anything is saved', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Medicine name'), { target: { value: 'Lisinopril' } });
+    fireEvent.change(screen.getByLabelText('Times a day'), { target: { value: 'morning' } });
+    fireEvent.click(screen.getByText('Add medicine'));
+    expect(await screen.findByText(/Write times like 08:00, 20:00/)).toBeTruthy();
+    expect(calls.some((c) => c.action === 'med-add')).toBe(false);
   });
 });

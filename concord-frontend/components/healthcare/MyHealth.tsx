@@ -19,6 +19,9 @@ import { summaryHtml, printHtml, downloadText } from './healthSummary';
 
 export interface Person { id: string; kind: 'self' | 'dependent' | 'pet'; displayName: string; dob?: string; species?: string }
 interface Dose { medId: string; medName: string; time: string; doseAmount: string; status: string }
+function parseTimes(text: string): string[] {
+  return text.split(/[\s,;]+/).map((t) => t.trim()).filter((t) => /^\d{1,2}:\d{2}$/.test(t)).map((t) => { const [h, m] = t.split(':'); return `${h.padStart(2, '0')}:${m}`; }).filter((t) => +t.slice(0, 2) < 24 && +t.slice(3) < 60);
+}
 interface Med { id: string; name: string; strength?: string | null; quantity: number; refillsRemaining: number; hasSchedule?: boolean }
 interface Refill { id: string; medId: string; medName: string; status: string; requestedAt: string }
 interface Due { medId: string; name: string; daysOfSupply: number; urgency: string }
@@ -115,7 +118,7 @@ export function MyHealth({ onOpenChart }: MyHealthProps) {
       <nav aria-label="People" className="flex items-center gap-2 overflow-x-auto pb-1 max-md:flex-nowrap md:flex-wrap [&>*]:shrink-0">
         {people.map((p) => (
           <button key={p.id} onClick={() => setPersonId(p.id)} aria-pressed={p.id === person.id}
-            className={cn('rounded-full border px-3 py-1 text-xs', p.id === person.id ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100' : 'border-white/15 text-gray-300 hover:text-white')}>
+            className={cn('rounded-full border px-3 py-1 text-xs', p.id === person.id ? 'cb-chip-on border-amber-600 bg-amber-100 text-stone-900 font-semibold' : 'border-white/15 text-gray-300 hover:text-white')}>
             {p.displayName}{p.kind === 'pet' && p.species ? ` · ${p.species}` : ''}
           </button>
         ))}
@@ -141,6 +144,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   const [appts, setAppts] = useState<Appt[]>([]);
   const [loading, setLoading] = useState(true);
   const [medName, setMedName] = useState('');
+  const [medTimes, setMedTimes] = useState('');
+  const [timesFor, setTimesFor] = useState<{ id: string; text: string } | null>(null);
   const [medStrength, setMedStrength] = useState('');
   const [imms, setImms] = useState<Imm[]>([]);
   const [vdue, setVdue] = useState<DueResult | null>(null);
@@ -212,8 +217,21 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   async function addMed() {
     if (!medName.trim()) { onNotice({ text: 'Add the medicine name.', tone: 'error' }); return; }
     const names = [...meds.map((m) => m.name), medName.trim()];
-    if (await run('pharmacy', 'med-add', { name: medName, strength: medStrength, personId: pid })) {
-      setMedName(''); setMedStrength(''); setCheck(null);
+    const times = parseTimes(medTimes);
+    if (medTimes.trim() && !times.length) { onNotice({ text: 'Write times like 08:00, 20:00.', tone: 'error' }); return; }
+    let newId: string | null = null;
+    try {
+      const r = await lensRun('pharmacy', 'med-add', { name: medName, strength: medStrength, personId: pid });
+      const d = r.data as { ok?: boolean; error?: string; message?: string; result?: { medication?: { id?: string } } };
+      if (d?.ok === false) { onNotice({ text: d.message || d.error || 'That did not work.', tone: 'error' }); return; }
+      newId = d?.result?.medication?.id || null;
+    } catch { onNotice({ text: 'That did not work. Try again.', tone: 'error' }); return; }
+    if (newId && times.length) {
+      const ok = await run('pharmacy', 'schedule-set', { medId: newId, times });
+      if (!ok) onNotice({ text: 'Medicine added, but the times were not saved. Use Times on the medicine to set them.', tone: 'error' });
+    } else await load();
+    {
+      setMedName(''); setMedStrength(''); setMedTimes(''); setCheck(null);
       if (names.length >= 2) void checkList(names); // every new medicine is checked against the rest of the list
     }
   }
@@ -324,6 +342,13 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
                     <span className="mt-1 block max-w-48"><span className="cb-supply" data-low={due.find((x) => x.medId === m.id)!.daysOfSupply < 7 ? 'true' : 'false'} role="img" aria-label={`About ${due.find((x) => x.medId === m.id)!.daysOfSupply} days of supply left`}><span style={{ width: `${Math.max(4, Math.min(100, (due.find((x) => x.medId === m.id)!.daysOfSupply / 30) * 100))}%` }} /></span></span>
                   )}
                 </span>
+                {timesFor?.id === m.id
+                  ? <span className="inline-flex items-center gap-1.5">
+                      <input aria-label={`Times for ${m.name}`} value={timesFor.text} onChange={(e) => setTimesFor({ id: m.id, text: e.target.value })} placeholder="08:00, 20:00" className="w-32 rounded border border-lattice-border bg-lattice-deep px-2 py-1 text-xs text-white" />
+                      <button onClick={async () => { const t = parseTimes(timesFor.text); if (!t.length) { onNotice({ text: 'Write times like 08:00, 20:00.', tone: 'error' }); return; } if (await run('pharmacy', 'schedule-set', { medId: m.id, times: t }, 'Times saved.')) setTimesFor(null); }} className="text-xs text-cyan-200 hover:text-white">Save times</button>
+                      <button onClick={() => setTimesFor(null)} className="text-xs text-gray-400 hover:text-white">Cancel</button>
+                    </span>
+                  : <button onClick={() => setTimesFor({ id: m.id, text: '' })} className="rounded border border-white/15 px-2 py-0.5 text-xs text-gray-200 hover:text-white">{m.hasSchedule ? 'Change times' : 'Set times'}</button>}
                 {rf
                   ? <span className="inline-flex items-center gap-2 text-xs text-gray-300">Refill requested <button onClick={() => run('pharmacy', 'refill-update', { id: rf.id, status: 'cancelled' }, 'Refill request cancelled.')} className="underline hover:text-white">Cancel request</button></span>
                   : <button onClick={() => run('pharmacy', 'refill-request', { medId: m.id }, `Refill requested for ${m.name}. Call your pharmacy to confirm; this app does not send it.`)} className="rounded border border-white/15 px-2 py-0.5 text-xs text-gray-200 hover:text-white">Request refill</button>}
@@ -333,6 +358,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         </ul>
         <div className="mt-3 flex flex-wrap gap-2">
           <input aria-label="Medicine name" value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="Medicine name" className="min-w-0 flex-1 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <input aria-label="Times a day" value={medTimes} onChange={(e) => setMedTimes(e.target.value)} placeholder="Times (08:00, 20:00)" className="w-44 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
           <input aria-label="Strength" value={medStrength} onChange={(e) => setMedStrength(e.target.value)} placeholder="Strength (500 mg)" className="w-40 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
           <button onClick={addMed} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Add medicine</button>
           <button onClick={() => checkList()} disabled={meds.length < 2 || checking} className="inline-flex items-center gap-1 rounded border border-white/15 px-3 py-1.5 text-xs text-gray-200 hover:text-white disabled:opacity-40"><ShieldAlert className="h-3 w-3" />{checking ? 'Reading labels…' : 'Check my list'}</button>
