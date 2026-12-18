@@ -21,18 +21,12 @@ import {
   Users,
 } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
-import { DepthBadge } from '@/components/lens/DepthBadge';
 import { ShellPreview } from '@/components/lens/ShellPreview';
 import { MobileTabBar } from '@/components/mobile/MobileTabBar';
 import { SubLensQuickNav } from '@/components/lens/SubLensQuickNav';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
-import LiveFeed, { adaptToLiveFeedArticles } from '@/components/lens/LiveFeed';
-import { LensFeedPanel } from '@/components/feeds/LensFeedPanel';
 import { EpicSection } from '@/components/healthcare/EpicSection';
 import type { EpicNav } from '@/components/healthcare/EpicShell';
 
@@ -51,7 +45,6 @@ const COMMANDS: { id: EpicNav; keys: string; description: string }[] = [
 export default function HealthcareLensPage() {
   useLensNav('healthcare');
   useLensIdentity('healthcare');
-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('healthcare');
   const [active, setActive] = useState<EpicNav>('dashboard');
 
   const go = useCallback((id: EpicNav) => setActive(id), []);
@@ -70,7 +63,6 @@ export default function HealthcareLensPage() {
   return (
     <LensShell lensId="healthcare" asMain={false}>
 
-      <DepthBadge lensId="healthcare" size="sm" className="ml-2" />
       <div data-lens-theme="healthcare" className="space-y-4 p-4 pb-20 lg:p-5 lg:pb-6">
         <a href="#healthcare-main" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-[var(--lens-accent)]">
           Skip to clinical ops
@@ -83,7 +75,6 @@ export default function HealthcareLensPage() {
           </div>
           <div className="flex shrink-0 items-center gap-3 pt-2">
             <HeartPulse className="h-4 w-4 text-blue-300" aria-hidden />
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
           </div>
         </header>
 
@@ -91,30 +82,14 @@ export default function HealthcareLensPage() {
           <EpicSection activeNav={active} onNavChange={go} />
         </main>
 
-        {/* Secondary: outbreak wire + realtime insights + feed + sub-lenses.
-            Each renders nothing until it has real content. */}
-        <LiveFeed
-          articles={adaptToLiveFeedArticles(realtimeData as Record<string, unknown> | null)}
-          domain="healthcare"
-          isLive={isLive}
-          lastUpdated={lastUpdated}
-          limit={8}
-        />
-        <RealtimeDataPanel
-          domain="healthcare"
-          data={realtimeData}
-          isLive={isLive}
-          lastUpdated={lastUpdated}
-          insights={insights}
-          compact
-        />
-        <LensFeedPanel lensId="healthcare" />
+        {/* No live feed, realtime panel or live indicator here: nothing on this lens is live, and a feed of unrelated items
+            (an arXiv paper tagged healthcare) read as clinical content. */}
         <SubLensQuickNav lensId="healthcare" />
 
         <div className="border-t border-white/5 pt-3 text-center">
           <p className="text-[11px] text-zinc-500">
-            This tool is for organizational purposes only. Not a substitute for professional medical
-            advice, diagnosis, or treatment.
+            Not a medical device. Not medical advice. Your records here are private to you. FDA drug
+            labels come from openFDA; provider listings come from the public NPI registry.
           </p>
         </div>
       </div>
