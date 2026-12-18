@@ -43,3 +43,6 @@
 @media (prefers-reduced-motion: reduce) {
   .fridge-door *, .fridge-door .fd-magnet-done { animation: none !important; transition: none !important; }
 }
+
+/* Phone: the room bar is fixed at the bottom, so content gets room under it and nothing sits behind it. */
+@media (max-width: 599px) { .fridge-door { padding-bottom: 96px; border-radius: 0; } }

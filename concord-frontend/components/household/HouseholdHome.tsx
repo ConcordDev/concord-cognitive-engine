@@ -2,6 +2,7 @@
 
 import '@/components/household/door/door.css';
 import { doorFontVars } from '@/components/household/door/doorFonts';
+import { RoomBar } from '@/components/household/door/RoomBar';
 import { motion } from 'framer-motion';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -246,6 +247,20 @@ export function HouseholdHome() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [showEditor]);
+  // Number keys 1-9 jump to a room (not while typing); Escape closes an open result.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[1-9]$/.test(e.key)) {
+        const room = MODE_TABS[Number(e.key) - 1];
+        if (room) { e.preventDefault(); setMode(room.id); setStatusFilter('all'); setSearchQuery(''); }
+      } else if (e.key === 'Escape') { setActionResult(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [mealWeekOffset, setMealWeekOffset] = useState(0);
   const [selectedBudgetMonth, setSelectedBudgetMonth] = useState(() => {
@@ -1498,6 +1513,7 @@ export function HouseholdHome() {
       cta={{ label: MODE_CTA[mode], icon: Plus, onClick: () => openNew(), title: MODE_CTA[mode] }}
     >
     <div data-lens-theme="household" className={`fridge-door ${doorFontVars} space-y-6`}>
+      <RoomBar room={mode} onRoom={(r) => { setMode(r); setStatusFilter('all'); setSearchQuery(''); }} />
 
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
