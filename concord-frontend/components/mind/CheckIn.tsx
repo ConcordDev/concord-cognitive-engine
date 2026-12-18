@@ -133,7 +133,7 @@ export function CheckIn({ onSaved }: { onSaved?: () => void }) {
         {saved && <span role="status" className="text-sm">Saved</span>}
         {error && <span role="alert" className="text-sm">{error}</span>}
       </div>
-      {risk && <CrisisCard />}
+      {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
     </section>
   );
 }
