@@ -38,7 +38,7 @@ interface Props {
   inputId?: string;
 }
 
-export function RecipientSearchInput({ value, onChange, placeholder = 'Recipient — search by username or paste a userId', className, inputId }: Props) {
+export function RecipientSearchInput({ value, onChange, placeholder = 'Name or @handle', className, inputId }: Props) {
   const [results, setResults] = useState<UserResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -125,7 +125,7 @@ export function RecipientSearchInput({ value, onChange, placeholder = 'Recipient
             </button>
           ))}
           {!loading && errored && (
-            <p className="px-3 py-1.5 text-[11px] text-gray-400">Search unavailable — you can still paste an exact userId.</p>
+            <p className="px-3 py-1.5 text-[11px] text-gray-400">Search is not available right now. Try again in a moment.</p>
           )}
         </div>
       )}

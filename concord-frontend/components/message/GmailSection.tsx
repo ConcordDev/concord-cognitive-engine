@@ -196,7 +196,7 @@ export function GmailSection() {
         <div className="p-6 text-center space-y-3">
           <Mail className="w-8 h-8 text-rose-400/60 mx-auto" />
           <p className="text-sm text-gray-300">Connect your Gmail to read and send mail here.</p>
-          <p className="text-xs text-gray-400">Concord requests read + send access; tokens are encrypted at rest and used only for your inbox.</p>
+          <p className="text-xs text-gray-400">Concord asks for permission to read and send mail, and uses it only for your inbox. You can disconnect at any time.</p>
           <button onClick={() => void connect()} className="px-4 py-2 rounded bg-rose-500/30 text-rose-200 text-sm hover:bg-rose-500/40">
             Connect Gmail
           </button>

@@ -45,7 +45,6 @@ vi.mock('@/components/lens/AutoActionStrip', () => ({ AutoActionStrip: () => nul
 vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
 vi.mock('@/components/lens/DepthBadge', () => ({ DepthBadge: () => null }));
 vi.mock('@/components/lens/ManifestActionBar', () => ({ ManifestActionBar: () => null }));
-vi.mock('@/components/message/MessagingRepos', () => ({ MessagingRepos: () => null }));
 vi.mock('@/components/message/LabelManagerPanel', () => ({ LabelManagerPanel: () => null }));
 vi.mock('@/components/message/ThreadLabelBar', () => ({ ThreadLabelBar: () => null }));
 vi.mock('@/components/message/RecipientSearchInput', () => ({
