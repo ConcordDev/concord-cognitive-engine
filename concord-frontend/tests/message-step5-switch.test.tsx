@@ -7,6 +7,6 @@ describe('Messages view switch (step 5)', () => {
     const src = readFileSync(join(__dirname, '..', 'app', 'lenses', 'message', 'page.tsx'), 'utf8');
     expect(src).not.toMatch(/AnimatePresence/);
     expect(src).not.toMatch(/mode="wait"/);
-    expect(src).toMatch(/<Panel key=\{active\}/);
+    expect(src).toMatch(/active === 'chats' && <TubeDesk/);
   });
 });

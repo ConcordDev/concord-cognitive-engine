@@ -7,6 +7,7 @@
 import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { registerHeartbeat } from "../emergent/heartbeat-registry.js";
 import { isBlocked } from "../emergent/social-layer.js";
+import { lookupUserIdentity } from "../lib/user-identity.js";
 import { submitReport } from "../lib/content-moderation.js";
 export default function registerMessageActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -565,6 +566,19 @@ export default function registerMessageActions(registerLensAction) {
     addMember(s, ch, userId);
     saveMessageState();
     return { ok: true, result: { channel: ch } };
+  });
+
+  // Who is in a conversation, by name. Only members can ask.
+  registerLensAction("message", "channels-members", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = msgActor(ctx);
+    const ch = s.channelIndex.get(String(params.channelId || ""));
+    if (!ch || !isChannelMember(ch, userId)) return { ok: false, error: "not a participant" };
+    const members = (ch.participants || []).map(String).map((id) => {
+      const ident = lookupUserIdentity(ctx?.db || null, id);
+      return { id, name: ident.displayName || null, handle: ident.username || null, isYou: id === userId, isCreator: ch.createdBy === id };
+    });
+    return { ok: true, result: { members } };
   });
 
   registerLensAction("message", "channels-leave", (ctx, _a, params = {}) => {

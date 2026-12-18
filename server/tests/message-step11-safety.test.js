@@ -53,3 +53,19 @@ describe("Messages safety", () => {
     assert.ok(JSON.stringify(mine).includes(mid));
   });
 });
+
+describe("Messages members list", () => {
+  it("members can see who is in a conversation; outsiders can't", async () => {
+    globalThis._concordSTATE = {};
+    const reg = new Map();
+    const mod = await import("../domains/message.js");
+    mod.default((d, n, h) => reg.set(`${d}.${n}`, h));
+    const run = (n, user, params) => reg.get(`message.${n}`)({ actor: { userId: user }, db: null }, {}, params);
+    const made = run("channels-create", "alice", { name: "crew3", kind: "group_dm", participants: ["bob"] });
+    const id = made.result.channel.id;
+    const ok = run("channels-members", "bob", { channelId: id });
+    assert.equal(ok.ok, true);
+    assert.deepEqual(ok.result.members.map((m) => m.id).sort(), ["alice", "bob"]);
+    assert.equal(run("channels-members", "mallory", { channelId: id }).ok, false);
+  });
+});

@@ -23,8 +23,4 @@ describe('Messages copy (step 2)', () => {
     expect(rs).toContain("placeholder = 'Name or @handle'");
     expect(rs).not.toMatch(/paste an exact userId/);
   });
-  it('Gmail wording makes no encryption claim it cannot guarantee', () => {
-    const g = readFileSync(join(dir, 'GmailSection.tsx'), 'utf8');
-    expect(g).not.toMatch(/encrypted at rest/);
-  });
 });

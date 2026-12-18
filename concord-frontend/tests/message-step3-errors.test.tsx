@@ -12,7 +12,7 @@ vi.mock('@/store/ui', () => ({
 }));
 
 import { OperatorErrorBanner } from '@/components/common/OperatorErrorBanner';
-import { plainSendError } from '@/components/message/InboxPanel';
+import { plainSendError } from '@/components/message/sendErrors';
 
 describe('Messages errors (step 3)', () => {
   beforeEach(() => { role = 'member'; });

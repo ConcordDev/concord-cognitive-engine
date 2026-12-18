@@ -1,16 +1,13 @@
 'use client';
 
 /**
- * Message — one Gmail/Slack messaging desk.
- *
- * Single view union (inbox | workbench | labels | connect). Inline DM
- * compose/thread, floating workbench modal, and stacked Gmail/Slack/Repos
- * surfaces extracted to panels. Page is a thin shell (paper/government gold).
+ * Messages: one desk for everyone you talk to. Chats (people, groups and channels
+ * in a single list), Gmail, saved/search, and labels. The look is "The Pneumatic
+ * Tube": frosted grey, capsule bubbles, one violet for every action.
  */
 
-import { useEffect, useState, type ComponentType } from 'react';
-import { Inbox, Wrench, Tags, Plug, Plus, Mail } from 'lucide-react';
-import { MailClient } from '@/components/mail/client/MailClient';
+import { useEffect, useState } from 'react';
+import { MessagesSquare, Wrench, Tags, Mail } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
@@ -19,118 +16,83 @@ import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { cn } from '@/lib/utils';
-import { InboxPanel, requestMessageCompose } from '@/components/message/InboxPanel';
+import { TubeDesk } from '@/components/message/tube/TubeDesk';
 import { WorkbenchPanel } from '@/components/message/WorkbenchPanel';
 import { LabelManagerPanel } from '@/components/message/LabelManagerPanel';
-import { ConnectPanel } from '@/components/message/ConnectPanel';
+import { MailClient } from '@/components/mail/client/MailClient';
 
-type MessageView = 'inbox' | 'gmail' | 'workbench' | 'labels' | 'connect';
+type MessageView = 'chats' | 'workbench' | 'labels' | 'gmail';
 
-const VIEWS: { id: MessageView; label: string; keys: string; hint: string; icon: typeof Inbox }[] = [
-  { id: 'inbox', label: 'Inbox', keys: '1', hint: 'Direct messages', icon: Inbox },
-  { id: 'gmail', label: 'Gmail', keys: '5', hint: 'Your Gmail inbox and player mail', icon: Mail },
-  { id: 'workbench', label: 'Workbench', keys: '2', hint: 'Saved · search · voice', icon: Wrench },
+const VIEWS: { id: MessageView; label: string; keys: string; hint: string; icon: typeof MessagesSquare }[] = [
+  { id: 'chats', label: 'Chats', keys: '1', hint: 'People, groups and channels', icon: MessagesSquare },
+  { id: 'workbench', label: 'Saved & search', keys: '2', hint: 'Saved · search · voice', icon: Wrench },
   { id: 'labels', label: 'Labels', keys: '3', hint: 'Label manager', icon: Tags },
-  { id: 'connect', label: 'Connect', keys: '4', hint: 'Gmail · Slack · repos', icon: Plug },
+  { id: 'gmail', label: 'Gmail', keys: '4', hint: 'Your Gmail inbox and player mail', icon: Mail },
 ];
-
-function GmailPanel() {
-  return <MailClient />;
-}
-
-const PANELS: Record<MessageView, ComponentType> = {
-  inbox: InboxPanel,
-  gmail: GmailPanel,
-  workbench: WorkbenchPanel,
-  labels: LabelManagerPanel,
-  connect: ConnectPanel,
-};
 
 export default function MessageLensPage() {
   useLensNav('message');
   useLensIdentity('message');
   const { isLive, lastUpdated } = useRealtimeLens('message');
-  const [active, setActive] = useState<MessageView>('inbox');
+  const [active, setActive] = useState<MessageView>('chats');
+  const [composeSignal, setComposeSignal] = useState(0);
   // The old Mail page and the Gmail sign-in return land here with ?view=gmail.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (new URLSearchParams(window.location.search).get('view') === 'gmail') setActive('gmail');
   }, []);
 
-  const compose = () => {
-    setActive('inbox');
-    // Pending-flag request, not a bare rAF event: when the inbox panel
-    // still has to mount (view switch + exit animation), an event
-    // dispatched on the next frame fires before any listener exists
-    // and the click is lost (FIX-message-001).
-    requestMessageCompose();
-  };
-
   useLensCommand(
-    VIEWS.map((v) => ({
-      id: `view-${v.id}`,
-      keys: v.keys,
-      description: `${v.label} — ${v.hint}`,
-      category: 'navigation' as const,
-      action: () => setActive(v.id),
-    })),
+    [
+      ...VIEWS.map((v) => ({
+        id: `view-${v.id}`,
+        keys: v.keys,
+        description: `${v.label} — ${v.hint}`,
+        category: 'navigation' as const,
+        action: () => setActive(v.id),
+      })),
+      { id: 'new-message', keys: 'c', description: 'New message', category: 'actions' as const, action: () => { setActive('chats'); setComposeSignal((n) => n + 1); } },
+    ],
     { lensId: 'message' },
   );
 
-
-  const Panel = PANELS[active];
-
   return (
     <LensShell lensId="message" asMain={false}>
-
-      <div data-lens-theme="message" className="relative min-h-full px-8 pb-28 pt-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Messages</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-3 pt-2">
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
-          </div>
+      <div data-lens-theme="message" className="relative min-h-full px-3 pb-24 pt-4 sm:px-8 sm:pt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <nav className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Message views">
+            {VIEWS.map((v) => {
+              const Icon = v.icon;
+              const on = active === v.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setActive(v.id)}
+                  aria-current={on ? 'page' : undefined}
+                  title={`${v.hint} (${v.keys})`}
+                  className={cn(
+                    'inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] transition-colors',
+                    on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden />
+                  {v.label}
+                  <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/40 sm:inline-block">{v.keys}</kbd>
+                </button>
+              );
+            })}
+          </nav>
+          <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
         </div>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Message views">
-          {VIEWS.map((v) => {
-            const Icon = v.icon;
-            const on = active === v.id;
-            return (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => setActive(v.id)}
-                aria-current={on ? 'page' : undefined}
-                title={`${v.hint} (${v.keys})`}
-                className={cn(
-                  'inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-1.5 text-[14px] transition-colors',
-                  on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
-                )}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                {v.label}
-                <kbd aria-hidden="true" className="hidden rounded border border-white/10 bg-white/5 px-1 py-0.5 font-mono text-[10px] text-white/30 sm:inline-block">{v.keys}</kbd>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* No exit animation: the panel changes in the same frame as the tab (FIX-messages-004). */}
-        <Panel key={active} />
+        {/* No exit animation: the view changes in the same frame as the tab (FIX-messages-004). */}
+        {active === 'chats' && <TubeDesk composeSignal={composeSignal} />}
+        {active === 'gmail' && <MailClient />}
+        {active === 'workbench' && <WorkbenchPanel />}
+        {active === 'labels' && <LabelManagerPanel />}
 
         <CrossLensRecentsPanel lensId="message" sinceDays={7} limit={6} hideWhenEmpty className="mt-6" />
-
-        <button
-          type="button"
-          onClick={compose}
-          title="New message"
-          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 min-h-[44px] max-w-[calc(100vw-6.5rem)] px-4 py-2.5 sm:px-6 sm:py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 md:bottom-8 lg:right-8"
-        >
-          <Plus className="h-4 w-4" />
-          New message
-        </button>
       </div>
     </LensShell>
   );
