@@ -16,10 +16,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Brain, Heart, Shield, AlertTriangle, Sparkles, Loader2, LifeBuoy, Sun, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 
 // `copingStrategies` and `wellnessScore` (server/domains/mentalhealth.js) are
 // the two real macros in this domain with no other bespoke home — every other
@@ -57,8 +54,6 @@ export default function MentalHealthLensPage() {
       action: () => setView(v.id),
     })),
   ], { lensId: 'mental-health' });
-
-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('mental-health');
 
   // ── Coping strategies ──────────────────────────────────────────────
   const [selectedTriggers, setSelectedTriggers] = useState<string[]>([]);
@@ -163,7 +158,6 @@ export default function MentalHealthLensPage() {
         subtitle="Mood tracking, journaling, coping strategies and crisis support. For self-reflection, not treatment."
         actions={(
           <>
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
             <DTUExportButton domain="mental-health" data={{}} compact />
           </>
         )}
@@ -198,7 +192,6 @@ export default function MentalHealthLensPage() {
           {view === 'today' && (
             <>
               <MentalHealthSection />
-      <RealtimeDataPanel domain="mental-health" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
 
             </>
           )}
