@@ -125,7 +125,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const s = STATE.mentalHealthLens;
     for (const k of [
       "sessions", "courses", "moods", "breathing", "sleep", "gratitude", "goal",
-      "companion", "factors", "reminders", "worksheets", "safetyPlan",
+      "companion", "factors", "reminders", "worksheets", "safetyPlan", "journal",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -495,6 +495,73 @@ export default function registerMentalhealthActions(registerLensAction) {
     entry.items = items;
     saveMhState();
     return { ok: true, result: { entry, riskFlag: riskCheck(items).flag } };
+  });
+
+  // ── Journal ─────────────────────────────────────────────────────────
+  // A free-form journal: prompts to start from, drafts that keep, edit,
+  // delete, search and export. Owner-scoped and risk-checked like every
+  // other free-text save here.
+  const JOURNAL_PROMPTS = [
+    "What is on your mind right now?",
+    "What happened today that you want to remember?",
+    "What is one thing that felt hard, and what helped even a little?",
+    "What would you tell a friend who felt the way you do now?",
+    "What are you looking forward to, however small?",
+    "What do you need more of this week? Less of?",
+  ];
+  const JOURNAL_MAX_CHARS = 20000;
+
+  registerLensAction("mental-health", "journal-prompts", (_ctx, _a, _params = {}) =>
+    ({ ok: true, result: { prompts: JOURNAL_PROMPTS } }));
+
+  registerLensAction("mental-health", "journal-save", (ctx, _a, params = {}) => {
+    try {
+      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const body = String(params.body ?? "").slice(0, JOURNAL_MAX_CHARS);
+      const title = String(params.title ?? "").trim().slice(0, 120);
+      const prompt = params.prompt == null ? null : String(params.prompt).slice(0, 200);
+      const status = params.status === "draft" ? "draft" : "saved";
+      if (!body.trim() && status !== "draft") return { ok: false, error: "empty_entry", message: "Write something first." };
+      const list = mhListB(s.journal, mhAid(ctx));
+      let entry = params.id ? list.find((e) => e.id === String(params.id)) : null;
+      if (params.id && !entry) return { ok: false, error: "not_found", message: "That entry is not in your journal." };
+      const now = mhNow();
+      if (!entry) {
+        entry = { id: mhId("jrn"), title, body, prompt, status, date: mhDay(now), createdAt: now, updatedAt: now };
+        list.push(entry);
+      } else {
+        entry.title = title; entry.body = body; entry.status = status;
+        if (params.prompt !== undefined) entry.prompt = prompt;
+        entry.updatedAt = now;
+      }
+      saveMhState();
+      return { ok: true, result: { entry, riskFlag: riskCheck([title, body]).flag } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("mental-health", "journal-list", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const q = String(params.q ?? "").trim().toLowerCase();
+    const all = [...(s.journal.get(mhAid(ctx)) || [])].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const entries = q ? all.filter((e) => `${e.title}\n${e.body}`.toLowerCase().includes(q)) : all;
+    return { ok: true, result: { entries, count: entries.length, total: all.length } };
+  });
+
+  registerLensAction("mental-health", "journal-delete", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.journal.get(mhAid(ctx)) || [];
+    const idx = list.findIndex((e) => e.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "not_found", message: "That entry is not in your journal." };
+    list.splice(idx, 1);
+    saveMhState();
+    return { ok: true, result: { deleted: String(params.id) } };
+  });
+
+  registerLensAction("mental-health", "journal-export", (ctx, _a, _params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const entries = [...(s.journal.get(mhAid(ctx)) || [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const md = entries.map((e) => `## ${e.date}${e.title ? ` — ${e.title}` : ""}${e.status === "draft" ? " (draft)" : ""}\n\n${e.prompt ? `> ${e.prompt}\n\n` : ""}${e.body}\n`).join("\n");
+    return { ok: true, result: { fileName: "journal.md", mime: "text/markdown", text: md || "No journal entries yet.\n", count: entries.length } };
   });
 
   // ── Goal ────────────────────────────────────────────────────────────
