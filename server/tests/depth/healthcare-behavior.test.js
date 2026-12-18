@@ -288,22 +288,19 @@ describe("healthcare — scheduling, devices & insurance (wave 7 top-up)", () =>
   let ctx;
   before(async () => { ctx = await depthCtx("healthcare-topup-sched"); });
 
-  it("appointment-book rounds copay + defaults bad kind to in_person → appointment-list", async () => {
-    const book = await lensRun("healthcare", "appointment-book", {
-      params: { providerId: "npi_123", date: "2026-07-01", time: "09:00", kind: "carrier_pigeon", copayUsd: 25.009 },
+  it("appointment-add defaults a bad kind to in_person → appointment-list", async () => {
+    const add = await lensRun("healthcare", "appointment-add", {
+      params: { title: "Dr Park", date: "2026-07-01", time: "09:00", kind: "carrier_pigeon" },
     }, ctx);
-    assert.equal(book.result.appointment.kind, "in_person"); // invalid kind → default
-    assert.equal(book.result.appointment.copayUsd, 25.01);   // round(25.009*100)/100
-    assert.equal(book.result.appointment.copayStatus, "unpaid");
-    const apptId = book.result.appointment.id;
+    assert.equal(add.result.appointment.kind, "in_person"); // invalid kind → default
+    const apptId = add.result.appointment.id;
     const list = await lensRun("healthcare", "appointment-list", {}, ctx);
     assert.ok(list.result.appointments.some((a) => a.id === apptId));
   });
 
-  it("appointment-book rejects missing date/time", async () => {
-    const bad = await lensRun("healthcare", "appointment-book", { params: { providerId: "npi_x" } }, ctx);
+  it("appointment-add rejects a missing date/time", async () => {
+    const bad = await lensRun("healthcare", "appointment-add", { params: { title: "Dr Park" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /providerId, date, time required/);
   });
 
   it("device-ingest flags glucose 180 'high' (range 70-140) → device-readings trend 'up'", async () => {

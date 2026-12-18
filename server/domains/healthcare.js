@@ -2,7 +2,6 @@
 // Domain actions for healthcare: drug interaction checks, protocol matching, patient summaries.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
-import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED } from "../lib/stripe.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { listProtocols, listSpecialties } from "../lib/healthcare-protocols.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -733,129 +732,90 @@ export default function registerHealthcareActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
-  registerLensAction("healthcare", "appointment-book", (ctx, _artifact, params = {}) => {
+  // Appointments the person ALREADY has, typed in. Nothing here contacts a
+  // provider, books a slot or takes a payment. Provider search (NPI registry)
+  // is for finding a phone number and address.
+  const APPT_KINDS = ["telehealth", "in_person"];
+  const APPT_STATUS = ["upcoming", "done", "cancelled"];
+  const cleanAppt = (params, base = {}) => {
+    const title = String(params.title ?? params.providerName ?? base.title ?? "").trim().slice(0, 120);
+    const date = String(params.date ?? base.date ?? "").trim();
+    const time = String(params.time ?? base.time ?? "").trim();
+    if (!title) return { error: "Say who or what the appointment is with." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Date must look like 2026-07-01." };
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: "Time must look like 09:30." };
+    const rem = params.reminderMinutes ?? base.reminderMinutes ?? null;
+    const reminderMinutes = rem === null || rem === "" ? null : Math.round(Number(rem));
+    if (reminderMinutes !== null && (!Number.isFinite(reminderMinutes) || reminderMinutes < 0 || reminderMinutes > 10080)) return { error: "Reminder must be between 0 minutes and 7 days before." };
+    return {
+      value: {
+        title, date, time,
+        kind: APPT_KINDS.includes(params.kind) ? params.kind : (base.kind || "in_person"),
+        place: String(params.place ?? base.place ?? "").trim().slice(0, 200),
+        note: String(params.note ?? base.note ?? "").trim().slice(0, 1000),
+        personId: String(params.personId ?? base.personId ?? "").trim() || null,
+        reminderMinutes,
+      },
+    };
+  };
+
+  registerLensAction("healthcare", "appointment-add", (ctx, _artifact, params = {}) => {
   try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const providerId = String(params.providerId || "");
-    const date = String(params.date || "");
-    const time = String(params.time || "");
-    const kind = ["telehealth", "in_person"].includes(params.kind) ? params.kind : "in_person";
-    if (!providerId || !date || !time) return { ok: false, error: "providerId, date, time required" };
+    const c = cleanAppt(params);
+    if (c.error) return { ok: false, error: "invalid_input", message: c.error };
     if (!state.appointments.has(userId)) state.appointments.set(userId, []);
-    const copayUsd = Number(params.copayUsd);
-    const appt = {
-      id: `appt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      providerId, date, time, kind,
-      copayUsd: Number.isFinite(copayUsd) && copayUsd > 0 ? Math.round(copayUsd * 100) / 100 : 0,
-      copayStatus: "unpaid",
-      status: "booked", bookedAt: new Date().toISOString(),
-    };
+    const appt = { id: `appt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, ...c.value, status: "upcoming", addedAt: new Date().toISOString() };
     state.appointments.get(userId).push(appt);
     saveStateIfAvailable();
     return { ok: true, result: { appointment: appt } };
     } catch (e) { return handlerFailure(e); }
 });
 
-  /**
-   * appointment-charge-copay — Stripe PaymentIntent for the appointment
-   * co-pay. Returns { clientSecret, paymentIntentId } so the patient-
-   * portal frontend can confirm via Stripe Elements. The webhook
-   * (server/economy/stripe.js payment_intent.succeeded) marks the
-   * appointment copayStatus:'paid' on capture.
-   *
-   * Per "everything must be real" directive: real Stripe API call,
-   * env-gated by STRIPE_SECRET_KEY, no synthetic copay processor.
-   */
-  registerLensAction("healthcare", "appointment-charge-copay", async (ctx, _artifact, params = {}) => {
+  registerLensAction("healthcare", "appointment-update", (ctx, _artifact, params = {}) => {
+  try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const apptId = String(params.appointmentId || params.id || "");
-    if (!apptId) return { ok: false, error: "appointmentId required" };
-    const list = state.appointments.get(userId) || [];
-    const appt = list.find((a) => a.id === apptId);
+    const appt = (state.appointments.get(userId) || []).find((a) => a.id === String(params.id || ""));
     if (!appt) return { ok: false, error: "appointment not found" };
-    if (appt.copayStatus === "paid") return { ok: false, error: "copay already paid" };
-    if (!appt.copayUsd || appt.copayUsd <= 0) return { ok: false, error: "appointment has no copay amount" };
+    const c = cleanAppt(params, appt);
+    if (c.error) return { ok: false, error: "invalid_input", message: c.error };
+    Object.assign(appt, c.value);
+    if (APPT_STATUS.includes(params.status)) appt.status = params.status;
+    appt.updatedAt = new Date().toISOString();
+    saveStateIfAvailable();
+    return { ok: true, result: { appointment: appt } };
+    } catch (e) { return handlerFailure(e); }
+});
 
-    if (!stripeSecretKey()) {
-      return {
-        ok: false,
-        error: "Stripe not configured. Set STRIPE_SECRET_KEY env to enable co-pay charges.",
-      };
-    }
-    const amountCents = Math.round(appt.copayUsd * 100);
-    if (amountCents < 50) return { ok: false, error: "copay below Stripe minimum ($0.50 USD)" };
-    // A co-pay belongs to the provider. It may only be charged into the
-    // provider's own connected Stripe account — never Concord's. Providers
-    // found through the NPI registry are not Concord accounts, so their
-    // co-pay is paid to the practice directly and no charge is made here.
-    const payee = payeeConnectedAccount(ctx, appt.providerId);
-    if (!payee) {
-      return {
-        ok: false,
-        code: PAYEE_NOT_CONNECTED,
-        error: "This provider does not take payment through Concord. Pay the co-pay to the practice directly; no charge was made.",
-      };
-    }
-
-    try {
-      const url = `https://api.stripe.com/v1/payment_intents`;
-      const body = new URLSearchParams({
-        amount: String(amountCents),
-        currency: "usd",
-        "automatic_payment_methods[enabled]": "true",
-        description: `Co-pay for appointment ${appt.id} (${appt.date} ${appt.time})`,
-        "metadata[concord_user_id]": userId,
-        "metadata[concord_appointment_id]": appt.id,
-        "metadata[concord_purpose]": "healthcare_copay",
-        ...destinationChargeFields(payee, amountCents),
-      }).toString();
-      const r = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${stripeSecretKey()}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Stripe-Version": "2025-09-30.acacia",
-        },
-        body,
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(`${r.status}: ${data?.error?.message || "unknown"}`);
-      appt.copayStatus = "pending";
-      appt.stripePaymentIntentId = data.id;
-      saveStateIfAvailable();
-      return {
-        ok: true,
-        result: {
-          clientSecret: data.client_secret,
-          paymentIntentId: data.id,
-          copayUsd: appt.copayUsd,
-          status: data.status,
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `stripe copay intent failed: ${e instanceof Error ? e.message : String(e)}` };
-    }
-  });
+  registerLensAction("healthcare", "appointment-delete", (ctx, _artifact, params = {}) => {
+  try {
+    const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const list = state.appointments.get(userId) || [];
+    const i = list.findIndex((a) => a.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "appointment not found" };
+    list.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: true } };
+    } catch (e) { return handlerFailure(e); }
+});
 
   /**
-   * appointment-list — lists appointments for the caller, sorted by date
-   * desc. Supports optional status filter (booked|completed|cancelled|all)
-   * and copay filter (unpaid|pending|paid|all).
+   * appointment-list — the caller's typed-in appointments, soonest first for
+   * upcoming ones. Optional status filter (upcoming|done|cancelled|all) and
+   * personId filter.
    */
   registerLensAction("healthcare", "appointment-list", (ctx, _artifact, params = {}) => {
   try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const status = ["booked", "completed", "cancelled", "all"].includes(params.status) ? params.status : "all";
-    const copayStatus = ["unpaid", "pending", "paid", "all"].includes(params.copayStatus) ? params.copayStatus : "all";
+    const status = [...APPT_STATUS, "all"].includes(params.status) ? params.status : "all";
+    const personId = params.personId ? String(params.personId) : null;
     const list = state.appointments.get(userId) || [];
-    const filtered = list.filter((a) => {
-      if (status !== "all" && a.status !== status) return false;
-      if (copayStatus !== "all" && (a.copayStatus || "unpaid") !== copayStatus) return false;
-      return true;
-    }).slice().sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+    const filtered = list.filter((a) => (status === "all" || a.status === status) && (!personId || a.personId === personId))
+      .slice().sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
     return { ok: true, result: { appointments: filtered } };
     } catch (e) { return handlerFailure(e); }
 });

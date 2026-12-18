@@ -1,153 +1,120 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Calendar, Search, Loader2, Video, MapPin, CreditCard, ListChecks } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Calendar, Search, Loader2, Phone, MapPin, Trash2, Pencil, Plus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { StripePaymentForm } from '@/components/payment/StripePaymentForm';
 import { SkeletonTableRows } from '@/components/ui';
 import { InlineNotice, type Notice } from './InlineNotice';
 
-interface MyAppointment {
-  id: string; providerId: string; date: string; time: string; kind: 'in_person' | 'telehealth';
-  status: 'booked' | 'completed' | 'cancelled'; copayUsd?: number; copayStatus?: 'unpaid' | 'pending' | 'paid';
+/**
+ * Appointments. This lens does not book anything: it cannot see any
+ * office's calendar. So it does two honest things — it finds an office's
+ * public phone number and address (NPI registry) so you can call, and it
+ * keeps a list of appointments you already have, with a reminder time.
+ */
+
+export interface Appointment {
+  id: string;
+  title: string;
+  providerName?: string;
+  date: string;
+  time: string;
+  kind: string;
+  place?: string;
+  note?: string;
+  personId?: string;
+  reminderMinutes?: number;
+  status: 'upcoming' | 'done' | 'cancelled';
 }
 
 export interface Provider {
   id: string;
   name: string;
-  specialty: string;
-  practice: string;
-  inNetwork: boolean;
-  nextSlot?: string;
-  acceptsTelehealth: boolean;
-  rating?: number;
-  distanceMi?: number;
+  specialty?: string;
+  practice?: string | null;
+  phone?: string | null;
 }
 
-export interface AppointmentSlot {
-  providerId: string;
-  date: string;
-  time: string;
-  kind: 'in_person' | 'telehealth';
-}
+const REMINDERS: Array<[number, string]> = [
+  [0, 'No reminder'], [60, '1 hour before'], [1440, '1 day before'], [10080, '1 week before'],
+];
+
+interface Draft { title: string; date: string; time: string; place: string; note: string; reminderMinutes: number }
+const EMPTY: Draft = { title: '', date: '', time: '', place: '', note: '', reminderMinutes: 1440 };
 
 export function AppointmentScheduler() {
   const [notice, setNotice] = useState<Notice>(null);
+  const [view, setView] = useState<'mine' | 'find'>('mine');
+
   const [specialty, setSpecialty] = useState('Primary care');
-  const [insurance, setInsurance] = useState('');
   const [zipCode, setZipCode] = useState('');
   const [providers, setProviders] = useState<Provider[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  const [list, setList] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null);
-  const [slots, setSlots] = useState<AppointmentSlot[]>([]);
-  const [bookingId, setBookingId] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState<{ providerId: string; slot: AppointmentSlot; appointmentId?: string; copayUsd?: number } | null>(null);
-  const [copayUsd, setCopayUsd] = useState<string>('');
-  const [copayIntent, setCopayIntent] = useState<{ clientSecret: string; copayUsd: number } | null>(null);
-  const [copayMessage, setCopayMessage] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
-  // healthcare.appointment-list — was a real, working macro (status +
-  // copay-status filters) with no view anywhere: once booked, an
-  // appointment vanished from the UI with no way to see it again.
-  const [view, setView] = useState<'book' | 'mine'>('book');
-  const [myAppointments, setMyAppointments] = useState<MyAppointment[]>([]);
-  const [myLoading, setMyLoading] = useState(false);
-  const [payingId, setPayingId] = useState<string | null>(null);
-  const [myCopayIntent, setMyCopayIntent] = useState<{ appointmentId: string; clientSecret: string; copayUsd: number } | null>(null);
-
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- search is a stable closure; run once on mount
-  useEffect(() => { search(); }, []);
-
-  async function loadMyAppointments() {
-    setMyLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const res = await lensRun<{ appointments: MyAppointment[] }>({ domain: 'healthcare', action: 'appointment-list', input: { status: 'all', copayStatus: 'all' } });
-      setMyAppointments(res.data?.result?.appointments || []);
-    } catch (e) { console.error('[MyAppointments] failed', e); }
-    finally { setMyLoading(false); }
-  }
-  useEffect(() => { if (view === 'mine') loadMyAppointments(); }, [view]);
-
-  async function chargeMyCopay(appointmentId: string) {
-    setPayingId(appointmentId);
-    try {
-      const res = await lensRun({ domain: 'healthcare', action: 'appointment-charge-copay', input: { appointmentId } });
-      const data = res.data as { ok?: boolean; error?: string; result?: { clientSecret: string; copayUsd: number } };
-      if (data.ok && data.result) setMyCopayIntent({ appointmentId, clientSecret: data.result.clientSecret, copayUsd: data.result.copayUsd });
-      else setNotice({ text: String(data.error || 'Co-pay charge unavailable'), tone: 'error' });
-    } catch (e) { console.error('[MyAppointments] chargeCopay', e); }
-    finally { setPayingId(null); }
-  }
+      const res = await lensRun<{ appointments: Appointment[] }>({ domain: 'healthcare', action: 'appointment-list', input: { status: 'all' } });
+      setList(res.data?.result?.appointments || []);
+    } catch { setNotice({ text: 'Could not load your appointments. Try again.', tone: 'error' }); }
+    finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
 
   async function search() {
-    setLoading(true); setSelectedProvider(null); setSlots([]); setConfirmed(null);
+    setSearching(true); setSearched(true);
     try {
-      const res = await lensRun({
-        domain: 'healthcare', action: 'providers-search',
-        input: { specialty, insurance: insurance || undefined, zipCode: zipCode || undefined },
-      });
+      const res = await lensRun({ domain: 'healthcare', action: 'providers-search', input: { specialty, zipCode: zipCode || undefined } });
       setProviders((res.data?.result?.providers || []) as Provider[]);
-    } catch (e) { console.error('[Provider search] failed', e); }
-    finally { setLoading(false); }
+    } catch { setNotice({ text: 'Provider search failed. Try again.', tone: 'error' }); }
+    finally { setSearching(false); }
   }
 
-  async function loadSlots(p: Provider) {
-    setSelectedProvider(p); setSlots([]);
+  function addFromProvider(p: Provider) {
+    setDraft({ ...EMPTY, title: p.name, place: p.practice || '' });
+    setEditingId(null); setFormOpen(true); setView('mine');
+  }
+
+  async function save() {
+    if (!draft.title.trim() || !draft.date || !draft.time) {
+      setNotice({ text: 'Add a name, a date and a time.', tone: 'error' });
+      return;
+    }
+    const action = editingId ? 'appointment-update' : 'appointment-add';
+    const input = { ...draft, ...(editingId ? { id: editingId } : {}) };
     try {
-      const res = await lensRun({
-        domain: 'healthcare', action: 'provider-slots', input: { providerId: p.id, days: 14 },
-      });
-      setSlots((res.data?.result?.slots || []) as AppointmentSlot[]);
-    } catch (e) { console.error('[Slots] failed', e); }
+      const res = await lensRun({ domain: 'healthcare', action, input });
+      const data = res.data as { ok?: boolean; error?: string };
+      if (data.ok === false) { setNotice({ text: String(data.error || 'Could not save.'), tone: 'error' }); return; }
+      setDraft(EMPTY); setEditingId(null); setFormOpen(false);
+      setNotice({ text: editingId ? 'Appointment updated.' : 'Appointment saved to your list.', tone: 'ok' });
+      await load();
+    } catch { setNotice({ text: 'Could not save. Try again.', tone: 'error' }); }
   }
 
-  async function book(slot: AppointmentSlot) {
-    if (!selectedProvider) return;
-    setBookingId(slot.date + slot.time);
+  async function remove(id: string) {
     try {
-      const copayNum = Number(copayUsd);
-      const res = await lensRun({
-        domain: 'healthcare', action: 'appointment-book',
-        input: {
-          providerId: selectedProvider.id, date: slot.date, time: slot.time, kind: slot.kind,
-          copayUsd: Number.isFinite(copayNum) && copayNum > 0 ? copayNum : undefined,
-        },
-      });
-      const appt = (res.data as { result?: { appointment?: { id: string; copayUsd?: number } } }).result?.appointment;
-      setConfirmed({ providerId: selectedProvider.id, slot, appointmentId: appt?.id, copayUsd: appt?.copayUsd });
-    } catch (e) { console.error('[Book] failed', e); }
-    finally { setBookingId(null); }
+      await lensRun({ domain: 'healthcare', action: 'appointment-delete', input: { id } });
+      setConfirmDeleteId(null);
+      await load();
+    } catch { setNotice({ text: 'Could not delete. Try again.', tone: 'error' }); }
   }
 
-  async function chargeCopay() {
-    if (!confirmed?.appointmentId) return;
-    setCopayMessage(null);
-    try {
-      const res = await lensRun({
-        domain: 'healthcare', action: 'appointment-charge-copay',
-        input: { appointmentId: confirmed.appointmentId },
-      });
-      const data = res.data as { ok?: boolean; error?: string; result?: { clientSecret: string; copayUsd: number } };
-      if (data.ok && data.result) {
-        setCopayIntent({ clientSecret: data.result.clientSecret, copayUsd: data.result.copayUsd });
-      } else {
-        setCopayMessage(data.error || 'Co-pay charge unavailable');
-      }
-    } catch (e) { setCopayMessage((e as Error).message); }
+  function edit(a: Appointment) {
+    setDraft({ title: a.title, date: a.date, time: a.time, place: a.place || '', note: a.note || '', reminderMinutes: a.reminderMinutes ?? 0 });
+    setEditingId(a.id); setFormOpen(true);
   }
 
-  function onCopaySuccess() {
-    setCopayMessage('✓ Co-pay paid');
-    setCopayIntent(null);
-  }
-
-  // Group slots by date
-  const slotsByDate = slots.reduce((acc, s) => {
-    if (!acc[s.date]) acc[s.date] = [];
-    acc[s.date].push(s);
-    return acc;
-  }, {} as Record<string, AppointmentSlot[]>);
+  const field = 'px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white text-xs';
 
   return (
     <div className="bg-lattice-deep border border-cyan-500/20 rounded-lg overflow-hidden">
@@ -156,162 +123,89 @@ export function AppointmentScheduler() {
         <Calendar className="w-4 h-4 text-cyan-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Appointments</span>
         <div className="ml-auto flex items-center gap-1">
-          <button onClick={() => setView('book')} className={cn('px-2 py-1 text-[11px] rounded', view === 'book' ? 'bg-cyan-500/20 text-cyan-200' : 'text-gray-400 hover:text-white')}>Find &amp; Book</button>
-          <button onClick={() => setView('mine')} className={cn('px-2 py-1 text-[11px] rounded inline-flex items-center gap-1', view === 'mine' ? 'bg-cyan-500/20 text-cyan-200' : 'text-gray-400 hover:text-white')}><ListChecks className="w-3 h-3" />My Appointments</button>
+          <button onClick={() => setView('mine')} className={cn('px-2 py-1 text-[11px] rounded', view === 'mine' ? 'bg-cyan-500/20 text-cyan-200' : 'text-gray-400 hover:text-white')}>My appointments</button>
+          <button onClick={() => setView('find')} className={cn('px-2 py-1 text-[11px] rounded', view === 'find' ? 'bg-cyan-500/20 text-cyan-200' : 'text-gray-400 hover:text-white')}>Find an office</button>
         </div>
       </header>
 
-      {view === 'mine' ? (
-        <div className="p-3">
-          {myLoading ? (
+      {view === 'find' ? (
+        <div className="p-3 space-y-3">
+          <p className="text-[11px] text-gray-400">Listings come from the public NPI registry. This app can&apos;t see an office&apos;s calendar, so it can&apos;t book for you. Call the office, then add the appointment to your list.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <select aria-label="Specialty" value={specialty} onChange={e => setSpecialty(e.target.value)} className={field}>
+              {['Primary care', 'Cardiology', 'Dermatology', 'Mental health', 'Pediatrics', 'OB/GYN', 'Orthopedics', 'Neurology'].map(s => <option key={s}>{s}</option>)}
+            </select>
+            <input aria-label="ZIP code" value={zipCode} onChange={e => setZipCode(e.target.value)} placeholder="ZIP code" className={field} />
+            <button onClick={search} disabled={searching} className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-50 text-xs">
+              {searching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />} Search
+            </button>
+          </div>
+          {searched && !searching && providers.length === 0 && <div className="py-8 text-center text-xs text-gray-400">No offices found. Try another ZIP code.</div>}
+          <ul className="divide-y divide-white/5">
+            {providers.map(p => (
+              <li key={p.id} className="py-2.5 flex flex-wrap items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm text-white">{p.name}</div>
+                  <div className="text-[11px] text-gray-400">{[p.specialty, p.practice].filter(Boolean).join(' · ')}</div>
+                </div>
+                {p.phone ? (
+                  <a href={`tel:${p.phone}`} className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10"><Phone className="w-3 h-3" />Call this office · {p.phone}</a>
+                ) : <span className="text-[11px] text-gray-500">No phone number listed</span>}
+                <button onClick={() => addFromProvider(p)} className="text-[11px] text-gray-300 hover:text-white underline">Add an appointment I booked</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <div className="p-3 space-y-3">
+          {!formOpen && (
+            <button onClick={() => { setDraft(EMPTY); setEditingId(null); setFormOpen(true); }} className="inline-flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400"><Plus className="w-3.5 h-3.5" />Add an appointment I already have</button>
+          )}
+          {formOpen && (
+            <div className="rounded border border-white/10 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input aria-label="Who or what" value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder="Dr. name or reason" className={cn(field, 'sm:col-span-2')} />
+              <input aria-label="Date" type="date" value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })} className={field} />
+              <input aria-label="Time" type="time" value={draft.time} onChange={e => setDraft({ ...draft, time: e.target.value })} className={field} />
+              <input aria-label="Place" value={draft.place} onChange={e => setDraft({ ...draft, place: e.target.value })} placeholder="Place" className={cn(field, 'sm:col-span-2')} />
+              <input aria-label="Note" value={draft.note} onChange={e => setDraft({ ...draft, note: e.target.value })} placeholder="Note (optional)" className={cn(field, 'sm:col-span-2')} />
+              <select aria-label="Reminder" value={draft.reminderMinutes} onChange={e => setDraft({ ...draft, reminderMinutes: Number(e.target.value) })} className={field}>
+                {REMINDERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+              <div className="flex gap-2 justify-end">
+                <button onClick={() => { setFormOpen(false); setEditingId(null); setDraft(EMPTY); }} className="px-3 py-1.5 text-xs text-gray-300 hover:text-white">Cancel</button>
+                <button onClick={save} className="px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">{editingId ? 'Save changes' : 'Save'}</button>
+              </div>
+            </div>
+          )}
+          {loading ? (
             <SkeletonTableRows rows={3} columns={3} />
-          ) : myAppointments.length === 0 ? (
-            <div className="px-3 py-10 text-center text-xs text-gray-400">No appointments yet.</div>
+          ) : list.length === 0 ? (
+            <div className="px-3 py-8 text-center text-xs text-gray-400">No appointments on your list yet.</div>
           ) : (
             <ul className="divide-y divide-white/5">
-              {myAppointments.map(a => (
-                <li key={a.id} className="py-2.5 flex items-center gap-3">
-                  {a.kind === 'telehealth' ? <Video className="w-3.5 h-3.5 text-cyan-400" /> : <MapPin className="w-3.5 h-3.5 text-gray-400" />}
-                  <span className="text-sm text-white">{a.date} at {a.time}</span>
-                  <span className={cn('text-[9px] uppercase px-1.5 py-0.5 rounded font-mono', a.status === 'booked' ? 'bg-cyan-500/20 text-cyan-300' : a.status === 'completed' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-gray-500/20 text-gray-400')}>{a.status}</span>
-                  {!!a.copayUsd && (
-                    <span className="ml-auto flex items-center gap-2">
-                      <span className="text-[10px] text-gray-400">co-pay ${a.copayUsd.toFixed(2)} · {a.copayStatus || 'unpaid'}</span>
-                      {(a.copayStatus || 'unpaid') === 'unpaid' && myCopayIntent?.appointmentId !== a.id && (
-                        <button onClick={() => chargeMyCopay(a.id)} disabled={payingId === a.id} className="px-2 py-0.5 text-[10px] rounded border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-40 inline-flex items-center gap-1">
-                          <CreditCard className="w-3 h-3" />Pay
-                        </button>
-                      )}
+              {list.map(a => (
+                <li key={a.id} className="py-2.5 flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm text-white">{a.title} <span className="text-gray-400">· {a.date} at {a.time}</span></div>
+                    {(a.place || a.note) && <div className="text-[11px] text-gray-400 inline-flex items-center gap-1">{a.place && <MapPin className="w-3 h-3" />}{[a.place, a.note].filter(Boolean).join(' · ')}</div>}
+                  </div>
+                  {confirmDeleteId === a.id ? (
+                    <span className="inline-flex items-center gap-2 text-xs">
+                      <span className="text-gray-300">Delete this one?</span>
+                      <button onClick={() => remove(a.id)} className="text-red-300 hover:text-red-200">Yes, delete</button>
+                      <button onClick={() => setConfirmDeleteId(null)} className="text-gray-400 hover:text-white">Keep</button>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <button aria-label={`Edit ${a.title}`} onClick={() => edit(a)} className="p-1.5 text-gray-400 hover:text-white"><Pencil className="w-3.5 h-3.5" /></button>
+                      <button aria-label={`Delete ${a.title}`} onClick={() => setConfirmDeleteId(a.id)} className="p-1.5 text-gray-400 hover:text-red-300"><Trash2 className="w-3.5 h-3.5" /></button>
                     </span>
                   )}
                 </li>
               ))}
-              {myCopayIntent && (
-                <li className="py-3">
-                  <StripePaymentForm
-                    clientSecret={myCopayIntent.clientSecret}
-                    amountUsd={myCopayIntent.copayUsd}
-                    description="Visit co-pay"
-                    onSuccess={() => { setMyCopayIntent(null); loadMyAppointments(); }}
-                    onCancel={() => setMyCopayIntent(null)}
-                  />
-                </li>
-              )}
             </ul>
           )}
         </div>
-      ) : (
-      <>
-      <div className="p-3 border-b border-white/10 grid grid-cols-4 gap-2 text-xs">
-        <select value={specialty} onChange={e => setSpecialty(e.target.value)} className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white">
-          {['Primary care', 'Cardiology', 'Dermatology', 'Mental health', 'Pediatrics', 'OB/GYN', 'Orthopedics', 'Neurology'].map(s => <option key={s}>{s}</option>)}
-        </select>
-        <input value={insurance} onChange={e => setInsurance(e.target.value)} placeholder="Insurance" className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white" />
-        <input value={zipCode} onChange={e => setZipCode(e.target.value)} placeholder="ZIP code" className="px-2 py-1.5 bg-lattice-deep border border-lattice-border rounded text-white" />
-        <button onClick={search} disabled={loading} className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-50">
-          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-          Search
-        </button>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 max-h-[600px]">
-        <div className="overflow-y-auto border-r border-white/5">
-          {providers.length === 0 && !loading ? (
-            <div className="px-3 py-10 text-center text-xs text-gray-400">No providers match.</div>
-          ) : (
-            <ul className="divide-y divide-white/5">
-              {providers.map(p => (
-                <li key={p.id}>
-                  <button
-                    onClick={() => loadSlots(p)}
-                    className={cn('w-full text-left px-3 py-2 hover:bg-white/[0.04]', selectedProvider?.id === p.id && 'bg-cyan-500/10')}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-white">{p.name}</span>
-                      {p.inNetwork && <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-green-500/20 text-green-300 font-bold">In-net</span>}
-                      {p.acceptsTelehealth && <Video className="w-3 h-3 text-cyan-400" />}
-                      {p.rating && <span className="ml-auto text-[10px] text-yellow-400 tabular-nums">★ {p.rating.toFixed(1)}</span>}
-                    </div>
-                    <div className="text-[10px] text-gray-400 mt-0.5">
-                      {p.specialty} · {p.practice}
-                      {p.distanceMi != null && ` · ${p.distanceMi.toFixed(1)} mi`}
-                      {p.nextSlot && ` · next ${p.nextSlot}`}
-                    </div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="overflow-y-auto p-3">
-          {!selectedProvider ? (
-            <div className="text-xs text-gray-400 italic text-center py-10">Select a provider to see availability.</div>
-          ) : confirmed ? (
-            <div className="space-y-3">
-              <div className="bg-green-500/10 border border-green-500/40 rounded p-4 text-center">
-                <Calendar className="w-8 h-8 text-green-400 mx-auto mb-2" />
-                <h3 className="text-sm font-bold text-green-300 mb-1">Appointment booked!</h3>
-                <p className="text-xs text-gray-300">{selectedProvider.name} · {confirmed.slot.date} at {confirmed.slot.time}</p>
-                <p className="text-[10px] text-gray-400 mt-1">{confirmed.slot.kind === 'telehealth' ? 'Video call link will be sent before visit' : 'In-person'}</p>
-              </div>
-              {confirmed.copayUsd && confirmed.copayUsd > 0 && !copayIntent && (
-                <button
-                  type="button"
-                  onClick={chargeCopay}
-                  className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded border border-cyan-500/40 bg-cyan-500/15 text-sm text-cyan-100"
-                >
-                  <CreditCard className="w-4 h-4" /> Pay ${confirmed.copayUsd.toFixed(2)} co-pay
-                </button>
-              )}
-              {copayIntent && (
-                <StripePaymentForm
-                  clientSecret={copayIntent.clientSecret}
-                  amountUsd={copayIntent.copayUsd}
-                  description="Visit co-pay"
-                  onSuccess={onCopaySuccess}
-                  onCancel={() => setCopayIntent(null)}
-                />
-              )}
-              {copayMessage && <p className="text-[11px] text-emerald-300 text-center">{copayMessage}</p>}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="text-sm font-medium text-white">{selectedProvider.name}</div>
-              <div className="text-xs text-gray-400">{selectedProvider.specialty} · {selectedProvider.practice}</div>
-              <div className="rounded border border-lattice-border bg-lattice-surface/60 p-2">
-                <label className="text-[10px] uppercase tracking-wider text-gray-400">Co-pay (USD, optional)</label>
-                <input
-                  type="number" min={0} step="0.01" placeholder="0.00"
-                  value={copayUsd}
-                  onChange={(e) => setCopayUsd(e.target.value)}
-                  className="mt-1 w-full bg-lattice-void border border-lattice-border rounded px-2 py-1 text-xs text-white font-mono"
-                />
-              </div>
-              {Object.entries(slotsByDate).slice(0, 10).map(([date, daySlots]) => (
-                <div key={date}>
-                  <div className="text-[10px] uppercase tracking-wider text-gray-400 mb-1 tabular-nums">
-                    {new Date(date).toLocaleDateString(undefined, { weekday: 'short', month: 'numeric', day: 'numeric' })}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {daySlots.map(s => (
-                      <button
-                        key={`${date}-${s.time}`}
-                        onClick={() => book(s)}
-                        disabled={bookingId === date + s.time}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-50"
-                      >
-                        {s.kind === 'telehealth' ? <Video className="w-3 h-3" /> : <MapPin className="w-3 h-3" />}
-                        {s.time}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-      </>
       )}
     </div>
   );
