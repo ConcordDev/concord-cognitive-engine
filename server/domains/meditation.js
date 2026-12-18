@@ -3,6 +3,7 @@
 // management, session log. Shadows Calm / Headspace / Insight Timer.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { riskCheck } from "../lib/risk-check.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerMeditationActions(registerLensAction) {
@@ -350,7 +351,7 @@ export default function registerMeditationActions(registerLensAction) {
     };
     medList(s.moods, medActor(ctx)).push(entry);
     saveMed();
-    return { ok: true, result: { checkin: entry } };
+    return { ok: true, result: { checkin: entry, riskFlag: riskCheck(entry.note).flag } };
   });
 
   // moodDelete — remove one of the caller's own check-ins (S-MED-3;
