@@ -182,7 +182,10 @@ describe("world sim routes read stored data", () => {
   });
 
   it("saves accessibility and settings for the signed-in user", async () => {
-    const stranger = await call("/api/world/sim/accessibility/user-a");
+    // Not signed in is 401; signed in as someone else is 403.
+    const anonymous = await call("/api/world/sim/accessibility/user-a");
+    assert.equal(anonymous.status, 401);
+    const stranger = await call("/api/world/sim/accessibility/user-a", { user: "user-b" });
     assert.equal(stranger.status, 403);
 
     const missing = await call("/api/world/sim/accessibility/user-a", { user: "user-a" });
