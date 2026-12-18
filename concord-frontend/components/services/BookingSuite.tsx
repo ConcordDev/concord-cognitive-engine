@@ -15,6 +15,7 @@
  *                             / .waitlistPromote / .waitlistRemove
  */
 
+import { BookingLinkPanel } from './BookingLinkPanel';
 import { useState, useCallback, useEffect } from 'react';
 import {
   CalendarDays, Globe, Bell, Clock, UserCircle, Repeat,
@@ -337,6 +338,7 @@ function SelfBooking() {
 
   return (
     <div className="space-y-4">
+      <BookingLinkPanel />
       <div className={cn(ds.panel, 'space-y-2')}>
         <p className={ds.heading3}>Find an open slot</p>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
@@ -310,6 +311,7 @@ export default function registerServicesActions(registerLensAction) {
     if (!(s.reminders instanceof Map)) s.reminders = new Map();      // userId -> Array<Reminder>
     if (!(s.profiles instanceof Map)) s.profiles = new Map();        // userId -> Map<clientKey, Profile>
     if (!(s.waitlist instanceof Map)) s.waitlist = new Map();        // userId -> Array<WaitEntry>
+    if (!(s.bookingLinks instanceof Map)) s.bookingLinks = new Map();  // userId -> Array<BookingLink>
     return s;
   }
   const svcActor = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
@@ -451,47 +453,51 @@ export default function registerServicesActions(registerLensAction) {
 
   /* ---- 2. Online self-booking ------------------------------------- */
 
+  function svcFreeSlots(s, userId, p) {
+    const date = String(p.date || new Date().toISOString().slice(0, 10));
+    const duration = Math.max(5, Number(p.duration) || 30);
+    const openMin = minsFromHHMM(p.open || "09:00") ?? 540;
+    const closeMin = minsFromHHMM(p.close || "17:00") ?? 1020;
+    const staffList = Array.isArray(p.staff) && p.staff.length
+      ? p.staff.map(String)
+      : ["Any"];
+    const booked = svcList(s.bookings, userId).filter(b => b.date === date && b.status !== "cancelled");
+    // Staff-blindness fix (F10): when shifts are recorded for the date,
+    // slots live inside shift windows — a named staff member's slots
+    // inside their own shifts; "Any" inside the union of the day's
+    // shifts. With no shifts recorded, business hours apply as before
+    // (shifts are optional planning, never a silent zero-book).
+    const shiftsToday = svcList(s.shifts, userId).filter(sh => sh.date === date && sh.status !== "cancelled");
+    const windowsFor = (staff) => {
+      if (staff === "Any") {
+        return shiftsToday.length
+          ? shiftsToday.map(sh => [sh.startMin, sh.endMin])
+          : [[openMin, closeMin]];
+      }
+      const own = shiftsToday.filter(sh => sh.staff === staff);
+      return own.length ? own.map(sh => [sh.startMin, sh.endMin]) : [[openMin, closeMin]];
+    };
+    const slots = [];
+    for (const staff of staffList) {
+      const windows = windowsFor(staff);
+      for (let t = openMin; t + duration <= closeMin; t += 30) {
+        const inWindow = windows.some(([w0, w1]) => t >= w0 && t + duration <= w1);
+        if (!inWindow) continue;
+        const clash = booked.find(b =>
+          (staff === "Any" || b.staff === staff) &&
+          t < b.startMin + b.duration && t + duration > b.startMin);
+        if (!clash) slots.push({ staff, date, time: hhmmFromMins(t), duration });
+      }
+    }
+    return { date, duration, slots, shiftAware: shiftsToday.length > 0 };
+  }
+
   registerLensAction("services", "selfBookSlots", (ctx, artifact, params) => {
     try {
       const s = svcStore();
       const userId = svcActor(ctx);
-      const p = params || {};
-      const date = String(p.date || new Date().toISOString().slice(0, 10));
-      const duration = Math.max(5, Number(p.duration) || 30);
-      const openMin = minsFromHHMM(p.open || "09:00") ?? 540;
-      const closeMin = minsFromHHMM(p.close || "17:00") ?? 1020;
-      const staffList = Array.isArray(p.staff) && p.staff.length
-        ? p.staff.map(String)
-        : ["Any"];
-      const booked = svcList(s.bookings, userId).filter(b => b.date === date && b.status !== "cancelled");
-      // Staff-blindness fix (F10): when shifts are recorded for the date,
-      // slots live inside shift windows — a named staff member's slots
-      // inside their own shifts; "Any" inside the union of the day's
-      // shifts. With no shifts recorded, business hours apply as before
-      // (shifts are optional planning, never a silent zero-book).
-      const shiftsToday = svcList(s.shifts, userId).filter(sh => sh.date === date && sh.status !== "cancelled");
-      const windowsFor = (staff) => {
-        if (staff === "Any") {
-          return shiftsToday.length
-            ? shiftsToday.map(sh => [sh.startMin, sh.endMin])
-            : [[openMin, closeMin]];
-        }
-        const own = shiftsToday.filter(sh => sh.staff === staff);
-        return own.length ? own.map(sh => [sh.startMin, sh.endMin]) : [[openMin, closeMin]];
-      };
-      const slots = [];
-      for (const staff of staffList) {
-        const windows = windowsFor(staff);
-        for (let t = openMin; t + duration <= closeMin; t += 30) {
-          const inWindow = windows.some(([w0, w1]) => t >= w0 && t + duration <= w1);
-          if (!inWindow) continue;
-          const clash = booked.find(b =>
-            (staff === "Any" || b.staff === staff) &&
-            t < b.startMin + b.duration && t + duration > b.startMin);
-          if (!clash) slots.push({ staff, date, time: hhmmFromMins(t), duration });
-        }
-      }
-      return { ok: true, result: { date, duration, slots, count: slots.length, shiftAware: shiftsToday.length > 0 } };
+      const { date, duration, slots, shiftAware } = svcFreeSlots(s, userId, params || {});
+      return { ok: true, result: { date, duration, slots, count: slots.length, shiftAware } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -1327,4 +1333,132 @@ export default function registerServicesActions(registerLensAction) {
       return { ok: true, result: { removed: true, id: entry.id } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+  /* ---- 2b. Public booking link (step 15) --------------------------- */
+  // The owner makes a link; anyone with the token can see that one business's open slots and book
+  // one. The token is the only caller-supplied identifier. Nothing is sent: no email, no text.
+
+  const LINK_DAY = 86400000;
+  const clean = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
+  function findLink(s, token) {
+    const t = String(token == null ? "" : token);
+    if (t.length < 20) return null;
+    for (const [ownerId, links] of s.bookingLinks) {
+      const link = links.find((l) => l.token === t);
+      if (link) return { link, ownerId };
+    }
+    return null;
+  }
+  function linkState(link) {
+    if (!link) return "unknown";
+    if (link.revokedAt) return "revoked";
+    if (link.expiresAt && Date.parse(link.expiresAt) < Date.now()) return "expired";
+    return "ok";
+  }
+  const linkView = (l) => ({
+    businessName: l.businessName, services: l.services, staff: l.staff, open: l.open, close: l.close,
+    daysAhead: l.daysAhead, expiresAt: l.expiresAt,
+  });
+
+  registerLensAction("services", "booking-link-create", (ctx, _a, params = {}) => {
+    try {
+      const s = svcStore();
+      const userId = svcActor(ctx);
+      const businessName = clean(params.businessName, 120);
+      if (!businessName) return { ok: false, error: "business name required" };
+      const services = (Array.isArray(params.services) ? params.services : [])
+        .map((x) => ({ name: clean(x?.name, 80), duration: Math.min(480, Math.max(5, Math.round(Number(x?.duration) || 30))), price: Math.max(0, Number(x?.price) || 0) }))
+        .filter((x) => x.name).slice(0, 20);
+      if (!services.length) return { ok: false, error: "add at least one service people can book" };
+      const open = minsFromHHMM(params.open || "09:00"), close = minsFromHHMM(params.close || "17:00");
+      if (open == null || close == null || close <= open) return { ok: false, error: "closing time must be after opening time" };
+      const days = Math.min(90, Math.max(1, Math.round(Number(params.daysAhead) || 30)));
+      const link = {
+        id: svcId("bl"), token: randomBytes(24).toString("base64url"), businessName, services,
+        staff: (Array.isArray(params.staff) ? params.staff : []).map((x) => clean(x, 60)).filter(Boolean).slice(0, 20),
+        open: hhmmFromMins(open), close: hhmmFromMins(close), daysAhead: days,
+        expiresAt: params.expiresInDays ? new Date(Date.now() + Math.min(365, Math.max(1, Number(params.expiresInDays))) * LINK_DAY).toISOString() : null,
+        revokedAt: null, createdAt: new Date().toISOString(), bookedCount: 0,
+      };
+      svcList(s.bookingLinks, userId).push(link);
+      return { ok: true, result: { link } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("services", "booking-link-list", (ctx) => {
+    try {
+      const links = svcList(svcStore().bookingLinks, svcActor(ctx));
+      return { ok: true, result: { links, count: links.length } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("services", "booking-link-revoke", (ctx, _a, params = {}) => {
+    try {
+      const link = svcList(svcStore().bookingLinks, svcActor(ctx)).find((l) => l.id === params.id);
+      if (!link) return { ok: false, error: "booking link not found" };
+      link.revokedAt = link.revokedAt || new Date().toISOString();
+      return { ok: true, result: { link } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("services", "booking-page-view", (_ctx, _a, params = {}) => {
+    try {
+      const s = svcStore();
+      const hit = findLink(s, params.token);
+      const state = linkState(hit?.link);
+      if (state === "unknown") return { ok: false, error: "link_not_found" };
+      if (state !== "ok") return { ok: false, error: `link_${state}` };
+      const { link, ownerId } = hit;
+      const today = new Date().toISOString().slice(0, 10);
+      const last = new Date(Date.now() + link.daysAhead * LINK_DAY).toISOString().slice(0, 10);
+      const date = String(params.date || today);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today || date > last) {
+        return { ok: true, result: { page: linkView(link), date, slots: [], reason: "date_out_of_range", firstDate: today, lastDate: last } };
+      }
+      const wanted = link.services.find((x) => x.name === params.service) || link.services[0];
+      const { slots } = svcFreeSlots(s, ownerId, {
+        date, duration: wanted.duration, open: link.open, close: link.close,
+        staff: link.staff.length ? link.staff : undefined,
+      });
+      return { ok: true, result: { page: linkView(link), date, service: wanted.name, slots: slots.map(({ staff, time, duration }) => ({ staff, time, duration })), firstDate: today, lastDate: last } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  registerLensAction("services", "booking-page-book", (_ctx, _a, params = {}) => {
+    try {
+      const s = svcStore();
+      const hit = findLink(s, params.token);
+      const state = linkState(hit?.link);
+      if (state === "unknown") return { ok: false, error: "link_not_found" };
+      if (state !== "ok") return { ok: false, error: `link_${state}` };
+      const { link, ownerId } = hit;
+      const name = clean(params.name, 120);
+      if (!name) return { ok: false, error: "name_required" };
+      const email = clean(params.email, 160), phone = clean(params.phone, 40);
+      if (!email && !phone) return { ok: false, error: "contact_required" };
+      const service = link.services.find((x) => x.name === params.service);
+      if (!service) return { ok: false, error: "service_not_offered" };
+      const date = String(params.date || "");
+      const today = new Date().toISOString().slice(0, 10);
+      const last = new Date(Date.now() + link.daysAhead * LINK_DAY).toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today || date > last) return { ok: false, error: "date_out_of_range" };
+      const start = minsFromHHMM(params.time);
+      if (start == null) return { ok: false, error: "valid time (HH:MM) required" };
+      // The slot must be one the page actually offers right now — a hand-made time is refused.
+      const staff = clean(params.staff, 60) || "Any";
+      const { slots } = svcFreeSlots(s, ownerId, { date, duration: service.duration, open: link.open, close: link.close, staff: link.staff.length ? link.staff : undefined });
+      if (!slots.some((x) => x.time === hhmmFromMins(start) && x.staff === staff)) return { ok: false, error: "slot_taken" };
+      if (link.bookedCount >= 500) return { ok: false, error: "link_full" };
+      const list = svcList(s.bookings, ownerId);
+      const booking = {
+        id: svcId("bk"), client: name, clientUserId: null, service: service.name,
+        staff: staff === "Any" ? "Unassigned" : staff, date, time: hhmmFromMins(start), startMin: start, duration: service.duration,
+        price: service.price, status: "booked", source: "booking-link",
+        contact: { phone, email }, notes: clean(params.notes, 500), createdAt: new Date().toISOString(),
+      };
+      list.push(booking);
+      link.bookedCount += 1;
+      return { ok: true, result: { booked: { service: booking.service, date, time: booking.time, duration: booking.duration, businessName: link.businessName }, note: "Concord does not send confirmations. The business will see your booking; keep this page's details." } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
 };
