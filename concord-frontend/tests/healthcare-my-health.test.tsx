@@ -104,6 +104,7 @@ describe('one-page summary', () => {
   });
 
   it('times written with a new medicine become its dose schedule, so a dose can appear in Today', async () => {
+    calls.length = 0;
     people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
     render(<MyHealth onOpenChart={() => {}} />);
     fireEvent.change(await screen.findByLabelText('Medicine name'), { target: { value: 'Lisinopril' } });
@@ -116,6 +117,7 @@ describe('one-page summary', () => {
   });
 
   it('times that are not times are refused before anything is saved', async () => {
+    calls.length = 0;
     people = [{ id: 'p1', kind: 'self', displayName: 'Me' }];
     render(<MyHealth onOpenChart={() => {}} />);
     fireEvent.change(await screen.findByLabelText('Medicine name'), { target: { value: 'Lisinopril' } });
