@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, PanelRight, Send, Loader2, MessageSquare, Sparkles, Calendar, Smile, Edit3, Trash2, Flag, Pin, ListChecks, Mic, Square, Clock } from 'lucide-react';
+import { Paperclip, Package, ArrowLeft, PanelRight, Send, Loader2, MessageSquare, Sparkles, Calendar, Smile, Edit3, Trash2, Flag, Pin, ListChecks, Mic, Square, Clock } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
 import { cn } from '@/lib/utils';
@@ -10,6 +10,8 @@ import { ChannelIcon } from './SlackShell';
 import { ChannelExtrasBar } from './ChannelExtrasBar';
 import { RichComposer } from './RichComposer';
 import { Runs, TypingDots } from './tube/shared';
+import { AttachmentCard, type Attachment } from './tube/Attachments';
+import { DTUPickerModal } from '@/components/dtu/DTUPickerModal';
 import { mediaRecorderSupported } from '@/lib/voice/mediarecorder-stt';
 
 export interface Message {
@@ -23,6 +25,7 @@ export interface Message {
   edited: boolean;
   threadCount: number;
   mentions?: string[];
+  attachments?: Attachment[];
 }
 
 interface Channel { id: string; name: string; kind: 'channel' | 'dm' | 'group_dm'; topic?: string; isPrivate?: boolean }
@@ -47,6 +50,10 @@ export function MessageStream({
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [body, setBody] = useState('');
+  const [outgoing, setOutgoing] = useState<Attachment[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pickDtu, setPickDtu] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [summary, setSummary] = useState<{ summary: string; source: string; messageCount: number } | null>(null);
   const [summarizing, setSummarizing] = useState(false);
@@ -159,15 +166,36 @@ export function MessageStream({
   }
 
   async function send() {
-    if (!channel || !body.trim() || sending) return;
+    if (!channel || (!body.trim() && outgoing.length === 0) || sending) return;
     setSending(true);
     try {
-      await lensRun({ domain: 'message', action: 'messages-send', input: { channelId: channel.id, body: body.trim() } });
-      setBody('');
+      await lensRun({ domain: 'message', action: 'messages-send', input: { channelId: channel.id, body: body.trim(), attachments: outgoing.map((a) => ({ kind: a.kind, id: a.id, title: a.title })) } });
+      setBody(''); setOutgoing([]);
       await refresh();
       onMessageActivity?.();
     } catch (e) { console.error('[Stream] send', e); }
     finally { setSending(false); }
+  }
+
+  async function attachFiles(list: FileList | null) {
+    if (!channel || !list || list.length === 0) return;
+    setUploadError(null);
+    for (const f of Array.from(list)) {
+      if (f.size > 25 * 1024 * 1024) { setUploadError(`${f.name} is over 25 MB.`); continue; }
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result));
+          fr.onerror = () => reject(new Error('read failed'));
+          fr.readAsDataURL(f);
+        });
+        const r = await lensRun('message', 'file-upload', { channelId: channel.id, name: f.name, sizeBytes: f.size, mimeType: f.type, dataUrl });
+        if (!r.data?.ok) { setUploadError(`${f.name} did not upload.`); continue; }
+        const e = r.data.result.file;
+        setOutgoing((prev) => [...prev, { kind: 'file', id: e.id, name: e.name, fileKind: e.fileKind, sizeBytes: e.sizeBytes }]);
+      } catch { setUploadError(`${f.name} did not upload.`); }
+    }
+    if (fileRef.current) fileRef.current.value = '';
   }
 
   async function loadVoiceDurations() {
@@ -345,7 +373,7 @@ export function MessageStream({
   }
 
   const bubbles = msgs.map((m) => ({
-    id: m.id, fromId: m.senderId, fromName: m.senderName, body: m.body, ts: new Date(m.ts).getTime(), state: 'sent' as const,
+    id: m.id, fromId: m.senderId, fromName: m.senderName, body: m.body, ts: new Date(m.ts).getTime(), state: 'sent' as const, bare: !m.body && (m.attachments?.length ?? 0) > 0,
   }));
   const byId = new Map(msgs.map((m) => [m.id, m] as const));
 
@@ -450,6 +478,7 @@ export function MessageStream({
                       {snoozeError && <span className="tube-error" style={{ margin: 0 }}>{snoozeError}</span>}
                     </div>
                   )}
+                  {(m.attachments ?? []).map((a) => <AttachmentCard key={`${a.kind}:${a.id}`} a={a} channelId={m.channelId} />)}
                   {m.threadCount > 0 && (
                     <button type="button" className="tube-thread-link" onClick={() => onOpenThread(m.id)}>
                       {m.threadCount} {m.threadCount === 1 ? 'reply' : 'replies'}
@@ -482,6 +511,17 @@ export function MessageStream({
             <button type="button" className="tube-btn" onClick={() => setShowSchedule(false)}>Cancel</button>
           </div>
         )}
+        {outgoing.length > 0 && (
+          <div className="tube-pending" aria-label="Attached">
+            {outgoing.map((a) => (
+              <span key={`${a.kind}:${a.id}`}>{a.kind === 'dtu' ? a.title : a.name}
+                <button type="button" aria-label={`Remove ${a.kind === 'dtu' ? a.title : a.name}`} onClick={() => setOutgoing(outgoing.filter((x) => x !== a))}>×</button>
+              </span>
+            ))}
+          </div>
+        )}
+        {uploadError && <p role="alert" className="tube-error" style={{ margin: '0 0 6px' }}>{uploadError}</p>}
+        <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={(e) => void attachFiles(e.target.files)} />
         <div className="tube-composer-row">
           <RichComposer
             value={body}
@@ -495,14 +535,24 @@ export function MessageStream({
               {transcribing ? <Loader2 size={16} className="animate-spin" aria-hidden /> : recording ? <Square size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
             </button>
           )}
+          <button type="button" onClick={() => fileRef.current?.click()} className="tube-icon-btn" aria-label="Attach a file" title="Attach a file"><Paperclip size={16} aria-hidden /></button>
+          <button type="button" onClick={() => setPickDtu(true)} className="tube-icon-btn" aria-label="Share a DTU" title="Share a DTU"><Package size={16} aria-hidden /></button>
           <button type="button" onClick={() => setShowSchedule(v => !v)} className="tube-icon-btn" aria-pressed={showSchedule} aria-label="Schedule send" title="Schedule send">
             <Calendar size={16} aria-hidden />
           </button>
-          <button type="button" className="tube-send" aria-label="Send" disabled={!body.trim() || sending} onClick={() => { setGo(true); window.setTimeout(() => setGo(false), 200); void send(); }}>
+          <button type="button" className="tube-send" aria-label="Send" disabled={(!body.trim() && outgoing.length === 0) || sending} onClick={() => { setGo(true); window.setTimeout(() => setGo(false), 200); void send(); }}>
             <Send size={18} aria-hidden />
           </button>
         </div>
       </div>
+      {pickDtu && (
+        <DTUPickerModal
+          scope="mine"
+          title="Share a DTU"
+          onClose={() => setPickDtu(false)}
+          onSelect={(d) => { setOutgoing((prev) => [...prev, { kind: 'dtu', id: String(d.id), title: String((d as { title?: string }).title || 'A DTU') }]); setPickDtu(false); }}
+        />
+      )}
     </>
   );
 }

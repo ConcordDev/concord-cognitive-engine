@@ -29,7 +29,7 @@ export function Tick({ state }: { state: 'sending' | 'sent' }) {
 }
 export { Check };
 
-export interface Bubble { id: string; fromId: string; fromName: string; body: React.ReactNode; ts: number; state?: 'sending' | 'sent'; extra?: React.ReactNode }
+export interface Bubble { id: string; fromId: string; fromName: string; body: React.ReactNode; ts: number; state?: 'sending' | 'sent'; extra?: React.ReactNode; bare?: boolean }
 
 /** Consecutive messages from one person fold into a run: names and times show once. */
 export function groupRuns(items: Bubble[]): Bubble[][] {
@@ -57,7 +57,7 @@ export function Runs({ items, myId, renderExtra, renderBody }: { items: Bubble[]
             {!mine && <span className="tube-who">{run[0].fromName}</span>}
             {run.map((m) => (
               <div key={m.id} className="tube-msg">
-                <div className="tube-bubble" data-state={m.state}>{renderBody ? renderBody(m) : m.body}</div>
+                {!m.bare && <div className="tube-bubble" data-state={m.state}>{renderBody ? renderBody(m) : m.body}</div>}
                 {renderExtra?.(m)}
               </div>
             ))}

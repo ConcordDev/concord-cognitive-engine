@@ -706,15 +706,36 @@ export default function registerMessageActions(registerLensAction) {
     return ids;
   }
 
+  // Attachments are rebuilt on the server: a file must be one this person uploaded to this conversation
+  // (its real name and size come from the upload), a DTU is a pointer with a clipped title. Nothing else rides along.
+  function cleanAttachments(s, userId, channelId, raw) {
+    if (!Array.isArray(raw)) return [];
+    const files = chanStore(s, 'files', userId, channelId);
+    const out = [];
+    for (const a of raw.slice(0, 10)) {
+      if (!a || typeof a !== "object") continue;
+      if (a.kind === "file") {
+        const f = files.find((x) => x.id === String(a.id || ""));
+        if (f) out.push({ kind: "file", id: f.id, name: f.name, fileKind: f.fileKind, sizeBytes: f.sizeBytes, mimeType: f.mimeType || "" });
+      } else if (a.kind === "dtu") {
+        const id = String(a.id || "").slice(0, 120);
+        if (id) out.push({ kind: "dtu", id, title: String(a.title || "A DTU").slice(0, 200) });
+      }
+    }
+    return out;
+  }
+
   registerLensAction("message", "messages-send", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     const body = String(params.body || "").trim();
-    if (!channelId || !body) return { ok: false, error: "channelId + body required" };
+    if (!channelId) return { ok: false, error: "channelId + body required" };
     const channel = s.channelIndex.get(channelId) || findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
     if (usesShared(channel) && !isChannelMember(channel, userId)) return { ok: false, error: "not a participant" };
+    const attachments = cleanAttachments(s, userId, channelId, params.attachments);
+    if (!body && attachments.length === 0) return { ok: false, error: "channelId + body required" };
     const seq = ensureSeqM(s, userId);
     const msg = {
       id: nextMsgId('msg'),
@@ -726,7 +747,7 @@ export default function registerMessageActions(registerLensAction) {
       ts: nowIsoMsg(),
       edited: false,
       threadCount: 0,
-      attachments: Array.isArray(params.attachments) ? params.attachments : [],
+      attachments,
     };
     seq.msg++;
     // @mentions are resolved to people here, at post time, and kept by user id. Only people who are in
@@ -1563,6 +1584,17 @@ export default function registerMessageActions(registerLensAction) {
     return { ok: true, result: { files, count: files.length, totalBytes } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // One file with its content, for a preview or a download. Members only.
+  registerLensAction("message", "file-get", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = msgActor(ctx);
+    const channelId = String(params.channelId || "");
+    const gate = memberGate(s, userId, channelId); if (gate) return gate;
+    const f = chanStore(s, 'files', userId, channelId).find((x) => x.id === String(params.id || ""));
+    if (!f) return { ok: false, error: "file not found" };
+    return { ok: true, result: { file: f } };
+  });
 
   registerLensAction("message", "file-delete", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
