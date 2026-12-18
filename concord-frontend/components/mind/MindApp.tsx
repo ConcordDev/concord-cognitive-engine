@@ -11,7 +11,7 @@
  * Get help now is in the header on every place.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Sun, BookOpen, Wind, LineChart, LifeBuoy } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -73,7 +73,8 @@ export function MindApp() {
   const [help, setHelp] = useState<'lines' | 'plan' | 'try' | 'talk' | 'lookup'>('lines');
   const [preset, setPreset] = useState<PractisePreset | null>(null);
   const [tick, setTick] = useState(0);
-  const bump = () => setTick((t) => t + 1);
+  // Stable on purpose: panels list this in their effect deps, so a new function each render makes them refetch forever.
+  const bump = useCallback(() => setTick((t) => t + 1), []);
 
   // Bring any rows kept in the older Meditation / Wellness stores into the
   // one store. Safe to repeat: rows already copied are skipped.
