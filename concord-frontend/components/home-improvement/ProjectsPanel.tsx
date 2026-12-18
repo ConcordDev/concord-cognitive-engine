@@ -7,7 +7,7 @@
  * Extracted from page.tsx; macros preserved.
  */
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
@@ -88,9 +88,10 @@ export function HiStatsHeader() {
 export function ProjectsPanel() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [kindFilter, setKindFilter] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [beforeAfterView, setBeforeAfterView] = useState<'before' | 'after'>('before');
-  const [newProject, setNewProject] = useState({ name: '', room: 'kitchen', budget: 0, notes: '' });
+  const [newProject, setNewProject] = useState({ name: '', room: 'kitchen', budget: 0, notes: '', kind: 'project' });
   const [projects, setProjects] = useState<HiProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -100,8 +101,18 @@ export function ProjectsPanel() {
   const [taskDraft, setTaskDraft] = useState('');
   const [expenseDraft, setExpenseDraft] = useState({ label: '', amount: '', kind: 'materials' as HiExpense['kind'] });
 
+  const diyImported = useRef(false);
   const loadProjects = useCallback(async () => {
     setLoading(true);
+    // DIY projects join this one list (once; the server skips repeats), so a project shows the same everywhere.
+    if (!diyImported.current) {
+      diyImported.current = true;
+      try {
+        const diy = await lensRun<{ projects: { id: string; name?: string; title?: string; notes?: string }[] }>('diy', 'project-list', {});
+        const items = diy.data.ok && diy.data.result ? (diy.data.result.projects || []) : [];
+        if (items.length) await lensRun(DOMAIN, 'project-import', { items });
+      } catch { /* DIY not reachable: nothing to bring in */ }
+    }
     const { data } = await lensRun<{ projects: HiProject[] }>(DOMAIN, 'project-list', {});
     if (data.ok && data.result) setProjects(data.result.projects || []);
     setLoading(false);
@@ -116,8 +127,9 @@ export function ProjectsPanel() {
   const filteredProjects = useMemo(() =>
     projects
       .filter(p => !search || p.name?.toLowerCase().includes(search.toLowerCase()) || roomLabel(p.room).toLowerCase().includes(search.toLowerCase()))
-      .filter(p => !statusFilter || p.status === statusFilter),
-    [projects, search, statusFilter]
+      .filter(p => !statusFilter || p.status === statusFilter)
+      .filter(p => !kindFilter || (p.kind || 'project') === kindFilter),
+    [projects, search, statusFilter, kindFilter]
   );
 
   const stats = useMemo(() => ({
@@ -144,7 +156,7 @@ export function ProjectsPanel() {
     const { data } = await lensRun(DOMAIN, 'project-add', newProject);
     setBusy(false);
     if (data.ok) {
-      setNewProject({ name: '', room: 'kitchen', budget: 0, notes: '' });
+      setNewProject({ name: '', room: 'kitchen', budget: 0, notes: '', kind: 'project' });
       setShowCreate(false);
       await refreshAll();
     }
@@ -228,6 +240,9 @@ export function ProjectsPanel() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <input value={newProject.name} onChange={e => setNewProject(p => ({ ...p, name: e.target.value }))} placeholder="Project name..." className="input-lattice placeholder:text-gray-400" />
               {newProject.name.length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Project name is limited to {BOUNDS.TITLE} characters (got {newProject.name.length}).</span>}
+              <select value={newProject.kind} onChange={e => setNewProject(p => ({ ...p, kind: e.target.value }))} className="input-lattice" aria-label="Kind of project">
+                <option value="project">Project</option><option value="diy">Do it myself</option><option value="contractor">Hire a contractor</option>
+              </select>
               <select value={newProject.room} onChange={e => setNewProject(p => ({ ...p, room: e.target.value }))} className="input-lattice">
                 {ROOM_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
@@ -252,6 +267,9 @@ export function ProjectsPanel() {
         <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-lattice w-40">
           <option value="">All Status</option>
           {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+        <select value={kindFilter} onChange={e => setKindFilter(e.target.value)} className="input-lattice w-40" aria-label="Kind">
+          <option value="">All kinds</option><option value="project">Project</option><option value="diy">Do it myself</option><option value="contractor">Contractor</option>
         </select>
       </div>
 

@@ -30,6 +30,7 @@ export interface HiProject {
   name: string;
   room: string;
   budget: number;
+  kind?: 'project' | 'diy' | 'contractor';
   status: 'planning' | 'in_progress' | 'on_hold' | 'complete';
   notes: string;
   tasks: HiTask[];

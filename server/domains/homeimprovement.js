@@ -87,6 +87,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
       id: hiId("proj"), name,
       room: ROOMS.includes(params.room) ? params.room : "other",
       budget: hiNum(params.budget),
+      kind: ["project", "diy", "contractor"].includes(params.kind) ? params.kind : "project",
       status: "planning",
       notes: hiClean(params.notes, 5000) || "",
       tasks: [], expenses: [],
@@ -125,6 +126,31 @@ export default function registerHomeImprovementActions(registerLensAction) {
       };
     });
     return { ok: true, result: { projects, count: projects.length, unassignedShoppingSpent } };
+  });
+
+  // project-import — bring DIY projects into this one projects list as kind "diy".
+  // Idempotent: a project with the same name (case-insensitive) is skipped.
+  registerLensAction("home-improvement", "project-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = hiProjects(s, hiActor(ctx));
+    const seen = new Set(list.map((p) => String(p.name).trim().toLowerCase()));
+    let imported = 0; let skipped = 0;
+    for (const it of (Array.isArray(params.items) ? params.items.slice(0, 500) : [])) {
+      const name = hiClean(it?.name ?? it?.title, 200);
+      if (!name || seen.has(name.toLowerCase())) { skipped += 1; continue; }
+      seen.add(name.toLowerCase());
+      list.push({
+        id: hiId("proj"), name, room: ROOMS.includes(it.room) ? it.room : "other",
+        budget: Math.max(0, hiNum(it.budget)), kind: "diy", status: "planning",
+        notes: hiClean(it.notes, 5000) || "", tasks: [], expenses: [],
+        createdAt: new Date().toISOString(), importedFrom: "diy",
+      });
+      imported += 1;
+    }
+    if (imported) saveHi();
+    return { ok: true, result: { imported, skipped, total: list.length } };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   registerLensAction("home-improvement", "project-status", (ctx, _a, params = {}) => {
@@ -497,6 +523,8 @@ export default function registerHomeImprovementActions(registerLensAction) {
       vendor: hiClean(params.vendor, 100) || "",
       vendorUrl: hiClean(params.vendorUrl, 600) || "",
       projectId: hiClean(params.projectId, 60) || "",
+      // One list, three sections: groceries, house, project (an item tied to a project is always "project").
+      section: hiClean(params.projectId, 60) ? "project" : (["groceries", "house"].includes(params.section) ? params.section : "house"),
       price,
       priceHistory: price > 0 ? [{ price, at: new Date().toISOString() }] : [],
       purchased: false,
@@ -511,6 +539,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const items = hiList(s, "shopping", hiActor(ctx)).map((it) => ({
       ...it,
+      section: it.section || (it.projectId ? "project" : "house"),
       lineTotal: Math.round(it.price * it.qty * 100) / 100,
     }));
     const total = items.reduce((n, it) => n + it.lineTotal, 0);
@@ -522,6 +551,10 @@ export default function registerHomeImprovementActions(registerLensAction) {
         totalCost: Math.round(total * 100) / 100,
         remainingCost: Math.round(remaining * 100) / 100,
         purchasedCount: items.filter((it) => it.purchased).length,
+        sections: ["groceries", "house", "project"].map((key) => {
+          const inSec = items.filter((it) => (it.section || (it.projectId ? "project" : "house")) === key);
+          return { key, count: inSec.length, remainingCost: Math.round(inSec.filter((it) => !it.purchased).reduce((n, it) => n + it.lineTotal, 0) * 100) / 100 };
+        }),
       },
     };
   });
