@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ClipboardList, Loader2, Clock, User } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -19,6 +19,8 @@ export interface WorkOrder {
   dueDate: string | null;
   assignedTo?: string | null;
   machine?: string | null;
+  released?: boolean;
+  bomVersion?: number | null;
 }
 
 const STATUSES: WorkOrder['status'][] = ['queued', 'in_progress', 'on_hold', 'complete'];
@@ -41,6 +43,16 @@ export function WorkOrderBoard() {
   const [quantity, setQuantity] = useState('');
   const [dueDate, setDueDate] = useState('');
   const [priority, setPriority] = useState<WorkOrder['priority']>('medium');
+  const [products, setProducts] = useState<string[]>([]);
+  const [info, setInfo] = useState<string | null>(null);
+  const productRef = useRef<HTMLInputElement>(null);
+
+  // Products the user already has a BOM for, offered when naming a work order.
+  useEffect(() => {
+    api.post('/api/lens/run', { domain: 'manufacturing', action: 'bom-list', input: {} })
+      .then((r) => setProducts(((r.data?.result?.boms || []) as Array<{ product: string }>).map((b) => b.product)))
+      .catch(() => { /* the picker is a convenience; typing still works */ });
+  }, []);
 
   const load = useCallback(async () => {
     const res = await api.post('/api/lens/run', { domain: 'manufacturing', action: 'work-orders', input: {} });
@@ -87,6 +99,10 @@ export function WorkOrderBoard() {
       }
       setProduct('');
       setQuantity('');
+      setDueDate('');
+      setPriority('medium');
+      setInfo(null);
+      productRef.current?.focus();
       const result = await load();
       setOrders(result.orders);
       setNotes(result.notes);
@@ -98,6 +114,20 @@ export function WorkOrderBoard() {
     }
   }
 
+  async function releaseOrder(o: WorkOrder) {
+    setError(null);
+    try {
+      const res = await api.post('/api/lens/run', { domain: 'manufacturing', action: 'work-order-release', input: { id: o.id } });
+      if (res.data?.ok === false) { setError(res.data.error || 'Could not release.'); return; }
+      setInfo(`${o.number} released; its components are set aside.`);
+      const result = await load();
+      setOrders(result.orders);
+      notifyManufacturingMutated();
+    } catch (e) {
+      setError(lensError(e, 'Could not release.'));
+    }
+  }
+
   async function updateStatus(id: string, status: WorkOrder['status']) {
     setError(null);
     try {
@@ -106,6 +136,7 @@ export function WorkOrderBoard() {
         setError(res.data.error || 'Could not update work order.');
         return;
       }
+      setInfo(res.data?.result?.warning || null);
       const result = await load();
       setOrders(result.orders);
       setNotes(result.notes);
@@ -134,6 +165,9 @@ export function WorkOrderBoard() {
         return;
       }
       setProducedDraft((prev) => { const next = { ...prev }; delete next[o.id]; return next; });
+      const r = res.data?.result || {};
+      const moved = r.stock?.consumed ? `Used ${Object.entries(r.stock.consumed).map(([k, v]) => `${v} ${k}`).join(', ')}; made ${r.stock.produced.quantity} ${r.stock.produced.sku}.` : null;
+      setInfo([moved, r.note, r.warning].filter(Boolean).join(' ') || null);
       const result = await load();
       setOrders(result.orders);
       setNotes(result.notes);
@@ -216,7 +250,8 @@ export function WorkOrderBoard() {
       <form noValidate onSubmit={createOrder} className="px-3 py-2 border-b border-white/5 flex flex-wrap items-end gap-2">
         <label className="text-[10px] uppercase tracking-wider text-gray-500">
           Product
-          <input id="manufacturing-product-2" name="product-2" value={product} onChange={(e) => setProduct(e.target.value)} className={fieldCls} />
+          <input id="manufacturing-product-2" name="product-2" ref={productRef} list="manufacturing-products" value={product} onChange={(e) => setProduct(e.target.value)} className={fieldCls} />
+          <datalist id="manufacturing-products">{products.map((p) => <option key={p} value={p} />)}</datalist>
         </label>
         <label className="text-[10px] uppercase tracking-wider text-gray-500">
           Quantity
@@ -237,6 +272,7 @@ export function WorkOrderBoard() {
         </button>
       </form>
       {error && <p role="alert" className="px-3 py-1.5 text-[11px] text-red-300">{error}</p>}
+      {info && !error && <p role="status" className="px-3 py-1.5 text-[11px] text-emerald-300">{info}</p>}
       {loading ? (
         <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
       ) : orders.length === 0 ? (
@@ -318,6 +354,10 @@ export function WorkOrderBoard() {
                           className="mt-0.5 w-full px-1 py-0.5 text-[10px] bg-[#0a0e17] border border-white/10 rounded text-white"
                         />
                       </label>
+                      {o.status === 'queued' && !o.released && (
+                        <button type="button" aria-label={`Release ${o.number}`} onClick={() => { void releaseOrder(o); }}
+                          className="px-1.5 py-0.5 text-[10px] rounded bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30">Release</button>
+                      )}
                       <button
                         type="button"
                         aria-label={`Record production ${o.number}`}

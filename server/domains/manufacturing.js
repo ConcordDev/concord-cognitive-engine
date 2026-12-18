@@ -1,5 +1,6 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { nextNumber, releaseReservation, reserveForOrder, applyProduction } from "../lib/ops-production.js";
 import { bomList, findBom, cleanLines, rollUp, explode, wouldLoop, currentVersion, parseBomCsv } from "../lib/ops-bom.js";
 export default function registerManufacturingActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -7,7 +8,7 @@ export default function registerManufacturingActions(registerLensAction) {
   // "advance" and "allocate" are not on its list, so those records were only
   // saved when some other write happened to follow. Name them here so every
   // shop-floor write schedules the state save itself.
-  const EXPLICIT_SAVE = new Set(["andon-raise", "ncr-advance", "inventory-allocate"]);
+  const EXPLICIT_SAVE = new Set(["andon-raise", "ncr-advance", "inventory-allocate", "work-order-release", "work-order-unrelease"]);
   const baseRegister = registerLensAction;
   registerLensAction = function (domain, name, handler, ...rest) {
     if (!EXPLICIT_SAVE.has(name) || typeof handler !== "function") return baseRegister.call(this, domain, name, handler, ...rest);
@@ -383,7 +384,7 @@ export default function registerManufacturingActions(registerLensAction) {
       const id = nid("wo");
       const order = {
         id,
-        number: `WO-${id.slice(3).toUpperCase()}`,
+        number: nextNumber(uid(ctx), "wo", "WO") || `WO-${id.slice(3).toUpperCase()}`,
         product,
         quantity,
         quantityProduced: 0,
@@ -391,6 +392,9 @@ export default function registerManufacturingActions(registerLensAction) {
         status: "queued",
         dueDate,
         assignedTo: null,
+        bomVersion: (findBom(uid(ctx), product) || {}).currentVersion || null,
+        reserved: {},
+        released: false,
         machine: params.machine == null || String(params.machine).trim() === "" ? null : String(params.machine).trim(),
       };
       getList(s.workOrders, uid(ctx)).push(order);
@@ -404,11 +408,12 @@ export default function registerManufacturingActions(registerLensAction) {
       const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const id = String(params.id ?? "").trim();
       if (!id) return { ok: false, error: "id required" };
-      // Status and produced quantity are independent updates; either or
-      // both may be supplied. A status-only call behaves exactly as before.
+      // Status, produced quantity and (while queued) the order's own fields are
+      // independent updates; any may be supplied.
       const hasStatus = params.status != null && String(params.status).trim() !== "";
       const hasQty = params.quantityProduced != null;
-      if (!hasStatus && !hasQty) return { ok: false, error: "nothing to update: pass status or quantityProduced" };
+      const hasEdit = ["product", "quantity", "priority", "dueDate"].some((k) => params[k] !== undefined);
+      if (!hasStatus && !hasQty && !hasEdit) return { ok: false, error: "nothing to update: pass status, quantityProduced, or a field to edit" };
       let status = null;
       if (hasStatus) {
         status = String(params.status).trim();
@@ -420,8 +425,55 @@ export default function registerManufacturingActions(registerLensAction) {
         if (qty == null || qty < 0) return { ok: false, error: "quantityProduced must be a finite number >= 0" };
       }
       // Caller-scoped: another user's id is not found. Do not read their list.
-      const order = getList(s.workOrders, uid(ctx)).find((o) => o.id === id);
+      const userId = uid(ctx);
+      const order = getList(s.workOrders, userId).find((o) => o.id === id);
       if (!order) return { ok: false, error: "not found" };
+
+      // Edits to what is being made are only allowed before work starts.
+      const edits = {};
+      if (hasEdit) {
+        if (order.status !== "queued" || order.quantityProduced > 0) return { ok: false, error: `${order.number} has started; product, quantity, priority and due date can only be changed while it is queued` };
+        if (params.product !== undefined) {
+          const p = String(params.product ?? "").trim();
+          if (!p) return { ok: false, error: "product required" };
+          edits.product = p;
+        }
+        if (params.quantity !== undefined) {
+          const q = finiteInput(params.quantity);
+          if (q == null || q <= 0) return { ok: false, error: "quantity must be a finite number > 0" };
+          edits.quantity = q;
+        }
+        if (params.priority !== undefined) {
+          const pr = String(params.priority ?? "").trim().toLowerCase();
+          if (!WO_PRIORITIES.has(pr)) return { ok: false, error: "priority must be low, medium, high, or urgent" };
+          edits.priority = pr;
+        }
+        if (params.dueDate !== undefined) {
+          const raw = String(params.dueDate ?? "").trim();
+          if (raw && !Number.isFinite(Date.parse(raw))) return { ok: false, error: "dueDate must be a valid date" };
+          edits.dueDate = raw || null;
+        }
+      }
+
+      // Production moves stock. Work it out against the new quantity first;
+      // a refusal here changes nothing.
+      const newQuantity = edits.quantity ?? order.quantity;
+      let note = null;
+      let stock = null;
+      if (hasQty) {
+        const delta = qty - order.quantityProduced;
+        const probe = { ...order, quantity: newQuantity };
+        stock = applyProduction(userId, probe, delta);
+        if (stock.error) return { ok: false, error: stock.error };
+        order.reserved = probe.reserved;
+        note = stock.note || null;
+      }
+      if (Object.keys(edits).length) {
+        const changesPlan = (edits.product !== undefined && edits.product !== order.product) || (edits.quantity !== undefined && edits.quantity !== order.quantity);
+        if (changesPlan && order.released) { releaseReservation(userId, order); order.reservationCleared = true; }
+        Object.assign(order, edits);
+        if (edits.product !== undefined) order.bomVersion = (findBom(userId, order.product) || {}).currentVersion || null;
+      }
       if (hasStatus) order.status = status;
       if (hasQty) order.quantityProduced = qty;
       // S2 re-pass remainder: status follows production when the caller
@@ -434,11 +486,44 @@ export default function registerManufacturingActions(registerLensAction) {
         if (qty >= order.quantity) order.status = "complete";
         else if (qty > 0 && order.status !== "on_hold") order.status = "in_progress";
       }
+      let warning = null;
+      if (order.status === "complete") {
+        if (order.quantityProduced < order.quantity) warning = `${order.number} was marked complete with ${order.quantityProduced} of ${order.quantity} recorded, so no stock moved for the rest.`;
+        if (order.released) releaseReservation(userId, order);
+      }
       order.updatedAt = new Date().toISOString();
+      saveMfg();
+      return { ok: true, result: { order, ...(stock?.moved ? { stock } : {}), ...(note ? { note } : {}), ...(warning ? { warning } : {}) } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "work-order-release", (ctx, _a, params = {}) => {
+    try {
+      const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = uid(ctx);
+      const order = getList(s.workOrders, userId).find((o) => o.id === String(params.id ?? "").trim());
+      if (!order) return { ok: false, error: "not found" };
+      const r = reserveForOrder(userId, order, params.allowShort === true);
+      if (r.error) return { ok: false, error: r.error, ...(r.shortages ? { shortages: r.shortages } : {}) };
+      order.updatedAt = new Date().toISOString();
+      saveMfg();
+      return { ok: true, result: { order, reserved: r.reserved, shortages: r.shortages } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "work-order-unrelease", (ctx, _a, params = {}) => {
+    try {
+      const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = uid(ctx);
+      const order = getList(s.workOrders, userId).find((o) => o.id === String(params.id ?? "").trim());
+      if (!order) return { ok: false, error: "not found" };
+      if (!order.released) return { ok: false, error: `${order.number} is not released` };
+      releaseReservation(userId, order);
       saveMfg();
       return { ok: true, result: { order } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
+
 
   registerLensAction("manufacturing", "spc-sample-log", (ctx, _a, params = {}) => {
     try {
@@ -1085,6 +1170,11 @@ export default function registerManufacturingActions(registerLensAction) {
       const items = getList(s.inventory, uid(ctx));
       const item = items.find((x) => x.sku === params.sku);
       if (!item) return { ok: false, error: "sku not found" };
+      const woKey = String(params.workOrderId ?? "").trim();
+      if (woKey) {
+        const wo = getList(s.workOrders, uid(ctx)).find((o) => o.id === woKey || o.number === woKey);
+        if (wo && wo.status === "complete") return { ok: false, error: `${wo.number} is already complete; nothing can be allocated to it` };
+      }
       const qty = Number(params.quantity);
       if (!(qty > 0)) return { ok: false, error: "quantity must be > 0" };
       const available = item.onHand - item.allocated;
@@ -1232,6 +1322,7 @@ export default function registerManufacturingActions(registerLensAction) {
       const idx = orders.findIndex((o) => o.id === id);
       if (idx < 0) return { ok: false, error: "not found" };
       const [order] = orders.splice(idx, 1);
+      if (order.released) releaseReservation(uid(ctx), order);
       saveMfg();
       return { ok: true, result: { deleted: order } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
