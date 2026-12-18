@@ -26,7 +26,7 @@ import { MhSafetyPlanPanel } from './MhSafetyPlanPanel';
 import { MhReportPanel } from './MhReportPanel';
 
 interface Dash {
-  streak: number; sessionsThisWeek: number; minutesThisWeek: number;
+  daysShowedUp: number; sessionsThisWeek: number; minutesThisWeek: number;
   latestMood: number | null; avgSleepHours: number | null; activeCourses: number; gratitudeEntries: number;
 }
 type TabId =
@@ -79,7 +79,7 @@ export function MentalHealthSection() {
 
   // An all-zero dashboard (no sessions, no moods, no courses) is the genuine
   // "empty" state — prompt the user toward their first check-in.
-  const isEmptyDash = !!dash && dash.streak === 0 && dash.sessionsThisWeek === 0
+  const isEmptyDash = !!dash && dash.daysShowedUp === 0 && dash.sessionsThisWeek === 0
     && dash.minutesThisWeek === 0 && dash.latestMood == null
     && dash.avgSleepHours == null && dash.activeCourses === 0 && dash.gratitudeEntries === 0;
 
@@ -114,7 +114,7 @@ export function MentalHealthSection() {
         </div>
       ) : dash && (
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 px-4 py-3 border-b border-zinc-800">
-          <Stat label="Day streak" value={dash.streak} />
+          <Stat label="Days you showed up (30d)" value={dash.daysShowedUp} />
           <Stat label="Sessions/wk" value={dash.sessionsThisWeek} />
           <Stat label="Minutes/wk" value={dash.minutesThisWeek} />
           <Stat label="Latest mood" value={dash.latestMood != null ? `${dash.latestMood}/5` : '—'} />

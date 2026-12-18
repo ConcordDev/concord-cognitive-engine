@@ -3,6 +3,7 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun, depthCtx } from "./depth/_harness.js";
 import { buildOewsSeries, latestAnnual } from "../lib/hr-bls-wages.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
 
 describe("OEWS series ids", () => {
   it("builds the 25-character id for national, state and metro", () => {
@@ -31,8 +32,8 @@ describe("OEWS series ids", () => {
 
 describe("hr.bls-wage-lookup", () => {
   let ctx; const realFetch = globalThis.fetch;
-  before(async () => { ctx = await depthCtx("hr-bls-wage"); });
-  after(() => { globalThis.fetch = realFetch; });
+  before(async () => { ctx = await depthCtx("hr-bls-wage"); __setPublicFetchTestTransport((u, i) => globalThis.fetch(u, i)); });
+  after(() => { globalThis.fetch = realFetch; __setPublicFetchTestTransport(null); });
 
   it("returns the median with its series id and year", async () => {
     let sent;

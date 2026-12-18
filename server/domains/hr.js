@@ -7,6 +7,7 @@
 
 import { buildOewsSeries, latestAnnual, OCCUPATIONS, STATES, METROS, DATATYPES } from "../lib/hr-bls-wages.js";
 import { randomBytes } from "node:crypto";
+import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { buildStubPdf } from "../lib/hr-stub-pdf.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import {
@@ -233,7 +234,7 @@ export default function registerHRActions(registerLensAction) {
     const endYear = new Date().getFullYear();
     const apiKey = process.env.BLS_API_KEY;
     try {
-      const r = await fetch(`${BLS_API}/timeseries/data/`, {
+      const r = await fetchPublicUrl(`${BLS_API}/timeseries/data/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ seriesid: [built.seriesId], startyear: String(endYear - 4), endyear: String(endYear), ...(apiKey ? { registrationkey: apiKey } : {}) }),

@@ -3,6 +3,7 @@
 // management, session log. Shadows Calm / Headspace / Insight Timer.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { riskCheck } from "../lib/risk-check.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 
 export default function registerMeditationActions(registerLensAction) {
@@ -21,7 +22,7 @@ export default function registerMeditationActions(registerLensAction) {
     // credits return only where recorded narration exists — none
     // does today, so no entry carries the claim.
     const tracks = {
-      focus:    [{ title: "Single-pointed attention",   vibe: "steady" }, { title: "Open monitoring", vibe: "spacious" }],
+      focus:    [{ title: "Single-pointed attention",   vibe: "steady" }, { title: "Open awareness", vibe: "spacious" }],
       sleep:    [{ title: "Body scan for sleep",        vibe: "soft"   }, { title: "Yoga nidra",      vibe: "deep"     }],
       anxiety:  [{ title: "Soften, soothe, allow",      vibe: "warm"   }, { title: "Grounding breath", vibe: "stable"   }],
       gratitude:[{ title: "Five gratitudes",            vibe: "open"   }],
@@ -350,7 +351,7 @@ export default function registerMeditationActions(registerLensAction) {
     };
     medList(s.moods, medActor(ctx)).push(entry);
     saveMed();
-    return { ok: true, result: { checkin: entry } };
+    return { ok: true, result: { checkin: entry, riskFlag: riskCheck(entry.note).flag } };
   });
 
   // moodDelete — remove one of the caller's own check-ins (S-MED-3;
@@ -844,24 +845,17 @@ export default function registerMeditationActions(registerLensAction) {
     { id: "first-sit", label: "First Sit", kind: "sessions", threshold: 1, icon: "🌱", blurb: "You showed up." },
     { id: "ten-sessions", label: "Ten Sessions", kind: "sessions", threshold: 10, icon: "🪴", blurb: "A practice is forming." },
     { id: "fifty-sessions", label: "Fifty Sessions", kind: "sessions", threshold: 50, icon: "🌳", blurb: "Deeply rooted." },
-    { id: "streak-3", label: "Three-Day Spark", kind: "streak", threshold: 3, icon: "✨", blurb: "Three days running." },
-    { id: "streak-7", label: "Week of Calm", kind: "streak", threshold: 7, icon: "🔥", blurb: "A full week unbroken." },
-    { id: "streak-30", label: "Month of Stillness", kind: "streak", threshold: 30, icon: "🏔️", blurb: "Thirty days — extraordinary." },
+    { id: "days-3", label: "Three days", kind: "days", threshold: 3, icon: "✨", blurb: "Three days you showed up." },
+    { id: "days-7", label: "Seven days", kind: "days", threshold: 7, icon: "🪨", blurb: "Seven days you showed up." },
+    { id: "days-30", label: "Thirty days", kind: "days", threshold: 30, icon: "🏔️", blurb: "Thirty days you showed up." },
     { id: "min-60", label: "First Hour", kind: "minutes", threshold: 60, icon: "⏳", blurb: "An hour of presence banked." },
     { id: "min-600", label: "Ten Hours Deep", kind: "minutes", threshold: 600, icon: "💎", blurb: "Ten hours of practice." },
     { id: "explorer", label: "Explorer", kind: "categories", threshold: 4, icon: "🧭", blurb: "Sampled four kinds of practice." },
   ];
 
-  function computeStreak(sessions) {
-    const days = new Set(sessions.map((x) => x.completedAt.slice(0, 10)));
-    let streak = 0;
-    for (let i = 0; i < 366; i++) {
-      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
-      if (days.has(d)) streak++;
-      else if (i === 0) continue;
-      else break;
-    }
-    return streak;
+  // Total distinct days with a completed session. A count, never a chain.
+  function computeDays(sessions) {
+    return new Set(sessions.map((x) => x.completedAt.slice(0, 10))).size;
   }
 
   registerLensAction("meditation", "milestones", (ctx, _a, _params = {}) => {
@@ -870,9 +864,9 @@ export default function registerMeditationActions(registerLensAction) {
     const sessions = medList(s.sessions, medActor(ctx));
     const totalSessions = sessions.length;
     const totalMinutes = sessions.reduce((n, x) => n + x.durationMin, 0);
-    const streak = computeStreak(sessions);
+    const days = computeDays(sessions);
     const categories = new Set(sessions.map((x) => x.category)).size;
-    const metrics = { sessions: totalSessions, minutes: totalMinutes, streak, categories };
+    const metrics = { sessions: totalSessions, minutes: totalMinutes, days, categories };
 
     const badges = MILESTONE_DEFS.map((m) => {
       const value = metrics[m.kind] || 0;
