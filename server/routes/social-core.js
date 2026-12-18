@@ -509,6 +509,7 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
       keywordMutes: req.body?.keywordMutes,
       showSensitive: req.body?.showSensitive,
       privateAccount: req.body?.privateAccount,
+      onboardingDone: req.body?.onboardingDone,
     }));
   });
 

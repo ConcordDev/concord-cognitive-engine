@@ -75,6 +75,7 @@ import { DMInbox } from '@/components/social/feed/DMInbox';
 import { RankedFeed } from '@/components/social/RankedFeed';
 import { SocialLists } from '@/components/social/SocialLists';
 import { AdminModerationQueue } from '@/components/social/AdminModerationQueue';
+import { FirstTenMinutes } from '@/components/social/FirstTenMinutes';
 import { WelcomeChecklist } from '@/components/social/WelcomeChecklist';
 import { PostMediaCard } from '@/components/social/PostMediaCard';
 import { PublicFallbackFeed } from '@/components/social/PublicFallbackFeed';
@@ -457,6 +458,7 @@ export default function SocialHubPage() {
                         }}
                       />
                     </div>
+                    {currentUserId ? <FirstTenMinutes currentUserId={currentUserId} /> : null}
                     <p className="text-sm text-zinc-400">Share something you made...</p>
                     {currentUserId ? (
                       <QuickPostComposer

@@ -94,6 +94,7 @@ export function setSocialPreferences(STATE, userId, prefs = {}) {
   }
   if (typeof prefs.showSensitive === "boolean") profile.showSensitive = prefs.showSensitive;
   if (typeof prefs.privateAccount === "boolean") profile.privateAccount = prefs.privateAccount;
+  if (typeof prefs.onboardingDone === "boolean") profile.onboardingDone = prefs.onboardingDone;
   scheduleSocialFlush(STATE);
   return {
     ok: true,
