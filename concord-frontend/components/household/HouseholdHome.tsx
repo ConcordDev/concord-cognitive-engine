@@ -106,6 +106,20 @@ type ArtifactData =
   | FamilyMember | MealPlan | Chore | MaintenanceItem
   | Pet | CalendarEvent | BudgetEntry | EmergencyContact;
 
+/** Plain words for each kind of record, so forms and empty states never show type names. */
+const TYPE_NAMES: Record<ArtifactType, { one: string; none: string }> = {
+  FamilyMember: { one: 'person', none: 'No one added yet' },
+  MealPlan: { one: 'meal', none: 'No meals planned yet' },
+  Chore: { one: 'chore', none: 'No chores yet' },
+  MaintenanceItem: { one: 'house job', none: 'No house jobs yet' },
+  Pet: { one: 'pet', none: 'No pets yet' },
+  CalendarEvent: { one: 'event', none: 'No events yet' },
+  BudgetEntry: { one: 'bill', none: 'No bills yet' },
+  EmergencyContact: { one: 'contact', none: 'No contacts yet' },
+};
+/** Status (planned / active / overdue / done) only means something on these. */
+const STATUS_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactType>(['Chore', 'MaintenanceItem', 'BudgetEntry']);
+
 const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Dashboard', icon: Home, types: ['FamilyMember'] },
   { id: 'Family', icon: Users, types: ['FamilyMember'] },
@@ -123,8 +137,8 @@ const MODE_KEYS: Record<ModeTab, string> = {
 };
 
 const MODE_CTA: Record<ModeTab, string> = {
-  Dashboard: 'Add family member', Meals: 'Plan a meal', Chores: 'Add a chore', Home: 'Add maintenance item',
-  Calendar: 'Add an event', Budget: 'Add budget entry', Emergency: 'Add a contact', Family: 'Add family member', Pets: 'Add a pet',
+  Dashboard: 'Add a person', Meals: 'Plan a meal', Chores: 'Add a chore', Home: 'Add a house job',
+  Calendar: 'Add an event', Budget: 'Add a bill', Emergency: 'Add a contact', Family: 'Add a person', Pets: 'Add a pet',
 };
 
 const STATUS_COLORS: Record<Status, string> = {
@@ -398,7 +412,7 @@ export function HouseholdHome() {
         name: (formData.name as string) || formTitle,
       };
     }
-    const payload = { title: formTitle, data: dataToSave, meta: { status: formStatus } };
+    const payload = { title: formTitle, data: { ...dataToSave, name: formTitle }, meta: { status: formStatus } };
     if (editingId) { await update(editingId, payload); }
     else { await create(payload); }
     setShowEditor(false);
@@ -1263,7 +1277,7 @@ export function HouseholdHome() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-white">{formatCurrency(d.amount)}</span>
-                    <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => toggleBillPaid(item)} aria-label="Check circle2">
+                    <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => toggleBillPaid(item)} aria-label={d.isPaid ? `Mark ${item.title} unpaid` : `Mark ${item.title} paid`}>
                       <CheckCircle2 className="w-4 h-4 text-green-400" />
                     </button>
                     <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => openEdit(item)} aria-label="Edit"><Edit3 className="w-3.5 h-3.5" /></button>
@@ -1385,23 +1399,23 @@ export function HouseholdHome() {
         </div>
         <div className="flex items-center gap-1">
           <Filter className="w-4 h-4 text-gray-400" />
-          <select className={cn(ds.select, 'w-auto')} value={statusFilter} onChange={e => setStatusFilter(e.target.value as Status | 'all')}>
+          {STATUS_TYPES.has(currentType as ArtifactType) && <select className={cn(ds.select, 'w-auto')} aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value as Status | 'all')}>
             <option value="all">All Statuses</option>
             <option value="planned">Planned</option>
             <option value="active">Active</option>
             <option value="overdue">Overdue</option>
             <option value="completed">Completed</option>
-          </select>
+          </select>}
         </div>
-        <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> New {currentType}</button>
+        <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> New {TYPE_NAMES[currentType as ArtifactType]?.one ?? 'record'}</button>
       </div>
       {isLoading ? (
         <div className="flex items-center justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-t-2 border-neon-cyan" /></div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20">
           <Heart className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-          <p className={ds.heading3}>No {currentType}s found</p>
-          <p className={ds.textMuted}>Create one to get started.</p>
+          <p className={ds.heading3}>{TYPE_NAMES[currentType as ArtifactType]?.none ?? 'Nothing here yet'}</p>
+          <p className={ds.textMuted}>Use the New button above to add the first one.</p>
           {/* FIX-household-006: no third create button in the empty state — the header New button and the shell CTA already offer create here. */}
         </div>
       ) : (
@@ -1429,18 +1443,18 @@ export function HouseholdHome() {
                         <p className={cn(ds.textMuted, 'truncate')}>{d.role as string}</p>
                       </div>
                     </div>
-                    {renderStatusBadge(item.meta.status as string)}
+                    {STATUS_TYPES.has(currentType as ArtifactType) && renderStatusBadge(item.meta.status as string)}
                   </div>
                 ) : (
                   <div className={ds.sectionHeader}>
                     <h3 className={ds.heading3}>{item.title}</h3>
-                    {renderStatusBadge(item.meta.status as string)}
+                    {STATUS_TYPES.has(currentType as ArtifactType) && renderStatusBadge(item.meta.status as string)}
                   </div>
                 )}
                 <div className="mt-2 space-y-1">
                   {currentType === 'FamilyMember' && (
                     <>
-                      <p className={ds.textMuted}>Birthday: {d.birthday as string}</p>
+                      {Boolean(d.birthday) && <p className={ds.textMuted}>Birthday: {d.birthday as string}</p>}
                       {(d.allergies as string[])?.length > 0 && (
                         <div className="flex flex-wrap gap-1">{(d.allergies as string[]).map(a => <span key={a} className={ds.badge('red-400')}>{a}</span>)}</div>
                       )}
@@ -1479,7 +1493,6 @@ export function HouseholdHome() {
       case 'FamilyMember':
         return (
           <>
-            <div><label className={ds.label}>Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Role</label><select className={ds.select} value={(formData.role as string) || ''} onChange={e => setFormData({ ...formData, role: e.target.value })}><option value="">Select...</option><option value="Parent">Parent</option><option value="Child">Child</option><option value="Grandparent">Grandparent</option><option value="Other">Other</option></select></div>
               <div><label className={ds.label}>Birthday</label><input type="date" className={ds.input} value={(formData.birthday as string) || ''} onChange={e => setFormData({ ...formData, birthday: e.target.value })} /></div>
@@ -1562,7 +1575,6 @@ export function HouseholdHome() {
       case 'CalendarEvent':
         return (
           <>
-            <div><label className={ds.label}>Event Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Date</label><input type="date" className={ds.input} value={(formData.date as string) || ''} onChange={e => setFormData({ ...formData, date: e.target.value })} /></div>
               <div><label className={ds.label}>End Date</label><input type="date" className={ds.input} value={(formData.endDate as string) || ''} onChange={e => setFormData({ ...formData, endDate: e.target.value })} /></div>
@@ -1604,7 +1616,6 @@ export function HouseholdHome() {
       case 'EmergencyContact':
         return (
           <>
-            <div><label className={ds.label}>Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Contact Type</label><select className={ds.select} value={(formData.contactType as string) || 'emergency'} onChange={e => setFormData({ ...formData, contactType: e.target.value })}><option value="emergency">Emergency Contact</option><option value="insurance">Insurance</option><option value="utility">Utility Account</option></select></div>
               <div><label className={ds.label}>Relationship</label><input className={ds.input} value={(formData.relationship as string) || ''} onChange={e => setFormData({ ...formData, relationship: e.target.value })} /></div>
@@ -1619,7 +1630,6 @@ export function HouseholdHome() {
       case 'Pet':
         return (
           <>
-            <div><label className={ds.label}>Pet Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Species</label><select className={ds.select} value={(formData.species as string) || ''} onChange={e => setFormData({ ...formData, species: e.target.value })}><option value="">Select...</option><option value="Dog">Dog</option><option value="Cat">Cat</option><option value="Bird">Bird</option><option value="Fish">Fish</option><option value="Other">Other</option></select></div>
               <div><label className={ds.label}>Breed</label><input className={ds.input} value={(formData.breed as string) || ''} onChange={e => setFormData({ ...formData, breed: e.target.value })} /></div>
@@ -1816,16 +1826,16 @@ export function HouseholdHome() {
             <div className={cn(ds.modalPanel, 'max-w-2xl')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
               <div className="p-6 border-b border-lattice-border">
                 <div className={ds.sectionHeader}>
-                  <h2 className={ds.heading2}>{editingId ? 'Edit' : 'New'} {currentType}</h2>
+                  <h2 className={ds.heading2}>{editingId ? 'Edit' : 'New'} {TYPE_NAMES[currentType as ArtifactType]?.one ?? 'record'}</h2>
                   <button className={ds.btnGhost} onClick={() => setShowEditor(false)} aria-label="Close"><X className="w-5 h-5" /></button>
                 </div>
               </div>
               <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
                 <div>
-                  <label className={ds.label}>Title</label>
-                  <input className={ds.input} value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder="Title..." />
+                  <label className={ds.label}>Name</label>
+                  <input className={ds.input} value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder="Name..." />
                 </div>
-                <div>
+                {STATUS_TYPES.has(currentType as ArtifactType) && <div>
                   <label className={ds.label}>Status</label>
                   <select className={ds.select} value={formStatus} onChange={e => setFormStatus(e.target.value as Status)}>
                     <option value="planned">Planned</option>
@@ -1833,7 +1843,7 @@ export function HouseholdHome() {
                     <option value="overdue">Overdue</option>
                     <option value="completed">Completed</option>
                   </select>
-                </div>
+                </div>}
                 {renderFormFields()}
               </div>
               {formError && <p className="px-6 pt-3 text-[12px] text-rose-300" role="alert">{formError}</p>}

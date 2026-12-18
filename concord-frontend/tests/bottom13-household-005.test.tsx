@@ -76,7 +76,7 @@ describe('FIX-household-005 — negative numeric fields refused with the field n
   it('a negative Servings refuses the save and names the field; a valid value saves', async () => {
     render(<HouseholdHome />);
     openMealEditor();
-    fireEvent.change(screen.getByPlaceholderText('Title...'), { target: { value: 'Soup night' } });
+    fireEvent.change(screen.getByPlaceholderText('Name...'), { target: { value: 'Soup night' } });
     const servings = screen.getByText('Servings').parentElement!.querySelector('input') as HTMLInputElement;
     expect(servings.min).toBe('0');
     fireEvent.change(servings, { target: { value: '-3' } });
