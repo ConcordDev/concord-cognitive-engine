@@ -118,3 +118,44 @@ describe("order check names the patient and flags children", () => {
     assert.equal(hc("cds-order-check", { patientId: kid.id, orderKind: "lab", orderName: "CBC" }).result.alerts.length, 0);
   });
 });
+
+describe("summary export round trip (FHIR)", () => {
+  const rxA = (n, p = {}, ctx = u1) => A.get(`pharmacy.${n}`)(ctx, {}, p);
+  it("export then import into another account gives the same person, allergy, vaccine and medicine", () => {
+    const kid = hc("people-add", { kind: "dependent", name: "Ada Reyes", dob: "2018-05-14", sex: "F" }).result.person;
+    hc("allergies-add", { patientId: kid.id, allergen: "Peanuts", kind: "food", severity: "severe", reaction: "Hives" });
+    hc("immunizations-add", { patientId: kid.id, vaccine: "MMR", cvx: "03", administeredAt: "2019-06-01", lotNumber: "L123" });
+    rxA("med-add", { name: "Amoxicillin", strength: "250 mg", personId: kid.id });
+    const out = hc("fhir-export", { patientId: kid.id }).result;
+    const types = out.bundle.entry.map((e) => e.resource.resourceType).sort();
+    assert.deepEqual(types, ["AllergyIntolerance", "Immunization", "MedicationStatement", "Patient"]);
+
+    const json = JSON.parse(JSON.stringify(out.bundle)); // what a file on disk would hold
+    const back = hc("fhir-import", { bundle: json }, u2);
+    assert.equal(back.ok, true);
+    assert.deepEqual(back.result.imported, { allergies: 1, immunizations: 1, medications: 1, skipped: 0 });
+    const p2 = back.result.person;
+    assert.equal(p2.displayName, "Ada Reyes");
+    assert.equal(p2.dob, "2018-05-14");
+    assert.equal(p2.sex, "F");
+    const al = hc("allergies-list", { patientId: p2.id }, u2).result.allergies[0];
+    assert.equal(al.allergen, "Peanuts"); assert.equal(al.kind, "food"); assert.equal(al.severity, "severe"); assert.equal(al.reaction, "Hives");
+    const im = hc("immunizations-list", { patientId: p2.id }, u2).result.immunizations[0];
+    assert.equal(im.vaccine, "MMR"); assert.equal(im.cvx, "03"); assert.equal(im.administeredAt, "2019-06-01"); assert.equal(im.lotNumber, "L123");
+    const med = rxA("med-list", { personId: p2.id }, u2).result.medications[0];
+    assert.equal(med.name, "Amoxicillin"); assert.equal(med.strength, "250 mg");
+    // account 1 still has exactly its one person
+    assert.equal(hc("people-list").result.count, 1);
+  });
+  it("rejects things that are not a usable bundle", () => {
+    assert.equal(hc("fhir-import", { bundle: { resourceType: "Patient" } }).ok, false);
+    assert.equal(hc("fhir-import", { bundle: { resourceType: "Bundle", entry: [] } }).ok, false);
+    assert.equal(hc("fhir-import", { bundle: { resourceType: "Bundle", entry: [{ resource: { resourceType: "Patient" } }] } }).ok, false);
+  });
+  it("counts what it can't read instead of hiding it", () => {
+    const b = { resourceType: "Bundle", entry: [{ resource: { resourceType: "Patient", name: [{ given: ["Rex"] }], extension: [{ url: "urn:concord:kind", valueString: "pet" }, { url: "urn:concord:species", valueString: "dog" }] } }, { resource: { resourceType: "Observation" } }] };
+    const r = hc("fhir-import", { bundle: b }).result;
+    assert.equal(r.imported.skipped, 1);
+    assert.equal(r.person.kind, "pet"); assert.equal(r.person.species, "dog");
+  });
+});

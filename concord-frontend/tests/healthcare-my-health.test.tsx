@@ -71,3 +71,21 @@ describe('My Health', () => {
     await waitFor(() => expect(calls.some((c) => c.action === 'refill-request' && c.input.medId === 'm1')).toBe(true));
   });
 });
+
+import { summaryHtml } from '@/components/healthcare/healthSummary';
+describe('one-page summary', () => {
+  const base = { name: 'Ada <b>Reyes</b>', kindLabel: 'Someone I care for', dob: '2018-05-14', allergies: [], nkdaAt: null, medicines: [], vaccines: [], appointments: [], printedOn: '12/18/2026' };
+  it('says "No allergies recorded yet" when nothing was stated, and escapes names', () => {
+    const h = summaryHtml(base);
+    expect(h).toContain('No allergies recorded yet');
+    expect(h).toContain('Ada &lt;b&gt;Reyes&lt;/b&gt;');
+    expect(h).toContain('Not a medical device. Not medical advice.');
+  });
+  it('lists what is recorded and states NKDA with its date', () => {
+    const h = summaryHtml({ ...base, nkdaAt: '2026-12-01T10:00:00Z', medicines: [{ name: 'Amoxicillin', strength: '250 mg' }], vaccines: [{ vaccine: 'MMR', administeredAt: '2019-06-01' }], appointments: [{ title: 'Checkup', date: '2027-01-05', time: '09:00' }] });
+    expect(h).toContain('No known allergies (stated 2026-12-01)');
+    expect(h).toContain('Amoxicillin 250 mg');
+    expect(h).toContain('MMR — 2019-06-01');
+    expect(h).toContain('Checkup — 2027-01-05 09:00');
+  });
+});

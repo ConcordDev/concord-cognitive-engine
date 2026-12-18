@@ -978,6 +978,20 @@ export default function registerHealthcareActions(registerLensAction) {
     return orphans.length + moved;
   }
 
+  function hc_addPerson(s, userId, { kind, name, dob = "", sex = "U", species = "" }) {
+    const [firstName, ...rest] = String(name).trim().split(/\s+/);
+    const seq = ensureSeqH(s, userId);
+    const person = {
+      id: uidH("pat"), mrn: `MRN-${String(seq.pat).padStart(6, "0")}`, kind,
+      firstName, lastName: rest.join(" "), dob, sex, species: kind === "pet" ? species : "",
+      pronouns: "", phone: "", email: "", address: "", insurancePlan: "", insuranceMemberId: "", emergencyContact: "", preferredPharmacy: "",
+      createdAt: isoH(),
+    };
+    seq.pat++;
+    bucketH(s.patients, userId).push(person);
+    return person;
+  }
+
   registerLensAction("healthcare", "people-list", (ctx, _a, _params = {}) => {
   try {
     const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -2747,7 +2761,8 @@ Use only facts present in the input — never invent. If a section has no data, 
         resourceType: "Patient",
         id: patient.id,
         identifier: [{ system: "urn:concord:mrn", value: patient.mrn }],
-        name: [{ family: patient.lastName, given: [patient.firstName] }],
+        name: [{ family: patient.lastName || undefined, given: [patient.firstName] }],
+        extension: isHouseholdKind(patient.kind) && patient.kind === "pet" ? [{ url: "urn:concord:kind", valueString: "pet" }, { url: "urn:concord:species", valueString: patient.species || "" }] : undefined,
         gender: sexMap[patient.sex] || "unknown",
         birthDate: patient.dob || undefined,
         telecom: [
@@ -2840,6 +2855,21 @@ Use only facts present in the input — never invent. If a section has no data, 
         },
       });
     }
+    // Medicines come from the shared Pharmacy list, filed under the same personId.
+    const rxState = globalThis._concordSTATE?.pharmacyLens;
+    const rxMeds = rxState?.medications instanceof Map ? (rxState.medications.get(userId) || []).filter((m) => m.personId === patientId && !m.archived) : [];
+    for (const m of rxMeds) {
+      entries.push({
+        resource: {
+          resourceType: "MedicationStatement",
+          id: m.id,
+          status: "active",
+          medicationCodeableConcept: { text: m.strength ? `${m.name} ${m.strength}` : m.name },
+          subject: { reference: `Patient/${patient.id}` },
+          extension: [{ url: "urn:concord:medication-name", valueString: m.name }, ...(m.strength ? [{ url: "urn:concord:medication-strength", valueString: m.strength }] : [])],
+        },
+      });
+    }
     const onlyImm = params.scope === "immunizations";
     const bundle = {
       resourceType: "Bundle",
@@ -2858,6 +2888,51 @@ Use only facts present in the input — never invent. If a section has no data, 
         scope: onlyImm ? "immunizations" : "full-record",
       },
     };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  /**
+   * fhir-import — read a Bundle made by fhir-export (or any FHIR R4 bundle with
+   * the same four resource types) into a NEW household person. Nothing already
+   * in the account is changed. Resources it does not read are counted, not hidden.
+   */
+  registerLensAction("healthcare", "fhir-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const bundle = params.bundle;
+    if (!bundle || bundle.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) return { ok: false, error: "invalid_input", message: "This is not a FHIR bundle." };
+    if (bundle.entry.length > 2000) return { ok: false, error: "invalid_input", message: "That file is too large to import (2,000 items at most)." };
+    const res = bundle.entry.map((e) => e && e.resource).filter(Boolean);
+    const pat = res.find((r) => r.resourceType === "Patient");
+    if (!pat) return { ok: false, error: "invalid_input", message: "The bundle has no Patient, so there is nobody to file this under." };
+    const nm = (pat.name && pat.name[0]) || {};
+    const fullName = [...(nm.given || []), nm.family].filter(Boolean).join(" ").trim().slice(0, 80);
+    if (!fullName) return { ok: false, error: "invalid_input", message: "The Patient in this bundle has no name." };
+    const kind = (pat.extension || []).find((x) => x.url === "urn:concord:kind")?.valueString === "pet" ? "pet" : "dependent";
+    const added = hc_addPerson(s, userId, { kind, name: fullName, dob: /^\d{4}-\d{2}-\d{2}$/.test(String(pat.birthDate || "")) ? pat.birthDate : "", sex: ({ male: "M", female: "F", other: "X" })[pat.gender] || "U", species: (pat.extension || []).find((x) => x.url === "urn:concord:species")?.valueString || "" });
+    const counts = { allergies: 0, immunizations: 0, medications: 0, skipped: 0 };
+    const seq = ensureSeqH(s, userId);
+    const rx = globalThis._concordSTATE?.pharmacyLens;
+    for (const r of res) {
+      if (r.resourceType === "Patient") continue;
+      if (r.resourceType === "AllergyIntolerance" && r.code?.text) {
+        bucketH(s.allergies, userId).push({ id: uidH("alg"), number: `AL-${String(seq.alg++).padStart(5, "0")}`, patientId: added.id, allergen: String(r.code.text).slice(0, 120), kind: ({ medication: "drug", food: "food", environment: "environmental" })[(r.category || [])[0]] || "other", severity: r.criticality === "high" ? "severe" : "mild", reaction: String(r.reaction?.[0]?.manifestation?.[0]?.text || ""), onsetDate: "", notes: "", createdAt: isoH() });
+        counts.allergies++;
+      } else if (r.resourceType === "Immunization" && r.vaccineCode?.text) {
+        bucketH(s.immunizations, userId).push({ id: uidH("imm"), number: `IMM-${String(seq.imm++).padStart(5, "0")}`, patientId: added.id, vaccine: String(r.vaccineCode.text).slice(0, 120), cvx: String(r.vaccineCode.coding?.[0]?.code || ""), manufacturer: "", lotNumber: String(r.lotNumber || ""), doseSeries: "", site: "", administeredAt: String(r.occurrenceDateTime || dayH()).slice(0, 10), administeredBy: "" });
+        counts.immunizations++;
+      } else if (r.resourceType === "MedicationStatement" && rx?.medications instanceof Map) {
+        const ext = (u) => (r.extension || []).find((x) => x.url === u)?.valueString;
+        const name = String(ext("urn:concord:medication-name") || r.medicationCodeableConcept?.text || "").trim().slice(0, 120);
+        if (!name) { counts.skipped++; continue; }
+        if (!rx.medications.has(userId)) rx.medications.set(userId, []);
+        rx.medications.get(userId).push({ id: uidH("rx"), name, strength: ext("urn:concord:medication-strength") || null, form: "tablet", condition: null, prescriber: null, quantity: 0, refillsRemaining: 0, archived: false, createdAt: isoH(), personId: added.id });
+        counts.medications++;
+      } else counts.skipped++;
+    }
+    saveStateIfAvailable();
+    return { ok: true, result: { person: { ...added, displayName: personDisplayName(added) }, imported: counts } };
     } catch (e) { return handlerFailure(e); }
 });
 

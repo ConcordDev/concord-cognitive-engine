@@ -1,11 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText } from 'lucide-react';
+import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText, Printer, Download, Upload } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { InlineNotice, type Notice } from './InlineNotice';
 import { ageLabel } from './age';
+import { summaryHtml, printHtml, downloadText } from './healthSummary';
 
 /**
  * My Health — the default view. Answers "who are you keeping track of?",
@@ -59,6 +60,19 @@ export function MyHealth({ onOpenChart }: MyHealthProps) {
     } catch { setNotice({ text: 'Could not add. Try again.', tone: 'error' }); }
   }
 
+  async function importFile(file: File) {
+    try {
+      if (file.size > 5_000_000) { setNotice({ text: 'That file is too large to import (5 MB at most).', tone: 'error' }); return; }
+      const bundle = JSON.parse(await file.text());
+      const r = await lensRun({ domain: 'healthcare', action: 'fhir-import', input: { bundle } });
+      const d = r.data as { ok?: boolean; message?: string; result?: { person: Person; imported: { allergies: number; immunizations: number; medications: number; skipped: number } } };
+      if (d.ok === false || !d.result) { setNotice({ text: d.message || 'Could not import that file.', tone: 'error' }); return; }
+      const i = d.result.imported;
+      await loadPeople(); setPersonId(d.result.person.id);
+      setNotice({ text: `Added ${d.result.person.displayName}: ${i.medications} medicine${i.medications === 1 ? '' : 's'}, ${i.allergies} allerg${i.allergies === 1 ? 'y' : 'ies'}, ${i.immunizations} vaccine${i.immunizations === 1 ? '' : 's'}.${i.skipped ? ` ${i.skipped} item${i.skipped === 1 ? '' : 's'} in the file could not be read and were left out.` : ''}`, tone: 'ok' });
+    } catch { setNotice({ text: 'That file is not valid JSON, so it could not be imported.', tone: 'error' }); }
+  }
+
   if (people === null) return <div className="flex justify-center py-16 text-gray-400"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>;
 
   const form = adding && (
@@ -103,6 +117,10 @@ export function MyHealth({ onOpenChart }: MyHealthProps) {
         {!people.some((p) => p.kind === 'self') && <button onClick={() => addPerson('self')} className="rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white">+ Me</button>}
         <button onClick={() => setAdding('dependent')} className="inline-flex items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white"><UserPlus className="h-3 w-3" />Someone I care for</button>
         <button onClick={() => setAdding('pet')} className="inline-flex items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white"><Plus className="h-3 w-3" />A pet</button>
+        <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-white/20 px-3 py-1 text-xs text-gray-300 hover:text-white">
+          <Upload className="h-3 w-3" />Import a FHIR file
+          <input type="file" accept=".json,application/json,application/fhir+json" className="sr-only" aria-label="Import a FHIR file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+        </label>
       </nav>
       {form}
       <PersonDay key={person.id} person={person} onOpenChart={onOpenChart} onNotice={setNotice} />
@@ -171,6 +189,30 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
     finally { setChecking(false); }
   }
 
+  async function printSummary() {
+    try {
+      const [al, im] = await Promise.all([
+        lensRun<{ allergies: Array<{ allergen: string; severity?: string; reaction?: string }>; nkda: { at: string } | null }>({ domain: 'healthcare', action: 'allergies-list', input: { patientId: pid } }),
+        lensRun<{ immunizations: Array<{ vaccine: string; administeredAt?: string }> }>({ domain: 'healthcare', action: 'immunizations-list', input: { patientId: pid } }),
+      ]);
+      printHtml(summaryHtml({
+        name: person.displayName, kindLabel: KIND_LABEL[person.kind], dob: person.dob,
+        allergies: al.data?.result?.allergies || [], nkdaAt: al.data?.result?.nkda?.at || null,
+        medicines: meds, vaccines: im.data?.result?.immunizations || [], appointments: appts,
+        printedOn: new Date().toLocaleDateString(),
+      }));
+    } catch { onNotice({ text: 'Could not build the summary. Try again.', tone: 'error' }); }
+  }
+
+  async function downloadFhir() {
+    try {
+      const r = await lensRun({ domain: 'healthcare', action: 'fhir-export', input: { patientId: pid } });
+      const d = r.data as { ok?: boolean; result?: { bundle: unknown } };
+      if (d.ok === false || !d.result) { onNotice({ text: 'Could not build the file. Try again.', tone: 'error' }); return; }
+      downloadText(`${person.displayName.replace(/[^A-Za-z0-9]+/g, '-')}-health.fhir.json`, JSON.stringify(d.result.bundle, null, 2), 'application/fhir+json');
+    } catch { onNotice({ text: 'Could not build the file. Try again.', tone: 'error' }); }
+  }
+
   if (loading) return <div className="flex justify-center py-10 text-gray-400"><Loader2 className="h-5 w-5 animate-spin" aria-label="Loading" /></div>;
   const open = (medId: string) => refills.find((r) => r.medId === medId && ['requested', 'processing'].includes(r.status));
   const sec = 'rounded-lg border border-white/10 bg-black/20 p-4';
@@ -181,7 +223,11 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
       <header className="flex flex-wrap items-center gap-3 lg:col-span-2">
         <h2 className="text-lg font-semibold text-white">{person.displayName}</h2>
         <span className="text-xs text-gray-400">{KIND_LABEL[person.kind]}{person.dob ? ` · ${ageLabel(person.dob)}` : ''}</span>
-        <button onClick={() => onOpenChart(pid)} className="ml-auto inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><FileText className="h-3 w-3" />Open chart</button>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button onClick={printSummary} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><Printer className="h-3 w-3" />Print summary</button>
+          <button onClick={downloadFhir} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><Download className="h-3 w-3" />Download FHIR file</button>
+          <button onClick={() => onOpenChart(pid)} className="inline-flex items-center gap-1 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200 hover:text-white"><FileText className="h-3 w-3" />Open chart</button>
+        </div>
       </header>
 
       <section className={sec} aria-labelledby="mh-today">
