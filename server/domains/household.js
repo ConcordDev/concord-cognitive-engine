@@ -27,6 +27,33 @@ import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import { getOffProduct, getOffSearch } from "../lib/food-feed-sources.js";
+
+const DAY_MS = 86400000;
+function dayNumber(d) { return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / DAY_MS); }
+function isoDay(n) { return new Date(n * DAY_MS).toISOString().split("T")[0]; }
+/** Today as a whole-day number; `today` (YYYY-MM-DD, the viewer's own date) wins over the server clock. */
+function todayNumber(today, now = new Date()) {
+  const t = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? new Date(today + "T00:00:00Z") : now;
+  return dayNumber(t);
+}
+/**
+ * One maintenance model: `nextDue`, or last done (`lastDone`, legacy `lastCompleted` /
+ * `lastServiceDate`) plus `intervalDays`. The page's old `dueDate` counts as `nextDue`.
+ * No date at all means "no-date" - never overdue.
+ */
+function maintenanceState(item, todayNum, fallbackInterval = 0) {
+  const direct = finiteDate(item.nextDue) || finiteDate(item.dueDate);
+  let dueNum = null;
+  if (direct) dueNum = dayNumber(direct);
+  else {
+    const last = finiteDate(item.lastDone) || finiteDate(item.lastCompleted) || finiteDate(item.lastServiceDate);
+    const interval = finiteInt(item.intervalDays, fallbackInterval);
+    if (last && interval > 0) dueNum = dayNumber(last) + interval;
+  }
+  if (dueNum === null) return { state: "no-date", nextDue: null, daysUntil: null };
+  const daysUntil = dueNum - todayNum;
+  return { state: daysUntil < 0 ? "overdue" : "dated", nextDue: isoDay(dueNum), daysUntil };
+}
 export default function registerHouseholdActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -142,29 +169,23 @@ export default function registerHouseholdActions(registerLensAction) {
     const overdue = [];
     const upcoming = [];
     const current = [];
+    const noDate = [];
+    const todayNum = todayNumber(params.today, now);
 
     for (const item of items) {
-      const lastDone = finiteDate(item.lastCompleted);
-      const interval = finiteInt(item.intervalDays, 30);
-
-      if (!lastDone) {
-        overdue.push({ name: item.name, category: item.category || "general", priority: item.priority || "normal", status: "never-completed", daysOverdue: null });
-        continue;
-      }
-
-      const nextDue = new Date(lastDone.getTime() + interval * 86400000);
-      const daysUntil = Math.ceil((nextDue - now) / 86400000);
-
-      if (daysUntil < 0) {
-        overdue.push({ name: item.name, category: item.category || "general", priority: item.priority || "normal", lastCompleted: item.lastCompleted, nextDue: nextDue.toISOString().split("T")[0], daysOverdue: Math.abs(daysUntil), status: "overdue" });
-      } else if (daysUntil <= lookaheadDays) {
-        upcoming.push({ name: item.name, category: item.category || "general", priority: item.priority || "normal", nextDue: nextDue.toISOString().split("T")[0], daysUntil, status: "upcoming" });
+      const base = { name: item.name, category: item.category || "general", priority: item.priority || "normal" };
+      const st = maintenanceState(item, todayNum, 0);
+      if (st.state === "no-date") { noDate.push({ ...base, status: "no-date", daysOverdue: null }); continue; }
+      if (st.state === "overdue") {
+        overdue.push({ ...base, nextDue: st.nextDue, daysOverdue: Math.abs(st.daysUntil), status: "overdue" });
+      } else if (st.daysUntil <= lookaheadDays) {
+        upcoming.push({ ...base, nextDue: st.nextDue, daysUntil: st.daysUntil, status: "upcoming" });
       } else {
-        current.push({ name: item.name, category: item.category || "general", nextDue: nextDue.toISOString().split("T")[0], daysUntil, status: "current" });
+        current.push({ name: item.name, category: base.category, nextDue: st.nextDue, daysUntil: st.daysUntil, status: "current" });
       }
     }
 
-    overdue.sort((a, b) => (b.daysOverdue || 999) - (a.daysOverdue || 999));
+    overdue.sort((a, b) => (b.daysOverdue || 0) - (a.daysOverdue || 0));
     upcoming.sort((a, b) => a.daysUntil - b.daysUntil);
 
     const result = {
@@ -173,8 +194,10 @@ export default function registerHouseholdActions(registerLensAction) {
       overdueCount: overdue.length,
       upcomingCount: upcoming.length,
       currentCount: current.length,
+      noDateCount: noDate.length,
       overdue,
       upcoming,
+      noDate,
     };
 
     artifact.data.maintenanceCheckResult = result;
@@ -273,12 +296,11 @@ export default function registerHouseholdActions(registerLensAction) {
 
     // Maintenance items due
     const maintenanceItems = d0.maintenanceItems || p.maintenanceItems || [];
+    const weekEndNum = dayNumber(weekAhead);
+    const todayNum = todayNumber(p.today, now);
     const maintenanceDue = maintenanceItems.filter(m => {
-      const last = finiteDate(m.lastCompleted);
-      const interval = finiteInt(m.intervalDays, 0);
-      if (!last || interval <= 0) return false;
-      const nextDue = new Date(last.getTime() + interval * 86400000);
-      return nextDue <= weekAhead;
+      const st = maintenanceState(m, todayNum, 0);
+      return st.state !== "no-date" && dayNumber(new Date(st.nextDue + "T00:00:00Z")) <= weekEndNum;
     });
 
     const result = {
@@ -314,54 +336,20 @@ export default function registerHouseholdActions(registerLensAction) {
     const overdue = [];
     const upcoming = [];
     const current = [];
+    const noDate = [];
+    const todayNum = todayNumber(params.today, now);
 
     for (const item of items) {
-      const lastService = finiteDate(item.lastServiceDate);
+      const st = maintenanceState(item, todayNum, 365);
+      if (st.state === "no-date") { noDate.push({ ...item, status: "no-date", daysOverdue: null, nextDueDate: null }); continue; }
       const interval = finiteInt(item.intervalDays, 365);
-
-      if (!lastService) {
-        overdue.push({
-          ...item,
-          status: "never-serviced",
-          daysOverdue: null,
-          nextDueDate: null,
-        });
-        continue;
-      }
-
-      const nextDue = new Date(lastService.getTime() + interval * 86400000);
-      const daysUntilDue = Math.ceil((nextDue - now) / 86400000);
-
-      if (daysUntilDue < 0) {
-        overdue.push({
-          name: item.name,
-          category: item.category || "general",
-          lastServiceDate: item.lastServiceDate,
-          intervalDays: interval,
-          nextDueDate: nextDue.toISOString().split("T")[0],
-          daysOverdue: Math.abs(daysUntilDue),
-          status: "overdue",
-          notes: item.notes || "",
-        });
-      } else if (daysUntilDue <= lookaheadDays) {
-        upcoming.push({
-          name: item.name,
-          category: item.category || "general",
-          lastServiceDate: item.lastServiceDate,
-          intervalDays: interval,
-          nextDueDate: nextDue.toISOString().split("T")[0],
-          daysUntilDue,
-          status: "upcoming",
-          notes: item.notes || "",
-        });
+      const category = item.category || "general";
+      if (st.state === "overdue") {
+        overdue.push({ name: item.name, category, lastServiceDate: item.lastServiceDate, intervalDays: interval, nextDueDate: st.nextDue, daysOverdue: Math.abs(st.daysUntil), status: "overdue", notes: item.notes || "" });
+      } else if (st.daysUntil <= lookaheadDays) {
+        upcoming.push({ name: item.name, category, lastServiceDate: item.lastServiceDate, intervalDays: interval, nextDueDate: st.nextDue, daysUntilDue: st.daysUntil, status: "upcoming", notes: item.notes || "" });
       } else {
-        current.push({
-          name: item.name,
-          category: item.category || "general",
-          nextDueDate: nextDue.toISOString().split("T")[0],
-          daysUntilDue,
-          status: "current",
-        });
+        current.push({ name: item.name, category, nextDueDate: st.nextDue, daysUntilDue: st.daysUntil, status: "current" });
       }
     }
 
@@ -376,8 +364,10 @@ export default function registerHouseholdActions(registerLensAction) {
       overdueCount: overdue.length,
       upcomingCount: upcoming.length,
       currentCount: current.length,
+      noDateCount: noDate.length,
       overdue,
       upcoming,
+      noDate,
     };
 
     artifact.data.maintenanceReport = report;

@@ -76,6 +76,7 @@ interface Chore {
 }
 interface MaintenanceItem {
   name: string; area: string; priority: string; dueDate: string;
+  intervalDays?: number; lastDone?: string;
   cost: number; vendor: string; vendorPhone: string; warrantyExpiry: string;
   season: string; serviceHistory: string[]; notes: string;
 }
@@ -103,6 +104,10 @@ interface EmergencyContact {
 type ArtifactData =
   | FamilyMember | MealPlan | Chore | MaintenanceItem
   | Pet | CalendarEvent | BudgetEntry | EmergencyContact;
+
+function localDateString(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Dashboard', icon: Home, types: ['FamilyMember'] },
@@ -434,18 +439,20 @@ export function HouseholdHome() {
     }
     if (action === 'maintenanceCheck' || action === 'maintenanceDue') {
       return {
+        today: localDateString(),
         maintenanceItems: maintenanceItems.map(i => {
           const d = i.data as unknown as MaintenanceItem;
-          // dueDate is the page's field; the handler computes from lastCompleted
-          // + intervalDays, so pass dueDate as an explicit nextDue anchor via a
-          // synthetic lastCompleted is wrong — instead surface name + dueDate so
-          // the handler flags never-completed items as overdue honestly.
-          return { name: i.title, category: d.area, priority: d.priority };
+          return { name: i.title, category: d.area, priority: d.priority, nextDue: d.dueDate || undefined, intervalDays: d.intervalDays, lastDone: d.lastDone };
         }),
       };
     }
     if (action === 'weeklySummary') {
       return {
+        today: localDateString(),
+        maintenanceItems: maintenanceItems.map(i => {
+          const d = i.data as unknown as MaintenanceItem;
+          return { name: i.title, nextDue: d.dueDate || undefined, intervalDays: d.intervalDays, lastDone: d.lastDone };
+        }),
         chores: choreItems.map(i => ({ name: i.title, completedDate: i.meta.status === 'completed' ? (i.data as unknown as Chore).lastCompleted : undefined })),
         mealPlan: mealProjection.projected.map(m => ({ recipe: m.recipe })),
       };
@@ -1766,16 +1773,19 @@ export function HouseholdHome() {
                 </div>
                 <div className="p-2 bg-lattice-surface rounded text-center">
                   <p className="text-sm font-bold text-amber-400">{String(actionResult.upcomingCount)}</p>
-                  <p className="text-[10px] text-gray-400">Upcoming</p>
+                  <p className="text-[10px] text-gray-400">Due soon</p>
                 </div>
                 <div className="p-2 bg-lattice-surface rounded text-center">
                   <p className="text-sm font-bold text-green-400">{String(actionResult.currentCount)}</p>
-                  <p className="text-[10px] text-gray-400">Current</p>
+                  <p className="text-[10px] text-gray-400">On track</p>
                 </div>
+                {Number(actionResult.noDateCount) > 0 && (
+                  <p className="col-span-3 text-xs text-gray-400">{String(actionResult.noDateCount)} job{Number(actionResult.noDateCount) === 1 ? ' has' : 's have'} no date set, so {Number(actionResult.noDateCount) === 1 ? 'it is' : 'they are'} not counted as overdue.</p>
+                )}
                 {Array.isArray(actionResult.overdue) && (actionResult.overdue as {name:string;daysOverdue:number}[]).slice(0,3).map((item, i) => (
                   <div key={i} className="col-span-3 flex items-center justify-between p-2 bg-red-500/10 rounded">
                     <span className="text-xs text-white">{item.name}</span>
-                    <span className="text-xs text-red-400">{item.daysOverdue}d overdue</span>
+                    <span className="text-xs text-red-400">{item.daysOverdue === 1 ? '1 day overdue' : `${item.daysOverdue} days overdue`}</span>
                   </div>
                 ))}
               </div>
