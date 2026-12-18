@@ -66,7 +66,7 @@ export function ProductRecalls() {
         <ShieldAlert className="w-4 h-4 text-rose-400" />
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-white">Product recalls</h2>
-          <p className="text-[10px] text-zinc-400">Real recalls from the U.S. Consumer Product Safety Commission — check before you buy, or after you own it.</p>
+          <p className="text-[10px] text-[#4F5A54]">Real recalls from the U.S. Consumer Product Safety Commission — check before you buy, or after you own it.</p>
         </div>
         <button
           onClick={pull} disabled={pulling}
@@ -80,15 +80,15 @@ export function ProductRecalls() {
       {lastPull && (
         <p className="text-[11px] text-rose-300">
           {lastPull.ingested > 0 ? `${lastPull.ingested} new recall${lastPull.ingested === 1 ? '' : 's'} found.` : 'No new recalls since last check.'}
-          {lastPull.skipped > 0 && <span className="text-zinc-400"> ({lastPull.skipped} already seen)</span>}
+          {lastPull.skipped > 0 && <span className="text-[#4F5A54]"> ({lastPull.skipped} already seen)</span>}
         </p>
       )}
       {error && <p className="text-[11px] text-rose-400">{error}</p>}
 
       {loading ? (
-        <div className="flex items-center gap-2 text-xs text-zinc-400"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
+        <div className="flex items-center gap-2 text-xs text-[#4F5A54]"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</div>
       ) : recalls.length === 0 ? (
-        <div className="rounded border border-dashed border-zinc-800 p-4 text-center text-[11px] text-zinc-400">
+        <div className="rounded border border-dashed border-[#A9C9BA] p-4 text-center text-[11px] text-[#4F5A54]">
           No recalls checked yet. Click &quot;Check for new recalls&quot; to pull the live CPSC feed.
         </div>
       ) : (
@@ -98,10 +98,10 @@ export function ProductRecalls() {
               <div className="flex items-start gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-400 mt-0.5 flex-shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12px] text-zinc-100">{r.product}</p>
-                  <p className="text-[10px] text-zinc-400">Hazard: {r.hazard}{r.remedy && r.remedy !== '?' ? ` · Remedy: ${r.remedy}` : ''}</p>
-                  {r.ownedItem && <p className="text-[11px] font-semibold text-amber-300 mt-0.5">You own this: {r.ownedItem.name}</p>}
-                  {r.recallDate && <p className="text-[10px] text-zinc-400 mt-0.5">{recallDay(r.recallDate)}</p>}
+                  <p className="text-[12px] text-[#1C1C1A]">{r.product}</p>
+                  <p className="text-[10px] text-[#4F5A54]">Hazard: {r.hazard}{r.remedy && r.remedy !== '?' ? ` · Remedy: ${r.remedy}` : ''}</p>
+                  {r.ownedItem && <p className="text-[11px] font-semibold text-[#8A5A00] mt-0.5">You own this: {r.ownedItem.name}</p>}
+                  {r.recallDate && <p className="text-[10px] text-[#4F5A54] mt-0.5">{recallDay(r.recallDate)}</p>}
                 </div>
               </div>
             </li>

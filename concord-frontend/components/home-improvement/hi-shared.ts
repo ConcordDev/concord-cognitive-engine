@@ -111,7 +111,7 @@ export const STATUS_OPTIONS: { value: HiProject['status']; label: string }[] = [
   { value: 'complete', label: 'Complete' },
 ];
 export const STATUS_COLORS: Record<string, string> = {
-  planning: 'text-yellow-400 bg-amber-500/10',
+  planning: 'text-yellow-400 bg-[#C8321F]/10',
   in_progress: 'text-neon-cyan bg-neon-cyan/10',
   on_hold: 'text-orange-400 bg-orange-400/10',
   complete: 'text-neon-green bg-neon-green/10',

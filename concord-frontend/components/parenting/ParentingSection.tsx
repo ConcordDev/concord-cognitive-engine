@@ -117,54 +117,54 @@ export function ParentingSection() {
     : children;
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 overflow-hidden">
-      <header className="flex items-center gap-2 px-4 py-3 border-b border-zinc-800 bg-gradient-to-r from-rose-600/15 to-transparent">
+    <div className="rounded-2xl border border-[#A9C9BA] bg-[#FBF6EA] overflow-hidden">
+      <header className="flex items-center gap-2 px-4 py-3 border-b border-[#A9C9BA] bg-gradient-to-r from-rose-600/15 to-transparent">
         <Baby className="w-5 h-5 text-rose-400" />
-        <h2 className="text-sm font-bold text-zinc-100">Baby Care</h2>
-        <span className="text-[11px] text-zinc-400">Not medical advice</span>
+        <h2 className="text-sm font-bold text-[#1C1C1A]">Baby Care</h2>
+        <span className="text-[11px] text-[#4F5A54]">Not medical advice</span>
       </header>
 
       {error && <div className="mx-4 mt-3 text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       {loading ? (
-        <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>
+        <div className="flex items-center justify-center py-6 text-[#4F5A54]"><Loader2 className="w-4 h-4 animate-spin" /></div>
       ) : loadError ? (
         <div className="p-4"><ErrorState message={loadError} onRetry={refreshChildren} /></div>
       ) : (
         <>
           {/* Child roster */}
-          <div className="px-4 py-3 border-b border-zinc-800 space-y-2">
+          <div className="px-4 py-3 border-b border-[#A9C9BA] space-y-2">
             {children.length > 1 && (
               <input value={childQuery} onChange={(e) => setChildQuery(e.target.value)} placeholder="Search children…"
                 aria-label="Search children"
-                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
             )}
             <div className="flex flex-wrap items-center gap-1.5">
               {children.length > 0 && visibleChildren.length === 0 && (
-                <span className="text-[11px] text-zinc-400 italic">No children match &ldquo;{childQuery.trim()}&rdquo;.</span>
+                <span className="text-[11px] text-[#4F5A54] italic">No children match &ldquo;{childQuery.trim()}&rdquo;.</span>
               )}
               {visibleChildren.map((c) => (
                 <span key={c.id} className={cn('flex items-center gap-1.5 text-[11px] pl-2.5 pr-1.5 py-1 rounded-lg',
-                  activeChild === c.id ? 'bg-rose-600 text-white' : 'bg-zinc-800 text-zinc-300')}>
+                  activeChild === c.id ? 'bg-rose-600 text-white' : 'bg-[#E6EFE6] text-[#1C1C1A]')}>
                   <button type="button" onClick={() => setActiveChild(c.id)}>{c.name} · {c.ageDisplay}{c.shared ? ' · shared' : ''}</button>
                   {!c.shared && (
-                    <button type="button" onClick={() => startEditChild(c)} aria-label={`Edit ${c.name}`} className="text-zinc-300/70 hover:text-white text-[10px] underline">
+                    <button type="button" onClick={() => startEditChild(c)} aria-label={`Edit ${c.name}`} className="text-[#1C1C1A] hover:text-white text-[10px] underline">
                       Edit
                     </button>
                   )}
                   {!c.shared && (
-                    <StickyDeleteConfirm onConfirm={() => delChild(c.id)} armLabel="×" armAriaLabel={`Remove ${c.name}`} confirmAriaLabel={`Confirm remove ${c.name}`} className="text-zinc-300/70 hover:text-rose-200" />
+                    <StickyDeleteConfirm onConfirm={() => delChild(c.id)} armLabel="×" armAriaLabel={`Remove ${c.name}`} confirmAriaLabel={`Confirm remove ${c.name}`} className="text-[#1C1C1A] hover:text-rose-200" />
                   )}
                 </span>
               ))}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <input placeholder="Child name" aria-label="Child name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
               <input type="date" aria-label="Birth date" value={form.birthDate} onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
-                className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
               <select aria-label="Boy or girl, for growth percentiles" value={form.sex} onChange={(e) => setForm({ ...form, sex: e.target.value })}
-                className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]">
                 <option value="">Not set</option>
                 <option value="boy">Boy</option>
                 <option value="girl">Girl</option>
@@ -177,23 +177,23 @@ export function ParentingSection() {
             {editingChild && (
               <div className="flex items-center gap-2 text-[11px] text-rose-300">
                 <span>Editing {editingChild.name} — Save child updates the record in place.</span>
-                <button type="button" onClick={cancelEditChild} className="text-zinc-400 underline hover:text-zinc-200">Cancel</button>
+                <button type="button" onClick={cancelEditChild} className="text-[#4F5A54] underline hover:text-[#1C1C1A]">Cancel</button>
               </div>
             )}
           </div>
 
           {!activeChild ? (
-            <p className="text-[11px] text-zinc-400 italic px-4 py-8 text-center">Add a child to start tracking.</p>
+            <p className="text-[11px] text-[#4F5A54] italic px-4 py-8 text-center">Add a child to start tracking.</p>
           ) : (
             <>
-              <nav className="flex gap-1 px-2 pt-2 border-b border-zinc-800 overflow-x-auto">
+              <nav className="flex gap-1 px-2 pt-2 border-b border-[#A9C9BA] overflow-x-auto">
                 {TABS.map((t) => {
                   const Icon = t.icon;
                   const active = tab === t.id;
                   return (
                     <button key={t.id} type="button" onClick={() => setTab(t.id)}
                       className={cn('flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-rose-500',
-                        active ? 'bg-zinc-900 text-rose-300 border-x border-t border-zinc-800' : 'text-zinc-400 hover:text-zinc-200')}>
+                        active ? 'bg-[#FBF6EA] text-rose-300 border-x border-t border-[#A9C9BA]' : 'text-[#4F5A54] hover:text-[#1C1C1A]')}>
                       <Icon className="w-3.5 h-3.5" /> {t.label}
                     </button>
                   );
@@ -218,7 +218,7 @@ export function ParentingSection() {
                     ? <PgImmunizationsPanel child={child} onRecorded={(names) => {
                         setChildren((prev) => prev.map((c) => c.id === child.id ? { ...c, vaccinesReceived: names } : c));
                       }} />
-                    : <p className="text-[11px] text-zinc-400 italic py-8 text-center">Select a child first.</p>;
+                    : <p className="text-[11px] text-[#4F5A54] italic py-8 text-center">Select a child first.</p>;
                 })()}
                 {tab === 'insights' && <PgInsightsPanel childId={activeChild} />}
                 {tab === 'appointments' && <PgAppointmentsPanel childId={activeChild} />}

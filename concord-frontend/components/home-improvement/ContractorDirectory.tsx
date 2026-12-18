@@ -44,7 +44,7 @@ function Stars({ value }: { value: number }) {
   return (
     <span className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} className={`w-3.5 h-3.5 ${n <= Math.round(value) ? 'text-amber-400 fill-amber-400' : 'text-gray-600'}`} />
+        <Star key={n} className={`w-3.5 h-3.5 ${n <= Math.round(value) ? 'text-[#8A5A00] fill-[#8A5A00]' : 'text-gray-600'}`} />
       ))}
     </span>
   );

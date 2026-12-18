@@ -60,30 +60,30 @@ export function RecurringTemplates() {
     await refresh();
   }
 
-  if (loading) return <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>;
+  if (loading) return <div className="flex items-center justify-center py-6 text-[#4F5A54]"><Loader2 className="w-4 h-4 animate-spin" /></div>;
 
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
         <Repeat className="w-4 h-4 text-cyan-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Recurring Task Templates</h3>
-        <span className="text-[11px] text-zinc-400">{templates.length}</span>
+        <h3 className="text-sm font-bold text-[#1C1C1A]">Recurring Task Templates</h3>
+        <span className="text-[11px] text-[#4F5A54]">{templates.length}</span>
       </div>
 
-      <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3 flex gap-1.5 flex-wrap">
+      <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg p-2.5 mb-3 flex gap-1.5 flex-wrap">
         <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
           onKeyDown={e => { if (e.key === 'Enter') void add(); }} placeholder="Template name"
-          className="flex-1 min-w-[120px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="flex-1 min-w-[120px] bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
         <select value={form.frequency} onChange={e => setForm({ ...form, frequency: e.target.value })}
-          className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
+          className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-1.5 py-1 text-xs text-[#1C1C1A]">
           {FREQUENCIES.map(f => <option key={f} value={f}>{f}</option>)}
         </select>
         <input value={form.room} onChange={e => setForm({ ...form, room: e.target.value })} placeholder="Room"
-          className="w-24 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="w-24 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
         <input value={form.assignee} onChange={e => setForm({ ...form, assignee: e.target.value })} placeholder="Who"
-          className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="w-20 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
         <select value={form.effort} onChange={e => setForm({ ...form, effort: e.target.value })}
-          className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
+          className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-1.5 py-1 text-xs text-[#1C1C1A]">
           {EFFORTS.map(ef => <option key={ef} value={ef}>{ef}</option>)}
         </select>
         <button onClick={add} disabled={busy || !form.name.trim()}
@@ -95,14 +95,14 @@ export function RecurringTemplates() {
       {spawned && <p className="mb-2 text-[11px] text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 rounded px-2 py-1">{spawned}</p>}
 
       {templates.length === 0 ? (
-        <p className="text-xs text-zinc-400 italic">No data yet — define a recurring task template above, then spawn it as a chore.</p>
+        <p className="text-xs text-[#4F5A54] italic">No data yet — define a recurring task template above, then spawn it as a chore.</p>
       ) : (
         <ul className="space-y-1">
           {templates.map(t => (
-            <li key={t.id} className="group flex items-center gap-2 bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-1.5">
+            <li key={t.id} className="group flex items-center gap-2 bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-3 py-1.5">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-zinc-100 truncate">{t.name}</p>
-                <p className="text-[10px] text-zinc-400">
+                <p className="text-xs font-semibold text-[#1C1C1A] truncate">{t.name}</p>
+                <p className="text-[10px] text-[#4F5A54]">
                   <span className="text-cyan-400">{t.frequency}</span>
                   {t.room ? ` · ${t.room}` : ''}{t.assignee ? ` · ${t.assignee}` : ''} · {t.effort}
                   

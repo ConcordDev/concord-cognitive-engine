@@ -58,7 +58,7 @@ export function HiStatsHeader() {
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { icon: Hammer, color: 'text-amber-400', value: stats.total, label: 'Projects' },
+          { icon: Hammer, color: 'text-[#8A5A00]', value: stats.total, label: 'Projects' },
           { icon: Wrench, color: 'text-neon-cyan', value: stats.active, label: 'In Progress' },
           { icon: DollarSign, color: 'text-neon-green', value: `$${stats.totalBudget.toLocaleString()}`, label: 'Total Budget' },
           { icon: CheckCircle2, color: 'text-neon-purple', value: stats.completed, label: 'Completed' },
@@ -252,7 +252,7 @@ export function ProjectsPanel() {
               <input value={newProject.notes} onChange={e => setNewProject(p => ({ ...p, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice placeholder:text-gray-400" />
               {newProject.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {newProject.notes.length}).</span>}
             </div>
-            <button onClick={createProject} disabled={busy || !newProject.name.trim() || newProject.name.length > BOUNDS.TITLE || newProject.notes.length > BOUNDS.NOTE || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <button onClick={createProject} disabled={busy || !newProject.name.trim() || newProject.name.length > BOUNDS.TITLE || newProject.notes.length > BOUNDS.NOTE || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-[#C8321F]">
               {busy ? 'Creating...' : 'Create Project'}
             </button>
             {!newProject.name.trim() && <span role="note" className="text-xs text-gray-400">Project name is required.</span>}
@@ -278,7 +278,7 @@ export function ProjectsPanel() {
         Object.entries(roomGroups).map(([room, roomProjects]) => (
           <div key={room} className="space-y-2">
             <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
-              <Home className="w-3.5 h-3.5 text-amber-400" />
+              <Home className="w-3.5 h-3.5 text-[#8A5A00]" />
               {roomLabel(room)}
               <span className="text-xs text-gray-400">({roomProjects.length})</span>
             </h3>
@@ -327,7 +327,7 @@ export function ProjectsPanel() {
                     </button>
                     <div className="flex items-center gap-1 ml-3">
                       <ChevronDown className={cn('w-4 h-4 text-gray-400 transition-transform', expanded && 'rotate-180')} onClick={() => setExpandedId(expanded ? null : p.id)} />
-                      <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="text-gray-400 hover:text-amber-300 p-1 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded">
+                      <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="text-gray-400 hover:text-[#8A5A00] p-1 focus:outline-none focus:ring-1 focus:ring-[#C8321F] rounded">
                         <Pencil className="w-4 h-4" />
                       </button>
                       <StickyDeleteConfirm onConfirm={() => deleteProject(p.id)} armAriaLabel={`Delete ${p.name}`} confirmAriaLabel={`Confirm delete ${p.name}`} className="text-gray-400 hover:text-red-400 p-1" armLabel={busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} disabled={busy} />
@@ -348,10 +348,10 @@ export function ProjectsPanel() {
                         {editDraft.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {editDraft.notes.length}).</span>}
                       </div>
                       <div className="flex gap-2">
-                        <button onClick={() => saveEdit(p.id)} disabled={busy || !editDraft.name.trim() || editDraft.name.length > BOUNDS.TITLE || editDraft.notes.length > BOUNDS.NOTE || moneyOutOfRange(editDraft.budget)} className="btn-neon green focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <button onClick={() => saveEdit(p.id)} disabled={busy || !editDraft.name.trim() || editDraft.name.length > BOUNDS.TITLE || editDraft.notes.length > BOUNDS.NOTE || moneyOutOfRange(editDraft.budget)} className="btn-neon green focus:outline-none focus:ring-2 focus:ring-[#C8321F]">
                           {busy ? 'Saving...' : 'Save changes'}
                         </button>
-                        <button onClick={() => setEditingId(null)} disabled={busy} className="btn-neon focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <button onClick={() => setEditingId(null)} disabled={busy} className="btn-neon focus:outline-none focus:ring-2 focus:ring-[#C8321F]">
                           Cancel
                         </button>
                       </div>
@@ -448,7 +448,7 @@ export function ProjectsPanel() {
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="panel p-4">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-semibold flex items-center gap-2">
-              <Home className="w-4 h-4 text-amber-400" /> Project Snapshot
+              <Home className="w-4 h-4 text-[#8A5A00]" /> Project Snapshot
             </h3>
             <button
               onClick={() => setBeforeAfterView(v => v === 'before' ? 'after' : 'before')}

@@ -1,5 +1,7 @@
 'use client';
 
+import '@/components/household/door/door.css';
+import { doorFontVars } from '@/components/household/door/doorFonts';
 import { motion } from 'framer-motion';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
@@ -807,11 +809,11 @@ export function HouseholdHome() {
 
         {mealProjection.unprojected.length > 0 && (
           <div className={ds.panel}>
-            <h3 className={cn(ds.heading3, 'mb-2 flex items-center gap-2')}><AlertTriangle className="w-4 h-4 text-amber-400" /> Meal plans not shown in the planner</h3>
+            <h3 className={cn(ds.heading3, 'mb-2 flex items-center gap-2')}><AlertTriangle className="w-4 h-4 text-[#8A5A00]" /> Meal plans not shown in the planner</h3>
             <p className={ds.textMuted}>These MealPlan records need a date or weekday and a breakfast/lunch/dinner/snack slot before they can project:</p>
             <div className="mt-2 space-y-1">
               {mealProjection.unprojected.map(u => (
-                <p key={u.id} className="text-xs text-amber-200">{u.title} — {u.reason.replace(/_/g, ' ')}</p>
+                <p key={u.id} className="text-xs text-[#8A5A00]">{u.title} — {u.reason.replace(/_/g, ' ')}</p>
               ))}
             </div>
           </div>
@@ -926,7 +928,7 @@ export function HouseholdHome() {
               const d = item.data as unknown as Chore;
               const isComplete = item.meta.status === 'completed';
               return (
-                <motion.div key={item.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className={cn(ds.panelHover, isComplete && 'opacity-60')}>
+                <motion.div key={item.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className={cn(ds.panelHover, isComplete && 'opacity-60 fd-magnet-done')} data-testid="chore-magnet" data-done={isComplete ? 'true' : 'false'}>
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <button onClick={() => toggleChoreComplete(item)} className={cn(
@@ -1495,7 +1497,7 @@ export function HouseholdHome() {
       tabsLabel="Household sections"
       cta={{ label: MODE_CTA[mode], icon: Plus, onClick: () => openNew(), title: MODE_CTA[mode] }}
     >
-    <div data-lens-theme="household" className="space-y-6">
+    <div data-lens-theme="household" className={`fridge-door ${doorFontVars} space-y-6`}>
 
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -1575,7 +1577,7 @@ export function HouseholdHome() {
                   <p className="text-[10px] text-gray-400">Overdue</p>
                 </div>
                 <div className="p-2 bg-lattice-surface rounded text-center">
-                  <p className="text-sm font-bold text-amber-400">{String(actionResult.upcomingCount)}</p>
+                  <p className="text-sm font-bold text-[#8A5A00]">{String(actionResult.upcomingCount)}</p>
                   <p className="text-[10px] text-gray-400">Due soon</p>
                 </div>
                 <div className="p-2 bg-lattice-surface rounded text-center">

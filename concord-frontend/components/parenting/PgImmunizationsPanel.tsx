@@ -30,8 +30,8 @@ interface TrackerResult {
 const STATUS_STYLE: Record<Immunization['status'], string> = {
   completed: 'border-emerald-900/50 bg-emerald-950/20 text-emerald-300',
   overdue: 'border-rose-900/50 bg-rose-950/20 text-rose-300',
-  upcoming: 'border-zinc-800 bg-zinc-900/70 text-zinc-400',
-  annual: 'border-zinc-800 bg-zinc-900/70 text-zinc-300',
+  upcoming: 'border-[#A9C9BA] bg-[#FBF6EA] text-[#4F5A54]',
+  annual: 'border-[#A9C9BA] bg-[#FBF6EA] text-[#1C1C1A]',
 };
 
 function ageMonthsToChildAgeStr(ageMonths: number) {
@@ -86,14 +86,14 @@ export function PgImmunizationsPanel({ child, onRecorded }: { child: Child; onRe
 
   return (
     <div className="space-y-4">
-      <p className="text-[10px] text-zinc-400">
+      <p className="text-[10px] text-[#4F5A54]">
         CDC recommended childhood immunization schedule for {child.name}, age {ageMonthsToChildAgeStr(child.ageMonths)}. Check off vaccines already received, then run the check. Not medical advice — confirm with your pediatrician.
       </p>
 
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
-      <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
+      <section className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3 space-y-2">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A]">
           <Syringe className="w-3.5 h-3.5 text-rose-400" /> Vaccines received
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
@@ -102,8 +102,8 @@ export function PgImmunizationsPanel({ child, onRecorded }: { child: Child; onRe
             return (
               <button key={v} type="button" onClick={() => toggle(v)} aria-pressed={checked}
                 className={cn('flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left text-[11px] focus:outline-none focus:ring-2 focus:ring-rose-500',
-                  checked ? 'border-rose-700 bg-rose-950/40 text-rose-200' : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700')}>
-                <span className={cn('w-3.5 h-3.5 rounded flex items-center justify-center shrink-0', checked ? 'bg-rose-600' : 'border border-zinc-600')}>
+                  checked ? 'border-rose-700 bg-rose-950/40 text-rose-200' : 'border-[#A9C9BA] bg-[#FBF6EA] text-[#1C1C1A] hover:border-[#A9C9BA]')}>
+                <span className={cn('w-3.5 h-3.5 rounded flex items-center justify-center shrink-0', checked ? 'bg-rose-600' : 'border border-[#A9C9BA]')}>
                   {checked && <Check className="w-2.5 h-2.5 text-white" />}
                 </span>
                 {v}
@@ -126,7 +126,7 @@ export function PgImmunizationsPanel({ child, onRecorded }: { child: Child; onRe
             <Stat label="Overdue" value={result.summary.overdue} tone={result.summary.overdue > 0 ? 'warn' : undefined} />
           </div>
           <div className={cn('flex items-start gap-2 rounded-lg border px-3 py-2 text-[11px]',
-            result.summary.overdue > 0 ? 'border-amber-900/50 bg-amber-950/20 text-amber-300' : 'border-emerald-900/40 bg-emerald-950/10 text-emerald-300')}>
+            result.summary.overdue > 0 ? 'border-[#D9B36A] bg-[#F6E7C6] text-[#8A5A00]' : 'border-emerald-900/40 bg-emerald-950/10 text-emerald-300')}>
             {result.summary.overdue > 0 ? <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" /> : <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" />}
             <span>{result.action}</span>
           </div>
@@ -146,9 +146,9 @@ export function PgImmunizationsPanel({ child, onRecorded }: { child: Child; onRe
 
 function Stat({ label, value, tone }: { label: string; value: string | number; tone?: 'warn' }) {
   return (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-2.5 text-center">
-      <p className={cn('text-base font-bold', tone === 'warn' ? 'text-amber-300' : 'text-zinc-100')}>{value}</p>
-      <p className="text-[10px] text-zinc-400 uppercase tracking-wide">{label}</p>
+    <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-2.5 text-center">
+      <p className={cn('text-base font-bold', tone === 'warn' ? 'text-[#8A5A00]' : 'text-[#1C1C1A]')}>{value}</p>
+      <p className="text-[10px] text-[#4F5A54] uppercase tracking-wide">{label}</p>
     </div>
   );
 }

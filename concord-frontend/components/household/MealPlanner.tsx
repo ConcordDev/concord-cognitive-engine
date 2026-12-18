@@ -107,18 +107,18 @@ export function MealPlanner({ refreshKey = '' }: { refreshKey?: string }) {
     return true;
   }
 
-  if (loading) return <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>;
+  if (loading) return <div className="flex items-center justify-center py-6 text-[#4F5A54]"><Loader2 className="w-4 h-4 animate-spin" /></div>;
 
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
         <UtensilsCrossed className="w-4 h-4 text-orange-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Meal Planner</h3>
-        <span className="text-[11px] text-zinc-400">{grocery.length} grocery items</span>
+        <h3 className="text-sm font-bold text-[#1C1C1A]">Meal Planner</h3>
+        <span className="text-[11px] text-[#4F5A54]">{grocery.length} grocery items</span>
         <div className="ml-auto flex items-center gap-1">
-          <button onClick={() => setOffset(o => o - 1)} className="p-1 rounded text-zinc-400 hover:bg-zinc-800" aria-label="Previous week"><ChevronLeft className="w-4 h-4" /></button>
-          <span className="text-xs text-zinc-300">{offset === 0 ? 'This week' : offset > 0 ? `+${offset}w` : `${offset}w`}</span>
-          <button onClick={() => setOffset(o => o + 1)} className="p-1 rounded text-zinc-400 hover:bg-zinc-800" aria-label="Next week"><ChevronRight className="w-4 h-4" /></button>
+          <button onClick={() => setOffset(o => o - 1)} className="p-1 rounded text-[#4F5A54] hover:bg-[#E6EFE6]" aria-label="Previous week"><ChevronLeft className="w-4 h-4" /></button>
+          <span className="text-xs text-[#1C1C1A]">{offset === 0 ? 'This week' : offset > 0 ? `+${offset}w` : `${offset}w`}</span>
+          <button onClick={() => setOffset(o => o + 1)} className="p-1 rounded text-[#4F5A54] hover:bg-[#E6EFE6]" aria-label="Next week"><ChevronRight className="w-4 h-4" /></button>
         </div>
       </div>
 
@@ -127,13 +127,13 @@ export function MealPlanner({ refreshKey = '' }: { refreshKey?: string }) {
           <div />
           {dates.map(d => (
             <div key={d} className="text-center">
-              <p className="text-[10px] text-zinc-400 font-medium">{new Date(d + 'T00:00').toLocaleDateString('default', { weekday: 'short' })}</p>
-              <p className="text-[9px] text-zinc-400">{d.slice(5)}</p>
+              <p className="text-[10px] text-[#4F5A54] font-medium">{new Date(d + 'T00:00').toLocaleDateString('default', { weekday: 'short' })}</p>
+              <p className="text-[9px] text-[#4F5A54]">{d.slice(5)}</p>
             </div>
           ))}
           {SLOTS.map(slot => (
             <div key={slot} className="contents">
-              <div className="flex items-center text-[10px] text-zinc-400">{SLOT_LABEL[slot]}</div>
+              <div className="flex items-center text-[10px] text-[#4F5A54]">{SLOT_LABEL[slot]}</div>
               {dates.map(d => {
                 const cellMeals = byCell.get(`${d}|${slot}`) || [];
                 const meal = cellMeals[0];
@@ -143,16 +143,16 @@ export function MealPlanner({ refreshKey = '' }: { refreshKey?: string }) {
                       ? { id: meal.id, date: meal.date, slot: meal.slot, recipe: meal.recipe, ingredients: meal.ingredients.join(', '), servings: meal.servings, cook: meal.cook || '' }
                       : { ...emptyForm, date: d, slot }); }}
                     className={cn('min-h-[48px] rounded-lg border p-1 text-left transition-colors',
-                      meal ? 'border-orange-800/50 bg-orange-950/30 hover:border-orange-600' : 'border-zinc-800 bg-zinc-900/40 hover:border-orange-700/40')}>
+                      meal ? 'border-orange-800/50 bg-orange-950/30 hover:border-orange-600' : 'border-[#A9C9BA] bg-[#FBF6EA] hover:border-orange-700/40')}>
                     {meal ? (
                       <>
                         {cellMeals.slice(0, 2).map(m => (
                           <p key={m.id} className="text-[9px] text-orange-300 font-semibold truncate">{m.recipe}</p>
                         ))}
                         {cellMeals.length > 2 && <p className="text-[8px] text-orange-200">+{cellMeals.length - 2} more</p>}
-                        <p className="text-[8px] text-zinc-400">{meal.servings} serv{meal.cook ? ` · ${meal.cook}` : ''}{meal.legacyWeekdayOnly ? ' · weekly' : ''}</p>
+                        <p className="text-[8px] text-[#4F5A54]">{meal.servings} serv{meal.cook ? ` · ${meal.cook}` : ''}{meal.legacyWeekdayOnly ? ' · weekly' : ''}</p>
                       </>
-                    ) : <Plus className="w-3 h-3 text-zinc-700 mx-auto mt-1.5" />}
+                    ) : <Plus className="w-3 h-3 text-[#4F5A54] mx-auto mt-1.5" />}
                   </button>
                 );
               })}
@@ -161,17 +161,17 @@ export function MealPlanner({ refreshKey = '' }: { refreshKey?: string }) {
         </div>
       </div>
 
-      <div className="mt-3 bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5">
-        <p className="text-[11px] uppercase tracking-wide text-zinc-400 mb-1.5 inline-flex items-center gap-1">
+      <div className="mt-3 bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg p-2.5">
+        <p className="text-[11px] uppercase tracking-wide text-[#4F5A54] mb-1.5 inline-flex items-center gap-1">
           <ShoppingCart className="w-3 h-3 text-emerald-400" />Grocery list (from {meals.length} planned meals)
         </p>
         {grocery.length === 0 ? (
-          <p className="text-[11px] text-zinc-400 italic">No data yet — add meals with ingredients above.</p>
+          <p className="text-[11px] text-[#4F5A54] italic">No data yet — add meals with ingredients above.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
             {grocery.map(g => (
-              <div key={g.name} className="flex items-center justify-between text-xs px-2 py-1 bg-zinc-950/60 rounded">
-                <span className="text-zinc-300 truncate">{g.name}</span>
+              <div key={g.name} className="flex items-center justify-between text-xs px-2 py-1 bg-[#FBF6EA] rounded">
+                <span className="text-[#1C1C1A] truncate">{g.name}</span>
                 {g.count > 1 && <span className="text-emerald-400 font-semibold shrink-0">×{g.count}</span>}
               </div>
             ))}
@@ -180,15 +180,15 @@ export function MealPlanner({ refreshKey = '' }: { refreshKey?: string }) {
       </div>
 
       {(held.length > 0 || unprojected.length > 0) && (
-        <div className="mt-3 bg-amber-950/30 border border-amber-800/50 rounded-lg p-2.5">
-          <p className="text-[11px] uppercase tracking-wide text-amber-300 mb-1.5">Meals needing attention</p>
+        <div className="mt-3 bg-[#F6E7C6] border border-[#D9B36A] rounded-lg p-2.5">
+          <p className="text-[11px] uppercase tracking-wide text-[#8A5A00] mb-1.5">Meals needing attention</p>
           {held.map(h => (
-            <p key={h.id || `${h.date}-${h.slot}-${h.recipe}`} className="text-[11px] text-amber-100">
+            <p key={h.id || `${h.date}-${h.slot}-${h.recipe}`} className="text-[11px] text-[#8A5A00]">
               Legacy meal held: {h.recipe || 'Untitled'} ({h.date || 'no date'} {h.slot || ''}) — {h.reason.replace(/_/g, ' ')}
             </p>
           ))}
           {unprojected.map(u => (
-            <p key={u.id} className="text-[11px] text-amber-100">
+            <p key={u.id} className="text-[11px] text-[#8A5A00]">
               MealPlan not shown: {u.title} — {u.reason.replace(/_/g, ' ')}
             </p>
           ))}
@@ -197,30 +197,30 @@ export function MealPlanner({ refreshKey = '' }: { refreshKey?: string }) {
 
       {editing && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setEditing(null)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-          <div className="bg-zinc-950 border border-zinc-800 rounded-xl w-full max-w-md p-4 space-y-2.5" onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+          <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl w-full max-w-md p-4 space-y-2.5" onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-zinc-100">{editing.id ? 'Edit Meal' : 'Plan Meal'}</h4>
-              <button onClick={() => setEditing(null)} className="text-zinc-400 hover:text-zinc-200" aria-label="Close"><X className="w-4 h-4" /></button>
+              <h4 className="text-sm font-bold text-[#1C1C1A]">{editing.id ? 'Edit Meal' : 'Plan Meal'}</h4>
+              <button onClick={() => setEditing(null)} className="text-[#4F5A54] hover:text-[#1C1C1A]" aria-label="Close"><X className="w-4 h-4" /></button>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <input type="date" value={editing.date} onChange={e => setEditing({ ...editing, date: e.target.value })}
-                className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-xs text-[#1C1C1A]" />
               <select value={editing.slot} onChange={e => setEditing({ ...editing, slot: e.target.value })}
-                className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-xs text-[#1C1C1A]">
                 {SLOTS.map(s => <option key={s} value={s}>{SLOT_LABEL[s]}</option>)}
               </select>
             </div>
             <input value={editing.recipe} onChange={e => setEditing({ ...editing, recipe: e.target.value })} placeholder="Recipe name"
-              className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+              className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-xs text-[#1C1C1A]" />
             <div className="grid grid-cols-2 gap-2">
               <input type="number" min={1} value={editing.servings} onChange={e => setEditing({ ...editing, servings: Number(e.target.value) })} placeholder="Servings"
-                className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-xs text-[#1C1C1A]" />
               <input value={editing.cook} onChange={e => setEditing({ ...editing, cook: e.target.value })} placeholder="Cook"
-                className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+                className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-xs text-[#1C1C1A]" />
             </div>
             <textarea value={editing.ingredients} onChange={e => setEditing({ ...editing, ingredients: e.target.value })}
               placeholder="Ingredients (comma-separated)" rows={2}
-              className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+              className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-xs text-[#1C1C1A]" />
             {error && <p className="text-[11px] text-rose-300" role="alert">{error}</p>}
             <div className="flex items-center gap-2 pt-1">
               {editing.id && <button onClick={() => { void del(editing.id).then(ok => { if (ok) setEditing(null); }); }} className="text-rose-400 inline-flex items-center gap-1 text-xs"><Trash2 className="w-3 h-3" />Remove</button>}

@@ -40,7 +40,7 @@ const SEASON_ICON: Record<string, typeof Sun> = {
   spring: Flower2, summer: Sun, fall: Leaf, winter: Snowflake, any: CalendarClock,
 };
 const SEASON_CLR: Record<string, string> = {
-  spring: 'text-pink-400', summer: 'text-amber-400', fall: 'text-orange-400', winter: 'text-cyan-300', any: 'text-gray-400',
+  spring: 'text-pink-400', summer: 'text-[#8A5A00]', fall: 'text-orange-400', winter: 'text-cyan-300', any: 'text-gray-400',
 };
 
 /** Older Household house jobs that should be brought into this one list (once; the server skips repeats). */
@@ -128,7 +128,7 @@ export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyH
   return (
     <div className="space-y-3">
       <h3 className="font-semibold flex items-center gap-2 text-sm">
-        <CalendarClock className="w-4 h-4 text-amber-400" /> House jobs
+        <CalendarClock className="w-4 h-4 text-[#8A5A00]" /> House jobs
         <span className="text-xs text-gray-400">({list?.count || 0})</span>
       </h3>
 
@@ -163,7 +163,7 @@ export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyH
                   <button
                     key={s}
                     onClick={() => loadSeasonal(s)}
-                    className={`px-2 py-1 rounded text-xs flex items-center gap-1 ${seasonView === s ? 'bg-amber-400/20 text-amber-400' : 'bg-lattice-surface text-gray-400'}`}
+                    className={`px-2 py-1 rounded text-xs flex items-center gap-1 ${seasonView === s ? 'bg-[#F6E7C6] text-[#8A5A00]' : 'bg-lattice-surface text-gray-400'}`}
                   >
                     <SIcon className={`w-3 h-3 ${SEASON_CLR[s]}`} />{s}
                   </button>
@@ -192,7 +192,7 @@ export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyH
                       </button>
                     </span>
                   ) : (
-                    <button onClick={() => add(t, seasonal.season)} disabled={busy} className="text-amber-400 hover:text-amber-300 flex items-center gap-0.5">
+                    <button onClick={() => add(t, seasonal.season)} disabled={busy} className="text-[#8A5A00] hover:text-[#8A5A00] flex items-center gap-0.5">
                       <Plus className="w-3 h-3" /> track
                     </button>
                   )}
