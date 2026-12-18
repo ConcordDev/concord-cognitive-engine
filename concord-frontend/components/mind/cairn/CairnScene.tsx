@@ -88,8 +88,8 @@ export function CairnScene({ refreshKey = 0 }: { refreshKey?: number }) {
   const count = stones.length;
   const sel = picked ? stones.find((s) => s.date === picked) : null;
 
-  const stonesSvg = (live: boolean) => (
-    <svg viewBox="0 0 300 360" className="cs-svg" aria-hidden={live ? undefined : true}>
+  const stonesSvg = () => (
+    <svg viewBox="0 0 300 360" className="cs-svg" >
       <defs>
         {stones.map((s) => { const [a, b] = stoneTone(s.mood); return (
           <linearGradient key={s.date} id={`st-${s.date}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
@@ -97,17 +97,17 @@ export function CairnScene({ refreshKey = 0 }: { refreshKey?: number }) {
       </defs>
       {count === 0 && <ellipse cx="150" cy="332" rx="70" ry="9" className="cs-wait" />}
       {stones.map((s, i) => (
-        <g key={s.date} className="cs-stone" data-settle={live && settle === s.date}
-           {...(live ? {
+        <g key={s.date} className="cs-stone" data-settle={settle === s.date}
+           {...({
              tabIndex: 0, role: 'button',
              'aria-label': `${fmtDate(s.date)}${s.mood != null ? `, felt ${MOOD_WORD[Math.round(s.mood)]}` : ''}`,
              onClick: () => setPicked(picked === s.date ? null : s.date),
              onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPicked(picked === s.date ? null : s.date); } },
-           } : {})}
+           })}
            transform={`rotate(${s.tilt} ${s.x} ${s.y + s.h / 2})`}>
           <rect x={s.x - s.w / 2} y={s.y} width={s.w} height={s.h} rx={s.h / 2} fill={`url(#st-${s.date})`} />
           <rect x={s.x - s.w / 2 + s.h * 0.4} y={s.y + 1.4} width={s.w - s.h * 0.8} height={Math.max(1.4, s.h * 0.16)} rx="1" fill="#fff" opacity="0.22" />
-          {(live && (picked === s.date || i === stones.length - 1)) && <rect x={s.x - s.w / 2 - 2} y={s.y - 2} width={s.w + 4} height={s.h + 4} rx={s.h / 2 + 2} className="cs-ring" data-today={i === stones.length - 1 && s.date === now.toISOString().slice(0, 10)} />}
+          {(picked === s.date || i === stones.length - 1) && <rect x={s.x - s.w / 2 - 2} y={s.y - 2} width={s.w + 4} height={s.h + 4} rx={s.h / 2 + 2} className="cs-ring" data-today={i === stones.length - 1 && s.date === now.toISOString().slice(0, 10)} />}
         </g>
       ))}
     </svg>
@@ -123,10 +123,9 @@ export function CairnScene({ refreshKey = 0 }: { refreshKey?: number }) {
       </svg>
       <div className="cs-mist cs-mist-a" aria-hidden="true" />
       <div className="cs-mist cs-mist-b" aria-hidden="true" />
-      <div className="cs-water" aria-hidden="true">
-        <div className="cs-reflect">{stonesSvg(false)}</div>
-      </div>
-      <div className="cs-cairn">{stonesSvg(true)}</div>
+      <div className="cs-water" aria-hidden="true" />
+      <div className="cs-pool" aria-hidden="true" />
+      <div className="cs-cairn">{stonesSvg()}</div>
       <div className="cs-words">
         <p className="cs-kicker">Your cairn</p>
         <h2 className="cs-hello">{GREETING[tod]}</h2>

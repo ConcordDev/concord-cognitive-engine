@@ -27,7 +27,7 @@ describe('Mind step 18 — The Cairn', () => {
     const { container } = render(<CairnScene />);
     await screen.findByText(/you showed up/);
     expect(container.querySelectorAll('.cs-cairn .cs-stone').length).toBe(3);
-    expect(container.querySelectorAll('.cs-reflect [role="button"]').length).toBe(0); // the reflection is decoration, not a second set of controls
+    expect(container.querySelectorAll('[role="button"].cs-stone, g.cs-stone[role="button"]').length).toBe(3); // one set of controls, no decorative copy
     expect(container.textContent).toMatch(/3\s*days you showed up/);
   });
   it('a stone says how that day felt only when there was a check-in, and tapping it tells the day', async () => {
