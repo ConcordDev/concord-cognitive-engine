@@ -5,6 +5,7 @@
 // real wage/employment data. Free with API key from
 // data.bls.gov/registrationEngine/ (25 req/day anonymous, 500 with key).
 
+import { buildOewsSeries, latestAnnual, OCCUPATIONS, STATES, METROS, DATATYPES } from "../lib/hr-bls-wages.js";
 import { randomBytes } from "node:crypto";
 import { buildStubPdf } from "../lib/hr-stub-pdf.js";
 import { measuredPercent } from "../lib/measured-rate.js";
@@ -167,7 +168,7 @@ export default function registerHRActions(registerLensAction) {
    * Common series IDs:
    *   CES0500000003  — All employees, total private, hourly earnings ($)
    *   LNS14000000    — Unemployment rate (seasonally adjusted)
-   *   OEUN000000000000000074260000004 — National median wage, all occupations
+   *   OEUN000000000000000000013 — National annual median wage, all occupations (see bls-wage-lookup for job and area)
    *
    * params: { seriesId: string OR seriesIds: string[], startYear?, endYear? }
    */
@@ -219,6 +220,41 @@ export default function registerHRActions(registerLensAction) {
       return { ok: false, error: `bls unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
   });
+
+  /**
+   * bls-wage-lookup — what a job pays in an area, from the real BLS OEWS series.
+   * Returns the figure with its series id and year, or says there is no data for
+   * that job and area. It never estimates. Comp guidance in HR comes only from here.
+   * params: { occupation: "35-2014", areaType: "national"|"state"|"metro", area?, measure? }
+   */
+  registerLensAction("hr", "bls-wage-lookup", async (_ctx, _a, params = {}) => {
+    const built = buildOewsSeries(params);
+    if (built.error) return { ok: false, error: "invalid_input", field: built.field, message: built.error };
+    const endYear = new Date().getFullYear();
+    const apiKey = process.env.BLS_API_KEY;
+    try {
+      const r = await fetch(`${BLS_API}/timeseries/data/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seriesid: [built.seriesId], startyear: String(endYear - 4), endyear: String(endYear), ...(apiKey ? { registrationkey: apiKey } : {}) }),
+      });
+      if (!r.ok) throw new Error(`bls ${r.status}`);
+      const data = await r.json();
+      if (data.status !== "REQUEST_SUCCEEDED") return { ok: false, error: `BLS error: ${(data.message || []).join("; ") || data.status}` };
+      const point = latestAnnual((data.Results?.series || [])[0]);
+      const base = { seriesId: built.seriesId, occupation: built.occupation, area: built.areaLabel, measure: built.measureLabel, source: "BLS OEWS" };
+      if (!point) return { ok: true, result: { ...base, found: false, message: "No BLS data for this job and area." } };
+      return { ok: true, result: { ...base, found: true, value: point.value, unit: "usd_per_year", year: point.year, periodName: point.periodName, footnotes: point.footnotes } };
+    } catch (e) {
+      return { ok: false, error: `bls unreachable: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  });
+
+  /** bls-wage-options — the picklists the lookup form shows (jobs, states, metros, measures). */
+  registerLensAction("hr", "bls-wage-options", () => ({
+    ok: true,
+    result: { occupations: OCCUPATIONS, states: STATES.map(({ abbr, name }) => ({ abbr, name })), metros: METROS, measures: Object.entries(DATATYPES).map(([id, d]) => ({ id, label: d.label })) },
+  }));
 
   /**
    * laborForecast — ASSEMBLES two real substrates that already exist but were
