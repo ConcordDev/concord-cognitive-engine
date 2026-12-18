@@ -1,14 +1,12 @@
 'use client';
 
-import { Tack } from './commons/Tack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
-import { OwnPostDelete } from './OwnPostDelete';
+import { PostRow } from './PostRow';
 import { invalidatePostSurfaces } from './invalidate-post-surfaces';
-import { PostMediaCard, type PostListingAttachment } from './PostMediaCard';
+import type { PostListingAttachment } from './PostMediaCard';
 import { socialPostViewTransitionName } from './PostDetailInPlace';
-import { UserLink } from './UserLink';
 
 interface RankedPost {
   id: string;
@@ -88,52 +86,19 @@ export function RankedFeed({ currentUserId, onOpenPost }: { currentUserId: strin
     )}
     <ul className="social-reveal-items space-y-2">
       {posts.map((post) => (
-        <li
+        <PostRow
           key={post.id}
-          className="relative rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
-          style={{ viewTransitionName: socialPostViewTransitionName(post.id) }}
+          raw={post as unknown as Record<string, unknown> & { id: string; userId: string }}
+          currentUserId={currentUserId}
+          onOpenPost={onOpenPost}
+          onChanged={() => { if (post.userId === currentUserId) setRemoved((prev) => new Set(prev).add(post.id)); void invalidatePostSurfaces(queryClient); }}
         >
-          <Tack mine={post.userId === currentUserId} createdAt={post.createdAt} />
-          {onOpenPost && (
-            <button
-              type="button"
-              className="absolute inset-0 rounded-lg"
-              aria-label={`Open post${post.content ? ` — ${post.content.slice(0, 80)}` : ''}`}
-              onClick={() => onOpenPost(post.id)}
-            />
-          )}
-          <div className="relative">
-            <div className="mb-1 flex items-center gap-2 text-[12px] text-zinc-400">
-              <UserLink userId={post.userId} username={post.username} displayName={post.displayName} className="text-[13px]" />
-              {post.createdAt && <time dateTime={post.createdAt} className="font-mono">{new Date(post.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>}
-              <span className="ml-auto font-mono">{post.reactionTotal ?? 0} likes · {post.replyCount ?? 0} replies</span>
-            </div>
-            <p className="text-sm text-zinc-200">{post.content}</p>
-            {post.sensitiveHidden && <p className="mt-1 text-xs text-zinc-400">Sensitive media hidden</p>}
-            {/* Attached Studio track or Marketplace item → real media card
-                (play button, never autoplay). `relative` keeps its controls
-                above the open-post overlay. */}
-            <PostMediaCard className="relative" media={post.media} contentWarning={post.contentWarning} mediaType={post.mediaType} mediaUrl={post.mediaUrl} listing={post.listing} />
-            {post.why && post.why.length > 0 && (
-              <p className="mt-1 text-[11px] text-zinc-400">Why this is here: {post.why.join(' · ')}</p>
-            )}
+          <div className="cm-feedback">
+            {post.why && post.why.length > 0 && <span className="cm-why">Why this is here: {post.why.join(' · ')}</span>}
+            <button type="button" onClick={() => void feedback(post.id, 'less')}>Show less like this</button>
+            <button type="button" onClick={() => void feedback(post.id, 'not-interested')}>Not interested</button>
           </div>
-          <div className="relative mt-2 flex gap-2">
-            <button type="button" className="text-[11px] text-zinc-300 underline" onClick={() => void feedback(post.id, 'less')}>Show less like this</button>
-            <button type="button" className="text-[11px] text-zinc-300 underline" onClick={() => void feedback(post.id, 'not-interested')}>Not interested</button>
-            {post.userId === currentUserId && (
-              <OwnPostDelete
-                postId={post.id}
-                onDeleted={() => {
-                  setRemoved((prev) => new Set(prev).add(post.id));
-                  // Row already dropped here; reconcile the Following
-                  // timeline, You > Posts and the post count too.
-                  void invalidatePostSurfaces(queryClient);
-                }}
-              />
-            )}
-          </div>
-        </li>
+        </PostRow>
       ))}
     </ul>
     </>

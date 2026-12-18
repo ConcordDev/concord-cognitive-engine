@@ -30,6 +30,7 @@ import {
 import { api } from '@/lib/api/client';
 import { TEXT_LIMITS } from '@/lib/bounds';
 import { cn } from '@/lib/utils';
+import { Avatar } from './commons/Avatar';
 import { useUIStore } from '@/store/ui';
 import { MentionAutocomplete } from './MentionAutocomplete';
 import { invalidatePostSurfaces } from './invalidate-post-surfaces';
@@ -355,36 +356,30 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
       className={cn(
         // focus-within ring: the Create button scrolls to and focuses the
         // textarea programmatically — the ring is what makes that visible.
-        'rounded-lg border border-zinc-800 bg-zinc-950/80 overflow-hidden',
-        'focus-within:border-teal-400/60 focus-within:ring-1 focus-within:ring-teal-400/40',
+        'cm-composer focus-within:ring-2 focus-within:ring-amber-400/30',
         className,
       )}
     >
-      <header className="flex flex-wrap items-center gap-1 px-3 py-1.5 border-b border-zinc-800/60">
+      <header className="cm-composer-head">
+        <Avatar name={username || 'You'} seed={currentUserId} size={40} />
         <button
           type="button"
           aria-label="Compose a regular post"
           onClick={() => setMode('post')}
           className={cn(
-            'text-[10px] uppercase tracking-wider font-mono px-2 py-0.5 rounded border transition-colors',
-            mode === 'post'
-              ? 'text-indigo-200 bg-indigo-500/15 border-indigo-500/40'
-              : 'text-zinc-400 border-zinc-800 hover:text-zinc-300',
+            'cm-tab', mode === 'post' && 'cm-tab-on',
           )}
         >
-          <Send className="inline w-2.5 h-2.5 mr-0.5" /> Post
+          <Send className="inline w-3 h-3 mr-1" /> Post
         </button>
         <button
           type="button"
           onClick={() => setMode('story')}
           className={cn(
-            'text-[10px] uppercase tracking-wider font-mono px-2 py-0.5 rounded border transition-colors',
-            mode === 'story'
-              ? 'text-rose-200 bg-rose-500/15 border-rose-500/40'
-              : 'text-zinc-400 border-zinc-800 hover:text-zinc-300',
+            'cm-tab', mode === 'story' && 'cm-tab-on',
           )}
         >
-          <Sparkles className="inline w-2.5 h-2.5 mr-0.5" /> 24h Story
+          <Sparkles className="inline w-3 h-3 mr-1" /> 24h Story
         </button>
         <span className="ml-auto text-[10px] text-zinc-400 font-mono">
           {username && username !== currentUserId ? `@${username}` : '@you'}
@@ -403,7 +398,7 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
             rows={3}
             aria-label="Post text"
             placeholder={mode === 'story' ? "What's happening right now? (24h)" : "What's on your mind? Type @ to mention someone"}
-            className="w-full px-3 py-2 bg-transparent text-sm text-zinc-100 placeholder-zinc-400 focus:outline-none resize-none"
+            className="cm-composer-text"
             onKeyDown={(e) => {
               props.onKeyDown?.(e);
               if (e.defaultPrevented) return;
@@ -561,10 +556,7 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
           aria-label={mode === 'story' ? 'Post 24h story' : 'Post'}
           disabled={mutation.isPending || uploading || (!content.trim() && attachments.every((a) => !a.id)) || overLimit}
           className={cn(
-            'ml-auto inline-flex min-h-[44px] min-w-[44px] items-center gap-1 text-xs px-2.5 py-1 rounded border font-medium transition-colors',
-            mode === 'story'
-              ? 'bg-rose-700/40 hover:bg-rose-700/60 text-rose-100 border-rose-600/60'
-              : 'bg-indigo-700/40 hover:bg-indigo-700/60 text-indigo-100 border-indigo-600/60',
+            'cm-btn-primary min-h-[44px] min-w-[44px] ml-auto',
             'disabled:opacity-40',
           )}
         >

@@ -29,6 +29,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { PostRow } from '@/components/social/PostRow';
 import { useReducedMotion } from 'framer-motion';
 import {
   Activity, Loader2, Plus, Home, Compass, Inbox, User, Users, PenLine,
@@ -45,12 +46,10 @@ import { useCurrentUser } from '@/hooks/use-current-user';
 import { api } from '@/lib/api/client';
 import '@/components/social/commons/commons.css';
 import { commonsFontVars } from '@/components/social/commons/commonsFonts';
-import { Tack } from '@/components/social/commons/Tack';
 import { cn } from '@/lib/utils';
 
 import { StoriesBar } from '@/components/social/StoriesBar';
 import { QuickPostComposer } from '@/components/social/QuickPostComposer';
-import { OwnPostDelete } from '@/components/social/OwnPostDelete';
 import { invalidatePostSurfaces } from '@/components/social/invalidate-post-surfaces';
 import { Discovery } from '@/components/social/Discovery';
 import { NotificationBell } from '@/components/social/NotificationBell';
@@ -65,7 +64,6 @@ import { TrendingTopics } from '@/components/social/TrendingTopics';
 import { PresenceIndicator } from '@/components/social/PresenceIndicator';
 import { DMIndicator } from '@/components/social/DMIndicator';
 import { CreatorAnalytics } from '@/components/social/CreatorAnalytics';
-import { UserLink } from '@/components/social/UserLink';
 import { BookmarksList } from '@/components/social/BookmarksList';
 import { ModerationPanel } from '@/components/social/ModerationPanel';
 import { ReelsFeed } from '@/components/reels/ReelsFeed';
@@ -77,7 +75,6 @@ import { SocialLists } from '@/components/social/SocialLists';
 import { AdminModerationQueue } from '@/components/social/AdminModerationQueue';
 import { FirstTenMinutes } from '@/components/social/FirstTenMinutes';
 import { WelcomeChecklist } from '@/components/social/WelcomeChecklist';
-import { PostMediaCard } from '@/components/social/PostMediaCard';
 import { PublicFallbackFeed } from '@/components/social/PublicFallbackFeed';
 
 import { parseSocialPlace, type SocialPlaceId } from '@/lib/social-places';
@@ -449,7 +446,7 @@ export default function SocialHubPage() {
                       <button type="button" role="tab" aria-selected={homeFeed === 'following'} className={subTabClass(homeFeed === 'following')} onClick={() => setHomeFeed('following')}>Following</button>
                       <button type="button" role="tab" aria-selected={homeFeed === 'forYou'} className={subTabClass(homeFeed === 'forYou')} onClick={() => setHomeFeed('forYou')}>For You</button>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-[#111] px-4 py-2.5">
+                    <div className="rounded-2xl border border-white/10 bg-[#111] px-2 py-2">
                       <StoriesBar
                         currentUserId={currentUserId || 'anon'}
                         onCreateStory={() => {
@@ -459,8 +456,7 @@ export default function SocialHubPage() {
                       />
                     </div>
                     {currentUserId ? <FirstTenMinutes currentUserId={currentUserId} /> : null}
-                    <p className="text-sm text-zinc-400">Share something you made...</p>
-                    {currentUserId ? (
+                                        {currentUserId ? (
                       <QuickPostComposer
                         currentUserId={currentUserId}
                         username={me?.user?.username || me?.user?.displayName || null}
@@ -580,11 +576,11 @@ export default function SocialHubPage() {
 
               <aside className="hidden lg:block space-y-4 lg:sticky lg:top-6 lg:self-start">
                 <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Who to follow</h2>
+                  <h2 className="cm-rail-h">Who to follow</h2>
                   <SuggestedFollows currentUserId={currentUserId} />
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Search, lists and packs</h2>
+                  <h2 className="cm-rail-h">Search, lists and packs</h2>
                   <SocialLists />
                 </div>
               </aside>
@@ -701,60 +697,13 @@ function FollowingTimeline({ currentUserId, onFindPeople, onOpenPost }: { curren
       )}
     <ul className="social-reveal-items space-y-2">
       {visible.map(item => (
-        <li
+        <PostRow
           key={item.id}
-          className="relative rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 hover:border-indigo-500/30 transition-colors"
-          style={{ viewTransitionName: socialPostViewTransitionName(item.id) }}
-        >
-          <Tack mine={item.userId === currentUserId} createdAt={item.createdAt} />
-          {onOpenPost && (
-            <button
-              type="button"
-              className="absolute inset-0 rounded-lg"
-              aria-label={`Open post${item.content ? ` — ${item.content.slice(0, 80)}` : ''}`}
-              onClick={() => onOpenPost(item.id)}
-            />
-          )}
-          <div className="relative flex items-baseline gap-2 mb-1">
-            <UserLink
-              username={item.username}
-              userId={item.userId}
-              className="text-sm"
-              showFollow
-              currentUserId={currentUserId}
-            />
-            <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
-              {item.kind}
-            </span>
-            {item.kind === 'post' && item.privacy === 'private' && (
-              <span className="text-[10px] font-medium text-zinc-300 border border-zinc-700 rounded px-1 py-px">Private</span>
-            )}
-            {item.kind === 'post' && item.privacy === 'followers' && (
-              <span className="text-[10px] font-medium text-zinc-300 border border-zinc-700 rounded px-1 py-px">Followers</span>
-            )}
-            <span className="text-[10px] text-zinc-400 ml-auto">
-              {new Date(item.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
-            </span>
-            {item.kind === 'post' && item.userId === currentUserId && (
-              <OwnPostDelete
-                postId={item.id}
-                onDeleted={() => {
-                  setRemoved((prev) => new Set(prev).add(item.id));
-                  // The row is gone here; reconcile every other surface —
-                  // You > Posts, the profile post count, For You — with the
-                  // server, so no place keeps the deleted post.
-                  void invalidatePostSurfaces(queryClient);
-                }}
-              />
-            )}
-          </div>
-          <p className="text-sm text-zinc-300 leading-snug">{item.content}</p>
-          {item.sensitiveHidden && <p className="mt-1 text-xs text-zinc-400">Sensitive media hidden</p>}
-          {/* Attached Studio track or Marketplace item → real media card
-              (play button, never autoplay) instead of a bare text line.
-              `relative` keeps its controls above the open-post overlay. */}
-          <PostMediaCard className="relative" media={item.media} contentWarning={item.contentWarning} mediaType={item.mediaType} mediaUrl={item.mediaUrl} listing={item.listing} />
-        </li>
+          raw={item as unknown as Record<string, unknown> & { id: string; userId: string }}
+          currentUserId={currentUserId}
+          onOpenPost={onOpenPost}
+          onChanged={() => { if (item.userId === currentUserId) setRemoved((prev) => new Set(prev).add(item.id)); void invalidatePostSurfaces(queryClient); }}
+        />
       ))}
     </ul>
     </div>

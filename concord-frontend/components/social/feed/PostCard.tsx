@@ -9,6 +9,7 @@
  */
 
 import { Tack } from '../commons/Tack';
+import { Avatar } from '../commons/Avatar';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Heart, Repeat2, MessageSquare, Share2, MoreHorizontal, Quote,
@@ -237,14 +238,20 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
   }, [post.id, onChanged]);
 
   return (
-    <article className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 hover:border-indigo-500/20 transition-colors">
+    <article className="cm-post">
       <Tack mine={mine} createdAt={post.createdAt} />
-      <div className="flex items-baseline gap-2">
-        <span className="text-sm font-medium text-zinc-100">{author.name}</span>
-        {author.handle && author.handle !== author.name && <span className="text-xs text-zinc-400">@{author.handle}</span>}
-        <span className="text-[10px] text-zinc-400">{relTime(post.createdAt)}</span>
-        {post.privacy === 'private' && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200">Private</span>}
-        {post.privacy === 'followers' && <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">Followers only</span>}
+      <div className="cm-post-head">
+        <Avatar name={author.name} seed={post.userId} size={44} />
+        <div className="cm-post-who">
+          <span className="cm-post-name">{author.name}</span>
+          <span className="cm-post-sub">
+            {author.handle && author.handle !== author.name && <span>@{author.handle}</span>}
+            <time dateTime={post.createdAt}>{relTime(post.createdAt)}</time>
+            {post.privacy === 'private' && <span className="cm-chip">Private</span>}
+            {post.privacy === 'followers' && <span className="cm-chip">Followers only</span>}
+            {post.isPinned && <span className="cm-chip cm-chip-accent">Pinned</span>}
+          </span>
+        </div>
         <div className="relative ml-auto">
           <button
             type="button"
@@ -310,14 +317,13 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
       </div>
 
       {post.editedAt && <p className="text-[10px] text-zinc-400">edited</p>}
-      {post.isPinned && <p className="text-[10px] text-amber-300/80">pinned</p>}
       {editing ? (
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
           <textarea aria-label="Edit post" value={editText} onChange={(e) => setEditText(e.target.value)} className="flex-1 rounded bg-zinc-900 p-2 text-sm text-zinc-100" rows={3} />
           <button type="submit" className="rounded bg-indigo-600 px-2 text-xs text-white">Save</button>
         </form>
       ) : post.body && (
-        <p className="mt-1 text-sm text-zinc-200 leading-snug whitespace-pre-wrap">{post.body}</p>
+        <p className="cm-post-body">{post.body}</p>
       )}
 
       {hashtags.length > 0 && (
@@ -383,7 +389,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-3 text-zinc-400">
+      <div className="cm-actions">
         <div className="relative">
           <button
             type="button"
