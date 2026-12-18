@@ -10,7 +10,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
+import { PjSaveState } from '@/components/projects/PjSaveState';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 
 export default function ProjectsLensPage() {
@@ -27,7 +27,7 @@ export default function ProjectsLensPage() {
           <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Projects</h1>
         </div>
         <div className="flex shrink-0 items-center gap-3 pt-2">
-          <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
+          <PjSaveState />
         </div>
       </div>
       <RealtimeDataPanel domain="projects" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
