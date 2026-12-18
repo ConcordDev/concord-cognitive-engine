@@ -3,21 +3,53 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
 
-const NOTE_TYPES = ['comment', 'mention', 'share', 'repost', 'dm', 'message_request'] as const;
+const NOTE_TYPES: Array<{ id: string; label: string }> = [
+  { id: 'follow', label: 'Someone follows me' },
+  { id: 'follow_request', label: 'Someone asks to follow me' },
+  { id: 'like', label: 'Someone likes my post' },
+  { id: 'comment', label: 'Someone replies to me' },
+  { id: 'mention', label: 'Someone mentions me' },
+  { id: 'share', label: 'Someone shares my post' },
+  { id: 'repost', label: 'Someone reposts my post' },
+  { id: 'dm', label: 'I get a message' },
+  { id: 'message_request', label: 'Someone I do not follow messages me' },
+];
 
 /** Interests, who can DM, read receipts, and which notifications to keep. */
 export function SocialPreferencesForm() {
   const [topics, setTopics] = useState<string[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
-  const [dmPolicy, setDmPolicy] = useState<'everyone' | 'followers' | 'nobody'>('everyone');
+  const [dmPolicy, setDmPolicy] = useState<'everyone' | 'followers' | 'nobody'>('followers');
   const [readReceipts, setReadReceipts] = useState(true);
   const [notes, setNotes] = useState<Record<string, boolean>>({
-    comment: true, mention: true, share: true, repost: true, dm: true, message_request: true,
+    follow: true, follow_request: true, like: true, comment: true, mention: true, share: true, repost: true, dm: true, message_request: true,
   });
+  const [privateAccount, setPrivateAccount] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [keywordMutes, setKeywordMutes] = useState<string[]>([]);
   const [muteDraft, setMuteDraft] = useState('');
   const [showSensitive, setShowSensitive] = useState(false);
+
+  // Show what is saved, so pressing Save never overwrites a setting nobody touched.
+  useEffect(() => {
+    let cancel = false;
+    void api.get('/api/social/preferences')
+      .then((res) => {
+        if (cancel || res.data?.ok === false) return;
+        const d = res.data || {};
+        if (d.dmPolicy) setDmPolicy(d.dmPolicy);
+        if (typeof d.readReceipts === 'boolean') setReadReceipts(d.readReceipts);
+        if (Array.isArray(d.interests)) setPicked(d.interests);
+        if (d.notificationTypes && typeof d.notificationTypes === 'object') {
+          setNotes((current) => ({ ...current, ...d.notificationTypes }));
+        }
+        if (Array.isArray(d.keywordMutes)) setKeywordMutes(d.keywordMutes);
+        if (typeof d.showSensitive === 'boolean') setShowSensitive(d.showSensitive);
+        if (typeof d.privateAccount === 'boolean') setPrivateAccount(d.privateAccount);
+      })
+      .catch(() => { /* leave the defaults; Save stays available */ });
+    return () => { cancel = true; };
+  }, []);
 
   useEffect(() => {
     let cancel = false;
@@ -47,6 +79,7 @@ export function SocialPreferencesForm() {
         notificationTypes: notes,
         keywordMutes,
         showSensitive,
+        privateAccount,
       });
       if (res.data?.ok === false) {
         setMessage(res.data.error || 'Could not save settings.');
@@ -78,6 +111,20 @@ export function SocialPreferencesForm() {
           ))}
         </div>
       )}
+      <label className="mb-2 flex items-start gap-2 text-xs text-zinc-300">
+        <input
+          type="checkbox"
+          checked={privateAccount}
+          onChange={(e) => setPrivateAccount(e.target.checked)}
+          aria-label="Private account"
+        />
+        <span>
+          Private account
+          <span className="block text-[11px] text-zinc-500">
+            Only people you approve can follow you and see your posts.
+          </span>
+        </span>
+      </label>
       <label className="mb-2 block text-xs text-zinc-400">
         Who can message me
         <select
@@ -102,13 +149,13 @@ export function SocialPreferencesForm() {
       <fieldset className="mb-2">
         <legend className="mb-1 text-xs text-zinc-400">Notifications</legend>
         {NOTE_TYPES.map((type) => (
-          <label key={type} className="mr-3 inline-flex items-center gap-1 text-xs text-zinc-300">
+          <label key={type.id} className="mb-1 flex items-center gap-2 text-xs text-zinc-300">
             <input
               type="checkbox"
-              checked={notes[type] !== false}
-              onChange={(e) => setNotes((current) => ({ ...current, [type]: e.target.checked }))}
+              checked={notes[type.id] !== false}
+              onChange={(e) => setNotes((current) => ({ ...current, [type.id]: e.target.checked }))}
             />
-            {type}
+            {type.label}
           </label>
         ))}
       </fieldset>

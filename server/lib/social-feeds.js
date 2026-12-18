@@ -32,7 +32,8 @@ function shapeForViewer(STATE, viewerId, row) {
   if (stored.userId !== viewerId && textHitsKeywordMute(profile, text)) return null;
   const out = { ...row };
   if (stored.listing) out.listing = stored.listing;
-  const hide = stored.sensitive === true && stored.userId !== viewerId && profile?.showSensitive !== true;
+  // A post with a content warning is gated by its cover on the client, so its media stays; other sensitive posts keep their media hidden.
+  const hide = stored.sensitive === true && !stored.contentWarning && stored.userId !== viewerId && profile?.showSensitive !== true;
   if (hide) {
     out.mediaUrl = null;
     out.media = [];
@@ -97,8 +98,12 @@ export function feedbackPost(STATE, userId, { postId, action }) {
     profile.hiddenPostIds = [...new Set([...(profile.hiddenPostIds || []), postId])].slice(-500);
   } else if (action === "less") {
     profile.showLessAuthors = [...new Set([...(profile.showLessAuthors || []), post.userId])].slice(-200);
+  } else if (action === "undo-not-interested") {
+    profile.hiddenPostIds = (profile.hiddenPostIds || []).filter((id) => id !== postId);
+  } else if (action === "undo-less") {
+    profile.showLessAuthors = (profile.showLessAuthors || []).filter((id) => id !== post.userId);
   } else {
-    return { ok: false, status: 400, error: "action must be less or not-interested" };
+    return { ok: false, status: 400, error: "action must be less, not-interested, undo-less or undo-not-interested" };
   }
   scheduleSocialFlush(STATE);
   return { ok: true, action, postId };

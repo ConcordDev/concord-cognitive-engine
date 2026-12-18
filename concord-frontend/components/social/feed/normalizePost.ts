@@ -105,6 +105,8 @@ export function normalizePost(raw: unknown): SocialPost | null {
     comments,
     createdAt: typeof row.createdAt === 'string' ? row.createdAt : new Date(0).toISOString(),
     sensitiveHidden: row.sensitiveHidden === true,
+    privacy: row.privacy === 'private' || row.privacy === 'followers' ? row.privacy : 'public',
+    contentWarning: typeof row.contentWarning === 'string' ? row.contentWarning : '',
     replyCount,
     reactionCounts: counts,
     reactionTotal,

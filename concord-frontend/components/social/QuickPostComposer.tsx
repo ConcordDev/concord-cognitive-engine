@@ -22,10 +22,10 @@
  *   - Loading spinner during the round-trip
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Send, Hash, Sparkles, Loader2, AlertTriangle, Check,
+  Send, Hash, Sparkles, Loader2, AlertTriangle, Check, Paperclip, X,
 } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { TEXT_LIMITS } from '@/lib/bounds';
@@ -55,8 +55,26 @@ function failureMessage(err: unknown, data?: { ok?: boolean; error?: string; mes
 // already cured. The counter and the over-limit message follow the class.
 const MAX_LEN = TEXT_LIMITS.post;
 
+interface Attachment {
+  key: string;
+  name: string;
+  kind: 'image' | 'audio' | 'video';
+  previewUrl: string;
+  /** media id once the upload has finished */
+  id?: string;
+  alt: string;
+  error?: string;
+}
+
+const MAX_IMAGES = 4;
+const kindOfFile = (f: File): Attachment['kind'] | null => (
+  f.type.startsWith('image/') ? 'image' : f.type.startsWith('audio/') ? 'audio' : f.type.startsWith('video/') ? 'video' : null
+);
+
 interface PostMutationInput {
   content: string;
+  media?: Array<{ id: string; alt: string }>;
+  contentWarning?: string;
   tags?: string[];
   isStory?: boolean;
   expiresAt?: string;
@@ -122,6 +140,56 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
   // federation explicitly. No surprise outbound fanout.
   const [federationVisibility, setFederationVisibility] = useState<FederationVisibility>('local');
   const queryClient = useQueryClient();
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [attachNote, setAttachNote] = useState<string | null>(null);
+  const [warningOn, setWarningOn] = useState(false);
+  const [warning, setWarning] = useState('');
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const uploading = attachments.some((a) => !a.id && !a.error);
+  useEffect(() => () => { /* previews are revoked when removed or posted */ }, []);
+
+  const dropAttachment = useCallback((key: string) => {
+    setAttachments((list) => {
+      const gone = list.find((a) => a.key === key);
+      if (gone) URL.revokeObjectURL(gone.previewUrl);
+      return list.filter((a) => a.key !== key);
+    });
+  }, []);
+
+  const addFiles = useCallback(async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setAttachNote(null);
+    const picked = Array.from(files);
+    const current = attachments;
+    const hasOther = current.some((a) => a.kind !== 'image');
+    for (const file of picked) {
+      const kind = kindOfFile(file);
+      if (!kind) { setAttachNote(`${file.name}: only images, audio and video can be attached.`); continue; }
+      const imagesNow = current.filter((a) => a.kind === 'image').length;
+      if (kind === 'image' ? (hasOther || imagesNow >= MAX_IMAGES) : current.length > 0) {
+        setAttachNote('Attach up to 4 images, or one video or audio file.');
+        continue;
+      }
+      const key = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const entry: Attachment = { key, name: file.name, kind, previewUrl: URL.createObjectURL(file), alt: '' };
+      current.push(entry);
+      setAttachments([...current]);
+      try {
+        const r = await api.post('/api/media/upload-raw', file, {
+          params: { title: file.name.slice(0, 120), filename: file.name, mediaType: kind, privacy: 'private' },
+          headers: { 'Content-Type': file.type || 'application/octet-stream' },
+          inlineError: true,
+        });
+        const id = (r.data as { mediaDTU?: { id?: string } })?.mediaDTU?.id;
+        if (!id) throw new Error('upload failed');
+        setAttachments((list) => list.map((a) => (a.key === key ? { ...a, id } : a)));
+      } catch (e) {
+        const msg = (e as { response?: { data?: { error?: string; message?: string } } })?.response?.data;
+        setAttachments((list) => list.map((a) => (a.key === key ? { ...a, error: msg?.error || msg?.message || 'Upload failed' } : a)));
+      }
+    }
+    if (fileInput.current) fileInput.current.value = '';
+  }, [attachments]);
 
   if (storyRequest !== storySeen) {
     setStorySeen(storyRequest);
@@ -131,6 +199,8 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
   const mutation = useMutation({
     mutationFn: async (input: PostMutationInput) => {
       const body: Record<string, unknown> = { content: input.content };
+      if (input.media && input.media.length > 0) body.media = input.media;
+      if (input.contentWarning) body.contentWarning = input.contentWarning;
       if (input.tags && input.tags.length > 0) body.tags = input.tags;
       if (input.mentionedUsers && input.mentionedUsers.length > 0) body.mentionedUsers = input.mentionedUsers;
       if (input.privacy) body.privacy = input.privacy;
@@ -155,12 +225,15 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
     },
     onSuccess: (data) => {
       setContent('');
+      attachments.forEach((a) => URL.revokeObjectURL(a.previewUrl));
+      setAttachments([]);
+      setAttachNote(null);
+      setWarningOn(false);
+      setWarning('');
       setTagsRaw('');
       setMentionedUsers([]);
-      // FIX-social-006 — a one-off audience choice (e.g. Private) must
-      // not silently become the next post's audience: reset to the
-      // Public default after every successful post.
-      choosePrivacy('public');
+      // The audience stays where you left it (S2): a Private choice keeps the
+      // next post private too, and the select always shows what will happen.
       setShowSuccess(true);
       useUIStore.getState().addToast({ type: 'success', message: 'Posted.' });
       // Refresh every surface that shows the viewer's posts — the feeds,
@@ -193,13 +266,16 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
 
   const publish = useCallback(() => {
     const text = content.trim();
-    if (!text || text.length > MAX_LEN || mutation.isPending) return;
+    const ready = attachments.filter((a) => a.id);
+    if ((!text && ready.length === 0) || text.length > MAX_LEN || mutation.isPending || uploading) return;
     const tags = tagsRaw
       .split(',')
       .map(t => t.trim())
       .filter(t => t.length > 0 && t.length < 40);
     mutation.mutate({
       content: text,
+      media: ready.map((a) => ({ id: a.id as string, alt: a.alt.trim() })),
+      contentWarning: warningOn ? warning.trim() : '',
       tags,
       isStory: mode === 'story',
       mentionedUsers: liveMentionedUsers(text, mentionedUsers),
@@ -207,7 +283,7 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
       privacy,
       replyAudience,
     });
-  }, [content, tagsRaw, mode, mutation, mentionedUsers, liveMentionedUsers, federationVisibility, privacy, replyAudience]);
+  }, [content, attachments, uploading, warningOn, warning, tagsRaw, mode, mutation, mentionedUsers, liveMentionedUsers, federationVisibility, privacy, replyAudience]);
 
   const onSubmit = useCallback((e: React.FormEvent) => {
     e.preventDefault();
@@ -345,6 +421,51 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
           reachable and the Post button visible below the fold of the row
           instead of clipped off the right edge by the form's
           overflow-hidden (rounded-corner) shell. */}
+      {attachments.length > 0 && (
+        <ul className="grid grid-cols-1 gap-2 border-t border-zinc-800/40 px-3 py-2 sm:grid-cols-2" aria-label="Attachments">
+          {attachments.map((a) => (
+            <li key={a.key} className="relative rounded-lg border border-zinc-800 p-2">
+              <button type="button" aria-label={`Remove ${a.name}`} onClick={() => dropAttachment(a.key)} className="absolute right-1 top-1 z-10 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-zinc-100"><X className="h-3.5 w-3.5" /></button>
+              {a.kind === 'image' ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={a.previewUrl} alt="" className="max-h-40 w-full rounded object-cover" />
+              ) : a.kind === 'video' ? (
+                <video src={a.previewUrl} className="max-h-40 w-full rounded" muted />
+              ) : (
+                <audio src={a.previewUrl} controls className="w-full" />
+              )}
+              <p className="mt-1 truncate text-[11px] text-zinc-400">{a.name}{!a.id && !a.error ? ' · uploading…' : ''}</p>
+              {a.error && <p role="alert" className="text-[11px] text-rose-300">{a.error}</p>}
+              {a.kind === 'image' && (
+                <input
+                  type="text"
+                  value={a.alt}
+                  onChange={(e) => setAttachments((list) => list.map((x) => (x.key === a.key ? { ...x, alt: e.target.value } : x)))}
+                  placeholder="Describe this image (alt text)"
+                  aria-label={`Alt text for ${a.name}`}
+                  maxLength={500}
+                  className="mt-1 w-full rounded border border-zinc-800 bg-transparent px-2 py-1 text-[12px] text-zinc-200 placeholder-zinc-500"
+                />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {warningOn && (
+        <div className="border-t border-zinc-800/40 px-3 py-2">
+          <input
+            type="text"
+            value={warning}
+            onChange={(e) => setWarning(e.target.value)}
+            placeholder="Content warning (shown before the post's media)"
+            aria-label="Content warning"
+            maxLength={120}
+            className="w-full rounded border border-zinc-800 bg-transparent px-2 py-1 text-[12px] text-zinc-200 placeholder-zinc-500"
+          />
+        </div>
+      )}
+      {attachNote && <p role="status" className="px-3 pb-1 text-[11px] text-amber-300">{attachNote}</p>}
+
       <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800/40 px-3 py-1.5">
         <Hash className="w-3 h-3 text-zinc-400 shrink-0" />
         <input
@@ -377,6 +498,31 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
           <option value="followers">Replies: followers</option>
           <option value="mentioned">Replies: mentioned</option>
         </select>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*,audio/*,video/*"
+          multiple
+          className="hidden"
+          aria-label="Attach files"
+          onChange={(e) => void addFiles(e.target.files)}
+        />
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          aria-label="Attach images, audio or video"
+          className="inline-flex min-h-[44px] items-center gap-1 rounded border border-zinc-700 px-2 text-[10px] text-zinc-300"
+        >
+          <Paperclip className="h-3 w-3" /> Attach
+        </button>
+        <button
+          type="button"
+          onClick={() => setWarningOn((v) => !v)}
+          aria-pressed={warningOn}
+          className={cn('inline-flex min-h-[44px] items-center rounded border px-2 text-[10px]', warningOn ? 'border-amber-500/60 text-amber-200' : 'border-zinc-700 text-zinc-300')}
+        >
+          CW
+        </button>
         <button
           type="button"
           onClick={() => void saveDraft()}
@@ -393,17 +539,15 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
         >
           Drafts{drafts.length > 0 ? ` (${drafts.length})` : ''}
         </button>
-        <select
-          aria-label="Federation visibility"
-          value={federationVisibility}
-          onChange={(e) => setFederationVisibility(e.target.value as FederationVisibility)}
-          className="max-w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1 py-0.5 text-zinc-400 hover:text-zinc-200"
-          title="Federation visibility"
-        >
-          <option value="local">🏠 This server</option>
-          <option value="followers">👥 Followers (federated)</option>
-          <option value="public">🌐 Public (federated)</option>
-        </select>
+        <label className="flex min-h-[44px] items-center gap-1 text-[10px] text-zinc-400" title="Also send this post to other servers that follow you">
+          <input
+            type="checkbox"
+            checked={federationVisibility !== 'local'}
+            onChange={(e) => setFederationVisibility(e.target.checked ? (privacy === 'public' ? 'public' : 'followers') : 'local')}
+            disabled={privacy === 'private'}
+          />
+          Also share beyond this server
+        </label>
         <span className={cn('text-[10px] font-mono tabular-nums', overLimit ? 'text-rose-400' : 'text-zinc-400')}>
           {remaining}
         </span>
@@ -415,7 +559,7 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
         <button
           type="submit"
           aria-label={mode === 'story' ? 'Post 24h story' : 'Post'}
-          disabled={mutation.isPending || !content.trim() || overLimit}
+          disabled={mutation.isPending || uploading || (!content.trim() && attachments.every((a) => !a.id)) || overLimit}
           className={cn(
             'ml-auto inline-flex min-h-[44px] min-w-[44px] items-center gap-1 text-xs px-2.5 py-1 rounded border font-medium transition-colors',
             mode === 'story'
