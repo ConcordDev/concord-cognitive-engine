@@ -81,7 +81,7 @@ const LENS_MACROS = [
   "timer-start", "timer-status", "timer-stop", "timer-cancel",
   "retainer-create", "retainer-list", "retainer-bill", "retainer-update", "retainer-delete",
   "profitability-report",
-  "portal-share", "portal-list", "portal-respond", "portal-delete",
+  "portal-share", "portal-list", "portal-respond", "portal-revoke", "portal-delete",
 ];
 
 describe("consulting — registration (every lens-driven macro present)", () => {

@@ -266,6 +266,18 @@ describe("consulting.profitability-report", () => {
 });
 
 describe("consulting.portal-* (client portal)", () => {
+  it("share tokens are 192-bit random, unique, and can be revoked or set to expire", () => {
+    const a = call("portal-share", ctxA, { title: "A", client: "Acme", expiresInDays: 7 }).result.share;
+    const b = call("portal-share", ctxA, { title: "B", client: "Acme" }).result.share;
+    assert.match(a.shareToken, /^[A-Za-z0-9_-]{32}$/);
+    assert.notEqual(a.shareToken, b.shareToken);
+    assert.ok(Date.parse(a.expiresAt) > Date.now());
+    assert.equal(b.expiresAt, null);
+    const r = call("portal-revoke", ctxA, { id: a.id });
+    assert.equal(r.ok, true);
+    assert.ok(r.result.share.revokedAt);
+    assert.equal(call("portal-revoke", ctxA, { id: "nope" }).ok, false);
+  });
   it("shares a deliverable and collects an external approval", () => {
     const eng = makeEngagement();
     const share = call("portal-share", ctxA, { title: "Phase 1 Report", engagementId: eng.id, client: "Acme", summary: "Findings" });

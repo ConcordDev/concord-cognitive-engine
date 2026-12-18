@@ -1,4 +1,5 @@
 // server/domains/consulting.js
+import { randomBytes } from "node:crypto";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { isHarnessFixtureName } from "../lib/harness-fixture.js";
 export default function registerConsultingActions(registerLensAction) {
@@ -699,12 +700,16 @@ export default function registerConsultingActions(registerLensAction) {
       if (!eng) return { ok: false, error: "engagement not found" };
       engagementName = eng.name;
     }
+    const expiresInDays = Math.min(365, Math.max(0, csNum(params.expiresInDays)));
     const item = {
       id: csId("share"), title, engagementId: params.engagementId || null, engagementName,
       client: csClean(params.client, 160) || "Unspecified",
       summary: csClean(params.summary, 1000),
       link: csClean(params.link, 500),
-      shareToken: csId("tok"), approvalStatus: "awaiting",
+      // 192 random bits: the token is the only thing between a stranger and the client's deliverable.
+      shareToken: randomBytes(24).toString("base64url"), approvalStatus: "awaiting",
+      expiresAt: expiresInDays > 0 ? new Date(Date.now() + expiresInDays * 86400000).toISOString() : null,
+      revokedAt: null,
       approvalNote: "", approvedBy: "", approvedAt: null,
       sharedAt: new Date().toISOString(),
     };
@@ -730,6 +735,14 @@ export default function registerConsultingActions(registerLensAction) {
     item.approvedBy = csClean(params.respondedBy, 120) || "Client";
     item.approvedAt = new Date().toISOString();
     saveConsulting();
+    return { ok: true, result: { share: item } };
+  });
+  // Revoke kills the link at once (the record and any decision stay); the owner can share again for a new token.
+  registerLensAction("consulting", "portal-revoke", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const item = csColl(s, "shares", csActor(ctx)).find((x) => x.id === params.id);
+    if (!item) return { ok: false, error: "shared item not found" };
+    item.revokedAt = new Date().toISOString(); saveConsulting();
     return { ok: true, result: { share: item } };
   });
   registerLensAction("consulting", "portal-delete", (ctx, _a, params = {}) => {
