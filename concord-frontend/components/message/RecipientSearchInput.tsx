@@ -24,7 +24,7 @@ import { Loader2, Search, X } from 'lucide-react';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
-interface UserResult {
+export interface UserResult {
   id: string;
   username: string;
   handle?: string;
@@ -45,9 +45,11 @@ interface Props {
   placeholder?: string;
   className?: string;
   inputId?: string;
+  /** Called with the whole person when one is picked (a multi-person picker uses this and clears `value`). */
+  onPick?: (u: UserResult) => void;
 }
 
-export function RecipientSearchInput({ value, onChange, placeholder = 'Name or @handle', className, inputId }: Props) {
+export function RecipientSearchInput({ value, onChange, placeholder = 'Name or @handle', className, inputId, onPick }: Props) {
   const [results, setResults] = useState<UserResult[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -97,6 +99,7 @@ export function RecipientSearchInput({ value, onChange, placeholder = 'Name or @
   }, [open]);
 
   const select = (u: UserResult) => {
+    if (onPick) { onPick(u); setResults([]); setOpen(false); return; }
     setPicked(u);
     onChange(u.id);
     setResults([]);

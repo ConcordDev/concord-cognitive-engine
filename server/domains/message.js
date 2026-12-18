@@ -45,6 +45,7 @@ export default function registerMessageActions(registerLensAction) {
     if (!s.appMessages)    s.appMessages    = new Map(); // userId -> Map<channelId, appMsg[]>
     if (!s.notifPrefs)     s.notifPrefs     = new Map(); // userId -> { dndStart, dndEnd, keywords[], perChannel{} }
     if (!s.profiles)       s.profiles       = new Map(); // userId -> Map<memberId, profile>
+    migrateChannelsToShared(s);
     return s;
   }
   function saveMessageState() {
@@ -344,7 +345,120 @@ export default function registerMessageActions(registerLensAction) {
   }
   function listB(map, k) { if (!map.has(k)) map.set(k, []); return map.get(k); }
   function mapB(map, k) { if (!map.has(k)) map.set(k, new Map()); return map.get(k); }
-  function usesShared(ch) { return !!ch && (ch.kind === "dm" || ch.kind === "group_dm"); }
+  function usesShared(ch) { return !!ch; } // every conversation (DM, group, channel) lives in one shared store
+  function canRead(ch, userId) { return !!ch && (isChannelMember(ch, userId) || (ch.kind === "channel" && !ch.isPrivate && !ch.archived)); }
+  // The channel a person may act in: shared ones only for members/readers, legacy per-user ones for their owner.
+  function findChannel(s, userId, channelId) {
+    const ch = s.channelIndex.get(channelId);
+    if (ch) return canRead(ch, userId) ? ch : null;
+    return listB(s.channels, userId).find((c) => c.id === channelId) || null;
+  }
+  // null when fine; an error result when the channel is shared and the person is not in it.
+  function memberGate(s, userId, channelId) {
+    const ch = s.channelIndex.get(channelId);
+    if (ch && !isChannelMember(ch, userId)) return { ok: false, error: "not a participant" };
+    return null;
+  }
+  function chanMsgs(s, userId, channelId) {
+    const ch = s.channelIndex.get(channelId);
+    if (ch) return canRead(ch, userId) ? listB(s.sharedMessages, channelId) : [];
+    return chanMsgs(s, userId, channelId);
+  }
+  // pins / files / bookmarks: one list per shared channel, one per person for any legacy channel.
+  function chanStore(s, kind, userId, channelId) {
+    const ch = s.channelIndex.get(channelId);
+    if (ch) {
+      if (!canRead(ch, userId)) return [];
+      if (!(s.chanData instanceof Map)) s.chanData = new Map();
+      if (!s.chanData.has(kind)) s.chanData.set(kind, new Map());
+      return listB(s.chanData.get(kind), channelId);
+    }
+    return listB(mapB(s[kind], userId), channelId);
+  }
+  function threadBucket(s, rootId) {
+    if (!(s.sharedThreads instanceof Map)) s.sharedThreads = new Map();
+    return listB(s.sharedThreads, rootId);
+  }
+  function addMember(s, ch, userId) {
+    if (!Array.isArray(ch.participants)) ch.participants = [];
+    if (!ch.participants.map(String).includes(String(userId))) ch.participants.push(String(userId));
+    const mine = listB(s.channels, userId);
+    if (!mine.some((c) => c.id === ch.id)) mine.push(ch);
+  }
+  // One #general and one #random for the whole workspace, created once, not one per person.
+  const WORKSPACE_CHANNELS = [
+    { id: "ch_workspace_general", name: "general", topic: "Everyone is here. Announcements and anything for the whole group." },
+    { id: "ch_workspace_random", name: "random", topic: "Anything goes." },
+  ];
+  function ensureWorkspace(s) {
+    for (const w of WORKSPACE_CHANNELS) {
+      if (s.channelIndex.has(w.id)) continue;
+      s.channelIndex.set(w.id, { id: w.id, number: `C-${w.name}`, name: w.name, kind: "channel", isPrivate: false, topic: w.topic, participants: [], createdBy: "system", createdAt: nowIsoMsg(), workspace: true });
+    }
+  }
+  function joinWorkspace(s, userId) {
+    if (!(s.workspaceJoined instanceof Set)) s.workspaceJoined = new Set(Array.isArray(s.workspaceJoined) ? s.workspaceJoined : []);
+    if (s.workspaceJoined.has(userId)) return;
+    for (const w of WORKSPACE_CHANNELS) addMember(s, s.channelIndex.get(w.id), userId);
+    s.workspaceJoined.add(userId);
+  }
+  // Older state kept every channel privately inside its creator's own maps, so nobody else could see it.
+  // Move each into the shared store, once. Safe to run again: it skips anything already shared.
+  function migrateChannelsToShared(s) {
+    if (s.channelsSharedMigration === 1) return;
+    ensureWorkspace(s);
+    for (const [userId, list] of [...s.channels.entries()]) {
+      for (const c of [...list]) {
+        if (!c || s.channelIndex.has(c.id)) continue;
+        const own = mapB(s.messages, userId);
+        const msgs = own.get(c.id) || [];
+        const seeded = c.kind === "channel" && !c.createdBy && (c.name === "general" || c.name === "random");
+        const target = seeded ? s.channelIndex.get(c.name === "general" ? WORKSPACE_CHANNELS[0].id : WORKSPACE_CHANNELS[1].id) : c;
+        if (seeded) {
+          for (const m of msgs) { m.channelId = target.id; listB(s.sharedMessages, target.id).push(m); }
+          listB(s.sharedMessages, target.id).sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+          addMember(s, target, userId);
+          const i = list.indexOf(c); if (i >= 0) list.splice(i, 1);
+        } else {
+          if (!c.createdBy) c.createdBy = userId;
+          if (!Array.isArray(c.participants)) c.participants = [];
+          if (!c.participants.map(String).includes(String(userId))) c.participants.push(String(userId));
+          if (!c.kind) c.kind = "channel";
+          if (c.kind === "channel" && c.isPrivate === undefined) c.isPrivate = false;
+          s.channelIndex.set(c.id, c);
+          const shared = listB(s.sharedMessages, c.id);
+          if (shared.length === 0) shared.push(...msgs);
+          for (const kind of ["pins", "files", "bookmarks"]) {
+            const mine = s[kind] instanceof Map ? mapB(s[kind], userId).get(c.id) : null;
+            if (mine && mine.length) {
+              if (!(s.chanData instanceof Map)) s.chanData = new Map();
+              if (!s.chanData.has(kind)) s.chanData.set(kind, new Map());
+              const dst = listB(s.chanData.get(kind), c.id);
+              if (dst.length === 0) dst.push(...mine);
+            }
+          }
+        }
+        // threads were keyed by root id inside the creator's map; share them.
+        for (const m of msgs) {
+          const reps = s.threads instanceof Map ? mapB(s.threads, userId).get(m.id) : null;
+          if (reps && reps.length) {
+            const bucket = threadBucket(s, m.id);
+            if (bucket.length === 0) bucket.push(...reps);
+            if (!(s.threadChannel instanceof Map)) s.threadChannel = new Map();
+            s.threadChannel.set(m.id, target.id);
+          }
+        }
+      }
+    }
+    s.channelsSharedMigration = 1;
+  }
+  function registerShared(s, ch) {
+    s.channelIndex.set(ch.id, ch);
+    for (const m of (ch.participants || [])) {
+      const l = listB(s.channels, m);
+      if (!l.some((c) => c.id === ch.id)) l.push(ch);
+    }
+  }
   function isChannelMember(ch, userId) {
     if (!ch || !userId) return false;
     if (ch.createdBy === userId) return true;
@@ -360,21 +474,13 @@ export default function registerMessageActions(registerLensAction) {
   registerLensAction("message", "channels-list", (ctx, _a, _p = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
-    const list = listB(s.channels, userId);
-    if (list.length === 0) {
-      // Seed a default workspace so the lens has something to show on first open.
-      const seq = ensureSeqM(s, userId);
-      const general = { id: nextMsgId('ch'), number: `C-${String(seq.ch).padStart(4, '0')}`, name: 'general', kind: 'channel', isPrivate: false, topic: 'Default workspace channel', createdAt: nowIsoMsg() };
-      seq.ch++;
-      const random = { id: nextMsgId('ch'), number: `C-${String(seq.ch).padStart(4, '0')}`, name: 'random', kind: 'channel', isPrivate: false, topic: 'Anything goes', createdAt: nowIsoMsg() };
-      seq.ch++;
-      list.push(general, random);
-      saveMessageState();
-    }
+    const noAnonList = refuseAnonWrite(ctx); if (noAnonList) return noAnonList;
+    joinWorkspace(s, userId);
+    const list = listB(s.channels, userId).filter((c) => !c.archived || isChannelMember(c, userId));
     // Compute unread count per channel
     const reads = mapB(s.readState, userId);
     const enriched = list.map(c => {
-      const msgs = usesShared(c) ? (s.sharedMessages.get(c.id) || []) : listB(mapB(s.messages, userId), c.id);
+      const msgs = s.sharedMessages.get(c.id) || [];
       const lastRead = reads.get(c.id) || 0;
       const unread = msgs.filter(m => new Date(m.ts).getTime() > lastRead && m.senderId !== userId).length;
       const lastMsg = msgs[msgs.length - 1] || null;
@@ -390,8 +496,12 @@ export default function registerMessageActions(registerLensAction) {
     const name = String(params.name || "").trim().toLowerCase().replace(/\s+/g, '-');
     if (!name) return { ok: false, error: "name required" };
     const kind = ['channel','dm','group_dm'].includes(params.kind) ? params.kind : 'channel';
+    const noAnonC = refuseAnonWrite(ctx); if (noAnonC) return noAnonC;
     const list = listB(s.channels, userId);
     if (list.some(c => c.name === name && c.kind === kind)) return { ok: false, error: "channel name already exists" };
+    if (kind === 'channel' && !params.isPrivate && [...s.channelIndex.values()].some(c => c.kind === 'channel' && !c.isPrivate && c.name === name)) {
+      return { ok: false, error: "a public channel with that name already exists" };
+    }
     const seq = ensureSeqM(s, userId);
     const participants = [...new Set([userId, ...(Array.isArray(params.participants) ? params.participants.map(String) : [])])];
     const ch = {
@@ -401,25 +511,86 @@ export default function registerMessageActions(registerLensAction) {
       kind,
       isPrivate: Boolean(params.isPrivate),
       topic: String(params.topic || ""),
-      participants: usesShared({ kind }) ? participants : (Array.isArray(params.participants) ? params.participants.map(String) : []),
+      participants,
       createdBy: userId,
       createdAt: nowIsoMsg(),
     };
     if (usesShared(ch) && ch.participants.length > 50) return { ok: false, error: "group chats are limited to 50 people" };
     seq.ch++;
     list.push(ch);
-    if (usesShared(ch)) {
-      s.channelIndex.set(ch.id, ch);
-      for (const member of ch.participants) {
-        if (member === userId) continue;
-        const memberList = listB(s.channels, member);
-        if (!memberList.some((row) => row.id === ch.id)) memberList.push(ch);
-      }
+    s.channelIndex.set(ch.id, ch);
+    for (const member of ch.participants) {
+      if (member === userId) continue;
+      const memberList = listB(s.channels, member);
+      if (!memberList.some((row) => row.id === ch.id)) memberList.push(ch);
     }
     saveMessageState();
     return { ok: true, result: { channel: ch } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // Public channels anyone can find; joining makes you a member (can post).
+  registerLensAction("message", "channels-browse", (ctx, _a, _p = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const channels = [...s.channelIndex.values()]
+      .filter((c) => c.kind === "channel" && !c.isPrivate && !c.archived)
+      .map((c) => ({ id: c.id, name: c.name, topic: c.topic || "", memberCount: (c.participants || []).length, joined: isChannelMember(c, userId) }));
+    return { ok: true, result: { channels } };
+  });
+
+  registerLensAction("message", "channels-join", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const ch = s.channelIndex.get(String(params.channelId || ""));
+    if (!ch || ch.kind !== "channel" || ch.isPrivate || ch.archived) return { ok: false, error: "channel not found" };
+    addMember(s, ch, userId);
+    saveMessageState();
+    return { ok: true, result: { channel: ch } };
+  });
+
+  registerLensAction("message", "channels-leave", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const ch = s.channelIndex.get(String(params.channelId || ""));
+    if (!ch || !isChannelMember(ch, userId)) return { ok: false, error: "not a participant" };
+    if (ch.kind === "dm") return { ok: false, error: "a direct message can't be left" };
+    ch.participants = (ch.participants || []).filter((m) => String(m) !== String(userId));
+    const mine = listB(s.channels, userId); const i = mine.findIndex((c) => c.id === ch.id); if (i >= 0) mine.splice(i, 1);
+    saveMessageState();
+    return { ok: true, result: { left: ch.id } };
+  });
+
+  // The creator (or anyone already in a group) adds people; the creator removes.
+  registerLensAction("message", "channels-members-add", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const ch = s.channelIndex.get(String(params.channelId || ""));
+    if (!ch || !isChannelMember(ch, userId)) return { ok: false, error: "not a participant" };
+    if (ch.kind === "dm") return { ok: false, error: "a direct message has two people" };
+    const add = (Array.isArray(params.userIds) ? params.userIds : []).map(String).filter(Boolean);
+    if ((ch.participants || []).length + add.length > 50) return { ok: false, error: "channels are limited to 50 people" };
+    for (const m of add) addMember(s, ch, m);
+    saveMessageState();
+    return { ok: true, result: { channel: ch } };
+  });
+
+  registerLensAction("message", "channels-members-remove", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const ch = s.channelIndex.get(String(params.channelId || ""));
+    if (!ch || ch.createdBy !== userId) return { ok: false, error: "only the creator can remove people" };
+    const target = String(params.userId || "");
+    ch.participants = (ch.participants || []).filter((m) => String(m) !== target);
+    const theirs = listB(s.channels, target); const i = theirs.findIndex((c) => c.id === ch.id); if (i >= 0) theirs.splice(i, 1);
+    saveMessageState();
+    return { ok: true, result: { channel: ch } };
+  });
 
   registerLensAction("message", "channels-archive", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -444,12 +615,12 @@ export default function registerMessageActions(registerLensAction) {
     const limit = Math.max(1, Math.min(500, Number(params.limit) || 100));
     const before = params.before ? String(params.before) : null;
     const shared = s.channelIndex.get(channelId);
-    if (shared && usesShared(shared) && !isChannelMember(shared, userId)) {
+    if (shared && !canRead(shared, userId)) {
       return { ok: false, error: "not a participant" };
     }
-    const all = shared && usesShared(shared)
+    const all = shared
       ? (s.sharedMessages.get(channelId) || [])
-      : listB(mapB(s.messages, userId), channelId);
+      : chanMsgs(s, userId, channelId);
     let scoped = all;
     if (before) scoped = scoped.filter(m => m.ts < before);
     const slice = scoped.slice(-limit);
@@ -463,7 +634,7 @@ export default function registerMessageActions(registerLensAction) {
     const channelId = String(params.channelId || "");
     const body = String(params.body || "").trim();
     if (!channelId || !body) return { ok: false, error: "channelId + body required" };
-    const channel = s.channelIndex.get(channelId) || listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = s.channelIndex.get(channelId) || findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
     if (usesShared(channel) && !isChannelMember(channel, userId)) return { ok: false, error: "not a participant" };
     const seq = ensureSeqM(s, userId);
@@ -495,6 +666,7 @@ export default function registerMessageActions(registerLensAction) {
     mapB(s.readState, userId).set(channelId, new Date(msg.ts).getTime());
     indexMessageEntry(s, userId, { messageId: msg.id, threadId: channelId, body, sender: msg.senderName, ts: msg.ts });
     emitToUserRoom(userId, 'message:new', { channelId, messageId: msg.id });
+    for (const member of otherMembers(s, channelId, userId)) emitToUserRoom(member, 'message:new', { channelId, messageId: msg.id, fromUserId: userId });
     saveMessageState();
     return { ok: true, result: { message: msg, mentionsFanout: mentions.length } };
   });
@@ -506,7 +678,8 @@ export default function registerMessageActions(registerLensAction) {
     const id = String(params.id || "");
     const newBody = String(params.body || "").trim();
     if (!channelId || !id || !newBody) return { ok: false, error: "channelId + id + body required" };
-    const msgs = listB(mapB(s.messages, userId), channelId);
+    const gateE = memberGate(s, userId, channelId); if (gateE) return gateE;
+    const msgs = chanMsgs(s, userId, channelId);
     const m = msgs.find(x => x.id === id);
     if (!m) return { ok: false, error: "message not found" };
     if (m.senderId !== userId) return { ok: false, error: "only sender can edit" };
@@ -514,6 +687,7 @@ export default function registerMessageActions(registerLensAction) {
     m.edited = true;
     m.editedAt = nowIsoMsg();
     indexMessageEntry(s, userId, { messageId: m.id, threadId: channelId, body: newBody, sender: m.senderName, ts: m.ts });
+    for (const member of otherMembers(s, channelId, userId)) emitToUserRoom(member, 'message:edited', { channelId, messageId: m.id, fromUserId: userId });
     saveMessageState();
     return { ok: true, result: { message: m } };
   });
@@ -523,11 +697,13 @@ export default function registerMessageActions(registerLensAction) {
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     const id = String(params.id || "");
-    const msgs = listB(mapB(s.messages, userId), channelId);
+    const gateD = memberGate(s, userId, channelId); if (gateD) return gateD;
+    const msgs = chanMsgs(s, userId, channelId);
     const i = msgs.findIndex(x => x.id === id);
     if (i < 0) return { ok: false, error: "message not found" };
     if (msgs[i].senderId !== userId) return { ok: false, error: "only sender can delete" };
     msgs.splice(i, 1);
+    for (const member of otherMembers(s, channelId, userId)) emitToUserRoom(member, 'message:deleted', { channelId, messageId: id, fromUserId: userId });
     saveMessageState();
     return { ok: true, result: { deleted: true } };
   });
@@ -553,7 +729,8 @@ export default function registerMessageActions(registerLensAction) {
     const rootId = String(params.rootId || "");
     const body = String(params.body || "").trim();
     if (!channelId || !rootId || !body) return { ok: false, error: "channelId + rootId + body required" };
-    const root = listB(mapB(s.messages, userId), channelId).find(x => x.id === rootId);
+    const gateT = memberGate(s, userId, channelId); if (gateT) return gateT;
+    const root = chanMsgs(s, userId, channelId).find(x => x.id === rootId);
     if (!root) return { ok: false, error: "root message not found" };
     const seq = ensureSeqM(s, userId);
     const reply = {
@@ -566,10 +743,13 @@ export default function registerMessageActions(registerLensAction) {
       ts: nowIsoMsg(),
     };
     seq.msg++;
-    const list = listB(mapB(s.threads, userId), rootId);
+    const list = threadBucket(s, rootId);
+    if (!(s.threadChannel instanceof Map)) s.threadChannel = new Map();
+    s.threadChannel.set(rootId, channelId);
     list.push(reply);
     root.threadCount = list.length;
     indexMessageEntry(s, userId, { messageId: reply.id, threadId: rootId, body, sender: reply.senderName, ts: reply.ts });
+    for (const member of otherMembers(s, channelId, userId)) emitToUserRoom(member, 'message:thread-reply', { channelId, rootId, replyId: reply.id, fromUserId: userId });
     saveMessageState();
     return { ok: true, result: { reply, threadCount: root.threadCount } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -580,7 +760,9 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const rootId = String(params.rootId || "");
-    const replies = listB(mapB(s.threads, userId), rootId);
+    const chId = s.threadChannel instanceof Map ? s.threadChannel.get(rootId) : null;
+    if (chId) { const ch = s.channelIndex.get(chId); if (ch && !canRead(ch, userId)) return { ok: false, error: "not a participant" }; }
+    const replies = threadBucket(s, rootId);
     return { ok: true, result: { replies } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -792,7 +974,7 @@ export default function registerMessageActions(registerLensAction) {
         scheduledFrom: item.id,
       };
       seq.msg++;
-      listB(mapB(s.messages, userId), item.channelId).push(msg);
+      chanMsgs(s, userId, item.channelId).push(msg);
       indexMessageEntry(s, userId, { messageId: msg.id, threadId: item.channelId, body: msg.body, sender: msg.senderName, ts: msg.ts });
       item.sent = true;
       item.sentAt = nowIsoMsg();
@@ -848,7 +1030,7 @@ export default function registerMessageActions(registerLensAction) {
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     if (!channelId) return { ok: false, error: "channelId required" };
-    const msgs = listB(mapB(s.messages, userId), channelId);
+    const msgs = chanMsgs(s, userId, channelId);
     if (msgs.length === 0) return { ok: true, result: { summary: "(channel has no messages)", source: 'deterministic', messageCount: 0 } };
     const limit = Math.max(1, Math.min(200, Number(params.limit) || 50));
     const recent = msgs.slice(-limit);
@@ -945,10 +1127,9 @@ export default function registerMessageActions(registerLensAction) {
     const q = String(params.query || "").trim().toLowerCase();
     if (!q) return { ok: false, error: "query required" };
     const allChannels = listB(s.channels, userId);
-    const allMessages = mapB(s.messages, userId);
     const hits = [];
     for (const ch of allChannels) {
-      const msgs = listB(allMessages, ch.id);
+      const msgs = chanMsgs(s, userId, ch.id);
       for (const m of msgs) {
         if (m.body.toLowerCase().includes(q) || (m.senderName || '').toLowerCase().includes(q)) {
           hits.push({ channelId: ch.id, channelName: ch.name, ...m });
@@ -971,12 +1152,11 @@ export default function registerMessageActions(registerLensAction) {
     const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
     const userId = msgActor(ctx);
     const channels = listB(s.channels, userId);
-    const messagesMap = mapB(s.messages, userId);
     const reads = mapB(s.readState, userId);
     let totalUnread = 0;
     let channelsWithUnread = 0;
     for (const c of channels) {
-      const msgs = listB(messagesMap, c.id);
+      const msgs = chanMsgs(s, userId, c.id);
       const lastRead = reads.get(c.id) || 0;
       const u = msgs.filter(m => new Date(m.ts).getTime() > lastRead && m.senderId !== userId).length;
       if (u > 0) channelsWithUnread++;
@@ -1004,13 +1184,14 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_pin_message = memberGate(s, userId, channelId); if (gate_pin_message) return gate_pin_message; }
     const messageId = String(params.messageId || "");
     if (!channelId || !messageId) return { ok: false, error: "channelId + messageId required" };
-    const channel = listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
-    const msg = listB(mapB(s.messages, userId), channelId).find(m => m.id === messageId);
+    const msg = chanMsgs(s, userId, channelId).find(m => m.id === messageId);
     if (!msg) return { ok: false, error: "message not found" };
-    const pins = listB(mapB(s.pins, userId), channelId);
+    const pins = chanStore(s, 'pins', userId, channelId);
     if (pins.some(p => p.messageId === messageId)) return { ok: false, error: "already pinned" };
     const pin = { messageId, body: msg.body, senderName: msg.senderName, pinnedBy: userId, pinnedAt: nowIsoMsg() };
     pins.push(pin);
@@ -1023,12 +1204,13 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_unpin_message = memberGate(s, userId, channelId); if (gate_unpin_message) return gate_unpin_message; }
     const messageId = String(params.messageId || "");
-    const pins = listB(mapB(s.pins, userId), channelId);
+    const pins = chanStore(s, 'pins', userId, channelId);
     const i = pins.findIndex(p => p.messageId === messageId);
     if (i < 0) return { ok: false, error: "not pinned" };
     pins.splice(i, 1);
-    const msg = listB(mapB(s.messages, userId), channelId).find(m => m.id === messageId);
+    const msg = chanMsgs(s, userId, channelId).find(m => m.id === messageId);
     if (msg) msg.pinned = false;
     saveMessageState();
     return { ok: true, result: { unpinned: messageId, pinCount: pins.length } };
@@ -1040,7 +1222,7 @@ export default function registerMessageActions(registerLensAction) {
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     if (!channelId) return { ok: false, error: "channelId required" };
-    const pins = listB(mapB(s.pins, userId), channelId);
+    const pins = chanStore(s, 'pins', userId, channelId);
     return { ok: true, result: { pins, count: pins.length } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -1050,11 +1232,12 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_bookmark_add = memberGate(s, userId, channelId); if (gate_bookmark_add) return gate_bookmark_add; }
     const title = String(params.title || "").trim().slice(0, 120);
     if (!channelId || !title) return { ok: false, error: "channelId + title required" };
-    const channel = listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
-    const bookmarks = listB(mapB(s.bookmarks, userId), channelId);
+    const bookmarks = chanStore(s, 'bookmarks', userId, channelId);
     const bm = {
       id: nextMsgId('bm'),
       title,
@@ -1074,7 +1257,7 @@ export default function registerMessageActions(registerLensAction) {
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     if (!channelId) return { ok: false, error: "channelId required" };
-    const bookmarks = listB(mapB(s.bookmarks, userId), channelId);
+    const bookmarks = chanStore(s, 'bookmarks', userId, channelId);
     return { ok: true, result: { bookmarks, count: bookmarks.length } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -1083,8 +1266,9 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_bookmark_remove = memberGate(s, userId, channelId); if (gate_bookmark_remove) return gate_bookmark_remove; }
     const id = String(params.id || "");
-    const bookmarks = listB(mapB(s.bookmarks, userId), channelId);
+    const bookmarks = chanStore(s, 'bookmarks', userId, channelId);
     const i = bookmarks.findIndex(b => b.id === id);
     if (i < 0) return { ok: false, error: "bookmark not found" };
     bookmarks.splice(i, 1);
@@ -1144,8 +1328,9 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_huddle_start = memberGate(s, userId, channelId); if (gate_huddle_start) return gate_huddle_start; }
     if (!channelId) return { ok: false, error: "channelId required" };
-    const channel = listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
     const map = mapB(s.huddles, userId);
     const liveOnChannel = Array.from(map.values()).find(h => h.channelId === channelId && h.status === "live");
@@ -1238,8 +1423,9 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_file_upload = memberGate(s, userId, channelId); if (gate_file_upload) return gate_file_upload; }
     if (!channelId) return { ok: false, error: "channelId required" };
-    const channel = listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
     const name = String(params.name || "").trim();
     if (!name) return { ok: false, error: "file name required" };
@@ -1267,7 +1453,7 @@ export default function registerMessageActions(registerLensAction) {
       uploadedAt: nowIsoMsg(),
     };
     if (!entry.dataUrl && !entry.url) return { ok: false, error: "dataUrl or url required" };
-    listB(mapB(s.files, userId), channelId).push(entry);
+    chanStore(s, 'files', userId, channelId).push(entry);
     saveMessageState();
     emitToUserRoom(userId, "message:file-uploaded", { channelId, fileId: entry.id, name });
     return { ok: true, result: { file: entry } };
@@ -1279,10 +1465,9 @@ export default function registerMessageActions(registerLensAction) {
     const userId = msgActor(ctx);
     const channelId = params.channelId ? String(params.channelId) : null;
     const kindFilter = params.fileKind ? String(params.fileKind) : null;
-    const filesMap = mapB(s.files, userId);
     let files = [];
-    if (channelId) files = listB(filesMap, channelId).slice();
-    else for (const arr of filesMap.values()) files.push(...arr);
+    if (channelId) files = chanStore(s, 'files', userId, channelId).slice();
+    else for (const ch of listB(s.channels, userId)) files.push(...chanStore(s, 'files', userId, ch.id));
     if (kindFilter) files = files.filter(f => f.fileKind === kindFilter);
     files.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
     const totalBytes = files.reduce((sum, f) => sum + (f.sizeBytes || 0), 0);
@@ -1294,9 +1479,10 @@ export default function registerMessageActions(registerLensAction) {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
+    { const gate_file_delete = memberGate(s, userId, channelId); if (gate_file_delete) return gate_file_delete; }
     const id = String(params.id || "");
     if (!channelId || !id) return { ok: false, error: "channelId + id required" };
-    const arr = listB(mapB(s.files, userId), channelId);
+    const arr = chanStore(s, 'files', userId, channelId);
     const i = arr.findIndex(f => f.id === id);
     if (i < 0) return { ok: false, error: "file not found" };
     arr.splice(i, 1);
@@ -1370,7 +1556,7 @@ export default function registerMessageActions(registerLensAction) {
     for (const [uid, t] of bucket) if (t.expiresAt <= now) bucket.delete(uid);
     const typing = [...bucket].filter(([uid]) => uid !== userId).map(([, t]) => t.handle);
     const sinceMs = params.sinceTs ? new Date(String(params.sinceTs)).getTime() : 0;
-    const msgs = listB(mapB(s.messages, userId), channelId);
+    const msgs = chanMsgs(s, userId, channelId);
     const newMessages = sinceMs
       ? msgs.filter(m => new Date(m.ts).getTime() > sinceMs)
       : [];
@@ -1452,7 +1638,7 @@ export default function registerMessageActions(registerLensAction) {
     const channelId = String(params.channelId || "");
     const raw = String(params.text || "").trim();
     if (!channelId || !raw) return { ok: false, error: "channelId + text required" };
-    const channel = listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
     const cmdName = (raw.split(/\s+/)[0] || "").toLowerCase();
     const argStr = raw.slice(cmdName.length).trim();
@@ -1575,7 +1761,7 @@ export default function registerMessageActions(registerLensAction) {
     const level = params.level;
     if (!channelId) return { ok: false, error: "channelId required" };
     if (!["all", "mentions", "muted"].includes(level)) return { ok: false, error: "level must be all|mentions|muted" };
-    const channel = listB(s.channels, userId).find(c => c.id === channelId);
+    const channel = findChannel(s, userId, channelId);
     if (!channel) return { ok: false, error: "channel not found" };
     const prefs = s.notifPrefs.get(userId) || defaultNotifPrefs();
     prefs.perChannel[channelId] = level;
