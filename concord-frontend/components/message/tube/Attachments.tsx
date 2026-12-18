@@ -25,16 +25,17 @@ const ICON: Record<string, typeof FileText> = { image: ImageIcon, audio: Music, 
 /** A file or DTU that was sent with a message. Files keep the name they were uploaded with. */
 export function AttachmentCard({ a, channelId }: { a: Attachment; channelId: string }) {
   const [src, setSrc] = useState<string | null>(null);
+  const isAudio = a.kind === 'file' && a.fileKind === 'audio' && (a.sizeBytes ?? 0) <= 6 * 1024 * 1024;
   const isImage = a.kind === 'file' && a.fileKind === 'image' && (a.sizeBytes ?? 0) <= 2 * 1024 * 1024;
 
   useEffect(() => {
-    if (!isImage) return;
+    if (!isImage && !isAudio) return;
     let live = true;
     void lensRun('message', 'file-get', { channelId, id: a.id }).then((r) => {
       if (live && r.data?.ok) setSrc(r.data.result?.file?.dataUrl || r.data.result?.file?.url || null);
     }).catch(() => {});
     return () => { live = false; };
-  }, [isImage, channelId, a.id]);
+  }, [isImage, isAudio, channelId, a.id]);
 
   async function download() {
     const r = await lensRun('message', 'file-get', { channelId, id: a.id });
@@ -52,6 +53,15 @@ export function AttachmentCard({ a, channelId }: { a: Attachment; channelId: str
         <Package size={18} aria-hidden />
         <span className="tube-attach-main"><strong>{a.title || 'A DTU'}</strong><small>DTU · open</small></span>
       </a>
+    );
+  }
+  if (isAudio) {
+    return (
+      <div className="tube-attach" data-kind="audio">
+        <Music size={18} aria-hidden />
+        <span className="tube-attach-main"><strong>{a.name}</strong><small>{fmtBytes(a.sizeBytes)}</small></span>
+        {src ? <audio controls src={src} aria-label={`Play ${a.name}`} style={{ width: '100%' }} /> : <small>Loading…</small>}
+      </div>
     );
   }
   const Icon = ICON[a.fileKind || ''] || FileText;

@@ -43,3 +43,35 @@ describe("Messages attachments", () => {
     assert.equal(run("file-get", "mallory", { channelId: id, id: up.result.file.id }).ok, false);
   });
 });
+
+describe("Messages voice notes", () => {
+  it("a recorded note is kept as audio so it can be played back", async () => {
+    globalThis._concordSTATE = {};
+    const reg = new Map();
+    const mod = await import("../domains/message.js");
+    mod.default((d, n, h) => reg.set(`${d}.${n}`, h));
+    const run = (n, user, params) => reg.get(`message.${n}`)({ actor: { userId: user }, db: null }, {}, params);
+    const id = run("channels-create", "alice", { name: "voice", kind: "group_dm", participants: ["bob"] }).result.channel.id;
+    const up = run("file-upload", "alice", { channelId: id, name: "Voice note.webm", sizeBytes: 900, mimeType: "audio/webm", dataUrl: "data:audio/webm;base64,QQ==" });
+    assert.equal(up.result.file.fileKind, "audio");
+    const sent = run("messages-send", "alice", { channelId: id, body: "see you at five", attachments: [{ kind: "file", id: up.result.file.id }] });
+    assert.equal(sent.result.message.attachments[0].fileKind, "audio");
+  });
+});
+
+describe("Messages scheduled send", () => {
+  it("schedule then cancel leaves nothing queued", async () => {
+    globalThis._concordSTATE = {};
+    const reg = new Map();
+    const mod = await import("../domains/message.js");
+    mod.default((d, n, h) => reg.set(`${d}.${n}`, h));
+    const run = (n, user, params) => reg.get(`message.${n}`)({ actor: { userId: user }, db: null }, {}, params);
+    const id = run("channels-create", "alice", { name: "later", kind: "group_dm", participants: ["bob"] }).result.channel.id;
+    const s = run("schedule-send", "alice", { channelId: id, body: "tomorrow", sendAt: new Date(Date.now() + 3600e3).toISOString() });
+    assert.equal(s.ok, true);
+    assert.equal(run("schedule-list", "alice", {}).result.scheduled.length, 1);
+    assert.equal(run("schedule-cancel", "bob", { id: s.result.scheduled.id }).ok, false); // someone else can't cancel it
+    assert.equal(run("schedule-cancel", "alice", { id: s.result.scheduled.id }).ok, true);
+    assert.equal(run("schedule-list", "alice", {}).result.scheduled.length, 0);
+  });
+});

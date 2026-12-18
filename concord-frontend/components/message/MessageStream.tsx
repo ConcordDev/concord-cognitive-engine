@@ -53,6 +53,7 @@ export function MessageStream({
   const [outgoing, setOutgoing] = useState<Attachment[]>([]);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pickDtu, setPickDtu] = useState(false);
+  const [schedNote, setSchedNote] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [summary, setSummary] = useState<{ summary: string; source: string; messageCount: number } | null>(null);
@@ -249,9 +250,23 @@ export function MessageStream({
           if (json?.ok) transcript = String(json.transcript || '').trim();
         } catch { /* transcription unavailable — honest fallback below */ }
       }
+      // Keep the recording itself, so the note can be played back, not just read.
+      let voiceFile: { id: string } | null = null;
+      if (blob.size > 0 && blob.size <= 4 * 1024 * 1024) {
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(String(fr.result));
+            fr.onerror = () => reject(new Error('read failed'));
+            fr.readAsDataURL(blob);
+          });
+          const up = await lensRun('message', 'file-upload', { channelId: channel.id, name: 'Voice note.webm', sizeBytes: blob.size, mimeType: blob.type || 'audio/webm', dataUrl });
+          if (up.data?.ok) voiceFile = up.data.result.file;
+        } catch { /* the transcript still sends */ }
+      }
       const sendResult = await lensRun({
         domain: 'message', action: 'messages-send',
-        input: { channelId: channel.id, body: transcript || '🎤 Voice message (transcription unavailable)' },
+        input: { channelId: channel.id, body: transcript || '🎤 Voice message (transcription unavailable)', attachments: voiceFile ? [{ kind: 'file', id: voiceFile.id }] : [] },
       });
       const messageId = sendResult.data?.result?.message?.id;
       if (messageId) {
@@ -268,11 +283,11 @@ export function MessageStream({
     if (!channel || !body.trim() || !scheduleAt) return;
     try {
       const r = await lensRun({ domain: 'message', action: 'schedule-send', input: { channelId: channel.id, body: body.trim(), sendAt: new Date(scheduleAt).toISOString() } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setUploadError(String(r.data?.error || 'That could not be scheduled.').replace(/_/g, ' ')); return; }
       setBody('');
       setShowSchedule(false);
+      setSchedNote(`Scheduled for ${new Date(scheduleAt).toLocaleString()}. You can cancel it under More › Scheduled.`);
       setScheduleAt('');
-      alert(`Scheduled for ${new Date(scheduleAt).toLocaleString()}.`);
       onMessageActivity?.();
     } catch (e) { console.error('[Stream] schedule', e); }
   }
@@ -520,6 +535,7 @@ export function MessageStream({
             ))}
           </div>
         )}
+        {schedNote && <p role="status" className="tube-fine" style={{ margin: '0 0 6px' }}>{schedNote} <button type="button" className="tube-thread-link" onClick={() => setSchedNote(null)}>Dismiss</button></p>}
         {uploadError && <p role="alert" className="tube-error" style={{ margin: '0 0 6px' }}>{uploadError}</p>}
         <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={(e) => void attachFiles(e.target.files)} />
         <div className="tube-composer-row">

@@ -1546,7 +1546,8 @@ export default function registerMessageActions(registerLensAction) {
     const IMG = ["png", "jpg", "jpeg", "gif", "webp", "svg"];
     const VID = ["mp4", "webm", "mov"];
     const AUD = ["mp3", "wav", "ogg", "m4a"];
-    const fileKind = IMG.includes(ext) ? "image" : VID.includes(ext) ? "video" : AUD.includes(ext) ? "audio"
+    const mime = String(params.mimeType || "").toLowerCase();
+    const fileKind = mime.startsWith("audio/") ? "audio" : IMG.includes(ext) ? "image" : VID.includes(ext) ? "video" : AUD.includes(ext) ? "audio"
       : ["pdf", "doc", "docx", "txt", "md", "csv", "xlsx"].includes(ext) ? "document" : "file";
     const entry = {
       id: nextMsgId("file"),

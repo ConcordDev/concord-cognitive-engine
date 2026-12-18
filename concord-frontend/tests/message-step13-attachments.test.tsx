@@ -26,3 +26,10 @@ describe('Messages files and DTUs in a conversation (step 13)', () => {
   });
   it('sizes read plainly', () => { expect(fmtBytes(5 * 1024 * 1024)).toBe('5.0 MB'); });
 });
+
+describe('voice notes play back (step 14)', () => {
+  it('an audio file shows a player once its content loads', async () => {
+    const { container } = render(<AttachmentCard channelId="c1" a={{ kind: 'file', id: 'v1', name: 'Voice note.webm', fileKind: 'audio', sizeBytes: 900 }} />);
+    await waitFor(() => expect(container.querySelector('audio')).toBeTruthy());
+  });
+});
