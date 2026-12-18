@@ -5,6 +5,8 @@ import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { BarcodeLookup } from '@/components/household/BarcodeLookup';
+import { MaintenanceReminders } from '@/components/home-improvement/MaintenanceReminders';
+import { useHouseJobs } from '@/components/home-improvement/useHouseJobs';
 import { ChoreRotation } from '@/components/household/ChoreRotation';
 import { ChoreBoard } from '@/components/household/ChoreBoard';
 import { FamilyCalendar } from '@/components/household/FamilyCalendar';
@@ -246,7 +248,6 @@ export function HouseholdHome() {
     const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [emergencySubTab, setEmergencySubTab] = useState<'contacts' | 'insurance' | 'utilities'>('contacts');
-  const [maintenanceSeason, setMaintenanceSeason] = useState<string>('all');
 
   // Editor form state
   const [formTitle, setFormTitle] = useState('');
@@ -302,11 +303,10 @@ export function HouseholdHome() {
   const overdueChores = useMemo(() =>
     choreItems.filter(i => i.meta.status === 'overdue'), [choreItems]);
 
-  const upcomingMaintenance = useMemo(() =>
-    maintenanceItems.filter(i => {
-      const d = i.data as unknown as MaintenanceItem;
-      return getDaysUntil(d.dueDate) <= 30 && getDaysUntil(d.dueDate) >= 0;
-    }), [maintenanceItems]);
+  const houseJobs = useHouseJobs();
+  const upcomingMaintenance = useMemo(
+    () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil >= 0 && j.daysUntil <= 30),
+    [houseJobs.jobs]);
 
   const chorePointsByPerson = useMemo(() => {
     const points: Record<string, { points: number; hours: number; completed: number }> = {};
@@ -464,25 +464,19 @@ export function HouseholdHome() {
     if (action === 'maintenanceCheck' || action === 'maintenanceDue') {
       return {
         today: localDateString(),
-        maintenanceItems: maintenanceItems.map(i => {
-          const d = i.data as unknown as MaintenanceItem;
-          return { name: i.title, category: d.area, priority: d.priority, nextDue: d.dueDate || undefined, intervalDays: d.intervalDays, lastDone: d.lastDone };
-        }),
+        maintenanceItems: houseJobs.jobs.map(j => ({ name: j.task, category: j.area, nextDue: j.dueDate || undefined, intervalDays: j.intervalDays, lastDone: j.lastDone || undefined })),
       };
     }
     if (action === 'weeklySummary') {
       return {
         today: localDateString(),
-        maintenanceItems: maintenanceItems.map(i => {
-          const d = i.data as unknown as MaintenanceItem;
-          return { name: i.title, nextDue: d.dueDate || undefined, intervalDays: d.intervalDays, lastDone: d.lastDone };
-        }),
+        maintenanceItems: houseJobs.jobs.map(j => ({ name: j.task, nextDue: j.dueDate || undefined, intervalDays: j.intervalDays, lastDone: j.lastDone || undefined })),
         chores: choreItems.map(i => ({ name: i.title, completedDate: i.meta.status === 'completed' ? (i.data as unknown as Chore).lastCompleted : undefined })),
         mealPlan: mealProjection.projected.map(m => ({ recipe: m.recipe })),
       };
     }
     return {};
-  }, [mealProjection, choreItems, familyItems, maintenanceItems]);
+  }, [mealProjection, choreItems, familyItems, houseJobs.jobs]);
 
   const handleAction = async (action: string, artifactId?: string) => {
     const targetId = artifactId || editingId || familyItems[0]?.id || filtered[0]?.id;
@@ -668,13 +662,12 @@ export function HouseholdHome() {
           ) : (
             <div className="space-y-2">
               {upcomingMaintenance.slice(0, 5).map(m => {
-                const d = m.data as unknown as MaintenanceItem;
-                const daysLeft = getDaysUntil(d.dueDate);
+                const daysLeft = m.daysUntil ?? 0;
                 return (
                   <div key={m.id} className="flex items-center justify-between p-2 rounded-lg bg-orange-500/10 border border-orange-500/20">
-                    <div><p className="text-sm text-white">{m.title}</p><p className={ds.textMuted}>{d.area}</p></div>
+                    <div><p className="text-sm text-white">{m.task}</p><p className={ds.textMuted}>{m.area}</p></div>
                     <span className={cn('text-xs font-medium', daysLeft <= 7 ? 'text-red-400' : 'text-orange-400')}>
-                      {daysLeft}d left
+                      {daysLeft === 0 ? 'today' : `${daysLeft}d left`}
                     </span>
                   </div>
                 );
@@ -943,117 +936,16 @@ export function HouseholdHome() {
   };
 
   /* ================================================================ */
-  /*  HOME MAINTENANCE TAB                                             */
+  /*  HOUSE ROOM: the one list of house jobs                          */
   /* ================================================================ */
-  const renderHomeMaintenance = () => {
-    const seasonFiltered = maintenanceSeason === 'all'
-      ? filtered
-      : filtered.filter(i => (i.data as unknown as MaintenanceItem).season === maintenanceSeason);
-
-    const roomGroups: Record<string, LensItem<ArtifactData>[]> = {};
-    seasonFiltered.forEach(item => {
-      const d = item.data as unknown as MaintenanceItem;
-      const room = d.area || 'General';
-      if (!roomGroups[room]) roomGroups[room] = [];
-      roomGroups[room].push(item);
-    });
-
-    return (
-      <div className="space-y-6">
-        <div className={ds.sectionHeader}>
-          <h3 className={ds.heading3}>Home Maintenance</h3>
-          <div className="flex items-center gap-2">
-            <select className={cn(ds.select, 'w-auto')} value={maintenanceSeason} onChange={e => setMaintenanceSeason(e.target.value)}>
-              <option value="all">All Seasons</option>
-              {SEASONS.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> Add Item</button>
-          </div>
-        </div>
-
-        {/* Seasonal Calendar */}
-        <div className={ds.panel}>
-          <h3 className={cn(ds.heading3, 'mb-3')}>Seasonal Calendar</h3>
-          <div className={ds.grid4}>
-            {SEASONS.filter(s => s !== 'Year-Round').map(season => {
-              const SeasonIcon = getSeasonIcon(season);
-              const count = (items as LensItem<ArtifactData>[]).filter(i =>
-                (i.data as unknown as MaintenanceItem).season === season
-              ).length;
-              const overdueCount = (items as LensItem<ArtifactData>[]).filter(i => {
-                const d = i.data as unknown as MaintenanceItem;
-                return d.season === season && i.meta.status === 'overdue';
-              }).length;
-              return (
-                <div key={season} className={cn(ds.panelHover, 'text-center')} onClick={() => setMaintenanceSeason(season)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                  <SeasonIcon className={cn('w-8 h-8 mx-auto mb-2', season === maintenanceSeason ? 'text-neon-cyan' : 'text-gray-400')} />
-                  <p className="text-sm font-medium text-white">{season}</p>
-                  <p className={ds.textMuted}>{count} task{count !== 1 ? 's' : ''}</p>
-                  {overdueCount > 0 && <span className={ds.badge('red-400')}>{overdueCount} overdue</span>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Room-by-room checklist */}
-        {Object.keys(roomGroups).length === 0 ? (
-          <div className="text-center py-12">
-            <Wrench className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-            <p className={ds.heading3}>No maintenance items</p>
-            <p className={ds.textMuted}>Track HVAC filters, gutter cleaning, appliance warranties, and more.</p>
-          </div>
-        ) : (
-          Object.entries(roomGroups).map(([room, roomItems]) => (
-            <div key={room} className={ds.panel}>
-              <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}>
-                <MapPin className="w-4 h-4 text-neon-cyan" /> {room}
-                <span className={ds.badge('gray-400')}>{roomItems.length}</span>
-              </h3>
-              <div className="space-y-2">
-                {roomItems.map(item => {
-                  const d = item.data as unknown as MaintenanceItem;
-                  const daysLeft = getDaysUntil(d.dueDate);
-                  const warrantyDays = getDaysUntil(d.warrantyExpiry);
-                  return (
-                    <div key={item.id} className="flex items-center justify-between p-3 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated transition-colors">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-white">{item.title}</p>
-                          {renderStatusBadge(item.meta.status as string)}
-                          {d.priority === 'urgent' && <span className={ds.badge('red-400')}>Urgent</span>}
-                          {d.priority === 'high' && <span className={ds.badge('yellow-400')}>High</span>}
-                        </div>
-                        <div className="flex items-center gap-3 mt-1">
-                          {Boolean(d.dueDate) && <span className={cn('text-xs', daysLeft <= 7 ? 'text-red-400' : 'text-gray-400')}>Due: {d.dueDate} ({daysLeft}d)</span>}
-                          {Boolean(d.vendor) && <span className="text-xs text-gray-400">Vendor: {d.vendor}</span>}
-                          {d.cost > 0 && <span className="text-xs text-gray-400">Est: {formatCurrency(d.cost)}</span>}
-                        </div>
-                        {Boolean(d.warrantyExpiry) && (
-                          <div className="mt-1">
-                            <span className={cn('text-xs', warrantyDays <= 30 ? 'text-yellow-400' : 'text-gray-400')}>
-                              Warranty: {d.warrantyExpiry} {warrantyDays <= 30 && warrantyDays > 0 ? '(expiring soon!)' : warrantyDays <= 0 ? '(expired)' : ''}
-                            </span>
-                          </div>
-                        )}
-                        {Boolean(d.serviceHistory) && d.serviceHistory.length > 0 && (
-                          <p className="text-xs text-gray-400 mt-1">Last service: {d.serviceHistory[d.serviceHistory.length - 1]}</p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 ml-2">
-                        <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => openEdit(item)} aria-label="Edit"><Edit3 className="w-3.5 h-3.5" /></button>
-                        <button className={cn(ds.btnDanger, ds.btnSmall)} onClick={() => handleDelete(item.id)} aria-label="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    );
-  };
+  const renderHomeMaintenance = () => (
+    <MaintenanceReminders
+      importFrom={maintenanceItems.map(i => {
+        const d = i.data as unknown as MaintenanceItem;
+        return { name: i.title, area: d.area, dueDate: d.dueDate, season: d.season ? d.season.toLowerCase() : undefined, notes: d.notes };
+      })}
+    />
+  );
 
   /* ================================================================ */
   /*  FAMILY CALENDAR TAB                                              */
@@ -1721,7 +1613,7 @@ export function HouseholdHome() {
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'House jobs', value: maintenanceItems.length, icon: Home },
+          { label: 'House jobs', value: houseJobs.jobs.length, icon: Home },
           { label: 'Chores Pending', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
           { label: 'Bills Due', value: billsDueIn30.length, icon: CreditCard },
           { label: 'Family', value: familyItems.length, icon: Users },

@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { localDateString } from '@/components/household/household-math';
+import { HI_CHANGED_EVENT } from './hi-shared';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   CalendarClock, Plus, Trash2, Loader2, CheckCircle2,
@@ -14,6 +16,7 @@ interface Reminder {
   season: 'spring' | 'summer' | 'fall' | 'winter' | 'any';
   intervalDays: number;
   dueDate: string;
+  area?: string;
   lastDone: string;
   done: boolean;
   daysUntil: number | null;
@@ -40,7 +43,10 @@ const SEASON_CLR: Record<string, string> = {
   spring: 'text-pink-400', summer: 'text-amber-400', fall: 'text-orange-400', winter: 'text-cyan-300', any: 'text-gray-400',
 };
 
-export function MaintenanceReminders() {
+/** Older Household house jobs that should be brought into this one list (once; the server skips repeats). */
+export interface LegacyHouseJob { name: string; area?: string; dueDate?: string; season?: string; notes?: string }
+
+export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyHouseJob[] } = {}) {
   const [list, setList] = useState<MaintList | null>(null);
   const [seasonal, setSeasonal] = useState<SeasonalResult | null>(null);
   const [seasonView, setSeasonView] = useState<string>('');
@@ -50,8 +56,8 @@ export function MaintenanceReminders() {
   const [form, setForm] = useState({ task: '', season: 'any', intervalDays: '365', dueDate: '' });
 
   const loadList = useCallback(async () => {
-    const { data } = await lensRun<MaintList>(DOMAIN, 'maintenance-list', {});
-    if (data.ok && data.result) setList(data.result);
+    const { data } = await lensRun<MaintList>(DOMAIN, 'maintenance-list', { today: localDateString() });
+    if (data.ok && data.result) { setList(data.result); window.dispatchEvent(new Event(HI_CHANGED_EVENT)); }
     else setError(data.error || 'Failed to load reminders');
   }, []);
 
@@ -60,10 +66,18 @@ export function MaintenanceReminders() {
     if (data.ok && data.result) { setSeasonal(data.result); setSeasonView(data.result.season); }
   }, []);
 
+  const importKey = importFrom.map((j) => j.name).join('\u0001');
   useEffect(() => {
-    (async () => { setLoading(true); await Promise.all([loadList(), loadSeasonal()]); setLoading(false); })();
+    (async () => {
+      setLoading(true);
+      if (importFrom.length > 0) {
+        await lensRun(DOMAIN, 'maintenance-import', { items: importFrom.map((j) => ({ name: j.name, area: j.area, nextDue: j.dueDate, season: j.season, notes: j.notes })) });
+      }
+      await Promise.all([loadList(), loadSeasonal()]);
+      setLoading(false);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [importKey]);
 
   const add = async (task?: string, season?: string) => {
     const taskName = task ?? form.task;
@@ -82,7 +96,7 @@ export function MaintenanceReminders() {
 
   const complete = async (id: string) => {
     setBusy(true);
-    const { data } = await lensRun(DOMAIN, 'maintenance-complete', { id });
+    const { data } = await lensRun(DOMAIN, 'maintenance-complete', { id, today: localDateString() });
     if (data.ok) await loadList();
     setBusy(false);
   };
@@ -114,7 +128,7 @@ export function MaintenanceReminders() {
   return (
     <div className="space-y-3">
       <h3 className="font-semibold flex items-center gap-2 text-sm">
-        <CalendarClock className="w-4 h-4 text-amber-400" /> Maintenance Reminders
+        <CalendarClock className="w-4 h-4 text-amber-400" /> House jobs
         <span className="text-xs text-gray-400">({list?.count || 0})</span>
       </h3>
 
@@ -211,7 +225,7 @@ export function MaintenanceReminders() {
       {loading ? (
         <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading reminders...</div>
       ) : reminders.length === 0 ? (
-        <p className="text-xs text-gray-400">No reminders tracked yet. Add seasonal upkeep tasks above.</p>
+        <p className="text-xs text-gray-400">No house jobs yet. Track a seasonal job above, or add your own.</p>
       ) : (
         <div className="space-y-2">
           {reminders.map((r) => {
@@ -223,17 +237,18 @@ export function MaintenanceReminders() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-white truncate">{r.task}</p>
                   <div className="flex items-center gap-3 text-xs text-gray-400">
+                    {r.area && <span>{r.area}</span>}
                     <span>Due {r.dueDate}</span>
                     <span>every {r.intervalDays}d</span>
                     {r.overdue ? (
-                      <span className="flex items-center gap-0.5 text-red-400"><AlertTriangle className="w-3 h-3" />overdue {Math.abs(r.daysUntil ?? 0)}d</span>
+                      <span className="flex items-center gap-0.5 text-red-400"><AlertTriangle className="w-3 h-3" />{Math.abs(r.daysUntil ?? 0) === 1 ? '1 day overdue' : `${Math.abs(r.daysUntil ?? 0)} days overdue`}</span>
                     ) : r.daysUntil != null ? (
                       <span className="text-neon-cyan">in {r.daysUntil}d</span>
                     ) : null}
                     {r.lastDone && <span className="text-gray-600">last: {r.lastDone}</span>}
                   </div>
                 </div>
-                <button onClick={() => complete(r.id)} disabled={busy} className="text-neon-green hover:text-green-300 p-1" title="Mark done & reschedule">
+                <button onClick={() => complete(r.id)} disabled={busy} className="text-neon-green hover:text-green-300 p-1" title="Mark done & reschedule" aria-label={`Mark ${r.task} done and reschedule`}>
                   <CheckCircle2 className="w-4 h-4" />
                 </button>
                 <button type="button" aria-label={`Edit reminder ${r.task}`} disabled={busy}

@@ -792,7 +792,9 @@ export default function registerHomeImprovementActions(registerLensAction) {
       season: ["spring", "summer", "fall", "winter", "any"].includes(params.season) ? params.season : "any",
       intervalDays: Math.max(1, Math.round(hiNum(params.intervalDays)) || 365),
       dueDate: hiClean(params.dueDate, 30) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-      lastDone: "",
+      lastDone: hiClean(params.lastDone, 30) || "",
+      area: hiClean(params.area, 80),
+      notes: hiClean(params.notes, 400),
       done: false,
       createdAt: new Date().toISOString(),
     };
@@ -818,12 +820,16 @@ export default function registerHomeImprovementActions(registerLensAction) {
     return { ok: true, result: { reminder } };
   });
 
-  registerLensAction("home-improvement", "maintenance-list", (ctx, _a, _params = {}) => {
+  registerLensAction("home-improvement", "maintenance-list", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const now = Date.now();
+    // Whole calendar days against the viewer's own date (params.today), UTC date as fallback:
+    // due in 3 days is "in 3d", never overdue; 2 days past is "overdue 2d".
+    const DAY = 24 * 60 * 60 * 1000;
+    const todayStr = typeof params.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.today) ? params.today : new Date().toISOString().slice(0, 10);
+    const todayDay = Math.floor(Date.parse(todayStr) / DAY);
     const reminders = hiList(s, "maintenance", hiActor(ctx)).map((r) => {
-      const due = Date.parse(r.dueDate);
-      const daysUntil = Number.isFinite(due) ? Math.round((due - now) / (24 * 60 * 60 * 1000)) : null;
+      const due = Date.parse(String(r.dueDate || "").slice(0, 10));
+      const daysUntil = Number.isFinite(due) ? Math.floor(due / DAY) - todayDay : null;
       return { ...r, daysUntil, overdue: !r.done && daysUntil != null && daysUntil < 0 };
     }).sort((a, b) => (a.daysUntil ?? 9999) - (b.daysUntil ?? 9999));
     return {
@@ -836,11 +842,41 @@ export default function registerHomeImprovementActions(registerLensAction) {
     };
   });
 
+  // maintenance-import — bring older Household house jobs into this one maintenance list.
+  // Idempotent: a job whose text already exists (case-insensitive) is skipped.
+  registerLensAction("home-improvement", "maintenance-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const incoming = Array.isArray(params.items) ? params.items.slice(0, 500) : [];
+    const list = hiList(s, "maintenance", hiActor(ctx));
+    const seen = new Set(list.map((r) => String(r.task).trim().toLowerCase()));
+    let imported = 0; let skipped = 0;
+    for (const it of incoming) {
+      const task = hiClean(it?.name ?? it?.task, 200);
+      if (!task) { skipped += 1; continue; }
+      if (seen.has(task.toLowerCase())) { skipped += 1; continue; }
+      seen.add(task.toLowerCase());
+      const season = ["spring", "summer", "fall", "winter"].includes(String(it.season || "").toLowerCase()) ? String(it.season).toLowerCase() : "any";
+      list.push({
+        id: hiId("maint"), task, season,
+        intervalDays: Math.max(1, Math.round(hiNum(it.intervalDays)) || 365),
+        dueDate: hiClean(it.nextDue ?? it.dueDate, 30) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        lastDone: hiClean(it.lastDone, 30) || "",
+        area: hiClean(it.area, 80), notes: hiClean(it.notes, 400),
+        done: false, createdAt: new Date().toISOString(), importedFrom: "household",
+      });
+      imported += 1;
+    }
+    if (imported) saveHi();
+    return { ok: true, result: { imported, skipped, total: list.length } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
   registerLensAction("home-improvement", "maintenance-complete", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const reminder = hiList(s, "maintenance", hiActor(ctx)).find((r) => r.id === params.id);
     if (!reminder) return { ok: false, error: "reminder not found" };
-    const today = new Date();
+    const today = typeof params.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.today) ? new Date(params.today + "T12:00:00Z") : new Date();
     reminder.lastDone = today.toISOString().slice(0, 10);
     // Reschedule by interval.
     reminder.dueDate = new Date(today.getTime() + reminder.intervalDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
