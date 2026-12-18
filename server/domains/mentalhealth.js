@@ -422,9 +422,48 @@ export default function registerMentalhealthActions(registerLensAction) {
   });
 
   // ── Sleep ───────────────────────────────────────────────────────────
+  // Hours between a bedtime and a wake time (HH:MM), across midnight.
+  const sleepHoursFrom = (bed, wake) => {
+    const t = (v) => { const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+    const b = t(bed), w = t(wake);
+    if (b == null || w == null) return null;
+    const mins = (w - b + 1440) % 1440;
+    return mins === 0 ? null : Math.round((mins / 60) * 10) / 10;
+  };
+
+  registerLensAction("mental-health", "sleep-update", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const e = (s.sleep.get(mhAid(ctx)) || []).find((x) => x.id === String(params.id || ""));
+    if (!e) return { ok: false, error: "sleep entry not found" };
+    if (params.bedtime !== undefined) e.bedtime = mhClean(params.bedtime, 5) || null;
+    if (params.wakeTime !== undefined) e.wakeTime = mhClean(params.wakeTime, 5) || null;
+    let hours = params.hoursSlept !== undefined ? mhNum(params.hoursSlept) : null;
+    if ((hours == null || !(hours > 0)) && (params.bedtime !== undefined || params.wakeTime !== undefined)) hours = sleepHoursFrom(e.bedtime, e.wakeTime);
+    if (hours != null) {
+      if (!(hours > 0) || hours > 24) return { ok: false, error: "hoursSlept must be 0–24" };
+      e.hoursSlept = Math.round(hours * 10) / 10;
+    }
+    if (params.quality !== undefined) e.quality = Math.max(1, Math.min(5, Math.round(mhNum(params.quality, e.quality))));
+    if (params.date !== undefined) { const d = mhDay(params.date); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: "date must be YYYY-MM-DD" }; e.date = d; }
+    e.updatedAt = mhNow();
+    saveMhState();
+    return { ok: true, result: { entry: e } };
+  });
+
+  registerLensAction("mental-health", "sleep-delete", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.sleep.get(mhAid(ctx)) || [];
+    const i = list.findIndex((x) => x.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "sleep entry not found" };
+    list.splice(i, 1);
+    saveMhState();
+    return { ok: true, result: { deleted: String(params.id) } };
+  });
+
   registerLensAction("mental-health", "sleep-log", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const hoursSlept = mhNum(params.hoursSlept);
+    let hoursSlept = mhNum(params.hoursSlept);
+    if (!(hoursSlept > 0)) { const d = sleepHoursFrom(params.bedtime, params.wakeTime); if (d != null) hoursSlept = d; }
     if (hoursSlept <= 0 || hoursSlept > 24) return { ok: false, error: "hoursSlept must be 0–24" };
     const entry = {
       id: mhId("slp"),
