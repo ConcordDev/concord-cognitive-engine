@@ -22,7 +22,7 @@ export default function registerMeditationActions(registerLensAction) {
     // credits return only where recorded narration exists — none
     // does today, so no entry carries the claim.
     const tracks = {
-      focus:    [{ title: "Single-pointed attention",   vibe: "steady" }, { title: "Open monitoring", vibe: "spacious" }],
+      focus:    [{ title: "Single-pointed attention",   vibe: "steady" }, { title: "Open awareness", vibe: "spacious" }],
       sleep:    [{ title: "Body scan for sleep",        vibe: "soft"   }, { title: "Yoga nidra",      vibe: "deep"     }],
       anxiety:  [{ title: "Soften, soothe, allow",      vibe: "warm"   }, { title: "Grounding breath", vibe: "stable"   }],
       gratitude:[{ title: "Five gratitudes",            vibe: "open"   }],

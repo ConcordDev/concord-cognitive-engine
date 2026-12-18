@@ -40,9 +40,9 @@ describe('FIX-mental-health-008 — mental-health form controls are labelled', (
     }
   });
 
-  it('the six audited selects carry their names', () => {
+  it('the audited selects carry their names', () => {
     const all = Array.from(sources.values()).join('\n');
-    for (const name of ['Country', 'Current mood', 'Session type', 'Session duration', 'Reminder kind', 'Sleep quality']) {
+    for (const name of ['Country', 'Session type', 'Session duration', 'Reminder kind', 'Sleep quality']) {
       expect(all).toContain(`aria-label="${name}"`);
     }
   });

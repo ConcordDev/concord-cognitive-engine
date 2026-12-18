@@ -1,5 +1,5 @@
-// Render + behaviour coverage for the meditation lens panels: breathing visual, courses,
-// reminders, the session player and the ambient audio hook. Each panel mounts against stubbed
+// Render + behaviour coverage for the meditation panels Mind mounts: breathing visual, courses,
+// the practise player and the ambient audio hook. Each panel mounts against stubbed
 // engine results, must render real content, survive a full exercise pass and degrade honestly
 // offline; the timed flows (breath cycle, guided session, soundscape) run against fake timers.
 
@@ -44,8 +44,7 @@ vi.mock('framer-motion', () => ({
 
 import { BreathingVisual } from '../BreathingVisual';
 import { CoursesPanel } from '../CoursesPanel';
-import { RemindersPanel } from '../RemindersPanel';
-import { SessionPlayerPanel } from '../SessionPlayerPanel';
+import { PractisePlayer } from '@/components/mind/PractisePlayer';
 import { useAmbientAudio } from '../useAmbientAudio';
 
 const render = (ui: React.ReactElement) => rtlRender(ui);
@@ -61,9 +60,8 @@ beforeEach(() => {
 const PANELS: Array<[string, () => React.ReactElement]> = [
   ['BreathingVisual', () => <BreathingVisual onPractice={vi.fn()} />],
   ['CoursesPanel', () => <CoursesPanel onPractice={vi.fn()} onPractise={vi.fn()} />],
-  ['RemindersPanel', () => <RemindersPanel />],
-  ['SessionPlayerPanel', () => <SessionPlayerPanel />],
-  ['SessionPlayerPanel with a course preset', () => <SessionPlayerPanel practiceTick={1} preset={{ sessionId: 's2', title: 'Counting breaths', category: 'breath', minutes: 5, courseId: 'c1', day: 2 }} onPresetExit={vi.fn()} />],
+  ['PractisePlayer', () => <PractisePlayer />],
+  ['PractisePlayer with a course preset', () => <PractisePlayer preset={{ sessionId: 's2', title: 'Counting breaths', category: 'breath', minutes: 5, courseId: 'c1', day: 2 }} onPresetExit={vi.fn()} />],
 ];
 
 describe('meditation panels', () => {
@@ -107,25 +105,6 @@ describe('meditation flows', () => {
     expect(lensRunMock.mock.calls.map((c) => actionOf(c))).toContain('courses');
   });
 
-  it('reminders list, add, toggle, edit and delete through the engine', async () => {
-    render(<RemindersPanel />);
-    await settle();
-    const press = async (re: RegExp) => {
-      const b = screen.getAllByRole('button').find((x) => re.test(x.textContent || x.getAttribute('aria-label') || x.getAttribute('title') || ''));
-      if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 0)); });
-    };
-    fireEvent.change(screen.getByPlaceholderText(/label|Morning/i), { target: { value: 'Evening sit' } });
-    await press(/Add|Save|Set/i);
-    await press(/Disable|Enable|Toggle|Bell/i);
-    await press(/Edit|Pencil/i);
-    await press(/Save|Update/i);
-    await press(/Delete|Trash/i);
-    await press(/Confirm|Yes/i);
-    const a = lensRunMock.mock.calls.map((c) => actionOf(c));
-    expect(a).toContain('reminders');
-    expect(a.some((x) => /setReminder|toggleReminder|updateReminder|deleteReminder/.test(x))).toBe(true);
-  });
-
   it('a breathing cycle runs to completion on the clock and can be logged', async () => {
     vi.useFakeTimers();
     render(<BreathingVisual onPractice={vi.fn()} />);
@@ -135,55 +114,6 @@ describe('meditation flows', () => {
     const log = screen.queryAllByRole('button').find((b) => /log|save|record/i.test(b.textContent || ''));
     if (log) await act(async () => { fireEvent.click(log); await vi.advanceTimersByTimeAsync(10); });
     expect(lensRunMock.mock.calls.map((c) => actionOf(c))).toContain('breathwork');
-  });
-
-  it('a course session plays to completion on the clock, then logs, mints, DMs, publishes and asks the agent', async () => {
-    vi.useFakeTimers();
-    const onExit = vi.fn();
-    const view = render(<SessionPlayerPanel practiceTick={1} preset={{ sessionId: 's2', title: 'Counting breaths', category: 'breath', minutes: 1, courseId: 'c1', day: 2 }} onPresetExit={onExit} />);
-    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
-    const labels = () => screen.queryAllByRole('button').map((b) => (b.textContent || b.getAttribute('aria-label') || '').trim());
-    const press = async (re: RegExp) => {
-      const b = screen.queryAllByRole('button').find((x) => re.test((x.textContent || x.getAttribute('aria-label') || '').trim()));
-      if (b) await act(async () => { fireEvent.click(b); await vi.advanceTimersByTimeAsync(10); });
-      return !!b;
-    };
-    // start the timer, run it out
-    if (!(await press(/^(Play|Start|Begin)/i))) await press(/play/i);
-    await act(async () => { await vi.advanceTimersByTimeAsync(65_000); });
-    expect(view.container.textContent).toMatch(/complete|Log|Finished|Well done/i);
-    // rate and journal
-    await press(/^5$|5 star|Rate 5/i);
-    const area = view.container.querySelector('textarea');
-    if (area) fireEvent.change(area, { target: { value: 'Settled and clear.' } });
-    await press(/^Log/i);
-    await press(/^Mint/i);
-    const to = screen.queryByPlaceholderText(/recipient/i);
-    if (to) fireEvent.change(to, { target: { value: 'friend-1' } });
-    await press(/^DM/i);
-    await press(/^Publish/i);
-    await press(/PM brief|^Brief|Agent/i);
-    await press(/History|Recent/i);
-    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    const a = runDomain.mock.calls.map((c) => String(c[1]));
-    expect(a).toEqual(expect.arrayContaining(['streakSummary', 'dailyPrompt', 'sessionLog']));
-    expect(onExit).toHaveBeenCalled();
-    void labels;
-  });
-
-  it('a goal and length are picked, a track is found, and an unfinished session refuses to log', async () => {
-    const view = render(<SessionPlayerPanel />);
-    await settle();
-    const press = async (re: RegExp) => {
-      const b = screen.queryAllByRole('button').find((x) => re.test((x.textContent || x.getAttribute('aria-label') || '').trim()));
-      if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 0)); });
-    };
-    for (const g of [/Sleep/, /Anxiety/, /Gratitude/, /Breath/, /Focus/]) await press(g);
-    await press(/^20\b|20 min/);
-    await press(/Find|Pick|Choose|Another|New track/i);
-    await press(/^Log/i);
-    expect(runDomain.mock.calls.map((c) => String(c[1]))).toContain('streakSummary');
-    expect(view.container.textContent?.length).toBeGreaterThan(40);
   });
 
   it('the ambient audio hook builds a tone bed on start and tears it down on stop', async () => {

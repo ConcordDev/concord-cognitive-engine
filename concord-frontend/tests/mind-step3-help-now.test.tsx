@@ -27,10 +27,11 @@ describe('Get help now', () => {
     render(<GetHelpNow />);
     expect(screen.getByTestId('get-help-now').className).toMatch(/min-h-\[44px\]/);
   });
-  it('is mounted on mental-health, meditation and wellness pages', () => {
-    for (const l of ['mental-health', 'meditation', 'wellness']) {
-      const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'lenses', l, 'page.tsx'), 'utf8');
-      expect(src).toContain('<GetHelpNow />');
-    }
+  it('is mounted in Mind and on the wellness page', () => {
+    // Mind step 11 (changed on purpose): mental-health and meditation redirect to Mind.
+    const mind = fs.readFileSync(path.join(__dirname, '..', 'components', 'mind', 'MindApp.tsx'), 'utf8');
+    expect(mind).toContain('<GetHelpNow />');
+    const well = fs.readFileSync(path.join(__dirname, '..', 'app', 'lenses', 'wellness', 'page.tsx'), 'utf8');
+    expect(well).toContain('<GetHelpNow />');
   });
 });

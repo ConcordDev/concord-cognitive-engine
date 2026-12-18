@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { GraduationCap, Loader2, Check, ChevronRight, CircleDot } from 'lucide-react';
-import type { PractisePreset } from './SessionPlayerPanel';
+import type { PractisePreset } from '@/components/mind/PractisePlayer';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
