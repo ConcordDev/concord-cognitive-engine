@@ -81,7 +81,7 @@ const LENS_MACROS = [
   "timer-start", "timer-status", "timer-stop", "timer-cancel",
   "retainer-create", "retainer-list", "retainer-bill", "retainer-update", "retainer-delete",
   "profitability-report",
-  "portal-share", "portal-list", "portal-respond", "portal-revoke", "portal-delete",
+  "portal-share", "portal-list", "portal-view", "portal-client-respond", "portal-revoke", "portal-delete",
 ];
 
 describe("consulting — registration (every lens-driven macro present)", () => {
@@ -302,11 +302,13 @@ describe("consulting.timer-* — start/stop accrues billed time", () => {
   });
 });
 
-describe("consulting.portal-respond — decision validation", () => {
-  it("rejects an invalid decision (validation-rejection)", () => {
+describe("consulting.portal-client-respond — decision validation", () => {
+  it("rejects an invalid decision and a missing name (validation-rejection)", () => {
     const sh = call("portal-share", ctxA, { title: "Roadmap", client: "Acme" }).result.share;
-    assert.equal(call("portal-respond", ctxA, { id: sh.id, decision: "maybe" }).ok, false);
-    const ok = call("portal-respond", ctxA, { id: sh.id, decision: "approved", respondedBy: "Jo" });
+    const anon = { actor: null };
+    assert.equal(call("portal-client-respond", anon, { token: sh.shareToken, decision: "maybe", name: "Jo" }).ok, false);
+    assert.equal(call("portal-client-respond", anon, { token: sh.shareToken, decision: "approved" }).error, "name_required");
+    const ok = call("portal-client-respond", anon, { token: sh.shareToken, decision: "approved", name: "Jo" });
     assert.equal(ok.ok, true);
     assert.equal(ok.result.share.approvalStatus, "approved");
     assert.equal(ok.result.share.approvedBy, "Jo");

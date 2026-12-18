@@ -108,6 +108,7 @@ const WRITE_SEGMENTS = new Set([
 // (token/slug-addressed share pages and the welding customer portal).
 const ANON_ALLOWED_ACTIONS = new Set([
   "welding.portal-view", "welding.portal-approve",
+  "consulting.portal-view", "consulting.portal-client-respond",
   "creative.prooflink-public-get", "creative.prooflink-public-comment",
   "events.public-page", "docs.share-public", "experience.share-public",
   "carpentry.portalPublicView", "nonprofit.donation-page-public",

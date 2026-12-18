@@ -723,19 +723,56 @@ export default function registerConsultingActions(registerLensAction) {
       awaiting: shares.filter((x) => x.approvalStatus === "awaiting").length,
       approved: shares.filter((x) => x.approvalStatus === "approved").length } };
   });
-  registerLensAction("consulting", "portal-respond", (ctx, _a, params = {}) => {
+  // ── Public, token-only client side ─────────────────────────────────────
+  // The client has no Concord account. The token is the only identifier; it resolves to exactly one
+  // share, never expires silently (an expired or revoked link says so), and only the client's own
+  // decision can change the approval fields. The owner can no longer record a decision for them.
+  function csFindByToken(s, token) {
+    const t = String(token || "");
+    if (t.length < 20 || !(s.shares instanceof Map)) return null;
+    for (const [, arr] of s.shares) {
+      const item = arr.find((x) => x.shareToken === t);
+      if (item) return item;
+    }
+    return null;
+  }
+  function csLinkState(item) {
+    if (!item) return "unknown";
+    if (item.revokedAt) return "revoked";
+    if (item.expiresAt && Date.parse(item.expiresAt) < Date.now()) return "expired";
+    return "ok";
+  }
+  const csClientView = (item) => ({
+    title: item.title, client: item.client, engagementName: item.engagementName,
+    summary: item.summary, link: item.link, sharedAt: item.sharedAt,
+    approvalStatus: item.approvalStatus, approvalNote: item.approvalNote,
+    approvedBy: item.approvedBy, approvedAt: item.approvedAt, expiresAt: item.expiresAt,
+  });
+  registerLensAction("consulting", "portal-view", (_ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const item = csColl(s, "shares", csActor(ctx)).find((x) => x.id === params.id);
-    if (!item) return { ok: false, error: "shared item not found" };
-    const decision = ["approved", "rejected", "changes-requested"].includes(params.decision)
-      ? params.decision : null;
+    const item = csFindByToken(s, params.token);
+    const state = csLinkState(item);
+    if (state === "unknown") return { ok: false, error: "link_not_found" };
+    if (state !== "ok") return { ok: false, error: `link_${state}` };
+    return { ok: true, result: { share: csClientView(item) } };
+  });
+  registerLensAction("consulting", "portal-client-respond", (_ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const item = csFindByToken(s, params.token);
+    const state = csLinkState(item);
+    if (state === "unknown") return { ok: false, error: "link_not_found" };
+    if (state !== "ok") return { ok: false, error: `link_${state}` };
+    const decision = ["approved", "rejected", "changes-requested"].includes(params.decision) ? params.decision : null;
     if (!decision) return { ok: false, error: "decision must be approved|rejected|changes-requested" };
+    const name = csClean(params.name, 120);
+    if (!name) return { ok: false, error: "name_required" };
+    if (item.approvalStatus === "approved") return { ok: false, error: "already_approved" };
     item.approvalStatus = decision;
     item.approvalNote = csClean(params.note, 1000);
-    item.approvedBy = csClean(params.respondedBy, 120) || "Client";
+    item.approvedBy = name;
     item.approvedAt = new Date().toISOString();
     saveConsulting();
-    return { ok: true, result: { share: item } };
+    return { ok: true, result: { share: csClientView(item) } };
   });
   // Revoke kills the link at once (the record and any decision stay); the owner can share again for a new token.
   registerLensAction("consulting", "portal-revoke", (ctx, _a, params = {}) => {

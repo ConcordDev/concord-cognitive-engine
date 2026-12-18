@@ -315,6 +315,9 @@ const PUBLIC_PREFIXES = [
   // customer to /login before the page ever renders, defeating the whole
   // point of a no-account customer portal.
   '/welding-portal/',
+  // Consulting client portal — a client with no Concord account opens the token link a
+  // consultant sent (`/api/consulting/portal/:token`, itself public).
+  '/portal/',
   // E-signature signing page — a recipient with no Concord account opens
   // the `/sign/:token` link a sender emailed or shared, backed by the
   // public `/api/esign/:token` routes (server.js). Without this prefix the

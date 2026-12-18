@@ -283,7 +283,8 @@ describe("consulting.portal-* (client portal)", () => {
     const share = call("portal-share", ctxA, { title: "Phase 1 Report", engagementId: eng.id, client: "Acme", summary: "Findings" });
     assert.equal(share.ok, true);
     assert.equal(share.result.share.approvalStatus, "awaiting");
-    const resp = call("portal-respond", ctxA, { id: share.result.share.id, decision: "approved", respondedBy: "Jane" });
+    // The client answers through their own token; the owner has no way to answer for them.
+    const resp = call("portal-client-respond", { actor: null }, { token: share.result.share.shareToken, decision: "approved", name: "Jane" });
     assert.equal(resp.ok, true);
     assert.equal(resp.result.share.approvalStatus, "approved");
     const list = call("portal-list", ctxA, {});
@@ -292,7 +293,7 @@ describe("consulting.portal-* (client portal)", () => {
 
   it("rejects an invalid portal decision", () => {
     const share = call("portal-share", ctxA, { title: "Doc", client: "Acme" }).result.share;
-    const r = call("portal-respond", ctxA, { id: share.id, decision: "maybe" });
+    const r = call("portal-client-respond", { actor: null }, { token: share.shareToken, decision: "maybe", name: "Jane" });
     assert.equal(r.ok, false);
   });
 
