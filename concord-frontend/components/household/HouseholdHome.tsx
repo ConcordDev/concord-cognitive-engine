@@ -5,8 +5,6 @@ import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { BarcodeLookup } from '@/components/household/BarcodeLookup';
-import { HouseholdActionPanel } from '@/components/household/HouseholdActionPanel';
-import { PipingProvider } from '@/components/panel-polish';
 import { ChoreRotation } from '@/components/household/ChoreRotation';
 import { ChoreBoard } from '@/components/household/ChoreBoard';
 import { FamilyCalendar } from '@/components/household/FamilyCalendar';
@@ -31,8 +29,8 @@ import {
   Calendar, Heart,
   DollarSign, Shield, Phone,
   Star, Award, ChevronLeft, ChevronRight,
-  CreditCard, PiggyBank, FileText, Stethoscope, Siren,
-  Dog, Pill, MapPin, Zap,
+  CreditCard, PiggyBank, FileText, Siren,
+  MapPin, Zap,
   Sun, Snowflake, Leaf, CloudRain, ClipboardList,
   CheckCircle2, Coffee,
   Salad, Soup, Cake,
@@ -62,7 +60,7 @@ type Status = 'planned' | 'active' | 'overdue' | 'completed';
 
 interface FamilyMember {
   name: string; role: string; birthday: string; allergies: string[];
-  bloodType: string; medications: string[]; dietaryPrefs: string[];
+  dietaryPrefs: string[];
   color: string; notes: string;
 }
 interface MealPlan {
@@ -98,7 +96,7 @@ interface BudgetEntry {
 }
 interface EmergencyContact {
   name: string; relationship: string; phone: string; email: string;
-  contactType: string; policyNumber: string; accountNumber: string;
+  contactType: string;
   notes: string;
 }
 
@@ -238,7 +236,7 @@ export function HouseholdHome() {
   const [selectedBudgetMonth, setSelectedBudgetMonth] = useState(() => {
     const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [emergencySubTab, setEmergencySubTab] = useState<'contacts' | 'insurance' | 'utilities' | 'medical'>('contacts');
+  const [emergencySubTab, setEmergencySubTab] = useState<'contacts' | 'insurance' | 'utilities'>('contacts');
   const [maintenanceSeason, setMaintenanceSeason] = useState<string>('all');
 
   // Editor form state
@@ -1310,7 +1308,6 @@ export function HouseholdHome() {
       { id: 'contacts' as const, label: 'Emergency Contacts', icon: Phone, count: contacts.length },
       { id: 'insurance' as const, label: 'Insurance', icon: Shield, count: insurance.length },
       { id: 'utilities' as const, label: 'Utilities', icon: Zap, count: utilities.length },
-      { id: 'medical' as const, label: 'Medical Info', icon: Stethoscope, count: familyItems.length },
     ];
 
     const renderContactList = (contactList: LensItem<ArtifactData>[]) => (
@@ -1326,8 +1323,6 @@ export function HouseholdHome() {
                 <p className={ds.textMuted}>{d.relationship}</p>
                 {Boolean(d.phone) && <p className="text-sm text-neon-cyan">{d.phone}</p>}
                 {Boolean(d.email) && <p className="text-xs text-gray-400">{d.email}</p>}
-                {Boolean(d.policyNumber) && <p className={cn(ds.textMono, 'text-gray-400')}>Policy: {d.policyNumber}</p>}
-                {Boolean(d.accountNumber) && <p className={cn(ds.textMono, 'text-gray-400')}>Account: {d.accountNumber}</p>}
                 {Boolean(d.notes) && <p className="text-xs text-gray-400 mt-1">{d.notes}</p>}
               </div>
               <div className="flex items-center gap-1">
@@ -1347,8 +1342,8 @@ export function HouseholdHome() {
           <div className="flex items-center gap-3">
             <Siren className="w-8 h-8 text-red-400" />
             <div>
-              <h3 className={ds.heading3}>Emergency Information</h3>
-              <p className={ds.textMuted}>Critical contacts, medical info, and account numbers for your household.</p>
+              <h3 className={ds.heading3}>Who to call and where things are</h3>
+              <p className={ds.textMuted}>Names, phone numbers and a note on where to find each thing. Home never stores account, policy or medical numbers.</p>
             </div>
           </div>
         </div>
@@ -1374,88 +1369,6 @@ export function HouseholdHome() {
         {emergencySubTab === 'contacts' && renderContactList(contacts)}
         {emergencySubTab === 'insurance' && renderContactList(insurance)}
         {emergencySubTab === 'utilities' && renderContactList(utilities)}
-        {emergencySubTab === 'medical' && (
-          <div className="space-y-4">
-            {familyItems.length === 0 ? (
-              <p className={ds.textMuted}>Add family members to track medical information.</p>
-            ) : familyItems.map(m => {
-              const d = m.data as unknown as FamilyMember;
-              return (
-                <div key={m.id} className={ds.panel}>
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: `${d.color || '#3B82F6'}30` }}>
-                      <Users className="w-5 h-5" style={{ color: d.color || '#3B82F6' }} />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-white">{d.name}</p>
-                      <p className={ds.textMuted}>{d.role}</p>
-                    </div>
-                  </div>
-                  <div className={ds.grid3}>
-                    <div>
-                      <p className="text-xs text-gray-400 mb-1">Blood Type</p>
-                      <p className="text-sm text-white">{d.bloodType || 'Not set'}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-400 mb-1">Allergies</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(d.allergies || []).length > 0 ? d.allergies.map(a => (
-                          <span key={a} className={ds.badge('red-400')}>{a}</span>
-                        )) : <span className="text-sm text-gray-400">None</span>}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-400 mb-1">Medications</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(d.medications || []).length > 0 ? d.medications.map(m => (
-                          <span key={m} className={ds.badge('neon-blue')}><Pill className="w-3 h-3" /> {m}</span>
-                        )) : <span className="text-sm text-gray-400">None</span>}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Pet medical info */}
-            {petItems.length > 0 ? (
-              <>
-                <h3 className={cn(ds.heading3, 'flex items-center gap-2 mt-6')}><Dog className="w-5 h-5 text-orange-400" /> Pet Info</h3>
-                {petItems.map(p => {
-                  const d = p.data as unknown as Pet;
-                  return (
-                    <div key={p.id} className={ds.panel}>
-                      <div className="flex items-center gap-3 mb-2">
-                        <PawPrint className="w-5 h-5 text-orange-400" />
-                        <div>
-                          <p className="text-sm font-medium text-white">{d.name} ({d.species})</p>
-                          <p className={ds.textMuted}>{d.breed} - {d.weight ? `${d.weight} lbs` : 'Weight not set'}</p>
-                        </div>
-                      </div>
-                      <div className={ds.grid2}>
-                        <div>
-                          <p className="text-xs text-gray-400">Vet: {d.vetName || 'Not set'}</p>
-                          {Boolean(d.vetPhone) && <p className="text-xs text-neon-cyan">{d.vetPhone}</p>}
-                          <p className="text-xs text-gray-400">Next visit: {d.vetDate || 'Not scheduled'}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-400">Medications</p>
-                          {(d.medications || []).length > 0 ? d.medications.map(m => (
-                            <span key={m} className={cn(ds.badge('orange-400'), 'mr-1')}>{m}</span>
-                          )) : <p className="text-xs text-gray-400">None</p>}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </>
-            ) : (
-              <div className="text-center py-6 text-gray-400 text-sm border border-dashed border-white/10 rounded-lg">
-                <p>No pets registered yet. Add your pets to track care schedules.</p>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     );
   };
@@ -1528,7 +1441,6 @@ export function HouseholdHome() {
                   {currentType === 'FamilyMember' && (
                     <>
                       <p className={ds.textMuted}>Birthday: {d.birthday as string}</p>
-                      {Boolean(d.bloodType) && <p className={ds.textMuted}>Blood type: {d.bloodType as string}</p>}
                       {(d.allergies as string[])?.length > 0 && (
                         <div className="flex flex-wrap gap-1">{(d.allergies as string[]).map(a => <span key={a} className={ds.badge('red-400')}>{a}</span>)}</div>
                       )}
@@ -1573,11 +1485,9 @@ export function HouseholdHome() {
               <div><label className={ds.label}>Birthday</label><input type="date" className={ds.input} value={(formData.birthday as string) || ''} onChange={e => setFormData({ ...formData, birthday: e.target.value })} /></div>
             </div>
             <div className={ds.grid2}>
-              <div><label className={ds.label}>Blood Type</label><select className={ds.select} value={(formData.bloodType as string) || ''} onChange={e => setFormData({ ...formData, bloodType: e.target.value })}><option value="">Select...</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(bt => <option key={bt} value={bt}>{bt}</option>)}</select></div>
               <div><label className={ds.label}>Color</label><div className="flex gap-2 mt-1">{FAMILY_COLORS.map(c => <button key={c} className={cn('w-6 h-6 rounded-full border-2 transition-all', formData.color === c ? 'border-white scale-110' : 'border-transparent')} style={{ backgroundColor: c }} onClick={() => setFormData({ ...formData, color: c })} />)}</div></div>
             </div>
             <div><label className={ds.label}>Allergies (comma-separated)</label><input className={ds.input} value={((formData.allergies as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, allergies: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} /></div>
-            <div><label className={ds.label}>Medications (comma-separated)</label><input className={ds.input} value={((formData.medications as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, medications: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} /></div>
             <div><label className={ds.label}>Dietary Preferences (comma-separated)</label><input className={ds.input} value={((formData.dietaryPrefs as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, dietaryPrefs: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} placeholder="Vegetarian, Gluten-free, etc." /></div>
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="household" draftKey="family_member_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={3} /></div>
           </>
@@ -1703,11 +1613,7 @@ export function HouseholdHome() {
               <div><label className={ds.label}>Phone</label><input className={ds.input} value={(formData.phone as string) || ''} onChange={e => setFormData({ ...formData, phone: e.target.value })} /></div>
               <div><label className={ds.label}>Email</label><input className={ds.input} value={(formData.email as string) || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} /></div>
             </div>
-            <div className={ds.grid2}>
-              <div><label className={ds.label}>Policy / Account Number</label><input className={ds.input} value={(formData.policyNumber as string) || ''} onChange={e => setFormData({ ...formData, policyNumber: e.target.value })} /></div>
-              <div><label className={ds.label}>Account Number</label><input className={ds.input} value={(formData.accountNumber as string) || ''} onChange={e => setFormData({ ...formData, accountNumber: e.target.value })} /></div>
-            </div>
-            <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="household" draftKey="emergency_contact_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={2} /></div>
+            <div><label className={ds.label}>Where to find it</label><DraftedTextarea lensId="household" draftKey="emergency_contact_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={2} /></div>
           </>
         );
       case 'Pet':
@@ -1986,14 +1892,6 @@ export function HouseholdHome() {
         <section className="mt-6 rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
           <MemberNotifications />
         </section>
-      )}
-      {mode === 'Dashboard' && (
-        <PipingProvider>
-          <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-            <h2 className="mb-3 text-sm font-semibold text-white">Household workbench: grocery, chores, maintenance, summary</h2>
-            <HouseholdActionPanel />
-          </section>
-        </PipingProvider>
       )}
     </div>
     </NorthStarFrame>

@@ -976,10 +976,48 @@ function artifactDataWithTitle(data, title) {
   return { ...base, title };
 }
 
+// Home never holds account/policy/ID numbers or medical details for people.
+// Pet records may still carry a pet's medications (vet reminders).
+const SENSITIVE_KEYS = {
+  household: {
+    FamilyMember: ["bloodType", "medications"],
+    EmergencyContact: ["accountNumber", "policyNumber", "bloodType", "medications"],
+    "*": ["accountNumber", "policyNumber", "bloodType", "ssn", "cardNumber"],
+  },
+};
+
+function sensitiveKeysFor(domain, type) {
+  const d = SENSITIVE_KEYS[domain];
+  if (!d) return [];
+  return [...new Set([...(d["*"] || []), ...(d[type] || [])])];
+}
+
+/** Keys present in data that this lens refuses to store. */
+function findForbiddenKeys(domain, type, data) {
+  if (!data || typeof data !== "object") return [];
+  return sensitiveKeysFor(domain, type).filter((k) => Object.prototype.hasOwnProperty.call(data, k));
+}
+
+/** Copy of data without the refused keys (used when old records are read). */
+function stripForbiddenKeys(domain, type, data) {
+  const keys = sensitiveKeysFor(domain, type);
+  if (!keys.length || !data || typeof data !== "object") return data;
+  if (!keys.some((k) => Object.prototype.hasOwnProperty.call(data, k))) return data;
+  const out = { ...data };
+  for (const k of keys) delete out[k];
+  return out;
+}
+
 function validateArtifact(domain, type, data, meta) {
   const rule = DOMAIN_RULES.get(domain);
   const errors = [];
   const warnings = [];
+
+  const forbidden = findForbiddenKeys(domain, type, data);
+  if (forbidden.length) {
+    errors.push(`Home does not store ${forbidden.join(", ")}. Remove these fields.`);
+    return { ok: false, errors, warnings };
+  }
 
   if (!rule) {
     // Unknown domains pass validation with a warning
@@ -1045,4 +1083,4 @@ function getDomainSchema(domain) {
   };
 }
 
-export { DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema };
+export { findForbiddenKeys, stripForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema };
