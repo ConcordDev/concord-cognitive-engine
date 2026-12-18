@@ -1,5 +1,6 @@
 'use client';
 
+import { Tack } from './commons/Tack';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api/client';
@@ -92,6 +93,7 @@ export function RankedFeed({ currentUserId, onOpenPost }: { currentUserId: strin
           className="relative rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
           style={{ viewTransitionName: socialPostViewTransitionName(post.id) }}
         >
+          <Tack mine={post.userId === currentUserId} createdAt={post.createdAt} />
           {onOpenPost && (
             <button
               type="button"

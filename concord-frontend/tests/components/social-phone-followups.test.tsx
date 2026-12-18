@@ -213,8 +213,12 @@ function desktopPlaces() {
 }
 
 async function tapCreate(scope: 'mobile' | 'desktop' = 'mobile') {
-  const bar = scope === 'mobile' ? mobilePlaces() : desktopPlaces();
-  fireEvent.click(within(bar).getByRole('button', { name: 'Create' }));
+  // Phone: the round marigold Write button (dossier step 8). Desktop: the rail's Create.
+  if (scope === 'mobile') {
+    fireEvent.click(screen.getByRole('button', { name: 'Write a post' }));
+    return;
+  }
+  fireEvent.click(within(desktopPlaces()).getByRole('button', { name: 'Create' }));
 }
 
 beforeEach(() => {

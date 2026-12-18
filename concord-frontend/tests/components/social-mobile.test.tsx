@@ -118,45 +118,49 @@ function renderPage(view = '') {
   );
 }
 
-describe('social mobile nav (five places reachable on phones)', () => {
+describe('social mobile nav (every place reachable on phones)', () => {
   beforeEach(() => { nav.view = ''; nav.replaceCalls.length = 0; });
 
-  it('renders all five places as real buttons with aria-labels, in-flow (not over the global bottom bar)', async () => {
+  it('phone: four places in a bottom bar, one round Write button, Explore and Inbox beside the title', async () => {
     renderPage();
-    const bar = await screen.findByTestId('social-mobile-places');
-    // In-flow phone chrome: visible below lg, never position:fixed, so it
-    // cannot collide with the global Home/Lenses/Chat/Wallet/Profile bar.
-    expect(bar.className).toContain('lg:hidden');
-    expect(bar.className).not.toContain('fixed');
-    for (const label of ['Home', 'Explore', 'Communities', 'Threads', 'Create', 'Inbox', 'You']) {
-      const btn = within(bar).getByRole('button', { name: label });
+    const top = await screen.findByTestId('social-mobile-places');
+    expect(top.className).toContain('lg:hidden');
+    for (const label of ['Explore', 'Inbox']) {
+      const btn = within(top).getByRole('button', { name: label });
       expect(btn.getAttribute('aria-label')).toBe(label);
-      expect(btn.className).toContain('min-h-[44px]');
+      expect(btn.className).toContain('h-11');
     }
-    expect(within(bar).getAllByRole('button')).toHaveLength(7);
+    expect(within(top).getAllByRole('button')).toHaveLength(2);
+    const bar = screen.getByRole('navigation', { name: 'Social bar' });
+    expect(bar.className).toContain('commons-bar');
+    for (const label of ['Home', 'Communities', 'Threads', 'You']) {
+      expect(within(bar).getByRole('button', { name: label }).getAttribute('aria-label')).toBe(label);
+    }
+    expect(within(bar).getAllByRole('button')).toHaveLength(4);
+    expect(screen.getByRole('button', { name: 'Write a post' }).className).toContain('commons-compose');
   });
 
   it('switching places writes the same ?view= URL state the desktop nav uses', async () => {
     renderPage();
-    const bar = await screen.findByTestId('social-mobile-places');
-    fireEvent.click(within(bar).getByRole('button', { name: 'Explore' }));
+    const top = await screen.findByTestId('social-mobile-places');
+    const bar = screen.getByRole('navigation', { name: 'Social bar' });
+    fireEvent.click(within(top).getByRole('button', { name: 'Explore' }));
     expect(nav.replaceCalls).toContain('/lenses/social?view=explore');
-    fireEvent.click(within(bar).getByRole('button', { name: 'Inbox' }));
+    fireEvent.click(within(top).getByRole('button', { name: 'Inbox' }));
     expect(nav.replaceCalls).toContain('/lenses/social?view=inbox');
     // Home is the default place: its URL has no ?view= param at all.
     fireEvent.click(within(bar).getByRole('button', { name: 'Home' }));
     expect(nav.replaceCalls).toContain('/lenses/social');
     // The desktop sidebar writes the exact same URLs from the same state.
-    const navs = screen.getAllByRole('navigation', { name: 'Social places' });
-    const desktopBar = navs.find((n) => n.className.includes('sticky')) as HTMLElement;
+    const desktopBar = screen.getByRole('navigation', { name: 'Social places' });
     fireEvent.click(within(desktopBar).getByRole('button', { name: 'Explore' }));
     expect(nav.replaceCalls.filter((u) => u === '/lenses/social?view=explore').length).toBe(2);
   });
 
-  it('the unread count badges Inbox in the mobile nav from the shared query', async () => {
+  it('the unread count badges Inbox beside the title from the shared query', async () => {
     renderPage();
-    const bar = await screen.findByTestId('social-mobile-places');
-    const inbox = within(bar).getByRole('button', { name: 'Inbox' });
+    const top = await screen.findByTestId('social-mobile-places');
+    const inbox = within(top).getByRole('button', { name: 'Inbox' });
     await waitFor(() => expect(inbox).toHaveTextContent('2'));
   });
 });
@@ -164,36 +168,28 @@ describe('social mobile nav (five places reachable on phones)', () => {
 describe('social place active state follows the current view (Create never highlights)', () => {
   beforeEach(() => { nav.view = ''; nav.replaceCalls.length = 0; });
 
-  const desktopBar = () => {
-    const navs = screen.getAllByRole('navigation', { name: 'Social places' });
-    return navs.find((n) => n.className.includes('sticky')) as HTMLElement;
-  };
+  const desktopBar = () => screen.getByRole('navigation', { name: 'Social places' });
 
-  it('on Home: Home carries aria-current, Create does not and is not a filled teal pill', async () => {
+  it('on Home: Home carries aria-current, Create does not and is not a filled pill', async () => {
     renderPage();
-    const bar = await screen.findByTestId('social-mobile-places');
+    const bar = await screen.findByRole('navigation', { name: 'Social bar' });
     await waitFor(() => expect(within(bar).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBe('page'));
-    for (const scope of [bar, desktopBar()]) {
-      const create = within(scope).getByRole('button', { name: 'Create' });
-      expect(create.getAttribute('aria-current')).toBeNull();
-      // The old bug: Create was a filled teal pill (class token bg-teal-400)
-      // that read as "active" on every view. Now it is an outlined action —
-      // token check so hover:bg-teal-400/10 doesn't read as the fill.
-      expect(create.className.split(' ')).not.toContain('bg-teal-400');
-      expect(create.className).toContain('border-teal-400/40');
-      expect(within(scope).getByRole('button', { name: 'You' }).getAttribute('aria-current')).toBeNull();
-    }
+    const create = within(desktopBar()).getByRole('button', { name: 'Create' });
+    expect(create.getAttribute('aria-current')).toBeNull();
+    // Create is an outlined action in the desktop rail, never a filled pill that reads as "active".
+    expect(create.className.split(' ')).not.toContain('bg-teal-400');
+    expect(create.className).toContain('border-teal-400/40');
+    expect(within(bar).getByRole('button', { name: 'You' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Write a post' }).getAttribute('aria-current')).toBeNull();
   });
 
   it('on You: You carries aria-current in both navs; Create still does not', async () => {
     renderPage('you');
-    const bar = await screen.findByTestId('social-mobile-places');
+    const bar = await screen.findByRole('navigation', { name: 'Social bar' });
     await waitFor(() => expect(within(bar).getByRole('button', { name: 'You' }).getAttribute('aria-current')).toBe('page'));
     expect(within(desktopBar()).getByRole('button', { name: 'You' }).getAttribute('aria-current')).toBe('page');
-    for (const scope of [bar, desktopBar()]) {
-      expect(within(scope).getByRole('button', { name: 'Create' }).getAttribute('aria-current')).toBeNull();
-      expect(within(scope).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
-    }
+    expect(within(desktopBar()).getByRole('button', { name: 'Create' }).getAttribute('aria-current')).toBeNull();
+    expect(within(bar).getByRole('button', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
   });
 });
 

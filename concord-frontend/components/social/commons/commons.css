@@ -1,0 +1,82 @@
+/* The Commons — Social identity (dossier §4): a village green at dusk.
+   Dusk blue-grey ground, chalk text, lamp-post lines, ONE accent (marigold) for action,
+   danger red only for Delete and Block. Posts are notes pinned to a board: the signature
+   is the marigold tack that drops onto a post's top edge when the server confirms the save. */
+.commons {
+  --cm-ground: #1f2630;
+  --cm-surface: #28313d;
+  --cm-line: #0f1318;
+  --cm-thread: #3a4552;
+  --cm-ink: #f3f1ea;
+  --cm-muted: #9aa6b2;
+  --cm-marigold: #f2a93b;
+  --cm-marigold-ink: #1b1f24;
+  --cm-danger: #e5604d;
+  --cm-font-head: var(--cm-font-display, 'Gloock', Georgia, serif);
+  --cm-font-body-stack: var(--cm-font-body, 'Onest', ui-sans-serif, system-ui, sans-serif);
+  --cm-font-mono-stack: var(--cm-font-mono, 'Geist Mono', ui-monospace, monospace);
+  background: var(--cm-ground);
+  color: var(--cm-ink);
+  font-family: var(--cm-font-body-stack);
+  font-size: 16px;
+  line-height: 1.5;
+  border-radius: 20px;
+}
+@media (prefers-color-scheme: light) {
+  .commons {
+    --cm-ground: #eef1f4;
+    --cm-surface: #ffffff;
+    --cm-line: #cfd6dd;
+    --cm-thread: #c3ccd5;
+    --cm-ink: #1b1f24;
+    --cm-muted: #5d6b79;
+  }
+}
+.commons :focus-visible { outline: 2px solid var(--cm-marigold); outline-offset: 2px; }
+.commons-title { font-family: var(--cm-font-head); font-weight: 400; letter-spacing: -0.01em; color: var(--cm-ink); }
+.commons-count, .commons time { font-family: var(--cm-font-mono-stack); font-size: 12px; color: var(--cm-muted); }
+
+/* One accent. The old teal / indigo / violet / cyan action colours collapse to marigold inside the lens;
+   danger red is left alone for Delete and Block only. */
+.commons .bg-teal-400, .commons .bg-teal-500, .commons .bg-indigo-600\/70, .commons .bg-indigo-600, .commons .bg-orange-600,
+.commons .bg-cyan-500, .commons .bg-neon-cyan, .commons .bg-violet-600 {
+  background-color: var(--cm-marigold) !important; color: var(--cm-marigold-ink) !important;
+}
+.commons .text-teal-300, .commons .text-teal-400, .commons .text-indigo-300, .commons .text-indigo-400,
+.commons .text-neon-cyan, .commons .text-orange-400, .commons .text-cyan-300 { color: var(--cm-marigold) !important; }
+.commons .border-teal-400\/40, .commons .border-indigo-500\/60, .commons .border-neon-cyan\/30 { border-color: color-mix(in srgb, var(--cm-marigold) 50%, transparent) !important; }
+
+/* Posts are notes. */
+.commons article { position: relative; background: var(--cm-surface); border: 1px solid var(--cm-line); border-radius: 12px; color: var(--cm-ink); }
+.commons article .text-zinc-500, .commons article .text-zinc-400 { color: var(--cm-muted); }
+
+/* Replies are smaller notes, indented 24px, joined by a 1px thread line. */
+.commons .commons-reply { margin-left: 24px; padding-left: 12px; border-left: 1px solid var(--cm-thread); font-size: 15px; }
+
+/* The tack: drops 6px onto the post's top edge over 160ms when the server confirms the save. */
+.commons-tack {
+  position: absolute; top: -6px; left: 16px; width: 12px; height: 12px; border-radius: 999px;
+  background: var(--cm-marigold); box-shadow: 0 1px 0 var(--cm-line);
+  animation: commons-tack-drop 160ms ease-out both;
+}
+@keyframes commons-tack-drop { from { transform: translateY(-6px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* A new post slides in over 180ms. */
+.commons article[data-new='true'] { animation: commons-slide-in 180ms ease-out both; }
+@keyframes commons-slide-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Media: full column width, 4:5 at most, radius 12. */
+.commons article img, .commons article video { border-radius: 12px; max-width: 100%; }
+
+/* The phone bar: four places and one round compose button. */
+.commons-bar { position: fixed; left: 0; right: 0; bottom: 56px; height: 56px; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; background: var(--cm-ground); border-top: 1px solid var(--cm-line); }
+@media (min-width: 768px) { .commons-bar { bottom: 0; } }
+@media (min-width: 1024px) { .commons-bar, .commons-compose { display: none; } }
+.commons-bar button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: 0; color: var(--cm-muted); font: inherit; font-size: 11px; }
+.commons-bar button[aria-current='page'] { color: var(--cm-ink); }
+.commons-compose { position: fixed; right: 16px; bottom: 124px; z-index: 41; width: 56px; height: 56px; border-radius: 999px; border: 0; background: var(--cm-marigold); color: var(--cm-marigold-ink); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+@media (min-width: 768px) { .commons-compose { bottom: 80px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .commons-tack, .commons article[data-new='true'] { animation: none; }
+}

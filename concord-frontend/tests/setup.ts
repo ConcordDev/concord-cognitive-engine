@@ -41,6 +41,10 @@ vi.mock('next/font/google', () => {
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
     Public_Sans: face('Public Sans'),
+    // Social — the Commons (components/social/commons/commonsFonts.ts)
+    Gloock: face('Gloock'),
+    Onest: face('Onest'),
+    Geist_Mono: face('Geist Mono'),
     // Board — the Cork Wall (components/board/wall/wallFonts.ts)
     Reenie_Beanie: face('Reenie Beanie'),
     Nunito_Sans: face('Nunito Sans'),

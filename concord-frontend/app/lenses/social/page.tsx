@@ -43,6 +43,9 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { api } from '@/lib/api/client';
+import '@/components/social/commons/commons.css';
+import { commonsFontVars } from '@/components/social/commons/commonsFonts';
+import { Tack } from '@/components/social/commons/Tack';
 import { cn } from '@/lib/utils';
 
 import { StoriesBar } from '@/components/social/StoriesBar';
@@ -319,9 +322,9 @@ export default function SocialHubPage() {
     <LensShell lensId="social" asMain={false}>
       <DepthBadge lensId="social" size="sm" className="ml-2" />
 
-      <div data-lens-theme="social" className="relative min-h-full px-4 overflow-x-clip lg:px-8 pb-28 pt-6">
-        <div className="mx-auto flex max-w-[1120px] gap-5">
-          <nav className="hidden lg:flex w-44 shrink-0 flex-col gap-1 sticky top-6 self-start" aria-label="Social places">
+      <div data-lens-theme="social" className={cn('commons relative min-h-full px-4 overflow-x-clip lg:px-8 pb-40 lg:pb-28 pt-6', commonsFontVars)}>
+        <div className="mx-auto flex max-w-[1180px] gap-5">
+          <nav className="hidden lg:flex w-[220px] shrink-0 flex-col gap-1 sticky top-6 self-start" aria-label="Social places">
             {PLACES.map((t) => {
               const Icon = t.icon;
               const on = t.id === 'create' ? false : view === t.id;
@@ -352,48 +355,54 @@ export default function SocialHubPage() {
           </nav>
 
           <div className="min-w-0 flex-1">
-            {/* Phone nav for the five places. The old fixed-bottom bar sat
-                under the global bottom bar (both fixed bottom-0) — Explore/
-                Create/Inbox/You were unreachable on phones. This top bar
-                reuses the desktop nav's PLACES + onPlace, so it reads and
-                writes the same ?view= URL state. */}
-            <nav
-              data-testid="social-mobile-places"
-              aria-label="Social places"
-              className="mb-3 flex gap-1 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.03] p-1 lg:hidden"
-            >
-              {PLACES.map((t) => {
+            {/* Phone: four places in a bottom bar, one round compose button.
+                Explore and Inbox sit beside the title so every place stays one tap away. */}
+            <div className="mb-2 flex items-center justify-end gap-2 lg:hidden" data-testid="social-mobile-places">
+              {PLACES.filter((t) => t.id === 'explore' || t.id === 'inbox').map((t) => {
                 const Icon = t.icon;
-                const on = t.id === 'create' ? false : view === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => onPlace(t.id)}
                     aria-label={t.label}
-                    aria-current={on ? 'page' : undefined}
-                    className={cn(
-                      'relative flex min-h-[44px] min-w-[72px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] transition-colors',
-                      t.id === 'create'
-                        ? 'border border-teal-400/40 font-medium text-teal-300'
-                        : on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
-                    )}
+                    aria-current={view === t.id ? 'page' : undefined}
+                    className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/10 text-zinc-300"
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {t.label}
-                    {!!t.badge && t.id !== 'create' && (
-                      <span className="absolute right-2 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                    {!!t.badge && (
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
                         {t.badge > 99 ? '99+' : t.badge}
                       </span>
                     )}
                   </button>
                 );
               })}
+            </div>
+            <nav aria-label="Social bar" className="commons-bar">
+              {PLACES.filter((t) => ['home', 'communities', 'threads', 'you'].includes(t.id)).map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onPlace(t.id)}
+                    aria-label={t.label}
+                    aria-current={view === t.id ? 'page' : undefined}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                    {t.label}
+                  </button>
+                );
+              })}
             </nav>
+            <button type="button" className="commons-compose" aria-label="Write a post" onClick={() => onPlace('create')}>
+              <Plus className="h-6 w-6" aria-hidden="true" />
+            </button>
 
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <div className="min-w-0">
-                <h1 className="mb-3 mt-1 font-vault text-3xl leading-tight text-zinc-100 sm:mb-5 sm:text-5xl">Social</h1>
+                <h1 className="commons-title mb-3 mt-1 text-3xl leading-tight sm:mb-5 sm:text-5xl">Social</h1>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2 sm:gap-3">
                 <PushEnableButton />
@@ -414,8 +423,8 @@ export default function SocialHubPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,640px)_320px]">
-              <main id="social-main" className="min-w-0 max-w-[640px] space-y-4">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,600px)_320px]">
+              <main id="social-main" className="min-w-0 max-w-[600px] space-y-4">
                 {/* JOB 7: the tapped post's detail view, opened IN PLACE.
                     The feed below stays mounted but hidden — Back/Escape/
                     close returns to the exact scroll position without a
@@ -702,6 +711,7 @@ function FollowingTimeline({ currentUserId, onFindPeople, onOpenPost }: { curren
           className="relative rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 hover:border-indigo-500/30 transition-colors"
           style={{ viewTransitionName: socialPostViewTransitionName(item.id) }}
         >
+          <Tack mine={item.userId === currentUserId} createdAt={item.createdAt} />
           {onOpenPost && (
             <button
               type="button"

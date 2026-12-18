@@ -1970,7 +1970,9 @@ export function getCreatorAnalytics(STATE, userId, viewerId = null) {
     }
 
     postScores.push({ postId: post.id, title: post.title, engagement });
-    const hour = new Date(post.createdAt).getHours();
+    // UTC on purpose: the server's own time zone must not decide the answer. The client
+    // shifts these hours into the viewer's time zone.
+    const hour = new Date(post.createdAt).getUTCHours();
     postingHours[hour]++;
   }
 
@@ -2508,6 +2510,7 @@ export function getCreatorAnalyticsView(STATE, userId) {
     },
     topPosts,
     bestPostingHours,
+    bestPostingHoursBasis: "utc",
     contentBreakdown,
     followerGrowth: { gained, net: gained, period: "30d" },
     totalPosts: raw.totalPosts,

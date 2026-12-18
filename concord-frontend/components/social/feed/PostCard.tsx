@@ -8,6 +8,7 @@
  * action calls a social-domain macro — no fake data.
  */
 
+import { Tack } from '../commons/Tack';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Heart, Repeat2, MessageSquare, Share2, MoreHorizontal, Quote,
@@ -237,6 +238,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
 
   return (
     <article className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 hover:border-indigo-500/20 transition-colors">
+      <Tack mine={mine} createdAt={post.createdAt} />
       <div className="flex items-baseline gap-2">
         <span className="text-sm font-medium text-zinc-100">{author.name}</span>
         {author.handle && author.handle !== author.name && <span className="text-xs text-zinc-400">@{author.handle}</span>}
