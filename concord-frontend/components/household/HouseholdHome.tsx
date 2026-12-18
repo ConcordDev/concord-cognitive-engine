@@ -422,7 +422,24 @@ export function HouseholdHome() {
     setShowEditor(false);
   };
 
-  const handleDelete = async (id: string) => { await remove(id); };
+  // Deleting is undoable for a few seconds: the record is removed, and Undo puts the same record back.
+  const [undo, setUndo] = useState<{ title: string; data: Record<string, unknown>; meta: Record<string, unknown> } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleDelete = async (id: string) => {
+    const gone = items.find(i => i.id === id);
+    await remove(id);
+    if (!gone) return;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo({ title: gone.title, data: gone.data as unknown as Record<string, unknown>, meta: { status: gone.meta?.status } });
+    undoTimer.current = setTimeout(() => setUndo(null), 10000);
+  };
+  const handleUndo = async () => {
+    if (!undo) return;
+    const back = undo;
+    setUndo(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    await create({ title: back.title, data: back.data as unknown as ArtifactData, meta: back.meta });
+  };
 
   // Derive the board-wide arrays each calculator reads from the LIVE artifacts.
   // The persisted artifact's .data is a single record (family member / chore /
@@ -1822,6 +1839,13 @@ export function HouseholdHome() {
       {mode === 'Budget' && renderBudget()}
       {mode === 'Emergency' && renderEmergency()}
       {(mode === 'Family' || mode === 'Pets') && renderLibrary()}
+
+      {undo && (
+        <div role="status" className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 flex items-center gap-3 rounded-lg border border-lattice-border bg-lattice-deep px-4 py-2 text-sm text-white shadow-lg">
+          <span>Deleted &ldquo;{undo.title}&rdquo;</span>
+          <button type="button" className={cn(ds.btnSecondary, ds.btnSmall)} onClick={() => void handleUndo()}>Undo</button>
+        </div>
+      )}
 
       {/* Editor modal */}
       {showEditor && (
