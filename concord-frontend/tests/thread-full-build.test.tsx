@@ -116,7 +116,7 @@ describe('ThreadMapPanel — drafts bridge with threads present + node delete', 
   });
 });
 
-describe('ThreadStudio — AI Assist rewrite decline', () => {
+describe('ThreadStudio — Hooks & rewrite decline', () => {
   beforeEach(() => {
     lensRun.mockReset();
     lensRun.mockImplementation((_d: string, action: string) => {
@@ -130,7 +130,7 @@ describe('ThreadStudio — AI Assist rewrite decline', () => {
 
   it('a no-change rewrite renders the decline, not a REWRITTEN frame', async () => {
     render(<ThreadStudio />);
-    fireEvent.click(screen.getByRole('button', { name: /AI Assist/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Hooks & rewrite/ }));
     fireEvent.change(await screen.findByPlaceholderText(/Paste thread text/), { target: { value: 'Ship the build. Verify the receipts.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Rewrite' }));
     expect(await screen.findByText(/No change — the tighten pass left this text as it stands\./)).toBeInTheDocument();
