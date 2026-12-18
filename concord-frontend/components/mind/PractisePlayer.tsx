@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Pause, Play, Square } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import './sit/sit.css';
 import { useAmbientAudio } from '@/components/meditation/useAmbientAudio';
 
 /** A course day routed into the player (CoursesPanel's Practise action). */
@@ -138,58 +139,66 @@ export function PractisePlayer({ preset = null, onPresetExit, onLogged }: {
 
   const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
   const ss = String(elapsedSec % 60).padStart(2, '0');
-  const btn = 'min-h-[44px] px-4 rounded-lg border border-white/30 text-sm flex items-center gap-2 disabled:opacity-40';
-  const chip = (on: boolean) => `min-h-[44px] px-3 rounded-full border text-sm ${on ? 'bg-white/20 border-white/60' : 'border-white/20'}`;
+  const R = 46;
+  const C = 2 * Math.PI * R;
+  const frac = goalSec > 0 ? Math.min(1, elapsedSec / goalSec) : 0;
 
   return (
-    <section aria-label="Timed sit" className="space-y-4 max-w-xl">
+    <section aria-label="Timed sit" className="sit" data-phase={phase}>
       {preset && (
-        <p className="text-sm">Course day {preset.day}: <strong>{preset.title}</strong> ({preset.minutes} min). Sit it through, then log — the day completes from the sit you did.
-          {' '}<button type="button" onClick={() => onPresetExit?.()} className="underline">Back to course</button></p>
+        <p className="sit-course">Course day {preset.day}: <strong>{preset.title}</strong> ({preset.minutes} min). Sit it through, then log — the day completes from the sit you did.
+          {' '}<button type="button" onClick={() => onPresetExit?.()}>Back to course</button></p>
       )}
 
       {phase === 'ready' && !preset && (
         <>
-          <div role="group" aria-label="What is it for?" className="flex flex-wrap gap-2">
-            {GOALS.map((g) => <button key={g.id} aria-pressed={goal === g.id} onClick={() => setGoal(g.id)} className={chip(goal === g.id)}>{g.label}</button>)}
+          <div role="group" aria-label="What is it for?" className="sit-for">
+            {GOALS.map((g) => <button key={g.id} aria-pressed={goal === g.id} onClick={() => setGoal(g.id)} className="sit-chip">{g.label}</button>)}
           </div>
-          <div role="group" aria-label="How long?" className="flex flex-wrap gap-2">
-            {DURATIONS.map((m) => <button key={m} aria-pressed={minutes === m} onClick={() => setMinutes(m)} className={chip(minutes === m)}>{m} min</button>)}
+          <div role="group" aria-label="How long?" className="sit-for">
+            {DURATIONS.map((m) => <button key={m} aria-pressed={minutes === m} onClick={() => setMinutes(m)} className="sit-chip">{m} min</button>)}
           </div>
         </>
       )}
 
-      <div className="text-center py-4">
-        <div className="text-xs opacity-70">{track?.title ?? 'A timed sit'}</div>
-        <div role="timer" aria-label="Elapsed" className="text-5xl font-light tabular-nums">{mm}:{ss}</div>
-        <div className="text-xs opacity-70">of {minutes} min · timer with sound{toneOn ? '' : ' (sound off)'}</div>
+      <div className="sit-orb">
+        <span className="sit-ripple" aria-hidden="true" /><span className="sit-ripple" aria-hidden="true" /><span className="sit-ripple" aria-hidden="true" />
+        <svg className="sit-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle className="sit-ring-track" cx="50" cy="50" r={R} />
+          <circle className="sit-ring-fill" cx="50" cy="50" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - frac)} />
+        </svg>
+        <div className="sit-read">
+          <div className="sit-name">{track?.title ?? 'A timed sit'}</div>
+          <div role="timer" aria-label="Elapsed" className="sit-time">{mm}:{ss}</div>
+          <div className="sit-of">of {minutes} min · timer with sound{toneOn ? '' : ' (sound off)'}</div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {phase === 'ready' && <button onClick={begin} className={btn}><Play className="w-4 h-4" /> Begin</button>}
-        {phase === 'running' && <button onClick={pause} className={btn}><Pause className="w-4 h-4" /> Pause</button>}
-        {phase === 'paused' && <button onClick={resume} className={btn}><Play className="w-4 h-4" /> Resume</button>}
-        {(phase === 'running' || phase === 'paused') && <button onClick={endEarly} className={btn}><Square className="w-4 h-4" /> End</button>}
-        <button onClick={() => setToneOn((o) => !o)} aria-pressed={toneOn} className={btn}>Sound: {toneOn ? 'on' : 'off'}</button>
+      <div className="sit-row">
+        {phase === 'ready' && <button onClick={begin} className="sit-btn sit-go"><Play className="w-4 h-4" /> Begin</button>}
+        {phase === 'running' && <button onClick={pause} className="sit-btn"><Pause className="w-4 h-4" /> Pause</button>}
+        {phase === 'paused' && <button onClick={resume} className="sit-btn sit-go"><Play className="w-4 h-4" /> Resume</button>}
+        {(phase === 'running' || phase === 'paused') && <button onClick={endEarly} className="sit-btn"><Square className="w-4 h-4" /> End</button>}
+        <button onClick={() => setToneOn((o) => !o)} aria-pressed={toneOn} className="sit-btn">Sound: {toneOn ? 'on' : 'off'}</button>
       </div>
-      <p className="text-xs opacity-70 text-center">A tone bed made on your device, not a recording. A running sit survives switching places; a reload restarts it.</p>
+      <p className="sit-note">A tone bed made on your device, not a recording. A running sit survives switching places; a reload restarts it.</p>
 
       {phase === 'ended' && (
-        <div className="rounded-lg border border-white/20 p-4 space-y-3">
-          <p className="text-sm font-medium">{elapsedSec >= goalSec ? 'Finished.' : `You sat ${Math.floor(elapsedSec / 60)} min ${elapsedSec % 60} s.`}</p>
+        <div className="sit-done">
+          <p style={{ fontWeight: 600 }}>{elapsedSec >= goalSec ? 'Finished.' : `You sat ${Math.floor(elapsedSec / 60)} min ${elapsedSec % 60} s.`}</p>
           {logState !== 'saved' && (
-            <div className="flex flex-wrap gap-2">
-              <button onClick={log} disabled={logState === 'saving' || elapsedSec < 60} className={btn}>
+            <div className="sit-row" style={{ marginTop: 0 }}>
+              <button onClick={log} disabled={logState === 'saving' || elapsedSec < 60} className="sit-btn sit-go">
                 {logState === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Log this sit
               </button>
-              <button onClick={resetSit} className={btn}>Don&apos;t log</button>
+              <button onClick={resetSit} className="sit-btn">Don&apos;t log</button>
             </div>
           )}
-          {logState === 'saved' && <button onClick={resetSit} className={btn}>Sit again</button>}
+          {logState === 'saved' && <button onClick={resetSit} className="sit-btn">Sit again</button>}
         </div>
       )}
-      {message && <p role="status" className="text-sm">{message}</p>}
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {message && <p role="status" className="sit-msg">{message}</p>}
+      {error && <p role="alert" className="sit-err">{error}</p>}
     </section>
   );
 }
