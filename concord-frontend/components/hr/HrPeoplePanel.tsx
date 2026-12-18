@@ -367,7 +367,7 @@ export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }
                       t.done ? 'bg-emerald-600 border-emerald-600' : 'border-zinc-600')}>
                     {t.done && <Check className="w-3 h-3 text-white" />}
                   </button>
-                  <span className={cn(t.done ? 'text-zinc-400 line-through' : 'text-zinc-200')}>{t.task}{t.dueDate && !t.done ? <span className="ml-2 text-zinc-400">due {fmtDay(t.dueDate)}</span> : null}{t.closedReason ? <span className="ml-2 text-zinc-500">closed when they left</span> : null}</span>
+                  <span className={cn(t.done ? 'text-zinc-400 line-through' : 'text-zinc-200')}>{t.task}{t.dueDate && !t.done ? <span className="ml-2 text-zinc-400">due {fmtDay(t.dueDate)}</span> : null}{t.closedReason ? <span className="ml-2 text-zinc-400">closed when they left</span> : null}</span>
                 </li>
               ))}
             </ul>

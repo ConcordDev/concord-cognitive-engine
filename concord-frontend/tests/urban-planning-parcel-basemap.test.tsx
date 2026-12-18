@@ -88,6 +88,14 @@ function makeMockMarker() {
 // exports (verified: `import * as m from 'maplibre-gl'` has no `.default`,
 // `typeof m.Map === 'function'`). MapView.tsx does `import * as maplibregl`
 // and reads maplibregl.Map directly, so the mock must match that shape.
+// This file tests the map with WebGL present. jsdom has no WebGL2, so the
+// page-safety check (lib/maplibre/webgl) is told it's there; the no-WebGL
+// path is covered by tests/operations-map-step1.test.tsx.
+vi.mock('@/lib/maplibre/webgl', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/maplibre/webgl')>()),
+  hasWebGL2: () => true,
+}));
+
 vi.mock('maplibre-gl', () => ({
   Map: vi.fn().mockImplementation(function () { return makeMockMap(); }),
   Marker: vi.fn().mockImplementation(function () { return makeMockMarker(); }),

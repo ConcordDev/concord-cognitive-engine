@@ -136,7 +136,7 @@ export function HrRecruitingPanel({ onChange = () => {} }: { onChange?: () => vo
         {hiring && (
           <div className="bg-zinc-900 border border-emerald-800 rounded-xl p-3 space-y-2">
             <p className="text-xs text-zinc-100">Add {hiring.name} to the team as {selected.title}. They are not on the team until you confirm.</p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               <select aria-label="Pay type" value={hire.payType} onChange={(e) => setHire({ ...hire, payType: e.target.value })} className={field}>
                 <option value="hourly">Paid by the hour</option><option value="salary">Salary</option>
               </select>
@@ -158,7 +158,7 @@ export function HrRecruitingPanel({ onChange = () => {} }: { onChange?: () => vo
               const inStage = applicants.filter((a) => a.stage === st);
               return (
                 <section key={st} role="listitem" aria-label={`${STAGE_LABEL[st]} column`} className="min-w-[11.5rem] flex-1 bg-zinc-900/40 border border-zinc-800 rounded-xl p-2 pc-slotcol" data-stage={st}>
-                  <h4 className="text-[11px] font-semibold text-zinc-300 mb-2 pc-slotcol-h">{STAGE_LABEL[st]} <span className="text-zinc-500">{inStage.length}</span></h4>
+                  <h4 className="text-[11px] font-semibold text-zinc-300 mb-2 pc-slotcol-h">{STAGE_LABEL[st]} <span className="text-zinc-400">{inStage.length}</span></h4>
                   <ul className="space-y-2 pc-tickets">
                     {inStage.map((a) => {
                       const i = STAGES.indexOf(a.stage);
