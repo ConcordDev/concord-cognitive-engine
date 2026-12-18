@@ -97,6 +97,12 @@ vi.mock('next/font/google', () => {
     Crimson_Pro: face('Crimson Pro'),
     Schibsted_Grotesk: face('Schibsted Grotesk'),
     Anonymous_Pro: face('Anonymous Pro'),
+    // HR — the Punch Clock (components/hr/app/punchclockFonts.ts)
+    Big_Shoulders: face('Big Shoulders'),
+    Mulish: face('Mulish'),
+    Sometype_Mono: face('Sometype Mono'),
+    // Operations — the Departure Board (components/operations/app/departureFonts.ts)
+    Archivo_Narrow: face('Archivo Narrow'),
   };
 });
 
