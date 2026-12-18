@@ -778,6 +778,8 @@ function SocialPresenceRail() {
     refetchInterval: 30_000,
   });
   const presenceUsers = data?.users || [];
+  // Nobody online is not worth a panel (dossier P3): show nothing, not "(0)".
+  if (presenceUsers.length === 0) return null;
   const PALETTE = ['#06b6d4', '#8b5cf6', '#22c55e', '#f59e0b', '#ec4899'];
   return (
     <div className="p-3">
