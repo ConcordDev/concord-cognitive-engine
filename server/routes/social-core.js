@@ -106,10 +106,26 @@ function sendLayer(res, result, okStatus = 200) {
 }
 
 import { lookupUserIdentity } from "../lib/user-identity.js";
+import { setTestAccount } from "../lib/social-fixtures.js";
+import { canonicalSocial } from "../emergent/social-layer.js";
 
 export default function createSocialCoreRoutes({ db, requireAuth }) {
   const router = Router();
   const auth = asAuth(requireAuth);
+
+  // Admin only: mark an account as a test account so its posts leave
+  // the public feeds (For You, Explore, Trending). Dossier step 2.
+  router.post("/admin/test-account", auth, (req, res) => {
+    const role = req.user?.role;
+    const scopes = req.user?.scopes;
+    const isAdmin = role === "admin" || role === "sovereign" || role === "owner" || (Array.isArray(scopes) && scopes.includes("*"));
+    if (!isAdmin) return res.status(403).json({ ok: false, error: "admin only" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    const userId = String(req.body?.userId || "");
+    if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
+    return sendLayer(res, setTestAccount(canonicalSocial(STATE), userId, req.body?.isTestAccount !== false));
+  });
 
   // Override POST /api/social/post (server.js always 200s {ok:false} and
   // may stamp userId "anon"). Posting never consults brains or an LLM.

@@ -86,7 +86,8 @@ describe("social post visibility", () => {
     assert.equal(texts(forYouFeed(STATE, "bob").posts).includes("diary"), false);
     assert.equal(hashtagPosts(STATE, "alice", "diary").posts.length, 1);
     assert.equal(hashtagPosts(STATE, "bob", "diary").posts.length, 0);
-    assert.ok(texts(getTrendingContent(STATE, { hours: 48, viewerId: "alice" }).content).includes("diary"));
+    // Dossier S8: a private post never ranks in Trending, not even in its author's own.
+    assert.equal(texts(getTrendingContent(STATE, { hours: 48, viewerId: "alice" }).content).includes("diary"), false);
     assert.equal(texts(getTrendingContent(STATE, { hours: 48, viewerId: "bob" }).content).includes("diary"), false);
   });
 

@@ -8,6 +8,7 @@
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { ensureSocialHydrated, loadPersistedProfile, scheduleSocialFlush } from "../lib/social-persist.js";
 import { assertSocialRate, duplicatePost, linkHeavyNewAccount } from "../lib/social-safety.js";
+import { isFixturePost } from "../lib/social-fixtures.js";
 
 
 // ── Realtime emit hookup (Phase 11, Item 4) ─────────────────────────────
@@ -1348,6 +1349,7 @@ export function getForYouFeed(STATE, userId, { limit = 30, offset = 0 } = {}) {
   for (const post of social.posts.values()) {
     if (post.expiresAt && new Date(post.expiresAt).getTime() < now) continue;
     if (!canViewPost(userId, post, STATE)) continue;
+    if (post.userId !== userId && isFixturePost(social, post)) continue;
     const engagement = getEngagementScore(post);
     const recency = getRecencyBoost(post.createdAt);
     let interestOverlap = 1;
@@ -1390,6 +1392,7 @@ export function getExploreFeed(STATE, { limit = 30, offset = 0, topic, viewerId 
     // Explore stays a public surface, including for the author.
     if (postAudience(post) !== "public") continue;
     if (!canViewPost(viewerId, post, STATE)) continue;
+    if (isFixturePost(social, post)) continue;
     const recency = getRecencyBoost(post.createdAt);
     scored.push({ post, score: (getEngagementScore(post) + 1) * recency });
   }
@@ -2250,7 +2253,10 @@ export function getTrendingContent(STATE, { limit = 20, hours = 24, viewerId = n
 
   for (const post of social.posts.values()) {
     if (new Date(post.createdAt).getTime() < cutoff) continue;
+    // A private post never trends, not even for its author. Followers-only posts still trend for the author's followers (pinned in social-post-visibility).
+    if (postAudience(post) === "private") continue;
     if (!canViewPost(viewerId, post, STATE)) continue;
+    if (isFixturePost(social, post)) continue;
     scored.push({ post: serializePost(post), score: getTrendingScore(post) });
   }
 
@@ -2265,7 +2271,9 @@ export function getTrendingCreators(STATE, { limit = 20, days = 7, viewerId = nu
 
   for (const post of social.posts.values()) {
     if (new Date(post.createdAt).getTime() < cutoff) continue;
+    if (postAudience(post) === "private") continue;
     if (!canViewPost(viewerId, post, STATE)) continue;
+    if (isFixturePost(social, post)) continue;
     const uid = post.userId;
     if (!creatorStats.has(uid)) {
       creatorStats.set(uid, { userId: uid, engagementTotal: 0, postCount: 0, followerGrowth: 0 });
