@@ -22,11 +22,15 @@ test('no Add {currentType} button is rendered anywhere', () => {
   assert.ok(!/Add \{currentType\}<\/button>/.test(SRC));
 });
 
-test('the header New {currentType} create button survives', () => {
-  assert.match(SRC, /New \{currentType\}<\/button>/);
+// Changed on purpose (Home step 12): one create action per room. The shell button (MODE_CTA)
+// is it; the in-list 'New {type}' button is gone.
+test('one create action per room: the shell button stays, the in-list New button is gone', () => {
+  assert.ok(!/New \{TYPE_NAMES\[currentType as ArtifactType\]\?\.one \?\? 'record'\}<\/button>/.test(SRC));
+  assert.match(SRC, /cta=\{mode === 'Projects'[^}]*label: MODE_CTA\[mode\]/);
 });
 
-test('the empty state keeps its heading and guidance text', () => {
-  assert.match(SRC, /No \{currentType\}s found/);
-  assert.match(SRC, /Create one to get started\./);
+// Changed on purpose (Home step 4): plain words. The empty state reads from TYPE_NAMES.
+test('the empty state keeps a plain-words heading', () => {
+  assert.match(SRC, /TYPE_NAMES\[currentType as ArtifactType\]\?\.none \?\? 'Nothing here yet'/);
+  assert.match(SRC, /none: 'No one added yet'/);
 });
