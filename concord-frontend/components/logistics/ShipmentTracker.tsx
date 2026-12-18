@@ -10,8 +10,11 @@ export interface Shipment {
   trackingNumber: string | null;
   reference?: string;
   carrier: 'UPS' | 'FedEx' | 'USPS' | 'DHL' | 'Other';
-  from: string;
-  to: string;
+  /** The server stores origin/destination; from/to kept for older saved rows. */
+  origin?: string;
+  destination?: string;
+  from?: string;
+  to?: string;
   status: 'label_created' | 'picked_up' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'exception';
   currentLocation?: string;
   etaDate?: string;
@@ -114,7 +117,7 @@ export function ShipmentTracker() {
                     <span className={cn('ml-auto text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded font-bold', st.color)}>{st.label}</span>
                   </div>
                   <div className="text-[10px] text-gray-400 mt-0.5 flex items-center gap-3 flex-wrap">
-                    <span className="inline-flex items-center gap-0.5"><MapPin className="w-3 h-3" /> {s.from} → {s.to}</span>
+                    <span className="inline-flex items-center gap-0.5"><MapPin className="w-3 h-3" /> {s.origin || s.from || 'Unknown origin'} → {s.destination || s.to || 'Unknown destination'}</span>
                     {s.currentLocation && <span>Now: {s.currentLocation}</span>}
                     {s.etaDate && <span>ETA: {new Date(s.etaDate).toLocaleDateString()}</span>}
                     <span>{events.length} events</span>
