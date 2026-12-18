@@ -1018,18 +1018,51 @@ export default function registerMentalhealthActions(registerLensAction) {
     },
   };
 
+  // One plain line under each step so nobody has to know the method first.
+  const WORKSHEET_HELP = {
+    situation: "Just the facts: where, when, who. No opinions yet.",
+    emotion: "Name the feeling in a word or two and rate how strong it is, 0 to 100.",
+    automaticThought: "The first thought that popped up, in your own words.",
+    evidenceFor: "What actually happened that supports this thought?",
+    evidenceAgainst: "What happened that does not fit the thought? Think of a friend's view.",
+    balancedThought: "A fairer way to say it that fits both sides.",
+    outcomeEmotion: "How strong is the feeling now, 0 to 100?",
+    trigger: "What set this off: an event, a message, a memory?",
+    distortion: "Common ones: all-or-nothing, mind-reading, catastrophising. It is fine to guess.",
+    reframe: "Say it the way you would to someone you care about.",
+    actionStep: "Something small you can do in the next day.",
+    promptingEvent: "What happened right before the feeling?",
+    interpretation: "What are you assuming about what it means?",
+    factualAssessment: "What would a camera have recorded?",
+    fitsFacts: "Yes, partly or no.",
+    skillToUse: "For example: opposite action, self-soothe, ask for what you need.",
+    urge: "What does the feeling push you to do?",
+    justified: "Would acting on it help you right now?",
+    oppositeAction: "The reverse of the urge, done fully.",
+    result: "How did you feel after?",
+  };
+
   registerLensAction("mental-health", "worksheet-templates", (_ctx, _a, _params = {}) => {
     const templates = Object.entries(WORKSHEET_TEMPLATES).map(([id, t]) => ({
-      id, title: t.title, modality: t.modality, fieldCount: t.fields.length, fields: t.fields,
+      id, title: t.title, modality: t.modality, fieldCount: t.fields.length,
+      fields: t.fields.map((f) => ({ ...f, help: WORKSHEET_HELP[f.key] || "" })),
     }));
     return { ok: true, result: { templates, count: templates.length } };
   });
 
+  // Saves one worksheet. `status: "draft"` keeps what is filled so far and the
+  // step the person is on, so a half-done worksheet reopens where it stopped;
+  // `status: "done"` (the default) needs at least one answer. Pass `id` to
+  // update the same worksheet instead of starting another.
   registerLensAction("mental-health", "worksheet-save", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const tplId = String(params.templateId || "");
+    const list = mhListB(s.worksheets, mhAid(ctx));
+    let ws = params.id ? list.find((w) => w.id === String(params.id)) : null;
+    if (params.id && !ws) return { ok: false, error: "worksheet not found" };
+    const tplId = String(ws ? ws.templateId : params.templateId || "");
     const tpl = WORKSHEET_TEMPLATES[tplId];
     if (!tpl) return { ok: false, error: "unknown worksheet template" };
+    const status = params.status === "draft" ? "draft" : "done";
     const responses = {};
     const input = params.responses && typeof params.responses === "object" ? params.responses : {};
     let answered = 0;
@@ -1038,21 +1071,25 @@ export default function registerMentalhealthActions(registerLensAction) {
       responses[f.key] = v || null;
       if (v) answered += 1;
     }
-    if (!answered) return { ok: false, error: "at least one field must be filled in" };
-    const worksheet = {
-      id: mhId("wks"), templateId: tplId, title: tpl.title, modality: tpl.modality,
-      responses, answered, totalFields: tpl.fields.length,
-      date: mhDay(mhNow()), at: mhNow(),
-    };
-    mhListB(s.worksheets, mhAid(ctx)).push(worksheet);
+    if (!answered && !(status === "draft" && ws)) {
+      return { ok: false, error: "at least one field must be filled in" };
+    }
+    const step = Math.max(0, Math.min(tpl.fields.length - 1, Math.round(Number(params.step) || 0)));
+    const now = mhNow();
+    if (!ws) {
+      ws = { id: mhId("wks"), templateId: tplId, title: tpl.title, modality: tpl.modality, date: mhDay(now), at: now };
+      list.push(ws);
+    }
+    Object.assign(ws, { responses, answered, totalFields: tpl.fields.length, status, step, at: now });
     saveMhState();
-    return { ok: true, result: { worksheet, riskFlag: riskCheck(Object.values(responses).filter(Boolean)).flag } };
+    return { ok: true, result: { worksheet: ws, riskFlag: riskCheck(Object.values(responses).filter(Boolean)).flag } };
   });
 
   registerLensAction("mental-health", "worksheet-list", (ctx, _a, params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    let list = [...(s.worksheets.get(mhAid(ctx)) || [])];
+    let list = [...(s.worksheets.get(mhAid(ctx)) || [])].map((w) => ({ status: "done", step: 0, ...w }));
     if (params.templateId) list = list.filter((w) => w.templateId === String(params.templateId));
+    if (params.status) list = list.filter((w) => w.status === String(params.status));
     list.sort((a, b) => b.at.localeCompare(a.at));
     return { ok: true, result: { worksheets: list, count: list.length } };
   });
@@ -1141,7 +1178,7 @@ export default function registerMentalhealthActions(registerLensAction) {
       .sort((a, b) => a.date.localeCompare(b.date));
     const sleep = (s.sleep.get(userId) || []).filter((x) => x.date >= cutoff);
     const sessions = (s.sessions.get(userId) || []).filter((x) => x.date >= cutoff);
-    const worksheets = (s.worksheets.get(userId) || []).filter((w) => w.date >= cutoff);
+    const worksheets = (s.worksheets.get(userId) || []).filter((w) => w.date >= cutoff && w.status !== "draft");
     const gratitude = (s.gratitude.get(userId) || []).filter((g) => g.date >= cutoff);
 
     const moodAvg = moods.length
