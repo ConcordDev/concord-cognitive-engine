@@ -38,3 +38,18 @@ export function formatMoney(n: number): string {
 export function remainingLabel(income: number, budgeted: number): { show: boolean; value: number } {
   return income > 0 ? { show: true, value: income - budgeted } : { show: false, value: 0 };
 }
+
+/** The next due date for a repeating bill: weekly, monthly or yearly, kept in the same month-end when it can't fit. */
+export function nextDueDate(due: string, frequency: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
+  if (!m) return due;
+  const y = Number(m[1]); const mo = Number(m[2]) - 1; const d = Number(m[3]);
+  if (frequency === 'weekly') {
+    const t = new Date(Date.UTC(y, mo, d + 7));
+    return t.toISOString().slice(0, 10);
+  }
+  const addMonths = frequency === 'yearly' ? 12 : 1;
+  const first = new Date(Date.UTC(y, mo + addMonths, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(d, lastDay))).toISOString().slice(0, 10);
+}

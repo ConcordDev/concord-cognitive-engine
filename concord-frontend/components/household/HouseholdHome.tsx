@@ -20,7 +20,8 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
-import { daysUntil, formatMoney, billsDueWithin, localDateString, remainingLabel } from '@/components/household/household-math';
+import { daysUntil, formatMoney, billsDueWithin, localDateString, remainingLabel, nextDueDate } from '@/components/household/household-math';
+import { lensRun } from '@/lib/api/client';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { ds } from '@/lib/design-system';
@@ -95,7 +96,7 @@ interface CalendarEvent {
 }
 interface BudgetEntry {
   name: string; category: string; amount: number; dueDate: string;
-  isRecurring: boolean; splitAmong: string[]; isPaid: boolean;
+  isRecurring: boolean; nextMade?: boolean; frequency?: string; paidBy?: string; splitAmong: string[]; isPaid: boolean;
   entryType: string; notes: string;
 }
 interface EmergencyContact {
@@ -498,10 +499,21 @@ export function HouseholdHome() {
 
   const toggleBillPaid = async (item: LensItem<ArtifactData>) => {
     const d = item.data as unknown as BudgetEntry;
+    const becomingPaid = !d.isPaid;
     await update(item.id, {
-      data: { ...d as unknown as Record<string, unknown>, isPaid: !d.isPaid },
+      data: { ...d as unknown as Record<string, unknown>, isPaid: becomingPaid },
       meta: { status: d.isPaid ? 'active' : 'completed' },
     });
+    if (!becomingPaid) return;
+    // A split bill joins the one balance (once; the server skips repeats), so settling up shows it.
+    if (Array.isArray(d.splitAmong) && d.splitAmong.length > 1 && d.paidBy && d.amount > 0) {
+      await lensRun('household', 'expense-add', { description: item.title, amount: d.amount, category: d.category || 'Other', paidBy: d.paidBy, splitAmong: d.splitAmong, sourceId: `bill:${item.id}` });
+    }
+    // A repeating bill makes the next one when this one is paid.
+    if (d.isRecurring && d.dueDate && !(d as { nextMade?: boolean }).nextMade) {
+      await create({ title: item.title, data: { ...d as unknown as Record<string, unknown>, isPaid: false, dueDate: nextDueDate(d.dueDate, d.frequency || 'monthly'), nextMade: false }, meta: { status: 'active' } });
+      await update(item.id, { data: { ...d as unknown as Record<string, unknown>, isPaid: true, nextMade: true }, meta: { status: 'completed' } });
+    }
   };
 
   /* ---- render: status badge ---- */
@@ -1519,8 +1531,16 @@ export function HouseholdHome() {
               <div><label className={ds.label}>Due Date</label><input type="date" className={ds.input} value={(formData.dueDate as string) || ''} onChange={e => setFormData({ ...formData, dueDate: e.target.value })} /></div>
             </div>
             <div><label className={ds.label}>Split Among (comma-separated)</label><input className={ds.input} value={((formData.splitAmong as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, splitAmong: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} placeholder="Alice, Bob" /></div>
+            {((formData.splitAmong as string[]) || []).length > 1 && (
+              <div><label className={ds.label}>Paid by</label><input className={ds.input} value={(formData.paidBy as string) || ''} onChange={e => setFormData({ ...formData, paidBy: e.target.value })} placeholder="Who paid it?" /></div>
+            )}
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2"><input type="checkbox" id="isRecurringBudget" checked={(formData.isRecurring as boolean) || false} onChange={e => setFormData({ ...formData, isRecurring: e.target.checked })} /><label htmlFor="isRecurringBudget" className={ds.label}>Recurring</label></div>
+              {Boolean(formData.isRecurring) && (
+                <select aria-label="How often" className={ds.select} value={(formData.frequency as string) || 'monthly'} onChange={e => setFormData({ ...formData, frequency: e.target.value })}>
+                  <option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option>
+                </select>
+              )}
               <div className="flex items-center gap-2"><input type="checkbox" id="isPaid" checked={(formData.isPaid as boolean) || false} onChange={e => setFormData({ ...formData, isPaid: e.target.checked })} /><label htmlFor="isPaid" className={ds.label}>Paid</label></div>
             </div>
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="household" draftKey="budget_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={2} /></div>

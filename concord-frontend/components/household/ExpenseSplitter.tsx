@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Receipt, Plus, Trash2, Check, Loader2, ArrowRight, Scale } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { formatMoney } from '@/components/household/household-math';
 
 interface Expense {
   id: string; description: string; amount: number; category: string;
@@ -20,7 +21,8 @@ interface Transfer { from: string; to: string; amount: number }
 interface BalanceResult { balances: Balance[]; transfers: Transfer[]; unsettledExpenses: number }
 
 const CATEGORIES = ['Groceries', 'Utilities', 'Rent', 'Dining', 'Transport', 'Entertainment', 'Other'];
-const emptyForm = { description: '', amount: '', category: 'Groceries', paidBy: '', splitAmong: '' };
+const emptyForm = { description: '', amount: '', category: 'Groceries', paidBy: '', splitAmong: '', splitMode: 'equal', splitValues: '' };
+const MODE_HINT: Record<string, string> = { equal: '', shares: 'Shares for each person in order, like 2, 1', percent: 'Percent for each person in order, adding to 100', exact: 'Amount for each person in order, adding to the total' };
 
 export function ExpenseSplitter() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -30,6 +32,7 @@ export function ExpenseSplitter() {
   const [busy, setBusy] = useState(false);
   const [unsettledOnly, setUnsettledOnly] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [error, setError] = useState('');
 
   const refresh = useCallback(async (filter: boolean) => {
     const [el, bl] = await Promise.all([
@@ -46,13 +49,21 @@ export function ExpenseSplitter() {
     const amount = Number(form.amount);
     const splitAmong = form.splitAmong.split(',').map(s => s.trim()).filter(Boolean);
     if (!form.description.trim() || !(amount > 0) || !form.paidBy.trim() || splitAmong.length === 0) return;
+    setError('');
+    let splits: Record<string, number> | undefined;
+    if (form.splitMode !== 'equal') {
+      const vals = form.splitValues.split(',').map(v => Number(v.trim()));
+      if (vals.length !== splitAmong.length || vals.some(v => !Number.isFinite(v))) { setError(`Give ${splitAmong.length} numbers, one for each person.`); return; }
+      splits = Object.fromEntries(splitAmong.map((p, i) => [p, vals[i]]));
+    }
     setBusy(true);
-    await lensRun('household', 'expense-add', {
+    const { data } = await lensRun('household', 'expense-add', {
       description: form.description.trim(), amount, category: form.category,
-      paidBy: form.paidBy.trim(), splitAmong,
+      paidBy: form.paidBy.trim(), splitAmong, splitMode: form.splitMode, splits,
     });
-    setForm(emptyForm);
     setBusy(false);
+    if (!data?.ok) { setError(data?.error || 'Could not save that expense.'); return; }
+    setForm(emptyForm);
     await refresh(unsettledOnly);
   }
   async function settle(id: string, settled: boolean) {
@@ -91,6 +102,15 @@ export function ExpenseSplitter() {
           className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
         <input value={form.splitAmong} onChange={e => setForm({ ...form, splitAmong: e.target.value })} placeholder="Split among (comma-sep)"
           className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+        <select value={form.splitMode} onChange={e => setForm({ ...form, splitMode: e.target.value })} aria-label="How to split"
+          className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
+          <option value="equal">Split equally</option><option value="shares">By shares</option><option value="percent">By percent</option><option value="exact">Exact amounts</option>
+        </select>
+        {form.splitMode !== 'equal' && (
+          <input value={form.splitValues} onChange={e => setForm({ ...form, splitValues: e.target.value })} placeholder={MODE_HINT[form.splitMode]}
+            className="col-span-2 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+        )}
+        {error && <p role="alert" className="col-span-full text-[11px] text-rose-300">{error}</p>}
         <button onClick={add} disabled={busy || !form.description.trim() || !(Number(form.amount) > 0) || !form.paidBy.trim() || !form.splitAmong.trim()}
           className="px-2.5 py-1 text-xs rounded bg-amber-700 hover:bg-amber-500 text-white font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1">
           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}Add
@@ -106,7 +126,7 @@ export function ExpenseSplitter() {
             {bal.balances.map(b => (
               <span key={b.person} className={cn('text-[11px] px-2 py-0.5 rounded',
                 b.net > 0.005 ? 'bg-emerald-950/60 text-emerald-300' : b.net < -0.005 ? 'bg-rose-950/60 text-rose-300' : 'bg-zinc-800 text-zinc-400')}>
-                {b.person}: {b.net >= 0 ? '+' : ''}${b.net.toFixed(2)}
+                {b.person}: {b.net >= 0 ? '+' : ''}{formatMoney(b.net)}
               </span>
             ))}
           </div>
@@ -117,7 +137,7 @@ export function ExpenseSplitter() {
                   <span className="text-rose-300">{t.from}</span>
                   <ArrowRight className="w-3 h-3 text-zinc-600" />
                   <span className="text-emerald-300">{t.to}</span>
-                  <span className="text-amber-400 font-semibold">${t.amount.toFixed(2)}</span>
+                  <span className="text-amber-400 font-semibold">{formatMoney(t.amount)}</span>
                 </li>
               ))}
             </ul>

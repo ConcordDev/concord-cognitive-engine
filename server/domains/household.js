@@ -54,6 +54,38 @@ function maintenanceState(item, todayNum, fallbackInterval = 0) {
   const daysUntil = dueNum - todayNum;
   return { state: daysUntil < 0 ? "overdue" : "dated", nextDue: isoDay(dueNum), daysUntil };
 }
+// computeOwed — what each person owes of one expense. Always sums to exactly the amount in cents:
+// the last person takes the rounding remainder. Modes: equal | shares | percent | exact.
+export function computeOwed(amount, people, mode, splits) {
+  const cents = Math.round(amount * 100);
+  const m = ["equal", "shares", "percent", "exact"].includes(mode) ? mode : "equal";
+  const owedCents = {};
+  if (m === "equal") {
+    const base = Math.floor(cents / people.length);
+    people.forEach((p, i) => { owedCents[p] = base + (i < cents - base * people.length ? 1 : 0); });
+  } else {
+    const vals = people.map((p) => Number(splits?.[p]));
+    if (vals.some((v) => !Number.isFinite(v) || v < 0)) return { ok: false, error: "every person needs a number of 0 or more" };
+    if (m === "exact") {
+      const sum = vals.reduce((a, b) => a + Math.round(b * 100), 0);
+      if (sum !== cents) return { ok: false, error: "the amounts must add up to the total" };
+      people.forEach((p, i) => { owedCents[p] = Math.round(vals[i] * 100); });
+    } else {
+      const total = vals.reduce((a, b) => a + b, 0);
+      if (m === "percent" && Math.abs(total - 100) > 0.001) return { ok: false, error: "the percentages must add up to 100" };
+      if (!(total > 0)) return { ok: false, error: "shares must add up to more than 0" };
+      let used = 0;
+      people.forEach((p, i) => {
+        const c = i === people.length - 1 ? cents - used : Math.floor((cents * vals[i]) / total);
+        owedCents[p] = c; used += c;
+      });
+    }
+  }
+  const owed = {};
+  for (const p of people) owed[p] = owedCents[p] / 100;
+  return { ok: true, mode: m, owed };
+}
+
 export default function registerHouseholdActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -1469,6 +1501,13 @@ export default function registerHouseholdActions(registerLensAction) {
       ? params.splitAmong.map((x) => hmClean(x, 60)).filter(Boolean)
       : [];
     if (splitAmong.length === 0) return { ok: false, error: "splitAmong must list at least one member" };
+    const owedRes = computeOwed(amount, splitAmong, params.splitMode, params.splits);
+    if (!owedRes.ok) return { ok: false, error: owedRes.error };
+    const sourceId = hmClean(params.sourceId, 80);
+    if (sourceId) {
+      const dup = hmList(s.expenses, hmActor(ctx)).find((e) => e.sourceId === sourceId);
+      if (dup) return { ok: true, result: { expense: dup, existing: true } };
+    }
     const share = Math.round((amount / splitAmong.length) * 100) / 100;
     const expense = {
       id: hmId("ex"),
@@ -1477,7 +1516,10 @@ export default function registerHouseholdActions(registerLensAction) {
       category: hmClean(params.category, 40) || "Other",
       paidBy,
       splitAmong,
+      splitMode: owedRes.mode,
+      owed: owedRes.owed,
       sharePerPerson: share,
+      sourceId: sourceId || "",
       date: hmClean(params.date, 10) || hmNow().slice(0, 10),
       settled: false,
       createdAt: hmNow(),
@@ -1529,9 +1571,10 @@ export default function registerHouseholdActions(registerLensAction) {
     for (const e of expenses) {
       touch(e.paidBy);
       net[e.paidBy] += e.amount;
-      for (const m of e.splitAmong) {
-        touch(m);
-        net[m] -= e.sharePerPerson;
+      if (e.owed) {
+        for (const [m, v] of Object.entries(e.owed)) { touch(m); net[m] -= v; }
+      } else {
+        for (const m of e.splitAmong) { touch(m); net[m] -= e.sharePerPerson; }
       }
     }
     const balances = Object.entries(net)
