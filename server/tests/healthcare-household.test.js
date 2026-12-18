@@ -159,3 +159,63 @@ describe("summary export round trip (FHIR)", () => {
     assert.equal(r.person.kind, "pet"); assert.equal(r.person.species, "dog");
   });
 });
+
+describe("vaccines due (CDC routine schedule)", () => {
+  const born = (yearsAgo, extraMonths = 0) => {
+    const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - yearsAgo); d.setUTCMonth(d.getUTCMonth() - extraMonths); d.setUTCDate(15);
+    return d.toISOString().slice(0, 10);
+  };
+  const person = (dob) => hc("people-add", { kind: "dependent", name: "Kid", dob }).result.person;
+  const due = (p) => hc("vaccines-due", { patientId: p.id }).result;
+  const ids = (r, s) => r.items.filter((i) => i.status === s).map((i) => i.id).sort();
+
+  it("carries its source and year, and a caveat", () => {
+    const r = due(person(born(0, 1)));
+    assert.match(r.source, /cdc\.gov/); assert.equal(r.scheduleYear, 2025); assert.ok(r.caveat.length > 40);
+  });
+  it("age 0 (newborn): hepatitis B is due, nothing from the 12-month series yet", () => {
+    const r = due(person(born(0)));
+    assert.ok(ids(r, "due").includes("hepb"));
+    assert.ok(!ids(r, "due").includes("mmr"));
+  });
+  it("age 4: MMR, DTaP, polio due when nothing is recorded; recorded doses reduce the count", () => {
+    const p = person(born(4, 2));
+    const r = due(p);
+    for (const id of ["dtap", "mmr", "var", "ipv"]) assert.ok(ids(r, "due").includes(id), id);
+    assert.ok(!ids(r, "due").includes("tdap")); // teen vaccine not yet
+    hc("immunizations-add", { patientId: p.id, vaccine: "MMR", administeredAt: "2020-01-01" });
+    hc("immunizations-add", { patientId: p.id, vaccine: "MMR", administeredAt: "2024-01-01" });
+    assert.ok(!ids(due(p), "due").includes("mmr"));
+    assert.ok(ids(due(p), "complete").includes("mmr"));
+  });
+  it("age 8: no teen vaccines yet; HPV/Tdap show as coming up within six months only", () => {
+    const r = due(person(born(8)));
+    assert.ok(!ids(r, "due").includes("hpv") && !ids(r, "due").includes("tdap"));
+    assert.ok(!r.items.some((i) => i.id === "hpv"));
+  });
+  it("age 12: Tdap, HPV and meningococcal ACWY are due", () => {
+    const r = due(person(born(12, 2)));
+    for (const id of ["tdap", "hpv", "menacwy"]) assert.ok(ids(r, "due").includes(id), id);
+  });
+  it("adults: Td/Tdap due with no record or an old one, and not after a recent one", () => {
+    const p = person(born(35));
+    assert.ok(ids(due(p), "due").includes("tdtdap"));
+    hc("immunizations-add", { patientId: p.id, vaccine: "Tdap", administeredAt: new Date().toISOString().slice(0, 10) });
+    assert.ok(!ids(due(p), "due").includes("tdtdap"));
+  });
+  it("needs a date of birth, and is not a human schedule for a pet", () => {
+    assert.equal(due(person("")).reason, "needs_dob");
+    const pet = hc("people-add", { kind: "pet", name: "Rex", species: "dog" }).result.person;
+    assert.equal(due(pet).reason, "pet");
+  });
+  it("edit and delete a vaccine record; account B can't", () => {
+    const p = person(born(4));
+    const im = hc("immunizations-add", { patientId: p.id, vaccine: "MMR", administeredAt: "2024-01-01" }).result.immunization;
+    assert.equal(hc("immunizations-update", { id: im.id, administeredAt: "2024-02-02" }).result.immunization.administeredAt, "2024-02-02");
+    assert.equal(hc("immunizations-update", { id: im.id, administeredAt: "2999-01-01" }).ok, false);
+    assert.equal(hc("immunizations-update", { id: im.id, vaccine: "x" }, u2).ok, false);
+    assert.equal(hc("immunizations-delete", { id: im.id }, u2).ok, false);
+    assert.equal(hc("immunizations-delete", { id: im.id }).ok, true);
+    assert.equal(hc("immunizations-list", { patientId: p.id }).result.immunizations.length, 0);
+  });
+});

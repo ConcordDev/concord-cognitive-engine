@@ -8,6 +8,7 @@ import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
+import { SCHEDULE_META, CHILD_SERIES, FLU, ADULT_REPEAT, ADULT_ONCE } from "../lib/cdc-immunization-schedule.js";
 
 export default function registerHealthcareActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -1599,6 +1600,90 @@ export default function registerHealthcareActions(registerLensAction) {
     saveStateIfAvailable();
     return { ok: true, result: { immunization: imm } };
   });
+
+  registerLensAction("healthcare", "immunizations-update", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const imm = bucketH(s.immunizations, aidH(ctx)).find((i) => i.id === String(params.id || ""));
+    if (!imm) return { ok: false, error: "vaccine record not found" };
+    if (params.vaccine != null) { const v = String(params.vaccine).trim(); if (!v) return { ok: false, error: "invalid_input", message: "Vaccine name can't be empty." }; imm.vaccine = v.slice(0, 120); }
+    if (params.administeredAt != null) {
+      const d = String(params.administeredAt);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)) || Date.parse(`${d}T00:00:00Z`) > Date.now() + 86400000) return { ok: false, error: "invalid_input", message: "Date must be a past date like 2024-03-01." };
+      imm.administeredAt = d;
+    }
+    for (const k of ["lotNumber", "site", "manufacturer", "doseSeries", "administeredBy", "cvx"]) if (params[k] != null) imm[k] = String(params[k]).slice(0, 80);
+    saveStateIfAvailable();
+    return { ok: true, result: { immunization: imm } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("healthcare", "immunizations-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = bucketH(s.immunizations, aidH(ctx));
+    const i = list.findIndex((x) => x.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "vaccine record not found" };
+    list.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: true } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  /**
+   * vaccines-due — the CDC routine schedule (static, sourced and dated in
+   * lib/cdc-immunization-schedule.js) against what is recorded for one person.
+   * "due" means the schedule expects this dose by their age and no matching
+   * record exists. A missing record is not proof the dose was never given.
+   */
+  registerLensAction("healthcare", "vaccines-due", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const person = bucketH(s.patients, userId).find((p) => p.id === String(params.patientId || ""));
+    if (!person) return { ok: false, error: "person not found" };
+    const base = { source: SCHEDULE_META.source, scheduleYear: SCHEDULE_META.scheduleYear, caveat: SCHEDULE_META.caveat };
+    if (person.kind === "pet") return { ok: true, result: { ...base, supported: false, reason: "pet", message: "This is the human schedule. Ask your vet which vaccines your pet needs.", items: [] } };
+    if (!person.dob) return { ok: true, result: { ...base, supported: false, reason: "needs_dob", message: "Add a date of birth to see which vaccines are due.", items: [] } };
+    const today = params.today ? new Date(`${String(params.today).slice(0, 10)}T00:00:00Z`) : new Date();
+    const born = new Date(`${person.dob}T00:00:00Z`);
+    let months = (today.getUTCFullYear() - born.getUTCFullYear()) * 12 + today.getUTCMonth() - born.getUTCMonth();
+    if (today.getUTCDate() < born.getUTCDate()) months--;
+    if (months < 0) return { ok: true, result: { ...base, supported: false, reason: "future_dob", message: "That date of birth is in the future.", items: [] } };
+    const years = Math.floor(months / 12);
+    const records = bucketH(s.immunizations, userId).filter((i) => i.patientId === person.id);
+    const matches = (re) => records.filter((r) => re.test(`${r.vaccine} ${r.cvx || ""}`));
+    const items = [];
+    const monthsAgo = (iso) => { const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`); return (today.getUTCFullYear() - d.getUTCFullYear()) * 12 + today.getUTCMonth() - d.getUTCMonth(); };
+    if (months < 19 * 12) {
+      for (const sr of CHILD_SERIES) {
+        const have = matches(sr.match).length;
+        const expected = sr.atMonths.filter((m) => m <= months).length;
+        if (have >= sr.atMonths.length) { items.push({ id: sr.id, name: sr.name, status: "complete", have, of: sr.atMonths.length }); continue; }
+        if (have < expected) items.push({ id: sr.id, name: sr.name, status: "due", dose: have + 1, of: sr.atMonths.length, have, recommendedAtMonths: sr.atMonths[have] });
+        else if (sr.atMonths[have] - months <= 6) items.push({ id: sr.id, name: sr.name, status: "coming_up", dose: have + 1, of: sr.atMonths.length, have, recommendedAtMonths: sr.atMonths[have] });
+      }
+      if (months >= FLU.fromMonths) {
+        const recent = matches(FLU.match).some((r) => monthsAgo(r.administeredAt) < 12);
+        if (!recent) items.push({ id: FLU.id, name: FLU.name, status: "due", dose: null, have: matches(FLU.match).length });
+      }
+    } else {
+      for (const sr of ADULT_REPEAT) {
+        const last = matches(sr.match).map((r) => r.administeredAt).sort().pop();
+        if (!last || monthsAgo(last) >= sr.everyYears * 12) items.push({ id: sr.id, name: sr.name, status: "due", dose: null, have: matches(sr.match).length, last: last || null });
+      }
+      for (const sr of ADULT_ONCE) {
+        if (years < sr.fromYears) continue;
+        const have = matches(sr.match).length;
+        if (have < sr.doses) items.push({ id: sr.id, name: sr.name, status: "due", dose: have + 1, of: sr.doses, have });
+        else items.push({ id: sr.id, name: sr.name, status: "complete", have, of: sr.doses });
+      }
+      const recent = matches(FLU.match).some((r) => monthsAgo(r.administeredAt) < 12);
+      if (!recent) items.push({ id: FLU.id, name: FLU.name, status: "due", dose: null, have: matches(FLU.match).length });
+    }
+    return { ok: true, result: { ...base, supported: true, ageMonths: months, ageYears: years, items, due: items.filter((x) => x.status === "due").length } };
+    } catch (e) { return handlerFailure(e); }
+});
 
   // ── Encounters + SOAP notes ──────────────────────────────────
 

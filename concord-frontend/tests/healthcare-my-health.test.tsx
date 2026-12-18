@@ -18,6 +18,8 @@ vi.mock('@/lib/api/client', () => {
     if (action === 'med-list') return { data: { ok: true, result: { medications: [{ id: 'm1', name: 'Warfarin', quantity: 10, refillsRemaining: 1 }, { id: 'm2', name: 'Ibuprofen', quantity: 5, refillsRemaining: 0 }] } } };
     if (action === 'refill-list') return { data: { ok: true, result: { refills: [] } } };
     if (action === 'refills-due') return { data: { ok: true, result: { due: [] } } };
+    if (action === 'vaccines-due') return { data: { ok: true, result: { supported: true, source: 'CDC routine immunization schedules', scheduleYear: 2025, caveat: 'Routine only.', items: [{ id: 'mmr', name: 'MMR (measles, mumps, rubella)', status: 'due', dose: 2, of: 2 }, { id: 'hepb', name: 'Hepatitis B', status: 'complete' }] } } };
+    if (action === 'immunizations-list') return { data: { ok: true, result: { immunizations: [{ id: 'i1', vaccine: 'Hepatitis B', administeredAt: '2019-01-01' }] } } };
     if (action === 'appointment-list') return { data: { ok: true, result: { appointments: [] } } };
     if (action === 'drugInteractionCheck') return { data: { ok: true, result: { interactions: [{ drug1: 'Warfarin', drug2: 'Ibuprofen', sentence: 'NSAIDs increase bleeding risk.', labelName: 'Warfarin Sodium', labelDate: '2024-01-01' }], noMatch: [], disclaimer: 'x' } } };
     return { data: { ok: true, result: {} } };
@@ -73,6 +75,17 @@ describe('My Health', () => {
 });
 
 import { summaryHtml } from '@/components/healthcare/healthSummary';
+describe('vaccines section', () => {
+  it('shows what is due with its source and year, hides completed series, and lists recorded vaccines', async () => {
+    people = [{ id: 'p1', kind: 'dependent', displayName: 'Ada', dob: '2018-05-14' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByText(/MMR \(measles, mumps, rubella\) — dose 2 of 2/)).toBeTruthy();
+    expect(screen.getByText(/CDC routine immunization schedules, 2025 schedule/)).toBeTruthy();
+    expect(screen.getByText('Hepatitis B')).toBeTruthy(); // the recorded one
+    expect(screen.queryByText(/Hepatitis B — dose/)).toBeNull();
+  });
+});
+
 describe('one-page summary', () => {
   const base = { name: 'Ada <b>Reyes</b>', kindLabel: 'Someone I care for', dob: '2018-05-14', allergies: [], nkdaAt: null, medicines: [], vaccines: [], appointments: [], printedOn: '12/18/2026' };
   it('says "No allergies recorded yet" when nothing was stated, and escapes names', () => {

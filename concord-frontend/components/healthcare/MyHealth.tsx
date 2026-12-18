@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText, Printer, Download, Upload } from 'lucide-react';
+import { Loader2, Plus, Pill, Calendar, ShieldAlert, UserPlus, FileText, Printer, Download, Upload, Syringe } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { InlineNotice, type Notice } from './InlineNotice';
@@ -23,6 +23,9 @@ interface Due { medId: string; name: string; daysOfSupply: number; urgency: stri
 interface Appt { id: string; title: string; date: string; time: string; place?: string; status: string }
 interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null }
 interface LabelNoMatch { drug1: string; drug2: string; reason: string }
+interface Imm { id: string; vaccine: string; administeredAt: string }
+interface DueItem { id: string; name: string; status: 'due' | 'coming_up' | 'complete'; dose?: number | null; of?: number; recommendedAtMonths?: number }
+interface DueResult { supported: boolean; message?: string; items: DueItem[]; source: string; scheduleYear: number; caveat: string }
 interface CheckResult { interactions: LabelPair[]; noMatch: LabelNoMatch[]; disclaimer?: string }
 
 const KIND_LABEL: Record<Person['kind'], string> = { self: 'Me', dependent: 'Someone I care for', pet: 'A pet' };
@@ -137,19 +140,28 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
   const [loading, setLoading] = useState(true);
   const [medName, setMedName] = useState('');
   const [medStrength, setMedStrength] = useState('');
+  const [imms, setImms] = useState<Imm[]>([]);
+  const [vdue, setVdue] = useState<DueResult | null>(null);
+  const [vName, setVName] = useState('');
+  const [vDate, setVDate] = useState('');
+  const [editVac, setEditVac] = useState<{ id: string; date: string } | null>(null);
+  const [delVac, setDelVac] = useState<string | null>(null);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [checking, setChecking] = useState(false);
   const pid = person.id;
 
   const load = useCallback(async () => {
     try {
-      const [t, m, r, d, a] = await Promise.all([
+      const [t, m, r, d, a, vi, vd] = await Promise.all([
         lensRun<{ doses: Dose[] }>('pharmacy', 'today-doses', { personId: pid }),
         lensRun<{ medications: Med[] }>('pharmacy', 'med-list', { personId: pid }),
         lensRun<{ refills: Refill[] }>('pharmacy', 'refill-list', { personId: pid }),
         lensRun<{ due: Due[] }>('pharmacy', 'refills-due', { personId: pid }),
         lensRun<{ appointments: Appt[] }>({ domain: 'healthcare', action: 'appointment-list', input: { status: 'upcoming', personId: pid } }),
+        lensRun<{ immunizations: Imm[] }>({ domain: 'healthcare', action: 'immunizations-list', input: { patientId: pid } }),
+        lensRun<DueResult>({ domain: 'healthcare', action: 'vaccines-due', input: { patientId: pid } }),
       ]);
+      setImms(vi.data?.result?.immunizations || []); setVdue(vd.data?.result || null);
       setDoses(t.data?.result?.doses || []); setMeds(m.data?.result?.medications || []);
       setRefills(r.data?.result?.refills || []); setDue(d.data?.result?.due || []);
       setAppts(a.data?.result?.appointments || []);
@@ -290,6 +302,55 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
             <p className="text-[10px] italic text-gray-400">{check.disclaimer || 'Not medical advice. Ask a pharmacist or doctor.'}</p>
           </div>
         )}
+      </section>
+
+      <section className={cn(sec, 'lg:col-span-2')} aria-labelledby="mh-vax">
+        <h3 id="mh-vax" className={h}><Syringe className="h-3.5 w-3.5" />Vaccines</h3>
+        {vdue && !vdue.supported && <p className="mb-2 text-xs text-gray-400">{vdue.message}</p>}
+        {vdue?.supported && (
+          <div className="mb-3">
+            {vdue.items.filter((i) => i.status !== 'complete').length === 0
+              ? <p className="text-xs text-gray-300">Nothing on the routine schedule looks due from what is recorded.</p>
+              : <ul className="space-y-1 text-sm">
+                  {vdue.items.filter((i) => i.status !== 'complete').map((i) => (
+                    <li key={i.id} className="text-gray-100">
+                      <span className="mr-2 rounded border border-amber-700/50 bg-amber-950/30 px-1.5 py-0.5 text-[10px] uppercase text-amber-200">{i.status === 'due' ? 'Due' : 'Coming up'}</span>
+                      {i.name}{i.dose && i.of ? ` — dose ${i.dose} of ${i.of}` : ''}
+                    </li>
+                  ))}
+                </ul>}
+            <p className="mt-2 text-[10px] italic text-gray-400">Source: {vdue.source}, {vdue.scheduleYear} schedule. A missing record is not proof a dose was never given. {vdue.caveat}</p>
+          </div>
+        )}
+        {imms.length === 0 ? <p className="text-xs text-gray-400">No vaccines recorded yet.</p> : (
+          <ul className="divide-y divide-white/5 text-sm">
+            {imms.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center gap-3 py-1.5">
+                <span className="flex-1 text-white">{v.vaccine}</span>
+                {editVac?.id === v.id ? (
+                  <span className="inline-flex items-center gap-2">
+                    <input aria-label="Date given" type="date" value={editVac.date} onChange={(e) => setEditVac({ id: v.id, date: e.target.value })} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1 text-xs text-white" />
+                    <button onClick={async () => { if (await run('healthcare', 'immunizations-update', { id: v.id, administeredAt: editVac.date }, 'Vaccine date updated.')) setEditVac(null); }} className="text-xs text-cyan-200 hover:text-white">Save</button>
+                    <button onClick={() => setEditVac(null)} className="text-xs text-gray-400 hover:text-white">Cancel</button>
+                  </span>
+                ) : delVac === v.id ? (
+                  <span className="inline-flex items-center gap-2 text-xs"><span className="text-gray-300">Delete this record?</span>
+                    <button onClick={async () => { await run('healthcare', 'immunizations-delete', { id: v.id }); setDelVac(null); }} className="text-red-300 hover:text-red-200">Yes, delete</button>
+                    <button onClick={() => setDelVac(null)} className="text-gray-400 hover:text-white">Keep</button></span>
+                ) : (
+                  <span className="inline-flex items-center gap-3 text-xs"><span className="text-gray-400">{v.administeredAt}</span>
+                    <button onClick={() => setEditVac({ id: v.id, date: v.administeredAt })} className="text-gray-300 hover:text-white">Edit</button>
+                    <button onClick={() => setDelVac(v.id)} className="text-gray-300 hover:text-red-300">Delete</button></span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input aria-label="Vaccine name" value={vName} onChange={(e) => setVName(e.target.value)} placeholder="Vaccine (MMR, Tdap…)" className="min-w-0 flex-1 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <input aria-label="Vaccine date" type="date" value={vDate} onChange={(e) => setVDate(e.target.value)} className="rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-xs text-white" />
+          <button onClick={async () => { if (!vName.trim() || !vDate) { onNotice({ text: 'Add the vaccine and the date it was given.', tone: 'error' }); return; } if (await run('healthcare', 'immunizations-add', { patientId: pid, vaccine: vName, administeredAt: vDate })) { setVName(''); setVDate(''); } }} className="rounded bg-cyan-500 px-3 py-1.5 text-xs font-bold text-black hover:bg-cyan-400">Record vaccine</button>
+        </div>
       </section>
     </div>
   );
