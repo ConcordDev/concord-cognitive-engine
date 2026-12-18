@@ -48,6 +48,17 @@ export function requestMessageCompose() {
   window.dispatchEvent(new CustomEvent(MESSAGE_COMPOSE_EVENT));
 }
 
+/** One plain sentence for a refused send, never a raw code. */
+export function plainSendError(raw?: string | null): string {
+  const t = String(raw || '').toLowerCase().replace(/_/g, ' ');
+  if (!t) return 'That did not send. Try again.';
+  if (t.includes('yourself')) return "You can't message yourself. Pick someone else.";
+  if (t.includes('block')) return "You can't message this person.";
+  if (t.includes('not found') || t.includes('no such user')) return "We couldn't find that person.";
+  if (t.includes('rate') || t.includes('too many')) return 'Slow down a little, then try again.';
+  return 'That did not send. Try again.';
+}
+
 export function InboxPanel() {
   const [activeLabelId, setActiveLabelId] = useState('inbox');
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -115,9 +126,9 @@ export function InboxPanel() {
       const r = await api.post('/api/social/dm', {
         toUserId: composeTo.trim(),
         content: composeBody.trim(),
-      });
+      }, { inlineError: true });
       if (r.data?.ok === false) {
-        setSendError(r.data?.error ?? 'send failed');
+        setSendError(plainSendError(r.data?.error));
       } else {
         recordSent.mutate({
           type: 'sent-message',
@@ -132,7 +143,7 @@ export function InboxPanel() {
     } catch (e: unknown) {
       type AxiosLike = { response?: { data?: { error?: string } }; message?: string };
       const ax = e as AxiosLike;
-      setSendError(ax.response?.data?.error ?? ax.message ?? 'send failed');
+      setSendError(plainSendError(ax.response?.data?.error ?? ax.message));
     } finally {
       setSending(false);
     }
@@ -154,9 +165,9 @@ export function InboxPanel() {
         toUserId: to,
         content: body,
         conversationId: activeConversationId ?? undefined,
-      });
+      }, { inlineError: true });
       if (r.data?.ok === false) {
-        setReplyError(r.data?.error ?? 'send failed');
+        setReplyError(plainSendError(r.data?.error));
       } else {
         recordSent.mutate({
           type: 'sent-message',
@@ -171,7 +182,7 @@ export function InboxPanel() {
     } catch (e: unknown) {
       type AxiosLike = { response?: { data?: { error?: string } }; message?: string };
       const ax = e as AxiosLike;
-      setReplyError(ax.response?.data?.error ?? ax.message ?? 'send failed');
+      setReplyError(plainSendError(ax.response?.data?.error ?? ax.message));
     } finally {
       setReplying(false);
     }
@@ -298,7 +309,7 @@ export function InboxPanel() {
               placeholder="Body…"
               className={`${ds.textarea} text-sm`}
             />
-            {sendError && <p className="text-xs text-red-400">{sendError}</p>}
+            {sendError && <p role="alert" className="text-xs text-red-400">{sendError}</p>}
             <div className="flex items-center gap-2">
               <button
                 onClick={sendMessage}
