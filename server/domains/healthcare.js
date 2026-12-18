@@ -2700,6 +2700,10 @@ Use only facts present in the input — never invent. If a section has no data, 
         alerts.push({ severity: "moderate", code: "BEERS", message: "Potentially inappropriate medication for patients age 65+ (Beers criteria)." });
       }
     }
+    // Children: adult doses and adult screening rules may not apply.
+    if (orderKind === "medication" && age != null && age < 18) {
+      alerts.push({ severity: "major", code: "PEDIATRIC", message: `${[patient.firstName, patient.lastName].filter(Boolean).join(" ")} is ${age} years old. Check a weight-based dose with a pharmacist or the prescriber; adult doses may not be safe.` });
+    }
     // Anticoagulant monitoring advisory.
     if (orderKind === "medication" && /(warfarin|coumadin)/.test(lower)) {
       const inr = labs.filter(l => /inr|pt\b/.test(l.test || ""));
@@ -2712,6 +2716,9 @@ Use only facts present in the input — never invent. If a section has no data, 
       result: {
         orderName,
         orderKind,
+        patient: { name: [patient.firstName, patient.lastName].filter(Boolean).join(" "), age },
+        // What this check actually looks at, so an empty result is never read as "safe".
+        coverage: ["duplicate order in 7 days", "iodinated contrast with creatinine", "drug allergy name match", "Beers list for age 65+", "warfarin monitoring", "age under 18 for medicines"],
         alerts,
         alertCount: alerts.length,
         hasMajor: alerts.some(a => a.severity === "major"),

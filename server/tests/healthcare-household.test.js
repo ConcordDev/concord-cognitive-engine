@@ -102,3 +102,19 @@ describe("household people", () => {
     assert.equal(rx("med-list").result.medications.length, 0);
   });
 });
+
+describe("order check names the patient and flags children", () => {
+  it("flags a medicine order for a child and returns who it was checked for", () => {
+    const kid = hc("people-add", { kind: "dependent", name: "Ada Reyes", dob: "2018-05-14" }).result.person;
+    const r = hc("cds-order-check", { patientId: kid.id, orderKind: "medication", orderName: "Ibuprofen 400 mg" }).result;
+    assert.equal(r.patient.name, "Ada Reyes");
+    assert.ok(r.alerts.some((a) => a.code === "PEDIATRIC"));
+    assert.ok(Array.isArray(r.coverage) && r.coverage.length > 3);
+  });
+  it("does not flag an adult, and labs are never pediatric-flagged", () => {
+    const adult = hc("people-add", { kind: "dependent", name: "Sam Adult", dob: "1980-01-01" }).result.person;
+    assert.equal(hc("cds-order-check", { patientId: adult.id, orderKind: "medication", orderName: "Ibuprofen" }).result.alerts.some((a) => a.code === "PEDIATRIC"), false);
+    const kid = hc("people-add", { kind: "dependent", name: "Ada", dob: "2018-05-14" }).result.person;
+    assert.equal(hc("cds-order-check", { patientId: kid.id, orderKind: "lab", orderName: "CBC" }).result.alerts.length, 0);
+  });
+});
