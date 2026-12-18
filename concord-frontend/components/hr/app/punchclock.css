@@ -366,3 +366,18 @@
 .pc-ticket::after { content: ''; position: absolute; left: 22px; top: 6px; bottom: 6px; border-left: 2px dotted var(--pc-rule); }
 .pc-ticket p:first-child { font-family: var(--pc-font-display-stack); font-size: 19px !important; text-transform: uppercase; line-height: 1.1; }
 .pc-ticket button[class*='emerald'] { background: var(--pc-carbon) !important; color: #fff !important; font-weight: 700; }
+
+/* ── Org design (moved in from organ) wears the same card stock ───────────── */
+.pc .panel, .pc .bg-lattice-surface, .pc .bg-lattice-deep { background: var(--pc-manila-2) !important; color: var(--pc-ink); border-color: var(--pc-manila-3) !important; box-shadow: var(--pc-shadow); }
+.pc .border-lattice-border, .pc .border-lattice-border\/50 { border-color: var(--pc-rule) !important; }
+.pc .bg-black\/60 { background: rgba(28,28,26,.55) !important; }
+.pc .text-gray-100, .pc .text-gray-200, .pc .text-gray-300 { color: var(--pc-ink); }
+.pc .text-gray-400, .pc .text-gray-500, .pc .text-gray-600 { color: var(--pc-ink-2); }
+.pc .text-neon-cyan, .pc .text-neon-green, .pc .text-neon-blue, .pc .text-neon-purple, .pc .hover\:text-neon-cyan:hover { color: var(--pc-carbon); }
+.pc .text-red-400, .pc .text-red-300, .pc .hover\:text-red-400:hover { color: var(--pc-ink); font-weight: 700; }
+.pc .bg-red-400\/5 { background: var(--pc-carbon-soft); }
+.pc .btn-neon { background: var(--pc-carbon) !important; color: var(--pc-on-carbon) !important; border: 1px solid var(--pc-carbon) !important; border-radius: var(--pc-radius); box-shadow: none; font-weight: 600; }
+.pc .btn-neon:hover { background: var(--pc-carbon-hover) !important; }
+.pc .focus\:border-neon-cyan:focus { border-color: var(--pc-carbon); }
+.pc .border-neon-cyan, .pc .border-b-neon-cyan { border-color: var(--pc-carbon); }
+.pc .hover\:text-white:hover { color: var(--pc-ink); }
