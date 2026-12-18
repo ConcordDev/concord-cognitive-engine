@@ -38,6 +38,7 @@ import { ScreenersPanel } from '@/components/mind/ScreenersPanel';
 import './cairn/cairn.css';
 import { cairnFontVars } from './cairn/cairnFonts';
 import './cairn/scene.css';
+import './room/room.css';
 import { CairnScene } from './cairn/CairnScene';
 import { MhSafetyPlanPanel } from '@/components/mental-health/MhSafetyPlanPanel';
 import { MhCompanionPanel } from '@/components/mental-health/MhCompanionPanel';
@@ -57,10 +58,10 @@ const PLACES: { id: MindPlace; label: string; keys: string; icon: typeof Sun }[]
 
 function Sub<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2 mb-4">
+    <div role="group" aria-label={label} className="mn-sub">
       {items.map((i) => (
         <button key={i.id} aria-pressed={value === i.id} onClick={() => onChange(i.id)}
-          className={`min-h-[44px] px-4 rounded-full border text-sm ${value === i.id ? 'bg-white/20 border-white/60' : 'border-white/20'}`}>{i.label}</button>
+          className="mn-pebble">{i.label}</button>
       ))}
     </div>
   );
@@ -147,7 +148,9 @@ export function MindApp() {
             <div hidden={hid(patterns === 'report')}><MhReportPanel /></div>
           </div>
 
-          <div data-place="help" hidden={hid(place === 'help')}>
+          <div data-place="help" hidden={hid(place === 'help')} className="hp-room">
+            <h2 className="hp-lead">You don&apos;t have to carry this alone.</h2>
+            <p className="hp-sub">Crisis lines are first, because they matter most. The rest is here when you want it.</p>
             <Sub label="Help" value={help} onChange={setHelp} items={[
               { id: 'lines', label: 'Crisis lines' }, { id: 'plan', label: 'Safety plan' }, { id: 'try', label: 'Things to try' },
               { id: 'talk', label: 'Talk it through' }, { id: 'lookup', label: 'Look it up' },
