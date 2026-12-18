@@ -1,5 +1,6 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { bomList, findBom, cleanLines, rollUp, explode, wouldLoop, currentVersion, parseBomCsv } from "../lib/ops-bom.js";
 export default function registerManufacturingActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   // saveAfterWrites() guesses writes from the action name, and "raise",
@@ -1116,6 +1117,89 @@ export default function registerManufacturingActions(registerLensAction) {
           source: items.length === 0 ? "empty" : "entered-by-hand",
         },
       };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  // ─── Saved BOMs: versions, scrap %, sub-assemblies, cost roll-up ───────
+  function bomSummary(userId, bom) {
+    const r = rollUp(userId, bom.product);
+    return { id: bom.id, product: bom.product, name: bom.name, currentVersion: bom.currentVersion, versionCount: bom.versions.length, lineCount: currentVersion(bom).lines.length, unitCost: r?.error ? null : r.unitCost, problem: r?.error || null, updatedAt: bom.updatedAt };
+  }
+
+  function saveBomLines(ctx, params, rawLines) {
+    const userId = uid(ctx);
+    if (!bomList(userId)) return { ok: false, error: "STATE unavailable" };
+    const product = String(params.product ?? "").trim();
+    if (!product) return { ok: false, error: "Product is required" };
+    const cleaned = cleanLines(rawLines);
+    if (cleaned.error) return { ok: false, error: cleaned.error };
+    if (cleaned.lines.some((l) => l.component === product)) return { ok: false, error: `${product} cannot be a component of itself` };
+    if (wouldLoop(userId, product, cleaned.lines)) return { ok: false, error: "That would make a sub-assembly contain itself" };
+    const now = new Date().toISOString();
+    let bom = findBom(userId, product);
+    if (!bom) {
+      bom = { id: nid("bom"), product, name: String(params.name ?? "").trim() || product, currentVersion: 0, versions: [], createdAt: now, updatedAt: now };
+      bomList(userId).push(bom);
+    } else if (params.name != null && String(params.name).trim()) bom.name = String(params.name).trim();
+    const version = bom.versions.length + 1;
+    bom.versions.push({ version, createdAt: now, note: String(params.note ?? "").trim().slice(0, 200), lines: cleaned.lines });
+    bom.currentVersion = version;
+    bom.updatedAt = now;
+    return { ok: true, result: { bom: bomSummary(userId, bom), costing: rollUp(userId, product) } };
+  }
+
+  registerLensAction("manufacturing", "bom-save", (ctx, _a, params = {}) => {
+    try { return saveBomLines(ctx, params, params.lines); } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-import-csv", (ctx, _a, params = {}) => {
+    try {
+      const p = parseBomCsv(params.csv);
+      if (p.error) return { ok: false, error: p.error };
+      return saveBomLines(ctx, params, p.lines);
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-list", (ctx, _a, _params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const list = bomList(userId); if (!list) return { ok: false, error: "STATE unavailable" };
+      return { ok: true, result: { boms: list.map((b) => bomSummary(userId, b)), source: list.length === 0 ? "empty" : "entered-by-hand" } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-get", (ctx, _a, params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const bom = findBom(userId, params.product ?? params.id);
+      if (!bom) return { ok: false, error: "BOM not found" };
+      const costing = rollUp(userId, bom.product, params.version ?? null);
+      if (costing?.error) return { ok: false, error: costing.error };
+      return { ok: true, result: { bom: bomSummary(userId, bom), versions: bom.versions.map((v) => ({ version: v.version, createdAt: v.createdAt, note: v.note, lineCount: v.lines.length })), costing, lines: (bom.versions.find((v) => v.version === costing.version)).lines } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-explode", (ctx, _a, params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const qty = Number(params.quantity);
+      if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: "Quantity must be a number above 0" };
+      const r = explode(userId, String(params.product ?? "").trim(), qty);
+      if (r.error) return { ok: false, error: r.error };
+      return { ok: true, result: { product: params.product, quantity: qty, requirements: [...r.requirements.entries()].map(([component, quantity]) => ({ component, quantity: Math.round(quantity * 10000) / 10000 })) } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-delete", (ctx, _a, params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const list = bomList(userId); if (!list) return { ok: false, error: "STATE unavailable" };
+      const bom = findBom(userId, params.product ?? params.id);
+      if (!bom) return { ok: false, error: "BOM not found" };
+      const usedBy = list.filter((b) => b !== bom && currentVersion(b).lines.some((l) => l.component === bom.product)).map((b) => b.product);
+      if (usedBy.length) return { ok: false, error: `${bom.product} is a sub-assembly in ${usedBy.join(", ")}; change those first` };
+      list.splice(list.indexOf(bom), 1);
+      return { ok: true, result: { removed: bom.product } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
