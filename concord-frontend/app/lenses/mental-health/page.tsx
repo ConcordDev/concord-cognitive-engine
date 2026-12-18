@@ -2,6 +2,7 @@
 
 import { useLensNav } from '@/hooks/useLensNav';
 import { LensShell } from '@/components/lens/LensShell';
+import { GetHelpNow } from '@/components/mind/GetHelpNow';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -153,6 +154,7 @@ export default function MentalHealthLensPage() {
 
   return (
     <LensShell lensId="mental-health" asMain={false}>
+      <div className="flex justify-end px-2 pt-2"><GetHelpNow /></div>
 
       <DepthBadge lensId="mental-health" size="sm" className="ml-2" />
       <NorthStarFrame

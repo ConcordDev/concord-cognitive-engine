@@ -12,6 +12,7 @@
 
 import { useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
+import { GetHelpNow } from '@/components/mind/GetHelpNow';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -63,6 +64,7 @@ export default function MeditationLensPage() {
 
   return (
     <LensShell lensId="meditation" asMain={false}>
+      <div className="flex justify-end px-2 pt-2"><GetHelpNow /></div>
 
       <DepthBadge lensId="meditation" size="sm" className="ml-2" />
       <NorthStarFrame

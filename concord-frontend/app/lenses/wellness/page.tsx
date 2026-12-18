@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { LensShell } from '@/components/lens/LensShell';
+import { GetHelpNow } from '@/components/mind/GetHelpNow';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { WellnessSection } from '@/components/wellness/WellnessSection';
@@ -165,6 +166,7 @@ export default function WellnessPage() {
 
   return (
     <LensShell lensId="wellness" asMain={false}>
+      <div className="flex justify-end px-2 pt-2"><GetHelpNow /></div>
 
       <DepthBadge lensId="wellness" size="sm" className="ml-2" />
       <NorthStarFrame
