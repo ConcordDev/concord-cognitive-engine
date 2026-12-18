@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
+import { downloadPdf } from '@/components/operations/downloadPdf';
 
 const ShipmentsMap = dynamic(() => import('./ShipmentsMap').then(m => m.ShipmentsMap), { ssr: false });
 
@@ -140,6 +141,12 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
     } catch (e) { setRowError(e instanceof Error ? e.message : 'Could not change that status.'); }
   }
 
+  async function slip(id: string) {
+    setRowError('');
+    const err = await downloadPdf('logistics', 'packing-slip-pdf', { shipmentId: id });
+    if (err) setRowError(err);
+  }
+
   async function ship(id: string) {
     setRowError('');
     try {
@@ -263,6 +270,7 @@ export function ShipmentsPanel({ onSelect, createSignal, onDataChanged }: { onSe
                   {s.direction !== 'inbound' && !s.stockMoved && (s.items || []).some(it => it.sku) && (
                     <button type="button" aria-label={`Ship ${s.reference || s.id}`} onClick={(e) => { e.stopPropagation(); void ship(s.id); }} className="px-2 py-0.5 text-[10px] rounded bg-cyan-500 text-black font-bold">Ship, take stock off</button>
                   )}
+                  <button type="button" aria-label={`Packing slip for ${s.reference || s.id}`} onClick={(e) => { e.stopPropagation(); void slip(s.id); }} className="text-[10px] text-gray-400 hover:text-white">Packing slip</button>
                   <button type="button" onClick={(e) => { e.stopPropagation(); setEditing(s.id); setEdit({ origin: s.origin, destination: s.destination, poNumber: s.poNumber || '', consignee: s.consignee || '' }); }} className="text-[10px] text-gray-400 hover:text-white">Edit</button>
                   <span onClick={e => e.stopPropagation()}><StickyDeleteConfirm onConfirm={() => remove(s.id)} armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel="Delete shipment" confirmLabel="Delete shipment?" className="p-1 text-gray-400 hover:text-rose-400" /></span>
                 </div>

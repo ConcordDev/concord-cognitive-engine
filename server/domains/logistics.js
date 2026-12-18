@@ -6,6 +6,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { stockList, findSku, ensureSku, requestSave, qtyOrNull } from "../lib/ops-stock.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { buildPackingSlipPdf } from "../lib/ops-documents.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import { nominatimSearch } from "../lib/geo-feed-sources.js";
 
@@ -1407,6 +1408,16 @@ export default function registerLogisticsActions(registerLensAction) {
     shp.podId = pod.id;
     saveLogState();
     return { ok: true, result: { pod, shipment: shp } };
+  });
+
+  // Packing slip PDF for one saved shipment. A printout, not a carrier label.
+  registerLensAction("logistics", "packing-slip-pdf", async (ctx, _a, params = {}) => {
+    try {
+      const shp = findShipmentRecord(logActor(ctx), params.shipmentId);
+      if (!shp) return { ok: false, error: "shipment not found" };
+      const buf = await buildPackingSlipPdf({ shipment: shp });
+      return { ok: true, result: { fileName: `packing-slip-${String(shp.reference).replace(/[^A-Za-z0-9]+/g, "-")}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
   registerLensAction("logistics", "pods-list", (ctx, _a, params = {}) => {

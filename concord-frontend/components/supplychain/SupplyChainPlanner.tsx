@@ -26,6 +26,7 @@ import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ChartKit, TimelineView, TreeDiagram, MapView } from '@/components/viz';
 import type { TreeNode, TimelineEvent, MapMarker } from '@/components/viz';
 import { cn } from '@/lib/utils';
+import { downloadPdf } from '@/components/operations/downloadPdf';
 
 /* ──────────────────────────── shared types ─────────────────────────── */
 
@@ -936,6 +937,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                   {wo.history.map((h, i) => <span key={i}>{h.stage} {new Date(h.at).toLocaleDateString()}</span>)}
                   {(wo.receivedQty > 0 || wo.stage === 'received') && <span className="text-emerald-300">{wo.receivedQty} of {wo.quantity} received</span>}
                 </div>
+                <button onClick={async () => { const err = await downloadPdf('supplychain', 'poPdf', { workOrderId: wo.id }); if (err) notify({ kind: 'err', text: err }); }} className={cn(BTN, 'bg-white/10 text-gray-200 hover:bg-white/20 mt-1.5 mr-1.5 text-[10px]')} aria-label={`PDF for ${wo.poNumber}`}>PDF</button>
                 {wo.stage !== 'closed' && wo.stage !== 'received' && (wo.stage === 'ordered' || wo.stage === 'shipped') && (
                   <button onClick={() => { setReceiveError(null); setReceiving({ id: wo.id, quantity: String(wo.quantity - wo.receivedQty), lot: '', sku: wo.sku ?? '' }); }} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 mt-1.5 text-[10px]')} aria-label={`Receive ${wo.poNumber}`}>
                     Receive

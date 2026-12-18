@@ -2,6 +2,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { randomBytes } from "crypto";
 import { findSku, ensureSku, stockList, qtyOrNull } from "../lib/ops-stock.js";
+import { buildPurchaseOrderPdf } from "../lib/ops-documents.js";
 import { createShipment, setStatus, adoptLegacy, findShipment, createdMs, SHIPMENT_STATUSES } from "../lib/ops-shipments.js";
 import { up as ensureScOrgAuthSchema } from "../migrations/475_supplychain_org_access.js";
 import {
@@ -979,6 +980,19 @@ export default function registerSupplychainActions(registerLensAction) {
         suggestions.push({ sku: it.sku, name: it.name, available, reorderPoint: it.reorderPoint, onOrder: open, quantity: need > 0 ? need : 0, supplier: last?.supplier || null, unitCost: it.unitCost || 0 });
       }
       return { ok: true, result: { suggestions: suggestions.filter((x) => x.quantity > 0) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Purchase order PDF for one saved order. A printout, not a signed contract.
+  registerLensAction("supplychain", "poPdf", async (ctx, _artifact, params) => {
+    try {
+      const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
+      const scope = scScope(ctx, params, null);
+      if (!scope.ok) return scope;
+      const wo = scArr(s, s.workOrders, scope.key).find((x) => x.id === params?.workOrderId || x.poNumber === params?.workOrderId);
+      if (!wo) return { ok: false, error: "purchase order not found" };
+      const buf = await buildPurchaseOrderPdf({ po: wo });
+      return { ok: true, result: { fileName: `purchase-order-${String(wo.poNumber).replace(/[^A-Za-z0-9]+/g, "-")}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
