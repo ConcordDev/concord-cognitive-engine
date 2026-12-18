@@ -22,7 +22,7 @@ vi.mock('@/components/meditation/MeditationStudio', () => ({ MeditationStudio: (
 vi.mock('@/components/meditation/CoursesPanel', () => ({ CoursesPanel: () => null }));
 vi.mock('@/components/meditation/SoundscapePlayer', () => ({ SoundscapePlayer: () => null }));
 vi.mock('@/components/meditation/InsightsPanel', () => ({ InsightsPanel: () => null }));
-vi.mock('@/components/mental-health/MhCalendarPanel', () => ({ MhCalendarPanel: () => null }));
+vi.mock('@/components/mind/PatternsPanel', () => ({ PatternsPanel: () => null }));
 vi.mock('@/components/mental-health/MhMoodPanel', () => ({ MhMoodPanel: () => null }));
 vi.mock('@/components/mental-health/MhSleepPanel', () => ({ MhSleepPanel: () => null }));
 vi.mock('@/components/mental-health/MhFactorsPanel', () => ({ MhFactorsPanel: () => null }));

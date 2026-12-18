@@ -965,6 +965,51 @@ export default function registerMentalhealthActions(registerLensAction) {
     return { ok: true, result: { exportedAt: mhNow(), version: 1, data } };
   });
 
+  // ── Patterns (Mind step 13) ───────────────────────────────────
+  // mood-day: everything recorded for one day, in words — the check-ins, the
+  // night's sleep and the sits. Powers "tap a day" on the calendar.
+  registerLensAction("mental-health", "mood-day", (ctx, _a, params = {}) => {
+    try {
+      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const date = mhDay(params.date);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "date must be YYYY-MM-DD" };
+      const uid = mhAid(ctx);
+      const names = new Map((s.factors.get(uid) || []).map((f) => [f.id, f.name]));
+      const checkins = (s.moods.get(uid) || []).filter((m) => m.date === date).sort((a, b) => a.at.localeCompare(b.at))
+        .map((m) => ({ id: m.id, mood: m.mood, label: m.label || null, feelings: m.feelings || [], factors: (m.factors || []).map((id) => names.get(id)).filter(Boolean), note: m.note || null, at: m.at }));
+      const sleep = (s.sleep.get(uid) || []).filter((x) => x.date === date).map((x) => ({ id: x.id, hoursSlept: x.hoursSlept, quality: x.quality }));
+      const sits = (s.sessions.get(uid) || []).filter((x) => x.date === date).map((x) => ({ id: x.id, type: x.type, durationMin: x.durationMin }));
+      return { ok: true, result: { date, checkins, sleep, sits } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // sleep-vs-mood: compares mood on days after 7+ hours with days after less.
+  // Needs the same 10 days as factors; otherwise says so instead of guessing.
+  registerLensAction("mental-health", "sleep-vs-mood", (ctx, _a, params = {}) => {
+    try {
+      const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const minDays = Math.max(2, Math.round(mhNum(params.minDays, 10)));
+      const uid = mhAid(ctx);
+      const sleepByDay = new Map();
+      for (const x of s.sleep.get(uid) || []) sleepByDay.set(x.date, x.hoursSlept);
+      const moodByDay = new Map();
+      for (const m of s.moods.get(uid) || []) { const a = moodByDay.get(m.date) || []; a.push(m.mood); moodByDay.set(m.date, a); }
+      const pairs = [];
+      for (const [date, hrs] of sleepByDay) {
+        const ms = moodByDay.get(date);
+        if (ms && ms.length) pairs.push({ date, hoursSlept: hrs, mood: Math.round((ms.reduce((a, v) => a + v, 0) / ms.length) * 100) / 100 });
+      }
+      if (pairs.length < minDays) {
+        return { ok: true, result: { tooFewDays: true, daysCovered: pairs.length, minDays, message: "Too few days to tell yet." } };
+      }
+      const avg = (a) => (a.length ? Math.round((a.reduce((x, p) => x + p.mood, 0) / a.length) * 100) / 100 : null);
+      const rested = pairs.filter((p) => p.hoursSlept >= 7);
+      const short = pairs.filter((p) => p.hoursSlept < 7);
+      const delta = rested.length && short.length ? Math.round((avg(rested) - avg(short)) * 100) / 100 : null;
+      return { ok: true, result: { tooFewDays: false, daysCovered: pairs.length, restedDays: rested.length, shortDays: short.length, restedMood: avg(rested), shortMood: avg(short), delta, pairs } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
   // ── [M] Correlation insights — which factors lift / lower mood ──────
   registerLensAction("mental-health", "factor-correlations", (ctx, _a, params = {}) => {
   try {
