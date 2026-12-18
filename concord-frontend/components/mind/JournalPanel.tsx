@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Loader2, Search } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import './lamp/lamp.css';
 import { CrisisCard } from '@/components/mental-health/CrisisCard';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { downloadFile } from '@/components/hr/hrFormat';
@@ -135,53 +136,55 @@ export function JournalPanel() {
   const saved = entries.filter((e) => e.status === 'saved');
 
   return (
-    <div className="mx-auto max-w-[680px] space-y-5" data-testid="journal-panel">
+    <div className="jr" data-testid="journal-panel">
       {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
-      <section aria-label="Write">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Prompts">
+      <section aria-label="Write" className="jr-desk">
+        <div className="jr-prompts" role="group" aria-label="Prompts">
           {prompts.slice(0, 4).map((p) => (
             <button key={p} type="button" onClick={() => { dirty.current = true; setSaveState('idle'); setPrompt(prompt === p ? null : p); }} aria-pressed={prompt === p}
-              className={`rounded-full border px-3 py-1 text-xs ${prompt === p ? 'border-[#8FAF9A] bg-[#8FAF9A]/15 text-[#E9EDEA]' : 'border-zinc-700 text-zinc-300 hover:border-zinc-500'}`}>{p}</button>
+              className="jr-card">{p}</button>
           ))}
         </div>
-        {prompt && <p className="mt-3 text-sm italic text-[#A7B0AB]">{prompt}</p>}
+        {prompt && <p className="jr-ask">{prompt}</p>}
+        <div className="jr-sheet">
         <label className="sr-only" htmlFor="journal-title">Title (optional)</label>
         <input id="journal-title" value={title} onChange={(e) => edit(setTitle)(e.target.value)} placeholder="Title (optional)" maxLength={120}
-          className="mt-3 w-full rounded-lg border border-zinc-800 bg-[#252A28] px-3 py-2 text-sm text-[#E9EDEA] placeholder:text-zinc-500" />
+          className="jr-title" />
         <label className="sr-only" htmlFor="journal-body">Journal entry</label>
         <textarea id="journal-body" value={body} onChange={(e) => edit(setBody)(e.target.value)} rows={9} placeholder="Write whatever comes."
-          className="mt-2 w-full resize-y rounded-lg border border-zinc-800 bg-[#252A28] px-4 py-3 text-[18px] leading-[30px] text-[#E9EDEA] placeholder:text-zinc-500" />
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => void finish()} className="min-h-[44px] rounded-lg bg-[#F2B48C] px-5 text-sm font-semibold text-[#1C1F1E] hover:brightness-105">Save entry</button>
-          {id && <button type="button" onClick={() => void discard()} className="min-h-[44px] rounded-lg border border-zinc-700 px-4 text-sm text-zinc-300">Discard draft</button>}
-          <span role="status" aria-live="polite" className="text-xs text-[#A7B0AB]">{saveLine}</span>
+          className="jr-body" />
+        <div className="jr-actions">
+          <button type="button" onClick={() => void finish()} className="jr-save">Save entry</button>
+          {id && <button type="button" onClick={() => void discard()} className="jr-ghost">Discard draft</button>}
+          <span role="status" aria-live="polite" className="jr-state" style={{ color: '#6b4e34' }}>{saveLine}</span>
+        </div>
         </div>
         {error && <p role="alert" className="mt-2 text-sm text-rose-300">{error}</p>}
       </section>
 
-      <section aria-label="Past entries">
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
+      <section aria-label="Past entries" className="jr-shelf">
+        <div className="jr-find">
+          <div className="jr-search">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
             <input aria-label="Search journal" value={q} onChange={(e) => { setQ(e.target.value); void refresh(e.target.value); }} placeholder="Search your journal"
-              className="w-full rounded-lg border border-zinc-800 bg-[#252A28] py-2 pl-9 pr-3 text-sm text-[#E9EDEA] placeholder:text-zinc-500" />
+               />
           </div>
-          <button type="button" onClick={() => void exportAll()} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-zinc-700 px-3 text-sm text-zinc-200"><Download className="h-4 w-4" aria-hidden="true" /> Export</button>
+          <button type="button" onClick={() => void exportAll()} className="jr-ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit' }}><Download className="h-4 w-4" aria-hidden="true" /> Export</button>
         </div>
         {saved.length === 0 ? (
-          <p className="mt-4 text-sm text-[#A7B0AB]">{q ? `No entries match "${q}" (of ${total}).` : 'Nothing here yet. When you save an entry, it shows up here. Only you can see it.'}</p>
+          <p className="jr-empty">{q ? `No entries match "${q}" (of ${total}).` : 'Nothing here yet. When you save an entry, it shows up here. Only you can see it.'}</p>
         ) : (
-          <ul className="mt-4 space-y-2">
+          <ul className="jr-pages">
             {saved.map((e) => (
-              <li key={e.id} className="rounded-lg border border-zinc-800 bg-[#252A28] p-3">
+              <li key={e.id} className="jr-page">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-mono text-xs text-[#A7B0AB]">{e.date}{e.title ? ` · ${e.title}` : ''}</div>
-                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-[#E9EDEA]">{e.body}</p>
+                    <div className="jr-date">{e.date}{e.title ? ` · ${e.title}` : ''}</div>
+                    <p className="jr-text">{e.body}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <button type="button" onClick={() => openEntry(e)} className="text-xs text-[#8FAF9A] underline" aria-label={`Edit entry from ${e.date}`}>Edit</button>
-                    <StickyDeleteConfirm onConfirm={() => void remove(e.id)} armAriaLabel={`Delete entry from ${e.date}`} confirmLabel="Delete entry?" className="p-1 text-zinc-400 hover:text-rose-400" />
+                    <button type="button" onClick={() => openEntry(e)} className="jr-edit" aria-label={`Edit entry from ${e.date}`}>Edit</button>
+                    <StickyDeleteConfirm onConfirm={() => void remove(e.id)} armAriaLabel={`Delete entry from ${e.date}`} confirmLabel="Delete entry?" className="p-1 text-stone-600 hover:text-rose-700" />
                   </div>
                 </div>
               </li>
