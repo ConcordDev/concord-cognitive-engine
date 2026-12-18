@@ -78,7 +78,8 @@ export function EpicSection({ activeNav, onNavChange }: EpicSectionProps = {} as
       activeNav={nav}
       onNavChange={setNav}
       badges={badges}
-      askBar={<EpicAskBar patientId={patientId} />}
+      // key: an answer belongs to the tab and patient it was asked on, so it clears when either changes.
+      askBar={<EpicAskBar key={`${patientId ?? 'none'}:${nav}`} patientId={patientId} />}
     >
       {nav === 'dashboard'    && <HealthcareDashboard onJumpTo={(n) => setNav(n)} />}
       {nav === 'patients'     && <PatientsPanel onSelect={selectPatient} />}
