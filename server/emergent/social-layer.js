@@ -803,10 +803,12 @@ function requireVisiblePost(STATE, postId, viewerId) {
   return post;
 }
 
-export function createPost(STATE, { userId, content, title, mediaType, mediaUrl, tags, mentionedUsers, pollOptions, isStory, expiresAt, taggedProducts, linkedDTUs, federationVisibility, privacy, visibility, replyAudience, sensitive }) {
+export function createPost(STATE, { userId, content, title, mediaType, mediaUrl, tags, mentionedUsers, pollOptions, isStory, expiresAt, taggedProducts, linkedDTUs, federationVisibility, privacy, visibility, replyAudience, sensitive, attachments, contentWarning }) {
   const social = getSocialState(STATE);
   if (!userId) return { ok: false, error: "userId required" };
-  if (!content && !mediaUrl) return { ok: false, error: "content or mediaUrl required" };
+  const attached = Array.isArray(attachments) ? attachments : [];
+  if (!content && !mediaUrl && attached.length === 0) return { ok: false, error: "content or mediaUrl required" };
+  const warning = typeof contentWarning === "string" ? contentWarning.trim().slice(0, 120) : "";
   const postLimit = assertSocialRate(social.profiles.get(userId), userId, "post");
   if (!postLimit.ok) return postLimit;
   if (duplicatePost(social.posts, userId, content)) {
@@ -832,7 +834,7 @@ export function createPost(STATE, { userId, content, title, mediaType, mediaUrl,
     userId,
     content: content || "",
     title: title || "",
-    mediaType: mediaType || "text",
+    mediaType: mediaType || (attached[0]?.kind) || "text",
     mediaUrl: mediaUrl || null,
     tags: tags || [],
     mentionedUsers: mentionedUsers || [],
@@ -853,7 +855,9 @@ export function createPost(STATE, { userId, content, title, mediaType, mediaUrl,
     groupId: null,
     privacy: audience,
     isStory: isStory === true,
-    sensitive: sensitive === true,
+    sensitive: sensitive === true || warning.length > 0,
+    contentWarning: warning,
+    ...(attached.length ? { media: attached.map((m) => ({ ...m, url: `/api/social/post/${id}/media/${m.mediaId}` })) } : {}),
     replyAudience: ["everyone", "followers", "mentioned"].includes(replyAudience) ? replyAudience : "everyone",
     federationVisibility: fedVisibility,
     apActivityId: fedVisibility !== 'local' ? `concord:post:${id}` : null,
@@ -1027,6 +1031,7 @@ function serializePost(post) {
     groupId: post.groupId,
     privacy: post.privacy || "public",
     sensitive: post.sensitive === true,
+    contentWarning: post.contentWarning || "",
     listing: post.listing || null,
     federationVisibility: post.federationVisibility || 'local',
     apActivityId: post.apActivityId || null,
@@ -2364,6 +2369,8 @@ export function getFollowingActivity(STATE, userId, { limit = 40, cursor = null 
         kind: "post",
         content: post.content || "",
         createdAt: post.createdAt,
+        ...(Array.isArray(post.media) && post.media.length ? { media: post.media, mediaType: post.mediaType || post.media[0].kind } : {}),
+        ...(post.contentWarning ? { contentWarning: post.contentWarning } : {}),
       });
     }
     for (const comment of post.comments || []) {

@@ -16,6 +16,8 @@ interface RankedPost {
   why?: string[];
   mediaType?: string;
   mediaUrl?: string | null;
+  media?: Array<{ kind: string; url: string; alt?: string }> | null;
+  contentWarning?: string | null;
   sensitiveHidden?: boolean;
   listing?: PostListingAttachment | null;
 }
@@ -66,7 +68,7 @@ export function RankedFeed({ currentUserId, onOpenPost }: { currentUserId: strin
             {/* Attached Studio track or Marketplace item → real media card
                 (play button, never autoplay). `relative` keeps its controls
                 above the open-post overlay. */}
-            <PostMediaCard className="relative" mediaType={post.mediaType} mediaUrl={post.mediaUrl} listing={post.listing} />
+            <PostMediaCard className="relative" media={post.media} contentWarning={post.contentWarning} mediaType={post.mediaType} mediaUrl={post.mediaUrl} listing={post.listing} />
             {post.why && post.why.length > 0 && (
               <p className="mt-1 text-[11px] text-zinc-400">Why this is here: {post.why.join(' · ')}</p>
             )}

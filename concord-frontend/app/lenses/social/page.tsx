@@ -97,6 +97,8 @@ interface FollowingActivityItem {
   dtuId?: string;
   mediaType?: string;
   mediaUrl?: string | null;
+  media?: Array<{ kind: string; url: string; alt?: string }> | null;
+  contentWarning?: string | null;
   sensitiveHidden?: boolean;
   privacy?: string;
   listing?: {
@@ -752,7 +754,7 @@ function FollowingTimeline({ currentUserId, onFindPeople, onOpenPost }: { curren
           {/* Attached Studio track or Marketplace item → real media card
               (play button, never autoplay) instead of a bare text line.
               `relative` keeps its controls above the open-post overlay. */}
-          <PostMediaCard className="relative" mediaType={item.mediaType} mediaUrl={item.mediaUrl} listing={item.listing} />
+          <PostMediaCard className="relative" media={item.media} contentWarning={item.contentWarning} mediaType={item.mediaType} mediaUrl={item.mediaUrl} listing={item.listing} />
         </li>
       ))}
     </ul>

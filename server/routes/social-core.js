@@ -107,6 +107,7 @@ function sendLayer(res, result, okStatus = 200) {
 
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { setTestAccount } from "../lib/social-fixtures.js";
+import { resolveAttachments, sendPostMedia } from "../lib/social-media.js";
 import { canonicalSocial } from "../emergent/social-layer.js";
 
 export default function createSocialCoreRoutes({ db, requireAuth }) {
@@ -137,6 +138,8 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     const STATE = stateOf();
     if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
     const body = req.body && typeof req.body === "object" ? req.body : {};
+    const att = resolveAttachments(STATE, userId, body.media);
+    if (att.error) return res.status(400).json({ ok: false, error: att.error });
     const result = createPost(STATE, {
       userId,
       content: body.content ?? body.body,
@@ -155,8 +158,20 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
       visibility: body.visibility,
       replyAudience: body.replyAudience,
       sensitive: body.sensitive,
+      contentWarning: body.contentWarning,
+      attachments: att.attachments,
     });
     return sendLayer(res, result);
+  });
+
+  // The file behind a post's image, audio or video. Served only to people
+  // who can see the post, so a followers-only or private post's media is
+  // as private as the post. Dossier step 3.
+  router.get("/post/:postId/media/:mediaId", (req, res) => {
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    const viewerId = req.user?.id || req.actor?.userId || null;
+    return sendPostMedia(STATE, res, { postId: req.params.postId, mediaId: req.params.mediaId, viewerId, range: req.headers.range });
   });
 
   // Owner delete. Mounted ahead of any inline handler so a missing route
