@@ -114,20 +114,29 @@ export default function HealthcareLensPage() {
         </div>
       </div>
 
-      {mode === 'clinic' && <MobileTabBar
-        tabs={[
-          { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
-          { id: 'patients', label: 'Pts', icon: Users },
-          { id: 'encounters', label: 'Visits', icon: ClipboardList },
-          { id: 'schedule', label: 'Appts', icon: Calendar },
-          { id: 'refills', label: 'Rx', icon: Pill },
-          { id: 'artifacts', label: 'Records', icon: Archive },
-          { id: 'chart', label: 'Chart', icon: Stethoscope },
-          { id: 'actions', label: 'Ops', icon: Activity },
-        ]}
-        active={active}
-        onSelect={(id) => go(id as EpicNav)}
-      />}
+      {mode === 'clinic' ? (
+        <MobileTabBar
+          tabs={[
+            { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
+            { id: 'patients', label: 'Patients', icon: Users },
+            { id: 'encounters', label: 'Visits', icon: ClipboardList },
+            { id: 'schedule', label: 'Appts', icon: Calendar },
+          ]}
+          active={active}
+          onSelect={(id) => go(id as EpicNav)}
+        />
+      ) : !chartFor && (
+        <MobileTabBar
+          tabs={[
+            { id: 'mh-today', label: 'Today', icon: HeartPulse },
+            { id: 'mh-meds', label: 'Medicines', icon: Pill },
+            { id: 'mh-vax', label: 'Records', icon: Archive },
+            { id: 'mh-person', label: 'More', icon: Activity },
+          ]}
+          active=""
+          onSelect={(id) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}
+        />
+      )}
     </LensShell>
   );
 }

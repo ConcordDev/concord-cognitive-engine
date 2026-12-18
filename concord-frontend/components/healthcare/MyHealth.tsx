@@ -110,7 +110,7 @@ export function MyHealth({ onOpenChart }: MyHealthProps) {
   return (
     <div className="space-y-4">
       <InlineNotice notice={notice} onClose={() => setNotice(null)} />
-      <nav aria-label="People" className="flex flex-wrap items-center gap-2">
+      <nav aria-label="People" className="flex items-center gap-2 overflow-x-auto pb-1 max-md:flex-nowrap md:flex-wrap [&>*]:shrink-0">
         {people.map((p) => (
           <button key={p.id} onClick={() => setPersonId(p.id)} aria-pressed={p.id === person.id}
             className={cn('rounded-full border px-3 py-1 text-xs', p.id === person.id ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100' : 'border-white/15 text-gray-300 hover:text-white')}>
@@ -232,7 +232,7 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <header className="flex flex-wrap items-center gap-3 lg:col-span-2">
+      <header id="mh-person" className="flex scroll-mt-4 flex-wrap items-center gap-3 lg:col-span-2">
         <h2 className="text-lg font-semibold text-white">{person.displayName}</h2>
         <span className="text-xs text-gray-400">{KIND_LABEL[person.kind]}{person.dob ? ` · ${ageLabel(person.dob)}` : ''}</span>
         <div className="ml-auto flex flex-wrap gap-2">
@@ -242,8 +242,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         </div>
       </header>
 
-      <section className={sec} aria-labelledby="mh-today">
-        <h3 id="mh-today" className={h}><Pill className="h-3.5 w-3.5" />Today</h3>
+      <section id="mh-today" className={cn(sec, "scroll-mt-4")} aria-labelledby="mh-today-h">
+        <h3 id="mh-today-h" className={h}><Pill className="h-3.5 w-3.5" />Today</h3>
         {doses.length === 0 ? <p className="text-xs text-gray-400">Nothing scheduled today. Set times for a medicine below to see it here.</p> : (
           <ul className="divide-y divide-white/5">
             {doses.map((d) => (
@@ -269,8 +269,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         )}
       </section>
 
-      <section className={cn(sec, 'lg:col-span-2')} aria-labelledby="mh-meds">
-        <h3 id="mh-meds" className={h}><Pill className="h-3.5 w-3.5" />Medicines</h3>
+      <section id="mh-meds" className={cn(sec, 'lg:col-span-2 scroll-mt-4')} aria-labelledby="mh-meds-h">
+        <h3 id="mh-meds-h" className={h}><Pill className="h-3.5 w-3.5" />Medicines</h3>
         {meds.length === 0 && <p className="mb-2 text-xs text-gray-400">No medicines on {person.displayName}&apos;s list yet.</p>}
         <ul className="divide-y divide-white/5">
           {meds.map((m) => {
@@ -304,8 +304,8 @@ function PersonDay({ person, onOpenChart, onNotice }: { person: Person; onOpenCh
         )}
       </section>
 
-      <section className={cn(sec, 'lg:col-span-2')} aria-labelledby="mh-vax">
-        <h3 id="mh-vax" className={h}><Syringe className="h-3.5 w-3.5" />Vaccines</h3>
+      <section id="mh-vax" className={cn(sec, 'lg:col-span-2 scroll-mt-4')} aria-labelledby="mh-vax-h">
+        <h3 id="mh-vax-h" className={h}><Syringe className="h-3.5 w-3.5" />Vaccines</h3>
         {vdue && !vdue.supported && <p className="mb-2 text-xs text-gray-400">{vdue.message}</p>}
         {vdue?.supported && (
           <div className="mb-3">

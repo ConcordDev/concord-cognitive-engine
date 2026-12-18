@@ -6,11 +6,11 @@
  * Inbox / Refills / Coding / Reports.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Users, Calendar, ClipboardList, Mail, Pill,
   Activity, FileSearch, Stethoscope, Sparkles, Database, FlaskConical, HeartPulse,
-  Video, Watch, ShieldCheck, ShieldAlert, Share2, BookOpen, Archive, Syringe, Zap,
+  Video, Watch, ShieldCheck, ShieldAlert, Share2, BookOpen, Archive, Syringe, Zap, Menu, X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -84,9 +84,26 @@ export interface EpicShellProps {
 
 export function EpicShell({ activeNav, onNavChange, badges = {}, children, askBar }: EpicShellProps) {
   const groups: NavItem['group'][] = ['home', 'clinical', 'patient', 'communications', 'tools', 'ops'];
+  // Under 768px the section list is a drawer, so the work area gets the full width.
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawer]);
+  const go = (n: EpicNav) => { onNavChange(n); setDrawer(false); };
   return (
-    <div className="flex h-[calc(100vh-180px)] min-h-[640px] bg-lattice-deep border border-cyan-500/15 rounded-lg overflow-hidden">
-      <aside className="w-44 bg-lattice-void border-r border-white/5 flex flex-col flex-shrink-0">
+    <div className="relative flex min-h-[640px] bg-lattice-deep border border-cyan-500/15 rounded-lg overflow-hidden md:h-[calc(100vh-180px)]">
+      {drawer && <button type="button" aria-label="Close menu" onClick={() => setDrawer(false)} className="absolute inset-0 z-20 bg-black/60 md:hidden" />}
+      <aside
+        id="clinic-sections"
+        className={cn(
+          'w-44 bg-lattice-void border-r border-white/5 flex flex-col flex-shrink-0',
+          'max-md:absolute max-md:inset-y-0 max-md:left-0 max-md:z-30 max-md:w-56 max-md:transition-transform max-md:duration-150 motion-reduce:transition-none',
+          drawer ? 'max-md:translate-x-0' : 'max-md:-translate-x-full',
+        )}
+      >
         <header className="px-3 py-3 border-b border-white/5 flex items-center gap-2">
           <Stethoscope className="w-4 h-4 text-cyan-400" />
           <span className="text-xs font-semibold text-gray-200 tracking-wide">Clinical</span>
@@ -106,7 +123,7 @@ export function EpicShell({ activeNav, onNavChange, badges = {}, children, askBa
                     <li key={n.id}>
                       <button
                         type="button"
-                        onClick={() => onNavChange(n.id)}
+                        onClick={() => go(n.id)}
                         className={cn(
                           'w-full flex items-center gap-2 px-3 py-1.5 text-xs transition-colors',
                           active ? 'bg-cyan-500/10 text-cyan-200 border-l-2 border-cyan-400' : 'text-gray-400 hover:text-white hover:bg-white/[0.04] border-l-2 border-transparent',
@@ -128,7 +145,13 @@ export function EpicShell({ activeNav, onNavChange, badges = {}, children, askBa
           ))}
         </nav>
       </aside>
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        <div className="flex items-center gap-2 border-b border-white/5 px-3 py-2 md:hidden">
+          <button type="button" onClick={() => setDrawer(true)} aria-expanded={drawer} aria-controls="clinic-sections" className="inline-flex items-center gap-1.5 rounded border border-white/15 px-2.5 py-1 text-xs text-gray-200">
+            {drawer ? <X className="h-3.5 w-3.5" /> : <Menu className="h-3.5 w-3.5" />}Sections
+          </button>
+          <span className="truncate text-xs text-gray-400">{NAV.find((n) => n.id === activeNav)?.label}</span>
+        </div>
         {askBar && (
           <header className="px-4 py-2 border-b border-white/5 bg-lattice-void/60">
             {askBar}
