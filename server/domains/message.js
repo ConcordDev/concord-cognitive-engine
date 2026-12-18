@@ -369,7 +369,7 @@ export default function registerMessageActions(registerLensAction) {
   function chanMsgs(s, userId, channelId) {
     const ch = s.channelIndex.get(channelId);
     if (ch) return canRead(ch, userId) ? listB(s.sharedMessages, channelId) : [];
-    return chanMsgs(s, userId, channelId);
+    return listB(mapB(s.messages, userId), channelId);
   }
   // pins / files / bookmarks: one list per shared channel, one per person for any legacy channel.
   function chanStore(s, kind, userId, channelId) {
