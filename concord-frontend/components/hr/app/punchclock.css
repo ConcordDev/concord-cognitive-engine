@@ -226,3 +226,95 @@
   .pc-main { padding: 14px 12px 20px; }
   .pc-title { font-size: 28px; }
 }
+
+/* ── The rack, made physical ─────────────────────────────────────────────── */
+/* Each person's card hangs in a steel pocket. Clocked IN: the card is pulled up
+   out of the pocket and casts a shadow. Clocked OUT: it sits low, the lip
+   covering its bottom edge. You read who is here by how high the cards stand. */
+.pc-rack {
+  background-image:
+    repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, rgba(255,255,255,.10), rgba(0,0,0,.12));
+  box-shadow: inset 0 3px 8px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.2);
+}
+.pc-rack-grid { gap: 14px; padding: 18px 14px 14px; }
+.pc-slot-cell {
+  position: relative; height: 250px; overflow: hidden; display: flex; align-items: flex-end;
+  background: linear-gradient(180deg, var(--pc-steel-slot), #343d38);
+  border-radius: var(--pc-radius);
+  box-shadow: inset 0 6px 10px rgba(0,0,0,.45);
+}
+.pc-slot-cell .pc-rack-card {
+  width: calc(100% - 16px); margin: 0 8px; height: 236px; min-height: 0;
+  transform: translateY(var(--pc-sink, 0)) rotate(var(--pc-tilt, 0deg));
+  transform-origin: 50% 100%;
+  transition: transform 420ms cubic-bezier(0.3, 1.4, 0.5, 1), box-shadow 300ms ease;
+  box-shadow: 0 -2px 10px rgba(0,0,0,.35);
+  padding-bottom: 44px;
+}
+.pc-slot-cell[data-state='in'] { --pc-sink: -2px; }
+.pc-slot-cell[data-state='out'] { --pc-sink: 46px; }
+.pc-slot-cell[data-state='out'] .pc-rack-card { filter: saturate(.8) brightness(.96); }
+.pc-slot-cell:hover .pc-rack-card { transform: translateY(calc(var(--pc-sink, 0) - 10px)) rotate(0deg); }
+/* the steel lip in front of the card */
+.pc-lip {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 46px; z-index: 3; pointer-events: none;
+  background: linear-gradient(180deg, #7a877f 0, var(--pc-steel) 12%, var(--pc-steel-dark) 100%);
+  border-top: 2px solid rgba(255,255,255,.28);
+  box-shadow: 0 -6px 10px rgba(0,0,0,.35);
+}
+.pc-lip::after { content: ''; position: absolute; left: 50%; top: 14px; width: 54px; height: 8px; margin-left: -27px; border-radius: 4px; background: var(--pc-steel-slot); box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+.pc-rack-card::before { display: none; }
+/* a punched card edge: notched corner, ruled lines, a stamp-pad smell */
+.pc-rack-card { clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 0 100%); border-top-right-radius: 0; }
+.pc-rack-name { font-size: 26px; letter-spacing: .02em; }
+.pc-week { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.pc-day { display: flex; flex-direction: column; align-items: center; gap: 1px; font-family: var(--pc-font-mono-stack); font-size: 10px; color: var(--pc-ink-2); }
+.pc-hole { width: 12px; height: 12px; border-radius: 50%; background: var(--pc-steel-slot); box-shadow: inset 0 2px 3px rgba(0,0,0,.6), 0 1px 0 rgba(255,255,255,.5); opacity: .35; }
+.pc-day-worked .pc-hole { opacity: 1; width: 14px; height: 14px; background: radial-gradient(circle at 40% 35%, #2a322d, #121513); }
+.pc-day-worked { color: var(--pc-ink); font-weight: 700; }
+.pc-day-l { opacity: .75; }
+.pc-week-total { margin-left: auto; font-size: 11px; color: var(--pc-ink-2); }
+/* stamps: ink bleeds, imprint is uneven */
+.pc-stamp { filter: url(#pc-ink); border-width: 3px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; background: rgba(43,76,155,.06); }
+.pc-chip { display: none; }
+.pc-rack-time .pc-chip:only-child { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .pc-slot-cell .pc-rack-card { transition: none; } }
+[data-reduced-motion='true'] .pc-slot-cell .pc-rack-card { transition: none; }
+
+/* the rail gets a rivet-and-grain finish and a sound switch */
+.pc-rail {
+  background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.04) 0 1px, transparent 1px 3px), linear-gradient(90deg, rgba(0,0,0,.16), transparent 14%, transparent 86%, rgba(0,0,0,.2));
+  box-shadow: inset -3px 0 6px rgba(0,0,0,.25);
+}
+.pc-rail-foot { margin-top: auto; padding: 10px 8px 0; border-top: 1px solid rgba(232,213,163,.25); font-size: 12px; color: var(--pc-on-steel-muted); }
+.pc-sound { display: flex; align-items: center; gap: 8px; min-height: var(--pc-control); background: transparent; border: 0; color: var(--pc-on-steel); cursor: pointer; font-family: var(--pc-font-mono-stack); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.pc-sound:focus-visible { outline: 3px solid var(--pc-manila); outline-offset: 2px; }
+.pc-sound i { width: 30px; height: 16px; border-radius: 8px; background: var(--pc-steel-slot); position: relative; box-shadow: inset 0 1px 3px rgba(0,0,0,.6); }
+.pc-sound i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--pc-on-steel-muted); transition: left 160ms ease; }
+.pc-sound[aria-pressed='true'] i::after { left: 16px; background: var(--pc-manila); }
+
+.pc-slot-cell .pc-rack-time { margin-top: 4px; }
+.pc-week-total { margin: 0; font-size: 11px; color: var(--pc-ink-2); font-family: var(--pc-font-mono-stack); }
+
+/* ── The time clock machine ──────────────────────────────────────────────── */
+.pc-machine { margin-bottom: 18px; }
+.pc-machine-case {
+  position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 22px;
+  padding: 18px 28px; background: linear-gradient(180deg, #2b2b28, var(--pc-enamel) 60%, #121211);
+  border-radius: 6px; border: 2px solid #0c0c0b; color: var(--pc-manila);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.12), inset 0 -8px 14px rgba(0,0,0,.5), var(--pc-lift);
+}
+.pc-rivet { position: absolute; top: 8px; left: 10px; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #8a8f8b, #3a3f3b); box-shadow: 0 1px 1px rgba(0,0,0,.6); }
+.pc-rivet-r { left: auto; right: 10px; }
+.pc-machine-dial {
+  min-width: 210px; padding: 10px 20px; text-align: center; border-radius: 50% / 38%;
+  background: radial-gradient(ellipse at 50% 40%, var(--pc-manila-2), var(--pc-manila) 70%, var(--pc-manila-3));
+  color: var(--pc-ink); border: 4px solid #0c0c0b; box-shadow: inset 0 0 0 2px var(--pc-manila-3), 0 2px 0 rgba(255,255,255,.1);
+}
+.pc-machine-time { margin: 0; font-family: var(--pc-font-display-stack); font-weight: 700; font-size: 56px; line-height: 1; letter-spacing: .03em; font-variant-numeric: tabular-nums; }
+.pc-machine-tz { margin: 2px 0 0; font-family: var(--pc-font-mono-stack); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--pc-ink-2); }
+.pc-machine-slot { height: 10px; border-radius: 5px; background: #050505; box-shadow: inset 0 2px 4px #000, 0 1px 0 rgba(255,255,255,.18); }
+.pc-machine-floor { margin: 0; font-family: var(--pc-font-display-stack); font-weight: 600; font-size: 22px; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.pc-machine-floor b { font-size: 40px; color: var(--pc-manila); font-weight: 700; }
+@media (max-width: 767px) { .pc-machine-case { grid-template-columns: 1fr; text-align: center; gap: 12px; } .pc-machine-slot { display: none; } }
