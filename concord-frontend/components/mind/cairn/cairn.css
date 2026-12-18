@@ -23,7 +23,23 @@
 
   font-family: var(--cn-font-body, 'Nunito Sans', system-ui, sans-serif);
   color: var(--cn-text);
+  /* The lens owns everything under the top bar and sidebar, so it paints its own ground. */
+  background:
+    radial-gradient(120% 60% at 50% 0%, #26302c 0%, transparent 70%),
+    var(--cn-bg);
+  border: 1px solid var(--cn-rule);
+  border-radius: 24px;
+  padding: 20px 16px 112px;
 }
+@media (min-width: 768px) { [data-lens-theme="mind"] { padding: 28px 32px 112px; } }
+
+/* Buttons and chips written with white-alpha borders (check-in, practice) */
+[data-lens-theme="mind"] [class*="border-white\/"] { border-color: var(--cn-rule) !important; }
+[data-lens-theme="mind"] button[class*="border-white\/60"] { border-color: var(--cn-apricot) !important; color: var(--cn-apricot); }
+[data-lens-theme="mind"] [aria-pressed="true"], [data-lens-theme="mind"] [aria-checked="true"] {
+  background-color: var(--cn-surface-2); border-color: var(--cn-sage) !important;
+}
+[data-lens-theme="mind"] button:disabled { opacity: 0.6; }
 [data-lens-theme="mind"] h1, [data-lens-theme="mind"] h2, [data-lens-theme="mind"] h3 {
   font-family: var(--cn-font-head, 'Fraunces', Georgia, serif);
   font-weight: 500;
