@@ -1306,34 +1306,53 @@ export default function registerMessageActions(registerLensAction) {
 
   // ── Realtime typing indicators + live delivery cursor ─────────
 
+  // Typing is per conversation, not per typer. Everyone in the conversation
+  // except the typer is told; the typer is never told about their own typing
+  // (FIX-messages blocker 1). `typingByChannel`: channelId -> Map<userId, {handle, expiresAt}>.
+  function typingBucket(s, channelId) {
+    if (!(s.typingByChannel instanceof Map)) s.typingByChannel = new Map();
+    if (!s.typingByChannel.has(channelId)) s.typingByChannel.set(channelId, new Map());
+    return s.typingByChannel.get(channelId);
+  }
+  // Everyone who should hear about activity in this conversation, minus the actor.
+  function otherMembers(s, channelId, userId) {
+    const ch = s.channelIndex.get(channelId);
+    if (!ch) return [];
+    return (Array.isArray(ch.participants) ? ch.participants : []).map(String).filter((m) => m !== String(userId));
+  }
+  function typingAllowed(s, channelId, userId) {
+    const ch = s.channelIndex.get(channelId);
+    if (!ch) return true; // a private legacy channel: nobody else to tell
+    return isChannelMember(ch, userId);
+  }
+
   registerLensAction("message", "typing-start", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const refused = refuseAnonWrite(ctx); if (refused) return refused;
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     if (!channelId) return { ok: false, error: "channelId required" };
+    if (!typingAllowed(s, channelId, userId)) return { ok: false, error: "not a member of this conversation" };
     const handle = String(params.handle || ctx?.actor?.handle || ctx?.actor?.displayName || userId);
-    const arr = listB(mapB(s.typing, userId), channelId);
     const ttlMs = 6000;
-    const existing = arr.find(t => t.handle === handle);
-    const expiresAt = Date.now() + ttlMs;
-    if (existing) existing.expiresAt = expiresAt;
-    else arr.push({ handle, expiresAt });
-    saveMessageState();
-    emitToUserRoom(userId, "message:typing", { channelId, handle, typing: true });
+    typingBucket(s, channelId).set(userId, { handle, expiresAt: Date.now() + ttlMs });
+    for (const member of otherMembers(s, channelId, userId)) {
+      emitToUserRoom(member, "message:typing", { channelId, handle, fromUserId: userId, typing: true });
+    }
     return { ok: true, result: { channelId, handle, expiresInMs: ttlMs } };
   });
 
   registerLensAction("message", "typing-stop", (ctx, _a, params = {}) => {
     const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const refused = refuseAnonWrite(ctx); if (refused) return refused;
     const userId = msgActor(ctx);
     const channelId = String(params.channelId || "");
     if (!channelId) return { ok: false, error: "channelId required" };
     const handle = String(params.handle || ctx?.actor?.handle || ctx?.actor?.displayName || userId);
-    const arr = listB(mapB(s.typing, userId), channelId);
-    const i = arr.findIndex(t => t.handle === handle);
-    if (i >= 0) arr.splice(i, 1);
-    saveMessageState();
-    emitToUserRoom(userId, "message:typing", { channelId, handle, typing: false });
+    typingBucket(s, channelId).delete(userId);
+    for (const member of otherMembers(s, channelId, userId)) {
+      emitToUserRoom(member, "message:typing", { channelId, handle, fromUserId: userId, typing: false });
+    }
     return { ok: true, result: { channelId, handle } };
   });
 
@@ -1346,10 +1365,10 @@ export default function registerMessageActions(registerLensAction) {
     const channelId = String(params.channelId || "");
     if (!channelId) return { ok: false, error: "channelId required" };
     const now = Date.now();
-    const arr = listB(mapB(s.typing, userId), channelId);
-    // GC stale typing entries.
-    for (let i = arr.length - 1; i >= 0; i--) if (arr[i].expiresAt <= now) arr.splice(i, 1);
-    const typing = arr.map(t => t.handle);
+    const bucket = typingBucket(s, channelId);
+    // GC stale typing entries; the caller never sees their own typing.
+    for (const [uid, t] of bucket) if (t.expiresAt <= now) bucket.delete(uid);
+    const typing = [...bucket].filter(([uid]) => uid !== userId).map(([, t]) => t.handle);
     const sinceMs = params.sinceTs ? new Date(String(params.sinceTs)).getTime() : 0;
     const msgs = listB(mapB(s.messages, userId), channelId);
     const newMessages = sinceMs

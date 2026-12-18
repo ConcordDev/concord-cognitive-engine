@@ -542,20 +542,45 @@ describe("message — file sharing", () => {
 });
 
 describe("message — typing indicators + live delivery", () => {
-  it("typing-start surfaces in channel-live-state", () => {
-    const ch = firstChannel();
+  // Typing is told to the OTHER people in a conversation, never back to the typer
+  // (messages dossier step 6), so these read it as the other participant.
+  const ctxB = { actor: { userId: "user-b" }, userId: "user-b" };
+  function sharedDm() {
+    return call("channels-create", ctxA, { name: "a-b", kind: "dm", participants: ["user-b"] }).result.channel;
+  }
+
+  it("typing-start surfaces to the other participant in channel-live-state", () => {
+    const ch = sharedDm();
     call("typing-start", ctxA, { channelId: ch.id, handle: "alice" });
-    const live = call("channel-live-state", ctxA, { channelId: ch.id });
+    const live = call("channel-live-state", ctxB, { channelId: ch.id });
     assert.equal(live.ok, true);
     assert.ok(live.result.typing.includes("alice"));
+    const own = call("channel-live-state", ctxA, { channelId: ch.id });
+    assert.equal(own.result.typing.length, 0, "the typer never sees their own typing");
   });
 
   it("typing-stop clears the entry", () => {
-    const ch = firstChannel();
+    const ch = sharedDm();
     call("typing-start", ctxA, { channelId: ch.id, handle: "alice" });
     call("typing-stop", ctxA, { channelId: ch.id, handle: "alice" });
-    const live = call("channel-live-state", ctxA, { channelId: ch.id });
+    const live = call("channel-live-state", ctxB, { channelId: ch.id });
     assert.equal(live.result.typing.length, 0);
+  });
+
+  it("typing is emitted to the other members' rooms, not the typer's", () => {
+    const rooms = [];
+    globalThis._concordREALTIME = { io: { to: (room) => ({ emit: (name) => rooms.push([room, name]) }) } };
+    try {
+      const ch = sharedDm();
+      call("typing-start", ctxA, { channelId: ch.id, handle: "alice" });
+      assert.deepEqual(rooms.filter(([, n]) => n === "message:typing").map(([r]) => r), ["user:user-b"]);
+    } finally { delete globalThis._concordREALTIME; }
+  });
+
+  it("an outsider cannot type into someone else's conversation", () => {
+    const ch = sharedDm();
+    const r = call("typing-start", { actor: { userId: "outsider" }, userId: "outsider" }, { channelId: ch.id });
+    assert.equal(r.ok, false);
   });
 
   it("channel-live-state returns messages newer than sinceTs", () => {
