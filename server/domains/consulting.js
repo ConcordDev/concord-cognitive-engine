@@ -374,17 +374,71 @@ export default function registerConsultingActions(registerLensAction) {
       completeness: p.sections.length ? Math.round((filled / p.sections.length) * 100) : 0,
     } };
   });
-  registerLensAction("consulting", "proposal-sign", (ctx, _a, params = {}) => {
+  // Only the client signs, from their own link. The owner cannot sign for them (dossier step 9).
+  registerLensAction("consulting", "proposal-sign", (_ctx, _a, _params = {}) => ({
+    ok: false, error: "client_must_sign",
+    message: "Only the client can sign. Send them the link and they sign it themselves.",
+  }));
+  // Send = mint a client link (192 random bits). Sending again replaces the old link.
+  registerLensAction("consulting", "proposal-send", (ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const p = csColl(s, "proposals", csActor(ctx)).find((x) => x.id === params.id);
     if (!p) return { ok: false, error: "proposal not found" };
-    const signer = csClean(params.signerName, 120);
-    if (!signer) return { ok: false, error: "signer name required" };
-    p.signature = { signerName: signer, signedAt: new Date().toISOString(),
-      ip: csClean(params.ip, 60) || "client-portal" };
-    p.status = "accepted";
+    if (p.status === "accepted") return { ok: false, error: "already_signed", message: "This proposal is already signed." };
+    const days = Math.min(365, Math.max(0, csNum(params.expiresInDays)));
+    p.signToken = randomBytes(24).toString("base64url");
+    p.signExpiresAt = days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null;
+    p.status = "sent"; p.sentAt = new Date().toISOString();
     saveConsulting();
     return { ok: true, result: { proposal: p } };
+  });
+  function csFindProposalByToken(s, token) {
+    const t = String(token || "");
+    if (t.length < 20 || !(s.proposals instanceof Map)) return null;
+    for (const [, arr] of s.proposals) {
+      const item = arr.find((x) => x.signToken === t);
+      if (item) return item;
+    }
+    return null;
+  }
+  const csProposalState = (p) => !p ? "unknown" : (p.signExpiresAt && Date.parse(p.signExpiresAt) < Date.now()) ? "expired" : "ok";
+  const csProposalClientView = (p) => ({
+    title: p.title, client: p.client, value: p.value, status: p.status,
+    sections: p.sections.filter((x) => x.content && x.content.trim()).map((x) => ({ key: x.key, content: x.content })),
+    signature: p.signature ? { signerName: p.signature.signerName, signedAt: p.signature.signedAt } : null,
+    expiresAt: p.signExpiresAt || null,
+  });
+  registerLensAction("consulting", "proposal-view", (_ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const p = csFindProposalByToken(s, params.token);
+    const st = csProposalState(p);
+    if (st === "unknown") return { ok: false, error: "link_not_found" };
+    if (st !== "ok") return { ok: false, error: `link_${st}` };
+    return { ok: true, result: { proposal: csProposalClientView(p) } };
+  });
+  registerLensAction("consulting", "proposal-client-sign", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const p = csFindProposalByToken(s, params.token);
+    const st = csProposalState(p);
+    if (st === "unknown") return { ok: false, error: "link_not_found" };
+    if (st !== "ok") return { ok: false, error: `link_${st}` };
+    if (p.status === "accepted") return { ok: false, error: "already_signed" };
+    const signer = csClean(params.signerName, 120);
+    if (!signer) return { ok: false, error: "name_required" };
+    if (params.consent !== true) return { ok: false, error: "consent_required" };
+    p.signature = { signerName: signer, signedAt: new Date().toISOString(), ip: csClean(params.ip, 60) || "unknown" };
+    p.status = "accepted";
+    // A signed proposal becomes an engagement on the consultant's side. The rate is theirs to set.
+    let owner = null;
+    for (const [u, arr] of s.proposals) if (arr.includes(p)) owner = u;
+    if (owner) {
+      const eng = { id: csId("eng"), name: p.title, client: p.client, rate: 0, budgetHours: 0,
+        status: "active", timeEntries: [], createdAt: new Date().toISOString(), proposalId: p.id };
+      csEng(s, owner).push(eng);
+      p.engagementId = eng.id;
+    }
+    saveConsulting();
+    return { ok: true, result: { proposal: csProposalClientView(p) } };
   });
   registerLensAction("consulting", "proposal-delete", (ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };

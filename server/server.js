@@ -64305,6 +64305,29 @@ app.get("/api/consulting/portal/:token", async (req, res) => {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
+app.get("/api/consulting/portal/proposal/:token", async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("proposal-view", req.params.token);
+    if (!result?.ok) return res.status(result?.error === "link_expired" ? 410 : 404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/consulting/portal/proposal/:token/sign", async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("proposal-client-sign", req.params.token, {
+      signerName: req.body?.signerName, consent: req.body?.consent === true, ip: req.ip,
+    });
+    if (!result?.ok) {
+      const code = result?.error === "link_expired" ? 410 : result?.error === "link_not_found" ? 404 : 400;
+      return res.status(code).json(result);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
 app.post("/api/consulting/portal/:token/respond", async (req, res) => {
   try {
     const result = await _runConsultingPortalAction("portal-client-respond", req.params.token, {

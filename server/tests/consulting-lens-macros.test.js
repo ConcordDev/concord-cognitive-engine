@@ -75,7 +75,7 @@ const LENS_MACROS = [
   "time-log", "consulting-dashboard",
   "invoice-create", "invoice-list", "invoice-mark-paid", "invoice-issue", "invoice-void", "invoice-delete", "invoice-export",
   "proposal-templates", "proposal-create", "proposal-list", "proposal-update-section",
-  "proposal-sign", "proposal-delete",
+  "proposal-sign", "proposal-send", "proposal-view", "proposal-client-sign", "proposal-delete",
   "consultant-create", "consultant-delete", "allocation-create", "allocation-delete", "staffing-plan",
   "expense-create", "expense-list", "expense-update", "expense-delete",
   "timer-start", "timer-status", "timer-stop", "timer-cancel",

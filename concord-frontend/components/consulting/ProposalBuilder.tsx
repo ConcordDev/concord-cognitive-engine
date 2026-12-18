@@ -4,7 +4,9 @@
  * ProposalBuilder — assemble proposals from reusable section templates,
  * fill section content, track completeness, and capture an e-signature
  * acceptance. Wires consulting.proposal-templates / proposal-create /
- * proposal-list / proposal-update-section / proposal-sign / proposal-delete.
+ * proposal-list / proposal-update-section / proposal-send / proposal-delete.
+ * The client signs from their own link (/portal/proposal/<token>); the owner
+ * cannot sign for them.
  */
 
 import { useState } from 'react';
@@ -18,7 +20,8 @@ interface Signature { signerName: string; signedAt: string; ip: string }
 interface Proposal {
   id: string; title: string; client: string; value: number;
   sections: Section[]; status: string; signature: Signature | null; completeness: number;
-  sectionCount?: number; filledCount?: number;
+  sectionCount?: number; filledCount?: number; signToken?: string | null; signExpiresAt?: string | null;
+  engagementId?: string | null;
 }
 interface TemplateSection { key: string; prompt: string }
 
@@ -29,8 +32,7 @@ export function ProposalBuilder() {
   const [value, setValue] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
-  const [signFor, setSignFor] = useState<string | null>(null);
-  const [signerName, setSignerName] = useState('');
+  const [copied, setCopied] = useState<string | null>(null);
   const [generateError, setGenerateError] = useState<string | null>(null);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -98,10 +100,14 @@ export function ProposalBuilder() {
     a.remove();
     URL.revokeObjectURL(url);
   }
-  async function sign() {
-    if (!signFor || !signerName.trim()) return;
-    await lensRun('consulting', 'proposal-sign', { id: signFor, signerName: signerName.trim() });
-    setSignFor(null); setSignerName('');
+  async function sendToClient(p: Proposal) {
+    const r = await lensRun('consulting', 'proposal-send', { id: p.id });
+    const sent = (r.data?.result as { proposal?: Proposal } | null)?.proposal;
+    if (!r.data?.ok || !sent?.signToken) { setGenerateError(r.data?.message || r.data?.error || 'Could not make the client link.'); return; }
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/portal/proposal/${sent.signToken}`);
+      setCopied(p.id);
+    } catch { setCopied(null); }
     await refetch();
   }
 
@@ -141,11 +147,11 @@ export function ProposalBuilder() {
                 Generate
               </button>
               {p.signature ? (
-                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold">SIGNED</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 font-semibold">SIGNED BY CLIENT</span>
               ) : (
-                <button onClick={() => { setSignFor(p.id); setSignerName(''); }}
-                  className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 inline-flex items-center gap-1">
-                  <PenTool className="w-3 h-3" />Sign
+                <button onClick={() => { void sendToClient(p); }}
+                  className="min-h-11 text-[10px] px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 inline-flex items-center gap-1">
+                  <PenTool className="w-3 h-3" />{copied === p.id ? 'Client link copied' : p.status === 'sent' ? 'Copy a new client link' : 'Send to client'}
                 </button>
               )}
               <StickyDeleteConfirm onConfirm={() => { void del(p.id); }} armLabel={<Trash2 className="w-3.5 h-3.5" />} armAriaLabel={`Delete proposal ${p.title}`} confirmAriaLabel={`Confirm delete proposal ${p.title}`} className="opacity-0 group-hover:opacity-100 text-rose-400" />
@@ -202,22 +208,6 @@ export function ProposalBuilder() {
               <button onClick={() => setOpen(false)} className="px-3 py-1.5 text-xs rounded bg-zinc-800 text-zinc-300">Cancel</button>
               <button onClick={create} disabled={!title.trim()}
                 className="px-3 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:opacity-40">Create</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {signFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setSignFor(null)} role="button" tabIndex={0}>
-          <div className="w-full max-w-xs bg-zinc-950 border border-zinc-800 rounded-xl p-4" onClick={e => e.stopPropagation()} role="button" tabIndex={0}>
-            <h2 className="text-sm font-bold text-zinc-100 mb-1">E-signature acceptance</h2>
-            <p className="text-[10px] text-zinc-400 mb-3">Typing a name records a binding acceptance with a timestamp.</p>
-            <input value={signerName} onChange={e => setSignerName(e.target.value)} placeholder="Signer full name"
-              className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200 mb-3" />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => setSignFor(null)} className="px-3 py-1.5 text-xs rounded bg-zinc-800 text-zinc-300">Cancel</button>
-              <button onClick={sign} disabled={!signerName.trim()}
-                className="px-3 py-1.5 text-xs rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold disabled:opacity-40">Accept &amp; Sign</button>
             </div>
           </div>
         </div>

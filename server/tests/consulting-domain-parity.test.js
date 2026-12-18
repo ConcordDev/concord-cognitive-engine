@@ -143,18 +143,36 @@ describe("consulting.proposal-* (builder + e-signature)", () => {
     assert.ok(list.result.proposals[0].completeness > 0);
   });
 
-  it("captures an e-signature and flips status to accepted", () => {
-    const id = call("proposal-create", ctxA, { title: "P" }).result.proposal.id;
-    const signed = call("proposal-sign", ctxA, { id, signerName: "Jane Client" });
+  it("the owner cannot sign; the client signs from their own link, which creates the engagement", () => {
+    const id = call("proposal-create", ctxA, { title: "P", client: "Acme", value: 5000 }).result.proposal.id;
+    // Changed on purpose (dossier step 9): proposal-sign by the owner is refused.
+    assert.equal(call("proposal-sign", ctxA, { id, signerName: "Jane Client" }).error, "client_must_sign");
+    const sent = call("proposal-send", ctxA, { id }).result.proposal;
+    assert.equal(sent.status, "sent");
+    assert.match(sent.signToken, /^[A-Za-z0-9_-]{32}$/);
+    const anon = { actor: null };
+    const view = call("proposal-view", anon, { token: sent.signToken });
+    assert.equal(view.result.proposal.title, "P");
+    assert.equal(view.result.proposal.signToken, undefined);
+    assert.equal(call("proposal-client-sign", anon, { token: sent.signToken, signerName: "Jane Client" }).error, "consent_required");
+    assert.equal(call("proposal-client-sign", anon, { token: sent.signToken, consent: true }).error, "name_required");
+    const signed = call("proposal-client-sign", anon, { token: sent.signToken, signerName: "Jane Client", consent: true, ip: "203.0.113.9" });
     assert.equal(signed.ok, true);
     assert.equal(signed.result.proposal.status, "accepted");
-    assert.equal(signed.result.proposal.signature.signerName, "Jane Client");
+    const mine = call("proposal-list", ctxA, {}).result.proposals[0];
+    assert.equal(mine.signature.ip, "203.0.113.9");
+    const engs = call("engagement-list", ctxA, {}).result.engagements;
+    assert.equal(engs.length, 1);
+    assert.equal(engs[0].id, mine.engagementId);
+    assert.equal(call("proposal-client-sign", anon, { token: sent.signToken, signerName: "X", consent: true }).error, "already_signed");
   });
 
-  it("rejects a signature without a signer name", () => {
+  it("an unknown or expired proposal link finds nothing", () => {
     const id = call("proposal-create", ctxA, { title: "P" }).result.proposal.id;
-    const r = call("proposal-sign", ctxA, { id });
-    assert.equal(r.ok, false);
+    const sent = call("proposal-send", ctxA, { id, expiresInDays: 1 }).result.proposal;
+    assert.equal(call("proposal-view", { actor: null }, { token: "nope" }).error, "link_not_found");
+    globalThis._concordSTATE.consultingLens.proposals.get("user_a")[0].signExpiresAt = new Date(Date.now() - 1000).toISOString();
+    assert.equal(call("proposal-view", { actor: null }, { token: sent.signToken }).error, "link_expired");
   });
 
   it("deletes a proposal", () => {
