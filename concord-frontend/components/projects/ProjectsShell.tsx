@@ -17,6 +17,9 @@ import { ProjectMgmtRepos } from '@/components/projects/ProjectMgmtRepos';
 import { PjSaveState } from '@/components/projects/PjSaveState';
 import { ConsultingWorkspace, type ConsultingScope } from '@/components/consulting/ConsultingWorkspace';
 import { ServicesWorkspace } from '@/components/services/ServicesWorkspace';
+import { cn } from '@/lib/utils';
+import { relayFontVars } from '@/components/projects/relay/relayFonts';
+import './relay/relay.css';
 
 export type RoomId = 'work' | 'pipeline' | 'people' | 'billing' | 'bookings' | 'portal';
 
@@ -158,7 +161,8 @@ export function ProjectsShell() {
 
   if (ready && !run) {
     return (
-      <div data-lens-theme="projects" className="mx-auto max-w-2xl px-6 py-12" data-testid="projects-first-run">
+      <div data-lens-theme="projects" className={cn('rl min-h-full', relayFontVars)} data-testid="projects-first-run">
+       <div className="mx-auto max-w-2xl px-6 py-12">
         <h1 className="font-vault text-4xl text-zinc-100">What do you run?</h1>
         <p className="mt-2 text-sm text-zinc-400">This only decides which rooms you see first. Every room stays one click away.</p>
         <div className="mt-6 grid gap-3">
@@ -167,19 +171,20 @@ export function ProjectsShell() {
               key={o.id}
               type="button"
               onClick={() => pickRun(o.id)}
-              className="rounded-xl border border-white/10 bg-[#111] p-4 text-left hover:border-white/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-300"
+              className="rl-start"
             >
               <span className="block text-base font-medium text-white">{o.label}</span>
               <span className="block text-sm text-zinc-400">{o.hint}</span>
             </button>
           ))}
         </div>
+       </div>
       </div>
     );
   }
 
   return (
-    <div data-lens-theme="projects" className="relative min-h-full space-y-4 px-4 pb-12 pt-5 sm:px-8">
+    <div data-lens-theme="projects" className={cn('rl relative min-h-full space-y-4 px-4 pb-12 pt-5 sm:px-8', relayFontVars)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-vault text-3xl leading-tight text-zinc-100 sm:text-4xl">Projects</h1>
         <div className="flex items-center gap-3">
@@ -190,12 +195,12 @@ export function ProjectsShell() {
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-400 px-3.5 py-2 text-sm font-medium text-black hover:bg-teal-300"
+              className="rl-new"
             >
               <Plus className="h-4 w-4" aria-hidden="true" /> New <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             {menuOpen && (
-              <div role="menu" className="absolute right-0 z-30 mt-2 w-56 rounded-xl border border-white/10 bg-[#141414] p-1 shadow-xl">
+              <div role="menu" className="rl-menu absolute right-0 z-30 mt-2 w-56 rounded-xl p-1 shadow-xl">
                 {(
                   [
                     ['issue', 'Issue'],
@@ -221,7 +226,7 @@ export function ProjectsShell() {
         </div>
       </div>
 
-      <nav aria-label="Rooms" className="flex flex-wrap items-center gap-1 border-b border-white/10">
+      <nav aria-label="Rooms" className="rl-lane">
         {shown.map((r) => (
           <button
             key={r.id}
@@ -229,19 +234,17 @@ export function ProjectsShell() {
             aria-current={room === r.id ? 'page' : undefined}
             title={`${r.hint} (${r.key})`}
             onClick={() => choose(r.id)}
-            className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-2 text-sm ${
-              room === r.id ? 'border-teal-300 text-white' : 'border-transparent text-zinc-400 hover:text-white'
-            }`}
+            className="rl-station"
           >
             {r.label}
-            <kbd className="rounded border border-white/10 px-1 text-[10px] text-zinc-500">{r.key}</kbd>
+            <kbd>{r.key}</kbd>
           </button>
         ))}
         {run && (
           <button
             type="button"
             onClick={() => setShowAll((v) => !v)}
-            className="ml-auto px-2 py-2 text-xs text-zinc-500 hover:text-zinc-200"
+            className="ml-auto px-2 py-2 text-xs text-zinc-400 hover:text-zinc-100"
           >
             {showAll ? 'Show fewer rooms' : 'Show all rooms'}
           </button>

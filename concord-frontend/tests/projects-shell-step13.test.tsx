@@ -10,6 +10,10 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(search),
   redirect: vi.fn(),
 }));
+vi.mock('next/font/google', () => {
+  const f = () => ({ variable: 'font-var', className: 'font' });
+  return { Saira_Condensed: f, Albert_Sans: f, Spline_Sans_Mono: f };
+});
 vi.mock('@/components/projects/ProjectsSection', () => ({ ProjectsSection: () => <div>work-room</div> }));
 vi.mock('@/components/projects/ProjectMgmtRepos', () => ({ ProjectMgmtRepos: () => null }));
 vi.mock('@/components/projects/PjSaveState', () => ({ PjSaveState: () => null }));

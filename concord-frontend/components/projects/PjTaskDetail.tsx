@@ -11,6 +11,7 @@ import {
   Code2 as Github, MessageCircle, CheckCircle2, Clock,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { RelayHandoff } from '@/components/projects/relay/RelayHandoff';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
 
@@ -150,7 +151,10 @@ export function PjTaskDetail({
     onChange();
     if (label && !t?.labels.includes(label.name)) await patch({ labels: [...(t?.labels || []), label.name] });
   };
+  const [handoff, setHandoff] = useState<{ from: string | null; to: string | null } | null>(null);
+  const nameOf = (id: string | null | undefined) => (id ? members.find((m) => m.id === id)?.name || null : null);
   const patch = async (p: Record<string, unknown>) => {
+    const before = detail?.task.assigneeId ?? null;
     const r = await lensRun('projects', 'task-update', { id: taskId, ...p });
     if (r.data?.ok === false) {
       // S8: a refused change (WIP limit, blocked-by) names itself; a
@@ -165,6 +169,11 @@ export function PjTaskDetail({
     setPatchError(null);
     setBlockedPatch(null);
     setPatchWarning((r.data?.result as { warning?: string } | undefined)?.warning || null);
+    // The baton moves only now, on the server's ok, and only when the holder really changed.
+    if ('assigneeId' in p) {
+      const after = ((r.data?.result as { task?: { assigneeId: string | null } } | undefined)?.task?.assigneeId) ?? null;
+      setHandoff(after !== before ? { from: nameOf(before), to: nameOf(after) } : null);
+    }
     await refresh();
     onChange();
   };
@@ -368,6 +377,7 @@ export function PjTaskDetail({
             </div>
           )}
 
+          {handoff && <RelayHandoff from={handoff.from} to={handoff.to} />}
           {patchWarning && (
             <div role="status" className="flex items-center justify-between gap-2 text-[11px] text-amber-200 bg-amber-950/40 border border-amber-900/50 rounded-lg px-3 py-2">
               <span>{patchWarning}</span>
