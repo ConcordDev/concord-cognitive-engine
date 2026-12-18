@@ -61,3 +61,14 @@ describe('header', () => {
     expect(src).not.toMatch(/<StreakIndicator/);
   });
 });
+
+describe('follow button on a private account', () => {
+  it('shows Requested, not Following', async () => {
+    const { FollowButton } = await import('@/components/social/FollowButton');
+    get.mockResolvedValue({ data: { following: [] } });
+    post.mockResolvedValue({ data: { ok: true, pending: true } });
+    wrap(<FollowButton targetUserId="alice" currentUserId="bob" />);
+    fireEvent.click(await screen.findByText('Follow'));
+    expect(await screen.findByText('Requested')).toBeTruthy();
+  });
+});
