@@ -11,16 +11,18 @@
  * writes through registered `hr` macros; pay runs only calculate.
  */
 
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Users, Clock, FileText, Briefcase, Archive } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { PipingProvider } from '@/components/panel-polish';
 import './app/punchclock.css';
+import { soundOn, setSound, playThunk } from './punchSound';
 import { punchclockFontVars } from './app/punchclockFonts';
 import { HrPeoplePanel } from './HrPeoplePanel';
 import { HrPerformancePanel } from './HrPerformancePanel';
 import { HrClockPanel } from './HrClockPanel';
+import { ClockMachine } from './ClockMachine';
 import { HrTimeOffPanel } from './HrTimeOffPanel';
 import { HrPayrollPanel } from './HrPayrollPanel';
 import { HrBenefitsPanel } from './HrBenefitsPanel';
@@ -45,7 +47,7 @@ const ROOMS: Room[] = [
     ] },
   { id: 'clock', label: 'Clock', key: '2', icon: Clock, title: 'The Clock', blurb: 'Punches, shifts waiting for approval, and time off.',
     subs: [
-      { id: 'time', label: 'Time clock', render: () => <HrClockPanel /> },
+      { id: 'time', label: 'Time clock', render: (_r, key) => (<><ClockMachine refreshKey={key} /><HrClockPanel /></>) },
       { id: 'off', label: 'Time off', render: (refresh) => <HrTimeOffPanel onChange={refresh} /> },
     ] },
   { id: 'pay', label: 'Pay Window', key: '3', icon: FileText, title: 'The Pay Window', blurb: 'Pay is worked out from approved hours. This only calculates; it does not pay anyone.',
@@ -72,6 +74,9 @@ export function HrApp() {
   const [subs, setSubs] = useState<Record<RoomId, string>>({ rack: 'people', clock: 'time', pay: 'runs', hiring: 'board', office: 'paperwork' });
   const [seen, setSeen] = useState<Set<string>>(() => new Set(['rack:people']));
   const [rackKey, setRackKey] = useState(0);
+  const [sound, setSoundState] = useState(false);
+  useEffect(() => { setSoundState(soundOn()); }, []);
+  const toggleSound = () => { const next = !sound; setSound(next); setSoundState(next); if (next) playThunk(); };
 
   // Mark the active sub as visited whenever room or sub changes.
   const visit = (r: RoomId, s: string) => setSeen((cur) => (cur.has(`${r}:${s}`) ? cur : new Set(cur).add(`${r}:${s}`)));
@@ -110,6 +115,9 @@ export function HrApp() {
             </button>
           );
         })}
+        <div className="pc-rail-foot">
+          <button type="button" className="pc-sound" aria-pressed={sound} onClick={toggleSound}><i aria-hidden="true" />Punch sound</button>
+        </div>
       </nav>
 
       <main className="pc-main">

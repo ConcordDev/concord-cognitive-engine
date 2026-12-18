@@ -69,7 +69,7 @@ describe('HrApp rooms', () => {
   it('opens in the Rack, with the five rooms on the rail and no stat strip or count badges', async () => {
     const { container } = render(<HrApp />);
     const rail = container.querySelector('nav[aria-label="HR rooms"]') as HTMLElement;
-    const labels = Array.from(rail.querySelectorAll('button')).map((b) => b.textContent?.replace(/\d$/, '').trim());
+    const labels = Array.from(rail.querySelectorAll('button.pc-room')).map((b) => b.textContent?.replace(/\d$/, '').trim());
     expect(labels).toEqual(['Rack', 'Clock', 'Pay Window', 'Hiring Board', 'Back Office']);
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The Rack');
     expect(await screen.findByTestId('panel-people')).toBeInTheDocument();
