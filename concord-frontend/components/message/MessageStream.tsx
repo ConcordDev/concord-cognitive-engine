@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, Loader2, MessageSquare, Sparkles, Calendar, Smile, Edit3, Trash2, Pin, ListChecks, Mic, Square, Clock } from 'lucide-react';
+import { Send, Loader2, MessageSquare, Sparkles, Calendar, Smile, Edit3, Trash2, Flag, Pin, ListChecks, Mic, Square, Clock } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/hooks/useAuth';
 import { ChannelIcon } from './SlackShell';
 import { ChannelExtrasBar } from './ChannelExtrasBar';
 import { RichComposer } from './RichComposer';
@@ -34,6 +35,8 @@ export function MessageStream({
   onOpenThread: (rootId: string) => void;
   onMessageActivity?: () => void;
 }) {
+  const { user } = useAuth();
+  const myId = user?.id;
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [body, setBody] = useState('');
@@ -282,6 +285,16 @@ export function MessageStream({
     } catch (e) { console.error('[Stream] delete', e); }
   }
 
+  async function reportMsg(m: Message) {
+    if (!channel) return;
+    if (!confirm('Report this message to the moderators?')) return;
+    try {
+      const r = await lensRun({ domain: 'message', action: 'message-report', input: { channelId: channel.id, messageId: m.id, reason: 'harassment' } });
+      const failed = (r as { data?: { ok?: boolean } })?.data?.ok === false;
+      window.alert(failed ? 'That did not send. Try again.' : 'Thanks. Your report was sent to the moderators.');
+    } catch { window.alert('That did not send. Try again.'); }
+  }
+
   async function saveMessage(m: Message) {
     try {
       await lensRun({ domain: 'message', action: 'save-message', input: { messageId: m.id, threadId: m.channelId, sender: m.senderName, body: m.body } });
@@ -406,6 +419,7 @@ export function MessageStream({
                     title="Snooze"
                   ><Clock className="w-3 h-3" /></button>
                   <button onClick={() => { setEditingId(m.id); setEditBody(m.body); }} className="p-1 text-gray-400 hover:text-white" title="Edit"><Edit3 className="w-3 h-3" /></button>
+                  {m.senderId !== myId && <button onClick={() => reportMsg(m)} className="p-1 text-gray-400 hover:text-rose-300" title="Report" aria-label="Report this message"><Flag className="w-3 h-3" /></button>}
                   <button onClick={() => deleteMsg(m)} className="p-1 text-gray-400 hover:text-rose-300" title="Delete"><Trash2 className="w-3 h-3" /></button>
 
                   {snoozeTargetId === m.id && (

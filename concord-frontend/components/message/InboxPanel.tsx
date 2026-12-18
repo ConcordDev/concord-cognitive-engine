@@ -9,6 +9,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { RecipientSearchInput } from '@/components/message/RecipientSearchInput';
+import { SafetyBar, MESSAGES_PRIVACY_LINE } from '@/components/message/SafetyBar';
+import { MessageRequests } from '@/components/message/MessageRequests';
 import { ThreadLabelBar } from '@/components/message/ThreadLabelBar';
 import { InboxShell, type InboxThread } from '@/components/message/InboxShell';
 import { api } from '@/lib/api/client';
@@ -276,10 +278,13 @@ export function InboxPanel() {
   }, [allThreads, activeLabelId]);
 
   const activeThread = threads.find((t) => t.id === activeConversationId);
+  const activeOtherUserId = conversations.find((c) => c.id === activeConversationId)?.otherUserId;
 
   return (
     <div className="h-[calc(100vh-10rem)]">
       <InboxShell
+        banner={<MessageRequests onChanged={refreshConversations} />}
+        emptyNote={<p className="max-w-prose text-xs text-gray-500 not-italic" data-testid="privacy-line">{MESSAGES_PRIVACY_LINE}</p>}
         labels={[
           { id: 'inbox',   label: 'Inbox',   count: threads.filter((t) => t.unread).length, icon: 'inbox' },
           { id: 'starred', label: 'Starred', count: threads.filter((t) => t.starred).length, icon: 'starred' },
@@ -344,6 +349,9 @@ export function InboxPanel() {
                 <span className="font-mono tabular-nums text-gray-400">{new Date(activeThread.timestamp).toLocaleString()}</span>
               </div>
               <ThreadLabelBar threadId={activeThread.id} className="mt-2" />
+              {activeOtherUserId && (
+                <SafetyBar userId={activeOtherUserId} name={activeThread.from} onBlocked={() => { setActiveConversationId(null); void refreshConversations(); }} />
+              )}
             </header>
             {messages.length === 0 ? (
               <p className="text-gray-300">{activeThread.snippet}</p>
@@ -429,6 +437,7 @@ export function InboxPanel() {
         ) : (
           <p className="text-sm text-gray-400">Select a conversation from the inbox.</p>
         )}
+
       </InboxShell>
     </div>
   );

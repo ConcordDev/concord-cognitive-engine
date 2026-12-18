@@ -6,6 +6,8 @@
 
 import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { registerHeartbeat } from "../emergent/heartbeat-registry.js";
+import { isBlocked } from "../emergent/social-layer.js";
+import { submitReport } from "../lib/content-moderation.js";
 export default function registerMessageActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   function getMessageState() {
@@ -47,6 +49,10 @@ export default function registerMessageActions(registerLensAction) {
     if (!s.profiles)       s.profiles       = new Map(); // userId -> Map<memberId, profile>
     migrateChannelsToShared(s);
     return s;
+  }
+  // A block works in both directions, whoever set it (same rule the direct-message path uses).
+  function blockedPair(a, b) {
+    try { return isBlocked(globalThis._concordSTATE, a, b); } catch (_e) { return false; }
   }
   function saveMessageState() {
     if (typeof globalThis._concordSaveStateDebounced === "function") {
@@ -511,6 +517,9 @@ export default function registerMessageActions(registerLensAction) {
     }
     const seq = ensureSeqM(s, userId);
     const participants = [...new Set([userId, ...(Array.isArray(params.participants) ? params.participants.map(String) : [])])];
+    // Nobody is put into a conversation with someone who blocked them, or whom they blocked.
+    const blockedPick = participants.find((p) => p !== userId && blockedPair(userId, p));
+    if (blockedPick) return { ok: false, error: "that person can't be added" };
     const ch = {
       id: nextMsgId('ch'),
       number: `C-${String(seq.ch).padStart(4, '0')}`,
@@ -580,10 +589,36 @@ export default function registerMessageActions(registerLensAction) {
     if (!ch || !isChannelMember(ch, userId)) return { ok: false, error: "not a participant" };
     if (ch.kind === "dm") return { ok: false, error: "a direct message has two people" };
     const add = (Array.isArray(params.userIds) ? params.userIds : []).map(String).filter(Boolean);
+    if (add.some((m) => blockedPair(userId, m) || (ch.participants || []).some((p) => blockedPair(m, String(p))))) return { ok: false, error: "that person can't be added" };
     if ((ch.participants || []).length + add.length > 50) return { ok: false, error: "channels are limited to 50 people" };
     for (const m of add) addMember(s, ch, m);
     saveMessageState();
     return { ok: true, result: { channel: ch } };
+  });
+
+  // Report a message to the moderators. Only a message you can read, with a reason from the fixed list.
+  const REPORT_REASONS = ["spam", "harassment", "hate", "violence", "other"];
+  registerLensAction("message", "message-report", (ctx, _a, params = {}) => {
+    const s = getMessageState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const noAnon = refuseAnonWrite(ctx); if (noAnon) return noAnon;
+    const userId = msgActor(ctx);
+    const channelId = String(params.channelId || "");
+    const messageId = String(params.messageId || "");
+    const reason = String(params.reason || "other").toLowerCase();
+    if (!REPORT_REASONS.includes(reason)) return { ok: false, error: "unknown reason" };
+    const ch = s.channelIndex.get(channelId);
+    if (!ch || !canRead(ch, userId)) return { ok: false, error: "not a participant" };
+    const msg = (s.sharedMessages.get(channelId) || []).find((m) => m.id === messageId);
+    if (!msg || msg.deleted) return { ok: false, error: "message not found" };
+    if (String(msg.senderId || msg.userId || "") === userId) return { ok: false, error: "that is your own message" };
+    const STATE = globalThis._concordSTATE;
+    const out = submitReport(STATE, {
+      reporterId: userId, contentId: messageId, contentType: "comment",
+      category: reason === "hate" ? "hate_speech" : reason,
+      reason: String(params.detail || "").slice(0, 500) || `message report: ${reason}`,
+    });
+    if (!out || out.ok === false) return { ok: false, error: out?.error || "could not file the report" };
+    return { ok: true, result: { reported: true, reportId: out.report?.id || out.reportId || null } };
   });
 
   registerLensAction("message", "channels-members-remove", (ctx, _a, params = {}) => {

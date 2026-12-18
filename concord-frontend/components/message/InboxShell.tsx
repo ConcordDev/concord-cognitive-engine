@@ -73,6 +73,10 @@ export interface InboxShellProps {
    *  children never mounted, so 'New message' flipped state that had
    *  no visual effect). */
   showChildrenWithoutThread?: boolean;
+  /** Sits above the thread list (message requests). */
+  banner?: React.ReactNode;
+  /** Small print under the empty reading pane. */
+  emptyNote?: React.ReactNode;
   className?: string;
 }
 
@@ -98,6 +102,8 @@ export function InboxShell({
   onArchive,
   children,
   showChildrenWithoutThread,
+  banner,
+  emptyNote,
   className,
 }: InboxShellProps) {
   const activeThread = threads.find((t) => t.id === activeThreadId);
@@ -195,12 +201,15 @@ export function InboxShell({
 
       {/* Thread list — Virtuoso owns its own scroll container, so no
           overflow-y-auto here (would fight its internal scroller). */}
-      <section className="w-96 shrink-0 border-r border-lattice-border bg-lattice-surface">
-        <Virtuoso
-          data={threads}
-          style={{ height: '100%' }}
-          itemContent={renderThreadRow}
-        />
+      <section className="flex w-96 shrink-0 flex-col border-r border-lattice-border bg-lattice-surface">
+        {banner ? <div className="shrink-0 px-3 pt-3">{banner}</div> : null}
+        <div className="min-h-0 flex-1">
+          <Virtuoso
+            data={threads}
+            style={{ height: '100%' }}
+            itemContent={renderThreadRow}
+          />
+        </div>
       </section>
 
       {/* Reading pane */}
@@ -244,8 +253,9 @@ export function InboxShell({
             {children}
           </div>
         ) : (
-          <div className="h-full flex items-center justify-center text-sm text-gray-400 italic">
-            Select a thread to read.
+          <div className="h-full flex flex-col items-center justify-center gap-4 px-8 text-center text-sm text-gray-400">
+            <span className="italic">Select a thread to read.</span>
+            {emptyNote}
           </div>
         )}
       </main>

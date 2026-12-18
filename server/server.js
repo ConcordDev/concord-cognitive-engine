@@ -72494,7 +72494,15 @@ app.get("/api/social/dm/conversations", requireAuth(), (req, res) => {
     // requireAuth() is a pass-through in public mode, so the handler gates.
     if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || "anon";
-    res.json(socialGetConversations(STATE, userId));
+    const out = socialGetConversations(STATE, userId);
+    // Show people by name, never by id: a missing name stays blank and the page says "Someone".
+    if (out && Array.isArray(out.conversations)) {
+      out.conversations = out.conversations.map((c) => {
+        const ident = lookupUserIdentity(db, c.otherUserId);
+        return { ...c, otherDisplayName: ident.displayName || null, otherHandle: ident.username || null };
+      });
+    }
+    res.json(out);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
