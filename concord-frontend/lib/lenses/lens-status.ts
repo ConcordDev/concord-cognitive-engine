@@ -296,9 +296,9 @@ export const LENS_STATUS_MAP: LensStatusEntry[] = [
   {
     id: 'organ',
     status: 'deprecated',
-    mergeTarget: 'paper',
+    mergeTarget: 'hr',
     postMergeRole: 'absorbed',
-    rationale: 'Organization tools absorbed into Research.',
+    rationale: 'Org design (org chart, headcount plans, comp rollup) now lives in HR, Back Office, on the same people as the time clock and pay.',
   },
   {
     id: 'affect',

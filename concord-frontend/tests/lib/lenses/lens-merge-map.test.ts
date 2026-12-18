@@ -65,10 +65,10 @@ describe('SUPER_LENS_MERGE_GROUPS', () => {
     expect(targetIds).toContain('food');
   });
 
-  it('paper merge group has 13 sources', () => {
+  it('paper merge group has 12 sources', () => {
     const paperGroup = LENS_MERGE_GROUPS.find(g => g.targetId === 'paper');
     expect(paperGroup).toBeDefined();
-    expect(paperGroup!.sources.length).toBe(13);
+    expect(paperGroup!.sources.length).toBe(12); // organ moved to the HR group
   });
 });
 

@@ -81,7 +81,6 @@ export const LENS_MERGE_GROUPS: MergeGroup[] = [
       { id: 'attention', role: 'mode', capabilities: ['focus-management', 'priority-routing'] },
       { id: 'experience', role: 'mode', capabilities: ['experience-replay', 'pattern-extraction'] },
       { id: 'suffering', role: 'mode', capabilities: ['harm-detection', 'wellbeing-monitoring'] },
-      { id: 'organ', role: 'absorbed', capabilities: ['structural-organization'] },
       { id: 'affect', role: 'engine', capabilities: ['emotional-state-tracking', '7d-affect-vector'] },
       { id: 'transfer', role: 'engine', capabilities: ['analogy-generation', 'cross-domain-transfer'] },
       { id: 'lab', role: 'mode', capabilities: ['experimentation-sandbox', 'a-b-testing'] },
@@ -448,6 +447,17 @@ export const SUPER_LENS_MERGE_GROUPS: MergeGroup[] = [
     pipelines: ['identify-risk → insure → claim → resolve', 'renew → compare → decide → bind'],
     sources: [],
     rationale: 'Absorbs policy tracking, claims management, risk assessment, benefits administration.',
+  },
+  {
+    targetId: 'hr',
+    targetName: 'HR',
+    artifacts: ['Employee', 'TimeEntry', 'PayRun', 'Applicant', 'OrgSnapshot'],
+    engines: ['pay-from-approved-hours', 'org-chart', 'headcount-scenarios', 'comp-rollup'],
+    pipelines: ['clock-in → approve → pay-run → stub', 'applicant → offer → hired → employee'],
+    sources: [
+      { id: 'organ', role: 'absorbed', capabilities: ['org-chart', 'headcount-planning', 'comp-rollup', 'org-snapshots'] },
+    ],
+    rationale: 'The org-design half of organ lives in HR on the one employee store; organ keeps its self-model and anatomy views.',
   },
 ];
 
