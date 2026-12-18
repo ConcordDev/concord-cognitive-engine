@@ -133,7 +133,8 @@ export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }
   };
   const exportPeople = async () => {
     const r = await lensRun('hr', 'employee-export', {});
-    if (r.data?.ok) downloadFile(r.data.result.fileName, r.data.result.mime, r.data.result.csv);
+    const out = r.data?.ok ? r.data.result : null;
+    if (out?.csv != null) downloadFile(out.fileName, out.mime, out.csv);
   };
   const previewImport = async () => {
     const r = await lensRun('hr', 'employee-import', { csv: importText, commit: false });
@@ -144,14 +145,17 @@ export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }
   const commitImport = async () => {
     const r = await lensRun('hr', 'employee-import', { csv: importText, commit: true });
     if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Import failed.'); return; }
-    setSavedNote(`Imported ${r.data?.result?.added ?? 0} people${r.data?.result?.skipped ? `, skipped ${r.data.result.skipped}` : ''}.`);
+    const skipped = r.data?.result?.skipped;
+    setSavedNote(`Imported ${r.data?.result?.added ?? 0} people${skipped ? `, skipped ${skipped}` : ''}.`);
     setShowImport(false); setImportText(''); setImportPreview(null);
     await refresh(); onChange();
   };
   const makeInvite = async (emp: Employee) => {
     const r = await lensRun('hr', 'worker-invite-create', { employeeId: emp.id });
     if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Could not make the invite.'); return; }
-    setInvite({ token: r.data.result.token, expiresAt: r.data.result.expiresAt });
+    const made = r.data?.result;
+    if (!made?.token) { setError('Could not make the invite.'); return; }
+    setInvite({ token: made.token, expiresAt: made.expiresAt });
     await refresh();
   };
   const revokeAccess = async (emp: Employee) => {
@@ -234,7 +238,8 @@ export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }
     if (!selected) return;
     const r = await lensRun('hr', 'onboarding-template-apply', { employeeId: selected.id });
     if (r.data?.ok === false) { setError(r.data?.message || r.data?.error || 'Could not add the checklist.'); return; }
-    setSavedNote(r.data?.result?.added ? `Added ${r.data.result.added} tasks with due dates from the start date.` : 'The standard checklist is already on this person.');
+    const added = r.data?.result?.added;
+    setSavedNote(added ? `Added ${added} tasks with due dates from the start date.` : 'The standard checklist is already on this person.');
     await openEmp(selected); onChange();
   };
   const addDoc = async () => {
@@ -259,7 +264,8 @@ export function HrPeoplePanel({ onChange = () => {} }: { onChange?: () => void }
   };
   const openDoc = async (d: HrDoc) => {
     const r = await lensRun('hr', 'hr-document-get', { id: d.id });
-    if (r.data?.ok) downloadFile(r.data.result.fileName, r.data.result.mime, r.data.result.contentBase64, true);
+    const doc = r.data?.ok ? r.data.result : null;
+    if (doc?.contentBase64 != null) downloadFile(doc.fileName, doc.mime, doc.contentBase64, true);
   };
 
   if (loading) {
