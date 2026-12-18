@@ -31,8 +31,8 @@ export default function registerMentalhealthActions(registerLensAction) {
     const HOTLINES = {
       US: {
         primary: { name: "988 Suicide and Crisis Lifeline", phone: "988", text: "988", chat: "https://988lifeline.org/chat/", availability: "24/7", languages: ["en", "es"] },
-        veterans: { name: "Veterans Crisis Line", phone: "988 + Press 1", text: "838255", chat: "https://www.veteranscrisisline.net/get-help-now/chat/" },
-        spanish: { name: "Línea de Vida 988", phone: "988 + Press 2", url: "https://988lineadevida.org" },
+        veterans: { name: "Veterans Crisis Line", phone: "988", then: "then press 1", text: "838255", chat: "https://www.veteranscrisisline.net/get-help-now/chat/" },
+        spanish: { name: "Línea de Vida 988", phone: "988", then: "then press 2", url: "https://988lineadevida.org" },
         lgbtq: { name: "Trevor Project (LGBTQ+ youth)", phone: "1-866-488-7386", text: "678-678", chat: "https://www.thetrevorproject.org/get-help/" },
         trans: { name: "Trans Lifeline", phone: "877-565-8860" },
         domestic: { name: "National Domestic Violence Hotline", phone: "1-800-799-7233", text: "Text START to 88788", chat: "https://www.thehotline.org/" },
@@ -67,6 +67,8 @@ export default function registerMentalhealthActions(registerLensAction) {
       ok: true,
       result: {
         country, available: true, hotlines,
+        lastChecked: "2026-05-16",
+        fallback: "Not in this list? findahelpline.com lists verified lines for most countries: https://findahelpline.com",
         disclaimer: "If you or someone you know is in immediate danger, call your local emergency number (911 US, 999 UK, 112 EU). This is not medical advice.",
         source: "988lifeline.org + verified national hotline registries",
       },
