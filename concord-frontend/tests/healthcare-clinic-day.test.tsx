@@ -19,7 +19,7 @@ describe('Clinic day', () => {
   it('groups the day by provider, names the patient, and can check in or mark a no-show', async () => {
     render(<ClinicDay />);
     expect(await screen.findByText('Dr Moss')).toBeTruthy();
-    expect(screen.getByText('Lee, Pat')).toBeTruthy();
+    expect(screen.getAllByText('Lee, Pat').some((el) => el.tagName === 'SPAN')).toBe(true); // the visit row, not the dropdown option
     fireEvent.click(screen.getByText('Check in'));
     await waitFor(() => expect(calls.some((c) => c.action === 'appointment-check-in' && c.input.id === 'v1')).toBe(true));
     fireEvent.click(screen.getByText('No-show'));
