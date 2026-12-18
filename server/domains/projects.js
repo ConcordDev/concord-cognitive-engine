@@ -145,6 +145,8 @@ export default function registerProjectsActions(registerLensAction) {
       };
     });
   }
+  // Read-only view of a project's members for the Consulting roster (see consulting.staffing-from-project).
+  globalThis._concordProjectMembers = (userId, projectId) => pjMemberRows(getPjState(), userId, projectId);
   // Migration (S4 plan §4, remove-and-receipt): legacy free-text member
   // records are name strings, not identities, and cannot be converted —
   // matching a name to a same-named account would fabricate attribution.

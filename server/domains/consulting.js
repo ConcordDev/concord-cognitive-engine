@@ -508,6 +508,27 @@ export default function registerConsultingActions(registerLensAction) {
     csColl(s, "consultants", csActor(ctx)).push(consultant); saveConsulting();
     return { ok: true, result: { consultant } };
   });
+  // Staffing reads project members: everyone with access to the project becomes a person on the
+  // roster (once). Names come from their Concord account; nothing is invented.
+  registerLensAction("consulting", "staffing-from-project", (ctx, _a, params = {}) => {
+    const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const u = csActor(ctx);
+    const pj = globalThis._concordSTATE?.projectsLens;
+    const project = pj && pj.projects instanceof Map ? (pj.projects.get(u) || []).find((x) => x.id === params.projectId) : null;
+    if (!project) return { ok: false, error: "project not found" };
+    const members = typeof globalThis._concordProjectMembers === "function" ? globalThis._concordProjectMembers(u, project.id) : null;
+    if (!members) return { ok: false, error: "members_unavailable", message: "Project members could not be read." };
+    const roster = csColl(s, "consultants", u);
+    const added = [];
+    for (const m of members) {
+      if (roster.some((c) => c.memberUserId === m.userId)) continue;
+      const c = { id: csId("con"), name: csClean(m.name, 120) || "Concord member", role: m.level === "owner" ? "Owner" : "Team member",
+        weeklyCapacity: 40, costRate: 0, memberUserId: m.userId, createdAt: new Date().toISOString() };
+      roster.push(c); added.push(c);
+    }
+    if (added.length) saveConsulting();
+    return { ok: true, result: { added, alreadyOnRoster: members.length - added.length } };
+  });
   registerLensAction("consulting", "consultant-delete", (ctx, _a, params = {}) => {
     const s = getConsultingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const u = csActor(ctx);

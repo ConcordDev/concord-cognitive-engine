@@ -323,8 +323,8 @@ export function PjTaskDetail({
 
   if (loading || !detail) {
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 overflow-y-auto p-4">
-        <div className="w-full max-w-3xl bg-lattice-void border border-lattice-border rounded-2xl my-4 p-4 space-y-3" aria-busy="true">
+      <div className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40">
+        <div className="w-full sm:w-[560px] max-w-full bg-lattice-void border-l border-lattice-border overflow-y-auto p-4 space-y-3" aria-busy="true">
           <Skeleton width="70%" height={20} />
           <Skeleton lines={2} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -339,9 +339,9 @@ export function PjTaskDetail({
   const t = detail.task;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 overflow-y-auto p-4"
+    <div className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40"
       role="dialog" aria-modal="true" aria-label={`Issue ${t.ref}`}>
-      <div className="w-full max-w-3xl bg-lattice-void border border-lattice-border rounded-2xl my-4">
+      <div className="w-full sm:w-[560px] max-w-full bg-lattice-void border-l border-lattice-border overflow-y-auto">
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-lattice-border">
           <span className="text-[10px] font-mono text-indigo-400">{t.ref}</span>

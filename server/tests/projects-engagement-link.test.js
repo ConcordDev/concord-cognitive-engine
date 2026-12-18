@@ -52,3 +52,25 @@ describe("project and engagement link", () => {
     assert.equal(call("projects", "project-get", { id: pid }).result.engagement, null);
   });
 });
+
+describe("staffing reads project members", () => {
+  before(() => {
+    const reg = (d, n, fn) => map.set(`${d}.${n}`, fn);
+    registerProjects(reg);
+    registerConsulting(reg);
+  });
+  beforeEach(() => { globalThis._concordSTATE = {}; });
+
+  it("puts the project's members on the roster once, and refuses an unknown project", () => {
+    const pid = call("projects", "project-create", { name: "Roster" }).result.project.id;
+    const first = call("consulting", "staffing-from-project", { projectId: pid });
+    assert.equal(first.ok, true);
+    assert.equal(first.result.added.length, 1);
+    assert.equal(first.result.added[0].role, "Owner");
+    const again = call("consulting", "staffing-from-project", { projectId: pid });
+    assert.equal(again.result.added.length, 0);
+    assert.equal(again.result.alreadyOnRoster, 1);
+    assert.equal(call("consulting", "staffing-plan").result.consultants, 1);
+    assert.equal(call("consulting", "staffing-from-project", { projectId: "nope" }).error, "project not found");
+  });
+});
