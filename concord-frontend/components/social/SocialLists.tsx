@@ -63,7 +63,7 @@ export function SocialLists() {
       <button type="button" onClick={() => void load()} className="mb-2 text-[11px] text-zinc-400 underline">Refresh lists</button>
       {lists.length === 0 && <p className="mb-2 text-[11px] text-zinc-400">No lists yet.</p>}
       {lists.map((list) => (
-        <p key={list.id} className="mb-1 text-xs text-zinc-300">{list.name} <span className="text-zinc-500">· {list.memberIds.length} {list.memberIds.length === 1 ? 'person' : 'people'}</span></p>
+        <p key={list.id} className="mb-1 text-xs text-zinc-300">{list.name} <span className="text-zinc-400">· {list.memberIds.length} {list.memberIds.length === 1 ? 'person' : 'people'}</span></p>
       ))}
       <div className="mb-2 flex flex-wrap items-center gap-1">
         {packPeople.map((p) => (
