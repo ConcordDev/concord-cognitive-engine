@@ -1639,10 +1639,16 @@ export default function registerMessageActions(registerLensAction) {
   // Typing is per conversation, not per typer. Everyone in the conversation
   // except the typer is told; the typer is never told about their own typing
   // (FIX-messages blocker 1). `typingByChannel`: channelId -> Map<userId, {handle, expiresAt}>.
-  function typingBucket(s, channelId) {
-    if (!(s.typingByChannel instanceof Map)) s.typingByChannel = new Map();
-    if (!s.typingByChannel.has(channelId)) s.typingByChannel.set(channelId, new Map());
-    return s.typingByChannel.get(channelId);
+  // Who is typing lasts seconds, so it lives in memory here rather than in
+  // the saved message state: a restart losing it is correct, and starting or
+  // stopping typing never needs a save.
+  const typingByChannel = new Map();
+  function typingBucket(_s, channelId) {
+    if (!typingByChannel.has(channelId)) typingByChannel.set(channelId, new Map());
+    const bucket = typingByChannel.get(channelId);
+    const now = Date.now();
+    for (const [uid, t] of bucket) if (!t || t.expiresAt <= now) bucket.delete(uid);
+    return bucket;
   }
   // Everyone who should hear about activity in this conversation, minus the actor.
   function otherMembers(s, channelId, userId) {
