@@ -94,6 +94,12 @@ describe('Cooking now lives in Food', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Look up in USDA' }));
     expect(await within(panel).findByTestId('usda-summary')).toHaveTextContent('Per serving, from 2 of 4 ingredients (so the real figure is higher).');
     expect(within(panel).getByText('436')).toBeInTheDocument();
+    expect(within(panel).getByText('14 g')).toBeInTheDocument();
+    // Lens kit: every figure carries where it came from and how sure it is.
+    const nums = within(panel).getAllByTestId('sourced-number');
+    expect(nums).toHaveLength(4);
+    expect(nums.every((x) => x.getAttribute('data-source-kind') === 'feed')).toBe(true);
+    expect(within(panel).queryByTestId('sourced-refused')).toBeNull();
     expect(panel).toHaveTextContent('weighed as if they were water');
     fireEvent.click(within(panel).getByRole('button', { name: 'Show each line' }));
     const lines = within(panel).getByTestId('usda-lines');

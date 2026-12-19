@@ -27,6 +27,18 @@
   --ct-grout: #e9dcc6;
   --ct-linen: #e8dcc8;
   --ct-linen-stripe: #b84a26;
+  /* The lens kit's contrast contract (docs/LENS_KIT.md), in the Counter's own colours.
+     tests/lens-kit-number-rule.test.ts checks every text pair below. */
+  --lk-surface: #f4ede1;
+  --lk-surface-raised: #fffaf2;
+  --lk-text: #2b1b2f;
+  --lk-text-muted: #5a4a5c;
+  --lk-accent: #a3431c;
+  --lk-on-accent: #fffaf2;
+  --lk-line: #cdbca5;
+  --lk-ok: #4f5a17;
+  --lk-warn: #7a4b00;
+  --lk-danger: #9a1b1b;
   --ct-shadow: 0 1px 0 rgba(43, 27, 47, 0.06), 0 10px 24px -14px rgba(43, 27, 47, 0.35);
   --ct-radius: 18px;
 

@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Printer, Star, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { SourcedNumber } from '@/components/lens-kit';
+import { sourced } from '@/lib/lens-kit/sourced';
 import { STARTER_RECIPES } from './starters';
 import { food, isoDay } from './kitchenApi';
 import { formatQty, ingredientToLine, parseIngredientLine, scaleIngredient, type Recipe } from './lib';
@@ -243,10 +245,13 @@ function UsdaPanel({ recipe, onDone }: { recipe: Recipe; onDone: () => Promise<v
       {n && (
         <>
           <div className="ct-nutri">
-            <div><strong>{n.perServing.kcal}</strong>kcal</div>
-            <div><strong>{Math.round(n.perServing.protein)} g</strong>protein</div>
-            <div><strong>{Math.round(n.perServing.carbs)} g</strong>carbs</div>
-            <div><strong>{Math.round(n.perServing.fat)} g</strong>fat</div>
+            {([['kcal', 'kcal', ''], ['protein', 'protein', 'g'], ['carbs', 'carbs', 'g'], ['fat', 'fat', 'g']] as const).map(([k, label, unit]) => (
+              <div key={k}><strong><SourcedNumber n={sourced({
+                value: Math.round(n.perServing[k]), unit, label, style: unit ? 'number' : 'integer',
+                source: { kind: 'feed', name: 'USDA FoodData Central', at: n.computedAt },
+                uncertainty: { kind: 'unknown', reason: `matched by name; ${n.notCounted} of ${n.counted + n.notCounted} ingredients not counted${n.hasApprox ? '; cups weighed as water' : ''}` },
+              })} /></strong>{label}</div>
+            ))}
           </div>
           <p className="ct-muted ct-small" data-testid="usda-summary">
             Per serving, from {n.counted} of {n.counted + n.notCounted} ingredients{n.partial ? ' (so the real figure is higher)' : ''}.
@@ -411,10 +416,9 @@ function RecipePage({ recipe, box, photos, pantryNames, flags, onBack, onCook, o
             <section className="ct-card ct-pad ct-stack" aria-labelledby="ct-nu-h">
               <h3 id="ct-nu-h" className="ct-h" style={{ fontSize: 20 }}>Per serving</h3>
               <div className="ct-nutri">
-                <div><strong>{Math.round(recipe.calories / (recipe.servings || 1))}</strong>kcal</div>
-                <div><strong>{Math.round(recipe.protein / (recipe.servings || 1))} g</strong>protein</div>
-                <div><strong>{Math.round(recipe.carbs / (recipe.servings || 1))} g</strong>carbs</div>
-                <div><strong>{Math.round(recipe.fat / (recipe.servings || 1))} g</strong>fat</div>
+                {([['calories', 'kcal', ''], ['protein', 'protein', 'g'], ['carbs', 'carbs', 'g'], ['fat', 'fat', 'g']] as const).map(([k, label, unit]) => (
+                  <div key={k}><strong><SourcedNumber n={sourced({ value: Math.round(recipe[k] / (recipe.servings || 1)), unit, label, style: unit ? 'number' : 'integer', source: { kind: 'user', note: 'the figures saved with this recipe, divided by its servings' }, uncertainty: { kind: 'unknown', reason: 'entered by hand, not measured' } })} /></strong>{label}</div>
+                ))}
               </div>
               <p className="ct-notice">From the numbers saved with this recipe, divided by its {recipe.servings} {recipe.servings === 1 ? 'serving' : 'servings'}. Not nutritional or dietary advice.</p>
             </section>
