@@ -113,6 +113,7 @@ export const LENS_TARGET_FIELDS = Object.freeze({
   "lab.org-set-role": ["userId"],
   "command-center.teamSetRole": ["userId"],
   "spaces.promote": ["userId"],
+  "message.channels-members-remove": ["userId"], // only the channel creator may remove (domains/message.js)
   // admin only (the handler checks the role)
   "admin.tenantAction": ["userId"],
   "jobs.set_demographic": ["userId"],
