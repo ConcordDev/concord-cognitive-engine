@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - uses: conda-incubator/setup-miniconda@v3
+      - uses: conda-incubator/setup-miniconda@v4
       - name: Install PyChrono 9.0.0 (pinned, conda-forge)
         run: |
           conda create -y -p /opt/concord-engines/chrono -c conda-forge python=3.12 pychrono=9.0.0
