@@ -1006,14 +1006,20 @@ export async function lensRun<T = any>(
     );
     let node: unknown = res?.data;
     let err: string | null = null;
+    let errMsg: string | null = null;
     // Unwrap while the node is an { ok, result } envelope (tolerates single OR double wrap).
     while (
       node && typeof node === 'object'
       && 'ok' in (node as Record<string, unknown>)
       && 'result' in (node as Record<string, unknown>)
     ) {
-      const n = node as { ok: boolean; result: unknown; error?: string };
-      if (n.ok === false) err = n.error || err;
+      const n = node as { ok: boolean; result: unknown; error?: string; message?: unknown };
+      if (n.ok === false) {
+        err = n.error || err;
+        // Keep the refusal's human words: an { ok:false, result, message }
+        // envelope used to arrive at the caller as the bare code only.
+        if (typeof n.message === 'string' && n.message) errMsg = n.message;
+      }
       node = n.result;
     }
     // Terminal { ok:false, error } (handler error path — no result key).
@@ -1029,7 +1035,7 @@ export async function lensRun<T = any>(
           // The handler's human `message`, carried alongside the machine
           // `error` code (additive — `error` keeps the code for callers
           // that branch on it; `message` is the display text).
-          message: typeof n.message === 'string' ? n.message : null,
+          message: typeof n.message === 'string' ? n.message : errMsg,
           // FIX-wellness-004 (layer 1): a Council rejection's reason /
           // score / minScore reach the panel through lensRun, so the panel
           // can name the rejection (councilRejectSentence) instead of
@@ -1043,7 +1049,7 @@ export async function lensRun<T = any>(
         },
       };
     }
-    return { data: { ok: !err, result: node as T, error: err } };
+    return { data: err ? { ok: false, result: node as T, error: err, message: errMsg } : { ok: true, result: node as T, error: null } };
   } catch (e) {
     const body = (e as { response?: { data?: unknown } })?.response?.data;
     const bodyErr = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;

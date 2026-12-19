@@ -34,6 +34,25 @@ describe('lensRun — shaped failure message carry', () => {
     expect(r.data.message).toBe('Pull request #1 is still open against "feat" — merge or close it first.');
   });
 
+  it('an { ok:false, result:null, error, message } envelope keeps the message too', async () => {
+    api.defaults.adapter = async (config: InternalAxiosRequestConfig) => ({
+      status: 200, statusText: '', headers: {}, config,
+      data: { ok: false, result: null, error: 'calorie_goal_too_low', message: 'A goal under 1000 calories a day is not saved.' },
+    } as AxiosResponse);
+    const r = await lensRun('food', 'nutrition-goal-set', { calories: 600 });
+    expect(r.data.ok).toBe(false);
+    expect(r.data.error).toBe('calorie_goal_too_low');
+    expect(r.data.message).toBe('A goal under 1000 calories a day is not saved.');
+  });
+
+  it('a successful call carries no message', async () => {
+    api.defaults.adapter = async (config: InternalAxiosRequestConfig) => ({
+      status: 200, statusText: '', headers: {}, config, data: { ok: true, result: { ok: true, result: { n: 1 } } },
+    } as AxiosResponse);
+    const r = await lensRun('food', 'x', {});
+    expect(r.data).toEqual({ ok: true, result: { n: 1 }, error: null });
+  });
+
   it('a failure body without a message yields message: null (never a fabricated sentence)', async () => {
     api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
       const response = {
