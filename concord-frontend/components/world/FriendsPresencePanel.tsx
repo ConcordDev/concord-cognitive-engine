@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Users, UserPlus, Send, X, Globe, ChevronRight, AlertCircle, Check, Mail, Eye } from 'lucide-react';
 import { useWorldTravel } from '@/hooks/useWorldTravel';
 import { subscribe } from '@/lib/realtime/socket';
@@ -334,13 +335,13 @@ export function FriendsPresencePanel({ myWorldId }: FriendsPresencePanelProps) {
                           </button>
                         )}
                         {/* Mail works whether the friend is online or offline. */}
-                        <a
+                        <Link
                           href="/lenses/message"
                           className="flex items-center gap-1 rounded bg-slate-700/40 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-600/40"
                         >
                           <Mail className="h-3 w-3" />
                           Mail
-                        </a>
+                        </Link>
                       </div>
                     </div>
                   ))}
