@@ -83,7 +83,7 @@ export function PgTimersPanel({ childId }: { childId: string }) {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+    return <div className="flex items-center justify-center py-10 text-[#4F5A54]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   }
   if (loadError) {
     return <div className="p-4"><ErrorState message={loadError} onRetry={refresh} /></div>;
@@ -95,11 +95,11 @@ export function PgTimersPanel({ childId }: { childId: string }) {
 
       {/* Running timers */}
       <section>
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A] mb-2">
           <Timer className="w-3.5 h-3.5 text-rose-400" /> Live timers
         </h3>
         {timers.length === 0 ? (
-          <p className="text-[11px] text-zinc-400 italic py-4 text-center">No timer running. Start one below.</p>
+          <p className="text-[11px] text-[#4F5A54] italic py-4 text-center">No timer running. Start one below.</p>
         ) : (
           <ul className="space-y-2">
             {timers.map((t) => (
@@ -109,10 +109,10 @@ export function PgTimersPanel({ childId }: { childId: string }) {
                   {t.kind === 'nursing'
                     ? <Milk className="w-4 h-4 text-sky-300" />
                     : <Moon className="w-4 h-4 text-indigo-300" />}
-                  <span className="text-xs font-semibold text-zinc-100 capitalize">
+                  <span className="text-xs font-semibold text-[#1C1C1A] capitalize">
                     {t.kind === 'nursing' ? `Nursing${t.side ? ` · ${t.side}` : ''}` : `Sleep${t.sleepType ? ` · ${t.sleepType}` : ''}`}
                   </span>
-                  <span className="ml-auto font-mono text-lg font-bold text-zinc-100 tabular-nums">{fmtElapsed(liveElapsed(t))}</span>
+                  <span className="ml-auto font-mono text-lg font-bold text-[#1C1C1A] tabular-nums">{fmtElapsed(liveElapsed(t))}</span>
                 </div>
                 <div className="flex gap-2 mt-2">
                   <button type="button" onClick={() => stop(t.id)}
@@ -120,7 +120,7 @@ export function PgTimersPanel({ childId }: { childId: string }) {
                     <Square className="w-3 h-3" /> Stop &amp; log
                   </button>
                   <button type="button" onClick={() => cancel(t.id)}
-                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg">
+                    className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-[#E6EFE6] hover:bg-[#E6EFE6] text-[#1C1C1A] rounded-lg">
                     <X className="w-3 h-3" /> Cancel
                   </button>
                 </div>
@@ -131,10 +131,10 @@ export function PgTimersPanel({ childId }: { childId: string }) {
       </section>
 
       {/* Quick-start widgets */}
-      <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2.5">
-        <h3 className="text-xs font-semibold text-zinc-300">One-tap start</h3>
+      <section className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3 space-y-2.5">
+        <h3 className="text-xs font-semibold text-[#1C1C1A]">One-tap start</h3>
         <div className="space-y-1.5">
-          <p className="text-[10px] text-zinc-400 uppercase tracking-wide">Nursing</p>
+          <p className="text-[10px] text-[#4F5A54] uppercase tracking-wide">Nursing</p>
           <div className="flex flex-wrap gap-2">
             {(['left', 'right', 'both'] as const).map((side) => (
               <button key={side} type="button" onClick={() => start('nursing', { side })}
@@ -145,7 +145,7 @@ export function PgTimersPanel({ childId }: { childId: string }) {
           </div>
         </div>
         <div className="space-y-1.5">
-          <p className="text-[10px] text-zinc-400 uppercase tracking-wide">Sleep</p>
+          <p className="text-[10px] text-[#4F5A54] uppercase tracking-wide">Sleep</p>
           <div className="flex flex-wrap gap-2">
             {(['nap', 'night'] as const).map((st) => (
               <button key={st} type="button" onClick={() => start('sleep', { sleepType: st })}
@@ -156,7 +156,7 @@ export function PgTimersPanel({ childId }: { childId: string }) {
           </div>
         </div>
       </section>
-      <p className="text-[10px] text-zinc-400">Stopping a timer commits a real feed/sleep entry with the elapsed duration.</p>
+      <p className="text-[10px] text-[#4F5A54]">Stopping a timer commits a real feed/sleep entry with the elapsed duration.</p>
     </div>
   );
 }

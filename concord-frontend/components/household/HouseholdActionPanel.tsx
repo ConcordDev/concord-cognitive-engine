@@ -190,20 +190,20 @@ export function HouseholdActionPanel() {
   ];
 
   return (
-    <div className="rounded-lg border border-teal-500/20 bg-zinc-950/60 p-3 space-y-3">
+    <div className="rounded-lg border border-teal-500/20 bg-[#FBF6EA] p-3 space-y-3">
       <header className="flex items-center gap-2 border-b border-teal-500/10 pb-2">
         <Home className="h-4 w-4 text-teal-400" />
         <h3 className="text-sm font-semibold text-white">Household workbench</h3>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Meals — &quot;Recipe: ingredients&quot;</label><textarea value={meals} onChange={(e) => setMeals(e.target.value)} rows={5} placeholder={'Tacos: beef, tortilla, cheese\nSalad: lettuce, tomato'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Chores / maintenance (per line)</label><textarea value={chores} onChange={(e) => setChores(e.target.value)} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
-        <div><label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Members (one per line)</label><textarea value={members} onChange={(e) => setMembers(e.target.value)} rows={5} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Meals — &quot;Recipe: ingredients&quot;</label><textarea value={meals} onChange={(e) => setMeals(e.target.value)} rows={5} placeholder={'Tacos: beef, tortilla, cheese\nSalad: lettuce, tomato'} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Chores / maintenance (per line)</label><textarea value={chores} onChange={(e) => setChores(e.target.value)} rows={5} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
+        <div><label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Members (one per line)</label><textarea value={members} onChange={(e) => setMembers(e.target.value)} rows={5} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-teal-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-400/40 resize-none" /></div>
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
-        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient (housemate / partner)" />
+        <input type="text" value={recipient} onChange={(e) => setRecipient(e.target.value)} className="flex-1 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-3 py-1.5 text-[12px] text-white" placeholder="DM recipient (housemate / partner)" />
         <RecallSlot ctl={dmRecall} />
         <RecallSlot ctl={publishRecall} />
       </div>
@@ -213,12 +213,12 @@ export function HouseholdActionPanel() {
           const Icon = a.icon; const isBusy = busy === a.id;
           return (
             <button key={a.id} type="button" disabled={!!busy} onClick={a.handler}
-              className={cn('flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all', 'bg-zinc-900/40 border-zinc-800 hover:bg-zinc-800/60 hover:border-zinc-700', 'disabled:opacity-40 disabled:cursor-not-allowed')}>
+              className={cn('flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all', 'bg-[#FBF6EA] border-[#A9C9BA] hover:bg-[#E6EFE6] hover:border-[#A9C9BA]', 'disabled:opacity-40 disabled:cursor-not-allowed')}>
               <div className="w-7 h-7 rounded-md flex items-center justify-center" style={{ backgroundColor: a.accent + '20', color: a.accent }}>
                 {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icon className="w-3.5 h-3.5" />}
               </div>
-              <div className="text-[11px] font-semibold text-zinc-100 leading-tight">{a.label}</div>
-              <div className="text-[10px] text-zinc-400 leading-tight line-clamp-2">{a.desc}</div>
+              <div className="text-[11px] font-semibold text-[#1C1C1A] leading-tight">{a.label}</div>
+              <div className="text-[10px] text-[#4F5A54] leading-tight line-clamp-2">{a.desc}</div>
             </button>
           );
         })}
@@ -228,28 +228,28 @@ export function HouseholdActionPanel() {
         {groceryResult?.list && (
           <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5 max-h-40 overflow-y-auto">
             <div className="text-[10px] uppercase tracking-wider text-emerald-300 font-semibold">Grocery ({groceryResult.list.length})</div>
-            {groceryResult.list.length === 0 && <div className="text-[11px] text-zinc-400 italic">No ingredients parsed — use &quot;Recipe: egg, milk&quot; format.</div>}
-            {groceryResult.list.slice(0, 10).map((i, idx) => <div key={idx} className="text-[11px] text-zinc-300">{i.name} <span className="text-zinc-400 font-mono">{i.quantity}{i.unit ? ` ${i.unit}` : ''}</span>{i.category && i.category !== 'other' && <span className="text-zinc-400"> · {i.category}</span>}</div>)}
+            {groceryResult.list.length === 0 && <div className="text-[11px] text-[#4F5A54] italic">No ingredients parsed — use &quot;Recipe: egg, milk&quot; format.</div>}
+            {groceryResult.list.slice(0, 10).map((i, idx) => <div key={idx} className="text-[11px] text-[#1C1C1A]">{i.name} <span className="text-[#4F5A54] font-mono">{i.quantity}{i.unit ? ` ${i.unit}` : ''}</span>{i.category && i.category !== 'other' && <span className="text-[#4F5A54]"> · {i.category}</span>}</div>)}
           </div>
         )}
         {choreResult?.assignments && (
           <div className="rounded-md border border-purple-500/30 bg-purple-500/5 p-2.5 max-h-40 overflow-y-auto">
             <div className="text-[10px] uppercase tracking-wider text-purple-300 font-semibold">Chores ({choreResult.totalChores} · {choreResult.strategy})</div>
-            {choreResult.assignments.slice(0, 10).map((r, i) => <div key={i} className="text-[11px] text-zinc-300 flex justify-between"><span>{r.chore}</span><span className="text-purple-200 font-semibold">{r.assignee}</span></div>)}
+            {choreResult.assignments.slice(0, 10).map((r, i) => <div key={i} className="text-[11px] text-[#1C1C1A] flex justify-between"><span>{r.chore}</span><span className="text-purple-200 font-semibold">{r.assignee}</span></div>)}
           </div>
         )}
         {maintResult?.overdue && (
           <div className="rounded-md border border-orange-500/30 bg-orange-500/5 p-2.5 max-h-40 overflow-y-auto">
             <div className="text-[10px] uppercase tracking-wider text-orange-300 font-semibold">Maintenance ({maintResult.overdueCount} overdue)</div>
-            {maintResult.overdue.length === 0 && <div className="text-[11px] text-zinc-400 italic">Nothing overdue.</div>}
-            {maintResult.overdue.slice(0, 6).map((m, i) => <div key={i} className="text-[11px] text-zinc-300 flex justify-between"><span>{m.name}</span><span className={cn('font-mono', (m.daysOverdue ?? 0) > 0 ? 'text-rose-300' : 'text-zinc-400')}>{m.daysOverdue != null ? `+${m.daysOverdue}d` : (m.nextDueDate || 'never')}</span></div>)}
+            {maintResult.overdue.length === 0 && <div className="text-[11px] text-[#4F5A54] italic">Nothing overdue.</div>}
+            {maintResult.overdue.slice(0, 6).map((m, i) => <div key={i} className="text-[11px] text-[#1C1C1A] flex justify-between"><span>{m.name}</span><span className={cn('font-mono', (m.daysOverdue ?? 0) > 0 ? 'text-rose-300' : 'text-[#4F5A54]')}>{m.daysOverdue != null ? `+${m.daysOverdue}d` : (m.nextDueDate || 'never')}</span></div>)}
           </div>
         )}
         {summaryResult && (
           <div className="rounded-md border border-cyan-500/30 bg-cyan-500/5 p-2.5">
             <div className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">Weekly summary</div>
             <div className="text-2xl font-bold text-cyan-300">{summaryResult.choresCompleted}/{summaryResult.totalChores}</div>
-            <div className="text-[10px] text-zinc-400">chores · {summaryResult.mealsPlanned} meals planned · {summaryResult.choreCompletionRate}% rate{summaryResult.maintenanceDueSoon && summaryResult.maintenanceDueSoon.length > 0 ? ` · ${summaryResult.maintenanceDueSoon.length} maint due` : ''}</div>
+            <div className="text-[10px] text-[#4F5A54]">chores · {summaryResult.mealsPlanned} meals planned · {summaryResult.choreCompletionRate}% rate{summaryResult.maintenanceDueSoon && summaryResult.maintenanceDueSoon.length > 0 ? ` · ${summaryResult.maintenanceDueSoon.length} maint due` : ''}</div>
           </div>
         )}
       </div>
@@ -257,7 +257,7 @@ export function HouseholdActionPanel() {
       {agentReply && (
         <div className="rounded-md border border-yellow-500/30 bg-yellow-500/5 p-3 max-h-60 overflow-y-auto">
           <div className="flex items-center gap-1.5 text-yellow-400 font-semibold mb-1.5 uppercase tracking-wider text-[10px]"><Wand2 className="w-3 h-3" /> Meeting topic</div>
-          <pre className="whitespace-pre-wrap font-sans text-[11px] text-zinc-200 leading-relaxed">{agentReply}</pre>
+          <pre className="whitespace-pre-wrap font-sans text-[11px] text-[#1C1C1A] leading-relaxed">{agentReply}</pre>
         </div>
       )}
 

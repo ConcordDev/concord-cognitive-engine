@@ -2347,7 +2347,7 @@ import {
   rememberCompletedChatTurn,
 } from "./lib/chat/turn-pipeline.js";
 import { initializeManifests, getManifestStats, registerUserLens, registerEmergentLens } from "./lib/lens-manifest.js";
-import { DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
+import { numericBoundErrors, stripForbiddenKeys, findForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
 import { resolveMeshSendDtu } from "./lib/mesh-send-dtu.js";
 import { EXTENDED_DOMAIN_RULES } from "./lib/domain-logic-extended.js";
 import { reconcileArtifactTypes } from "./lib/lens-artifact-types.js";
@@ -51468,6 +51468,11 @@ function _presentDtuPublic(dtu, ctx) {
 // this only shapes the wire copy. Other domains keep the legacy shape.
 function _presentLensArtifact(artifact, ctx) {
   if (!artifact || typeof artifact !== "object") return artifact;
+  // Home never shows account/blood-type/medication fields, even on old records.
+  if (artifact.domain === "household" && artifact.data) {
+    const cleaned = stripForbiddenKeys("household", artifact.type, artifact.data);
+    if (cleaned !== artifact.data) artifact = { ...artifact, data: cleaned };
+  }
   // INC-SWEEP lab F9 — scrub ownerId on lab experiment artifacts (debate keeps
   // its richer presenter below).
   if (artifact.domain === "lab") {
@@ -51855,7 +51860,11 @@ register("lens", "update", async (ctx, input={}) => {
     artifact.title = title;
   }
   if (data !== undefined) {
-    const merged = { ...artifact.data, ...data };
+    const _forbidden = findForbiddenKeys(artifact.domain, artifact.type, data);
+    if (_forbidden.length) return { ok: false, error: "validation_failed", errors: [`Home does not store ${_forbidden.join(", ")}. Remove these fields.`] };
+    const _rangeErrs = numericBoundErrors(artifact.domain, data);
+    if (_rangeErrs.length) return { ok: false, error: "validation_failed", errors: _rangeErrs };
+    const merged = stripForbiddenKeys(artifact.domain, artifact.type, { ...artifact.data, ...data });
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
   }
   if (meta !== undefined) {
