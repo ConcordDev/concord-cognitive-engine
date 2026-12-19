@@ -4,7 +4,7 @@
 // when nothing is planned, the recipes your pantry can already make (pantry-match), led by the
 // ones that use up food going off. Then the week at a glance, what to use soon, and your last cooks.
 import { useEffect, useMemo, useState } from 'react';
-import { food, isoDay } from './kitchenApi';
+import { daysAhead, food, isoDay } from './kitchenApi';
 import type { Recipe } from './lib';
 import type { useRecipes } from './useRecipes';
 import type { usePantry, usePhotos, useWeek } from './useKitchen';
@@ -27,7 +27,7 @@ export function TonightRoom({ box, pantry, week, photos, flags, onOpen, onCook, 
   useEffect(() => {
     let live = true;
     food<{ history: CookEvent[] }>('recipe-cook-history').then((r) => { if (live) setRecent((r.history || []).slice(0, 4)); }).catch(() => { /* history is extra */ });
-    food<{ totalToBuy: number }>('shopping-list-grouped', { startDate: week.startIso, days: 7 }).then((r) => { if (live) setToBuy(r.totalToBuy); }).catch(() => { if (live) setToBuy(null); });
+    food<{ totalToBuy: number }>('shopping-list-grouped', (() => { const a = daysAhead(new Date(`${week.startIso}T12:00:00`)); return { startDate: a.startIso, days: a.days }; })()).then((r) => { if (live) setToBuy(r.totalToBuy); }).catch(() => { if (live) setToBuy(null); });
     return () => { live = false; };
   }, [week.startIso, week.week]);
 

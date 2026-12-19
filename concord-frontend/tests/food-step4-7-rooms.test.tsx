@@ -63,7 +63,7 @@ describe('Week', () => {
     handlers['meal-plan-auto'] = () => ({ meals: new Array(21).fill({}), skippedForAllergen: 2 });
     render(<WeekRoom recipes={recipes} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Plan my week' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Planned 21 meals from your recipes. Left out 2 recipes with your allergens.');
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Planned 21 meals from your recipes(, from today to Sunday)?\. Left out 2 recipes with your allergens\.$/);
   });
 
   it('a server refusal is shown in the server\'s words', async () => {

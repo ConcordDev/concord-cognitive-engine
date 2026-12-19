@@ -42,7 +42,7 @@ export function PantryRoom({ pantry, recipes = [], photos, onOpen }: { pantry: R
   return (
     <section aria-label="Pantry" className="ct-pantry">
       <div className="ct-stack" style={{ gap: 18 }}>
-        <form className="ct-card ct-pad" style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', alignItems: 'end' }} onSubmit={add}>
+        <form className="ct-card ct-pad ct-pantry-form" onSubmit={add}>
           <label style={{ gridColumn: 'span 2' }}>Add to pantry<input value={f.itemName} onChange={(e) => setF({ ...f, itemName: e.target.value })} placeholder="e.g. flour" /></label>
           <label>How much<input type="number" min={0} step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></label>
           <label>Unit<input value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} placeholder="cup, g, can" /></label>

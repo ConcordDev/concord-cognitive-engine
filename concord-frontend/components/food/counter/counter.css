@@ -307,9 +307,12 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
 
 /* ── Pantry: jars on shelves ───────────────────────────────────────────────────────────── */
 .ct-pantry { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.ct-pantry-form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: end; }
+.ct-pantry-form label { min-width: 0; }
+.ct-pantry-form input, .ct-pantry-form select { width: 100%; min-width: 0; box-sizing: border-box; }
 .ct-shelf { display: grid; gap: 6px; }
 .ct-shelf h3 { font-family: var(--ct-font-display), serif; font-size: 20px; }
-.ct-jars { list-style: none; margin: 0; padding: 0 6px 0; display: flex; flex-wrap: wrap; gap: 14px 12px; align-items: flex-end; min-height: 40px; }
+.ct-jars { list-style: none; margin: 0; padding: 0 6px 0; display: flex; flex-wrap: wrap; gap: 14px 12px; align-items: flex-start; min-height: 40px; }
 .ct-shelf-board { height: 12px; border-radius: 4px; background: linear-gradient(180deg, var(--ct-line-2), var(--ct-line)); box-shadow: 0 8px 12px -8px rgba(43, 27, 47, 0.5); }
 .ct-jar { width: 116px; display: grid; justify-items: center; gap: 4px; text-align: center; }
 .ct-jar-body {
@@ -339,6 +342,11 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
 .ct-cook-progress span[data-done='true'] { background: var(--ct-go); }
 .ct-cook-main { padding: 28px clamp(18px, 6vw, 96px); display: grid; gap: 20px; align-content: start; max-width: 1100px; width: 100%; margin: 0 auto; }
 .ct-cook-step { font-size: clamp(26px, 3.6vw, 44px); line-height: 1.35; font-weight: 500; }
+.ct-step-ings { display: grid; gap: 8px; }
+.ct-step-ings ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ct-step-ings li { padding: 8px 14px; border-radius: 999px; background: var(--ct-enamel); border: 1.5px solid var(--ct-line); font-size: 15px; }
+.ct-up-next { margin-top: 12px; padding-top: 16px; border-top: 1.5px dashed var(--ct-line); color: var(--ct-ink-2, var(--ct-ink)); opacity: 0.72; font-size: 17px; }
+.ct-up-next .ct-eyebrow { margin-right: 8px; }
 .ct-cook-num { font-family: var(--ct-font-display), serif; color: var(--ct-go); font-size: clamp(40px, 6vw, 72px); line-height: 1; }
 .ct-mise { list-style: none; margin: 0; padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 10px; background: var(--ct-terrazzo); border-bottom: 1px solid var(--ct-line); }
 .ct-bowl {

@@ -29,3 +29,15 @@ export function weekStart(d: Date): Date {
   return x;
 }
 export const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+/**
+ * The part of a Monday-to-Sunday week still ahead. For the current week this
+ * starts today, so the plan and the shopping list never cover meals already
+ * past; for any other week it is the whole week.
+ */
+export function daysAhead(start: Date, now: Date = new Date()): { startIso: string; days: number; fromToday: boolean } {
+  const s = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const offset = Math.round((t.getTime() - s.getTime()) / 86400000);
+  if (offset > 0 && offset < 7) return { startIso: isoDay(t), days: 7 - offset, fromToday: true };
+  return { startIso: isoDay(s), days: 7, fromToday: false };
+}

@@ -5,7 +5,7 @@
 // of the list as it stands (it is a snapshot, not a live list); Print prints just the pad.
 import { useCallback, useEffect, useState } from 'react';
 import { Printer, Share2 } from 'lucide-react';
-import { food, isoDay, weekStart } from './kitchenApi';
+import { daysAhead, food, weekStart } from './kitchenApi';
 import { formatQty } from './lib';
 import type { CounterRoom } from './CounterApp';
 
@@ -30,15 +30,16 @@ export function ListRoom({ onGo }: { onGo?: (r: CounterRoom) => void }) {
   const [list, setList] = useState<List | null>(null);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
-  const start = isoDay(weekStart(new Date()));
+  const ahead = daysAhead(weekStart(new Date()));
+  const start = ahead.startIso;
 
   const load = useCallback(async (announce = false) => {
     try {
-      const r = await food<List>('shopping-list-grouped', { startDate: start, days: 7 });
+      const r = await food<List>('shopping-list-grouped', { startDate: start, days: ahead.days });
       setList(r); setErr('');
       if (announce) setToast(r.totalItems === 0 ? 'Nothing to buy yet. Plan some meals first.' : `Made a list of ${r.totalItems} item${r.totalItems === 1 ? '' : 's'}: ${r.totalToBuy} to buy, ${r.alreadyHave} you already have.`);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not build the list.'); }
-  }, [start]);
+  }, [start, ahead.days]);
   useEffect(() => { void load(); }, [load]);
 
   async function tick(it: Item) {
@@ -68,7 +69,7 @@ export function ListRoom({ onGo }: { onGo?: (r: CounterRoom) => void }) {
     <section aria-label="Shopping list" className="ct-pad-wrap">
       <div className="ct-gpad ct-print">
         <div className="ct-gpad-top">
-          <p className="ct-eyebrow" style={{ color: 'inherit' }}>Week of {new Date(`${start}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</p>
+          <p className="ct-eyebrow" style={{ color: 'inherit' }}>{ahead.fromToday ? 'Today to Sunday' : `Week of ${new Date(`${start}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`}</p>
           <h2 className="ct-h">Shopping</h2>
           {list && list.totalItems > 0 && <p className="ct-mono" style={{ fontSize: 13 }}>{left} to get · {list.alreadyHave} already in the pantry · from {list.meals} planned meal{list.meals === 1 ? '' : 's'}</p>}
         </div>

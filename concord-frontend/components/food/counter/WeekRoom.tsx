@@ -5,7 +5,7 @@
 // and day total is what meal-plan-week returns. The shopping list is built from this plan.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { addDays, food, isoDay, weekStart } from './kitchenApi';
+import { addDays, daysAhead, food, isoDay, weekStart } from './kitchenApi';
 import type { Recipe } from './lib';
 import type { PlanCell, Week, usePhotos } from './useKitchen';
 import { Plate } from './Plate';
@@ -74,8 +74,9 @@ export function WeekRoom({ recipes, photos, onOpen, onChanged }: { recipes: Reci
   async function planWeek() {
     setBusy(true); setErr(''); setNote('');
     try {
-      const r = await food<{ meals: unknown[]; skippedForAllergen?: number; emptySlots?: string[] }>('meal-plan-auto', { startDate: startIso, days: 7, mealsPerDay: 3 });
-      setNote(`Planned ${r.meals.length} meals from your recipes.${r.emptySlots?.length ? ` No recipes for ${r.emptySlots.join(' or ')}, so ${r.emptySlots.length > 1 ? 'those are' : 'that is'} left empty.` : ''}${r.skippedForAllergen ? ` Left out ${r.skippedForAllergen} recipe${r.skippedForAllergen > 1 ? 's' : ''} with your allergens.` : ''}`);
+      const ahead = daysAhead(start);
+      const r = await food<{ meals: unknown[]; skippedForAllergen?: number; emptySlots?: string[] }>('meal-plan-auto', { startDate: ahead.startIso, days: ahead.days, mealsPerDay: 3 });
+      setNote(`Planned ${r.meals.length} meals from your recipes${ahead.fromToday ? ', from today to Sunday' : ''}.${r.emptySlots?.length ? ` No recipes for ${r.emptySlots.join(' or ')}, so ${r.emptySlots.length > 1 ? 'those are' : 'that is'} left empty.` : ''}${r.skippedForAllergen ? ` Left out ${r.skippedForAllergen} recipe${r.skippedForAllergen > 1 ? 's' : ''} with your allergens.` : ''}`);
       await load(); onChanged?.();
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not plan the week.'); } finally { setBusy(false); }
   }

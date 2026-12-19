@@ -95,3 +95,34 @@ describe('the plate is drawn from the recipe\'s own ingredients', () => {
     for (const b of d.blobs) expect(Math.hypot(b.x - 50, b.y - 50)).toBeLessThanOrEqual(34);
   });
 });
+
+describe('daysAhead: the plan and the list never cover meals already past', () => {
+  it('starts today and runs to Sunday inside the current week', async () => {
+    const { daysAhead } = await import('@/components/food/counter/kitchenApi');
+    const mon = new Date(2026, 11, 14);
+    expect(daysAhead(mon, new Date(2026, 11, 19, 18))).toEqual({ startIso: '2026-12-19', days: 2, fromToday: true });
+    expect(daysAhead(mon, new Date(2026, 11, 20, 9))).toEqual({ startIso: '2026-12-20', days: 1, fromToday: true });
+  });
+  it('covers the whole week on its Monday, and for weeks other than this one', async () => {
+    const { daysAhead } = await import('@/components/food/counter/kitchenApi');
+    const mon = new Date(2026, 11, 14);
+    expect(daysAhead(mon, new Date(2026, 11, 14, 7))).toEqual({ startIso: '2026-12-14', days: 7, fromToday: false });
+    expect(daysAhead(mon, new Date(2026, 11, 2))).toEqual({ startIso: '2026-12-14', days: 7, fromToday: false });
+    expect(daysAhead(mon, new Date(2026, 11, 28))).toEqual({ startIso: '2026-12-14', days: 7, fromToday: false });
+  });
+});
+
+describe('stepIngredients: what this step needs', () => {
+  it('finds whole names, last words, and plurals; ignores empty names', async () => {
+    const { stepIngredients } = await import('@/components/food/counter/lib');
+    const ings = [
+      { item: 'pasta', qty: 200, unit: 'g' }, { item: 'canned tomatoes', qty: 400, unit: 'g' },
+      { item: 'garlic', qty: 2, unit: 'clove' }, { item: 'olive oil', qty: 2, unit: 'tbsp' }, { item: '', qty: null, unit: '', raw: 'a little love' },
+      { item: 'egg', qty: 2, unit: '' },
+    ];
+    expect(stepIngredients('Warm the oil with the sliced garlic.', ings)).toEqual([2, 3]);
+    expect(stepIngredients('Add the tomatoes and simmer.', ings)).toEqual([1]);
+    expect(stepIngredients('Beat the eggs.', ings)).toEqual([5]);
+    expect(stepIngredients('Rest for five minutes.', ings)).toEqual([]);
+  });
+});
