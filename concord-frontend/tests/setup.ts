@@ -41,6 +41,8 @@ vi.mock('next/font/google', () => {
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
     Public_Sans: face('Public Sans'),
+    // Food — the Recipe Tin (components/food/tin/tinFonts.ts)
+    Kode_Mono: face('Kode Mono'),
     // Home — the Fridge Door (components/household/door/doorFonts.ts)
     Gabarito: face('Gabarito'),
     Lexend: face('Lexend'),

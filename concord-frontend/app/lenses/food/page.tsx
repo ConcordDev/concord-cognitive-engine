@@ -22,6 +22,7 @@ import { UsdaFoodSearch } from '@/components/cooking/UsdaFoodSearch';
 import { FoodActionPanel } from '@/components/food/FoodActionPanel';
 import { FoodParityPanel } from '@/components/food/FoodParityPanel';
 import { FoodKitchenWorkbench, type KitchenGroup } from '@/components/food/FoodKitchenWorkbench';
+import { TinRecipes } from '@/components/food/tin/TinRecipes';
 import { PipingProvider } from '@/components/panel-polish';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -110,7 +111,8 @@ export default function FoodLensPage() {
             transition={{ duration: 0.18 }}
             className="space-y-4"
           >
-            {KITCHEN_GROUPS.has(activeView) && <FoodKitchenWorkbench group={activeView as KitchenGroup} />}
+            {activeView === 'cook' && <TinRecipes />}
+            {KITCHEN_GROUPS.has(activeView) && activeView !== 'cook' && <FoodKitchenWorkbench group={activeView as KitchenGroup} />}
             {activeView === 'track' && <FoodParityPanel />}
             {activeView === 'discover' && (
               <div className="space-y-4">

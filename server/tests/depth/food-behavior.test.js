@@ -361,9 +361,11 @@ describe("food — recipe library + ratings/cooks (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("food-recipes"); });
 
-  it("recipe-add → recipe-list: recipe reads back with default slot Dinner", async () => {
+  // Changed on purpose (Food step 2): an absent slot stays blank (food-walk S8: pancakes were
+  // labelled Dinner). The planner still files a blank-slot recipe under Dinner.
+  it("recipe-add → recipe-list: recipe reads back with a blank slot when none is given", async () => {
     const add = await lensRun("food", "recipe-add", { params: { title: "Chili", servings: 4, calories: 500 } }, ctx);
-    assert.equal(add.result.recipe.slot, "Dinner");   // invalid/absent slot → Dinner
+    assert.equal(add.result.recipe.slot, "");
     const list = await lensRun("food", "recipe-list", {}, ctx);
     const row = list.result.recipes.find((r) => r.id === add.result.recipe.id);
     assert.equal(row.title, "Chili");

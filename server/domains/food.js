@@ -1678,6 +1678,47 @@ export default function registerFoodActions(registerLensAction) {
    * recipe-add / recipe-list — user recipe library. Recipes carry a
    * slot so meal-plan-auto and meal-plan-generate can use them.
    */
+  // One recipe store (food-walk B1/B2/B3): imports, hand-made recipes, the week plan, the
+  // shopping list and Cook Mode all read and write these lens-state recipes. A recipe keeps its
+  // ingredients AND its steps, where it came from, and how long it takes.
+  const RECIPE_SLOTS = ["Breakfast", "Lunch", "Dinner", "Snack"];
+  function cleanRecipeInput(params, base = {}) {
+    const out = { ...base };
+    if (params.title !== undefined) out.title = String(params.title || "").trim().slice(0, 200);
+    if (params.slot !== undefined) out.slot = RECIPE_SLOTS.includes(params.slot) ? params.slot : "";
+    if (params.servings !== undefined) out.servings = Math.max(1, Math.min(500, Math.round(Number(params.servings) || 1)));
+    for (const k of ["calories", "protein", "carbs", "fat"]) if (params[k] !== undefined) out[k] = Math.max(0, Number(params[k]) || 0);
+    for (const k of ["prepMin", "cookMin"]) if (params[k] !== undefined) out[k] = Math.max(0, Math.min(10080, Math.round(Number(params[k]) || 0)));
+    if (params.notes !== undefined) out.notes = String(params.notes || "").trim().slice(0, 4000);
+    if (params.tags !== undefined) out.tags = Array.isArray(params.tags) ? params.tags.map((t) => String(t).toLowerCase().trim()).filter(Boolean).slice(0, 12) : [];
+    if (params.ingredients !== undefined) {
+      out.ingredients = (Array.isArray(params.ingredients) ? params.ingredients : []).slice(0, 200).map((i) => {
+        if (typeof i === "string") return { item: i.trim(), qty: null, unit: "", raw: i.trim(), aisle: null };
+        const qty = i.qty === null || i.qty === undefined || i.qty === "" ? null : (Number(i.qty) || null);
+        return {
+          item: String(i.item || i.name || "").trim().slice(0, 200),
+          qty,
+          unit: String(i.unit || (qty == null ? "" : "item")).slice(0, 30),
+          raw: i.raw ? String(i.raw).slice(0, 300) : undefined,
+          aisle: String(i.aisle || "").trim() || null,
+        };
+      }).filter((i) => i.item);
+    }
+    if (params.steps !== undefined) {
+      out.steps = (Array.isArray(params.steps) ? params.steps : String(params.steps || "").split(/\n+/))
+        .map((st) => (typeof st === "object" && st ? String(st.instruction || st.text || "") : String(st)))
+        .map((t) => t.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean).slice(0, 100).map((t) => t.slice(0, 1500));
+    }
+    if (params.sourceUrl !== undefined) {
+      const url = String(params.sourceUrl || "").trim().slice(0, 500);
+      let domain = "";
+      try { domain = url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { /* not a url */ }
+      out.sourceUrl = domain ? url : "";
+      out.sourceDomain = domain;
+    }
+    return out;
+  }
+
   registerLensAction("food", "recipe-add", (ctx, _a, params = {}) => {
   try {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1685,30 +1726,30 @@ export default function registerFoodActions(registerLensAction) {
     const title = String(params.title || "").trim();
     if (!title) return { ok: false, error: "title required" };
     if (!s.recipes.has(userId)) s.recipes.set(userId, []);
-    const slot = ["Breakfast", "Lunch", "Dinner", "Snack"].includes(params.slot) ? params.slot : "Dinner";
-    const recipe = {
+    const recipe = cleanRecipeInput({ ...params, title }, {
       id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      title,
-      slot,
-      servings: Math.max(1, Number(params.servings) || 1),
-      calories: Math.max(0, Number(params.calories) || 0),
-      protein: Math.max(0, Number(params.protein) || 0),
-      carbs: Math.max(0, Number(params.carbs) || 0),
-      fat: Math.max(0, Number(params.fat) || 0),
-      tags: Array.isArray(params.tags) ? params.tags.map((t) => String(t).toLowerCase().trim()).filter(Boolean).slice(0, 12) : [],
-      ingredients: Array.isArray(params.ingredients)
-        ? params.ingredients.map((i) => ({
-            item: String(i.item || i.name || "").trim(),
-            qty: Number(i.qty) || 1,
-            unit: String(i.unit || "item"),
-            aisle: String(i.aisle || "").trim() || null,
-          })).filter((i) => i.item)
-        : [],
+      slot: "", servings: 1, calories: 0, protein: 0, carbs: 0, fat: 0, prepMin: 0, cookMin: 0,
+      notes: "", tags: [], ingredients: [], steps: [], sourceUrl: "", sourceDomain: "",
       createdAt: new Date().toISOString(),
-    };
+    });
     s.recipes.get(userId).push(recipe);
     saveStateIfAvailable();
     return { ok: true, result: { recipe } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("food", "recipe-update", (ctx, _a, params = {}) => {
+  try {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const id = String(params.id || params.recipeId || "").trim();
+    const list = s.recipes.get(userId) || [];
+    const i = list.findIndex((r) => r.id === id);
+    if (i < 0) return { ok: false, error: "recipe not found" };
+    if (params.title !== undefined && !String(params.title).trim()) return { ok: false, error: "title required" };
+    list[i] = { ...cleanRecipeInput(params, list[i]), id, updatedAt: new Date().toISOString() };
+    saveStateIfAvailable();
+    return { ok: true, result: { recipe: list[i] } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -1752,6 +1793,7 @@ export default function registerFoodActions(registerLensAction) {
             servings: Math.max(1, Number(rec.servings) || 1),
             calories: 0, protein: 0, carbs: 0, fat: 0,
             tags: ["minted"],
+            steps: [], notes: "", prepMin: 0, cookMin: 0, sourceUrl: "", sourceDomain: "",
             ingredients: Array.isArray(rec.ingredients) ? rec.ingredients : [],
             avgRating: 0, ratingCount: 0, cookCount: 0, lastCookedAt: null, photoCount: 0,
             createdAt: d.createdAt || null,
