@@ -4,7 +4,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
-import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
+import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, getUsdaSearch, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -1769,6 +1769,209 @@ export default function registerFoodActions(registerLensAction) {
     return { ok: true, result: { recipe: list[i] } };
     } catch (e) { return handlerFailure(e); }
 });
+
+  // ─── Retiring the old Cooking lens into Food ─────────────────────────
+  // The Cooking lens kept its own store (STATE.cookingLens). These three
+  // actions bring what was unique there into Food: moving your recipes and
+  // pantry across, reading a recipe off a photo, and USDA nutrition.
+
+  /**
+   * cooking-import — copy the caller's recipes and pantry from the old
+   * Cooking lens into Food. Safe to run twice: each copied recipe remembers
+   * the Cooking id it came from (importedFrom) and is never copied again.
+   * Pantry rows with the same name are skipped, not doubled.
+   */
+  registerLensAction("food", "cooking-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const old = globalThis._concordSTATE?.cookingLens;
+    const oldRecipes = old?.recipes instanceof Map ? (old.recipes.get(userId) || []) : [];
+    const oldPantry = old?.pantry instanceof Map ? (old.pantry.get(userId) || []) : [];
+    if (!s.recipes.has(userId)) s.recipes.set(userId, []);
+    if (!s.pantry.has(userId)) s.pantry.set(userId, []);
+    const mine = s.recipes.get(userId);
+    const pantry = s.pantry.get(userId);
+    const done = new Set(mine.map((r) => r.importedFrom).filter(Boolean));
+    const dryRun = params.dryRun === true;
+    let recipesCopied = 0, recipesSkipped = 0, pantryCopied = 0, pantrySkipped = 0;
+    for (const r of oldRecipes) {
+      if (!r || !r.id || done.has(r.id) || !String(r.title || "").trim()) { recipesSkipped++; continue; }
+      recipesCopied++;
+      if (dryRun) continue;
+      const tags = (Array.isArray(r.tags) ? r.tags : []).filter((t) => t !== "photo-import");
+      const recipe = cleanRecipeInput({
+        title: r.title,
+        servings: r.servings || 1,
+        prepMin: r.prepMin || 0,
+        cookMin: r.cookMin || 0,
+        notes: r.notes || "",
+        tags,
+        sourceUrl: r.sourceUrl || "",
+        ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map((i) => (typeof i === "string"
+          ? i
+          : { item: i.name || i.item || "", qty: i.qty ?? null, unit: i.unit || "" })),
+        steps: Array.isArray(r.steps) ? r.steps : [],
+      }, {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        slot: "", servings: 1, calories: 0, protein: 0, carbs: 0, fat: 0, prepMin: 0, cookMin: 0,
+        notes: "", tags: [], ingredients: [], steps: [], sourceUrl: "", sourceDomain: "",
+        createdAt: r.createdAt || new Date().toISOString(),
+      });
+      recipe.importedFrom = r.id;
+      mine.push(recipe);
+      done.add(r.id);
+    }
+    const have = new Set(pantry.map((p) => normName(p.itemName)));
+    for (const p of oldPantry) {
+      const nm = String(p?.name || "").trim();
+      if (!nm || have.has(normName(nm))) { pantrySkipped++; continue; }
+      pantryCopied++;
+      if (dryRun) continue;
+      pantry.push({
+        id: `pan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        itemName: nm,
+        qty: Number.isFinite(Number(p.qty)) && p.qty !== null ? Number(p.qty) : 1,
+        unit: String(p.unit || "item"),
+        purchaseDate: String(p.addedAt || new Date().toISOString()).slice(0, 10),
+        expirationDate: null,
+        location: "pantry",
+      });
+      have.add(normName(nm));
+    }
+    if (!dryRun && (recipesCopied || pantryCopied)) saveStateIfAvailable();
+    return { ok: true, result: { recipesCopied, recipesSkipped, pantryCopied, pantrySkipped, dryRun, waiting: recipesCopied + pantryCopied } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
+  /**
+   * recipe-import-photo — read a printed recipe off a photo with the vision
+   * brain. Returns a preview in the same shape as recipe-import-url; nothing
+   * is saved until the cook checks it and saves it with recipe-add.
+   */
+  registerLensAction("food", "recipe-import-photo", async (_ctx, _a, params = {}) => {
+    const imageB64 = typeof params.imageB64 === "string" ? params.imageB64.replace(/^data:image\/\w+;base64,/, "") : "";
+    const imageUrl = String(params.imageUrl || "").trim();
+    if (!imageB64 && !imageUrl) return { ok: false, error: "imageB64 or imageUrl required" };
+    if (imageB64.length > 8_000_000) return { ok: false, error: "photo too large" };
+    const prompt = "You are reading a printed recipe from a cookbook page or card. Transcribe it as strict JSON only, no prose, with this exact shape: {\"title\":\"\",\"servings\":4,\"prepMin\":0,\"cookMin\":0,\"ingredients\":[\"1 cup flour\"],\"steps\":[\"Step one\"]}. Copy the recipe's real words and amounts. If a field is not visible, use an empty string, 0, or an empty array. Do not invent anything.";
+    let vis;
+    try {
+      vis = imageB64 ? await callVision(imageB64, prompt) : await callVisionUrl(imageUrl, prompt);
+    } catch (e) {
+      return { ok: false, error: "photo_reader_unavailable", message: `The photo reader isn't reachable right now (${e instanceof Error ? e.message : String(e)}).` };
+    }
+    if (!vis?.ok) return { ok: false, error: "photo_reader_unavailable", message: vis?.error || "The photo reader didn't answer." };
+    let parsed;
+    try {
+      const m = /\{[\s\S]*\}/.exec(String(vis.content || ""));
+      parsed = JSON.parse(m ? m[0] : String(vis.content || ""));
+    } catch { return { ok: false, error: "no_recipe_found", message: "Couldn't read a recipe from that photo. Try a clearer, straight-on picture." }; }
+    if (!String(parsed?.title || "").trim()) return { ok: false, error: "no_recipe_found", message: "No recipe title found in that photo." };
+    const ingredients = (Array.isArray(parsed.ingredients) ? parsed.ingredients : []).map(String).map((x) => x.trim()).filter(Boolean);
+    const steps = (Array.isArray(parsed.steps) ? parsed.steps : []).map(String).map((x) => x.trim()).filter(Boolean);
+    const recipe = shapeRecipe({ title: String(parsed.title).trim(), servings: parsed.servings, ingredients, steps }, "");
+    recipe.prepMin = Math.max(0, Math.round(Number(parsed.prepMin) || 0));
+    recipe.cookMin = Math.max(0, Math.round(Number(parsed.cookMin) || 0));
+    if (!(Number(parsed.prepMin) || Number(parsed.cookMin))) recipe.totalTimeMin = null;
+    if (!Number(parsed.servings)) recipe.servings = null;
+    return { ok: true, result: { recipe, source: "photo", model: vis.model || null } };
+  });
+
+  /**
+   * recipe-nutrition-usda — look each ingredient up in USDA FoodData Central
+   * and add up what can honestly be added up. Weights convert exactly.
+   * Volumes are turned into grams as if the food weighed what water does,
+   * and those lines are marked "approx". Counts ("2 eggs", "1 can") and
+   * missing amounts have no weight, so they are listed as not counted
+   * instead of guessed. The result is stored on the recipe as
+   * usdaNutrition; the cook's own calorie figures are never overwritten.
+   */
+  registerLensAction("food", "recipe-nutrition-usda", async (ctx, _a, params = {}) => {
+  try {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const id = String(params.id || params.recipeId || "").trim();
+    const recipe = (s.recipes.get(userId) || []).find((r) => r.id === id);
+    if (!recipe) return { ok: false, error: "recipe not found" };
+    const ings = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+    if (!ings.length) return { ok: false, error: "no_ingredients", message: "This recipe has no ingredients to look up." };
+    const KEYS = { kcal: ["Energy"], protein: ["Protein"], fat: ["Total lipid (fat)"], carbs: ["Carbohydrate, by difference"] };
+    const pick = (food, names) => {
+      for (const n of food.foodNutrients || []) {
+        const nm = n.nutrientName || n.nutrient?.name || "";
+        if (!names.includes(nm)) continue;
+        if (nm === "Energy") {
+          const eu = String(n.unitName || n.nutrient?.unitName || "").toLowerCase();
+          if (eu !== "" && eu !== "kcal") continue;
+        }
+        const v = Number(n.value ?? n.amount);
+        if (Number.isFinite(v)) return v;
+      }
+      return null;
+    };
+    const totals = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+    const lines = [];
+    let unavailable = null;
+    for (const ing of ings.slice(0, 40)) {
+      const name = String(ing.item || "").trim();
+      const qty = Number(ing.qty);
+      let grams = null, approx = false, why = "";
+      if (!Number.isFinite(qty) || qty <= 0) why = "no amount";
+      else {
+        const g = convertQty(qty, ing.unit, "g");
+        if (g != null) grams = g;
+        else {
+          const ml = convertQty(qty, ing.unit, "ml");
+          if (ml != null) { grams = ml; approx = true; }
+          else why = ing.unit ? `"${ing.unit}" has no weight` : "counted, not weighed";
+        }
+      }
+      if (grams == null) { lines.push({ ingredient: name, counted: false, why }); continue; }
+      const found = await getUsdaSearch({ query: name, pageSize: 1 });
+      if (!found.ok) {
+        unavailable = found.reason || "unavailable";
+        lines.push({ ingredient: name, counted: false, grams: r2(grams), why: "USDA lookup failed" });
+        continue;
+      }
+      const food = (found.data?.foods || [])[0];
+      if (!food) { lines.push({ ingredient: name, counted: false, grams: r2(grams), why: "no USDA match" }); continue; }
+      const f = grams / 100;
+      const per = {};
+      for (const [k, names] of Object.entries(KEYS)) {
+        const v = pick(food, names);
+        per[k] = v == null ? null : v * f;
+        if (v != null) totals[k] += v * f;
+      }
+      lines.push({
+        ingredient: name, counted: true, approx, grams: Math.round(grams),
+        match: { fdcId: food.fdcId, description: food.description, dataType: food.dataType || null },
+        kcal: per.kcal == null ? null : Math.round(per.kcal),
+      });
+    }
+    const counted = lines.filter((l) => l.counted).length;
+    if (!counted && unavailable) {
+      return { ok: false, error: "usda_unavailable", reason: unavailable, message: "USDA FoodData Central didn't answer. Try again later." };
+    }
+    const servings = Math.max(1, Number(recipe.servings) || 1);
+    const round = (o) => ({ kcal: Math.round(o.kcal), protein: r2(o.protein), fat: r2(o.fat), carbs: r2(o.carbs) });
+    const usdaNutrition = {
+      total: round(totals),
+      perServing: round({ kcal: totals.kcal / servings, protein: totals.protein / servings, fat: totals.fat / servings, carbs: totals.carbs / servings }),
+      servings,
+      counted,
+      notCounted: lines.length - counted,
+      partial: counted < ings.length,
+      hasApprox: lines.some((l) => l.approx),
+      lines,
+      source: "USDA FoodData Central",
+      computedAt: new Date().toISOString(),
+    };
+    recipe.usdaNutrition = usdaNutrition;
+    saveStateIfAvailable();
+    return { ok: true, result: { recipeId: recipe.id, usdaNutrition } };
+    } catch (e) { return handlerFailure(e); }
+  });
 
   registerLensAction("food", "recipe-list", (ctx, _a, _params = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
