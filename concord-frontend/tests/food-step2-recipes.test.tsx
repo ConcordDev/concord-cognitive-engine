@@ -10,17 +10,26 @@ const run = vi.fn(async (_d: string, action: string, input: Rec = {}) => {
   if (action === 'recipe-delete') { store = store.filter((r) => r.id !== input.id); return { data: { ok: true, result: {} } }; }
   if (action === 'recipe-cooked') { store = store.map((r) => (r.id === input.recipeId ? { ...r, cookCount: 1, lastCookedAt: '2026-12-19T10:00:00Z' } : r)); return { data: { ok: true, result: {} } }; }
   if (action === 'recipe-import-url') return { data: { ok: true, result: { recipe: { title: 'Pancakes', servings: 8, totalTimeMin: 25, sourceUrl: 'https://www.allrecipes.com/p', ingredients: [{ qty: 2, unit: 'cup', item: 'flour' }, { qty: 0, unit: '', item: 'a pinch of salt' }], steps: [{ order: 1, instruction: 'Whisk.' }, { order: 2, instruction: 'Cook 2 minutes each side.' }] } } } };
+  if (action === 'recipe-rate') { store = store.map((r) => (r.id === input.recipeId ? { ...r, avgRating: input.rating, ratingCount: 1 } : r)); return { data: { ok: true, result: {} } }; }
+  if (action === 'meal-plan-set') return { data: { ok: true, result: { cell: {}, allergenHits: action === 'meal-plan-set' && input.recipeId === 'nut' ? [{ allergen: 'peanut' }] : [] } } };
+  const empty: Record<string, Rec> = {
+    'household-allergens-get': { allergens: [], known: ['peanut'] }, 'allergen-check': { flagged: [] },
+    'pantry-list': { items: [] }, 'pantry-match': { matches: [] }, 'recipe-photo-list': { photos: [] },
+    'meal-plan-week': { startDate: '2026-12-14', dates: [], cells: [], totalsByDay: {} }, 'recipe-cook-history': { history: [] },
+    'shopping-list-grouped': { byAisle: [], totalItems: 0, totalToBuy: 0, alreadyHave: 0, meals: 0 },
+  };
+  if (empty[action]) return { data: { ok: true, result: empty[action] } };
   return { data: { ok: false, error: 'unknown' } };
 });
 vi.mock('@/lib/api/client', () => ({ lensRun: (d: string, a: string, i: Rec) => run(d, a, i), api: {} }));
 
-import { TinRecipes } from '@/components/food/tin/TinRecipes';
+import { CounterApp } from '@/components/food/counter/CounterApp';
 
 beforeEach(() => { store = []; run.mockClear(); });
 
-describe('Food step 2 — one recipe box with steps', () => {
+describe('Food — one recipe box with steps (the Counter)', () => {
   it('an empty box says what to do and offers starter recipes with real steps', async () => {
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     expect(await screen.findByText('Paste a link from any recipe site.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add three starter recipes' }));
     await waitFor(() => expect(store).toHaveLength(3));
@@ -29,14 +38,14 @@ describe('Food step 2 — one recipe box with steps', () => {
   });
 
   it('the empty box offers the pantry as a second way in', async () => {
-    const onGo = vi.fn();
-    render(<TinRecipes onGo={onGo} />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add what is in my pantry' }));
-    expect(onGo).toHaveBeenCalledWith('pantry');
+    expect(await screen.findByLabelText('Add to pantry')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Pantry' }).length).toBeGreaterThan(0);
   });
 
   it('import: preview shows ingredients and steps; saving puts it in the box with its steps', async () => {
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Import a recipe' }));
     fireEvent.change(screen.getByLabelText('Recipe link'), { target: { value: 'https://www.allrecipes.com/p' } });
     fireEvent.click(screen.getByRole('button', { name: 'Read the page' }));
@@ -52,7 +61,7 @@ describe('Food step 2 — one recipe box with steps', () => {
   });
 
   it('a blocked import says so and offers typing it in', async () => {
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Import a recipe' }));
     run.mockImplementationOnce(async () => ({ data: { ok: false, error: 'HTTP 403' } }));
     fireEvent.change(screen.getByLabelText('Recipe link'), { target: { value: 'https://x.test' } });
@@ -61,7 +70,7 @@ describe('Food step 2 — one recipe box with steps', () => {
   });
 
   it('new recipe form needs a name, then saves ingredients and steps', async () => {
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'New recipe' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save recipe' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Give the recipe a name.');
@@ -77,7 +86,7 @@ describe('Food step 2 — one recipe box with steps', () => {
 
   it('a card opens a read view first; scaling 4 → 6 changes every line; editing is a button', async () => {
     store = [{ id: 'a', title: 'Cake', servings: 4, ingredients: [{ item: 'flour', qty: 2, unit: 'cup' }, { item: 'a pinch of salt', qty: null, unit: '', raw: 'a pinch of salt' }], steps: ['Mix.'] }];
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Cake' }));
     expect(await screen.findByRole('heading', { name: 'Cake' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -90,7 +99,7 @@ describe('Food step 2 — one recipe box with steps', () => {
 
   it('cooking it adds a dated stamp to the card', async () => {
     store = [{ id: 'a', title: 'Cake', servings: 4, ingredients: [], steps: ['Mix.'] }];
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Cake' }));
     expect(screen.queryByTestId('cooked-stamp')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'I cooked this' }));
@@ -99,7 +108,7 @@ describe('Food step 2 — one recipe box with steps', () => {
 
   it('search finds by name or ingredient', async () => {
     store = [{ id: 'a', title: 'Cake', servings: 4, ingredients: [{ item: 'flour', qty: 1, unit: 'cup' }], steps: [] }, { id: 'b', title: 'Soup', servings: 2, ingredients: [{ item: 'stock', qty: 1, unit: 'cup' }], steps: [] }];
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     await screen.findByRole('button', { name: 'Open Cake' });
     fireEvent.change(screen.getByLabelText('Search recipes'), { target: { value: 'stock' } });
     expect(screen.queryByRole('button', { name: 'Open Cake' })).toBeNull();
@@ -108,11 +117,46 @@ describe('Food step 2 — one recipe box with steps', () => {
 
   it('delete asks first', async () => {
     store = [{ id: 'a', title: 'Cake', servings: 4, ingredients: [], steps: [] }];
-    render(<TinRecipes />);
+    render(<CounterApp initialRoom="recipes" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Cake' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(store).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }));
     await waitFor(() => expect(store).toHaveLength(0));
+  });
+
+  it('a recipe page rates on the server and shows the new rating', async () => {
+    store = [{ id: 'a', title: 'Cake', servings: 4, ingredients: [], steps: ['Mix.'] }];
+    render(<CounterApp initialRoom="recipes" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Cake' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rate 4 of 5' }));
+    await waitFor(() => expect(run.mock.calls.some((c) => c[1] === 'recipe-rate' && (c[2] as Rec).rating === 4)).toBe(true));
+    expect(await screen.findByRole('button', { name: 'Rate 4 of 5', pressed: true })).toBeInTheDocument();
+  });
+
+  it('Add to week plans the recipe for the chosen day and meal', async () => {
+    store = [{ id: 'a', title: 'Cake', servings: 4, slot: 'Dinner', ingredients: [], steps: ['Mix.'] }];
+    render(<CounterApp initialRoom="recipes" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Cake' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to week' }));
+    const dlg = screen.getByRole('dialog');
+    fireEvent.change(within(dlg).getByLabelText('Day'), { target: { value: '2026-12-24' } });
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Put it on the plan' }));
+    await waitFor(() => expect(run.mock.calls.some((c) => c[1] === 'meal-plan-set' && (c[2] as Rec).date === '2026-12-24' && (c[2] as Rec).slot === 'Dinner' && (c[2] as Rec).recipeId === 'a')).toBe(true));
+    expect(await screen.findByRole('status')).toHaveTextContent(/On the plan for dinner/);
+  });
+
+  it('collections filter the plates, and sorting by cooked most puts the favourite first', async () => {
+    store = [
+      { id: 'a', title: 'Apple pie', servings: 4, tags: ['baking'], cookCount: 1, ingredients: [], steps: [] },
+      { id: 'b', title: 'Bean chili', servings: 4, tags: ['weeknight'], cookCount: 5, ingredients: [], steps: [] },
+    ];
+    render(<CounterApp initialRoom="recipes" />);
+    await screen.findByRole('button', { name: 'Open Apple pie' });
+    fireEvent.change(screen.getByLabelText('Sort'), { target: { value: 'cooked' } });
+    const opens = () => screen.getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'));
+    expect(opens()).toEqual(['Open Bean chili', 'Open Apple pie']);
+    fireEvent.click(screen.getByRole('button', { name: '#baking' }));
+    expect(opens()).toEqual(['Open Apple pie']);
   });
 });

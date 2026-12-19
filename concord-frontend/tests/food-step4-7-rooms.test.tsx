@@ -14,14 +14,18 @@ const run = vi.fn(async (_d: string, action: string, input: Rec = {}) => {
 });
 vi.mock('@/lib/api/client', () => ({ lensRun: (d: string, a: string, i: Rec) => run(d, a, i), api: {} }));
 
-import { WeekRoom } from '@/components/food/tin/WeekRoom';
-import { ShoppingRoom } from '@/components/food/tin/ShoppingRoom';
-import { PantryRoom } from '@/components/food/tin/PantryRoom';
-import { TrackRoom } from '@/components/food/tin/TrackRoom';
-import { AllergenBar } from '@/components/food/tin/AllergenBar';
-import type { TinRecipe } from '@/components/food/tin/lib';
+import { WeekRoom } from '@/components/food/counter/WeekRoom';
+import { ListRoom, listAsText } from '@/components/food/counter/ListRoom';
+import { PantryRoom as PantryRoomView } from '@/components/food/counter/PantryRoom';
+import { DiaryRoom as TrackRoom } from '@/components/food/counter/DiaryRoom';
+import { AllergenBar } from '@/components/food/counter/AllergenBar';
+import { usePantry } from '@/components/food/counter/useKitchen';
+import type { Recipe } from '@/components/food/counter/lib';
 
-const recipes = [{ id: 'a', title: 'Pancakes', servings: 4 }, { id: 'b', title: 'Soup', servings: 2 }] as TinRecipe[];
+// The pantry room reads the shared pantry hook the app owns.
+function PantryRoom() { const pantry = usePantry(); return <PantryRoomView pantry={pantry} />; }
+
+const recipes = [{ id: 'a', title: 'Pancakes', servings: 4 }, { id: 'b', title: 'Soup', servings: 2 }] as Recipe[];
 const weekWith = (cells: Rec[]) => ({ dates: ['2026-12-21', '2026-12-22'], cells, totalsByDay: { '2026-12-21': { calories: 640 }, '2026-12-22': { calories: 0 } } });
 
 beforeEach(() => { calls.length = 0; handlers = {}; run.mockClear(); });
@@ -32,7 +36,8 @@ describe('Week', () => {
     handlers['meal-plan-week'] = () => weekWith(cells);
     handlers['meal-plan-set'] = (i) => { cells = [...cells, { date: i.date, slot: i.slot, recipeId: i.recipeId, title: 'Soup', servings: i.servings, calories: 0, allergenHits: [] }]; return { cell: {}, allergenHits: [] }; };
     render(<WeekRoom recipes={recipes} />);
-    expect(await screen.findByText('Pancakes')).toBeInTheDocument();
+    const monday = () => screen.getByRole('region', { name: /21/ });
+    expect(await within(await screen.findByRole('region', { name: /21/ })).findByText('Pancakes')).toBeInTheDocument();
     expect(screen.getByText('640 kcal planned')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /Add Dinner on/ })[0]);
     const dlg = screen.getByRole('dialog');
@@ -41,7 +46,7 @@ describe('Week', () => {
     expect((within(dlg).getByLabelText('Servings') as HTMLInputElement).value).toBe('2');
     fireEvent.click(within(dlg).getByRole('button', { name: 'Save to the plan' }));
     await waitFor(() => expect(calls.some((c) => c.action === 'meal-plan-set' && c.input.slot === 'Dinner' && c.input.recipeId === 'b')).toBe(true));
-    expect(await screen.findByText('Soup')).toBeInTheDocument();
+    expect(await within(monday()).findByText('Soup')).toBeInTheDocument();
   });
 
   it('refuses to save without a recipe, and tells you when a recipe has your allergen', async () => {
@@ -58,7 +63,7 @@ describe('Week', () => {
     handlers['meal-plan-auto'] = () => ({ meals: new Array(21).fill({}), skippedForAllergen: 2 });
     render(<WeekRoom recipes={recipes} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Plan my week' }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Planned 21 meals from your recipes. Left out 2 recipes with your allergens.');
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Planned 21 meals from your recipes(, from today to Sunday)?\. Left out 2 recipes with your allergens\.$/);
   });
 
   it('a server refusal is shown in the server\'s words', async () => {
@@ -70,7 +75,7 @@ describe('Week', () => {
   });
 });
 
-describe('Shopping', () => {
+describe('List', () => {
   const item = (o: Rec) => ({ key: 'k', name: 'x', qty: 1, unit: '', text: '', status: 'buy', pantryNote: '', got: false, from: [], ...o });
   it('groups by aisle, keeps "a pinch" as text, marks pantry items, ticks move to Got it', async () => {
     let milkGot = false;
@@ -80,7 +85,7 @@ describe('Shopping', () => {
       { aisle: 'Pantry', items: [item({ key: 'flour|cup', name: 'flour', qty: 2, unit: 'cup', status: 'have' })] },
     ] });
     handlers['shopping-tick'] = (i) => { milkGot = i.got as boolean; return {}; };
-    render(<ShoppingRoom />);
+    render(<ListRoom />);
     expect(await screen.findByText('1½ cup milk')).toBeInTheDocument();
     expect(screen.getByText('a pinch of salt')).toBeInTheDocument();
     expect(screen.getByText('In pantry')).toBeInTheDocument();
@@ -91,14 +96,14 @@ describe('Shopping', () => {
 
   it('Make the list says how many items, how many to buy and how many you have', async () => {
     handlers['shopping-list-grouped'] = () => ({ totalItems: 5, totalToBuy: 3, alreadyHave: 2, meals: 2, byAisle: [] });
-    render(<ShoppingRoom />);
+    render(<ListRoom />);
     fireEvent.click(await screen.findByRole('button', { name: 'Make the list from my plan' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Made a list of 5 items: 3 to buy, 2 you already have.');
   });
 
   it('an expired pantry item is flagged replace', async () => {
     handlers['shopping-list-grouped'] = () => ({ totalItems: 1, totalToBuy: 1, alreadyHave: 0, meals: 1, byAisle: [{ aisle: 'Dairy and eggs', items: [item({ key: 'm', name: 'milk', status: 'replace' })] }] });
-    render(<ShoppingRoom />);
+    render(<ListRoom />);
     expect(await screen.findByText('Replace, past its date')).toBeInTheDocument();
   });
 });
@@ -129,7 +134,7 @@ describe('Pantry', () => {
   });
 });
 
-describe('Track', () => {
+describe('Diary', () => {
   it('a goal under the floor shows the server\'s refusal', async () => {
     handlers['nutrition-day-summary'] = () => ({ entries: [], totals: { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, goal: null });
     handlers['nutrition-goal-set'] = () => ({ __error: 'A goal under 1000 calories a day is not something this app will set.' });
@@ -183,5 +188,17 @@ describe('Refusals that arrive as a code only', () => {
     fireEvent.change(await screen.findByLabelText('Daily calorie goal'), { target: { value: '600' } });
     fireEvent.click(screen.getByRole('button', { name: 'Set goal' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('a doctor or dietitian should set that number');
+  });
+});
+
+describe('List sharing', () => {
+  it('a shared copy is plain text by aisle, without ticked items or what you already have', () => {
+    const item = (o: Rec) => ({ key: 'k', name: 'x', qty: 1, unit: '', text: '', status: 'buy', pantryNote: '', got: false, from: [], ...o });
+    const text = listAsText({ totalItems: 4, totalToBuy: 3, alreadyHave: 1, meals: 1, byAisle: [
+      { aisle: 'Produce', items: [item({ name: 'carrot', qty: 3 }), item({ name: 'onion', got: true })] },
+      { aisle: 'Pantry', items: [item({ name: 'flour', qty: 2, unit: 'cup', status: 'have' })] },
+      { aisle: 'Dairy and eggs', items: [item({ name: 'milk', qty: 1.5, unit: 'cup', status: 'replace' })] },
+    ] } as never);
+    expect(text).toBe('PRODUCE\n- 3 carrot\n\nDAIRY AND EGGS\n- 1½ cup milk (replace)');
   });
 });

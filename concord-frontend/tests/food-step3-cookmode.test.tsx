@@ -1,22 +1,24 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { CookMode } from '@/components/food/tin/CookMode';
-import type { TinRecipe } from '@/components/food/tin/lib';
+import { CookMode } from '@/components/food/counter/CookMode';
+import type { Recipe } from '@/components/food/counter/lib';
 
 const recipe = {
   id: 'a', title: 'Roast chicken', servings: 4, slot: '', prepMin: 0, cookMin: 0, notes: '', tags: [],
   ingredients: [{ item: 'flour', qty: 2, unit: 'cup' }, { item: 'a pinch of salt', qty: null, unit: '', raw: 'a pinch of salt' }],
   steps: ['Chop the onions.', 'Roast the chicken for 1 hour.', 'Rest it for 10 minutes or 2 min more.'],
   sourceUrl: '', sourceDomain: '', calories: 0, protein: 0, carbs: 0, fat: 0, avgRating: 0, ratingCount: 0, cookCount: 0, lastCookedAt: null, photoCount: 0,
-} as TinRecipe;
+} as Recipe;
 
 afterEach(() => { vi.useRealTimers(); });
 
 describe('Food step 3 — Cook Mode', () => {
   it('shows one step at a time with Next and Back', () => {
     render(<CookMode recipe={recipe} servings={4} onClose={() => {}} onDone={async () => {}} />);
-    expect(screen.getByText('Chop the onions.')).toBeInTheDocument();
-    expect(screen.queryByText(/Roast the chicken/)).toBeNull();
+    expect(screen.getByText('Chop the onions.')).toHaveClass('ct-cook-step');
+    // The next step is shown only as a small "Coming up" preview, not as the step to do.
+    expect(screen.getByText(/Roast the chicken/).closest('.ct-up-next')).not.toBeNull();
+    expect(screen.getAllByText(/Roast the chicken/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText(/Roast the chicken/)).toBeInTheDocument();
@@ -64,9 +66,9 @@ describe('Food step 3 — Cook Mode', () => {
     render(<CookMode recipe={recipe} servings={4} onClose={() => {}} onDone={onDone} />);
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Finish and stamp it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish, I cooked it' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('offline');
-    fireEvent.click(screen.getByRole('button', { name: 'Finish and stamp it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish, I cooked it' }));
     await waitFor(() => expect(screen.getByText('Done. Enjoy it.')).toBeInTheDocument());
   });
 

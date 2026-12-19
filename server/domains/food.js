@@ -2419,6 +2419,51 @@ export default function registerFoodActions(registerLensAction) {
     return { ok: true, result: { cleared: true } };
   });
 
+  // What can I cook (food product sheet, "Cook · use up"): rank the caller's own recipes by how
+  // much of each one is already in their own pantry. Matching uses the same name rule as the
+  // shopping list. Items past their date do not count as "have". Salt, pepper and water are
+  // assumed and left out of the sum, and the result says so.
+  const MATCH_STAPLES = new Set(["salt", "pepper", "black pepper", "salt and pepper", "water", "ice", "cold water", "warm water"]);
+  registerLensAction("food", "pantry-match", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const limitRaw = typeof params.limit === "number" || (typeof params.limit === "string" && params.limit.trim() !== "") ? Number(params.limit) : NaN;
+    const limit = Number.isFinite(limitRaw) && limitRaw >= 1 ? Math.min(100, Math.floor(limitRaw)) : 20;
+    const today = new Date().toISOString().slice(0, 10);
+    const pantry = (s.pantry.get(userId) || []).map((p) => ({ name: normName(p.itemName), state: pantryState(p, today), label: p.itemName }))
+      .filter((p) => p.name);
+    const find = (nm) => pantry.find((p) => p.name === nm || nm.includes(p.name) || p.name.includes(nm));
+    const ranked = [];
+    let skipped = 0;
+    for (const r of (s.recipes.get(userId) || [])) {
+      const have = []; const missing = []; const expired = []; const useSoon = [];
+      for (const ing of (r.ingredients || [])) {
+        const nm = normName(ing.item);
+        if (!nm || MATCH_STAPLES.has(nm)) continue;
+        const p = find(nm);
+        if (!p) { missing.push(ing.item); continue; }
+        if (p.state === "expired") { expired.push(ing.item); missing.push(ing.item); continue; }
+        have.push(ing.item);
+        if (p.state === "soon") useSoon.push(p.label);
+      }
+      const total = have.length + missing.length;
+      if (total === 0) { skipped++; continue; }
+      ranked.push({
+        recipeId: r.id, title: r.title, total, have, missing, expired,
+        useSoon: [...new Set(useSoon)],
+        matchPct: Math.round((have.length / total) * 100),
+      });
+    }
+    ranked.sort((a, b) => b.matchPct - a.matchPct || b.useSoon.length - a.useSoon.length || a.missing.length - b.missing.length || a.title.localeCompare(b.title));
+    return {
+      ok: true,
+      result: {
+        matches: ranked.slice(0, limit), count: ranked.length, skipped, pantryItems: pantry.length,
+        staplesAssumed: ["salt", "pepper", "water"],
+      },
+    };
+  });
+
   /**
    * biz-map — geo-resolved restaurant markers for a map view, with the
    * same filters as biz-search plus a directions URL per business.

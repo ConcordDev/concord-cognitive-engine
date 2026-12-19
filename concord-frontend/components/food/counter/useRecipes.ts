@@ -3,7 +3,7 @@
 // One recipe store: every room reads and writes the lens-state recipes through these calls.
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
-import type { TinRecipe } from './lib';
+import type { Recipe } from './lib';
 
 export interface RecipeInput {
   title: string; servings?: number; prepMin?: number; cookMin?: number; slot?: string; notes?: string;
@@ -12,12 +12,12 @@ export interface RecipeInput {
 }
 
 export function useRecipes() {
-  const [recipes, setRecipes] = useState<TinRecipe[]>([]);
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
-    const { data } = await lensRun<{ recipes: TinRecipe[] }>('food', 'recipe-list', {});
+    const { data } = await lensRun<{ recipes: Recipe[] }>('food', 'recipe-list', {});
     if (data.ok && data.result) { setRecipes(data.result.recipes || []); setError(null); }
     else setError(data.message || data.error || 'Could not load your recipes.');
     setLoaded(true);
@@ -25,14 +25,14 @@ export function useRecipes() {
   useEffect(() => { void reload(); }, [reload]);
 
   const add = useCallback(async (input: RecipeInput) => {
-    const { data } = await lensRun<{ recipe: TinRecipe }>('food', 'recipe-add', input as unknown as Record<string, unknown>);
+    const { data } = await lensRun<{ recipe: Recipe }>('food', 'recipe-add', input as unknown as Record<string, unknown>);
     if (!data.ok) throw new Error(data.message || data.error || 'Could not save the recipe.');
     await reload();
     return data.result!.recipe;
   }, [reload]);
 
   const update = useCallback(async (id: string, input: Partial<RecipeInput>) => {
-    const { data } = await lensRun<{ recipe: TinRecipe }>('food', 'recipe-update', { id, ...input } as Record<string, unknown>);
+    const { data } = await lensRun<{ recipe: Recipe }>('food', 'recipe-update', { id, ...input } as Record<string, unknown>);
     if (!data.ok) throw new Error(data.message || data.error || 'Could not save the changes.');
     await reload();
     return data.result!.recipe;

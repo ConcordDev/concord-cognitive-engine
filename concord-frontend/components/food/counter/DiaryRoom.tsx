@@ -7,7 +7,7 @@ interface Entry { id: string; dish: string; portions: number; calories: number; 
 interface Day { entries: Entry[]; totals: { calories: number; protein_g: number; carbs_g: number; fat_g: number }; goal: { calories: number } | null }
 interface Product { name: string; brand: string | null; servingSize: string | null; basis: 'serving' | '100g'; nutrition: { calories: number; protein_g: number; carbs_g: number; fat_g: number } }
 
-export function TrackRoom() {
+export function DiaryRoom() {
   const [day, setDay] = useState<Day | null>(null);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
@@ -48,67 +48,67 @@ export function TrackRoom() {
 
   const pct = day?.goal ? Math.min(100, Math.round((day.totals.calories / day.goal.calories) * 100)) : 0;
   return (
-    <section aria-label="Track" style={{ display: 'grid', gap: 12 }}>
-      <div className="tin-card" style={{ padding: 16 }}>
-        <h2 style={{ fontSize: 22 }}>Today</h2>
-        <p className="tin-mono" data-qty style={{ fontSize: 28 }}>{Math.round(day?.totals.calories ?? 0)} kcal{day?.goal ? ` of ${day.goal.calories}` : ''}</p>
-        {day?.goal && <div role="progressbar" aria-label="Calories against your goal" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="tin-bar"><span style={{ width: `${pct}%` }} /></div>}
-        <p className="tin-muted tin-mono" data-qty>protein {day?.totals.protein_g ?? 0} g · carbs {day?.totals.carbs_g ?? 0} g · fat {day?.totals.fat_g ?? 0} g</p>
+    <section aria-label="Diary" className="ct-diary">
+      <div className="ct-card" style={{ padding: 18 }}>
+        <h2 className="ct-h" style={{ fontSize: 26 }}>Today</h2>
+        <p className="ct-mono" data-qty style={{ fontSize: 28 }}>{Math.round(day?.totals.calories ?? 0)} kcal{day?.goal ? ` of ${day.goal.calories}` : ''}</p>
+        {day?.goal && <div role="progressbar" aria-label="Calories against your goal" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} className="ct-meter"><span style={{ width: `${pct}%` }} /></div>}
+        <p className="ct-muted ct-mono" data-qty>protein {day?.totals.protein_g ?? 0} g · carbs {day?.totals.carbs_g ?? 0} g · fat {day?.totals.fat_g ?? 0} g</p>
         <form style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); void setGoalNow(); }}>
           <label>Daily calorie goal<input type="number" value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={day?.goal ? String(day.goal.calories) : 'e.g. 2000'} style={{ width: 160 }} /></label>
-          <button type="submit" className="tin-btn">Set goal</button>
-          {day?.goal && <button type="button" className="tin-btn-quiet" onClick={() => run(() => food('nutrition-goal-clear'))}>Remove goal</button>}
+          <button type="submit" className="ct-btn">Set goal</button>
+          {day?.goal && <button type="button" className="ct-btn-quiet" onClick={() => run(() => food('nutrition-goal-clear'))}>Remove goal</button>}
         </form>
       </div>
-      {msg && <p role="status" className="tin-muted">{msg}</p>}
-      {err && <p role="alert" className="tin-flag-red">{err}</p>}
+      {msg && <p role="status" className="ct-muted">{msg}</p>}
+      {err && <p role="alert" className="ct-alert">{err}</p>}
 
-      <div className="tin-card" style={{ padding: 16 }}>
-        <h3 style={{ fontSize: 18 }}>Log a packaged food</h3>
+      <div className="ct-card" style={{ padding: 18 }}>
+        <h3 className="ct-h" style={{ fontSize: 20 }}>Log a packaged food</h3>
         <form style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); void lookup(); }}>
           <label style={{ flex: '1 1 200px' }}>Barcode number<input inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} placeholder="From the pack" /></label>
-          <button type="submit" className="tin-btn">Look it up</button>
+          <button type="submit" className="ct-btn">Look it up</button>
         </form>
         {prod && (
           <div style={{ marginTop: 12, display: 'grid', gap: 8 }} data-testid="product">
             <strong>{prod.name}{prod.brand ? `, ${prod.brand}` : ''}</strong>
-            <span className="tin-muted tin-mono" data-qty>{prod.nutrition.calories} kcal per {prod.basis === 'serving' ? `serving${prod.servingSize ? ` (${prod.servingSize})` : ''}` : '100 g'}</span>
+            <span className="ct-muted ct-mono" data-qty>{prod.nutrition.calories} kcal per {prod.basis === 'serving' ? `serving${prod.servingSize ? ` (${prod.servingSize})` : ''}` : '100 g'}</span>
             <label>How many {prod.basis === 'serving' ? 'servings' : 'portions of 100 g'}
               <input type="number" min={0.25} max={20} step={0.25} value={portions} onChange={(e) => setPortions(e.target.value)} style={{ width: 120, marginLeft: 8 }} />
             </label>
-            <button type="button" className="tin-btn-primary" onClick={logProduct}>Add to today ({Math.round(prod.nutrition.calories * (Number(portions) || 1))} kcal)</button>
+            <button type="button" className="ct-btn-go" onClick={logProduct}>Add to today ({Math.round(prod.nutrition.calories * (Number(portions) || 1))} kcal)</button>
           </div>
         )}
       </div>
 
-      <form className="tin-card" style={{ padding: 16, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', alignItems: 'end' }} onSubmit={logManual}>
-        <h3 style={{ fontSize: 18, gridColumn: '1 / -1' }}>Or log it by hand (per portion)</h3>
+      <form className="ct-card" style={{ padding: 16, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', alignItems: 'end' }} onSubmit={logManual}>
+        <h3 className="ct-h" style={{ fontSize: 20, gridColumn: '1 / -1' }}>Or log it by hand (per portion)</h3>
         <label style={{ gridColumn: 'span 2' }}>What you ate<input value={man.dish} onChange={(e) => setMan({ ...man, dish: e.target.value })} /></label>
         <label>Calories<input type="number" min={0} value={man.calories} onChange={(e) => setMan({ ...man, calories: e.target.value })} /></label>
         <label>Protein g<input type="number" min={0} value={man.protein} onChange={(e) => setMan({ ...man, protein: e.target.value })} /></label>
         <label>Carbs g<input type="number" min={0} value={man.carbs} onChange={(e) => setMan({ ...man, carbs: e.target.value })} /></label>
         <label>Fat g<input type="number" min={0} value={man.fat} onChange={(e) => setMan({ ...man, fat: e.target.value })} /></label>
         <label>Portions<input type="number" min={0.25} max={20} step={0.25} value={man.portions} onChange={(e) => setMan({ ...man, portions: e.target.value })} /></label>
-        <button type="submit" className="tin-btn-primary">Add to today</button>
+        <button type="submit" className="ct-btn-go">Add to today</button>
       </form>
 
-      <section className="tin-card" style={{ padding: 16 }} aria-label="Today's diary">
-        <h3 style={{ fontSize: 18 }}>Today's diary</h3>
-        {day && day.entries.length === 0 && <p className="tin-muted">Nothing logged today.</p>}
+      <section className="ct-card" style={{ padding: 18 }} aria-label="Today's diary">
+        <h3 className="ct-h" style={{ fontSize: 20 }}>Today's diary</h3>
+        {day && day.entries.length === 0 && <p className="ct-muted">Nothing logged today.</p>}
         <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
           {day?.entries.map((e) => (
-            <li key={e.id} className="tin-shop-row" style={{ padding: '6px 0' }}>
-              <span style={{ flex: 1 }}>{e.dish || 'Food'} <span className="tin-muted tin-mono" data-qty>{Math.round(e.calories)} kcal</span></span>
-              <label className="tin-muted">Portions
+            <li key={e.id} className="ct-row" style={{ padding: '6px 0' }}>
+              <span style={{ flex: 1 }}>{e.dish || 'Food'} <span className="ct-muted ct-mono" data-qty>{Math.round(e.calories)} kcal</span></span>
+              <label className="ct-muted">Portions
                 <input type="number" min={0.25} max={20} step={0.25} defaultValue={e.portions} aria-label={`Portions of ${e.dish}`} style={{ width: 90, marginLeft: 6 }}
                   onBlur={(ev) => { const v = Number(ev.target.value); if (v && v !== e.portions) void run(() => food('nutrition-entry-update', { id: e.id, portions: v })); }} />
               </label>
-              <button type="button" className="tin-btn-quiet" aria-label={`Delete ${e.dish}`} onClick={() => run(() => food('nutrition-entry-delete', { id: e.id }))}>Delete</button>
+              <button type="button" className="ct-btn-quiet" aria-label={`Delete ${e.dish}`} onClick={() => run(() => food('nutrition-entry-delete', { id: e.id }))}>Delete</button>
             </li>
           ))}
         </ul>
       </section>
-      <p className="tin-muted" style={{ fontSize: 14 }}>Numbers come from what you log and from Open Food Facts. Not nutritional or dietary advice.</p>
+      <p className="ct-notice">Numbers come from what you log and from Open Food Facts. Not nutritional or dietary advice. A calorie goal is optional and off until you set one.</p>
     </section>
   );
 }
