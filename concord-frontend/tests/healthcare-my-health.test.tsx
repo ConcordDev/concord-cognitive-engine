@@ -23,8 +23,12 @@ vi.mock('@/lib/api/client', () => {
     if (action === 'refills-due') return { data: { ok: true, result: { due: [] } } };
     if (action === 'vaccines-due') return { data: { ok: true, result: { supported: true, source: 'CDC routine immunization schedules', scheduleYear: 2025, caveat: 'Routine only.', items: [{ id: 'mmr', name: 'MMR (measles, mumps, rubella)', status: 'due', dose: 2, of: 2 }, { id: 'hepb', name: 'Hepatitis B', status: 'complete' }] } } };
     if (action === 'immunizations-list') return { data: { ok: true, result: { immunizations: [{ id: 'i1', vaccine: 'Hepatitis B', administeredAt: '2019-01-01' }] } } };
-    if (action === 'appointment-list') return { data: { ok: true, result: { appointments: [] } } };
-    if (action === 'drugInteractionCheck') return { data: { ok: true, result: { interactions: [{ drug1: 'Warfarin', drug2: 'Ibuprofen', sentence: 'NSAIDs increase bleeding risk.', labelName: 'Warfarin Sodium', labelDate: '2024-01-01' }], noMatch: [], disclaimer: 'x' } } };
+    if (action === 'appointment-list') return { data: { ok: true, result: { appointments: [{ id: 'a1', title: 'Checkup', date: '2027-01-05', time: '09:00', place: 'Clinic', status: 'upcoming' }] } } };
+    if (action === 'drugInteractionCheck') return { data: { ok: true, result: { interactions: [{ drug1: 'Warfarin', drug2: 'Ibuprofen', sentence: 'NSAIDs increase bleeding risk.', labelName: 'Warfarin Sodium', labelDate: '2024-01-01' }], noMatch: [{ drug1: 'Warfarin', drug2: 'Vitamin D', reason: 'no_mention' }], disclaimer: 'x' } } };
+    if (action === 'allergies-list') return { data: { ok: true, result: { allergies: [], nkda: { at: '2026-12-01T00:00:00Z' } } } };
+    if (action === 'fhir-export') return { data: { ok: true, result: { bundle: { resourceType: 'Bundle' } } } };
+    if (action === 'fhir-import') return { data: { ok: true, result: { person: { id: 'p-imp', kind: 'self', displayName: 'Imported' }, imported: { allergies: 1, immunizations: 1, medications: 1, skipped: 1 } } } };
+    if (action === 'dose-log') return { data: { ok: true, result: { dose: { id: 'd1' } } } };
     return { data: { ok: true, result: {} } };
   };
   return {
@@ -149,5 +153,64 @@ describe('one-page summary', () => {
     expect(screen.getByText('Fill the first bottle')).toBeTruthy();
     expect(screen.getByLabelText('Medicine name')).toBeTruthy();
     medsOverride = null;
+  });
+});
+
+describe('My Health remaining day actions', () => {
+  beforeEach(() => { calls.length = 0; people = []; medsOverride = null; });
+
+  it('prints the summary, downloads FHIR, opens the chart, and records a vaccine', async () => {
+    people = [{ id: 'p1', kind: 'self', displayName: 'Me', dob: '1990-01-01' }];
+    const opened: string[] = [];
+    URL.createObjectURL = vi.fn(() => 'blob:fhir') as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn() as typeof URL.revokeObjectURL;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    vi.spyOn(HTMLIFrameElement.prototype, 'contentWindow', 'get').mockReturnValue({
+      print: vi.fn(), focus: vi.fn(), addEventListener: vi.fn(),
+    } as unknown as Window);
+    render(<MyHealth onOpenChart={(id) => opened.push(id)} />);
+    fireEvent.click(await screen.findByText('Print summary'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'allergies-list')).toBe(true));
+    fireEvent.click(screen.getByText('Download FHIR file'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'fhir-export')).toBe(true));
+    fireEvent.click(screen.getByText('Open chart'));
+    expect(opened).toEqual(['p1']);
+    fireEvent.click(screen.getByText('Record vaccine'));
+    expect(await screen.findByText(/Add the vaccine and the date/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Vaccine name'), { target: { value: 'Tdap' } });
+    fireEvent.change(screen.getByLabelText('Vaccine date'), { target: { value: '2026-12-01' } });
+    fireEvent.click(screen.getByText('Record vaccine'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'immunizations-add' && c.input.vaccine === 'Tdap')).toBe(true));
+  });
+
+  it('edits and deletes a recorded vaccine, and shows a due refill plus an appointment', async () => {
+    people = [{ id: 'p1', kind: 'dependent', displayName: 'Ada' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    expect(await screen.findByText('Hepatitis B')).toBeTruthy();
+    expect(screen.getByText(/Checkup · 2027-01-05 at 09:00 · Clinic/)).toBeTruthy();
+    fireEvent.click(screen.getByText('Edit'));
+    fireEvent.change(screen.getByLabelText('Date given'), { target: { value: '2019-02-02' } });
+    fireEvent.click(screen.getByText('Save'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'immunizations-update')).toBe(true));
+    fireEvent.click(await screen.findByText('Delete'));
+    fireEvent.click(screen.getByText('Yes, delete'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'immunizations-delete')).toBe(true));
+  });
+
+  it('adds a pet, imports a FHIR file, and refuses a nameless dependent', async () => {
+    people = [{ id: 'p1', kind: 'dependent', displayName: 'Ada' }];
+    render(<MyHealth onOpenChart={() => {}} />);
+    fireEvent.click(await screen.findByText('+ Me'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'people-add' && c.input.kind === 'self')).toBe(true));
+    fireEvent.click(screen.getByText('A pet'));
+    fireEvent.click(screen.getByText('Save'));
+    expect(await screen.findByText('Add a name.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Nori' } });
+    fireEvent.change(screen.getByLabelText('Species'), { target: { value: 'cat' } });
+    fireEvent.click(screen.getByText('Save'));
+    await waitFor(() => expect(calls.some((c) => c.action === 'people-add' && c.input.kind === 'pet')).toBe(true));
+    const file = new File(['{"resourceType":"Bundle"}'], 'chart.json', { type: 'application/json' });
+    fireEvent.change(screen.getByLabelText('Import a FHIR file'), { target: { files: [file] } });
+    expect(await screen.findByText(/Added Imported/)).toBeTruthy();
   });
 });

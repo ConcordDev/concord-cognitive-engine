@@ -23,6 +23,8 @@ describe('age and sex labels', () => {
     expect(sexLabel('')).toBe('Unknown');
     expect(sexLabel('F')).toBe('Female');
     expect(sexLabel('M')).toBe('Male');
+    expect(sexLabel('X')).toBe('Other');
+    expect(sexLabel('O')).toBe('Other');
   });
 });
 
