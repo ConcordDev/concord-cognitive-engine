@@ -95,3 +95,105 @@
 .tin input[type="checkbox"]::after { content: ""; width: 12px; height: 12px; transform: scale(0); transition: transform 80ms ease-out; background: var(--tin-rust); clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%); }
 .tin input[type="checkbox"]:checked::after { transform: scale(1); }
 @media (prefers-reduced-motion: reduce) { .tin input[type="checkbox"]::after { transition: none; } }
+
+/* ───────── The skin: a kitchen, not a form. ───────── */
+/* Walnut table under everything; the Tin's cards sit on it. */
+.tin-fade, .tin {
+  --tin-table: #2A1D14;
+}
+.tin.tin-fade {
+  background:
+    radial-gradient(1200px 500px at 20% -10%, rgba(255,190,120,.14), transparent 60%),
+    repeating-linear-gradient(92deg, rgba(0,0,0,.0) 0 3px, rgba(0,0,0,.10) 3px 4px, rgba(255,255,255,.015) 4px 9px),
+    linear-gradient(180deg, #3A281B, #2A1D14);
+  border: 1px solid #4A3424; box-shadow: inset 0 0 80px rgba(0,0,0,.45);
+  color: #F3ECDD;
+}
+.tin.tin-fade .tin-muted { color: #CDBFA6; }
+.tin.tin-fade h2, .tin.tin-fade h3 { color: #F8EFD9; }
+.tin-card { box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 6px 14px rgba(0,0,0,.38), 0 1px 2px rgba(0,0,0,.5); }
+.tin-card h2, .tin-card h3, .tin-card .tin-title, .tin-card .tin-muted { color: inherit; }
+.tin-card h2, .tin-card h3, .tin-card .tin-title { color: var(--tin-ink); }
+.tin-card .tin-muted { color: var(--tin-pencil); }
+
+/* Index cards: ruled lines, a red margin, a little tilt, they lift when you reach for one. */
+.tin-tilt { transform: rotate(var(--tilt, 0deg)); transition: transform 140ms ease-out; }
+.tin-tilt:hover, .tin-tilt:focus-within { transform: rotate(0deg) translateY(-4px); z-index: 2; }
+.tin-ruled { background-image: linear-gradient(transparent 31px, rgba(80,120,170,.28) 32px); background-size: 100% 32px; background-position: 0 44px; border-left: 2px solid rgba(190,70,60,.55); padding-left: 22px !important; }
+.tin-ruled .tin-title { font-size: 21px !important; line-height: 28px !important; }
+.tin-dividers { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.tin-divider { min-height: 40px; padding: 6px 18px; border: 0; border-radius: 10px 10px 0 0; background: #6B4A2F; color: #F3ECDD; font-weight: 700; letter-spacing: .02em; cursor: pointer; font-family: inherit; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); transition: transform 100ms ease-out, background 100ms; }
+.tin-divider:hover { transform: translateY(-2px); }
+.tin-divider[aria-pressed="true"] { background: var(--tin-card); color: var(--tin-rust); box-shadow: none; transform: translateY(-2px); }
+
+/* Week: a chalkboard menu. */
+.tin-board { background: radial-gradient(900px 400px at 30% 0, rgba(255,255,255,.07), transparent 60%), #22302A; border: 10px solid #6B4A2F; border-radius: 10px; padding: 16px; box-shadow: inset 0 0 40px rgba(0,0,0,.5), 0 8px 22px rgba(0,0,0,.45); color: #EAF1E6; }
+.tin-board h2, .tin-board h3 { font-family: var(--tin-font-hand, cursive) !important; font-weight: 700 !important; color: #F4F7EE !important; letter-spacing: .01em; }
+.tin-board h2 { font-size: 34px !important; line-height: 38px; }
+.tin-board h3 { font-size: 24px !important; }
+.tin-board .tin-muted { color: #B9CBB9 !important; }
+.tin-board .tin-card.tin-day { background: transparent; border: 2px dashed rgba(234,241,230,.35); box-shadow: none; color: #EAF1E6; }
+.tin-board .tin-cell { border-top: 1px dashed rgba(234,241,230,.25); }
+.tin-board .tin-cell strong { font-family: var(--tin-font-hand, cursive); font-size: 22px; line-height: 24px; font-weight: 700; color: #FFF6D6; }
+.tin-board .tin-cell > span:first-child { font-family: var(--tin-font-hand, cursive); font-size: 17px; color: #9FB8A5; }
+.tin-board .tin-btn, .tin-board .tin-btn-quiet { background: transparent; color: #EAF1E6; border: 1.5px solid rgba(234,241,230,.5); }
+.tin-board .tin-btn:hover, .tin-board .tin-btn-quiet:hover { background: rgba(234,241,230,.12); border-color: #FFF6D6; }
+.tin-board .tin-btn-primary { background: #F2D675; color: #2B2118; border-color: #F2D675; }
+.tin-board .tin-btn-primary:hover { background: #FFE58F; }
+.tin-board .tin-flag-red { color: #FFB09C !important; }
+.tin-board [data-qty] { color: #CFE0CF; }
+
+/* Shopping: a pencil list on lined paper, with a torn top edge. */
+.tin-paper { background: #FFFBF2; background-image: linear-gradient(transparent 43px, rgba(80,120,170,.25) 44px); background-size: 100% 44px; border-left: 3px solid rgba(190,70,60,.5); padding: 24px 24px 24px 40px; border-radius: 4px; max-width: 760px; margin-inline: auto; width: 100%; box-shadow: 0 14px 28px rgba(0,0,0,.45); color: var(--tin-ink); position: relative; transform: rotate(-.4deg); }
+.tin-paper::before { content: ""; position: absolute; inset: -6px 0 auto 0; height: 10px; background: radial-gradient(circle at 7px 10px, #2A1D14 5px, transparent 5.5px) 0 0 / 14px 10px repeat-x; }
+.tin-paper h2, .tin-paper h3 { color: var(--tin-ink) !important; font-family: var(--tin-font-hand, cursive) !important; font-weight: 700 !important; }
+.tin-paper h2 { font-size: 38px !important; line-height: 44px; }
+.tin-paper h3 { font-size: 26px !important; line-height: 44px; margin: 0; }
+.tin-paper .tin-muted { color: var(--tin-pencil) !important; }
+.tin-paper .tin-card { background: transparent; border: 0; box-shadow: none; padding: 0 !important; }
+.tin-paper .tin-shop-row { min-height: 44px; }
+.tin-paper [data-qty] { font-family: var(--tin-font-hand, cursive); font-size: 24px; line-height: 44px; color: #26324A; font-variant-numeric: normal; }
+.tin-paper input[type="checkbox"] { border-radius: 50% !important; border-color: #26324A !important; }
+.tin-paper input[type="checkbox"]:checked ~ [data-qty] { text-decoration: none; position: relative; }
+.tin-paper [data-qty][style*="line-through"] { text-decoration: none !important; background: linear-gradient(#26324A, #26324A) 0 55% / 100% 2px no-repeat; animation: tin-strike 140ms ease-out; opacity: .6; }
+@keyframes tin-strike { from { background-size: 0 2px; } to { background-size: 100% 2px; } }
+.tin-paper .tin-pill { font-family: var(--tin-font-body); }
+
+/* Pantry: wooden shelves, items as labelled tins. */
+.tin-shelves ul { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 28px 16px !important; }
+.tin-shelves ul > li.tin-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 14px 12px !important; border-radius: 10px 10px 6px 6px; background: linear-gradient(180deg, #F0E2C4 0 22px, #FFFBF2 22px); border: 2px solid #C9B58E; position: relative; margin-bottom: 14px; }
+.tin-shelves ul > li.tin-card::after { content: ""; position: absolute; left: -10px; right: -10px; bottom: -16px; height: 12px; background: linear-gradient(180deg, #7A5638, #5A3C25); border-radius: 3px; box-shadow: 0 6px 10px rgba(0,0,0,.45); }
+.tin-shelves ul > li.tin-card > span:first-child { width: 100%; }
+.tin-shelves ul > li.tin-card strong { font-family: var(--tin-font-display); font-weight: 400; font-size: 20px; display: block; }
+.tin-shelves ul > li.tin-card .tin-pill-warn { transform: rotate(-3deg); font-weight: 700; box-shadow: 0 2px 4px rgba(0,0,0,.3); }
+
+/* Cook Mode: night kitchen, ring timers. */
+.tin-cook { background: radial-gradient(900px 500px at 50% 0, rgba(255,190,120,.12), transparent 60%), #1B120C !important; color: #F8EFD9; }
+.tin-cook .tin-title, .tin-cook h2, .tin-cook h3 { color: #F8EFD9 !important; }
+.tin-cook .tin-muted { color: #CDBFA6 !important; }
+.tin-cook-step { color: #FFF6E6; font-size: 34px; line-height: 46px; }
+.tin-cook .tin-btn { background: #2D2017; color: #F8EFD9; border-color: #5A4231; }
+.tin-cook .tin-btn-primary { box-shadow: 0 0 0 4px rgba(181,72,45,.25); }
+.tin-cook .tin-chip { background: #2D2017; border-color: #7A5638; color: #F8EFD9; }
+.tin-cook .tin-cook-running li { background: #2D2017; border-color: #5A4231; color: #F8EFD9; }
+.tin-cook .tin-cook-ing { background: #2D2017; border-color: #5A4231; color: #F8EFD9; }
+.tin-ring { width: 56px; height: 56px; transform: rotate(-90deg); flex: none; }
+.tin-ring circle { fill: none; stroke-width: 4; }
+.tin-ring-bg { stroke: #4A3424; }
+.tin-ring-fg { stroke: #F2A65A; stroke-linecap: round; transition: stroke-dashoffset 250ms linear; }
+.tin-timer-done .tin-ring-fg { stroke: #FFD36B; }
+@media (prefers-reduced-motion: reduce) { .tin-tilt, .tin-divider { transition: none; } .tin-tilt { transform: none; } }
+
+.tin .tin { background: transparent; padding: 0; border-radius: 0; color: inherit; }
+.tin-fade .tin-card .tin-muted { color: var(--tin-pencil); }
+
+.tin-fade .tin-card, .tin-fade .tin-card label, .tin-fade .tin-card strong, .tin-fade .tin-card span:not(.tin-flag-red):not(.tin-pill-warn):not(.tin-muted) { color: var(--tin-ink); }
+.tin-fade .tin-card .tin-flag-red { color: var(--tin-paprika); }
+.tin-fade .tin-card .tin-clip-label, .tin-fade .tin-card .tin-stamp { color: var(--tin-rust); }
+.tin-fade .tin-card .tin-pill-warn { color: var(--tin-amber); }
+.tin-board .tin-card.tin-day, .tin-board .tin-card.tin-day span:not(.tin-flag-red), .tin-board .tin-card.tin-day label { color: #EAF1E6; }
+.tin-board .tin-card.tin-day .tin-flag-red { color: #FFB09C; }
+.tin-board .tin-card.tin-day strong { color: #FFF6D6; }
+.tin-board .tin-card.tin-day .tin-muted, .tin-board .tin-card.tin-day [data-qty] { color: #B9CBB9; }
+.tin-paper .tin-card, .tin-paper .tin-card span { color: var(--tin-ink); }
+.tin-paper [data-qty] { color: #26324A !important; }

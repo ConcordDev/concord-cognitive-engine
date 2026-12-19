@@ -36,7 +36,7 @@ export function ShoppingRoom() {
   const got = list?.byAisle.flatMap((a) => a.items.filter((i) => i.got)) ?? [];
 
   return (
-    <section aria-label="Shopping list" style={{ display: 'grid', gap: 12 }}>
+    <section aria-label="Shopping list" className="tin-paper" style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <h2 style={{ fontSize: 22, flex: 1 }}>Shopping for this week</h2>
         <button type="button" className="tin-btn-primary" onClick={() => load(true)}>Make the list from my plan</button>

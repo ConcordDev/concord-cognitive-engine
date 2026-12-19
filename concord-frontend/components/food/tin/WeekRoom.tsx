@@ -58,7 +58,7 @@ export function WeekRoom({ recipes, onChanged }: { recipes: TinRecipe[]; onChang
   const chooseRecipe = (id: string) => { const r = recipes.find((x) => x.id === id); setPick({ recipeId: id, servings: r?.servings || 1 }); };
 
   return (
-    <section aria-label="Week plan" style={{ display: 'grid', gap: 12 }}>
+    <section aria-label="Week plan" className="tin-board" style={{ display: 'grid', gap: 12 }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <button type="button" className="tin-btn" onClick={() => setStart(addDays(start, -7))} aria-label="Previous week">←</button>
         <h2 style={{ fontSize: 22, flex: 1, minWidth: 160 }}>Week of {dayName(startIso)}</h2>

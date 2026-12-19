@@ -35,7 +35,7 @@ export function PantryRoom() {
   const rank = { expired: 0, soon: 1, ok: 2 } as const;
   const sorted = [...items].sort((a, b) => rank[a.state] - rank[b.state] || a.itemName.localeCompare(b.itemName));
   return (
-    <section aria-label="Pantry" style={{ display: 'grid', gap: 12 }}>
+    <section aria-label="Pantry" className="tin-shelves" style={{ display: 'grid', gap: 12 }}>
       <form className="tin-card" style={{ padding: 12, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', alignItems: 'end' }} onSubmit={add}>
         <label style={{ gridColumn: 'span 2' }}>Add to pantry<input value={f.itemName} onChange={(e) => setF({ ...f, itemName: e.target.value })} placeholder="e.g. flour" /></label>
         <label>How much<input type="number" min={0} step="any" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} /></label>
