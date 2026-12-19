@@ -1957,9 +1957,12 @@ export default function registerFoodActions(registerLensAction) {
       for (const ing of (rec?.ingredients || [])) {
         if (ing.qty == null || !(Number(ing.qty) > 0)) continue;
         const nm = normName(ing.item);
-        const p = pantry.find((x) => normName(x.itemName) === nm && normUnit(x.unit) === normUnit(ing.unit));
-        if (!p) continue;
-        const take = Math.min(Number(p.qty), Number(ing.qty) * f);
+        // Same name, and a unit that converts to the pantry's (100 g of pasta
+        // comes off a 1 lb bag); a "bottle" or "can" is never guessed at.
+        let need = null;
+        const p = pantry.find((x) => normName(x.itemName) === nm && x.qty != null && (need = convertQty(Number(ing.qty) * f, ing.unit, x.unit)) != null);
+        if (!p || need == null) continue;
+        const take = Math.min(Number(p.qty), need);
         p.qty = Math.round((Number(p.qty) - take) * 100) / 100;
         used.push({ item: p.itemName, used: Math.round(take * 100) / 100, left: p.qty, unit: p.unit });
       }
@@ -2339,6 +2342,24 @@ export default function registerFoodActions(registerLensAction) {
   }
   const normName = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
   const normUnit = (u) => { const x = String(u || "").toLowerCase().replace(/\.$/, ""); const m = { cups: "cup", tablespoon: "tbsp", tablespoons: "tbsp", teaspoon: "tsp", teaspoons: "tsp", grams: "g", gram: "g", ounces: "oz", ounce: "oz", pounds: "lb", pound: "lb", item: "", items: "" }; return m[x] ?? x; };
+  // Kitchen unit conversion inside one family (mass to grams, volume to
+  // millilitres). Counts like "bottle", "can" or "clove" have no size, so
+  // they never convert: convertQty returns null and callers say so.
+  const UNIT_BASE = {
+    g: ["mass", 1], kg: ["mass", 1000], mg: ["mass", 0.001], oz: ["mass", 28.349523125], lb: ["mass", 453.59237],
+    ml: ["vol", 1], l: ["vol", 1000], tsp: ["vol", 4.92892159375], tbsp: ["vol", 14.78676478125], cup: ["vol", 236.5882365],
+    "fl oz": ["vol", 29.5735295625], pint: ["vol", 473.176473], quart: ["vol", 946.352946], gallon: ["vol", 3785.411784],
+  };
+  const UNIT_ALIAS = { kgs: "kg", kilogram: "kg", kilograms: "kg", lbs: "lb", milliliter: "ml", milliliters: "ml", millilitre: "ml", millilitres: "ml", liter: "l", liters: "l", litre: "l", litres: "l", "fl. oz": "fl oz", "fluid ounce": "fl oz", "fluid ounces": "fl oz", pints: "pint", pt: "pint", quarts: "quart", qt: "quart", gallons: "gallon", gal: "gallon", t: "tsp", T: "tbsp" };
+  function unitKey(u) { const n = normUnit(u); return UNIT_ALIAS[n] || n; }
+  function convertQty(qty, fromUnit, toUnit) {
+    const a = unitKey(fromUnit); const b = unitKey(toUnit);
+    if (a === b) return Number(qty);
+    const x = UNIT_BASE[a]; const y = UNIT_BASE[b];
+    if (!x || !y || x[0] !== y[0]) return null;
+    return (Number(qty) * x[1]) / y[1];
+  }
+  const r2 = (n) => Math.round(n * 100) / 100;
   function pantryState(p, today) {
     if (!p.expirationDate) return "ok";
     const days = Math.floor((Date.parse(`${p.expirationDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
@@ -2381,9 +2402,15 @@ export default function registerFoodActions(registerLensAction) {
         const st = pantryState(p, today);
         if (st === "expired") { status = "replace"; pantryNote = "Yours is past its date, so replace it."; }
         else if (it.qty == null) { status = "have"; pantryNote = "In your pantry."; }
-        else if (normUnit(p.unit) === it.unit && Number(p.qty) >= it.qty) { status = "have"; pantryNote = `You have ${p.qty} ${p.unit}.`; }
-        else if (normUnit(p.unit) === it.unit) { status = "buy"; pantryNote = `You have ${p.qty} ${p.unit}, need ${Math.round(it.qty * 100) / 100}.`; it.qty = Math.round((it.qty - Number(p.qty)) * 100) / 100; }
-        else { status = "have"; pantryNote = "In your pantry (in a different unit, check the amount)."; }
+        else {
+          // What the pantry holds, in the list's unit; null when the units can't be compared.
+          const held = p.qty == null ? null : convertQty(Number(p.qty), p.unit, it.unit);
+          const same = unitKey(p.unit) === unitKey(it.unit);
+          const heldText = same ? `${p.qty} ${p.unit}`.trim() : `${p.qty} ${p.unit} (${r2(held ?? 0)} ${it.unit})`;
+          if (held == null) { status = "check"; pantryNote = `You have ${`${p.qty ?? ""} ${p.unit || ""}`.trim() || "some"}, which can't be compared with ${r2(it.qty)} ${it.unit}. Check the amount.`; }
+          else if (held >= it.qty - 1e-9) { status = "have"; pantryNote = `You have ${heldText}.`; }
+          else { status = "buy"; pantryNote = `You have ${heldText}, need ${r2(it.qty)} ${it.unit}.`; it.qty = r2(it.qty - held); }
+        }
       }
       return { ...it, qty: it.qty == null ? null : Math.round(it.qty * 100) / 100, status, haveInPantry: status === "have", pantryNote, got: !!ticks[it.key] };
     });
@@ -2398,8 +2425,9 @@ export default function registerFoodActions(registerLensAction) {
       aisle,
       items: aisleMap.get(aisle).sort((a, b) => (a.got - b.got) || a.name.localeCompare(b.name)),
     }));
-    const toBuy = items.filter((i) => i.status !== "have").length;
-    return { byAisle, totalItems: items.length, totalToBuy: toBuy, alreadyHave: items.length - toBuy, storeName, days, meals: plan.length };
+    const toBuy = items.filter((i) => i.status === "buy" || i.status === "replace").length;
+    const toCheck = items.filter((i) => i.status === "check").length;
+    return { byAisle, totalItems: items.length, totalToBuy: toBuy, alreadyHave: items.length - toBuy - toCheck, toCheck, storeName, days, meals: plan.length };
   }
   registerLensAction("food", "shopping-tick", (ctx, _a, params = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };

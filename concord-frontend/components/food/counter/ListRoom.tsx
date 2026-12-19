@@ -9,8 +9,8 @@ import { daysAhead, food, weekStart } from './kitchenApi';
 import { formatQty } from './lib';
 import type { CounterRoom } from './CounterApp';
 
-interface Item { key: string; name: string; qty: number | null; unit: string; text: string; status: 'buy' | 'have' | 'replace'; pantryNote: string; got: boolean; from: string[] }
-interface List { byAisle: { aisle: string; items: Item[] }[]; totalItems: number; totalToBuy: number; alreadyHave: number; meals: number }
+interface Item { key: string; name: string; qty: number | null; unit: string; text: string; status: 'buy' | 'have' | 'replace' | 'check'; pantryNote: string; got: boolean; from: string[] }
+interface List { byAisle: { aisle: string; items: Item[] }[]; totalItems: number; totalToBuy: number; alreadyHave: number; toCheck?: number; meals: number }
 
 const label = (i: Item) => (i.qty == null ? i.text || i.name : [formatQty(i.qty), i.unit, i.name].filter(Boolean).join(' '));
 
@@ -20,7 +20,7 @@ export function listAsText(list: List): string {
     const items = a.items.filter((i) => !i.got && i.status !== 'have');
     if (!items.length) continue;
     lines.push(a.aisle.toUpperCase());
-    for (const i of items) lines.push(`- ${label(i)}${i.status === 'replace' ? ' (replace)' : ''}`);
+    for (const i of items) lines.push(`- ${label(i)}${i.status === 'replace' ? ' (replace)' : i.status === 'check' ? ' (check what you have)' : ''}`);
     lines.push('');
   }
   return lines.join('\n').trim();
@@ -37,7 +37,7 @@ export function ListRoom({ onGo }: { onGo?: (r: CounterRoom) => void }) {
     try {
       const r = await food<List>('shopping-list-grouped', { startDate: start, days: ahead.days });
       setList(r); setErr('');
-      if (announce) setToast(r.totalItems === 0 ? 'Nothing to buy yet. Plan some meals first.' : `Made a list of ${r.totalItems} item${r.totalItems === 1 ? '' : 's'}: ${r.totalToBuy} to buy, ${r.alreadyHave} you already have.`);
+      if (announce) setToast(r.totalItems === 0 ? 'Nothing to buy yet. Plan some meals first.' : `Made a list of ${r.totalItems} item${r.totalItems === 1 ? '' : 's'}: ${r.totalToBuy} to buy, ${r.alreadyHave} you already have${r.toCheck ? `, ${r.toCheck} to check` : ''}.`);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not build the list.'); }
   }, [start, ahead.days]);
   useEffect(() => { void load(); }, [load]);
@@ -88,7 +88,8 @@ export function ListRoom({ onGo }: { onGo?: (r: CounterRoom) => void }) {
                   <label><input type="checkbox" checked={false} onChange={() => tick(i)} /><span data-qty>{label(i)}</span></label>
                   {i.status === 'have' && <span className="ct-chip ct-chip-have">In pantry</span>}
                   {i.status === 'replace' && <span className="ct-chip ct-chip-alert">Replace, past its date</span>}
-                  {i.pantryNote && i.status === 'buy' && <small>{i.pantryNote}</small>}
+                  {i.status === 'check' && <span className="ct-chip ct-chip-check" title={i.pantryNote}>Check what you have</span>}
+                  {i.pantryNote && (i.status === 'buy' || i.status === 'check') && <small>{i.pantryNote}</small>}
                   {i.from.length > 0 && <small className="ct-noprint">for {i.from.join(', ')}</small>}
                 </li>
               ))}

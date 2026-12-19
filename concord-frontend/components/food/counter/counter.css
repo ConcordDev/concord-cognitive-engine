@@ -163,6 +163,7 @@
 button.ct-chip { cursor: pointer; min-height: 36px; }
 button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct-enamel); border-color: var(--ct-ink); }
 .ct-chip-have { background: var(--ct-olive-soft); border-color: transparent; color: var(--ct-olive); }
+.ct-chip-check { background: var(--ct-saffron-soft); border-color: transparent; color: var(--ct-ink); }
 .ct-chip-soon { background: var(--ct-saffron-soft); border-color: var(--ct-saffron); color: var(--ct-ink); }
 .ct-chip-alert { background: var(--ct-alert-soft); border-color: transparent; color: var(--ct-alert); }
 .ct-alert { color: var(--ct-alert); font-weight: 600; }
