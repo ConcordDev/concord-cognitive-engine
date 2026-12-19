@@ -4,7 +4,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
-import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, getUsdaSearch, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
+import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, getUsdaSearch, getFdaFoodRecalls, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -1970,6 +1970,41 @@ export default function registerFoodActions(registerLensAction) {
     recipe.usdaNutrition = usdaNutrition;
     saveStateIfAvailable();
     return { ok: true, result: { recipeId: recipe.id, usdaNutrition } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
+  /**
+   * food-recalls — the newest US FDA food recall records (openFDA food
+   * enforcement reports). Each record notes which of the caller's pantry
+   * items its product text names, as a prompt to check the label, never as
+   * a verdict. An unreachable feed is an honest failure.
+   */
+  registerLensAction("food", "food-recalls", async (ctx, _a, params = {}) => {
+  try {
+    const s = await getFdaFoodRecalls();
+    if (!s.ok) return { ok: false, error: "recalls_unavailable", reason: s.reason, message: "The FDA recall feed didn't answer. Try again later." };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const st = getFoodState();
+    const names = [...new Set(((st?.pantry?.get(userId)) || []).map((p) => normName(p.itemName)).filter((n) => n.length >= 4))];
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const res = names.map((n) => [n, new RegExp(`\\b${esc(n)}s?\\b`, "i")]);
+    const iso = (d) => (/^\d{8}$/.test(String(d || "")) ? `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}-${String(d).slice(6, 8)}` : null);
+    const limit = Math.max(1, Math.min(50, Math.round(Number(params.limit) || 20)));
+    const recalls = (s.data?.results || []).slice(0, limit).map((x) => {
+      const product = String(x.product_description || "").slice(0, 600);
+      return {
+        id: String(x.recall_number || ""),
+        product,
+        reason: String(x.reason_for_recall || "").slice(0, 600),
+        firm: String(x.recalling_firm || ""),
+        classification: String(x.classification || ""),
+        status: String(x.status || ""),
+        distribution: String(x.distribution_pattern || "").slice(0, 300),
+        reportDate: iso(x.report_date),
+        pantryHits: res.filter(([, re]) => re.test(product)).map(([n]) => n),
+      };
+    });
+    return { ok: true, result: { recalls, source: "U.S. FDA (openFDA food enforcement reports)", fetchedAt: s.fetchedAt, stale: s.stale } };
     } catch (e) { return handlerFailure(e); }
   });
 

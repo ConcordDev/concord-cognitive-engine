@@ -19,7 +19,7 @@
   --ct-olive-soft: #e5e8cf;
   --ct-saffron: #e8a823;      /* "use soon": only as a fill under ink text */
   --ct-saffron-soft: #fbeccb;
-  --ct-alert: #9a1b1b;        /* allergens and past-date only */
+  --ct-alert: #9a1b1b;        /* allergens, past-date and recalls only */
   --ct-alert-soft: #f8dcd6;
   --ct-tile-a: #6f7d3b;
   --ct-tile-b: #d9982a;
@@ -428,3 +428,9 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
 }
 @media (max-width: 860px) { .ct-diary { grid-template-columns: minmax(0, 1fr); } }
 .ct-cook { padding-bottom: 0; }
+
+/* Recall board (Pantry): FDA recall records, pantry name matches marked. */
+.ct-recall-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.ct-recall-list li { padding: 10px 0; border-top: 1px dashed var(--ct-line); display: grid; gap: 2px; }
+.ct-recall-list li p { margin: 0; overflow-wrap: anywhere; }
+.ct-recall-list li[data-hit="true"] { border-left: 4px solid var(--ct-alert); padding-left: 10px; }

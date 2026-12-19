@@ -157,3 +157,42 @@ describe("food.recipe-nutrition-usda", () => {
     assert.equal((await call("recipe-nutrition-usda", { id: rec.id })).error, "no_ingredients");
   });
 });
+
+describe("food.food-recalls", () => {
+  const ROWS = [
+    { recall_number: "F-0001-2027", product_description: "Organic Peanut Butter, 16 oz jars", reason_for_recall: "Possible Salmonella", recalling_firm: "Acme Foods", classification: "Class I", status: "Ongoing", distribution_pattern: "Nationwide", report_date: "20261210" },
+    { recall_number: "F-0002-2027", product_description: "Frozen spinach, 12 oz bag", reason_for_recall: "Listeria", recalling_firm: "Green Co", classification: "Class II", status: "Ongoing", distribution_pattern: "CA, NV", report_date: "20261208" },
+  ];
+
+  it("returns FDA recall records and notes pantry names they mention (as a prompt only)", async () => {
+    const kit = setupFoodFeedTest((url) => {
+      assert.match(url, /^https:\/\/api\.fda\.gov\/food\/enforcement\.json/);
+      return res({ meta: { last_updated: "2026-12-17" }, results: ROWS });
+    });
+    await call("pantry-add", { itemName: "peanut butter" });
+    await call("pantry-add", { itemName: "rice" });
+    const r = await call("food-recalls", {});
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(r.result.recalls.length, 2);
+    const [a, b] = r.result.recalls;
+    assert.equal(a.id, "F-0001-2027");
+    assert.equal(a.reportDate, "2026-12-10");
+    assert.equal(a.classification, "Class I");
+    assert.deepEqual(a.pantryHits, ["peanut butter"]);
+    assert.deepEqual(b.pantryHits, [], "only whole pantry names found in the product text count");
+    assert.match(r.result.source, /FDA/);
+    assert.equal(kit.bareFetch.length, 0);
+  });
+
+  it("an unreachable feed is an honest failure; 'no matches' is an empty list", async () => {
+    setupFoodFeedTest(() => res({ error: "x" }, { status: 503 }));
+    const r = await call("food-recalls", {});
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "recalls_unavailable");
+    teardownFoodFeedTest();
+    setupFoodFeedTest(() => res({ error: { code: "NOT_FOUND" } }, { status: 404 }));
+    const e = await call("food-recalls", {});
+    assert.equal(e.ok, true);
+    assert.deepEqual(e.result.recalls, []);
+  });
+});
