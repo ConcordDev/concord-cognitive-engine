@@ -1652,6 +1652,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         status: req.query.status || "active",
         minPrice: req.query.min_price ? Math.round(parseFloat(req.query.min_price) * 100) / 100 : undefined,
         maxPrice: req.query.max_price ? Math.round(parseFloat(req.query.max_price) * 100) / 100 : undefined,
+        q: typeof req.query.q === "string" ? req.query.q : undefined,
         limit,
         offset,
       });
