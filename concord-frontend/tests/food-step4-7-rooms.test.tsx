@@ -31,6 +31,27 @@ const weekWith = (cells: Rec[]) => ({ dates: ['2026-12-21', '2026-12-22'], cells
 beforeEach(() => { calls.length = 0; handlers = {}; run.mockClear(); });
 
 describe('Week', () => {
+  it('on a phone, opens with today in view; on a desktop it does not scroll', async () => {
+    const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    handlers['meal-plan-week'] = () => ({ dates: ['2020-01-01', today], cells: [], totalsByDay: {} });
+    const spy = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const prevScroll = proto.scrollIntoView; proto.scrollIntoView = spy;
+    const prevMM = window.matchMedia;
+    try {
+      window.matchMedia = ((q: string) => ({ matches: q.includes('860'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+      const { unmount } = render(<WeekRoom recipes={recipes} />);
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+      expect((spy.mock.contexts[0] as HTMLElement).getAttribute('data-today')).toBe('true');
+      unmount(); spy.mockClear();
+      window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+      render(<WeekRoom recipes={recipes} />);
+      await screen.findAllByRole('region');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(spy).not.toHaveBeenCalled();
+    } finally { proto.scrollIntoView = prevScroll; window.matchMedia = prevMM; }
+  });
+
   it('shows the recipe title and the day total from the server; picking a recipe plans that day and meal', async () => {
     let cells: Rec[] = [{ date: '2026-12-21', slot: 'Breakfast', recipeId: 'a', title: 'Pancakes', servings: 4, calories: 640, allergenHits: [] }];
     handlers['meal-plan-week'] = () => weekWith(cells);

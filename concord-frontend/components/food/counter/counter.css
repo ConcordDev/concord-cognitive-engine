@@ -275,7 +275,7 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
   box-shadow: var(--ct-shadow);
 }
 .ct-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
-.ct-mat { background: var(--ct-enamel); border-radius: 16px; padding: 10px; display: grid; gap: 8px; align-content: start; min-width: 0; border: 1px solid var(--ct-line); }
+.ct-mat { scroll-margin-top: 16px; background: var(--ct-enamel); border-radius: 16px; padding: 10px; display: grid; gap: 8px; align-content: start; min-width: 0; border: 1px solid var(--ct-line); }
 .ct-mat[data-today='true'] { box-shadow: inset 0 0 0 2px var(--ct-go); }
 .ct-mat h3 { font: 700 14px var(--ct-font-body), sans-serif; display: flex; justify-content: space-between; gap: 4px; }
 .ct-slot { border-radius: 12px; padding: 6px; min-height: 64px; display: grid; gap: 4px; align-content: start; border: 1.5px dashed transparent; transition: border-color 120ms ease, background-color 120ms ease; }
