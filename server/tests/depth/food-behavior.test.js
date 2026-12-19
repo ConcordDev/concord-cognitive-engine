@@ -514,7 +514,7 @@ describe("food — meal-plan-auto + shopping-list-grouped (pantry-aware, exact c
     const produce = shop.result.byAisle.find((a) => a.aisle === "Produce");
     const garlic = produce.items.find((i) => i.name === "garlic");
     assert.equal(garlic.qty, 4);                      // 2/clove × 2 days, consolidated
-    assert.equal(garlic.haveInPantry, false);
+    assert.equal(garlic.status, "buy");
   });
 
   it("store-layout-set orders the grouped shopping list; aisleOrder must be non-empty", async () => {
@@ -733,18 +733,15 @@ describe("food — meal-plan-list + grocery-list-build (date-range reads)", () =
     assert.equal(empty.result.meals.length, 0);
   });
 
-  it("grocery-list-build groups suggested items by aisle for the planned range", async () => {
+  // CHANGED ON PURPOSE (Food step 5): grocery-list-build used to return a hard-coded list of
+  // invented groceries ("Lettuce", "Salmon fillet"...) whatever the plan held. It now reads the
+  // real plan, so a plan whose recipes list no ingredients gives an empty list, not made-up items.
+  it("grocery-list-build lists only ingredients of planned recipes (no invented items)", async () => {
     const shop = await lensRun("food", "grocery-list-build", { params: { startDate: "2026-11-01", days: 2 } }, ctx);
     assert.ok(Array.isArray(shop.result.byAisle));
-    assert.ok(shop.result.byAisle.some((a) => a.aisle === "Produce"));
     assert.equal(shop.result.days, 2);
-    // each aisle group carries item rows with a name + qty + unit shape
-    for (const group of shop.result.byAisle) {
-      for (const item of group.items) {
-        assert.equal(typeof item.name, "string");
-        assert.equal(item.unit, "item");
-      }
-    }
+    assert.equal(shop.result.byAisle.length, 0);
+    assert.equal(shop.result.meals, 2);
   });
 });
 

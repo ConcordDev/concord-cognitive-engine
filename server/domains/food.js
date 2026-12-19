@@ -591,7 +591,9 @@ export default function registerFoodActions(registerLensAction) {
   registerLensAction("food", "pantry-list", (ctx, _artifact, _params = {}) => {
     const state = getFoodState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    return { ok: true, result: { items: state.pantry.get(userId) || [] } };
+    const today = new Date().toISOString().slice(0, 10);
+    const items = (state.pantry.get(userId) || []).map((p) => ({ ...p, state: pantryState(p, today) }));
+    return { ok: true, result: { items } };
   });
 
   registerLensAction("food", "pantry-add", (ctx, _artifact, params = {}) => {
@@ -1056,29 +1058,10 @@ export default function registerFoodActions(registerLensAction) {
 
   registerLensAction("food", "grocery-list-build", (ctx, _artifact, params = {}) => {
   try {
-    const state = getFoodState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const startDate = String(params.startDate || new Date().toISOString().slice(0, 10));
-    const days = Math.max(1, Math.min(14, Number(params.days) || 7));
-    const all = state.mealPlans.get(userId) || [];
-    const start = new Date(startDate).getTime();
-    const end = start + days * 86400000;
-    const meals = all.filter(m => {
-      const t = new Date(m.date).getTime();
-      return t >= start && t < end;
-    });
-    const aisles = {
-      Produce: ["Lettuce", "Tomatoes", "Avocado", "Spinach", "Apples", "Lemons", "Garlic", "Onions", "Asparagus", "Mixed greens"],
-      Protein: ["Chicken breast", "Salmon fillet", "Eggs", "Greek yogurt", "Tofu", "Ground turkey", "Shrimp", "Steak", "Almond butter"],
-      Pantry: ["Olive oil", "Quinoa", "Brown rice", "Pasta", "Pesto", "Hummus", "Pita bread", "Tortillas", "Trail mix"],
-      Dairy: ["Milk", "Butter", "Parmesan", "Mozzarella", "Sour cream"],
-      Frozen: ["Berries"],
-    };
-    const byAisle = Object.entries(aisles).map(([aisle, items]) => ({
-      aisle,
-      items: items.slice(0, Math.min(items.length, Math.ceil(meals.length / 2))).map(name => ({ name, qty: 1, unit: "item" })),
-    }));
-    return { ok: true, result: { byAisle, meals: meals.length, days } };
+    const r = buildShopping(s, userId, params);
+    return { ok: true, result: { byAisle: r.byAisle, meals: r.meals, days: r.days } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -1932,7 +1915,24 @@ export default function registerFoodActions(registerLensAction) {
     s.recipeCooks.get(userId).push(entry);
     saveStateIfAvailable();
     const cooks = s.recipeCooks.get(userId).filter((c) => c.recipeId === recipeId);
-    return { ok: true, result: { cook: entry, cookCount: cooks.length } };
+    const used = [];
+    if (params.usePantry === true) {
+      const rec = (s.recipes.get(userId) || []).find((r) => r.id === recipeId);
+      const pantry = s.pantry.get(userId) || [];
+      const f = rec && rec.servings > 0 ? entry.servings / rec.servings : 1;
+      for (const ing of (rec?.ingredients || [])) {
+        if (ing.qty == null || !(Number(ing.qty) > 0)) continue;
+        const nm = normName(ing.item);
+        const p = pantry.find((x) => normName(x.itemName) === nm && normUnit(x.unit) === normUnit(ing.unit));
+        if (!p) continue;
+        const take = Math.min(Number(p.qty), Number(ing.qty) * f);
+        p.qty = Math.round((Number(p.qty) - take) * 100) / 100;
+        used.push({ item: p.itemName, used: Math.round(take * 100) / 100, left: p.qty, unit: p.unit });
+      }
+      s.pantry.set(userId, pantry.filter((x) => Number(x.qty) > 0));
+      saveStateIfAvailable();
+    }
+    return { ok: true, result: { cook: entry, cookCount: cooks.length, pantryUsed: used } };
   });
 
   registerLensAction("food", "recipe-cook-history", (ctx, _a, params = {}) => {
@@ -2047,9 +2047,14 @@ export default function registerFoodActions(registerLensAction) {
     const ratingsByRecipe = new Map();
     for (const r of (s.recipeRatings.get(userId) || [])) ratingsByRecipe.set(r.recipeId, r.rating);
 
+    const hh = householdFor(s, userId);
+    let skippedForAllergen = 0;
+    for (const r of recipes) if (hh.allergens.length && recipeAllergenHits(r, hh.allergens).length) skippedForAllergen++;
+
     function scoreRecipe(r) {
       const tags = (r.tags || []).map((t) => t.toLowerCase());
       if (avoidTags.some((a) => tags.includes(a))) return -1;
+      if (hh.allergens.length && recipeAllergenHits(r, hh.allergens).length) return -1;
       let score = 1;
       // dietary preference match
       score += dietaryPrefs.filter((p) => tags.includes(p)).length * 0.5;
@@ -2110,7 +2115,7 @@ export default function registerFoodActions(registerLensAction) {
       ok: true,
       result: {
         meals, days, mealsPerDay,
-        recipesConsidered: recipes.length,
+        recipesConsidered: recipes.length, skippedForAllergen,
         pantryItemsUsed: pantryNames.size,
         ingredientsToBuy: [...pantryGaps].sort(),
       },
@@ -2163,70 +2168,220 @@ export default function registerFoodActions(registerLensAction) {
   try {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const startDate = String(params.startDate || new Date().toISOString().slice(0, 10));
-    const days = Math.max(1, Math.min(31, Number(params.days) || 7));
-    const start = new Date(startDate).getTime();
-    const end = start + days * 86400000;
-    const plan = (s.mealPlans.get(userId) || []).filter((m) => {
-      const t = new Date(m.date).getTime();
-      return t >= start && t < end;
-    });
-    const recipeMap = new Map((s.recipes.get(userId) || []).map((r) => [r.id, r]));
-    const pantryNames = new Set(
-      (s.pantry.get(userId) || []).map((p) => String(p.itemName || "").toLowerCase().trim()),
-    );
-    // consolidate ingredients across the plan
-    const consolidated = new Map();
-    for (const meal of plan) {
-      const recipe = meal.recipeId ? recipeMap.get(meal.recipeId) : null;
-      for (const ing of (recipe?.ingredients || [])) {
-        const key = `${String(ing.item).toLowerCase().trim()}|${ing.unit || "item"}`;
-        const aisle = ing.aisle || "Other";
-        if (consolidated.has(key)) {
-          consolidated.get(key).qty += Number(ing.qty) || 1;
-        } else {
-          consolidated.set(key, {
-            name: ing.item, qty: Number(ing.qty) || 1, unit: ing.unit || "item",
-            aisle, haveInPantry: pantryNames.has(String(ing.item).toLowerCase().trim()),
-          });
-        }
-      }
-    }
-    const items = [...consolidated.values()].map((i) => ({ ...i, qty: Math.round(i.qty * 100) / 100 }));
-    // group by aisle
-    const aisleMap = new Map();
-    for (const it of items) {
-      if (!aisleMap.has(it.aisle)) aisleMap.set(it.aisle, []);
-      aisleMap.get(it.aisle).push(it);
-    }
-    // order aisles by store layout if available
-    const storeName = params.storeName != null ? String(params.storeName) : null;
-    let order = [];
-    if (storeName) {
-      const layout = (s.storeLayouts.get(userId) || [])
-        .find((l) => l.storeName.toLowerCase() === storeName.toLowerCase());
-      if (layout) order = layout.aisleOrder;
-    }
-    const seen = new Set(order.map((a) => a.toLowerCase()));
-    const remaining = [...aisleMap.keys()].filter((a) => !seen.has(a.toLowerCase())).sort();
-    const orderedAisles = [...order, ...remaining];
-    const byAisle = orderedAisles
-      .filter((a) => aisleMap.has(a))
-      .map((aisle) => ({
-        aisle,
-        items: aisleMap.get(aisle).sort((a, b) => a.name.localeCompare(b.name)),
-      }));
-    const totalToBuy = items.filter((i) => !i.haveInPantry).length;
-    return {
-      ok: true,
-      result: {
-        byAisle, totalItems: items.length, totalToBuy,
-        alreadyHave: items.length - totalToBuy,
-        storeName: storeName || null, days,
-      },
-    };
+    return { ok: true, result: buildShopping(s, userId, params) };
     } catch (e) { return handlerFailure(e); }
 });
+
+  // ─── Recipe Tin kitchen: week plan cells, one pantry, real shopping list, allergens ───
+  const ALLERGEN_TERMS = {
+    peanut: ["peanut", "groundnut", "arachis", "monkey nut"],
+    "tree nut": ["almond", "walnut", "cashew", "pecan", "pistachio", "hazelnut", "macadamia", "brazil nut", "pine nut", "tree nut"],
+    milk: ["milk", "butter", "cheese", "cream", "yogurt", "yoghurt", "whey", "casein", "ghee", "buttermilk", "parmesan", "mozzarella", "cheddar"],
+    egg: ["egg", "mayonnaise", "mayo", "meringue", "albumen"],
+    wheat: ["wheat", "flour", "bread", "pasta", "couscous", "semolina", "breadcrumb", "tortilla", "noodle", "spelt", "bulgur"],
+    gluten: ["wheat", "flour", "barley", "rye", "bread", "pasta", "couscous", "semolina", "breadcrumb", "noodle", "malt", "spelt", "seitan"],
+    soy: ["soy", "soya", "tofu", "edamame", "tempeh", "miso", "tamari"],
+    fish: ["fish", "salmon", "cod", "tuna", "haddock", "anchovy", "trout", "sardine", "mackerel", "fish sauce"],
+    shellfish: ["shrimp", "prawn", "crab", "lobster", "crayfish", "scallop", "clam", "mussel", "oyster"],
+    sesame: ["sesame", "tahini"],
+  };
+  function allergenKey(name) {
+    const n = String(name || "").trim().toLowerCase();
+    if (!n) return "";
+    if (ALLERGEN_TERMS[n]) return n;
+    for (const [k, terms] of Object.entries(ALLERGEN_TERMS)) if (terms.includes(n)) return k;
+    return n;
+  }
+  function allergenTerms(key) { return ALLERGEN_TERMS[key] || [key]; }
+  function recipeAllergenHits(recipe, allergens) {
+    const hits = [];
+    const hay = (recipe.ingredients || []).map((i) => String(i.raw || i.item || "").toLowerCase());
+    for (const a of allergens) {
+      const terms = allergenTerms(a);
+      const found = hay.find((h) => terms.some((t) => new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`).test(h)));
+      if (found) hits.push({ allergen: a, ingredient: found });
+    }
+    return hits;
+  }
+  function householdFor(s, userId) {
+    if (!(s.household instanceof Map)) s.household = new Map();
+    if (!s.household.has(userId)) s.household.set(userId, { allergens: [] });
+    return s.household.get(userId);
+  }
+  registerLensAction("food", "household-allergens-set", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const raw = Array.isArray(params.allergens) ? params.allergens : [];
+    const list = [...new Set(raw.map((x) => allergenKey(x)).filter(Boolean))].slice(0, 20);
+    householdFor(s, userId).allergens = list;
+    saveStateIfAvailable();
+    return { ok: true, result: { allergens: list } };
+  });
+  registerLensAction("food", "household-allergens-get", (ctx, _a, _p = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    return { ok: true, result: { allergens: householdFor(s, userId).allergens, known: Object.keys(ALLERGEN_TERMS) } };
+  });
+  registerLensAction("food", "allergen-check", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const allergens = householdFor(s, userId).allergens;
+    const recipes = s.recipes.get(userId) || [];
+    const one = params.recipeId ? recipes.filter((r) => r.id === String(params.recipeId)) : recipes;
+    const flagged = one.map((r) => ({ recipeId: r.id, title: r.title, hits: recipeAllergenHits(r, allergens) })).filter((x) => x.hits.length);
+    return { ok: true, result: { allergens, flagged, checked: one.length, note: "Matched on ingredient words. Always read the label on packaged food." } };
+  });
+
+  const PLAN_SLOTS = ["Breakfast", "Lunch", "Dinner", "Snack"];
+  function planCell(recipe, date, slot, servings) {
+    const f = recipe.servings > 0 ? servings / recipe.servings : 1;
+    const r1 = (n) => Math.round((Number(n) || 0) * f * 10) / 10;
+    return { date, slot, recipeId: recipe.id, title: recipe.title, servings, calories: r1(recipe.calories), protein: r1(recipe.protein), carbs: r1(recipe.carbs), fat: r1(recipe.fat) };
+  }
+  registerLensAction("food", "meal-plan-set", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const date = String(params.date || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "date_required", message: "Pick a day for this meal." };
+    const slot = PLAN_SLOTS.find((x) => x.toLowerCase() === String(params.slot || "").toLowerCase());
+    if (!slot) return { ok: false, error: "slot_required", message: "Pick Breakfast, Lunch, Dinner or Snack." };
+    const recipe = (s.recipes.get(userId) || []).find((r) => r.id === String(params.recipeId || ""));
+    if (!recipe) return { ok: false, error: "recipe_not_found", message: "That recipe is not in your box." };
+    const servings = Math.max(0.5, Math.min(100, Number(params.servings) || recipe.servings || 1));
+    const cell = planCell(recipe, date, slot, servings);
+    const kept = (s.mealPlans.get(userId) || []).filter((m) => !(m.date === date && m.slot === slot));
+    s.mealPlans.set(userId, [...kept, cell]);
+    saveStateIfAvailable();
+    const hits = recipeAllergenHits(recipe, householdFor(s, userId).allergens);
+    return { ok: true, result: { cell, allergenHits: hits } };
+  });
+  registerLensAction("food", "meal-plan-clear", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const date = String(params.date || ""); const slot = String(params.slot || "");
+    const list = s.mealPlans.get(userId) || [];
+    const next = list.filter((m) => !(m.date === date && String(m.slot).toLowerCase() === slot.toLowerCase()));
+    if (next.length === list.length) return { ok: false, error: "cell_not_found", message: "Nothing is planned there." };
+    s.mealPlans.set(userId, next);
+    saveStateIfAvailable();
+    return { ok: true, result: { cleared: true } };
+  });
+  registerLensAction("food", "meal-plan-week", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(params.startDate)) ? String(params.startDate) : new Date().toISOString().slice(0, 10);
+    const days = Math.max(1, Math.min(14, Number(params.days) || 7));
+    const dates = [];
+    for (let d = 0; d < days; d++) dates.push(new Date(Date.parse(`${startDate}T00:00:00Z`) + d * 86400000).toISOString().slice(0, 10));
+    const recipes = new Map((s.recipes.get(userId) || []).map((r) => [r.id, r]));
+    const allergens = householdFor(s, userId).allergens;
+    const cells = (s.mealPlans.get(userId) || []).filter((m) => dates.includes(m.date)).map((m) => {
+      const r = m.recipeId ? recipes.get(m.recipeId) : null;
+      const live = r ? planCell(r, m.date, m.slot, m.servings || r.servings || 1) : m;
+      return { ...live, missing: !!m.recipeId && !r, allergenHits: r ? recipeAllergenHits(r, allergens) : [] };
+    });
+    const totalsByDay = {};
+    for (const d of dates) totalsByDay[d] = { calories: 0, protein: 0, carbs: 0, fat: 0 };
+    for (const c of cells) for (const k of ["calories", "protein", "carbs", "fat"]) totalsByDay[c.date][k] = Math.round((totalsByDay[c.date][k] + (Number(c[k]) || 0)) * 10) / 10;
+    return { ok: true, result: { startDate, dates, cells, totalsByDay } };
+  });
+
+  const AISLE_WORDS = [
+    ["Produce", ["onion", "garlic", "tomato", "lettuce", "spinach", "carrot", "potato", "pepper", "lemon", "lime", "apple", "banana", "herb", "basil", "parsley", "cilantro", "coriander", "celery", "mushroom", "cucumber", "avocado", "ginger", "broccoli", "zucchini", "courgette", "kale", "scallion"]],
+    ["Meat and fish", ["chicken", "beef", "pork", "lamb", "turkey", "bacon", "sausage", "salmon", "fish", "shrimp", "prawn", "tuna", "cod", "steak", "mince"]],
+    ["Dairy and eggs", ["milk", "butter", "cheese", "cream", "yogurt", "yoghurt", "egg", "parmesan", "mozzarella"]],
+    ["Bakery", ["bread", "bun", "tortilla", "pita", "bagel"]],
+    ["Frozen", ["frozen", "ice cream"]],
+    ["Spices", ["salt", "pepper", "cumin", "paprika", "cinnamon", "oregano", "thyme", "turmeric", "chili", "chilli", "nutmeg", "spice"]],
+    ["Pantry", ["flour", "sugar", "rice", "pasta", "oil", "vinegar", "stock", "broth", "bean", "lentil", "oat", "honey", "sauce", "can", "noodle", "yeast", "baking"]],
+  ];
+  function guessAisle(name, given) {
+    if (given && given !== "Other") return given;
+    const n = String(name || "").toLowerCase();
+    for (const [aisle, words] of AISLE_WORDS) if (words.some((w) => new RegExp(`\\b${w}s?\\b`).test(n))) return aisle;
+    return "Other";
+  }
+  const normName = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const normUnit = (u) => { const x = String(u || "").toLowerCase().replace(/\.$/, ""); const m = { cups: "cup", tablespoon: "tbsp", tablespoons: "tbsp", teaspoon: "tsp", teaspoons: "tsp", grams: "g", gram: "g", ounces: "oz", ounce: "oz", pounds: "lb", pound: "lb", item: "", items: "" }; return m[x] ?? x; };
+  function pantryState(p, today) {
+    if (!p.expirationDate) return "ok";
+    const days = Math.floor((Date.parse(`${p.expirationDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+    return days < 0 ? "expired" : days <= 3 ? "soon" : "ok";
+  }
+  function ticksFor(s, userId) {
+    if (!(s.shoppingTicks instanceof Map)) s.shoppingTicks = new Map();
+    if (!s.shoppingTicks.has(userId)) s.shoppingTicks.set(userId, {});
+    return s.shoppingTicks.get(userId);
+  }
+  function buildShopping(s, userId, params) {
+    const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(params.startDate)) ? String(params.startDate) : new Date().toISOString().slice(0, 10);
+    const days = Math.max(1, Math.min(31, Number(params.days) || 7));
+    const start = Date.parse(`${startDate}T00:00:00Z`); const end = start + days * 86400000;
+    const today = new Date().toISOString().slice(0, 10);
+    const plan = (s.mealPlans.get(userId) || []).filter((m) => { const t = Date.parse(`${m.date}T00:00:00Z`); return t >= start && t < end; });
+    const recipes = new Map((s.recipes.get(userId) || []).map((r) => [r.id, r]));
+    const pantry = s.pantry.get(userId) || [];
+    const ticks = ticksFor(s, userId);
+    const acc = new Map();
+    for (const meal of plan) {
+      const r = meal.recipeId ? recipes.get(meal.recipeId) : null; if (!r) continue;
+      const f = r.servings > 0 ? (Number(meal.servings) || r.servings) / r.servings : 1;
+      for (const ing of (r.ingredients || [])) {
+        const name = normName(ing.item); if (!name) continue;
+        const hasQty = ing.qty != null && Number(ing.qty) > 0;
+        const unit = normUnit(ing.unit);
+        const key = `${name}|${hasQty ? unit : "text"}`;
+        const row = acc.get(key) || { key, name: ing.item, unit, qty: hasQty ? 0 : null, text: hasQty ? "" : String(ing.raw || ing.item), aisle: guessAisle(name, ing.aisle), from: [] };
+        if (hasQty) row.qty += Number(ing.qty) * f;
+        if (!row.from.includes(r.title)) row.from.push(r.title);
+        acc.set(key, row);
+      }
+    }
+    const items = [...acc.values()].map((it) => {
+      const nm = normName(it.name);
+      const p = pantry.find((x) => { const pn = normName(x.itemName); return pn === nm || nm.includes(pn) || pn.includes(nm); });
+      let status = "buy"; let pantryNote = "";
+      if (p) {
+        const st = pantryState(p, today);
+        if (st === "expired") { status = "replace"; pantryNote = "Yours is past its date, so replace it."; }
+        else if (it.qty == null) { status = "have"; pantryNote = "In your pantry."; }
+        else if (normUnit(p.unit) === it.unit && Number(p.qty) >= it.qty) { status = "have"; pantryNote = `You have ${p.qty} ${p.unit}.`; }
+        else if (normUnit(p.unit) === it.unit) { status = "buy"; pantryNote = `You have ${p.qty} ${p.unit}, need ${Math.round(it.qty * 100) / 100}.`; it.qty = Math.round((it.qty - Number(p.qty)) * 100) / 100; }
+        else { status = "have"; pantryNote = "In your pantry (in a different unit, check the amount)."; }
+      }
+      return { ...it, qty: it.qty == null ? null : Math.round(it.qty * 100) / 100, status, haveInPantry: status === "have", pantryNote, got: !!ticks[it.key] };
+    });
+    const aisleMap = new Map();
+    for (const it of items) { if (!aisleMap.has(it.aisle)) aisleMap.set(it.aisle, []); aisleMap.get(it.aisle).push(it); }
+    const storeName = params.storeName != null ? String(params.storeName) : null;
+    let order = [];
+    if (storeName) { const layout = (s.storeLayouts.get(userId) || []).find((l) => l.storeName.toLowerCase() === storeName.toLowerCase()); if (layout) order = layout.aisleOrder; }
+    const seen = new Set(order.map((a) => a.toLowerCase()));
+    const rest = [...aisleMap.keys()].filter((a) => !seen.has(a.toLowerCase())).sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b));
+    const byAisle = [...order, ...rest].filter((a) => aisleMap.has(a)).map((aisle) => ({
+      aisle,
+      items: aisleMap.get(aisle).sort((a, b) => (a.got - b.got) || a.name.localeCompare(b.name)),
+    }));
+    const toBuy = items.filter((i) => i.status !== "have").length;
+    return { byAisle, totalItems: items.length, totalToBuy: toBuy, alreadyHave: items.length - toBuy, storeName, days, meals: plan.length };
+  }
+  registerLensAction("food", "shopping-tick", (ctx, _a, params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const key = String(params.key || ""); if (!key) return { ok: false, error: "key_required" };
+    const t = ticksFor(s, userId);
+    if (params.got === false) delete t[key]; else t[key] = true;
+    saveStateIfAvailable();
+    return { ok: true, result: { key, got: !!t[key] } };
+  });
+  registerLensAction("food", "shopping-ticks-clear", (ctx, _a, _p = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    s.shoppingTicks = s.shoppingTicks instanceof Map ? s.shoppingTicks : new Map();
+    s.shoppingTicks.set(userId, {});
+    saveStateIfAvailable();
+    return { ok: true, result: { cleared: true } };
+  });
 
   /**
    * biz-map — geo-resolved restaurant markers for a map view, with the

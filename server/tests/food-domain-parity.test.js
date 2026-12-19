@@ -159,14 +159,18 @@ describe("food.meal-plan-generate (real recipes or Spoonacular API)", () => {
     assert.equal(r.result.meals.length, 14);
   });
 
-  it("grocery list builds aisle groupings from real-recipe plan", async () => {
+  // CHANGED ON PURPOSE (Food step 5): the list used to be a fixed set of invented groceries.
+  // It is now built from the ingredients of the planned recipes only.
+  it("grocery list is built from the planned recipes' own ingredients", async () => {
     seedRecipes("user_a");
+    const STATE = globalThis._concordSTATE;
+    STATE.foodLens.recipes.get("user_a")[0].ingredients = [{ item: "yogurt", qty: 1, unit: "cup" }, { item: "honey", qty: 1, unit: "tbsp" }];
     await call("meal-plan-generate", ctxA, { startDate: "2026-05-18", days: 7, mealsPerDay: 3 });
     const r = call("grocery-list-build", ctxA, { startDate: "2026-05-18", days: 7 });
     assert.equal(r.ok, true);
-    assert.ok(r.result.byAisle.length >= 4);
-    assert.ok(r.result.byAisle.some((a) => a.aisle === "Produce"));
-    assert.ok(r.result.byAisle.some((a) => a.aisle === "Protein"));
+    const names = r.result.byAisle.flatMap((a) => a.items.map((i) => i.name)).sort();
+    assert.deepEqual(names, ["honey", "yogurt"]);
+    assert.ok(!r.result.byAisle.some((a) => a.aisle === "Protein"));
   });
 });
 
