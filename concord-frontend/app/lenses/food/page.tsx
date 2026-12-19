@@ -87,7 +87,6 @@ export default function FoodLensPage() {
         activeTab={activeView}
         onTab={(id) => setActive(id as FoodView)}
         tabsLabel="Food views"
-        cta={{ label: 'Plan the week', icon: CalendarDays, onClick: () => setActive('week'), title: 'Open the week (W)' }}
       >
         <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">

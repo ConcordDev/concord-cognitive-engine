@@ -90,3 +90,8 @@
 .tin-cell { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .tin-cell .tin-btn-quiet { min-height: 36px; padding: 4px 10px; font-size: 14px; border-radius: 8px; }
 .tin-cell > div > span:last-child { flex-wrap: wrap; }
+
+.tin input[type="checkbox"] { appearance: none !important; -webkit-appearance: none !important; background: #fff !important; border: 2px solid var(--tin-rust) !important; border-radius: 6px !important; width: 24px !important; height: 24px !important; min-height: 24px !important; display: inline-grid; place-content: center; cursor: pointer; flex: none; }
+.tin input[type="checkbox"]::after { content: ""; width: 12px; height: 12px; transform: scale(0); transition: transform 80ms ease-out; background: var(--tin-rust); clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%); }
+.tin input[type="checkbox"]:checked::after { transform: scale(1); }
+@media (prefers-reduced-motion: reduce) { .tin input[type="checkbox"]::after { transition: none; } }
