@@ -44,10 +44,11 @@ export function useRecipes() {
     await reload();
   }, [reload]);
 
-  const markCooked = useCallback(async (id: string, servings: number, note = '') => {
-    const { data } = await lensRun('food', 'recipe-cooked', { recipeId: id, servings, note });
+  const markCooked = useCallback(async (id: string, servings: number, note = '', usePantry = false) => {
+    const { data } = await lensRun<{ pantryUsed?: { item: string; used: number; left: number; unit: string }[] }>('food', 'recipe-cooked', { recipeId: id, servings, note, usePantry });
     if (!data.ok) throw new Error(data.message || data.error || 'Could not record that you cooked it.');
     await reload();
+    return data.result?.pantryUsed ?? [];
   }, [reload]);
 
   return { recipes, loaded, error, reload, add, update, remove, markCooked };

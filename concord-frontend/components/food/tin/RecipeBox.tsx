@@ -135,8 +135,8 @@ function ImportPanel({ add, onSaved, onClose }: { add: Box['add']; onSaved: (r: 
   );
 }
 
-function RecipeView({ recipe, onBack, onEdit, onDelete, onCooked, onCook }: {
-  recipe: TinRecipe; onBack: () => void; onEdit: () => void; onDelete: () => void; onCooked: () => Promise<void>; onCook?: (r: TinRecipe, servings: number) => void;
+function RecipeView({ recipe, flags, onBack, onEdit, onDelete, onCooked, onCook }: {
+  recipe: TinRecipe; flags?: string[]; onBack: () => void; onEdit: () => void; onDelete: () => void; onCooked: () => Promise<void>; onCook?: (r: TinRecipe, servings: number) => void;
 }) {
   const [servings, setServings] = useState(recipe.servings || 1);
   const [ticked, setTicked] = useState<Record<number, boolean>>({});
@@ -152,6 +152,7 @@ function RecipeView({ recipe, onBack, onEdit, onDelete, onCooked, onCook }: {
           <p className="tin-muted tin-mono">
             {recipe.prepMin ? `prep ${recipe.prepMin} min · ` : ''}{recipe.cookMin ? `cook ${recipe.cookMin} min · ` : ''}serves {recipe.servings}
           </p>
+          {flags && flags.length > 0 && <p className="tin-flag-red" data-testid="allergen-flag">Contains {flags.join(', ')}, which you have marked as an allergen.</p>}
           {recipe.sourceDomain && <p className="tin-clip-label">Clipped from <a href={recipe.sourceUrl} target="_blank" rel="noreferrer noopener" style={{ textDecoration: 'underline' }}>{recipe.sourceDomain}</a></p>}
         </div>
         <CookedStamp recipe={recipe} fresh={fresh} />
@@ -197,7 +198,7 @@ function RecipeView({ recipe, onBack, onEdit, onDelete, onCooked, onCook }: {
   );
 }
 
-export function RecipeBox({ box, onCook, startImport }: { box: Box; onCook?: (r: TinRecipe, servings: number) => void; startImport?: boolean }) {
+export function RecipeBox({ box, onCook, startImport, flags }: { box: Box; onCook?: (r: TinRecipe, servings: number) => void; startImport?: boolean; flags?: Record<string, string[]> }) {
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
@@ -211,9 +212,9 @@ export function RecipeBox({ box, onCook, startImport }: { box: Box; onCook?: (r:
   if (open) {
     return (
       <>
-        <RecipeView recipe={open} onBack={() => setOpenId(null)} onEdit={() => setForm('edit')}
+        <RecipeView recipe={open} flags={flags?.[open.id]} onBack={() => setOpenId(null)} onEdit={() => setForm('edit')}
           onDelete={async () => { await box.remove(open.id); setOpenId(null); }}
-          onCooked={() => box.markCooked(open.id, open.servings)} onCook={onCook} />
+          onCooked={async () => { await box.markCooked(open.id, open.servings); }} onCook={onCook} />
         {form === 'edit' && <RecipeForm initial={open} onSave={async (i) => { await box.update(open.id, i); }} onClose={() => setForm(null)} />}
       </>
     );
@@ -243,6 +244,7 @@ export function RecipeBox({ box, onCook, startImport }: { box: Box; onCook?: (r:
                 serves {r.servings}{r.prepMin + r.cookMin ? ` · ${r.prepMin + r.cookMin} min` : ''}
               </span>
               <span className="tin-muted" style={{ fontSize: 14, display: 'block', marginTop: 4 }}>{r.ingredients.length} ingredients · {r.steps.length} steps</span>
+              {flags?.[r.id]?.length ? <span className="tin-flag-red" style={{ display: 'block', marginTop: 6, fontSize: 14 }}>Contains {flags[r.id].join(', ')}</span> : null}
               {r.sourceDomain && <span className="tin-clip-label" style={{ display: 'block', marginTop: 6 }}>{r.sourceDomain}</span>}
               <span style={{ display: 'block', marginTop: 8 }}><CookedStamp recipe={r} /></span>
             </button>

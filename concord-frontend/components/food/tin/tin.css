@@ -66,3 +66,21 @@
 .tin-cook-nav { display: flex; gap: 12px; padding-top: 12px; }
 .tin-cook-big { flex: 1; min-height: 64px; font-size: 20px; }
 @media (max-width: 640px) { .tin-cook-step { font-size: 28px; line-height: 36px; } .tin-timer { font-size: 40px; } }
+
+/* Week, shopping, pantry */
+.tin-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.tin-day { padding: 8px; }
+.tin-cell { padding: 6px 0; border-top: 1px dashed var(--tin-line); }
+.tin-shop-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tin-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--tin-line); background: var(--tin-card); font-size: 14px; }
+.tin-pill-warn { border-color: var(--tin-amber); color: var(--tin-amber); background: #FFF3D6; }
+@media (max-width: 1100px) { .tin-week { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+@media (max-width: 640px) { .tin-week { grid-template-columns: 1fr; } }
+
+.tin-bar { height: 10px; border-radius: 999px; background: var(--tin-line); overflow: hidden; margin: 8px 0; }
+.tin-bar > span { display: block; height: 100%; background: var(--tin-rust); transition: width 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .tin-bar > span { transition: none; } }
+
+.tin-fade { animation: tin-fade-in 100ms ease-out; padding: 16px; border-radius: 16px; }
+@keyframes tin-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tin-fade { animation: none; } }

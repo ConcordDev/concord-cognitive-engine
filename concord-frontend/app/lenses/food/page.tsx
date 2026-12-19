@@ -1,18 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { LensFeedButton } from '@/components/lens/LensFeedButton';
 import { MobileTabBar } from '@/components/mobile/MobileTabBar';
-import {
-  ChefHat as MobileTabChef,
-  Calendar as MobileTabCal,
-  ShoppingCart as MobileTabCart,
-  Apple as MobileTabApple,
-  Package as MobileTabPkg,
-  UtensilsCrossed as MobileTabKitchen,
-} from 'lucide-react';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { FoodYelpSection } from '@/components/food/FoodYelpSection';
@@ -20,60 +11,57 @@ import { OpenFoodFactsSearch } from '@/components/food/OpenFoodFactsSearch';
 import { BreweryPanel } from '@/components/food/BreweryPanel';
 import { UsdaFoodSearch } from '@/components/cooking/UsdaFoodSearch';
 import { FoodActionPanel } from '@/components/food/FoodActionPanel';
-import { FoodParityPanel } from '@/components/food/FoodParityPanel';
 import { FoodKitchenWorkbench, type KitchenGroup } from '@/components/food/FoodKitchenWorkbench';
-import { TinRecipes } from '@/components/food/tin/TinRecipes';
+import { TinApp, type TinRoom } from '@/components/food/tin/TinApp';
 import { PipingProvider } from '@/components/panel-polish';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
-import { AlertTriangle, CalendarDays, ChefHat as TabChef, Compass, Package, Salad, ClipboardList, UtensilsCrossed } from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChefHat as TabChef, Compass, Package, Salad, ClipboardList, ShoppingCart, UtensilsCrossed } from 'lucide-react';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
 import LiveFeed, { adaptToLiveFeedArticles } from '@/components/lens/LiveFeed';
 
-/** NYT Cooking / Paprika: cook, plan, pantry, then kitchen ops — one union. */
-export type FoodView = KitchenGroup | 'track' | 'discover' | 'ops';
+/** Home kitchen rooms, plus restaurant tools behind a switch that starts off. */
+export type FoodView = TinRoom | 'kitchen' | 'discover' | 'ops';
 
-const VIEWS: { id: FoodView; label: string; keys: string; icon: typeof TabChef }[] = [
-  { id: 'cook', label: 'Recipes', keys: 'r', icon: TabChef },
-  { id: 'plan', label: 'Plan', keys: 'm', icon: CalendarDays },
+const HOME_VIEWS: { id: FoodView; label: string; keys: string; icon: typeof TabChef }[] = [
+  { id: 'recipes', label: 'Recipes', keys: 'r', icon: TabChef },
+  { id: 'week', label: 'Week', keys: 'w', icon: CalendarDays },
+  { id: 'shopping', label: 'Shopping', keys: 's', icon: ShoppingCart },
   { id: 'pantry', label: 'Pantry', keys: 'p', icon: Package },
+  { id: 'track', label: 'Track', keys: 't', icon: Salad },
+];
+const RESTAURANT_VIEWS: { id: FoodView; label: string; keys: string; icon: typeof TabChef }[] = [
   { id: 'kitchen', label: 'Kitchen', keys: 'k', icon: UtensilsCrossed },
-  { id: 'track', label: 'Nutrition', keys: 'n', icon: Salad },
   { id: 'discover', label: 'Discover', keys: 'd', icon: Compass },
   { id: 'ops', label: 'Ops', keys: 'o', icon: ClipboardList },
 ];
-
-const KITCHEN_GROUPS = new Set<FoodView>(['cook', 'plan', 'pantry', 'kitchen']);
-
-function prefersReducedMotion() {
-  if (typeof window === 'undefined') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+const RESTAURANT_KEY = 'food.restaurantTools';
 
 export default function FoodLensPage() {
   useLensNav('food');
   useLensIdentity('food');
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('food');
-  const [activeView, setActive] = useState<FoodView>('cook');
-  const reduced = prefersReducedMotion();
+  const [activeView, setActive] = useState<FoodView>('recipes');
+  const [restaurant, setRestaurant] = useState(false);
+  useEffect(() => {
+    try { setRestaurant(localStorage.getItem(RESTAURANT_KEY) === '1'); } catch { /* storage blocked: stays off */ }
+  }, []);
+  const toggleRestaurant = (on: boolean) => {
+    setRestaurant(on);
+    try { localStorage.setItem(RESTAURANT_KEY, on ? '1' : '0'); } catch { /* not saved */ }
+    if (!on && ['kitchen', 'discover', 'ops'].includes(activeView)) setActive('recipes');
+  };
+  const views = restaurant ? [...HOME_VIEWS, ...RESTAURANT_VIEWS] : HOME_VIEWS;
 
   useLensCommand(
-    [
-      { id: 'tab-cook', keys: 'r', description: 'Recipes', category: 'navigation', action: () => setActive('cook') },
-      { id: 'tab-plan', keys: 'm', description: 'Meal plan', category: 'navigation', action: () => setActive('plan') },
-      { id: 'tab-pantry', keys: 'p', description: 'Pantry', category: 'navigation', action: () => setActive('pantry') },
-      { id: 'tab-kitchen', keys: 'k', description: 'Kitchen ops', category: 'navigation', action: () => setActive('kitchen') },
-      { id: 'tab-track', keys: 'n', description: 'Nutrition', category: 'navigation', action: () => setActive('track') },
-      { id: 'tab-discover', keys: 'd', description: 'Discover', category: 'navigation', action: () => setActive('discover') },
-      { id: 'tab-ops', keys: 'o', description: 'Ops', category: 'navigation', action: () => setActive('ops') },
-    ],
+    views.map((v) => ({ id: `tab-${v.id}`, keys: v.keys, description: v.label, category: 'navigation' as const, action: () => setActive(v.id) })),
     { lensId: 'food' },
   );
 
-  const tabs = VIEWS.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys }));
+  const tabs = views.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys }));
 
   return (
     <LensShell lensId="food" asMain={false}>
@@ -82,9 +70,13 @@ export default function FoodLensPage() {
       <NorthStarFrame
         lensId="food"
         crumb="Food"
-        subtitle="Cook from a card, plan the week, shop the pantry."
+        subtitle="Your recipes, the week, the shopping, the pantry."
         actions={(
           <>
+            <label className="flex items-center gap-2 text-xs text-gray-300">
+              <input type="checkbox" checked={restaurant} onChange={(e) => toggleRestaurant(e.target.checked)} />
+              Restaurant tools
+            </label>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
           </>
         )}
@@ -92,7 +84,7 @@ export default function FoodLensPage() {
         activeTab={activeView}
         onTab={(id) => setActive(id as FoodView)}
         tabsLabel="Food views"
-        cta={{ label: 'Plan the week', icon: CalendarDays, onClick: () => setActive('plan'), title: 'Open the meal plan (M)' }}
+        cta={{ label: 'Plan the week', icon: CalendarDays, onClick: () => setActive('week'), title: 'Open the week (W)' }}
       >
         <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
@@ -102,35 +94,25 @@ export default function FoodLensPage() {
           </p>
         </div>
 
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeView}
-            initial={reduced ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduced ? undefined : { opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-            className="space-y-4"
-          >
-            {activeView === 'cook' && <TinRecipes />}
-            {KITCHEN_GROUPS.has(activeView) && activeView !== 'cook' && <FoodKitchenWorkbench group={activeView as KitchenGroup} />}
-            {activeView === 'track' && <FoodParityPanel />}
-            {activeView === 'discover' && (
-              <div className="space-y-4">
-                <FoodYelpSection />
-                <UsdaFoodSearch domain="food" />
-                <BreweryPanel domain="food" />
-                <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-                  <OpenFoodFactsSearch />
-                </section>
-              </div>
-            )}
-            {activeView === 'ops' && (
-              <PipingProvider>
-                <FoodActionPanel />
-              </PipingProvider>
-            )}
-          </motion.div>
-        </AnimatePresence>
+        <div key={activeView} className="space-y-4">
+          {(HOME_VIEWS.some((v) => v.id === activeView)) && <TinApp room={activeView as TinRoom} />}
+          {restaurant && activeView === 'kitchen' && <FoodKitchenWorkbench group={'kitchen' as KitchenGroup} />}
+          {restaurant && activeView === 'discover' && (
+            <div className="space-y-4">
+              <FoodYelpSection />
+              <UsdaFoodSearch domain="food" />
+              <BreweryPanel domain="food" />
+              <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+                <OpenFoodFactsSearch />
+              </section>
+            </div>
+          )}
+          {restaurant && activeView === 'ops' && (
+            <PipingProvider>
+              <FoodActionPanel />
+            </PipingProvider>
+          )}
+        </div>
 
         <LiveFeed
           articles={adaptToLiveFeedArticles(realtimeData as Record<string, unknown> | null)}
@@ -144,14 +126,7 @@ export default function FoodLensPage() {
           <LensFeedButton domain="food" label="Live food-product feed" />
         </section>
         <MobileTabBar
-          tabs={[
-            { id: 'cook', label: 'Recipes', icon: MobileTabChef },
-            { id: 'plan', label: 'Plan', icon: MobileTabCal },
-            { id: 'discover', label: 'Discover', icon: MobileTabCart },
-            { id: 'track', label: 'Nutri', icon: MobileTabApple },
-            { id: 'pantry', label: 'Pantry', icon: MobileTabPkg },
-            { id: 'kitchen', label: 'Kitchen', icon: MobileTabKitchen },
-          ]}
+          tabs={views.map((v) => ({ id: v.id, label: v.label, icon: v.icon }))}
           active={activeView}
           onSelect={(id) => setActive(id as FoodView)}
         />

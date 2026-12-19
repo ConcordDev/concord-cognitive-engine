@@ -44,13 +44,14 @@ function useNow(active: boolean): number {
 }
 
 export function CookMode({ recipe, servings, onClose, onDone }: {
-  recipe: TinRecipe; servings: number; onClose: () => void; onDone: () => Promise<void> | void;
+  recipe: TinRecipe; servings: number; onClose: () => void; onDone: () => Promise<{ item: string; used: number; left: number; unit: string }[] | void> | void;
 }) {
   const steps = recipe.steps;
   const [i, setI] = useState(0);
   const [timers, setTimers] = useState<Running[]>([]);
   const [showIng, setShowIng] = useState(false);
   const [done, setDone] = useState(false);
+  const [used, setUsed] = useState<{ item: string; used: number; left: number; unit: string }[]>([]);
   const [err, setErr] = useState('');
   const wake = useWakeLock();
   const now = useNow(timers.length > 0);
@@ -83,7 +84,7 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
 
   async function finish() {
     setErr('');
-    try { await onDone(); setDone(true); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not record the cook.'); }
+    try { const r = await onDone(); setUsed(Array.isArray(r) ? r : []); setDone(true); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not record the cook.'); }
   }
 
   const body = (
@@ -112,6 +113,7 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
         <main className="tin-cook-main" aria-live="polite">
           <h3 className="tin-title" style={{ fontSize: 32 }}>Done. Enjoy it.</h3>
           <p className="tin-muted">Stamped on the card with today's date.</p>
+          {used.length > 0 && <p className="tin-muted" data-testid="pantry-used">Used from your pantry: {used.map((u) => `${u.used} ${u.unit} ${u.item} (${u.left} left)`).join(', ')}.</p>}
           <button type="button" className="tin-btn-primary tin-cook-big" onClick={onClose}>Back to the recipe</button>
         </main>
       ) : (

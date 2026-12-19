@@ -102,3 +102,27 @@ test("allergens and plans are private to each account", async () => {
   await lensRun("food", "household-allergens-set", { params: { allergens: ["egg"] } }, a);
   assert.deepEqual((await lensRun("food", "household-allergens-get", { params: {} }, b)).result.allergens, []);
 });
+
+// ── Step 7: tracking ────────────────────────────────────────────────────────
+test("a logged portion count scales the entry; editing portions rescales from one portion; delete removes", async () => {
+  const ctx = await depthCtx("food-s7-a");
+  const log = await lensRun("food", "nutrition-log", { params: { dish: "Granola bar", calories: 200, macros: { protein_g: 4, carbs_g: 30, fat_g: 7 }, portions: 2, source: "barcode" } }, ctx);
+  assert.equal(log.result.entry.calories, 400);
+  assert.equal(log.result.entry.macros.protein_g, 8);
+  const up = await lensRun("food", "nutrition-entry-update", { params: { id: log.result.entry.id, portions: 0.5 } }, ctx);
+  assert.equal(up.result.entry.calories, 100);
+  assert.equal(up.result.entry.macros.carbs_g, 15);
+  const day = await lensRun("food", "nutrition-day-summary", { params: {} }, ctx);
+  assert.equal(day.result.totals.calories, 100);
+  const bad = await lensRun("food", "nutrition-entry-update", { params: { id: log.result.entry.id, portions: 0 } }, ctx);
+  assert.equal(bad.error, "portions_out_of_range");
+  await lensRun("food", "nutrition-entry-delete", { params: { id: log.result.entry.id } }, ctx);
+  assert.equal((await lensRun("food", "nutrition-day-summary", { params: {} }, ctx)).result.entryCount, 0);
+  assert.equal((await lensRun("food", "nutrition-entry-delete", { params: { id: "nope" } }, ctx)).error, "entry_not_found");
+});
+
+test("one account cannot edit another's diary entry", async () => {
+  const a = await depthCtx("food-s7-b1"); const b = await depthCtx("food-s7-b2");
+  const log = await lensRun("food", "nutrition-log", { params: { dish: "Toast", calories: 90 } }, a);
+  assert.equal((await lensRun("food", "nutrition-entry-update", { params: { id: log.result.entry.id, portions: 3 } }, b)).error, "entry_not_found");
+});

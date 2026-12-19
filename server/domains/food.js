@@ -925,16 +925,48 @@ export default function registerFoodActions(registerLensAction) {
     const calories = Math.max(0, Number(params.calories) || 0);
     if (!dish && calories === 0) return { ok: false, error: "dish or calories required" };
     if (!state.nutritionLog.has(userId)) state.nutritionLog.set(userId, []);
+    const portions = params.portions == null ? 1 : Number(params.portions);
+    if (!Number.isFinite(portions) || portions < 0.25 || portions > 20) return { ok: false, error: "portions_out_of_range", message: "Portions must be between 0.25 and 20." };
+    const per = params.macros && typeof params.macros === "object" ? params.macros : null;
     const entry = {
       id: `nut_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       loggedAt: new Date().toISOString(),
       source: ["photo", "barcode", "recipe", "manual"].includes(params.source) ? params.source : "manual",
-      dish, calories,
-      macros: params.macros || null,
+      dish, portions,
+      // One portion's worth is kept so the portion count can be edited later.
+      perPortion: { calories, macros: per },
+      calories: Math.round(calories * portions * 10) / 10,
+      macros: per ? Object.fromEntries(Object.entries(per).map(([k, v]) => [k, Math.round((Number(v) || 0) * portions * 10) / 10])) : null,
     };
     state.nutritionLog.get(userId).push(entry);
     saveStateIfAvailable();
     return { ok: true, result: { entry } };
+  });
+
+  registerLensAction("food", "nutrition-entry-update", (ctx, _artifact, params = {}) => {
+    const state = getFoodState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const e = (state.nutritionLog.get(userId) || []).find((x) => x.id === String(params.id || ""));
+    if (!e) return { ok: false, error: "entry_not_found", message: "That entry is not in your diary." };
+    const portions = Number(params.portions);
+    if (!Number.isFinite(portions) || portions < 0.25 || portions > 20) return { ok: false, error: "portions_out_of_range", message: "Portions must be between 0.25 and 20." };
+    const base = e.perPortion || { calories: e.calories / (e.portions || 1), macros: e.macros };
+    e.portions = portions;
+    e.calories = Math.round((Number(base.calories) || 0) * portions * 10) / 10;
+    e.macros = base.macros ? Object.fromEntries(Object.entries(base.macros).map(([k, v]) => [k, Math.round((Number(v) || 0) * portions * 10) / 10])) : null;
+    saveStateIfAvailable();
+    return { ok: true, result: { entry: e } };
+  });
+
+  registerLensAction("food", "nutrition-entry-delete", (ctx, _artifact, params = {}) => {
+    const state = getFoodState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const list = state.nutritionLog.get(userId) || [];
+    const idx = list.findIndex((x) => x.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "entry_not_found", message: "That entry is not in your diary." };
+    list.splice(idx, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { id: String(params.id), deleted: true } };
   });
 
   registerLensAction("food", "meal-plan-list", (ctx, _artifact, params = {}) => {
@@ -1624,6 +1656,7 @@ export default function registerFoodActions(registerLensAction) {
       // the source unit. per() rounds to 1 decimal for display macros;
       // sodium is in grams and tiny, so it must be converted to mg from
       // the raw value before rounding or the precision is lost.
+      const hasServing = Number.isFinite(Number(n["energy-kcal_serving"]));
       const raw = (key) => {
         const v = Number(n[`${key}_serving`]);
         if (Number.isFinite(v)) return v;
@@ -1639,6 +1672,7 @@ export default function registerFoodActions(registerLensAction) {
           name: String(p.product_name || "").trim() || "Unknown product",
           brand: String(p.brands || "").trim() || null,
           servingSize: String(p.serving_size || "").trim() || null,
+          basis: hasServing ? "serving" : "100g",
           nutriScore: (p.nutriscore_grade || "").toUpperCase() || null,
           imageUrl: p.image_front_small_url || null,
           nutrition: {
