@@ -121,15 +121,16 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
     rmSync(join(dir, 'loop'), { recursive: true });
   });
 
-  it('the real law route is REDIRECT to legal', () => {
-    const r = spawnSync(NPX, ['--yes', 'tsx', SCRIPT, '--json'], { cwd: FRONTEND, encoding: 'utf-8' });
+  it('the real retired routes are REDIRECT to the lens that took them over', () => {
+    const r = spawnSync(NPX, ['--yes', 'tsx', SCRIPT, '--json'], { cwd: FRONTEND, encoding: 'utf-8', maxBuffer: 1e8 });
     const out = JSON.parse(r.stdout) as Array<{ lensId: string; tier: string; redirectsTo?: string }>;
     const law = out.find((x) => x.lensId === 'law');
     expect(law).toMatchObject({ tier: 'REDIRECT', redirectsTo: 'legal' });
-    const redirects = Object.fromEntries(
-      out.filter((x) => x.tier === 'REDIRECT').map((x) => [x.lensId, x.redirectsTo]),
-    );
+    // Each retired route was folded into a rebuilt lens on purpose (Legal, Messages, Social,
+    // Home, Food). A new redirect has to be added here by hand, so one can't slip in unnoticed.
+    const redirects = Object.fromEntries(out.filter((x) => x.tier === 'REDIRECT').map((x) => [x.lensId, x.redirectsTo]));
     expect(redirects).toEqual({
+      cooking: 'food',
       diy: 'household',
       feed: 'social',
       forum: 'social',

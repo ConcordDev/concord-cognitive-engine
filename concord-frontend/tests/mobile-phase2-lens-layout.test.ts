@@ -6,6 +6,7 @@ import { join } from 'node:path';
 const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
 
 describe('mobile phase 2 lens layout', () => {
+  // 'forum' left these checks: /lenses/forum now redirects to the Social lens.
   it.each(['lab', 'wallet'])('%s page does not pin 32px side padding on phones', (l) => {
     const src = read(`app/lenses/${l}/page.tsx`);
     expect(src).not.toMatch(/(^|[\s"'`])px-8(?=[\s"'`])/m);

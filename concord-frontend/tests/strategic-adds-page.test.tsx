@@ -27,7 +27,7 @@ import StrategicAddsPage from '@/app/lenses/strategic-adds/page';
 
 describe('/lenses/strategic-adds', () => {
   it('renders all eight tracks and Track 7 mounts the real contact graph (no deferred-state note)', async () => {
-    const { getByText, queryByText, findByText } = render(<StrategicAddsPage />);
+    const { getByText, findByText, queryByText } = render(<StrategicAddsPage />);
 
     getByText('1) Sovereign API Hub');
     getByText('2) Burnout + Focus');
@@ -40,8 +40,8 @@ describe('/lenses/strategic-adds', () => {
 
     fireEvent.click(getByText('7) Contact + Preference Network'));
     // FIX-strategic-adds-002: Track 7 is built — the graph renders, and the old
-    // "foundational packaging only" placeholder is gone. The panel is
-    // next/dynamic, so wait for the loaded mock rather than the skeleton.
+    // "foundational packaging only" placeholder is gone.
+    // the tracks load lazily (next/dynamic), so the graph arrives a tick after the click
     await findByText('ContactPreferenceGraph');
     expect(queryByText(/foundational packaging only/)).toBeNull();
   });

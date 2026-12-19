@@ -1966,7 +1966,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     id: 'cooking',
     name: 'Cooking',
     icon: ChefHat,
-    description: 'Recipes, meal prep & kitchen management',
+    description: 'Now part of Food: recipes, the week, the list and the pantry',
     category: 'superlens',
     showInSidebar: false,
     showInCommandPalette: true,

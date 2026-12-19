@@ -34,6 +34,25 @@ describe('lensRun — shaped failure message carry', () => {
     expect(r.data.message).toBe('Pull request #1 is still open against "feat" — merge or close it first.');
   });
 
+  it('an { ok:false, result:null, error, message } envelope keeps the message too', async () => {
+    api.defaults.adapter = async (config: InternalAxiosRequestConfig) => ({
+      status: 200, statusText: '', headers: {}, config,
+      data: { ok: false, result: null, error: 'calorie_goal_too_low', message: 'A goal under 1000 calories a day is not saved.' },
+    } as AxiosResponse);
+    const r = await lensRun('food', 'nutrition-goal-set', { calories: 600 });
+    expect(r.data.ok).toBe(false);
+    expect(r.data.error).toBe('calorie_goal_too_low');
+    expect(r.data.message).toBe('A goal under 1000 calories a day is not saved.');
+  });
+
+  it('a successful call carries no message', async () => {
+    api.defaults.adapter = async (config: InternalAxiosRequestConfig) => ({
+      status: 200, statusText: '', headers: {}, config, data: { ok: true, result: { ok: true, result: { n: 1 } } },
+    } as AxiosResponse);
+    const r = await lensRun('food', 'x', {});
+    expect(r.data).toEqual({ ok: true, result: { n: 1 }, error: null });
+  });
+
   it('a failure body without a message yields message: null (never a fabricated sentence)', async () => {
     api.defaults.adapter = async (config: InternalAxiosRequestConfig) => {
       const response = {
@@ -57,5 +76,29 @@ describe('lensRun — shaped failure message carry', () => {
     expect(r.data.ok).toBe(false);
     expect(r.data.error).toBe('upstream_unavailable');
     expect(r.data.message).toBe('The feed is unreachable right now.');
+  });
+});
+
+// The adapters above return a response directly, which skips axios's settle step:
+// the real transports call settle(), which rejects any status validateStatus refuses.
+// This one settles the same way, so it proves a live 4xx refusal really resolves.
+describe('lensRun — a 4xx refusal settled the way the real transport settles it', () => {
+  const originalAdapter = api.defaults.adapter;
+  afterEach(() => { api.defaults.adapter = originalAdapter; });
+
+  it('keeps the server message for a 400 refusal', async () => {
+    api.defaults.adapter = (config: InternalAxiosRequestConfig) => new Promise((resolve, reject) => {
+      const response = {
+        status: 400, statusText: 'Bad Request', headers: {}, config,
+        data: { ok: false, error: 'usda_unavailable', reason: 'upstream_backoff', message: "USDA FoodData Central didn't answer. Try again later." },
+      } as AxiosResponse;
+      const ok = !config.validateStatus || config.validateStatus(response.status);
+      if (ok) resolve(response);
+      else reject(Object.assign(new Error(`Request failed with status code ${response.status}`), { isAxiosError: true, config, response }));
+    });
+    const r = await lensRun('food', 'recipe-nutrition-usda', { id: 'r1' });
+    expect(r.data.ok).toBe(false);
+    expect(r.data.error).toBe('usda_unavailable');
+    expect(r.data.message).toBe("USDA FoodData Central didn't answer. Try again later.");
   });
 });

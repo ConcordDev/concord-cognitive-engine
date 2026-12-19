@@ -10,6 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// 'feed' and 'thread' left these lists: they now redirect to the Social lens. 'message' left the
+// FAB list: the rebuilt Messages page has no floating button (compose lives in its own toolbar).
 // 'dtus' left this list: its page is now the Binder shell (no hand-rolled FAB; fixed-bottom tray is its own surface).
 const FAB_PAGES = ['affect', 'cri', 'docs', 'inference', 'commonsense', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];
 const STRIP_PAGES = ['affect', 'cri', 'docs', 'inference', 'metalearning', 'attention', 'daily', 'hypothesis', 'metacognition', 'reflection'];

@@ -3,7 +3,7 @@
 // Week: seven placemats on a linen table runner. Drag a recipe from the shelf onto a meal, or
 // drag a planned dish to another day; tap "+ Add" for the same thing without dragging. Every cell
 // and day total is what meal-plan-week returns. The shopping list is built from this plan.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { addDays, daysAhead, food, isoDay, weekStart } from './kitchenApi';
 import type { Recipe } from './lib';
@@ -32,6 +32,17 @@ export function WeekRoom({ recipes, photos, onOpen, onChanged }: { recipes: Reci
     catch (e) { setErr(e instanceof Error ? e.message : 'Could not load the week.'); }
   }, [startIso]);
   useEffect(() => { void load(); }, [load]);
+  // On a phone the days stack, so the week would open at Monday. Bring
+  // today into view once the current week has loaded (desktop shows all
+  // seven at once and is left alone).
+  const todayRef = useRef<HTMLElement | null>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    if (scrolled.current || !week || !todayRef.current) return;
+    if (typeof window === 'undefined' || !window.matchMedia?.('(max-width: 860px)').matches) return;
+    scrolled.current = true;
+    todayRef.current.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+  }, [week]);
 
   const cellAt = useMemo(() => {
     const m = new Map<string, PlanCell>();
@@ -111,7 +122,7 @@ export function WeekRoom({ recipes, photos, onOpen, onChanged }: { recipes: Reci
         <div className="ct-runner">
           <div className="ct-days">
             {(week?.dates ?? []).map((d) => (
-              <section key={d} className="ct-mat" aria-label={dayName(d)} data-today={d === today}>
+              <section key={d} className="ct-mat" aria-label={dayName(d)} data-today={d === today} ref={d === today ? todayRef : undefined}>
                 <h3><span>{dayName(d)}</span>{d === today && <span className="ct-chip" style={{ minHeight: 22, fontSize: 11, padding: '0 8px' }}>Today</span>}</h3>
                 {SLOTS.map((slot) => {
                   const c = cellAt.get(`${d}|${slot}`);

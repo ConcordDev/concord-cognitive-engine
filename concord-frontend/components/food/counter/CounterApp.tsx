@@ -14,7 +14,7 @@ import { useRecipes } from './useRecipes';
 import { useAllergens } from './useAllergens';
 import { usePantry, usePhotos, useWeek, thisWeek } from './useKitchen';
 import { TonightRoom } from './TonightRoom';
-import { RecipesRoom } from './RecipesRoom';
+import { CookingMove, RecipesRoom } from './RecipesRoom';
 import { WeekRoom } from './WeekRoom';
 import { ListRoom } from './ListRoom';
 import { PantryRoom } from './PantryRoom';
@@ -94,6 +94,7 @@ export function CounterApp({ initialRoom = 'tonight', footer }: { initialRoom?: 
       </header>
 
       <main className="ct-counter" id="ct-main">
+        <CookingMove onMoved={async () => { await box.reload(); await pantry.refresh(); }} />
         {room === 'tonight' && (
           <TonightRoom box={box} pantry={pantry} week={week} photos={photos} flags={allergens.flags}
             onOpen={openRecipe} onCook={cook} onGo={go} onImport={startImport} />
