@@ -1,11 +1,11 @@
-// Pure helpers for the Recipe Tin: scaling that reads like a cook wrote it, timers pulled from
+// Pure helpers for the Counter: scaling that reads like a cook wrote it, timers pulled from
 // step text, and USDA safe minimum temperatures. No network, no state.
 
-export interface TinIngredient { item: string; qty: number | null; unit: string; raw?: string; aisle?: string | null }
-export interface TinRecipe {
+export interface Ingredient { item: string; qty: number | null; unit: string; raw?: string; aisle?: string | null }
+export interface Recipe {
   id: string; title: string; slot: string; servings: number;
   prepMin: number; cookMin: number; notes: string; tags: string[];
-  ingredients: TinIngredient[]; steps: string[];
+  ingredients: Ingredient[]; steps: string[];
   sourceUrl: string; sourceDomain: string;
   calories: number; protein: number; carbs: number; fat: number;
   avgRating: number; ratingCount: number; cookCount: number; lastCookedAt: string | null; photoCount: number;
@@ -40,7 +40,7 @@ export function normalizeUnit(unit: string): string {
   return ALIASES[u] || u;
 }
 
-export function scaleIngredient(ing: TinIngredient, factor: number): { qty: number | null; unit: string; text: string } {
+export function scaleIngredient(ing: Ingredient, factor: number): { qty: number | null; unit: string; text: string } {
   const unit = normalizeUnit(ing.unit);
   if (ing.qty == null) return { qty: null, unit, text: ing.raw || ing.item }; // "a pinch", "to taste": left as written
   let qty = ing.qty * factor; let u = unit;
@@ -91,7 +91,7 @@ const VULGAR: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, 
 const KNOWN_UNITS = new Set(['cup', 'tbsp', 'tsp', 'g', 'kg', 'ml', 'l', 'oz', 'lb', 'clove', 'cloves', 'can', 'cans', 'slice', 'slices', 'stick', 'sticks', 'bunch', 'pinch', 'dash', 'package', 'packages', 'piece', 'pieces']);
 
 /** "1 1/2 cups milk" → {qty 1.5, unit 'cup', item 'milk'}; "a pinch of salt" → qty null, kept as written. */
-export function parseIngredientLine(line: string): TinIngredient {
+export function parseIngredientLine(line: string): Ingredient {
   const raw = line.trim();
   if (!raw) return { item: '', qty: null, unit: '' };
   let rest = raw; let qty = 0; let found = false;
@@ -109,7 +109,7 @@ export function parseIngredientLine(line: string): TinIngredient {
   return { item: rest.trim() || raw, qty, unit: '', raw };
 }
 
-export function ingredientToLine(i: TinIngredient): string {
+export function ingredientToLine(i: Ingredient): string {
   if (i.qty == null) return i.raw || i.item;
   return [formatQty(i.qty), i.unit && i.unit !== 'item' ? i.unit : '', i.item].filter(Boolean).join(' ');
 }

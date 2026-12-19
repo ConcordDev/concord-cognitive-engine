@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { formatClock, parseTimers, safeTempFor, scaleIngredient, type TinRecipe } from './lib';
-import { tinFontVars } from './tinFonts';
+import { formatClock, parseTimers, safeTempFor, scaleIngredient, type Recipe } from './lib';
+import { counterFontVars } from './counterFonts';
 
 interface Running { key: string; label: string; endsAt: number; total: number }
 
@@ -44,7 +44,7 @@ function useNow(active: boolean): number {
 }
 
 export function CookMode({ recipe, servings, onClose, onDone }: {
-  recipe: TinRecipe; servings: number; onClose: () => void; onDone: () => Promise<{ item: string; used: number; left: number; unit: string }[] | void> | void;
+  recipe: Recipe; servings: number; onClose: () => void; onDone: () => Promise<{ item: string; used: number; left: number; unit: string }[] | void> | void;
 }) {
   const steps = recipe.steps;
   const [i, setI] = useState(0);
@@ -87,83 +87,93 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
     try { const r = await onDone(); setUsed(Array.isArray(r) ? r : []); setDone(true); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not record the cook.'); }
   }
 
+  const [prepped, setPrepped] = useState<Record<number, boolean>>({});
   const body = (
-    <div className={`tin tin-cook ${tinFontVars}`} role="dialog" aria-modal="true" aria-label={`Cooking ${recipe.title}`}>
-      <header className="tin-cook-top">
-        <button ref={closeRef} type="button" className="tin-btn" onClick={onClose}>Close</button>
-        <div className="tin-cook-head">
-          <h2 className="tin-title">{recipe.title}</h2>
-          <span className="tin-muted tin-mono" data-qty>Step {i + 1} of {steps.length}</span>
+    <div className={`ct ct-cook ${counterFontVars}`} role="dialog" aria-modal="true" aria-label={`Cooking ${recipe.title}`}>
+      <header className="ct-cook-top">
+        <button ref={closeRef} type="button" className="ct-btn" onClick={onClose}>Close</button>
+        <div className="ct-cook-head">
+          <h2 className="ct-h">{recipe.title}</h2>
+          <span className="ct-muted ct-mono" data-qty>Step {i + 1} of {steps.length}</span>
+          <div className="ct-cook-progress" aria-hidden="true">{steps.map((_, n) => <span key={n} data-done={n <= i} />)}</div>
         </div>
-        <button type="button" className="tin-btn" aria-expanded={showIng} onClick={() => setShowIng((v) => !v)}>Ingredients</button>
+        <button type="button" className="ct-btn" aria-expanded={showIng} onClick={() => setShowIng((v) => !v)}>Ingredients</button>
       </header>
 
-      {wake === 'unsupported' && <p className="tin-muted tin-cook-note">This browser cannot keep the screen on. Your screen may dim while you cook.</p>}
-
-      {showIng && (
-        <ul className="tin-cook-ing" aria-label="Ingredients">
+      {showIng ? (
+        <ul className="ct-mise" aria-label="Ingredients">
           {recipe.ingredients.map((g, n) => {
             const s = scaleIngredient(g, factor);
-            return <li key={n}>{s.text}</li>;
+            return <li key={n}><button type="button" className="ct-bowl" aria-pressed={!!prepped[n]} onClick={() => setPrepped((p) => ({ ...p, [n]: !p[n] }))}>{s.text}</button></li>;
           })}
         </ul>
-      )}
+      ) : <div aria-hidden="true" />}
 
       {done ? (
-        <main className="tin-cook-main" aria-live="polite">
-          <h3 className="tin-title" style={{ fontSize: 32 }}>Done. Enjoy it.</h3>
-          <p className="tin-muted">Stamped on the card with today's date.</p>
-          {used.length > 0 && <p className="tin-muted" data-testid="pantry-used">Used from your pantry: {used.map((u) => `${u.used} ${u.unit} ${u.item} (${u.left} left)`).join(', ')}.</p>}
-          <button type="button" className="tin-btn-primary tin-cook-big" onClick={onClose}>Back to the recipe</button>
+        <main className="ct-cook-main" aria-live="polite">
+          <p className="ct-cook-num">Done.</p>
+          <h3 className="ct-h" style={{ fontSize: 36 }}>Done. Enjoy it.</h3>
+          <p className="ct-muted">A notch is cut in this recipe&apos;s plate for today.</p>
+          {used.length > 0 && <p className="ct-note" data-testid="pantry-used">Used from your pantry: {used.map((u) => `${u.used} ${u.unit} ${u.item} (${u.left} left)`).join(', ')}.</p>}
+          <div><button type="button" className="ct-btn-go ct-cook-big" onClick={onClose}>Back to the kitchen</button></div>
         </main>
       ) : (
-        <main className="tin-cook-main" aria-live="polite">
-          <p className="tin-cook-step">{step}</p>
+        <main className="ct-cook-main" aria-live="polite">
+          {wake === 'unsupported' && <p className="ct-muted ct-small">This browser cannot keep the screen on. Your screen may dim while you cook.</p>}
+          <p className="ct-cook-num" aria-hidden="true">{i + 1}</p>
+          <p className="ct-cook-step">{step}</p>
           {temp && (
-            <p className="tin-chip" data-testid="safe-temp">
-              Safe to eat at <span className="tin-mono" data-qty>{temp.f}°F / {temp.c}°C</span> inside ({temp.label}){temp.restMin ? `, then rest ${temp.restMin} minutes` : ''}.
+            <p className="ct-temp" data-testid="safe-temp">
+              Safe to eat at <span className="ct-mono" data-qty>{temp.f}°F / {temp.c}°C</span> inside ({temp.label}){temp.restMin ? `, then rest ${temp.restMin} minutes` : ''}.
             </p>
           )}
           {stepTimers.length > 0 && (
-            <div className="tin-cook-timers">
+            <div className="ct-timer-chips">
               {stepTimers.map((sec, n) => {
                 const running = timers.find((t) => t.key === `${i}-${n}`);
                 return (
-                  <button key={n} type="button" className="tin-btn tin-chip-btn" disabled={!!running} onClick={() => startTimer(sec, n)}>
-                    {running ? 'Running' : 'Start'} <span className="tin-mono" data-qty>{formatClock(sec)}</span>
+                  <button key={n} type="button" className="ct-btn" disabled={!!running} onClick={() => startTimer(sec, n)}>
+                    {running ? 'On the burner' : 'Start'} <span className="ct-mono" data-qty>{formatClock(sec)}</span>
                   </button>
                 );
               })}
             </div>
           )}
-          {err && <p role="alert" className="tin-flag-red">{err}</p>}
+          {err && <p role="alert" className="ct-alert">{err}</p>}
         </main>
       )}
 
-      {timers.length > 0 && (
-        <ul className="tin-cook-running" aria-label="Timers">
+      {timers.length > 0 ? (
+        <ul className="ct-stove" aria-label="Timers" style={{ listStyle: 'none', margin: 0 }}>
           {timers.map((t) => {
             const left = Math.max(0, Math.ceil((t.endsAt - now) / 1000));
+            const frac = Math.min(1, left / Math.max(1, t.total));
             return (
-              <li key={t.key} className={left === 0 ? 'tin-timer-done' : ''}>
-                <svg className="tin-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" className="tin-ring-bg" /><circle cx="22" cy="22" r="19" className="tin-ring-fg" strokeDasharray={119.4} strokeDashoffset={119.4 * (1 - Math.min(1, left / Math.max(1, t.total)))} /></svg>
+              <li key={t.key} className="ct-burner" data-done={left === 0}>
+                <svg className="ct-burner-ring" viewBox="0 0 100 100" aria-hidden="true">
+                  <circle cx="50" cy="50" r="44" className="ct-grate" />
+                  <line x1="50" y1="2" x2="50" y2="24" className="ct-grate" /><line x1="50" y1="76" x2="50" y2="98" className="ct-grate" />
+                  <line x1="2" y1="50" x2="24" y2="50" className="ct-grate" /><line x1="76" y1="50" x2="98" y2="50" className="ct-grate" />
+                  <circle cx="50" cy="50" r="30" className="ct-flame-bg" />
+                  <circle cx="50" cy="50" r="30" className="ct-flame" strokeDasharray={188.5} strokeDashoffset={left === 0 ? 0 : 188.5 * (1 - frac)} />
+                </svg>
                 <span>{t.label}</span>
-                <span className="tin-mono tin-timer" data-qty role="timer" aria-label={left === 0 ? `${t.label} timer finished` : `${t.label} timer`}>{left === 0 ? "Time's up" : formatClock(left)}</span>
-                <button type="button" className="tin-btn" onClick={() => setTimers((all) => all.filter((x) => x.key !== t.key))}>{left === 0 ? 'Dismiss' : 'Cancel'}</button>
+                <span className="ct-mono ct-timer" data-qty role="timer" aria-label={left === 0 ? `${t.label} timer finished` : `${t.label} timer`}>{left === 0 ? "Time's up" : formatClock(left)}</span>
+                <button type="button" className="ct-btn" onClick={() => setTimers((all) => all.filter((x) => x.key !== t.key))}>{left === 0 ? 'Dismiss' : 'Cancel'}</button>
               </li>
             );
           })}
         </ul>
-      )}
+      ) : <div aria-hidden="true" />}
 
-      {!done && (
-        <footer className="tin-cook-nav">
-          <button type="button" className="tin-btn tin-cook-big" onClick={back} disabled={i === 0}>Back</button>
+      {!done ? (
+        <footer className="ct-cook-nav">
+          <button type="button" className="ct-btn ct-cook-big" onClick={back} disabled={i === 0}>Back</button>
           {i < steps.length - 1
-            ? <button type="button" className="tin-btn-primary tin-cook-big" onClick={next}>Next</button>
-            : <button type="button" className="tin-btn-primary tin-cook-big" onClick={finish}>Finish and stamp it</button>}
+            ? <button type="button" className="ct-btn-go ct-cook-big" onClick={next}>Next</button>
+            : <button type="button" className="ct-btn-go ct-cook-big" onClick={finish}>Finish, I cooked it</button>}
         </footer>
-      )}
+      ) : <div aria-hidden="true" />}
     </div>
   );
   return typeof document === 'undefined' ? null : createPortal(body, document.body);

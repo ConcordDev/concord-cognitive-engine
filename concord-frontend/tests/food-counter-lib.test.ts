@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { formatQty, scaleIngredient, parseTimers, formatClock, safeTempFor } from '@/components/food/tin/lib';
+import { formatQty, scaleIngredient, parseTimers, formatClock, safeTempFor } from '@/components/food/counter/lib';
 
-describe('Recipe Tin helpers', () => {
+describe('Counter helpers', () => {
   it('quantities read like a cook wrote them', () => {
     expect(formatQty(1.5)).toBe('1½');
     expect(formatQty(0.333)).toBe('⅓');
@@ -41,7 +41,7 @@ describe('Recipe Tin helpers', () => {
   });
 });
 
-import { parseIngredientLine, ingredientToLine } from '@/components/food/tin/lib';
+import { parseIngredientLine, ingredientToLine } from '@/components/food/counter/lib';
 describe('ingredient lines', () => {
   it('parses quantities, units and fractions', () => {
     expect(parseIngredientLine('2 cups flour')).toMatchObject({ qty: 2, unit: 'cup', item: 'flour' });
@@ -57,5 +57,41 @@ describe('ingredient lines', () => {
   it('round-trips to a line', () => {
     expect(ingredientToLine(parseIngredientLine('1 1/2 cups milk'))).toBe('1½ cup milk');
     expect(ingredientToLine(parseIngredientLine('a pinch of salt'))).toBe('a pinch of salt');
+  });
+});
+
+import { drawPlate, groupOf, hashSeed } from '@/components/food/counter/plateArt';
+
+describe('the plate is drawn from the recipe\'s own ingredients', () => {
+  it('sorts ingredients into food colours, longest phrase first', () => {
+    expect(groupOf('baby spinach')).toBe('green');
+    expect(groupOf('2 red onions')).toBe('purple');     // "red onion" beats "onion"
+    expect(groupOf('peanut butter')).toBe('brown');     // "peanut butter" beats "butter"
+    expect(groupOf('unsalted butter')).toBe('yellow');
+    expect(groupOf('Chopped Tomatoes')).toBe('red');
+    expect(groupOf('xanthan gum')).toBeNull();
+  });
+
+  it('draws one piece per recognised ingredient, counts the rest, and caps at nine', () => {
+    const d = drawPlate({ id: 'r1', ingredients: [{ item: 'rice', qty: 1, unit: 'cup' }, { item: 'xanthan gum', qty: null, unit: '' }, { item: 'peas', qty: 1, unit: 'cup' }] });
+    expect(d.blobs.map((b) => b.group)).toEqual(['starch', 'green']);
+    expect(d.unknown).toBe(1);
+    expect(d.empty).toBe(false);
+    const many = drawPlate({ id: 'r2', ingredients: Array.from({ length: 14 }, () => ({ item: 'carrot', qty: 1, unit: '' })) });
+    expect(many.blobs).toHaveLength(9);
+    expect(many.known).toBe(14);
+  });
+
+  it('is the same plate every time for the same recipe, and an empty plate when nothing is known', () => {
+    const r = { id: 'same', ingredients: [{ item: 'egg', qty: 2, unit: '' }, { item: 'cheese', qty: 1, unit: 'cup' }] };
+    expect(drawPlate(r)).toEqual(drawPlate(r));
+    expect(hashSeed('same')).toBe(hashSeed('same'));
+    expect(hashSeed('same')).not.toBe(hashSeed('other'));
+    expect(drawPlate({ id: 'x', ingredients: [] })).toEqual({ blobs: [], known: 0, unknown: 0, empty: true });
+  });
+
+  it('keeps every piece inside the plate\'s well', () => {
+    const d = drawPlate({ id: 'well', ingredients: ['rice', 'peas', 'carrot', 'egg', 'beef', 'milk', 'ham', 'fig', 'olives'].map((item) => ({ item, qty: 1, unit: '' })) });
+    for (const b of d.blobs) expect(Math.hypot(b.x - 50, b.y - 50)).toBeLessThanOrEqual(34);
   });
 });
