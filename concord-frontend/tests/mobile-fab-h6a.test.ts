@@ -1,6 +1,10 @@
 /**
  * H6a — hand-rolled lens FABs clear the 390px bottom nav and Help launcher,
  * and hand-rolled view strips neither show a native bar nor squeeze labels.
+ *
+ * Feed and Thread now redirect into Social; Message composes from the desk
+ * (keyboard `c` / TubeDesk) rather than a floating +. Those retired FABs
+ * are pinned at the destination instead of the old class string.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -24,6 +28,25 @@ describe('H6a/H6b mobile FAB + strips', () => {
     const s = src(l);
     expect(s).toMatch(/overflow-x-auto no-scrollbar/);
     expect(s).toMatch(/inline-flex shrink-0 items-center gap-2 whitespace-nowrap/);
+  });
+
+  it('feed and thread retire into Social, which keeps a phone compose control', () => {
+    expect(src('feed')).toContain("redirect('/lenses/social')");
+    expect(src('thread')).toContain("redirect('/lenses/social?view=threads')");
+    const social = src('social');
+    expect(social).toContain('commons-compose');
+    expect(social).toContain('aria-label="Write a post"');
+    expect(social).not.toContain('fixed bottom-8 right-8');
+  });
+
+  it('message composes from the desk and its view strip does not shrink tabs', () => {
+    const s = src('message');
+    expect(s).toContain("id: 'new-message'");
+    expect(s).toContain('setComposeSignal');
+    expect(s).toMatch(/overflow-x-auto/);
+    expect(s).toContain('no-scrollbar');
+    expect(s).toMatch(/inline-flex min-h-\[40px\] shrink-0 items-center gap-2 whitespace-nowrap/);
+    expect(s).not.toMatch(/fixed bottom-8 right-8 z-30/);
   });
 });
 

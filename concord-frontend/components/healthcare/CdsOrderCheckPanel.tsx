@@ -8,12 +8,12 @@
  */
 
 import { useState } from 'react';
-import { ShieldAlert, Loader2, AlertTriangle, CheckCircle } from 'lucide-react';
+import { ShieldAlert, Loader2, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
 interface CdsAlert { severity: 'major' | 'moderate'; code: string; message: string }
-interface CdsResult { orderName: string; orderKind: string; alerts: CdsAlert[]; alertCount: number; hasMajor: boolean; clean: boolean }
+interface CdsResult { patient?: { name: string; age: number | null }; coverage?: string[]; orderName: string; orderKind: string; alerts: CdsAlert[]; alertCount: number; hasMajor: boolean; clean: boolean }
 
 const ORDER_KINDS = ['lab', 'imaging', 'medication', 'referral', 'procedure'];
 
@@ -69,9 +69,14 @@ export function CdsOrderCheckPanel({ patientId }: { patientId: string }) {
         {!error && !result && (
           <div className="text-xs text-gray-400 text-center py-8">Enter a proposed order to screen it for advisories before placing it.</div>
         )}
+        {result && (
+          <p className="mb-2 text-[11px] text-gray-400">
+            Checking for {result.patient?.name || 'this patient'}{result.patient?.age != null ? `, ${result.patient.age} years old` : ''}.
+          </p>
+        )}
         {result && result.clean && (
-          <div className="flex items-center gap-2 text-xs text-emerald-300 px-2 py-3 bg-emerald-500/10 border border-emerald-500/20 rounded">
-            <CheckCircle className="w-4 h-4" /> No advisories for &ldquo;{result.orderName}&rdquo; — clear to place.
+          <div className="text-xs text-gray-300 px-2 py-3 bg-white/5 border border-white/10 rounded">
+            Nothing to flag for &ldquo;{result.orderName}&rdquo;. This check only looks at {(result.coverage || []).join(', ') || 'a short list of rules'}. It is not proof the order is safe.
           </div>
         )}
         {result && !result.clean && (

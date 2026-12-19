@@ -5,7 +5,7 @@
  * Extracted from system/page.tsx during consolidation.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { apiHelpers } from '@/lib/api/client';
@@ -82,9 +82,13 @@ export function useSystemCartograph() {
     ? Math.round((query.data.stats.coveragePresent / query.data.stats.coverageInScope) * 100)
     : 0;
 
+  const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
+
   const handleRefresh = () => {
     setRefreshKey((k) => k + 1);
-    setTimeout(() => query.refetch(), 100);
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => query.refetch(), 100);
   };
 
   return { ...query, heartbeats, coveragePct, handleRefresh, refreshKey };

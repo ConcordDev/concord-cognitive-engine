@@ -60,7 +60,7 @@ export default function MessageLensPage() {
     <LensShell lensId="message" asMain={false}>
       <div data-lens-theme="message" className="relative min-h-full px-3 pb-24 pt-4 sm:px-8 sm:pt-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <nav className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Message views">
+          <nav className="no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Message views">
             {VIEWS.map((v) => {
               const Icon = v.icon;
               const on = active === v.id;
@@ -72,7 +72,7 @@ export default function MessageLensPage() {
                   aria-current={on ? 'page' : undefined}
                   title={`${v.hint} (${v.keys})`}
                   className={cn(
-                    'inline-flex min-h-[40px] items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] transition-colors',
+                     'inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 text-[14px] transition-colors',
                     on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200',
                   )}
                 >

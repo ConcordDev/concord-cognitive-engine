@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Sparkles, Loader2, FileText, Copy, Send, Mic } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface SOAP { chiefComplaint: string; subjective: string; objective: string; plan: string; assessment: string }
 interface Patient { id: string; firstName: string; lastName: string; mrn: string }
@@ -15,6 +16,7 @@ export function AIScribePanel({
   encounter?: Encounter | null;
   onApplied?: () => void;
 }) {
+  const [notice, setNotice] = useState<Notice>(null);
   const [raw, setRaw] = useState('');
   const [loading, setLoading] = useState(false);
   const [soap, setSoap] = useState<SOAP | null>(null);
@@ -24,7 +26,7 @@ export function AIScribePanel({
 
   async function transcribe() {
     if (raw.trim().length < 30) {
-      alert('Transcript too short (need 30+ chars).');
+      setNotice({ text: String('Transcript too short (need 30+ chars).'), tone: 'error' });
       return;
     }
     setLoading(true);
@@ -32,7 +34,7 @@ export function AIScribePanel({
     setApplied(false);
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'ai-scribe', input: { text: raw } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setSoap(r.data?.result?.soap as SOAP);
       setSource(r.data?.result?.source);
     } catch (e) { console.error('[Scribe] failed', e); }
@@ -45,7 +47,7 @@ export function AIScribePanel({
     interface SRInstance { continuous: boolean; interimResults: boolean; lang: string; start(): void; stop(): void; onresult: (e: SREvent) => void; onerror: (e: { error: string }) => void; onend: () => void }
     interface SREvent { resultIndex: number; results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }> }
     const SR = (window as unknown as { SpeechRecognition?: SRType; webkitSpeechRecognition?: SRType }).SpeechRecognition || (window as unknown as { webkitSpeechRecognition?: SRType }).webkitSpeechRecognition;
-    if (!SR) { alert('Browser does not support voice dictation. Try Chrome/Edge.'); return; }
+    if (!SR) { setNotice({ text: String('Browser does not support voice dictation. Try Chrome/Edge.'), tone: 'error' }); return; }
     const rec = new SR();
     rec.continuous = true;
     rec.interimResults = true;
@@ -90,6 +92,7 @@ export function AIScribePanel({
         objective: soap.objective,
         assessment: soap.assessment,
         plan: soap.plan,
+        aiDraft: true,
       } });
       setApplied(true);
       onApplied?.();
@@ -101,12 +104,13 @@ export function AIScribePanel({
     const formatted = `Chief Complaint: ${soap.chiefComplaint}\n\nSUBJECTIVE:\n${soap.subjective}\n\nOBJECTIVE:\n${soap.objective}\n\nASSESSMENT:\n${soap.assessment}\n\nPLAN:\n${soap.plan}`;
     try {
       await navigator.clipboard.writeText(formatted);
-      alert('SOAP note copied to clipboard.');
+      setNotice({ text: String('SOAP note copied to clipboard.'), tone: 'ok' });
     } catch (e) { console.error('[Scribe] copy', e); }
   }
 
   return (
     <div className="bg-lattice-deep border border-cyan-500/15 rounded-lg overflow-hidden">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <Sparkles className="w-4 h-4 text-cyan-400" />
         <span className="text-sm font-semibold text-gray-200">AI Scribe — raw note → structured SOAP</span>
