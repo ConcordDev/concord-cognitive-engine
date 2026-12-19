@@ -1283,14 +1283,9 @@ export function ClinicalArtifactsPanel() {
           <p className="text-sm text-blue-200">
             Not medical advice. This tool assists with record organization only. It is not a
             certified EHR and should not be used for clinical decision-making. Always consult a
-            qualified healthcare provider. Consult applicable regulations (HIPAA, etc.) for your
-            jurisdiction.
+            qualified healthcare provider.
           </p>
           <div className="flex items-center gap-3 mt-1">
-            <span className="flex items-center gap-1 text-xs text-blue-400/70">
-              <ShieldCheck className="w-3 h-3" />
-              HIPAA Aware
-            </span>
             <span className="flex items-center gap-1 text-xs text-blue-400/70">
               <BadgeCheck className="w-3 h-3" />
               Audit Trail

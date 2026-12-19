@@ -7,7 +7,7 @@
 // grader credits it as a behavioral invocation.
 //
 // The OpenFDA / RxNorm / NADAC network macros (drugInteractionCheck, drug-label,
-// adverse-events, price-lookup, pill-identify, interaction-grade, feed) are NOT
+// adverse-events, price-lookup, pill-identify, feed) are NOT
 // exercised here — they hit the live internet (blocked by the no-egress preload)
 // and are non-deterministic. They're intentionally skipped per the honest-only rule.
 //
@@ -174,7 +174,7 @@ describe("pharmacy — adherence math (shared ctx)", () => {
   it("adherence-report: taken vs scheduled drives the per-med pct", async () => {
     const add = await lensRun("pharmacy", "med-add", { params: { name: "Atorvastatin", quantity: 90 } }, ctx);
     const medId = add.result.medication.id;
-    // one daily dose → over 30 days scheduled = 30
+    // one daily dose; the schedule is new today, so only today counts as scheduled (P5)
     await lensRun("pharmacy", "schedule-set", { params: { medId, times: ["21:00"] } }, ctx);
     // log 3 taken today (counted as within the 30-day window)
     for (let i = 0; i < 3; i++) {
@@ -185,9 +185,9 @@ describe("pharmacy — adherence math (shared ctx)", () => {
     assert.equal(rep.result.windowDays, 30);
     const m = rep.result.perMed.find((x) => x.medId === medId);
     assert.ok(m, "the med should appear in the report");
-    assert.equal(m.scheduled, 30); // perDay(1) * 30 days
+    assert.equal(m.scheduled, 1); // perDay(1) * 1 day the schedule has existed
     assert.equal(m.taken, 3);
-    assert.equal(m.pct, 10); // round(3/30 * 100)
+    assert.equal(m.pct, 100); // capped: more taken than scheduled never reads above 100
   });
 });
 

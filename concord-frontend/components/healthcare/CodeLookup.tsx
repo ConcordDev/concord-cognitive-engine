@@ -3,10 +3,12 @@
 import { useState } from 'react';
 import { Database, Search, Loader2, Copy } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface Match { code: string; description: string }
 
 export function CodeLookup() {
+  const [notice, setNotice] = useState<Notice>(null);
   const [q, setQ] = useState('');
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(false);
@@ -23,7 +25,7 @@ export function CodeLookup() {
     setLoading(true);
     try {
       const r = await lensRun({ domain: 'healthcare', action: system === 'icd' ? 'icd10-search' : 'cpt-search', input: { q } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setMatches((r.data?.result?.matches || []) as Match[]);
       setSource(r.data?.result?.source || '');
     } catch (e) { console.error('[CodeLookup] failed', e); }
@@ -36,6 +38,7 @@ export function CodeLookup() {
 
   return (
     <div className="bg-lattice-deep border border-cyan-500/15 rounded-lg overflow-hidden">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <Database className="w-4 h-4 text-cyan-400" />
         <span className="text-sm font-semibold text-gray-200">{system === 'icd' ? 'ICD-10-CM lookup' : 'CPT/HCPCS lookup'}</span>

@@ -60,11 +60,13 @@ describe('LiveFeed domain prop — every lens page passes its own domain (or a d
 
   it('found at least the lenses known to mount LiveFeed (sanity check the scan itself works)', () => {
     const lensesFound = new Set(usages.map((u) => u.lens));
-    expect(lensesFound.has('healthcare')).toBe(true);
-    // Food dropped LiveFeed in the Counter redesign: its "Food Safety Wire" was really WHO
-    // outbreak news. The Pantry room now shows FDA food recalls (RecallBoard) instead.
-    expect(lensesFound.has('government')).toBe(true);
+    // Healthcare dropped LiveFeed with the honesty-chrome pass. Food dropped it in
+    // the Counter redesign: its "Food Safety Wire" was really WHO outbreak news.
+    // The Pantry room now shows FDA food recalls (RecallBoard) instead.
+    expect(lensesFound.has('healthcare')).toBe(false);
     expect(lensesFound.has('food')).toBe(false);
+    expect(lensesFound.has('agriculture')).toBe(true);
+    expect(lensesFound.has('government')).toBe(true);
   });
 
   it('every LiveFeed domain= usage matches its own lens or a documented shared domain', () => {

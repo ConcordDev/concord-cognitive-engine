@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { LensShell } from '@/components/lens/LensShell';
-import { DepthBadge } from '@/components/lens/DepthBadge';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { PharmacyOverview } from '@/components/pharmacy/PharmacyOverview';
 import { PharmacyRxSection } from '@/components/pharmacy/PharmacyRxSection';
@@ -41,8 +40,6 @@ export default function PharmacyLensPage() {
 
   return (
     <LensShell lensId="pharmacy" asMain={false}>
-
-      <DepthBadge lensId="pharmacy" size="sm" className="ml-2" />
 
       <NorthStarFrame
         lensId="pharmacy"

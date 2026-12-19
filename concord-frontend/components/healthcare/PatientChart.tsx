@@ -137,7 +137,7 @@ export function PatientChart() {
           <span className="ml-auto text-[10px] text-gray-400">{record.allergies.length}</span>
         </header>
         {record.allergies.length === 0 ? (
-          <div className="px-4 py-6 text-center text-xs text-gray-400">No known drug allergies (NKDA)</div>
+          <div className="px-4 py-6 text-center text-xs text-gray-400">No allergies recorded yet</div>
         ) : (
           <ul className="divide-y divide-white/5">
             {record.allergies.map((a, i) => (
