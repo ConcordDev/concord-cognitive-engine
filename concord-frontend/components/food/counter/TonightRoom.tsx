@@ -66,7 +66,7 @@ export function TonightRoom({ box, pantry, week, photos, flags, onOpen, onCook, 
               <p className="ct-eyebrow">{tonight.slot === 'Dinner' ? 'Tonight' : `Today · ${tonight.slot}`}</p>
               <h2 className="ct-h">{tonightRecipe.title}</h2>
               <div className="ct-hero-meta">
-                <span className="ct-chip ct-mono">{tonight.servings} servings</span>
+                <span className="ct-chip ct-mono">{tonight.servings} {tonight.servings === 1 ? 'serving' : 'servings'}</span>
                 {(tonightRecipe.prepMin + tonightRecipe.cookMin) > 0 && <span className="ct-chip ct-mono">{tonightRecipe.prepMin + tonightRecipe.cookMin} min</span>}
                 <CookTally recipe={tonightRecipe} />
                 {flags[tonightRecipe.id]?.length ? <span className="ct-chip ct-chip-alert">Contains {flags[tonightRecipe.id].join(', ')}</span> : null}

@@ -280,8 +280,14 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
 .ct-slot { border-radius: 12px; padding: 6px; min-height: 64px; display: grid; gap: 4px; align-content: start; border: 1.5px dashed transparent; transition: border-color 120ms ease, background-color 120ms ease; }
 .ct-slot[data-over='true'] { border-color: var(--ct-go); background: var(--ct-saffron-soft); }
 .ct-slot-label { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ct-ink-2); }
-.ct-slot-dish { display: flex; gap: 8px; align-items: center; min-width: 0; }
-.ct-slot-dish strong { font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.ct-slot-dish { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; }
+.ct-slot-dish strong { flex: 1 1 7em; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
+/* Seven days and the shelf only fit side by side on a wide screen; below
+   that the shelf moves under the week so each day keeps a readable width. */
+@media (max-width: 1600px) and (min-width: 861px) {
+  .ct-week-wrap { grid-template-columns: minmax(0, 1fr); }
+  .ct-week-wrap .ct-shelf-list { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); max-height: none; }
+}
 .ct-shelf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 70vh; overflow-y: auto; }
 .ct-drag { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--ct-enamel); border: 1px solid var(--ct-line); cursor: grab; font-size: 14px; font-weight: 600; }
 .ct-drag:active { cursor: grabbing; }
@@ -307,7 +313,7 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
 
 /* ── Pantry: jars on shelves ───────────────────────────────────────────────────────────── */
 .ct-pantry { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
-.ct-pantry-form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items: end; }
+.ct-pantry-form { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); align-items: end; }
 .ct-pantry-form label { min-width: 0; }
 .ct-pantry-form input, .ct-pantry-form select { width: 100%; min-width: 0; box-sizing: border-box; }
 .ct-shelf { display: grid; gap: 6px; }
@@ -392,6 +398,11 @@ button.ct-chip[aria-pressed='true'] { background: var(--ct-ink); color: var(--ct
   .ct-tabbar .ct-room { flex: 1 1 0; width: auto; min-width: 0; height: 56px; box-shadow: none; font-size: 11px; }
   .ct-tabbar .ct-room kbd { display: none; }
   .ct-cook-nav { grid-template-columns: 1fr 1.6fr; }
+}
+/* Below 768px the platform's own bottom nav (56px plus the safe area) is
+   fixed at the very bottom, so the kitchen's room bar sits just above it. */
+@media (max-width: 767px) {
+  .ct-tabbar { bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)); padding-bottom: 6px; }
 }
 
 /* ── Print: a recipe card, or the shopping list ───────────────────────────────────────── */

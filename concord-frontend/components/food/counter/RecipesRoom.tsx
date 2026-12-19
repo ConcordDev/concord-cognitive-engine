@@ -321,7 +321,7 @@ function RecipePage({ recipe, box, photos, pantryNames, flags, onBack, onCook, o
                 <div><strong>{Math.round(recipe.carbs / (recipe.servings || 1))} g</strong>carbs</div>
                 <div><strong>{Math.round(recipe.fat / (recipe.servings || 1))} g</strong>fat</div>
               </div>
-              <p className="ct-notice">From the numbers saved with this recipe, divided by its {recipe.servings} servings. Not nutritional or dietary advice.</p>
+              <p className="ct-notice">From the numbers saved with this recipe, divided by its {recipe.servings} {recipe.servings === 1 ? 'serving' : 'servings'}. Not nutritional or dietary advice.</p>
             </section>
           )}
           <section className="ct-card ct-pad ct-stack ct-noprint" aria-labelledby="ct-ph-h">
@@ -345,7 +345,7 @@ function RecipePage({ recipe, box, photos, pantryNames, flags, onBack, onCook, o
             <h3 id="ct-hi-h" className="ct-h" style={{ fontSize: 20 }}>When you made it</h3>
             {history === null ? <p className="ct-muted ct-small" aria-busy="true">Loading…</p> : history.length === 0 ? <p className="ct-muted ct-small">Not cooked yet. Finish it in Cook Mode or press “I cooked this”.</p> : (
               <ul className="ct-history">
-                {history.slice(0, 8).map((h) => <li key={h.id}><span className="ct-mono">{new Date(h.cookedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span> · {h.servings} servings{h.note ? ` · ${h.note}` : ''}</li>)}
+                {history.slice(0, 8).map((h) => <li key={h.id}><span className="ct-mono">{new Date(h.cookedAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span> · {h.servings} {h.servings === 1 ? 'serving' : 'servings'}{h.note ? ` · ${h.note}` : ''}</li>)}
               </ul>
             )}
           </section>
