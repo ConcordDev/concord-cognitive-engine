@@ -15,6 +15,12 @@ const CLASS_NOTE: Record<string, string> = {
   'Class III': 'unlikely to cause harm',
 };
 
+/** The product's name: the FDA text before its first ";" or ingredient list, kept short. */
+function productName(p: string): string {
+  const name = p.split(/;|\bingredients?\b\s*:/i)[0].trim();
+  return name.length > 140 ? `${name.slice(0, 139).trimEnd()}…` : name;
+}
+
 export function RecallBoard({ pantryKey }: { pantryKey: string }) {
   const [data, setData] = useState<Resp | null>(null);
   const [err, setErr] = useState('');
@@ -44,7 +50,7 @@ export function RecallBoard({ pantryKey }: { pantryKey: string }) {
         <ul className="ct-recall-list">
           {shown.map((r) => (
             <li key={r.id || r.product} data-hit={r.pantryHits.length > 0}>
-              <p className="ct-small"><strong>{r.product}</strong></p>
+              <p className="ct-small" title={r.product}><strong>{productName(r.product)}</strong></p>
               <p className="ct-small">{r.reason}</p>
               <p className="ct-muted ct-small ct-mono">
                 {[r.firm, r.classification && `${r.classification}${CLASS_NOTE[r.classification] ? ` (${CLASS_NOTE[r.classification]})` : ''}`, r.reportDate && new Date(`${r.reportDate}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }), r.distribution].filter(Boolean).join(' · ')}

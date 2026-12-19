@@ -1859,9 +1859,9 @@ export default function registerFoodActions(registerLensAction) {
     try {
       vis = imageB64 ? await callVision(imageB64, prompt) : await callVisionUrl(imageUrl, prompt);
     } catch (e) {
-      return { ok: false, error: "photo_reader_unavailable", message: `The photo reader isn't reachable right now (${e instanceof Error ? e.message : String(e)}).` };
+      return { ok: false, error: "photo_reader_unavailable", reason: e instanceof Error ? e.message : String(e), message: "The photo reader isn't reachable right now. You can type the recipe in yourself." };
     }
-    if (!vis?.ok) return { ok: false, error: "photo_reader_unavailable", message: vis?.error || "The photo reader didn't answer." };
+    if (!vis?.ok) return { ok: false, error: "photo_reader_unavailable", reason: String(vis?.error || "no_answer"), message: "The photo reader isn't reachable right now. You can type the recipe in yourself." };
     let parsed;
     try {
       const m = /\{[\s\S]*\}/.exec(String(vis.content || ""));
@@ -1992,6 +1992,10 @@ export default function registerFoodActions(registerLensAction) {
     const limit = Math.max(1, Math.min(50, Math.round(Number(params.limit) || 20)));
     const recalls = (s.data?.results || []).slice(0, limit).map((x) => {
       const product = String(x.product_description || "").slice(0, 600);
+      // Match only the product's name: the text before its first ";" or an
+      // "Ingredients" list, so a pantry "milk" doesn't flag every cheese
+      // whose ingredients name milk.
+      const nameOnly = product.split(/;|\bingredients?\b\s*:/i)[0].slice(0, 160);
       return {
         id: String(x.recall_number || ""),
         product,
@@ -2001,7 +2005,7 @@ export default function registerFoodActions(registerLensAction) {
         status: String(x.status || ""),
         distribution: String(x.distribution_pattern || "").slice(0, 300),
         reportDate: iso(x.report_date),
-        pantryHits: res.filter(([, re]) => re.test(product)).map(([n]) => n),
+        pantryHits: res.filter(([, re]) => re.test(nameOnly)).map(([n]) => n),
       };
     });
     return { ok: true, result: { recalls, source: "U.S. FDA (openFDA food enforcement reports)", fetchedAt: s.fetchedAt, stale: s.stale } };

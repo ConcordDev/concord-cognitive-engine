@@ -196,3 +196,15 @@ describe("food.food-recalls", () => {
     assert.deepEqual(e.result.recalls, []);
   });
 });
+
+describe("food.food-recalls — name-only matching", () => {
+  it("a pantry name in a product's ingredient list doesn't count", async () => {
+    setupFoodFeedTest(() => res({ results: [
+      { recall_number: "F-9", product_description: "a.) FAMILY FARMSTEAD brand RAW CHEDDAR; 8oz; INGREDIENTS: UNPASTEURIZED MILK, SALT", reason_for_recall: "Listeria", classification: "Class I", report_date: "20261201" },
+      { recall_number: "F-10", product_description: "Whole Milk, 1 gallon; Ingredients: milk, vitamin D", reason_for_recall: "Undeclared", classification: "Class II", report_date: "20261202" },
+    ] }));
+    await call("pantry-add", { itemName: "milk" });
+    const r = await call("food-recalls", {});
+    assert.deepEqual(r.result.recalls.map((x) => x.pantryHits), [[], ["milk"]]);
+  });
+});
