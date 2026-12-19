@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { formatClock, parseTimers, safeTempFor, scaleIngredient, type TinRecipe } from './lib';
 import { tinFontVars } from './tinFonts';
 
-interface Running { key: string; label: string; endsAt: number }
+interface Running { key: string; label: string; endsAt: number; total: number }
 
 /** Keeps the screen on while cooking. Says so when the browser will not. */
 function useWakeLock(): 'on' | 'off' | 'unsupported' {
@@ -64,7 +64,7 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
   useEffect(() => { closeRef.current?.focus(); }, []);
   const startTimer = useCallback((sec: number, n: number) => {
     const key = `${i}-${n}`;
-    setTimers((t) => (t.some((x) => x.key === key) ? t : [...t, { key, label: `Step ${i + 1}`, endsAt: Date.now() + sec * 1000 }]));
+    setTimers((t) => (t.some((x) => x.key === key) ? t : [...t, { key, label: `Step ${i + 1}`, endsAt: Date.now() + sec * 1000, total: sec }]));
   }, [i]);
   const next = useCallback(() => setI((v) => Math.min(steps.length - 1, v + 1)), [steps.length]);
   const back = useCallback(() => setI((v) => Math.max(0, v - 1)), []);
@@ -146,6 +146,7 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
             const left = Math.max(0, Math.ceil((t.endsAt - now) / 1000));
             return (
               <li key={t.key} className={left === 0 ? 'tin-timer-done' : ''}>
+                <svg className="tin-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" className="tin-ring-bg" /><circle cx="22" cy="22" r="19" className="tin-ring-fg" strokeDasharray={119.4} strokeDashoffset={119.4 * (1 - Math.min(1, left / Math.max(1, t.total)))} /></svg>
                 <span>{t.label}</span>
                 <span className="tin-mono tin-timer" data-qty role="timer" aria-label={left === 0 ? `${t.label} timer finished` : `${t.label} timer`}>{left === 0 ? "Time's up" : formatClock(left)}</span>
                 <button type="button" className="tin-btn" onClick={() => setTimers((all) => all.filter((x) => x.key !== t.key))}>{left === 0 ? 'Dismiss' : 'Cancel'}</button>

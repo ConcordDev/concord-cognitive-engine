@@ -205,6 +205,7 @@ export function RecipeBox({ box, onCook, startImport, flags, onGo }: { box: Box;
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [importing, setImporting] = useState(!!startImport);
   const [starting, setStarting] = useState(false);
+  const [divider, setDivider] = useState<string>('All');
   async function addStarters() {
     setStarting(true);
     try { for (const r of STARTER_RECIPES) await box.add(r); } catch { /* the box shows its own error */ } finally { setStarting(false); }
@@ -212,8 +213,9 @@ export function RecipeBox({ box, onCook, startImport, flags, onGo }: { box: Box;
   const open = box.recipes.find((r) => r.id === openId) || null;
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    return t ? box.recipes.filter((r) => `${r.title} ${r.tags.join(' ')} ${r.ingredients.map((i) => i.item).join(' ')}`.toLowerCase().includes(t)) : box.recipes;
-  }, [box.recipes, q]);
+    const byDivider = divider === 'All' ? box.recipes : box.recipes.filter((r) => (r.slot || 'Other') === divider);
+    return t ? byDivider.filter((r) => `${r.title} ${r.tags.join(' ')} ${r.ingredients.map((i) => i.item).join(' ')}`.toLowerCase().includes(t)) : byDivider;
+  }, [box.recipes, q, divider]);
 
   if (open) {
     return (
@@ -245,11 +247,18 @@ export function RecipeBox({ box, onCook, startImport, flags, onGo }: { box: Box;
           </div>
         </div>
       )}
+      {box.recipes.length > 0 && (
+        <div className="tin-dividers" role="group" aria-label="Card file sections">
+          {['All', 'Breakfast', 'Lunch', 'Dinner', 'Snack', 'Other'].filter((d) => d === 'All' || box.recipes.some((r) => (r.slot || 'Other') === d)).map((d) => (
+            <button key={d} type="button" className="tin-divider" aria-pressed={divider === d} onClick={() => setDivider(d)}>{d}</button>
+          ))}
+        </div>
+      )}
       {box.loaded && box.recipes.length > 0 && list.length === 0 && <p className="tin-muted">Nothing matches “{q}”.</p>}
       <ul className="tin-grid" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-        {list.map((r) => (
-          <li key={r.id}>
-            <button type="button" className={`tin-card tin-index-card ${r.sourceDomain ? 'tin-clip' : ''}`} onClick={() => setOpenId(r.id)} aria-label={`Open ${r.title}`}>
+        {list.map((r, n) => (
+          <li key={r.id} className="tin-tilt" style={{ ['--tilt' as string]: `${[-1.4, 0.9, -0.5, 1.5, -1.0, 0.4][n % 6]}deg` }}>
+            <button type="button" className={`tin-card tin-index-card tin-ruled ${r.sourceDomain ? 'tin-clip' : ''}`} onClick={() => setOpenId(r.id)} aria-label={`Open ${r.title}`}>
               <span className="tin-title" style={{ fontSize: 18, lineHeight: '24px', display: 'block' }}>{r.title}</span>
               <span className="tin-muted tin-mono" style={{ fontSize: 13, display: 'block', marginTop: 4 }}>
                 serves {r.servings}{r.prepMin + r.cookMin ? ` · ${r.prepMin + r.cookMin} min` : ''}
