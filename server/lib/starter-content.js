@@ -300,11 +300,13 @@ export function executeStarterCraft(db, userId, recipeId) {
       if (outputType === "material") {
         // A crafted material is a supply: stack it in player_inventory.
         addInventoryItem(db, userId, "iron_ingot", recipe.output.name, 1);
-      } else       db.prepare(`INSERT INTO dtus (id, type, title, creator_id, data, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?)`)
-        .run(outputId, outputType, recipe.output.name, userId,
-             JSON.stringify({ ...recipe.output, craftedFrom: recipeId }),
-             Math.floor(Date.now() / 1000));
+      } else {
+        db.prepare(`INSERT INTO dtus (id, type, title, creator_id, data, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(outputId, outputType, recipe.output.name, userId,
+               JSON.stringify({ ...recipe.output, craftedFrom: recipeId }),
+               Math.floor(Date.now() / 1000));
+      }
     })();
   } catch (e) {
     return { ok: false, error: String(e.message || e) };

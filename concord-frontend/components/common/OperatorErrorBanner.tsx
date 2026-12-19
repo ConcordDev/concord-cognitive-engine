@@ -4,6 +4,7 @@ import { AlertTriangle, Copy, Shield, X } from 'lucide-react';
 import { useMemo, useEffect, useState } from 'react';
 import { useUIStore } from '@/store/ui';
 import { usePathname } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
 
 function _reasonToAction(reason?: string): string {
   if (!reason) return 'Check request details and try again.';
@@ -24,6 +25,9 @@ export function OperatorErrorBanner() {
   const clearRequestErrors = useUIStore((state) => state.clearRequestErrors);
   const authPosture = useUIStore((state) => state.authPosture);
   const pathname = usePathname();
+  const { user } = useAuth();
+  // Debug surfaces are for operators. Everyone else sees the plain message beside the control that failed.
+  const isOperator = ['owner', 'admin', 'founder', 'sovereign'].includes(String(user?.role || ''));
   const [dismissed, setDismissed] = useState(true); // Hidden by default
 
   const latest = requestErrors[requestErrors.length - 1];
@@ -62,7 +66,7 @@ export function OperatorErrorBanner() {
   };
 
   // Don't show on auth pages or when no errors
-  if (!latest || SUPPRESSED_PATHS.includes(pathname)) return null;
+  if (!isOperator || !latest || SUPPRESSED_PATHS.includes(pathname)) return null;
 
   // Show a subtle indicator instead of the full banner
   if (dismissed) {

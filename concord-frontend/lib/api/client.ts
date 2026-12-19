@@ -73,6 +73,8 @@ if (typeof window !== 'undefined') {
 declare module 'axios' {
   interface AxiosRequestConfig {
     concordBackground?: boolean;
+    /** The caller shows this request's refusal next to the control; no global toast. */
+    inlineError?: boolean;
   }
 }
 
@@ -867,7 +869,7 @@ api.interceptors.response.use(
         } else if (toastStatus && toastStatus >= 500 && !isBackgroundFetch && !isGeocoderUnavailableResponse(error)) {
           store.addToast({ type: 'error', message: 'Something went wrong on our end. Please try again.' });
         } else if (toastStatus === 400 && !isBackgroundFetch) {
-          const rejected = rejectedWriteMessage(toastStatus, data, error.config?.method);
+          const rejected = error.config?.inlineError ? null : rejectedWriteMessage(toastStatus, data, error.config?.method);
           if (rejected) store.addToast({ type: 'error', message: rejected });
         } else if (!error.response && !isBackgroundFetch) {
           store.addToast({ type: 'error', message: unreachableApiMessage() });

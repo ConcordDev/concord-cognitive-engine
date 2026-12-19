@@ -197,19 +197,18 @@ describe('Mail lens page — four UX states', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: /compose/i })).toBeInTheDocument());
     fireEvent.click(screen.getByRole('tab', { name: /compose/i }));
 
-    const recipientInput = await screen.findByPlaceholderText(/search by username or paste a userid/i);
+    const recipientInput = await screen.findByPlaceholderText(/name or @handle/i);
     fireEvent.change(recipientInput, { target: { value: 'za' } });
 
     // Debounced (300ms) — wait for the search to resolve and render a result.
-    const resultButton = await screen.findByRole('button', { name: /zara/i }, { timeout: 2000 });
+    const resultButton = await screen.findByRole('option', { name: /zara/i }, { timeout: 2000 });
     expect(apiGetMock).toHaveBeenCalledWith('/api/social/users/search', { params: { q: 'za' } });
 
     fireEvent.click(resultButton);
 
-    // Selecting a result fills the recipient field with the REAL id, not free text.
-    expect((recipientInput as HTMLInputElement).value).toBe('user_real_42');
-
-    // Result list closes after selection — no leftover autocomplete row.
-    expect(screen.queryByRole('button', { name: /zara/i })).not.toBeInTheDocument();
+    // Selecting a result shows a name chip (the REAL id is held, never shown) and closes the list.
+    expect(screen.getByTestId('recipient-chip').textContent).toMatch(/Zara/);
+    expect(screen.getByTestId('recipient-chip').textContent).not.toMatch(/user_real_42/);
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
 });

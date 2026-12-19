@@ -66,6 +66,14 @@ function makeMockMarker() {
 // constructor" — regular `function` expressions are required here (a
 // constructor that explicitly returns an object substitutes that object for
 // the implicit `this`, which is exactly the mock-swap this file wants).
+// This file tests the map with WebGL present. jsdom has no WebGL2, so the
+// page-safety check (lib/maplibre/webgl) is told it's there; the no-WebGL
+// path is covered by tests/operations-map-step1.test.tsx.
+vi.mock('@/lib/maplibre/webgl', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/maplibre/webgl')>()),
+  hasWebGL2: () => true,
+}));
+
 vi.mock('maplibre-gl', () => {
   return {
     Map: vi.fn().mockImplementation(function () { return makeMockMap(); }),

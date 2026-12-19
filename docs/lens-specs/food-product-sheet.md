@@ -1,6 +1,6 @@
 # Food — product sheet
 
-Status: stages 0–5 drafted, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
+Status: built (PRs #3327, #3328, then the Counter redesign) · last updated 2026-12-19 · builder: open · tester: open
 
 **One line:** cook at home with less waste: keep your recipes, plan the week, shop once from a list that knows your pantry, and cook from a screen you can read with flour on your hands.
 
@@ -60,7 +60,11 @@ Won't do: diet plans or calorie targets by default; medical nutrition advice ("N
 | Safety · allergens | Allergen check against the household | Must | per person allergies | none | **new** check | peanut recipe warns |
 | Log · cooked | Cook history | Expected | date, notes, rating | none | cook history | "cooked 3 times" shows |
 
-## 3. Identity (pitch: three directions, owner picks)
+## 3. Identity
+
+**Shipped (2026-12-19): The Counter.** The Recipe Tin shipped first (#3327/#3328) but reused Retail's chalkboard and its Caveat face plus faces claimed by Art (Young Serif) and Photos (Hanken Grotesk), and the page still sat in the shared frame, so it broke both hard rules of `docs/LENS_REDESIGN_PLAYBOOK.md`. The Counter replaces it: a terrazzo counter under a glazed-tile backsplash; plates drawn from each recipe's ingredients with a rim notch per cook; Tonight as the home room; the week as a linen runner; a grocery pad; pantry jars; Cook Mode burners. Registry row added. The original pitches are kept below for the record.
+
+### Original pitches (Dec 17)
 
 **A. The Recipe Tin (recommended).** A family's enamel recipe tin full of index cards, splattered and annotated: tin cream, a little rust, pencil notes, one paprika red.
 - **Signature: the cooked stamp.** When the server records that you cooked a recipe, its card gets a small dated stamp, and the stamps build up on favourite cards over time. A recipe imported from the web gets a "clipped" corner showing its source.

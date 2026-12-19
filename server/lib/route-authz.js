@@ -36,7 +36,9 @@ export function requireSelf(where = "params", name = "userId") {
 export function actAsSession(req, res, next) {
   const me = sessionUserId(req);
   if (!me) return res.status(401).json({ ok: false, error: "auth_required", reason: "auth_required" });
-  if (!isAdminReq(req) || req.body?.userId == null) req.body = { ...(req.body || {}), userId: me };
+  // Only an admin may name another user here; everyone else is overwritten with their own id.
+  // eslint-disable-next-line no-restricted-syntax
+  if (!isAdminReq(req) || req.body?.userId == null) req.body = { ...(req.body || {}), userId: me }; // safe: target-identifier
   return next();
 }
 

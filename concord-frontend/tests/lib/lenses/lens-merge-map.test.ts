@@ -47,8 +47,8 @@ describe('LENS_MERGE_GROUPS', () => {
     expect(targetIds).toContain('whiteboard');
   });
 
-  it('LENS_MERGE_GROUPS has exactly 4 core merge groups', () => {
-    expect(LENS_MERGE_GROUPS.length).toBe(4);
+  it('LENS_MERGE_GROUPS has exactly 5 merge groups (4 core + Social)', () => {
+    expect(LENS_MERGE_GROUPS.length).toBe(5);
   });
 });
 
@@ -153,10 +153,10 @@ describe('findMergeGroupForSource', () => {
     expect(group!.targetId).toBe('graph');
   });
 
-  it('finds group for source merging into whiteboard', () => {
+  it('finds the Social group for forum (not Collaboration)', () => {
     const group = findMergeGroupForSource('forum');
     expect(group).toBeDefined();
-    expect(group!.targetId).toBe('whiteboard');
+    expect(group!.targetId).toBe('social');
   });
 
   it('returns undefined for a target lens id', () => {

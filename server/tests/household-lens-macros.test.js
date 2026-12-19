@@ -271,11 +271,11 @@ describe("maintenanceCheck / maintenanceDue — exact overdue-day math + fail-cl
     assert.ok(it.daysOverdue >= 9 && it.daysOverdue <= 11, `daysOverdue ${it.daysOverdue}`);
   });
 
-  it("maintenanceCheck: never-completed item is overdue with null daysOverdue", () => {
+  it("maintenanceCheck: an item with no date is 'no date set', never overdue (Home step 2)", () => {
     const r = callAction("maintenanceCheck", ctxA, { maintenanceItems: [{ name: "Gutters" }] });
-    assert.equal(r.result.overdueCount, 1);
-    assert.equal(r.result.overdue[0].status, "never-completed");
-    assert.equal(r.result.overdue[0].daysOverdue, null);
+    assert.equal(r.result.overdueCount, 0);
+    assert.equal(r.result.noDateCount, 1);
+    assert.equal(r.result.noDate[0].status, "no-date");
   });
 
   it("maintenanceDue: upcoming within lookahead window, exact daysUntilDue", () => {
@@ -294,8 +294,9 @@ describe("maintenanceCheck / maintenanceDue — exact overdue-day math + fail-cl
     });
     assert.equal(r1.ok, true);
     assertAllFinite(r1.result);
-    // bad date → never-completed → overdue, no NaN daysOverdue.
-    assert.equal(r1.result.overdue[0].status, "never-completed");
+    // bad date → no usable date → "no date set" (not overdue), no NaN anywhere (Home step 2).
+    assert.equal(r1.result.overdueCount, 0);
+    assert.equal(r1.result.noDate[0].status, "no-date");
 
     const r2 = callAction("maintenanceDue", ctxA, {
       maintenanceItems: [{ name: "Y", lastServiceDate: daysAgo(10), intervalDays: 1e999 }],

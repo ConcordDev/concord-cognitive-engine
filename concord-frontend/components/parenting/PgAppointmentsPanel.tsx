@@ -86,7 +86,7 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+    return <div className="flex items-center justify-center py-10 text-[#4F5A54]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   }
 
   const todayStr = calendarDateKey();
@@ -97,10 +97,10 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
 
       {/* Next up */}
       {data?.nextUp && (
-        <div className="bg-gradient-to-br from-rose-900/40 to-zinc-900/70 border border-rose-900/50 rounded-xl p-3">
+        <div className="bg-gradient-to-br from-rose-900/40 to-[#FBF6EA] border border-rose-900/50 rounded-xl p-3">
           <p className="text-[10px] text-rose-300 uppercase tracking-wide">Next appointment</p>
-          <p className="text-sm font-bold text-zinc-100 mt-0.5">{data.nextUp.title}</p>
-          <p className="text-[11px] text-zinc-400">
+          <p className="text-sm font-bold text-[#1C1C1A] mt-0.5">{data.nextUp.title}</p>
+          <p className="text-[11px] text-[#4F5A54]">
             {data.nextUp.date}{data.nextUp.time ? ` · ${data.nextUp.time}` : ''}
             {data.nextUp.provider ? ` · ${data.nextUp.provider}` : ''}
           </p>
@@ -108,30 +108,30 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
       )}
 
       {/* Add */}
-      <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
+      <section className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3 space-y-2">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A]">
           <CalendarPlus className="w-3.5 h-3.5 text-rose-400" /> Schedule appointment
         </h3>
         <input placeholder="Title (e.g. 12-month checkup)" value={form.title}
           onChange={(e) => setForm({ ...form, title: e.target.value })}
-          className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+          className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100 capitalize">
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A] capitalize">
             {KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
           <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
           <input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <input placeholder="Provider" value={form.provider}
             onChange={(e) => setForm({ ...form, provider: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
           <input placeholder="Location" value={form.location}
             onChange={(e) => setForm({ ...form, location: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
         </div>
         <button type="button" onClick={add}
           className="w-full flex items-center justify-center gap-1 bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium rounded-lg py-1.5">
@@ -142,21 +142,21 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
       {/* List */}
       <section>
         <div className="flex items-center justify-between mb-2">
-          <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
+          <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A]">
             <CalendarClock className="w-3.5 h-3.5 text-rose-400" /> Appointments
             {data && data.overdue > 0 && (
-              <span className="text-[10px] text-amber-400">· {data.overdue} overdue</span>
+              <span className="text-[10px] text-[#8A5A00]">· {data.overdue} overdue</span>
             )}
           </h3>
           {data && data.count > 0 && (
             <button type="button" onClick={exportIcal}
-              className="flex items-center gap-1 px-2 py-1 text-[11px] bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg">
+              className="flex items-center gap-1 px-2 py-1 text-[11px] bg-[#E6EFE6] hover:bg-[#E6EFE6] text-[#1C1C1A] rounded-lg">
               <Download className="w-3 h-3" /> Export .ics
             </button>
           )}
         </div>
         {!data || data.appointments.length === 0 ? (
-          <p className="text-[11px] text-zinc-400 italic py-4 text-center">No appointments scheduled.</p>
+          <p className="text-[11px] text-[#4F5A54] italic py-4 text-center">No appointments scheduled.</p>
         ) : (
           <ul className="space-y-1.5">
             {data.appointments.map((a) => {
@@ -164,12 +164,12 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
               const overdue = !a.done && a.date < todayStr;
               return (
                 <li key={a.id} className={cn('flex items-start gap-2 rounded-lg border px-3 py-2',
-                  a.done ? 'border-zinc-800 bg-zinc-900/40 opacity-60'
-                    : overdue ? 'border-amber-900/50 bg-amber-950/20' : 'border-zinc-800 bg-zinc-900/70')}>
-                  <Icon className="w-3.5 h-3.5 text-zinc-400 mt-0.5 shrink-0" />
+                  a.done ? 'border-[#A9C9BA] bg-[#FBF6EA] opacity-60'
+                    : overdue ? 'border-[#D9B36A] bg-[#F6E7C6]' : 'border-[#A9C9BA] bg-[#FBF6EA]')}>
+                  <Icon className="w-3.5 h-3.5 text-[#4F5A54] mt-0.5 shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className={cn('text-xs text-zinc-200', a.done && 'line-through')}>{a.title}</p>
-                    <p className="text-[10px] text-zinc-400">
+                    <p className={cn('text-xs text-[#1C1C1A]', a.done && 'line-through')}>{a.title}</p>
+                    <p className="text-[10px] text-[#4F5A54]">
                       {a.date}{a.time ? ` · ${a.time}` : ''}
                       {a.provider ? ` · ${a.provider}` : ''}
                       {a.location ? ` · ${a.location}` : ''}
@@ -178,12 +178,12 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
                   </div>
                   <button type="button" onClick={() => toggleDone(a)}
                     className={cn('w-5 h-5 rounded flex items-center justify-center shrink-0',
-                      a.done ? 'bg-emerald-600' : 'border border-zinc-600 hover:border-zinc-500')}
+                      a.done ? 'bg-emerald-600' : 'border border-[#A9C9BA] hover:border-[#A9C9BA]')}
                     aria-label="Toggle done">
                     {a.done && <Check className="w-3 h-3 text-white" />}
                   </button>
                   <button type="button" onClick={() => remove(a.id)}
-                    className="text-zinc-400 hover:text-rose-300 shrink-0" aria-label="Delete appointment">
+                    className="text-[#4F5A54] hover:text-rose-300 shrink-0" aria-label="Delete appointment">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </li>
@@ -191,7 +191,7 @@ export function PgAppointmentsPanel({ childId }: { childId: string }) {
             })}
           </ul>
         )}
-        <p className="text-[10px] text-zinc-400 mt-2">Exported events include a 24-hour reminder alarm.</p>
+        <p className="text-[10px] text-[#4F5A54] mt-2">Exported events include a 24-hour reminder alarm.</p>
       </section>
     </div>
   );

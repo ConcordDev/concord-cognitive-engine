@@ -232,7 +232,7 @@ describe("social welcome privacy", { concurrency: 1 }, () => {
     const STATE = globalThis._concordSTATE;
     const fresh = await hit("GET", "/api/social/welcome-state", { user: "dave" });
     assert.equal(fresh.status, 200);
-    assert.deepEqual(fresh.json, { ok: true, hasAvatar: false, hasBio: false, hasFirstPost: false, dismissed: false });
+    assert.deepEqual(fresh.json, { ok: true, hasAvatar: false, hasBio: false, hasFirstPost: false, dismissed: false, onboardingDone: true }); // dave is an older seeded account
 
     upsertProfile(STATE, "dave", { avatar: "https://cdn.ex.test/a.png", bio: "producer" });
     createPost(STATE, { userId: "dave", content: "first!", privacy: "public" });

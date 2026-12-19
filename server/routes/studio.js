@@ -458,7 +458,7 @@ export default function createStudioRouter({ db, requireAuth }) {
     requireAuth(),
     audioWriteLimit,
     express.raw({ type: () => true, limit: "8mb" }),
-    (req, res) => {
+    async (req, res) => {
       try {
         const { projectId, assetId } = req.params;
         if (!SAFE_ID.test(projectId) || !SAFE_ID.test(assetId)) return res.status(400).json({ ok: false, error: "bad id" });
@@ -477,7 +477,7 @@ export default function createStudioRouter({ db, requireAuth }) {
         const part = underAudioRoot(dir, `${assetId}.wav.part`);
         const final = underAudioRoot(dir, `${assetId}.wav`);
         if (offset === 0) {
-          const used = dirBytes(underAudioRoot(path.dirname(dir)));
+          const used = await dirBytes(underAudioRoot(path.dirname(dir)));
           if (used + total > AUDIO_USER_QUOTA) return res.status(413).json({ ok: false, error: "audio storage quota reached" });
           if (body.length < 12 || body.toString("ascii", 0, 4) !== "RIFF" || body.toString("ascii", 8, 12) !== "WAVE") {
             return res.status(415).json({ ok: false, error: "expected a WAV file" });

@@ -76,21 +76,21 @@ function putSong(owner = "u_dutch", projectId = "proj_song", assetId = "aud_song
 }
 
 describe("studio stem split", () => {
-  it("refuses honestly when no splitter is installed", () => {
+  it("refuses honestly when no splitter is installed", async () => {
     putSong();
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: () => null });
-    const r = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(r.ok, false);
     assert.equal(r.reason, "no_separator");
     assert.match(r.detail, /install\.sh|CONCORD_STEMS_PYTHON/);
-    assert.equal(svc.available().ok, false);
+    assert.equal((await svc.available()).ok, false);
   });
 
   it("splits the song into four new audio files in the same project", async () => {
     putSong(undefined, undefined, undefined, wav({ seconds: 2, rate: 44100, channels: 2 }));
     const calls = [];
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun(calls) });
-    const r = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(r.ok, true);
     assert.ok(["queued", "running"].includes(r.job.state));
     const job = await settle(svc, "u_dutch", r.job.jobId);
@@ -109,7 +109,7 @@ describe("studio stem split", () => {
     const left = fs.readdirSync(store.projectDir("u_dutch", "proj_song")).filter((n) => n.startsWith(".stems-"));
     assert.deepEqual(left, [], "temp folder cleaned up");
     // Asking again hands back the same finished job rather than splitting twice.
-    const again = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const again = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(again.job.jobId, r.job.jobId);
     assert.equal(calls.length, 1);
   });
@@ -119,7 +119,7 @@ describe("studio stem split", () => {
     const songBytes = fs.statSync(song).size;
     const fits = songBytes * 5 + 1000; // song + 4 stems, with a little room
     const ok = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]), quota: fits });
-    const done = await settle(ok, "u_dutch", ok.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" }).job.jobId);
+    const done = await settle(ok, "u_dutch", (await ok.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" })).job.jobId);
     assert.equal(done.state, "done", done.detail);
   });
 
@@ -127,7 +127,7 @@ describe("studio stem split", () => {
     const song = putSong();
     const tight = fs.statSync(song).size * 3; // room for the song and two stems, not four
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]), quota: tight });
-    const job = await settle(svc, "u_dutch", svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" }).job.jobId);
+    const job = await settle(svc, "u_dutch", (await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" })).job.jobId);
     assert.equal(job.state, "failed");
     assert.equal(job.reason, "quota");
     assert.deepEqual(fs.readdirSync(store.projectDir("u_dutch", "proj_song")), ["aud_song.wav"]);
@@ -136,10 +136,10 @@ describe("studio stem split", () => {
   it("keeps other people out of the project and the job", async () => {
     putSong();
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]) });
-    const stranger = svc.start({ userId: "u_stranger", projectId: "proj_song", assetId: "aud_song" });
+    const stranger = await svc.start({ userId: "u_stranger", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(stranger.ok, false);
     assert.equal(stranger.reason, "not_found");
-    const r = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(svc.status({ userId: "u_stranger", jobId: r.job.jobId }).ok, false);
     await settle(svc, "u_dutch", r.job.jobId);
   });
@@ -148,23 +148,23 @@ describe("studio stem split", () => {
     putSong();
     state.collab.set("proj_song", { hostUserId: "u_dutch", collaborators: [{ userId: "u_joel" }] });
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]) });
-    const r = svc.start({ userId: "u_joel", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_joel", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(r.ok, true);
     const job = await settle(svc, "u_joel", r.job.jobId);
     assert.equal(job.state, "done");
     assert.ok(fs.existsSync(store.assetPath("u_dutch", "proj_song", job.stems[0].assetId)));
   });
 
-  it("says the song isn't on the server yet when the upload hasn't finished", () => {
+  it("says the song isn't on the server yet when the upload hasn't finished", async () => {
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]) });
-    const r = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(r.ok, false);
     assert.equal(r.reason, "source_missing");
   });
 
-  it("rejects ids that could reach outside the audio folder", () => {
+  it("rejects ids that could reach outside the audio folder", async () => {
     const svc = createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]) });
-    assert.equal(svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "../../etc/passwd" }).reason, "bad_id");
+    assert.equal((await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "../../etc/passwd" })).reason, "bad_id");
   });
 
   it("reports a splitter failure instead of pretending", async () => {
@@ -173,7 +173,7 @@ describe("studio stem split", () => {
       audioRoot: root, getState: () => state, separator: fakeSep,
       run: async () => ({ ok: false, reason: "separation_error", detail: "out of memory" }),
     });
-    const r = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     const job = await settle(svc, "u_dutch", r.job.jobId);
     assert.equal(job.state, "failed");
     assert.equal(job.reason, "separation_error");
@@ -188,7 +188,7 @@ describe("studio stem split", () => {
       audioRoot: root, getState: () => state, separator: fakeSep,
       run: async () => ({ ok: true, stems: { vocals: elsewhere, drums: elsewhere } }),
     });
-    const r = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     const job = await settle(svc, "u_dutch", r.job.jobId);
     assert.equal(job.state, "failed");
     assert.ok(fs.existsSync(elsewhere));
@@ -205,8 +205,8 @@ describe("studio stem split", () => {
       audioRoot: root, getState: () => state, separator: fakeSep,
       run: async (sep, a) => { if (!order.length) await gate; return inner(sep, a); },
     });
-    const a = svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
-    const b = svc.start({ userId: "u_dutch", projectId: "proj_two", assetId: "aud_two" });
+    const a = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const b = await svc.start({ userId: "u_dutch", projectId: "proj_two", assetId: "aud_two" });
     await new Promise((res) => setTimeout(res, 10));
     assert.equal(svc.status({ userId: "u_dutch", jobId: a.job.jobId }).job.state, "running");
     const queued = svc.status({ userId: "u_dutch", jobId: b.job.jobId }).job;
@@ -221,7 +221,7 @@ describe("studio stem split", () => {
 
 describe("studio stem split with the real splitter", { skip: !process.env.CONCORD_STEMS_PYTHON && "set CONCORD_STEMS_PYTHON to run Spleeter" }, () => {
   it("returns four stems with the source's rate, channels and exact length", async () => {
-    const sep = resolveSeparator();
+    const sep = await resolveSeparator();
     assert.ok(sep, "CONCORD_STEMS_PYTHON is set but the splitter wasn't found");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stems-real-"));
     try {

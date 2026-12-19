@@ -1,7 +1,7 @@
 /**
  * Two people find each other, post, reply, and message on the canonical store.
- * DM policy defaults stay "everyone" and read receipts stay on, so older
- * privacy tests still deliver. Opt-in policy and receipts are covered here.
+ * The DM default is now People I follow (dossier B7); tests that exercise plain
+ * delivery open the recipient to everyone first. Read receipts stay on by default.
  */
 import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert/strict";
@@ -39,6 +39,7 @@ describe("social core loop", { concurrency: 1 }, () => {
     const STATE = globalThis._concordSTATE;
     upsertProfile(STATE, "ana", { displayName: "Ana", isPublic: true });
     upsertProfile(STATE, "bea", { displayName: "Bea", isPublic: true });
+    setSocialPreferences(STATE, "ana", { dmPolicy: "everyone" });
     const loop = runInteractionLoop(STATE, { ana: "ana", bea: "bea", text: "hello @bea" });
     assert.equal(loop.post.ok, true);
     assert.equal(loop.reply.ok, true);
@@ -85,7 +86,7 @@ describe("social core loop", { concurrency: 1 }, () => {
     const STATE = globalThis._concordSTATE;
     upsertProfile(STATE, "ana", { displayName: "Ana", isPublic: true });
     upsertProfile(STATE, "bea", { displayName: "Bea", isPublic: true });
-    setSocialPreferences(STATE, "ana", { readReceipts: false });
+    setSocialPreferences(STATE, "ana", { readReceipts: false, dmPolicy: "everyone" });
     const sent = sendMessage(STATE, { fromUserId: "bea", toUserId: "ana", content: "ping" });
     const key = sent.message.conversationId;
     assert.equal(getConversations(STATE, "ana").conversations[0].unreadCount, 1);

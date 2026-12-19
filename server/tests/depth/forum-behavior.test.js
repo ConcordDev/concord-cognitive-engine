@@ -372,6 +372,9 @@ describe("forum — subforums (shared ctx)", () => {
     const upd = await lensRun("forum", "subforum-update-rules", { params: { id, rules: ["R1", "R2"], description: "now with rules" } }, ctx);
     assert.deepEqual(upd.result.rules, ["R1", "R2"]);
     assert.equal(upd.result.description, "now with rules");
+    // A moderator is a real person now (dossier step 7), not a typed label.
+    const { upsertProfile } = await import("../../emergent/social-layer.js");
+    upsertProfile(globalThis._concordSTATE, "user_zoe", { displayName: "Zoe", username: "Zoe" });
     const mod = await lensRun("forum", "subforum-add-mod", { params: { id, moderator: "Zoe" } }, ctx);
     assert.ok(mod.result.moderators.includes("Zoe"));
   });

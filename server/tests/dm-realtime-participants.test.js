@@ -137,6 +137,27 @@ test("an A→B DM notifies B exactly once, body-free; A and C receive nothing", 
   await wait(500);
   evA.length = 0; evB.length = 0; evC.length = 0;
 
+  // The default is People I follow (dossier B7); this test is about the realtime
+  // event for a delivered message, so B takes messages from everyone.
+  const prefs = await fetch(`${API_BASE}/api/social/preferences`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${userB.token}` },
+    body: JSON.stringify({ dmPolicy: "everyone" }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!prefs.ok) {
+    await fetch(`${API_BASE}/api/social/profile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${userB.token}` },
+      body: JSON.stringify({ displayName: "B" }),
+    }).catch(() => {});
+    await fetch(`${API_BASE}/api/social/preferences`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${userB.token}` },
+      body: JSON.stringify({ dmPolicy: "everyone" }),
+    });
+  }
+
   const res = await fetch(`${API_BASE}/api/social/dm`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${userA.token}` },

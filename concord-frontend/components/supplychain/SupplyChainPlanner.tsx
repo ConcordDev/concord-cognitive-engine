@@ -882,7 +882,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
             <div key={sg.sku} className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-200">
               <span className="font-mono">{sg.sku}</span>
               <span className="text-zinc-400">{sg.available} available, reorder at {sg.reorderPoint}{sg.onOrder > 0 ? `, ${sg.onOrder} on order` : ''}</span>
-              <button type="button" onClick={() => void orderSuggestion(sg)} className={cn(BTN, 'ml-auto bg-amber-600 text-white hover:bg-amber-500 text-[10px]')}>
+              <button type="button" onClick={() => void orderSuggestion(sg)} className={cn(BTN, 'ml-auto bg-amber-700 text-white hover:bg-amber-800 text-[10px]')}>
                 Order {sg.quantity}{sg.supplier ? ` from ${sg.supplier}` : ''}
               </button>
             </div>

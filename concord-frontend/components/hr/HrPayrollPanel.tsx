@@ -154,7 +154,7 @@ export function HrPayrollPanel() {
         {run.status === 'voided' && <span className="ml-2 text-xs text-rose-300">Voided</span>}
       </h3>
       <p className="text-[11px] text-zinc-400">{run.frequency} · {plural(run.headcount, 'person', 'people')}</p>
-      <div className="grid grid-cols-3 gap-2 mt-2">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
         <Metric label="Gross" value={usd(run.totalGross)} />
         <Metric label="Deductions" value={usd(run.totalDeductions)} tone="rose" />
         <Metric label="Net (calculated)" value={usd(run.totalNet)} tone="emerald" />
@@ -260,7 +260,7 @@ export function HrPayrollPanel() {
                       <p className="text-[10px] text-zinc-400">{run.frequency} · {plural(run.headcount, 'person', 'people')}{run.status === 'voided' ? ' · voided' : ''}</p>
                     </div>
                   </div>
-                  <span className={cn('text-xs font-semibold', run.status === 'voided' ? 'text-zinc-500 line-through' : 'text-emerald-300')}>{usd(run.totalNet)}</span>
+                  <span className={cn('text-xs font-semibold', run.status === 'voided' ? 'text-zinc-400 line-through' : 'text-emerald-300')}>{usd(run.totalNet)}</span>
                 </button>
               </li>
             ))}

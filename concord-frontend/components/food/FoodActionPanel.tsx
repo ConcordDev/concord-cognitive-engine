@@ -187,14 +187,14 @@ export function FoodActionPanel() {
   }
 
   const actions = [
-    { id: 'scale' as ActionId, label: 'Scale', desc: 'scaleRecipe to target servings', icon: Scale, accent: '#06b6d4', handler: actScale },
-    { id: 'cost' as ActionId, label: 'Cost', desc: 'costPlate per-serving cost', icon: DollarSign, accent: '#22c55e', handler: actCost },
-    { id: 'suggest' as ActionId, label: 'Suggest', desc: 'suggestMeals from pantry', icon: UtensilsCrossed, accent: '#8b5cf6', handler: actSuggest },
-    { id: 'waste' as ActionId, label: 'Waste', desc: 'wasteReport weekly', icon: Trash2, accent: '#ef4444', handler: actWaste },
+    { id: 'scale' as ActionId, label: 'Scale', desc: 'Scale to a new serving count', icon: Scale, accent: '#06b6d4', handler: actScale },
+    { id: 'cost' as ActionId, label: 'Cost', desc: 'Cost per serving', icon: DollarSign, accent: '#22c55e', handler: actCost },
+    { id: 'suggest' as ActionId, label: 'Suggest', desc: 'Ideas from your pantry', icon: UtensilsCrossed, accent: '#8b5cf6', handler: actSuggest },
+    { id: 'waste' as ActionId, label: 'Waste', desc: 'Weekly waste', icon: Trash2, accent: '#ef4444', handler: actWaste },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private recipe DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
-    { id: 'dm' as ActionId, label: 'DM', desc: 'Send recipe to user', icon: Send, accent: '#f472b6', handler: actDm },
-    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Public recipe DTU + federation', icon: Globe, accent: '#15803d', handler: actPublish },
-    { id: 'agent' as ActionId, label: 'Subs', desc: 'Agent: 3 cost-cutting subs', icon: Wand2, accent: '#eab308', handler: actAgent },
+    { id: 'dm' as ActionId, label: 'DM', desc: 'Send this recipe to someone', icon: Send, accent: '#f472b6', handler: actDm },
+    { id: 'publish' as ActionId, label: publishedDtuId ? 'Published' : 'Publish', desc: publishedDtuId ? `${publishedDtuId.slice(0, 8)}…` : 'Make this recipe public', icon: Globe, accent: '#15803d', handler: actPublish },
+    { id: 'agent' as ActionId, label: 'Swaps', desc: 'Three cheaper swaps', icon: Wand2, accent: '#eab308', handler: actAgent },
   ];
 
   return (

@@ -21,10 +21,10 @@ function seedChannelWithMessages() {
   const STATE = globalThis._concordSTATE;
   const s = (() => { actions.get("message:channels-list")(ctx, null, {}); return STATE.messageLens; })();
   const userId = "test";
-  if (!s.messages.has(userId)) s.messages.set(userId, new Map());
   const chans = s.channels.get(userId);
   const ch = chans[0];
-  s.messages.get(userId).set(ch.id, [
+  // Channels are shared now (messages dossier step 7): history lives in the shared store.
+  s.sharedMessages.set(ch.id, [
     { id: "m1", body: "the quarterly budget draft", sender: "amy", ts: "2026-11-01T10:00:00Z" },
     { id: "m2", body: "lunch on friday?", sender: "bob", ts: "2026-11-01T11:00:00Z" },
   ]);

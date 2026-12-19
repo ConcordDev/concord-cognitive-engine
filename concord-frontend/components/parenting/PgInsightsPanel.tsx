@@ -35,7 +35,7 @@ interface Expert {
 }
 
 const TREND_ICON = { improving: TrendingUp, declining: TrendingDown, steady: Minus };
-const TREND_COLOR = { improving: 'text-emerald-400', declining: 'text-rose-400', steady: 'text-zinc-400' };
+const TREND_COLOR = { improving: 'text-emerald-400', declining: 'text-rose-400', steady: 'text-[#4F5A54]' };
 
 export function PgInsightsPanel({ childId }: { childId: string }) {
   const [trends, setTrends] = useState<Trends | null>(null);
@@ -56,7 +56,7 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
   useEffect(() => { void refresh(); }, [refresh]);
 
   if (loading) {
-    return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+    return <div className="flex items-center justify-center py-10 text-[#4F5A54]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   }
 
   const chartData = (trends?.daily || []).map((d) => ({
@@ -70,7 +70,7 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
     <div className="space-y-4">
       {/* Trends */}
       <section>
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A] mb-2">
           <TrendingUp className="w-3.5 h-3.5 text-rose-400" /> Weekly trends
         </h3>
         {trends && trends.daysWithData > 0 ? (
@@ -80,7 +80,7 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
               <Stat label="Sleep/day" value={`${Math.round((trends.averages.sleepMinPerDay / 60) * 10) / 10}h`} />
               <Stat label="Diapers/day" value={trends.averages.diapersPerDay} />
             </div>
-            <p className="text-[11px] text-zinc-400 mb-1">
+            <p className="text-[11px] text-[#4F5A54] mb-1">
               Averages from {trends.daysWithData} day{trends.daysWithData === 1 ? '' : 's'} with logs
             </p>
             {trends.sleepTrend ? (() => {
@@ -91,11 +91,11 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
                 </p>
               );
             })() : (
-              <p className="flex items-center gap-1 text-[11px] text-zinc-500 mb-2">
+              <p className="flex items-center gap-1 text-[11px] text-[#4F5A54] mb-2">
                 <Minus className="w-3.5 h-3.5" /> Sleep trend not computed · {trends.daysWithData} day{trends.daysWithData === 1 ? '' : 's'} with logs
               </p>
             )}
-            <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+            <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3">
               <ResponsiveContainer width="100%" height={170}>
                 <ComposedChart data={chartData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
@@ -111,7 +111,7 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
             </div>
           </>
         ) : (
-          <p className="text-[11px] text-zinc-400 italic py-4 text-center">
+          <p className="text-[11px] text-[#4F5A54] italic py-4 text-center">
             {trends?.note || 'Log feeds, sleep and diapers for a few days to see trends.'}
           </p>
         )}
@@ -120,14 +120,14 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
       {/* Anomalies */}
       {trends && trends.anomalies.length > 0 && (
         <section className="space-y-1.5">
-          <h3 className="text-xs font-semibold text-zinc-300">Flagged this week</h3>
+          <h3 className="text-xs font-semibold text-[#1C1C1A]">Flagged this week</h3>
           {trends.anomalies.map((a, i) => (
             <div key={i} className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${a.severity === 'watch'
-              ? 'border-amber-900/50 bg-amber-950/30' : 'border-zinc-800 bg-zinc-900/70'}`}>
+              ? 'border-[#D9B36A] bg-[#F6E7C6]' : 'border-[#A9C9BA] bg-[#FBF6EA]'}`}>
               {a.severity === 'watch'
-                ? <AlertTriangle className="w-3.5 h-3.5 text-amber-400 mt-0.5 shrink-0" />
-                : <Info className="w-3.5 h-3.5 text-zinc-400 mt-0.5 shrink-0" />}
-              <span className="text-[11px] text-zinc-300">{a.text}</span>
+                ? <AlertTriangle className="w-3.5 h-3.5 text-[#8A5A00] mt-0.5 shrink-0" />
+                : <Info className="w-3.5 h-3.5 text-[#4F5A54] mt-0.5 shrink-0" />}
+              <span className="text-[11px] text-[#1C1C1A]">{a.text}</span>
             </div>
           ))}
         </section>
@@ -136,24 +136,24 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
       {/* Expert content */}
       {expert && (
         <section>
-          <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
+          <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A] mb-2">
             <BookOpen className="w-3.5 h-3.5 text-rose-400" /> For {expert.childName} · {expert.topic}
           </h3>
-          <p className="text-[10px] text-zinc-400 mb-2">Age-targeted developmental guidance ({expert.ageRange}).</p>
+          <p className="text-[10px] text-[#4F5A54] mb-2">Age-targeted developmental guidance ({expert.ageRange}).</p>
           <ul className="space-y-1.5">
             {expert.articles.map((a) => (
-              <li key={a.id} className="flex items-start gap-2 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
+              <li key={a.id} className="flex items-start gap-2 bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-3 py-2">
                 <Sparkles className="w-3.5 h-3.5 text-rose-400 mt-0.5 shrink-0" />
-                <span className="text-[11px] text-zinc-300">{a.text}</span>
+                <span className="text-[11px] text-[#1C1C1A]">{a.text}</span>
               </li>
             ))}
           </ul>
           {expert.comingNext && (
-            <p className="text-[10px] text-zinc-400 mt-2">
-              Coming up: <span className="text-zinc-300">{expert.comingNext.topic}</span> around {expert.comingNext.atMonths} months.
+            <p className="text-[10px] text-[#4F5A54] mt-2">
+              Coming up: <span className="text-[#1C1C1A]">{expert.comingNext.topic}</span> around {expert.comingNext.atMonths} months.
             </p>
           )}
-          <p className="text-[10px] text-zinc-400 mt-1">{expert.note}</p>
+          <p className="text-[10px] text-[#4F5A54] mt-1">{expert.note}</p>
         </section>
       )}
     </div>
@@ -162,9 +162,9 @@ export function PgInsightsPanel({ childId }: { childId: string }) {
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-2.5 text-center">
-      <p className="text-base font-bold text-zinc-100">{value}</p>
-      <p className="text-[10px] text-zinc-400 uppercase tracking-wide">{label}</p>
+    <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-2.5 text-center">
+      <p className="text-base font-bold text-[#1C1C1A]">{value}</p>
+      <p className="text-[10px] text-[#4F5A54] uppercase tracking-wide">{label}</p>
     </div>
   );
 }

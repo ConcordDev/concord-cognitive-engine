@@ -2347,7 +2347,7 @@ import {
   rememberCompletedChatTurn,
 } from "./lib/chat/turn-pipeline.js";
 import { initializeManifests, getManifestStats, registerUserLens, registerEmergentLens } from "./lib/lens-manifest.js";
-import { DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
+import { numericBoundErrors, stripForbiddenKeys, findForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
 import { resolveMeshSendDtu } from "./lib/mesh-send-dtu.js";
 import { EXTENDED_DOMAIN_RULES } from "./lib/domain-logic-extended.js";
 import { reconcileArtifactTypes } from "./lib/lens-artifact-types.js";
@@ -2511,7 +2511,9 @@ import { createAtlasDtu, getAtlasDtu, searchAtlasDtus, promoteAtlasDtu, addAtlas
 import { runAntiGamingScan, getAntiGamingMetrics } from "./emergent/atlas-antigaming.js";
 import { runAutogenV2, getAutogenRun, acceptAutogenOutput, mergeAutogenOutput, propagateConfidence, getAutogenV2Metrics } from "./emergent/atlas-autogen-v2.js";
 import { councilResolve, getCouncilQueue, councilRequestSources, councilMerge, getCouncilActions, getCouncilMetrics } from "./emergent/atlas-council.js";
-import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getFollowers, getFollowing, publishDtu, unpublishDtu, recordCitation, getCitedBy, getFeed, computeTrending, discoverUsers, getSocialMetrics, createPost as socialCreatePost, getPost as socialGetPost, deletePost as socialDeletePost, getUserPosts as socialGetUserPosts, addReaction as socialAddReaction, getReactions as socialGetReactions, addComment as socialAddComment, deleteComment as socialDeleteComment, getComments as socialGetComments, sharePost as socialSharePost, getShares as socialGetShares, bookmarkPost as socialBookmarkPost, getUserBookmarks as socialGetUserBookmarks, getForYouFeed, getFollowingFeed, getExploreFeed, sendMessage as socialSendMessage, recallMessage as socialRecallMessage, getConversations as socialGetConversations, getMessages as socialGetMessages, markMessagesRead as socialMarkMessagesRead, getActiveStories, viewStory as socialViewStory, votePoll as socialVotePoll, getPollResults as socialGetPollResults, getNotifications as socialGetNotifications, markNotificationRead as socialMarkNotificationRead, markAllNotificationsRead as socialMarkAllNotificationsRead, getUnreadCount as socialGetUnreadCount, deleteNotification as socialDeleteNotification, setSocialEmitter, searchUsersByPrefix as socialSearchUsersByPrefix, setFederationDispatcher } from "./emergent/social-layer.js";
+import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getFollowers, getFollowing, publishDtu, unpublishDtu, recordCitation, getCitedBy, getFeed, computeTrending, discoverUsers, getSocialMetrics, createPost as socialCreatePost, getPost as socialGetPost, deletePost as socialDeletePost, getUserPosts as socialGetUserPosts, addReaction as socialAddReaction, getReactions as socialGetReactions, addComment as socialAddComment, deleteComment as socialDeleteComment, getComments as socialGetComments, sharePost as socialSharePost, getShares as socialGetShares, bookmarkPost as socialBookmarkPost, getUserBookmarks as socialGetUserBookmarks, getExploreFeed, sendMessage as socialSendMessage, recallMessage as socialRecallMessage, getConversations as socialGetConversations, getMessages as socialGetMessages, markMessagesRead as socialMarkMessagesRead, getActiveStories, viewStory as socialViewStory, votePoll as socialVotePoll, getPollResults as socialGetPollResults, getNotifications as socialGetNotifications, markNotificationRead as socialMarkNotificationRead, markAllNotificationsRead as socialMarkAllNotificationsRead, getUnreadCount as socialGetUnreadCount, deleteNotification as socialDeleteNotification, setSocialEmitter, searchUsersByPrefix as socialSearchUsersByPrefix, setFederationDispatcher } from "./emergent/social-layer.js";
+// One ranker for For You and Following: the inline routes below and /api/social/feed/for-you share lib/social-feeds.js, so hide, show-less, muted authors and muted words apply on every path.
+import { forYouFeed as socialForYouFeed, followingFeed as socialFollowingFeed } from "./lib/social-feeds.js";
 import { createWorkspace as collabCreateWorkspace, getWorkspace as collabGetWorkspace, listWorkspaces as collabListWorkspaces, addWorkspaceMember as collabAddWorkspaceMember, removeWorkspaceMember as collabRemoveWorkspaceMember, addDtuToWorkspace as collabAddDtuToWorkspace, addComment as collabAddComment, getComments as collabGetComments, editComment as collabEditComment, resolveComment as collabResolveComment, proposeRevision, getRevisionProposals, voteOnRevision, applyRevision, startEditSession, recordEdit, endEditSession, getCollabMetrics } from "./emergent/collaboration.js";
 import { createOrgWorkspace, getOrgWorkspace, assignRole, revokeRole, getUserRole, getOrgMembers, checkPermission, getUserPermissions, assignOrgLens, getOrgLenses, exportAuditLog, getRbacMetrics } from "./emergent/rbac.js";
 import { takeSnapshot as takeAnalyticsSnapshot, getPersonalAnalytics, getDtuGrowthTrends, getCitationAnalytics, getMarketplaceAnalytics as getMarketAnalytics, getKnowledgeDensity, getAtlasDomainAnalytics, getDashboardSummary } from "./emergent/analytics-dashboard.js";
@@ -51466,6 +51468,11 @@ function _presentDtuPublic(dtu, ctx) {
 // this only shapes the wire copy. Other domains keep the legacy shape.
 function _presentLensArtifact(artifact, ctx) {
   if (!artifact || typeof artifact !== "object") return artifact;
+  // Home never shows account/blood-type/medication fields, even on old records.
+  if (artifact.domain === "household" && artifact.data) {
+    const cleaned = stripForbiddenKeys("household", artifact.type, artifact.data);
+    if (cleaned !== artifact.data) artifact = { ...artifact, data: cleaned };
+  }
   // INC-SWEEP lab F9 — scrub ownerId on lab experiment artifacts (debate keeps
   // its richer presenter below).
   if (artifact.domain === "lab") {
@@ -51853,7 +51860,11 @@ register("lens", "update", async (ctx, input={}) => {
     artifact.title = title;
   }
   if (data !== undefined) {
-    const merged = { ...artifact.data, ...data };
+    const _forbidden = findForbiddenKeys(artifact.domain, artifact.type, data);
+    if (_forbidden.length) return { ok: false, error: "validation_failed", errors: [`Home does not store ${_forbidden.join(", ")}. Remove these fields.`] };
+    const _rangeErrs = numericBoundErrors(artifact.domain, data);
+    if (_rangeErrs.length) return { ok: false, error: "validation_failed", errors: _rangeErrs };
+    const merged = stripForbiddenKeys(artifact.domain, artifact.type, { ...artifact.data, ...data });
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
   }
   if (meta !== undefined) {
@@ -72454,7 +72465,7 @@ app.get("/api/social/feed/foryou", (req, res) => {
     // self-scoped (personalized recommendations); the frontend
     // (app/lenses/feed/page.tsx) never passes an explicit userId.
     const userId = req.user?.id || "anon";
-    res.json(getForYouFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
+    res.json(socialForYouFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -72465,7 +72476,7 @@ app.get("/api/social/feed/following", (req, res) => {
     // caller's private follow-graph if spoofed to another userId — the
     // frontend (app/lenses/feed/page.tsx) never passes an explicit userId.
     const userId = req.user?.id || "anon";
-    res.json(getFollowingFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
+    res.json(socialFollowingFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -72494,7 +72505,15 @@ app.get("/api/social/dm/conversations", requireAuth(), (req, res) => {
     // requireAuth() is a pass-through in public mode, so the handler gates.
     if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || "anon";
-    res.json(socialGetConversations(STATE, userId));
+    const out = socialGetConversations(STATE, userId);
+    // Show people by name, never by id: a missing name stays blank and the page says "Someone".
+    if (out && Array.isArray(out.conversations)) {
+      out.conversations = out.conversations.map((c) => {
+        const ident = lookupUserIdentity(db, c.otherUserId);
+        return { ...c, otherDisplayName: ident.displayName || null, otherHandle: ident.username || null };
+      });
+    }
+    res.json(out);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
