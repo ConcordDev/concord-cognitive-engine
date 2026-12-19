@@ -44,7 +44,12 @@ function kitchen() {
 
 async function openCounter(page: Page, path = '/lenses/food') {
   const k = kitchen();
+  // No backend runs behind this test: answer the shell's own probes (registered first, so the
+  // specific mocks below win) so the platform's "Backend Unreachable" pill doesn't sit on the
+  // phone tab bar. With a live server it does not appear.
+  await page.route('**/api/**', (route) => corsFulfill(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) }));
   await mockAuthSuccess(page, { username: 'cook' });
+  await page.route('**/api/status', (route) => corsFulfill(route, { status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) }));
   await page.route('**/api/lens/run', async (route: Route) => {
     if (route.request().method() === 'OPTIONS') return corsFulfill(route, { status: 204 });
     const body = (route.request().postDataJSON() || {}) as Rec;
