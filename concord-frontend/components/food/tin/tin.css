@@ -1,0 +1,97 @@
+/* The Recipe Tin — Food. Enamel tin, index cards, one paprika action colour.
+   Contrast (measured): #2B2118 on #FFFBF2 15.3:1; #6E6A63 on #FFFBF2 5.1:1 (large and meta text);
+   white on #B5482D 5.2:1; rust #8A4B2A on #F3ECDD 5.6:1; amber #B7791F is only ever a flag with an icon. */
+.tin {
+  --tin-bg: #F3ECDD; --tin-card: #FFFBF2; --tin-ink: #2B2118; --tin-pencil: #5F5B54; --tin-rust: #8A4B2A;
+  --tin-paprika: #B5482D; --tin-amber: #8A5A00; --tin-line: #D9CDB5; --tin-ok: #2F6B3A;
+  font-family: var(--tin-font-body, 'Hanken Grotesk', system-ui, sans-serif);
+  font-size: 16px; line-height: 24px; color: var(--tin-ink); background: var(--tin-bg);
+  border-radius: 16px; padding: 20px; max-width: 1280px; margin-inline: auto;
+}
+.tin h1, .tin h2, .tin h3, .tin .tin-title { font-family: var(--tin-font-display, 'Young Serif', Georgia, serif); font-weight: 400; color: var(--tin-ink); }
+.tin .tin-mono, .tin time, .tin [data-qty] { font-family: var(--tin-font-mono, 'Kode Mono', ui-monospace, monospace); font-variant-numeric: tabular-nums; }
+.tin-muted { color: var(--tin-pencil); }
+.tin-card { background: var(--tin-card); border: 1px solid var(--tin-line); border-radius: 12px; position: relative; }
+.tin-btn, .tin-btn-primary, .tin-btn-quiet { min-height: 44px; border-radius: 10px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.tin-btn-primary { background: var(--tin-paprika); color: #fff; border: 1px solid var(--tin-paprika); }
+.tin-btn-primary:hover { background: #9A3B22; }
+.tin-btn, .tin-btn-quiet { background: var(--tin-card); color: var(--tin-ink); border: 1px solid var(--tin-line); }
+.tin-btn:hover, .tin-btn-quiet:hover { border-color: var(--tin-rust); }
+.tin button:disabled { opacity: .5; cursor: not-allowed; }
+.tin input, .tin select, .tin textarea { background: #fff; color: var(--tin-ink); border: 1px solid var(--tin-line); border-radius: 8px; padding: 8px 12px; min-height: 44px; font: inherit; width: 100%; }
+.tin ::placeholder { color: var(--tin-pencil); opacity: 1; }
+.tin :focus-visible { outline: 3px solid var(--tin-ink); outline-offset: 2px; }
+.tin-rule { border: 0; border-top: 2px solid var(--tin-rust); opacity: .5; }
+.tin-tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 2px solid var(--tin-rust); }
+.tin-tab { min-height: 44px; padding: 8px 18px; border: 0; background: transparent; color: var(--tin-pencil); font-weight: 600; cursor: pointer; border-radius: 10px 10px 0 0; white-space: nowrap; font-family: inherit; }
+.tin-tab[aria-selected="true"] { background: var(--tin-card); color: var(--tin-rust); }
+.tin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.tin-index-card { text-align: left; padding: 16px; min-height: 150px; cursor: pointer; width: 100%; font: inherit; color: inherit; overflow: hidden; }
+.tin-index-card:hover { border-color: var(--tin-rust); }
+/* An imported recipe has a clipped corner with the source's domain. */
+.tin-clip::after { content: ''; position: absolute; top: -1px; right: -1px; border-style: solid; border-width: 0 28px 28px 0; border-color: transparent var(--tin-bg) var(--tin-line) transparent; border-top-right-radius: 12px; }
+.tin-clip-label { font-size: 12px; color: var(--tin-pencil); }
+/* The cooked stamp: a rubber-stamp ring, rotated, rust ink, with the date in mono. */
+.tin-stamp { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; border: 2px solid var(--tin-rust); color: var(--tin-rust); border-radius: 999px; width: 64px; height: 64px; transform: rotate(-6deg); font-family: var(--tin-font-mono, monospace); font-size: 11px; line-height: 13px; text-align: center; opacity: .9; background: transparent; }
+.tin-stamp strong { font-size: 15px; }
+@keyframes tin-stamp-in { from { transform: rotate(-6deg) scale(1.6); opacity: 0; } to { transform: rotate(-6deg) scale(1); opacity: .9; } }
+.tin-stamp-new { animation: tin-stamp-in 160ms ease-out; }
+.tin-flag-amber { color: var(--tin-amber); font-weight: 600; }
+.tin-flag-red { color: var(--tin-paprika); font-weight: 600; }
+.tin-ing li { display: flex; gap: 8px; padding: 4px 0; }
+.tin-steps { counter-reset: step; list-style: none; padding: 0; }
+.tin-steps li { counter-increment: step; display: grid; grid-template-columns: 36px 1fr; gap: 8px; padding: 8px 0; font-size: 17px; }
+.tin-steps li::before { content: counter(step); font-family: var(--tin-font-display, serif); font-size: 24px; color: var(--tin-rust); }
+.tin-modal-back { position: fixed; inset: 0; z-index: 70; background: rgba(43,33,24,.55); display: flex; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 24px 12px; }
+.tin-modal { width: 100%; max-width: 720px; padding: 20px; }
+@media (prefers-reduced-motion: reduce) { .tin *, .tin .tin-stamp-new { animation: none !important; transition: none !important; } }
+@media (max-width: 599px) { .tin { padding: 12px; border-radius: 0; padding-bottom: 96px; } }
+
+/* Cook Mode: full screen, one step at a time, readable across the counter. */
+.tin-cook { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; padding: 12px 16px; overflow-y: auto; }
+.tin-cook-top { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.tin-cook-head { text-align: center; min-width: 0; }
+.tin-cook-head h2 { font-size: 20px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tin-cook-note { margin: 8px 0 0; font-size: 14px; }
+.tin-cook-ing { list-style: none; margin: 12px 0 0; padding: 12px 16px; background: var(--tin-card); border: 1px solid var(--tin-line); border-radius: 12px; columns: 2 220px; font-size: 16px; }
+.tin-cook-main { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; max-width: 760px; width: 100%; margin: 0 auto; padding: 16px 0; }
+.tin-cook-step { font-size: 30px; line-height: 40px; margin: 0; font-family: var(--tin-font-body, sans-serif); }
+.tin-chip { align-self: flex-start; background: var(--tin-card); border: 1px solid var(--tin-line); border-radius: 999px; padding: 8px 16px; margin: 0; font-size: 16px; }
+.tin-cook-timers { display: flex; gap: 12px; flex-wrap: wrap; }
+.tin-chip-btn { font-size: 18px; }
+.tin-cook-running { list-style: none; margin: 0; padding: 0; display: flex; gap: 12px; flex-wrap: wrap; }
+.tin-cook-running li { display: flex; align-items: center; gap: 12px; background: var(--tin-card); border: 1px solid var(--tin-line); border-radius: 12px; padding: 8px 12px; }
+.tin-timer { font-size: 48px; line-height: 56px; }
+.tin-timer-done { border-color: var(--tin-amber) !important; background: #FFF3D6 !important; }
+.tin-cook-nav { display: flex; gap: 12px; padding-top: 12px; }
+.tin-cook-big { flex: 1; min-height: 64px; font-size: 20px; }
+@media (max-width: 640px) { .tin-cook-step { font-size: 28px; line-height: 36px; } .tin-timer { font-size: 40px; } }
+
+/* Week, shopping, pantry */
+.tin-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.tin-day { padding: 8px; }
+.tin-cell { padding: 6px 0; border-top: 1px dashed var(--tin-line); }
+.tin-shop-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tin-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--tin-line); background: var(--tin-card); font-size: 14px; }
+.tin-pill-warn { border-color: var(--tin-amber); color: var(--tin-amber); background: #FFF3D6; }
+@media (max-width: 1100px) { .tin-week { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+@media (max-width: 640px) { .tin-week { grid-template-columns: 1fr; } }
+
+.tin-bar { height: 10px; border-radius: 999px; background: var(--tin-line); overflow: hidden; margin: 8px 0; }
+.tin-bar > span { display: block; height: 100%; background: var(--tin-rust); transition: width 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .tin-bar > span { transition: none; } }
+
+.tin-fade { animation: tin-fade-in 100ms ease-out; padding: 16px; border-radius: 16px; }
+@keyframes tin-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tin-fade { animation: none; } }
+
+.tin input[type="checkbox"], .tin input[type="radio"] { appearance: auto; -webkit-appearance: checkbox; accent-color: var(--tin-rust); background: transparent; padding: 0; width: 24px; min-height: 24px; height: 24px; border-radius: 4px; }
+
+.tin-cell { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.tin-cell .tin-btn-quiet { min-height: 36px; padding: 4px 10px; font-size: 14px; border-radius: 8px; }
+.tin-cell > div > span:last-child { flex-wrap: wrap; }
+
+.tin input[type="checkbox"] { appearance: none !important; -webkit-appearance: none !important; background: #fff !important; border: 2px solid var(--tin-rust) !important; border-radius: 6px !important; width: 24px !important; height: 24px !important; min-height: 24px !important; display: inline-grid; place-content: center; cursor: pointer; flex: none; }
+.tin input[type="checkbox"]::after { content: ""; width: 12px; height: 12px; transform: scale(0); transition: transform 80ms ease-out; background: var(--tin-rust); clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%); }
+.tin input[type="checkbox"]:checked::after { transform: scale(1); }
+@media (prefers-reduced-motion: reduce) { .tin input[type="checkbox"]::after { transition: none; } }
