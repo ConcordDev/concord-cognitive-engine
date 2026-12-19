@@ -60,8 +60,11 @@ describe('LiveFeed domain prop — every lens page passes its own domain (or a d
 
   it('found at least the lenses known to mount LiveFeed (sanity check the scan itself works)', () => {
     const lensesFound = new Set(usages.map((u) => u.lens));
-    expect(lensesFound.has('healthcare')).toBe(true);
-    expect(lensesFound.has('food')).toBe(true);
+    // Healthcare and Food no longer mount LiveFeed on the lens page
+    // (Healthcare honesty chrome; Food's Counter). Keep the scan honest
+    // against lenses that still do.
+    expect(lensesFound.has('agriculture')).toBe(true);
+    expect(lensesFound.has('bio')).toBe(true);
   });
 
   it('every LiveFeed domain= usage matches its own lens or a documented shared domain', () => {

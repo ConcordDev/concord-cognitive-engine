@@ -182,7 +182,7 @@ export function FmCommunitiesPanel({
             <label key={a} className="flex items-start gap-2 text-xs text-zinc-200">
               <input type="radio" name="community-access" checked={form.access === a}
                 onChange={() => setForm({ ...form, access: a })} />
-              <span>{ACCESS_LABEL[a]}<span className="block text-[10px] text-zinc-500">{ACCESS_HINT[a]}</span></span>
+              <span>{ACCESS_LABEL[a]}<span className="block text-[10px] text-zinc-400">{ACCESS_HINT[a]}</span></span>
             </label>
           ))}
         </fieldset>
@@ -283,7 +283,7 @@ export function FmCommunitiesPanel({
                       ))}
                     </ul>
                     {(members[sf.id]?.invited || []).length > 0 && (
-                      <p className="mt-1 text-[10px] text-zinc-500">Invited: {(members[sf.id]?.invited || []).map((i) => i.name).join(', ')}</p>
+                      <p className="mt-1 text-[10px] text-zinc-400">Invited: {(members[sf.id]?.invited || []).map((i) => i.name).join(', ')}</p>
                     )}
                     {canEdit(sf) && (
                       <div className="flex gap-2 mt-1.5">

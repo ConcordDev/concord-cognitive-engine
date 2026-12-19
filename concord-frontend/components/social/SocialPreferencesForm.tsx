@@ -120,7 +120,7 @@ export function SocialPreferencesForm() {
         />
         <span>
           Private account
-          <span className="block text-[11px] text-zinc-500">
+          <span className="block text-[11px] text-zinc-400">
             Only people you approve can follow you and see your posts.
           </span>
         </span>

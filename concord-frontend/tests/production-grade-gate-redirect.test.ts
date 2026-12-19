@@ -126,6 +126,18 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
     const out = JSON.parse(r.stdout) as Array<{ lensId: string; tier: string; redirectsTo?: string }>;
     const law = out.find((x) => x.lensId === 'law');
     expect(law).toMatchObject({ tier: 'REDIRECT', redirectsTo: 'legal' });
-    expect(out.filter((x) => x.tier === 'REDIRECT').map((x) => x.lensId)).toEqual(['law']);
+    const redirects = Object.fromEntries(
+      out.filter((x) => x.tier === 'REDIRECT').map((x) => [x.lensId, x.redirectsTo]),
+    );
+    expect(redirects).toEqual({
+      diy: 'household',
+      feed: 'social',
+      forum: 'social',
+      'home-improvement': 'household',
+      law: 'legal',
+      mail: 'message',
+      parenting: 'household',
+      thread: 'social',
+    });
   });
 });
