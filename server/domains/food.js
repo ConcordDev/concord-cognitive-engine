@@ -2207,9 +2207,82 @@ export default function registerFoodActions(registerLensAction) {
   try {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    return { ok: true, result: buildShopping(s, userId, params) };
+    // A list shared with the caller: read the owner's list, only if the owner shared it.
+    const owner = listOwnerFor(s, userId, params.ownerId);
+    if (owner.error) return { ok: false, error: owner.error, message: owner.message };
+    const out = buildShopping(s, owner.id, params);
+    return { ok: true, result: owner.id === userId ? out : { ...out, ownerId: owner.id, ownerName: shareRow(s, owner.id).ownerName || null } };
     } catch (e) { return handlerFailure(e); }
 });
+
+  // ─── Shared shopping list: the owner shares their list with other Concord accounts ───
+  // A member reads the owner's list (built from the owner's plan and pantry) and ticks it;
+  // everyone sees the same ticks on their next refresh. Only the owner adds or removes people;
+  // a member can leave. Nothing else of the owner's is shown.
+  const SHARE_MAX = 8;
+  function sharesMap(s) { if (!(s.listShares instanceof Map)) s.listShares = new Map(); return s.listShares; }
+  function shareRow(s, ownerId) { const m = sharesMap(s); if (!m.has(ownerId)) m.set(ownerId, { ownerName: null, members: [] }); return m.get(ownerId); }
+  function listOwnerFor(s, userId, ownerId) {
+    if (ownerId == null || ownerId === "" || String(ownerId) === String(userId)) return { id: userId };
+    const row = sharesMap(s).get(String(ownerId));
+    if (!row || !row.members.some((x) => x.userId === String(userId))) return { error: "not_shared_with_you", message: "That list is not shared with you." };
+    return { id: String(ownerId) };
+  }
+  function lookupUser(ctx, field, value) {
+    try {
+      const sql = field === "id"
+        ? "SELECT id, username FROM users WHERE id = ? LIMIT 1"
+        : "SELECT id, username FROM users WHERE username = ? COLLATE NOCASE AND COALESCE(is_active, 1) = 1 LIMIT 1";
+      const row = ctx?.db?.prepare?.(sql)?.get(String(value));
+      return row?.id ? { id: String(row.id), username: String(row.username || "") } : null;
+    } catch { return null; }
+  }
+  registerLensAction("food", "shopping-share-add", (ctx, _a, params = {}) => {
+    try {
+      const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = String(ctx?.actor?.userId || ctx?.userId || "anon");
+      const name = String(params.username || "").trim().replace(/^@/, "");
+      if (!name) return { ok: false, error: "username_required", message: "Type the Concord username to share with." };
+      const who = lookupUser(ctx, "username", name);
+      if (!who) return { ok: false, error: "user_not_found", message: `No Concord account is called ${name}.` };
+      if (who.id === userId) return { ok: false, error: "cannot_share_with_self", message: "That is your own account." };
+      const row = shareRow(s, userId);
+      if (!row.ownerName) row.ownerName = lookupUser(ctx, "id", userId)?.username || null;
+      if (row.members.some((x) => x.userId === who.id)) return { ok: true, result: { members: row.members, already: true } };
+      if (row.members.length >= SHARE_MAX) return { ok: false, error: "share_full", message: `A list can be shared with up to ${SHARE_MAX} people.` };
+      row.members.push({ userId: who.id, username: who.username, addedAt: new Date().toISOString() });
+      saveStateIfAvailable();
+      return { ok: true, result: { members: row.members } };
+    } catch (e) { return handlerFailure(e); }
+  });
+  registerLensAction("food", "shopping-share-remove", (ctx, _a, params = {}) => {
+    try {
+      const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = String(ctx?.actor?.userId || ctx?.userId || "anon");
+      // The owner removes anyone; a member removes only themself (leaving).
+      const ownerId = params.ownerId ? String(params.ownerId) : userId;
+      const target = String(params.userId || (ownerId !== userId ? userId : ""));
+      if (!target) return { ok: false, error: "userId_required" };
+      if (ownerId !== userId && target !== userId) return { ok: false, error: "forbidden", message: "Only the list's owner can remove other people." };
+      const row = sharesMap(s).get(ownerId);
+      if (!row || !row.members.some((x) => x.userId === target)) return { ok: false, error: "not_a_member", message: "That person is not on this list." };
+      row.members = row.members.filter((x) => x.userId !== target);
+      saveStateIfAvailable();
+      return { ok: true, result: { members: ownerId === userId ? row.members : [], left: ownerId !== userId } };
+    } catch (e) { return handlerFailure(e); }
+  });
+  registerLensAction("food", "shopping-share-status", (ctx, _a, _p = {}) => {
+    try {
+      const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = String(ctx?.actor?.userId || ctx?.userId || "anon");
+      const mine = sharesMap(s).get(userId);
+      const withMe = [];
+      for (const [ownerId, row] of sharesMap(s)) {
+        if (ownerId !== userId && row.members.some((x) => x.userId === userId)) withMe.push({ ownerId, ownerName: row.ownerName || null });
+      }
+      return { ok: true, result: { members: mine ? mine.members : [], sharedWithMe: withMe } };
+    } catch (e) { return handlerFailure(e); }
+  });
 
   // ─── Recipe Tin kitchen: week plan cells, one pantry, real shopping list, allergens ───
   const ALLERGEN_TERMS = {
@@ -2433,7 +2506,9 @@ export default function registerFoodActions(registerLensAction) {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const key = String(params.key || ""); if (!key) return { ok: false, error: "key_required" };
-    const t = ticksFor(s, userId);
+    const owner = listOwnerFor(s, userId, params.ownerId);
+    if (owner.error) return { ok: false, error: owner.error, message: owner.message };
+    const t = ticksFor(s, owner.id);
     if (params.got === false) delete t[key]; else t[key] = true;
     saveStateIfAvailable();
     return { ok: true, result: { key, got: !!t[key] } };
@@ -2441,8 +2516,10 @@ export default function registerFoodActions(registerLensAction) {
   registerLensAction("food", "shopping-ticks-clear", (ctx, _a, _p = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const owner = listOwnerFor(s, userId, _p.ownerId);
+    if (owner.error) return { ok: false, error: owner.error, message: owner.message };
     s.shoppingTicks = s.shoppingTicks instanceof Map ? s.shoppingTicks : new Map();
-    s.shoppingTicks.set(userId, {});
+    s.shoppingTicks.set(owner.id, {});
     saveStateIfAvailable();
     return { ok: true, result: { cleared: true } };
   });
