@@ -299,10 +299,10 @@ export const CORE_LENSES: CoreLensConfig[] = [
     id: 'board',
     name: 'Board',
     icon: Layout,
-    description: 'Tasks, goals, calendar, timeline, and spaced repetition',
+    description: 'Tasks, goals, timeline, and spaced repetition',
     path: '/lenses/board',
     color: 'neon-purple',
-    absorbedLensIds: ['goals', 'calendar', 'timeline', 'srs', 'whiteboard'],
+    absorbedLensIds: ['goals', 'timeline', 'srs', 'whiteboard'], // calendar stands alone (The Almanac, 2026-12-18)
   },
   {
     id: 'graph',
@@ -1966,7 +1966,7 @@ export const LENS_REGISTRY: LensEntry[] = [
     id: 'cooking',
     name: 'Cooking',
     icon: ChefHat,
-    description: 'Recipes, meal prep & kitchen management',
+    description: 'Now part of Food: recipes, the week, the list and the pantry',
     category: 'superlens',
     showInSidebar: false,
     showInCommandPalette: true,

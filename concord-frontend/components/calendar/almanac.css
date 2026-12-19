@@ -1,0 +1,152 @@
+/* The Almanac — Calendar identity (Ramaj, 2026-12-18, identity A).
+   A printed almanac you can write in. The lens carries its own paper:
+   buff light by default regardless of the app's dark chrome (the app
+   hardcodes .dark on <html>), dark paper only when the reader picks
+   it in-lens (.almanac-dark). One token file, scoped to .almanac. */
+
+.almanac {
+  --alm-paper: #F4EBD9;
+  --alm-surface: #FBF6EC;
+  --alm-raised: #FFFDF6;
+  --alm-ink: #3B2A1E;
+  --alm-secondary: #6E5942;
+  --alm-lines: #D9CBB2;
+  --alm-lines-strong: #B9A37E;
+  --alm-sky: #3E7CB1;
+  --alm-on-sky: #FFFFFF;
+  --alm-moss: #5E7F4A;
+  --alm-brick: #A4493A;
+  --alm-ochre: #B98A2E;
+  --alm-slate: #4E6175;
+  --alm-plum: #7A4E6B;
+  --alm-pencil: #9C8C76;
+  --alm-weekend: rgba(185, 163, 126, 0.14);
+  --alm-today: rgba(62, 124, 177, 0.13);
+  --alm-hover: rgba(59, 42, 30, 0.06);
+  --alm-font-title: var(--alm-font-literata, Georgia, 'Times New Roman', serif);
+  --alm-font-body: var(--alm-font-manrope, system-ui, sans-serif);
+  --alm-font-mono: var(--alm-font-redhat, ui-monospace, monospace);
+  /* Buff paper with a faint printed grain of horizontal rules. */
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgba(185,163,126,0.07) 27px 28px),
+    var(--alm-paper);
+  color: var(--alm-ink);
+  font-family: var(--alm-font-body);
+  color-scheme: light;
+}
+
+.almanac.almanac-dark {
+  --alm-paper: #17130F;
+  --alm-surface: #211B15;
+  --alm-raised: #2B231B;
+  --alm-ink: #EFE6D4;
+  --alm-secondary: #B5A58E;
+  --alm-lines: #3D3328;
+  --alm-lines-strong: #5A4A36;
+  --alm-sky: #6AA6D8;
+  --alm-on-sky: #17130F;
+  --alm-weekend: rgba(239, 230, 212, 0.04);
+  --alm-today: rgba(106, 166, 216, 0.16);
+  --alm-hover: rgba(239, 230, 212, 0.07);
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgba(239,230,212,0.03) 27px 28px),
+    var(--alm-paper);
+  color-scheme: dark;
+}
+
+/* Type roles */
+.almanac .alm-title { font-family: var(--alm-font-title); font-weight: 600; }
+.almanac .alm-mono { font-family: var(--alm-font-mono); font-variant-numeric: tabular-nums; }
+.almanac .alm-eyebrow {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--alm-secondary);
+}
+/* The double rule under an almanac masthead. */
+.almanac .alm-masthead { border-bottom: 3px double var(--alm-lines-strong); }
+.almanac .alm-weekday {
+  font-family: var(--alm-font-title); font-size: 12px; font-weight: 600;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--alm-secondary);
+}
+
+/* The one action colour */
+.almanac .alm-btn-primary { background: var(--alm-sky); color: var(--alm-on-sky); }
+.almanac .alm-btn-primary:hover { filter: brightness(1.08); }
+.almanac .alm-text-sky { color: var(--alm-sky); }
+.almanac .alm-bg-sky { background: var(--alm-sky); color: var(--alm-on-sky); }
+.almanac .alm-border-sky { border-color: var(--alm-sky); }
+.almanac .alm-action-icon {
+  background: color-mix(in srgb, var(--alm-sky) 16%, transparent);
+  color: var(--alm-sky);
+}
+.almanac :focus-visible { outline: 2px solid var(--alm-sky); outline-offset: 1px; }
+
+/* View switch: a ruled index, not pills. */
+.almanac .alm-viewswitch { border: 1px solid var(--alm-lines-strong); background: var(--alm-surface); }
+.almanac .alm-viewswitch button { color: var(--alm-secondary); }
+.almanac .alm-viewswitch button + button { border-left: 1px solid var(--alm-lines); }
+.almanac .alm-viewswitch button:hover { color: var(--alm-ink); background: var(--alm-hover); }
+.almanac .alm-viewswitch button[aria-current='true'] {
+  background: var(--alm-ink); color: var(--alm-paper); font-weight: 600;
+}
+
+/* Left rail: the almanac margin. */
+.almanac .alm-rail {
+  background: color-mix(in srgb, var(--alm-surface) 72%, var(--alm-paper));
+  border-right: 1px solid var(--alm-lines-strong);
+}
+.almanac .alm-rail h4 {
+  font-family: var(--alm-font-title); font-size: 13px; font-weight: 600;
+  letter-spacing: 0.14em; text-transform: uppercase; color: var(--alm-secondary);
+}
+.almanac .alm-rail .panel {
+  background: var(--alm-raised); border: 1px solid var(--alm-lines);
+  border-radius: 4px; box-shadow: none;
+}
+
+/* Month grid: ruled page. */
+.almanac .alm-grid { background: var(--alm-surface); border: 1px solid var(--alm-lines-strong); }
+.almanac .alm-cell { border-color: var(--alm-lines); }
+.almanac .alm-cell-weekend { background: var(--alm-weekend); }
+.almanac .alm-cell-today { background: var(--alm-today); box-shadow: inset 0 0 0 1px var(--alm-sky); }
+.almanac .alm-cell:hover { background: var(--alm-hover); }
+.almanac .alm-cell-today:hover { background: var(--alm-today); }
+
+/* Event chips: muted ink on paper, ink bar at the left. --chip is the
+   calendar's stored colour. */
+.almanac .alm-chip {
+  background: color-mix(in srgb, var(--chip, var(--alm-slate)) 15%, var(--alm-raised));
+  border: 1px solid color-mix(in srgb, var(--chip, var(--alm-slate)) 45%, transparent);
+  border-left: 3px solid var(--chip, var(--alm-slate));
+  border-radius: 3px; color: var(--alm-ink);
+}
+.almanac .alm-chip:hover { background: color-mix(in srgb, var(--chip, var(--alm-slate)) 24%, var(--alm-raised)); }
+
+/* Pencilled (optimistic, unconfirmed) events ink in on save */
+.almanac .alm-pencilled { border: 1px dashed var(--alm-pencil) !important; opacity: 0.6; }
+.almanac .alm-inked { transition: opacity 200ms ease-out; }
+
+/* Map the lens's existing neutral/dark utility classes onto paper/ink
+   so every panel reads as one printed page. */
+.almanac .text-zinc-100, .almanac .text-zinc-200, .almanac .text-gray-100,
+.almanac .text-gray-200, .almanac .text-white { color: var(--alm-ink); }
+.almanac .text-zinc-300, .almanac .text-gray-300 { color: var(--alm-ink); }
+.almanac .text-zinc-400, .almanac .text-gray-400, .almanac .text-lattice-muted { color: var(--alm-secondary); }
+.almanac .bg-lattice-surface, .almanac .bg-lattice-elevated,
+.almanac .bg-lattice-deep, .almanac .bg-lattice-bg { background-color: var(--alm-surface); }
+.almanac .border-lattice-border { border-color: var(--alm-lines); }
+.almanac .hover\:bg-lattice-elevated:hover,
+.almanac .hover\:bg-white\/\[0\.06\]:hover,
+.almanac .hover\:bg-white\/\[0\.08\]:hover,
+.almanac .hover\:bg-white\/\[0\.16\]:hover { background-color: var(--alm-hover); }
+.almanac .hover\:text-zinc-100:hover, .almanac .hover\:text-zinc-200:hover,
+.almanac .hover\:text-white:hover { color: var(--alm-ink); }
+.almanac .border-white\/10, .almanac .border-white\/\[0\.06\] { border-color: var(--alm-lines); }
+.almanac .bg-white\/\[0\.08\] { background-color: var(--alm-hover); }
+.almanac input, .almanac select, .almanac textarea { color: var(--alm-ink); }
+.almanac input::placeholder, .almanac textarea::placeholder { color: var(--alm-secondary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .almanac *, .almanac *::before, .almanac *::after {
+    animation: none !important; transition: none !important;
+  }
+}

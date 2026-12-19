@@ -12,9 +12,17 @@ import { writeGoogleCalendarEvent, readGoogleCalendarEvents } from "../lib/conne
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { createNotification } from "../emergent/social-layer.js";
 import { fetchIcsText, icsUrlProblem } from "../lib/ics-fetch.js";
+import { newShareToken, isStrongShareToken } from "../lib/share-token.js";
+import { sendEmail, emailConfigured } from "../lib/email-service.js";
 
 export default function registerCalendarActions(registerLensAction) {
-  registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  registerLensAction = guardAnonWrites(registerLensAction, {
+    // Token-addressed public actions (booking page, guest cancel, invite
+    // RSVP): the unguessable token is the credential, scoped server-side
+    // to one schedule/invite. Reached only through the dedicated
+    // /api/calendar/* routes in server.js, never a generic passthrough.
+    allow: ["calendar.public-book", "calendar.public-book-cancel", "calendar.invite-public-rsvp", "calendar.invite-public-view", "calendar.public-subscribe-feed"],
+  });
   registerLensAction("calendar", "detectConflicts", (ctx, artifact, _params) => {
     const events = artifact.data?.events || [];
     if (events.length < 2) return { ok: true, result: { message: "Add at least 2 events to check for conflicts." } };
@@ -244,8 +252,8 @@ export default function registerCalendarActions(registerLensAction) {
    * preview, never the source of truth), creates the events on the
    * default calendar (or params.calendarId), and dedupes by source
    * UID so importing the same file twice does not double it.
-   * Recurrence rules are noted, not carried: an RRULE event imports as
-   * its first occurrence, and the count is reported, never hidden.
+   * Recurrence rules are carried: an RRULE event imports as a series
+   * in its DTSTART zone (step 14), and the count is reported.
    *
    * params: { ics: string, calendarId?: string }
    * Returns: { imported, skipped, withRecurrence, calendarId, calendarName }
@@ -272,7 +280,7 @@ export default function registerCalendarActions(registerLensAction) {
       else if (key === "SUMMARY") cur.summary = icsUnescape(value);
       else if (key === "DESCRIPTION") cur.description = icsUnescape(value);
       else if (key === "LOCATION") cur.location = icsUnescape(value);
-      else if (key === "DTSTART") cur.start = parseIcsDate(value);
+      else if (key === "DTSTART") { cur.start = parseIcsDate(value); cur.tzid = (line.slice(0, sep).match(/TZID=([^;:]+)/) || [])[1] || null; }
       else if (key === "DTEND") cur.end = parseIcsDate(value);
       else if (key === "RRULE") cur.rrule = value;
       else if (key === "ATTENDEE") (cur.attendeeEmails ||= []).push(value.replace(/^mailto:/i, ""));
@@ -290,9 +298,12 @@ export default function registerCalendarActions(registerLensAction) {
       const extKey = inc.uid ? `ical-import:${inc.uid}` : null;
       if (extKey && events.some(e => e.externalKey === extKey)) { skipped++; continue; }
       if (inc.rrule) withRecurrence++;
+      // Step 14: an RRULE imports as a series, in its own zone.
+      const tz = isValidZoneName(inc.tzid) ? inc.tzid : null;
+      const startIso = icsNaiveToUtcIso(inc.start, tz);
       const end = inc.end && !isNaN(new Date(inc.end).getTime())
-        ? inc.end
-        : new Date(new Date(inc.start).getTime() + 3_600_000).toISOString();
+        ? icsNaiveToUtcIso(inc.end, tz)
+        : new Date(new Date(startIso).getTime() + 3_600_000).toISOString();
       events.push({
         id: uidCal('evt'),
         number: `EV-${String(seq.evt).padStart(6, '0')}`,
@@ -300,9 +311,10 @@ export default function registerCalendarActions(registerLensAction) {
         title: inc.summary || "Untitled event",
         description: inc.description || "",
         location: inc.location || "",
-        start: inc.start, end,
+        start: startIso, end,
+        tz,
         allDay: false,
-        recurrence: null,
+        recurrence: normalizeRecurrence(parseRrule(inc.rrule, tz)),
         reminders: [],
         attendees: inc.attendeeEmails || [],
         conferenceLink: "",
@@ -377,6 +389,11 @@ export default function registerCalendarActions(registerLensAction) {
     if (!(STATE.calendarLens.appointmentSchedules instanceof Map)) {
       STATE.calendarLens.appointmentSchedules = new Map(); // userId -> Array<Schedule>
     }
+    if (!(STATE.calendarLens.calendarShares instanceof Map)) STATE.calendarLens.calendarShares = new Map();
+    if (!(STATE.calendarLens.eventInvites instanceof Map)) STATE.calendarLens.eventInvites = new Map();
+    if (!(STATE.calendarLens.reminderQueue instanceof Map)) STATE.calendarLens.reminderQueue = new Map();
+    if (!(STATE.calendarLens.connectedAccounts instanceof Map)) STATE.calendarLens.connectedAccounts = new Map();
+    if (!(STATE.calendarLens.subscribeFeeds instanceof Map)) STATE.calendarLens.subscribeFeeds = new Map(); // userId -> {token, createdAt}
     return STATE.calendarLens;
   }
   function saveCal() { if (typeof globalThis._concordSaveStateDebounced === "function") { try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best-effort: ignore */ } } }
@@ -389,6 +406,83 @@ export default function registerCalendarActions(registerLensAction) {
     const seq = s.seq.get(userId);
     for (const k of ['cal','evt','task']) if (!Number.isFinite(seq[k])) seq[k] = 1;
     return seq;
+  }
+
+
+  // ── People, tokens, notices (Almanac build, steps 2/8/10/11) ─────
+  // A person is resolved server-side from the users table (id, username
+  // or email), then STATE.users, then social profiles. The caller never
+  // supplies another user's id as authority — resolution only names who
+  // a share/invite is FOR; every read/write still checks the caller.
+  function resolveCalUser(identifier) {
+    const raw = String(identifier || "").trim().replace(/^@/, "").slice(0, 160);
+    if (!raw) return null;
+    const STATE = globalThis._concordSTATE;
+    try {
+      const db = STATE?.db;
+      const row = db?.prepare?.(
+        "SELECT id, username, email FROM users WHERE id = ? OR lower(username) = lower(?) OR lower(email) = lower(?) LIMIT 1",
+      ).get(raw, raw, raw);
+      if (row) return { id: String(row.id), username: row.username || String(row.id), email: row.email || null };
+    } catch { /* users table absent in unit tests */ }
+    const users = STATE?.users;
+    if (users instanceof Map) {
+      for (const [id, u] of users) {
+        if (!u || typeof u !== "object") continue;
+        const cand = [String(id), u.id, u.username, u.email].filter(Boolean).map((x) => String(x).toLowerCase());
+        if (cand.includes(raw.toLowerCase())) {
+          return { id: String(u.id || id), username: u.username || String(u.id || id), email: u.email || null };
+        }
+      }
+    }
+    const profiles = STATE?._social?.profiles;
+    if (profiles instanceof Map) {
+      for (const [id, prof] of profiles) {
+        if (!prof || typeof prof !== "object") continue;
+        const cand = [String(id), prof.userId, prof.username, prof.displayName, prof.email].filter(Boolean).map((x) => String(x).toLowerCase());
+        if (cand.includes(raw.toLowerCase())) {
+          return { id: String(prof.userId || id), username: prof.username || prof.displayName || String(prof.userId || id), email: prof.email || null };
+        }
+      }
+    }
+    return null;
+  }
+
+  function calUserLabel(userId) {
+    const u = resolveCalUser(userId);
+    return u?.username || String(userId || "");
+  }
+
+  function notifyCalUser(userId, type, content) {
+    try {
+      const STATE = globalThis._concordSTATE;
+      if (!STATE || !userId || userId === "anon") return false;
+      createNotification(STATE, { userId: String(userId), type, content });
+      return true;
+    } catch { return false; }
+  }
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  function isEmail(s) { return EMAIL_RE.test(String(s || "").trim()); }
+
+  // Shares where `userId` is the recipient, across every owner's list.
+  function sharesForRecipient(s, userId) {
+    const out = [];
+    if (!(s.calendarShares instanceof Map)) return out;
+    for (const [ownerId, list] of s.calendarShares) {
+      if (ownerId === userId || !Array.isArray(list)) continue;
+      for (const sh of list) {
+        if (sh.sharedWithUserId && String(sh.sharedWithUserId) === String(userId)) out.push({ ownerId, share: sh });
+      }
+    }
+    return out;
+  }
+
+  // The caller's access to a calendar owned by someone else, or null.
+  function sharedAccess(s, userId, ownerId, calendarId) {
+    const list = s.calendarShares instanceof Map ? (s.calendarShares.get(ownerId) || []) : [];
+    const sh = list.find((x) => x.calendarId === calendarId && String(x.sharedWithUserId || "") === String(userId));
+    return sh ? sh.role : null;
   }
 
   // Q79: register Calendar's state-resident records with the shared
@@ -432,7 +526,20 @@ export default function registerCalendarActions(registerLensAction) {
 
   registerLensAction("calendar", "calendars-list", (ctx, _a, _p = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    return { ok: true, result: { calendars: ensureDefaultCalendars(s, aidCal(ctx)) } };
+    const userId = aidCal(ctx);
+    const calendars = ensureDefaultCalendars(s, userId);
+    // Step 11: calendars other people shared with the caller, with the
+    // role they granted. The calendar rows stay in the owner's store.
+    const sharedWithMe = [];
+    for (const { ownerId, share } of sharesForRecipient(s, userId)) {
+      const cal = listCal(s.calendars, ownerId).find((c) => c.id === share.calendarId);
+      if (!cal) continue;
+      sharedWithMe.push({
+        ...cal, sharedBy: calUserLabel(ownerId), ownerId,
+        role: share.role, shareId: share.id,
+      });
+    }
+    return { ok: true, result: { calendars, sharedWithMe } };
   });
 
   registerLensAction("calendar", "calendars-create", (ctx, _a, params = {}) => {
@@ -705,11 +812,31 @@ export default function registerCalendarActions(registerLensAction) {
     const rangeEnd = new Date(params.rangeEnd || new Date(Date.now() + 60 * 86_400_000).toISOString());
     if (isNaN(rangeStart.getTime()) || isNaN(rangeEnd.getTime())) return { ok: false, error: "invalid range" };
     const calIds = Array.isArray(params.calendarIds) ? params.calendarIds.map(String) : null;
-    const events = listCal(s.events, userId);
     const occurrences = [];
-    for (const e of events) {
+    const ownCals = new Map(ensureDefaultCalendars(s, userId).map((c) => [c.id, c]));
+    for (const e of listCal(s.events, userId)) {
       if (calIds && !calIds.includes(e.calendarId)) continue;
-      for (const occ of expandOccurrences(e, rangeStart, rangeEnd)) occurrences.push(occ);
+      const cal = ownCals.get(e.calendarId);
+      for (const occ of expandOccurrences(e, rangeStart, rangeEnd)) {
+        occurrences.push({ ...occ, calendarName: cal?.name || null, calendarColor: cal?.color || null, accessRole: null });
+      }
+    }
+    // Step 11: events on calendars shared with the caller. The role
+    // rides along so the UI can hide edit affordances for viewers;
+    // writes re-check the role server-side regardless.
+    for (const { ownerId, share } of sharesForRecipient(s, userId)) {
+      if (calIds && !calIds.includes(share.calendarId)) continue;
+      const cal = listCal(s.calendars, ownerId).find((c) => c.id === share.calendarId);
+      if (!cal) continue;
+      for (const e of listCal(s.events, ownerId)) {
+        if (e.calendarId !== share.calendarId) continue;
+        for (const occ of expandOccurrences(e, rangeStart, rangeEnd)) {
+          occurrences.push({
+            ...occ, calendarName: cal.name, calendarColor: cal.color,
+            sharedBy: calUserLabel(ownerId), ownerId, accessRole: share.role,
+          });
+        }
+      }
     }
     occurrences.sort((a, b) => a.occurrenceStart.localeCompare(b.occurrenceStart));
     return { ok: true, result: { events: occurrences, count: occurrences.length } };
@@ -768,11 +895,23 @@ export default function registerCalendarActions(registerLensAction) {
     const rangeError = invalidEventRange(start, end, Boolean(params.allDay));
     if (rangeError) return { ok: false, error: rangeError };
     let calendarId = String(params.calendarId || "");
-    if (!calendars.find(c => c.id === calendarId)) calendarId = (calendars.find(c => c.isDefault) || calendars[0]).id;
+    let targetOwnerId = userId;
+    if (!calendars.find(c => c.id === calendarId)) {
+      // Step 11: creating on a calendar shared with the caller writes
+      // into the owner's store when their role allows it; a viewer is
+      // refused in words instead of silently landing on their own.
+      const shared = sharesForRecipient(s, userId).find(({ share }) => share.calendarId === calendarId);
+      if (shared) {
+        if (shared.share.role === "viewer") return { ok: false, error: "you can view this shared calendar, but not add to it" };
+        targetOwnerId = shared.ownerId;
+      } else {
+        calendarId = (calendars.find(c => c.isDefault) || calendars[0]).id;
+      }
+    }
     const recurrence = normalizeRecurrence(params.recurrence);
     const tz = isValidZoneName(params.tz) ? String(params.tz) : null;
     if (recurrence && !recurrence.tz && tz) recurrence.tz = tz;
-    const seq = ensureSeqCal(s, userId);
+    const seq = ensureSeqCal(s, targetOwnerId);
     const event = {
       id: uidCal('evt'),
       number: `EV-${String(seq.evt).padStart(6, '0')}`,
@@ -790,7 +929,8 @@ export default function registerCalendarActions(registerLensAction) {
       createdAt: isoCal(),
     };
     seq.evt++;
-    listCal(s.events, userId).push(event);
+    if (targetOwnerId !== userId) event.createdBy = userId;
+    listCal(s.events, targetOwnerId).push(event);
     saveCal();
     return { ok: true, result: { event } };
     } catch (e) { return handlerFailure(e); }
@@ -800,11 +940,30 @@ export default function registerCalendarActions(registerLensAction) {
   //  - "this": only the occurrence at params.occurrenceKey (stored as an override)
   //  - "following": that occurrence and later — the series is split in two
   //  - "all" (default): the whole series
+  // Step 11 write access: own events always; shared-calendar events
+  // only with editor/manager. Returns {list, event, ownerId, role} or
+  // {error} when the event exists but the caller's role forbids it.
+  function findWritableEvent(s, userId, eventId) {
+    const own = listCal(s.events, userId);
+    const mine = own.find((x) => x.id === eventId);
+    if (mine) return { list: own, event: mine, ownerId: userId, role: null };
+    for (const { ownerId, share } of sharesForRecipient(s, userId)) {
+      const list = listCal(s.events, ownerId);
+      const e = list.find((x) => x.id === eventId && x.calendarId === share.calendarId);
+      if (!e) continue;
+      if (share.role === "viewer") return { error: "you can view this shared calendar, but not change it" };
+      return { list, event: e, ownerId, role: share.role };
+    }
+    return null;
+  }
+
   registerLensAction("calendar", "events-update", (ctx, _a, params = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidCal(ctx);
-    const list = listCal(s.events, userId);
-    const e = list.find(x => x.id === String(params.id || ""));
+    const found = findWritableEvent(s, userId, String(params.id || ""));
+    if (found?.error) return { ok: false, error: found.error };
+    const list = found ? found.list : listCal(s.events, userId);
+    const e = found ? found.event : null;
     if (!e || e.deletedAt) return { ok: false, error: "event not found" };
     const scope = params.scope === "this" || params.scope === "following" ? params.scope : "all";
     if (scope !== "all" && e.recurrence) {
@@ -875,7 +1034,8 @@ export default function registerCalendarActions(registerLensAction) {
       if (typeof params[k] === 'string' && !isNaN(new Date(params[k]).getTime())) e[k] = params[k];
     }
     if (typeof params.calendarId === 'string') {
-      const cal = listCal(s.calendars, aidCal(ctx)).find(c => c.id === params.calendarId);
+      const mine = listCal(s.events, aidCal(ctx)).some((x) => x.id === e.id);
+      const cal = mine ? listCal(s.calendars, aidCal(ctx)).find(c => c.id === params.calendarId) : null;
       if (cal) e.calendarId = cal.id;
     }
     if (typeof params.allDay === 'boolean') e.allDay = params.allDay;
@@ -914,7 +1074,9 @@ export default function registerCalendarActions(registerLensAction) {
 
   registerLensAction("calendar", "events-delete", (ctx, _a, params = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const list = listCal(s.events, aidCal(ctx));
+    const foundDel = findWritableEvent(s, aidCal(ctx), String(params.id || ""));
+    if (foundDel?.error) return { ok: false, error: foundDel.error };
+    const list = foundDel ? foundDel.list : listCal(s.events, aidCal(ctx));
     const i = list.findIndex(e => e.id === String(params.id || ""));
     if (i < 0) return { ok: false, error: "event not found" };
     const ev = list[i];
@@ -1059,6 +1221,95 @@ export default function registerCalendarActions(registerLensAction) {
     }
     if (winEnd.getTime() - cursor >= durMs) slots.push({ start: new Date(cursor).toISOString(), end: winEnd.toISOString() });
     return { ok: true, result: { day, durationMin, freeSlots: slots, busyBlockCount: busy.length, tz: tz || "UTC", windowStart: winStart.toISOString(), windowEnd: winEnd.toISOString() } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+
+  // ── Free-time finder for groups (step 12) ─────────────────────────
+  // Busy time is read only where the person has shared a calendar with
+  // the caller (or is the caller) — free/busy is opt-in by sharing,
+  // never a peek at a stranger's whole calendar. Working hours are
+  // wall-clock in each person's own zone.
+  registerLensAction("calendar", "availability-group", (ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const me = aidCal(ctx);
+    const durationMin = Math.max(15, Math.min(480, Number(params.durationMin) || 60));
+    const rangeStart = new Date(params.rangeStart || new Date().toISOString());
+    const rangeEnd = new Date(params.rangeEnd || new Date(Date.now() + 7 * 86_400_000).toISOString());
+    if (isNaN(rangeStart.getTime()) || isNaN(rangeEnd.getTime()) || rangeEnd <= rangeStart) {
+      return { ok: false, error: "valid rangeStart/rangeEnd required" };
+    }
+    if (rangeEnd - rangeStart > 31 * 86_400_000) return { ok: false, error: "range is at most 31 days" };
+    const defaultTz = isValidZoneName(params.tz) ? String(params.tz) : "UTC";
+    const rawPeople = Array.isArray(params.people) && params.people.length
+      ? params.people
+      : (Array.isArray(params.invitees) ? params.invitees.map((name) => ({ name })) : []);
+    const specs = [{ name: calUserLabel(me), userId: me, tz: defaultTz,
+      workStartHour: Number(params.workStartHour) || 9, workEndHour: Number(params.workEndHour) || 17 }];
+    const unknown = [];
+    for (const raw of rawPeople.slice(0, 20)) {
+      const name = String(raw?.name ?? raw ?? "").trim();
+      if (!name) continue;
+      const person = resolveCalUser(name);
+      if (!person) { unknown.push(name); continue; }
+      if (person.id === me) continue;
+      specs.push({
+        name: person.username, userId: person.id,
+        tz: isValidZoneName(raw?.tz) ? String(raw.tz) : defaultTz,
+        workStartHour: Number.isFinite(Number(raw?.workStartHour)) ? Number(raw.workStartHour) : (Number(params.workStartHour) || 9),
+        workEndHour: Number.isFinite(Number(raw?.workEndHour)) ? Number(raw.workEndHour) : (Number(params.workEndHour) || 17),
+      });
+    }
+    const includeWeekends = params.includeWeekends === true;
+    const people = specs.map((spec) => {
+      const busy = [];
+      let shared = spec.userId === me;
+      const visibleCalIds = new Set();
+      if (spec.userId === me) {
+        for (const c of ensureDefaultCalendars(s, me)) visibleCalIds.add(c.id);
+      } else {
+        for (const { ownerId, share } of sharesForRecipient(s, me)) {
+          if (ownerId === spec.userId) { visibleCalIds.add(share.calendarId); shared = true; }
+        }
+      }
+      if (shared) {
+        for (const e of listCal(s.events, spec.userId)) {
+          if (!visibleCalIds.has(e.calendarId)) continue;
+          for (const occ of expandOccurrences(e, rangeStart, rangeEnd)) {
+            busy.push([new Date(occ.occurrenceStart).getTime(), new Date(occ.occurrenceEnd).getTime()]);
+          }
+        }
+      }
+      return { ...spec, busy, shared };
+    });
+    const slots = [];
+    const stepMs = 15 * 60_000;
+    const durMs = durationMin * 60_000;
+    const first = Math.ceil(rangeStart.getTime() / stepMs) * stepMs;
+    for (let t = first; t + durMs <= rangeEnd.getTime() && slots.length < 50; t += stepMs) {
+      let ok = true;
+      for (const person of people) {
+        const p = zonePartsAt(person.tz, t);
+        const dow = new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
+        if (!includeWeekends && (dow === 0 || dow === 6)) { ok = false; break; }
+        const winStart = wallTimeInZoneToUtcMs(person.tz, p.year, p.month, p.day, person.workStartHour, 0);
+        const winEnd = wallTimeInZoneToUtcMs(person.tz, p.year, p.month, p.day, person.workEndHour, 0);
+        if (t < winStart || t + durMs > winEnd) { ok = false; break; }
+        if (person.busy.some(([bs, be]) => t < be && t + durMs > bs)) { ok = false; break; }
+      }
+      if (ok) slots.push({ start: new Date(t).toISOString(), end: new Date(t + durMs).toISOString() });
+    }
+    return {
+      ok: true,
+      result: {
+        durationMin, slots, unknown,
+        people: people.map((p) => ({ name: p.name, tz: p.tz, busyCount: p.busy.length, shared: p.shared })),
+        note: people.some((p) => !p.shared)
+          ? "People who haven't shared a calendar with you count as free — ask them to share one for a true answer."
+          : null,
+      },
+    };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -1392,6 +1643,183 @@ export default function registerCalendarActions(registerLensAction) {
 
   const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+  // Almanac steps 7-9: booking hours live in the OWNER's time zone, the
+  // public page is addressed by an unguessable token (never the schedule
+  // id), and buffers / minimum notice / daily limit / questions are
+  // enforced here on the server, not just drawn in the form.
+  function normalizeScheduleSettings(params, base = {}) {
+    const clampInt = (v, lo, hi, dflt) => {
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
+    };
+    return {
+      tz: isValidZoneName(params.tz) ? String(params.tz) : (base.tz || null),
+      bufferMin: clampInt(params.bufferMin, 0, 240, base.bufferMin || 0),
+      minNoticeMin: clampInt(params.minNoticeMin, 0, 10080, base.minNoticeMin || 0),
+      dailyLimit: clampInt(params.dailyLimit, 0, 100, base.dailyLimit || 0),
+      questions: Array.isArray(params.questions)
+        ? params.questions.map((q) => String(q).trim().slice(0, 160)).filter(Boolean).slice(0, 5)
+        : (base.questions || []),
+    };
+  }
+
+  function ensureSchedulePublic(schedule, ownerId) {
+    if (!schedule.ownerId) schedule.ownerId = ownerId;
+    if (!isStrongShareToken(schedule.publicToken, "book")) schedule.publicToken = newShareToken("book");
+    if (!Array.isArray(schedule.bookings)) schedule.bookings = [];
+    return schedule;
+  }
+
+  function scheduleView(schedule) {
+    return { ...schedule, bookingUrl: `/book/${schedule.publicToken}`, bookingCount: schedule.bookings.length };
+  }
+
+  function findScheduleByPublicToken(s, token) {
+    if (!isStrongShareToken(token, "book")) return null;
+    for (const [ownerId, list] of s.appointmentSchedules) {
+      if (!Array.isArray(list)) continue;
+      const schedule = list.find((sc) => sc.publicToken === token);
+      if (schedule) return { ownerId, schedule: ensureSchedulePublic(schedule, ownerId) };
+    }
+    return null;
+  }
+
+  // F5: a bookable slot must respect the owner's REAL calendar (events
+  // expanded over the slot window), not just other bookings.
+  function slotEventConflict(s, userId, slotStartMs, slotEndMs, ignoreEventId = null) {
+    const winStart = new Date(slotStartMs - 7 * 86_400_000);
+    const winEnd = new Date(slotEndMs + 7 * 86_400_000);
+    for (const e of listCal(s.events, userId)) {
+      if (ignoreEventId && e.id === ignoreEventId) continue;
+      for (const occ of expandOccurrences(e, winStart, winEnd)) {
+        const os = new Date(occ.occurrenceStart).getTime();
+        const oe = new Date(occ.occurrenceEnd).getTime();
+        if (os < slotEndMs && oe > slotStartMs) return e;
+      }
+    }
+    return null;
+  }
+
+  function bookingStartMs(b) {
+    const ms = new Date(b.slotStartUtc || b.slotStart).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  // Every offered slot for one owner-zone date, with availability and
+  // the reason it is closed. Legacy schedules without a zone keep the
+  // old server-local naive frame so old links/tests keep their meaning.
+  function computeSlots(s, ownerId, schedule, dateStr, nowMs = Date.now()) {
+    const [y, mo, d] = dateStr.split("-").map(Number);
+    const weekday = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+    if (!schedule.availability.weekdays.includes(weekday)) {
+      return { weekday, slots: [], reason: "not an available weekday" };
+    }
+    const tz = isValidZoneName(schedule.tz) ? schedule.tz : null;
+    const bufferMs = (schedule.bufferMin || 0) * 60_000;
+    const noticeMs = (schedule.minNoticeMin || 0) * 60_000;
+    const dayBookings = schedule.bookings.filter((b) => {
+      const ms = bookingStartMs(b);
+      if (ms == null) return false;
+      if (tz) {
+        const p = zonePartsAt(tz, ms);
+        return p.year === y && p.month === mo && p.day === d;
+      }
+      return String(b.slotStart || "").slice(0, 10) === dateStr;
+    });
+    const limitHit = schedule.dailyLimit > 0 && dayBookings.length >= schedule.dailyLimit;
+    const slots = [];
+    for (let mins = schedule.availability.startHour * 60;
+         mins + schedule.durationMin <= schedule.availability.endHour * 60;
+         mins += schedule.durationMin) {
+      const h = Math.floor(mins / 60), mi = mins % 60;
+      const hh = String(h).padStart(2, "0"), mm = String(mi).padStart(2, "0");
+      const startMs = tz
+        ? wallTimeInZoneToUtcMs(tz, y, mo, d, h, mi)
+        : new Date(`${dateStr}T${hh}:${mm}:00`).getTime();
+      const endMs = startMs + schedule.durationMin * 60_000;
+      const startUtc = new Date(startMs).toISOString();
+      const naive = `${dateStr}T${hh}:${mm}:00`;
+      const booked = schedule.bookings.some((b) => b.slotStartUtc === startUtc || b.slotStart === naive);
+      let reason = null;
+      let clash = null;
+      if (booked) reason = "already booked";
+      else if (startMs <= nowMs) reason = "in the past";
+      else if (startMs < nowMs + noticeMs) reason = "inside the minimum notice";
+      else if (limitHit) reason = "daily limit reached";
+      else {
+        clash = slotEventConflict(s, ownerId, startMs - bufferMs, endMs + bufferMs);
+        if (clash) reason = "owner is busy";
+      }
+      slots.push({
+        slotStart: tz ? startUtc : naive,
+        startUtc,
+        endUtc: new Date(endMs).toISOString(),
+        label: `${hh}:${mm}`,
+        tz: tz || "server local",
+        available: !reason,
+        ...(reason ? { reason } : {}),
+        ...(clash ? { conflictTitle: clash.title } : {}),
+      });
+    }
+    return { weekday, slots };
+  }
+
+  function createBooking(s, ownerId, schedule, slot, { bookerName, bookerEmail, note, answers }) {
+    const booking = {
+      id: uidCal("bk"),
+      slotStart: slot.slotStart,
+      slotStartUtc: slot.startUtc,
+      slotEndUtc: slot.endUtc,
+      bookerName,
+      bookerEmail: bookerEmail || "",
+      note: note || "",
+      answers: answers || {},
+      cancelToken: newShareToken("bkc"),
+      bookedAt: isoCal(),
+      eventId: null,
+    };
+    const calendars = ensureDefaultCalendars(s, ownerId);
+    const seq = ensureSeqCal(s, ownerId);
+    const answerText = Object.entries(booking.answers).map(([q, a]) => `${q}: ${a}`).join("\n");
+    const mirror = {
+      id: uidCal("evt"),
+      number: `EV-${String(seq.evt).padStart(6, "0")}`,
+      calendarId: (calendars.find((c) => c.isDefault) || calendars[0]).id,
+      title: `${schedule.title} — ${bookerName}`,
+      description: [booking.note, answerText].filter(Boolean).join("\n"),
+      location: "",
+      start: slot.startUtc,
+      end: slot.endUtc,
+      tz: schedule.tz || null,
+      allDay: false,
+      recurrence: null,
+      reminders: [10],
+      attendees: bookerEmail ? [bookerEmail] : [],
+      conferenceLink: "",
+      createdAt: isoCal(),
+      bookingId: booking.id,
+      appointmentScheduleId: schedule.id,
+    };
+    seq.evt++;
+    listCal(s.events, ownerId).push(mirror);
+    booking.eventId = mirror.id;
+    schedule.bookings.push(booking);
+    schedule.bookings.sort((a, b) => String(a.slotStartUtc || a.slotStart).localeCompare(String(b.slotStartUtc || b.slotStart)));
+    saveCal();
+    return booking;
+  }
+
+  function removeBooking(s, ownerId, schedule, booking) {
+    const i = schedule.bookings.findIndex((b) => b.id === booking.id);
+    if (i >= 0) schedule.bookings.splice(i, 1);
+    if (booking.eventId) {
+      const evList = listCal(s.events, ownerId);
+      const ei = evList.findIndex((e) => e.id === booking.eventId);
+      if (ei >= 0) evList.splice(ei, 1);
+    }
+    saveCal();
+  }
+
   registerLensAction("calendar", "appointment-schedule-create", (ctx, _a, params = {}) => {
   try {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1404,27 +1832,48 @@ export default function registerCalendarActions(registerLensAction) {
       ? [...new Set(params.weekdays.map(Number).filter((d) => d >= 0 && d <= 6))]
       : [1, 2, 3, 4, 5];
     if (weekdays.length === 0) weekdays = [1, 2, 3, 4, 5];
-    const schedule = {
+    const schedule = ensureSchedulePublic({
       id: uidCal("appt"),
       title,
       description: String(params.description || "").trim().slice(0, 400),
       durationMin,
       availability: { weekdays: weekdays.sort((a, b) => a - b), startHour, endHour },
+      ...normalizeScheduleSettings(params),
       bookings: [],
       createdAt: isoCal(),
-    };
+    }, aidCal(ctx));
     listCal(s.appointmentSchedules, aidCal(ctx)).push(schedule);
     saveCal();
-    return { ok: true, result: { schedule } };
+    return { ok: true, result: { schedule: scheduleView(schedule) } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("calendar", "appointment-schedule-update", (ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const schedule = listCal(s.appointmentSchedules, aidCal(ctx)).find((sc) => sc.id === params.id);
+    if (!schedule) return { ok: false, error: "schedule not found" };
+    if (typeof params.title === "string" && params.title.trim()) schedule.title = params.title.trim().slice(0, 120);
+    if (typeof params.description === "string") schedule.description = params.description.trim().slice(0, 400);
+    if (Number(params.durationMin) > 0) schedule.durationMin = Math.max(5, Math.min(480, Math.round(Number(params.durationMin))));
+    const startHour = Number.isFinite(Number(params.startHour)) ? Math.max(0, Math.min(23, Math.round(Number(params.startHour)))) : schedule.availability.startHour;
+    const endHour = Number.isFinite(Number(params.endHour)) ? Math.max(startHour + 1, Math.min(24, Math.round(Number(params.endHour)))) : schedule.availability.endHour;
+    let weekdays = Array.isArray(params.weekdays)
+      ? [...new Set(params.weekdays.map(Number).filter((d) => d >= 0 && d <= 6))]
+      : schedule.availability.weekdays;
+    if (weekdays.length === 0) weekdays = schedule.availability.weekdays;
+    schedule.availability = { weekdays: weekdays.sort((a, b) => a - b), startHour, endHour };
+    Object.assign(schedule, normalizeScheduleSettings(params, schedule));
+    ensureSchedulePublic(schedule, aidCal(ctx));
+    saveCal();
+    return { ok: true, result: { schedule: scheduleView(schedule) } };
     } catch (e) { return handlerFailure(e); }
 });
 
   registerLensAction("calendar", "appointment-schedule-list", (ctx, _a, _p = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const schedules = listCal(s.appointmentSchedules, aidCal(ctx)).map((sc) => ({
-      ...sc,
-      bookingCount: sc.bookings.length,
-    }));
+    const schedules = listCal(s.appointmentSchedules, aidCal(ctx))
+      .map((sc) => scheduleView(ensureSchedulePublic(sc, aidCal(ctx))));
     return { ok: true, result: { schedules, count: schedules.length } };
   });
 
@@ -1443,118 +1892,72 @@ export default function registerCalendarActions(registerLensAction) {
     return { ok: true, result: { deleted: params.id } };
   });
 
-  // F5: a bookable slot must respect the owner's REAL calendar (events
-  // expanded over the slot window), not just other bookings.
-  function slotEventConflict(s, userId, slotStartMs, slotEndMs) {
-    const winStart = new Date(slotStartMs - 7 * 86_400_000);
-    const winEnd = new Date(slotEndMs + 7 * 86_400_000);
-    for (const e of listCal(s.events, userId)) {
-      for (const occ of expandOccurrences(e, winStart, winEnd)) {
-        const os = new Date(occ.occurrenceStart).getTime();
-        const oe = new Date(occ.occurrenceEnd).getTime();
-        if (os < slotEndMs && oe > slotStartMs) return e;
-      }
-    }
-    return null;
-  }
-
   registerLensAction("calendar", "appointment-slots", (ctx, _a, params = {}) => {
   try {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const schedule = listCal(s.appointmentSchedules, aidCal(ctx)).find((sc) => sc.id === params.scheduleId);
     if (!schedule) return { ok: false, error: "schedule not found" };
+    ensureSchedulePublic(schedule, aidCal(ctx));
     const dateStr = String(params.date || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return { ok: false, error: "date required (YYYY-MM-DD)" };
-    const day = new Date(`${dateStr}T00:00:00`);
-    const weekday = day.getDay();
-    if (!schedule.availability.weekdays.includes(weekday)) {
-      return { ok: true, result: { date: dateStr, weekday: WEEKDAY_NAMES[weekday], slots: [], reason: "not an available weekday" } };
-    }
-    const booked = new Set(schedule.bookings.map((b) => b.slotStart));
-    const userId = aidCal(ctx);
-    const slots = [];
-    const now = Date.now();
-    for (let mins = schedule.availability.startHour * 60; mins + schedule.durationMin <= schedule.availability.endHour * 60; mins += schedule.durationMin) {
-      const h = String(Math.floor(mins / 60)).padStart(2, '0');
-      const m = String(mins % 60).padStart(2, '0');
-      const slotStart = `${dateStr}T${h}:${m}:00`;
-      const slotMs = new Date(slotStart).getTime();
-      const clash = slotMs > now && !booked.has(slotStart)
-        ? slotEventConflict(s, userId, slotMs, slotMs + schedule.durationMin * 60_000)
-        : null;
-      slots.push({
-        slotStart,
-        label: `${h}:${m}`,
-        available: !booked.has(slotStart) && slotMs > now && !clash,
-        ...(clash ? { conflictTitle: clash.title } : {}),
-      });
-    }
-    return { ok: true, result: { date: dateStr, weekday: WEEKDAY_NAMES[weekday], durationMin: schedule.durationMin, slots } };
+    const { weekday, slots, reason } = computeSlots(s, aidCal(ctx), schedule, dateStr);
+    return { ok: true, result: { date: dateStr, weekday: WEEKDAY_NAMES[weekday], durationMin: schedule.durationMin, tz: schedule.tz || null, slots, ...(reason ? { reason } : {}) } };
     } catch (e) { return handlerFailure(e); }
 });
 
   registerLensAction("calendar", "appointment-book", (ctx, _a, params = {}) => {
   try {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const schedule = listCal(s.appointmentSchedules, aidCal(ctx)).find((sc) => sc.id === params.scheduleId);
-    if (!schedule) return { ok: false, error: "schedule not found" };
-    const slotStart = String(params.slotStart || "");
-    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(slotStart)) return { ok: false, error: "valid slotStart required" };
-    if (schedule.bookings.some((b) => b.slotStart === slotStart)) return { ok: false, error: "slot already booked" };
-    const bookerName = String(params.bookerName || "").trim().slice(0, 120);
-    if (!bookerName) return { ok: false, error: "bookerName required" };
-    const slotMs = new Date(slotStart).getTime();
-    if (isNaN(slotMs)) return { ok: false, error: "valid slotStart required" };
-    if (slotMs <= Date.now()) return { ok: false, error: "slot is in the past" };
     const userId = aidCal(ctx);
-    const clash = slotEventConflict(s, userId, slotMs, slotMs + schedule.durationMin * 60_000);
-    if (clash) return { ok: false, error: `slot conflicts with "${clash.title}" on your calendar` };
-    const booking = {
-      id: uidCal("bk"),
-      slotStart,
+    const schedule = listCal(s.appointmentSchedules, userId).find((sc) => sc.id === params.scheduleId);
+    if (!schedule) return { ok: false, error: "schedule not found" };
+    ensureSchedulePublic(schedule, userId);
+    const bookerName = String(params.bookerName || params.name || "").trim().slice(0, 120);
+    if (!bookerName) return { ok: false, error: "bookerName required" };
+    const wanted = String(params.slotStartUtc || params.slotStart || "");
+    const dateStr = wanted.slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return { ok: false, error: "valid slotStart required" };
+    // Owner-zone date of the wanted instant (a UTC slot can sit on the
+    // neighbouring owner date near midnight).
+    let ownerDate = dateStr;
+    const wantedMs = new Date(wanted).getTime();
+    if (schedule.tz && Number.isFinite(wantedMs)) {
+      const p = zonePartsAt(schedule.tz, wantedMs);
+      ownerDate = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+    }
+    const { slots } = computeSlots(s, userId, schedule, ownerDate);
+    const slot = slots.find((sl) => sl.slotStart === wanted || sl.startUtc === wanted);
+    if (!slot) return { ok: false, error: "that time is not an offered slot" };
+    if (!slot.available) {
+      if (slot.reason === "already booked") return { ok: false, error: "slot already booked" };
+      if (slot.reason === "in the past") return { ok: false, error: "slot is in the past" };
+      if (slot.conflictTitle) return { ok: false, error: `slot conflicts with "${slot.conflictTitle}" on your calendar` };
+      return { ok: false, error: `slot unavailable: ${slot.reason}` };
+    }
+    const booking = createBooking(s, userId, schedule, slot, {
       bookerName,
+      bookerEmail: isEmail(params.bookerEmail || params.email) ? String(params.bookerEmail || params.email).trim() : "",
       note: String(params.note || "").trim().slice(0, 400),
-      bookedAt: isoCal(),
-      eventId: null,
-    };
-    // A booking is a real calendar event: it shows on the grid, blocks
-    // the slot through the ordinary busy path, and dies with the booking.
-    const calendars = ensureDefaultCalendars(s, userId);
-    const seq = ensureSeqCal(s, userId);
-    const mirror = {
-      id: uidCal('evt'),
-      number: `EV-${String(seq.evt).padStart(6, '0')}`,
-      calendarId: (calendars.find(c => c.isDefault) || calendars[0]).id,
-      title: `${schedule.title} — ${bookerName}`,
-      description: booking.note,
-      location: "",
-      start: new Date(slotMs).toISOString(),
-      end: new Date(slotMs + schedule.durationMin * 60_000).toISOString(),
-      tz: null,
-      allDay: false,
-      recurrence: null,
-      reminders: [10],
-      attendees: [],
-      conferenceLink: "",
-      createdAt: isoCal(),
-      bookingId: booking.id,
-      appointmentScheduleId: schedule.id,
-    };
-    seq.evt++;
-    listCal(s.events, userId).push(mirror);
-    booking.eventId = mirror.id;
-    schedule.bookings.push(booking);
-    schedule.bookings.sort((a, b) => a.slotStart.localeCompare(b.slotStart));
-    saveCal();
+      answers: sanitizeAnswers(schedule, params.answers),
+    });
     return { ok: true, result: { booking } };
     } catch (e) { return handlerFailure(e); }
 });
+
+  function sanitizeAnswers(schedule, raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object") return out;
+    for (const q of schedule.questions || []) {
+      if (typeof raw[q] === "string") out[q] = raw[q].trim().slice(0, 500);
+    }
+    return out;
+  }
 
   registerLensAction("calendar", "appointment-bookings", (ctx, _a, params = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const schedule = listCal(s.appointmentSchedules, aidCal(ctx)).find((sc) => sc.id === params.scheduleId);
     if (!schedule) return { ok: false, error: "schedule not found" };
-    const upcoming = schedule.bookings.filter((b) => new Date(b.slotStart).getTime() > Date.now());
+    const upcoming = schedule.bookings.filter((b) => (bookingStartMs(b) || 0) > Date.now());
     return { ok: true, result: { scheduleId: schedule.id, title: schedule.title, bookings: schedule.bookings, upcomingCount: upcoming.length } };
   });
 
@@ -1562,17 +1965,125 @@ export default function registerCalendarActions(registerLensAction) {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const schedule = listCal(s.appointmentSchedules, aidCal(ctx)).find((sc) => sc.id === params.scheduleId);
     if (!schedule) return { ok: false, error: "schedule not found" };
-    const i = schedule.bookings.findIndex((b) => b.id === params.bookingId);
-    if (i < 0) return { ok: false, error: "booking not found" };
-    const [removed] = schedule.bookings.splice(i, 1);
-    if (removed.eventId) {
-      const evList = listCal(s.events, aidCal(ctx));
-      const ei = evList.findIndex((e) => e.id === removed.eventId);
-      if (ei >= 0) evList.splice(ei, 1);
-    }
-    saveCal();
+    const booking = schedule.bookings.find((b) => b.id === params.bookingId);
+    if (!booking) return { ok: false, error: "booking not found" };
+    removeBooking(s, aidCal(ctx), schedule, booking);
     return { ok: true, result: { cancelled: params.bookingId } };
   });
+
+  // ── Public booking page (step 8): token-addressed, signed-out ─────
+  // The guest sees only free slots and the page's own questions — never
+  // the owner's events, other bookings, or schedule id.
+  registerLensAction("calendar", "public-booking-page", (_ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const found = findScheduleByPublicToken(s, String(params.token || ""));
+    if (!found) return { ok: false, error: "booking page not found" };
+    const { ownerId, schedule } = found;
+    let dateStr = String(params.date || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const tz = schedule.tz || "UTC";
+      const p = zonePartsAt(tz, Date.now());
+      dateStr = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+    }
+    const { slots } = computeSlots(s, ownerId, schedule, dateStr);
+    return {
+      ok: true,
+      result: {
+        schedule: {
+          title: schedule.title,
+          description: schedule.description || "",
+          durationMin: schedule.durationMin,
+          tz: schedule.tz || null,
+          questions: schedule.questions || [],
+          // Working weekdays (0=Sun..6=Sat, owner-zone calendar days) so
+          // the public picker can disable days the host never offers
+          // instead of letting a guest pick a Saturday and find no slots.
+          weekdays: schedule.availability?.weekdays || [1, 2, 3, 4, 5],
+          ownerName: calUserLabel(ownerId),
+        },
+        date: dateStr,
+        slots: slots.filter((sl) => sl.available)
+          .map((sl) => ({ startUtc: sl.startUtc, endUtc: sl.endUtc, available: true })),
+      },
+    };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  // Per-token booking attempts, in memory: a public write endpoint gets
+  // a ceiling even before the route-level rate limiter.
+  const _publicBookAttempts = new Map();
+  function publicBookRateOk(token) {
+    const now = Date.now();
+    const arr = (_publicBookAttempts.get(token) || []).filter((t) => now - t < 3_600_000);
+    if (arr.length >= 30) { _publicBookAttempts.set(token, arr); return false; }
+    arr.push(now);
+    _publicBookAttempts.set(token, arr);
+    return true;
+  }
+
+  registerLensAction("calendar", "public-book", (_ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const token = String(params.token || "");
+    const found = findScheduleByPublicToken(s, token);
+    if (!found) return { ok: false, error: "booking page not found" };
+    if (!publicBookRateOk(token)) return { ok: false, error: "too many booking attempts — try again later" };
+    const { ownerId, schedule } = found;
+    const name = String(params.name || params.bookerName || "").trim().slice(0, 120);
+    const email = String(params.email || params.bookerEmail || "").trim().slice(0, 160);
+    if (!name) return { ok: false, error: "your name is required" };
+    if (!isEmail(email)) return { ok: false, error: "a valid email is required" };
+    const wanted = String(params.slotStartUtc || params.slotStart || "");
+    const wantedMs = new Date(wanted).getTime();
+    if (!Number.isFinite(wantedMs)) return { ok: false, error: "pick a time first" };
+    let ownerDate = wanted.slice(0, 10);
+    if (schedule.tz) {
+      const p = zonePartsAt(schedule.tz, wantedMs);
+      ownerDate = `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+    }
+    const { slots } = computeSlots(s, ownerId, schedule, ownerDate);
+    const slot = slots.find((sl) => sl.startUtc === new Date(wantedMs).toISOString());
+    if (!slot) return { ok: false, error: "that time is not an offered slot" };
+    if (!slot.available) return { ok: false, error: "that time was just taken — pick another" };
+    const booking = createBooking(s, ownerId, schedule, slot, {
+      bookerName: name,
+      bookerEmail: email,
+      note: String(params.note || "").trim().slice(0, 400),
+      answers: sanitizeAnswers(schedule, params.answers),
+    });
+    notifyCalUser(ownerId, "booking",
+      `${name} booked "${schedule.title}" for ${slot.startUtc}${schedule.tz ? ` (${schedule.tz})` : ""}.`);
+    return {
+      ok: true,
+      result: {
+        booking: {
+          id: booking.id, title: schedule.title,
+          startUtc: booking.slotStartUtc, endUtc: booking.slotEndUtc,
+          tz: schedule.tz || null, bookerName: name,
+        },
+        cancelToken: booking.cancelToken,
+      },
+    };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("calendar", "public-book-cancel", (_ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const found = findScheduleByPublicToken(s, String(params.token || ""));
+    if (!found) return { ok: false, error: "booking page not found" };
+    const { ownerId, schedule } = found;
+    const cancelToken = String(params.cancelToken || "");
+    if (!isStrongShareToken(cancelToken, "bkc")) return { ok: false, error: "cancel link not recognized" };
+    const booking = schedule.bookings.find((b) => b.cancelToken === cancelToken);
+    if (!booking) return { ok: false, error: "booking not found" };
+    removeBooking(s, ownerId, schedule, booking);
+    notifyCalUser(ownerId, "booking",
+      `${booking.bookerName} cancelled "${schedule.title}" (${booking.slotStartUtc || booking.slotStart}).`);
+    return { ok: true, result: { cancelled: true } };
+    } catch (e) { return handlerFailure(e); }
+});
 
   // ═══════════════════════════════════════════════════════════════
   //  Backlog parity — external account sync, calendar sharing,
@@ -1763,8 +2274,9 @@ export default function registerCalendarActions(registerLensAction) {
       else if (key === "SUMMARY") cur.summary = icsUnescape(value);
       else if (key === "DESCRIPTION") cur.description = icsUnescape(value);
       else if (key === "LOCATION") cur.location = icsUnescape(value);
-      else if (key === "DTSTART") cur.start = parseIcsDate(value);
+      else if (key === "DTSTART") { cur.start = parseIcsDate(value); cur.tzid = (line.slice(0, sep).match(/TZID=([^;:]+)/) || [])[1] || null; }
       else if (key === "DTEND") cur.end = parseIcsDate(value);
+      else if (key === "RRULE") cur.rrule = value;
     }
     // Dedicated calendar per account.
     const calendars = ensureDefaultCalendars(s, userId);
@@ -1792,15 +2304,20 @@ export default function registerCalendarActions(registerLensAction) {
       if (!inc.start || isNaN(new Date(inc.start).getTime())) continue;
       const extKey = inc.uid ? `${account.id}:${inc.uid}` : null;
       const existing = extKey ? events.find(e => e.externalKey === extKey) : null;
+      const tz = isValidZoneName(inc.tzid) ? inc.tzid : null;
+      const startIso = icsNaiveToUtcIso(inc.start, tz);
       const end = inc.end && !isNaN(new Date(inc.end).getTime())
-        ? inc.end
-        : new Date(new Date(inc.start).getTime() + 3_600_000).toISOString();
+        ? icsNaiveToUtcIso(inc.end, tz)
+        : new Date(new Date(startIso).getTime() + 3_600_000).toISOString();
+      const recurrence = normalizeRecurrence(parseRrule(inc.rrule, tz));
       if (existing) {
         existing.title = inc.summary || existing.title;
         existing.description = inc.description || "";
         existing.location = inc.location || "";
-        existing.start = inc.start;
+        existing.start = startIso;
         existing.end = end;
+        existing.tz = tz;
+        existing.recurrence = recurrence;
         updated++;
       } else {
         events.push({
@@ -1810,9 +2327,10 @@ export default function registerCalendarActions(registerLensAction) {
           title: inc.summary || "Untitled event",
           description: inc.description || "",
           location: inc.location || "",
-          start: inc.start, end,
+          start: startIso, end,
+          tz,
           allDay: false,
-          recurrence: null,
+          recurrence,
           reminders: [10],
           attendees: [],
           conferenceLink: "",
@@ -1836,28 +2354,51 @@ export default function registerCalendarActions(registerLensAction) {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     ensureBacklogMaps(s);
     const userId = aidCal(ctx);
-    const cal = listCal(s.calendars, userId).find(c => c.id === String(params.calendarId || ""));
+    let ownerId = userId;
+    let cal = listCal(s.calendars, userId).find(c => c.id === String(params.calendarId || ""));
+    if (!cal) {
+      // A manager on a shared calendar may share it further.
+      const managed = sharesForRecipient(s, userId)
+        .find(({ share }) => share.calendarId === String(params.calendarId || "") && share.role === "manager");
+      if (managed) {
+        ownerId = managed.ownerId;
+        cal = listCal(s.calendars, ownerId).find(c => c.id === managed.share.calendarId);
+      }
+    }
     if (!cal) return { ok: false, error: "calendar not found" };
-    const sharedWith = String(params.sharedWith || "").trim().slice(0, 120);
-    if (!sharedWith) return { ok: false, error: "sharedWith (user identifier or email) required" };
+    const sharedWith = String(params.sharedWith || "").trim().slice(0, 160);
+    if (!sharedWith) return { ok: false, error: "sharedWith (username or email) required" };
+    // Step 2 (honest sends): a share to a made-up name used to save
+    // silently and reach nobody. Resolve the person server-side first;
+    // unknown names are refused in plain words.
+    const person = resolveCalUser(sharedWith);
+    if (!person) return { ok: false, error: `${sharedWith.replace(/^@/, "")} doesn't have a Concord account` };
+    if (person.id === ownerId) return { ok: false, error: "that's the calendar owner's own calendar" };
     const role = ['viewer', 'editor', 'manager'].includes(params.role) ? params.role : 'viewer';
-    const list = listCal(s.calendarShares, userId);
-    const existing = list.find(sh => sh.calendarId === cal.id && sh.sharedWith.toLowerCase() === sharedWith.toLowerCase());
+    const list = listCal(s.calendarShares, ownerId);
+    const existing = list.find(sh => sh.calendarId === cal.id && String(sh.sharedWithUserId || "") === person.id);
     if (existing) {
       existing.role = role;
+      existing.sharedWith = person.username;
+      existing.sharedWithUserId = person.id;
       saveCal();
+      notifyCalUser(person.id, "calendar-share",
+        `${calUserLabel(userId)} changed your access to the "${cal.name}" calendar to ${role}.`);
       return { ok: true, result: { share: existing, updated: true } };
     }
     const share = {
       id: uidCal('shr'),
       calendarId: cal.id,
       calendarName: cal.name,
-      sharedWith,
+      sharedWith: person.username,
+      sharedWithUserId: person.id,
       role,
       createdAt: isoCal(),
     };
     list.push(share);
     saveCal();
+    notifyCalUser(person.id, "calendar-share",
+      `${calUserLabel(userId)} shared the "${cal.name}" calendar with you (${role}). It is under "Shared with me" in Calendar.`);
     return { ok: true, result: { share } };
   });
 
@@ -1872,12 +2413,25 @@ export default function registerCalendarActions(registerLensAction) {
   registerLensAction("calendar", "calendar-unshare", (ctx, _a, params = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     ensureBacklogMaps(s);
-    const list = listCal(s.calendarShares, aidCal(ctx));
-    const i = list.findIndex(sh => sh.id === String(params.id || ""));
-    if (i < 0) return { ok: false, error: "share not found" };
-    list.splice(i, 1);
-    saveCal();
-    return { ok: true, result: { unshared: true } };
+    const me = aidCal(ctx);
+    for (const [ownerId, list] of s.calendarShares) {
+      if (!Array.isArray(list)) continue;
+      const i = list.findIndex(sh => sh.id === String(params.id || ""));
+      if (i < 0) continue;
+      const share = list[i];
+      const isManager = sharedAccess(s, me, ownerId, share.calendarId) === "manager";
+      if (ownerId !== me && String(share.sharedWithUserId || "") !== String(me) && !isManager) {
+        return { ok: false, error: "only the owner, a manager, or the person it is shared with can remove this share" };
+      }
+      list.splice(i, 1);
+      saveCal();
+      if (String(share.sharedWithUserId || "") !== String(me)) {
+        notifyCalUser(share.sharedWithUserId, "calendar-share",
+          `Your access to the "${share.calendarName || "shared"}" calendar was removed.`);
+      }
+      return { ok: true, result: { unshared: true } };
+    }
+    return { ok: false, error: "share not found" };
   });
 
   // ── Item 3 — Reminders / notifications that actually fire ─────
@@ -1911,14 +2465,10 @@ export default function registerCalendarActions(registerLensAction) {
     } catch (_e) { /* best effort — never break reminders over the bell */ }
   }
 
-  registerLensAction("calendar", "reminders-due", (ctx, _a, params = {}) => {
-  try {
-    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    ensureBacklogMaps(s);
-    const userId = aidCal(ctx);
-    const now = Date.now();
-    const nowIso = new Date(now).toISOString();
-    const lookAheadMin = Math.max(0, Math.min(1440, Number(params.lookAheadMin) || 0));
+  // Step 13: one firing core, two callers — the page poll
+  // (reminders-due) and the server heartbeat sweep
+  // (reminders-sweep), so a reminder reaches the bell with no page open.
+  function fireDueReminders(s, userId, now, lookAheadMin = 0) {
     const queue = listCal(s.reminderQueue, userId);
     const firedKeys = new Set(queue.map(n => n.key));
     // F8: a reminder fires at its NOMINAL time (event start − offset).
@@ -1971,11 +2521,46 @@ export default function registerCalendarActions(registerLensAction) {
       }
     }
     if (firedNow > 0) saveCal();
+    upcoming.sort((a, b) => a.fireAt.localeCompare(b.fireAt));
+    return { firedNow, upcoming, queue };
+  }
+
+  registerLensAction("calendar", "reminders-due", (ctx, _a, params = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    ensureBacklogMaps(s);
+    const userId = aidCal(ctx);
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+    const lookAheadMin = Math.max(0, Math.min(1440, Number(params.lookAheadMin) || 0));
+    const { firedNow, upcoming, queue } = fireDueReminders(s, userId, now, lookAheadMin);
     const pending = queue
       .filter(n => !n.acknowledged && (!n.snoozedUntil || n.snoozedUntil <= nowIso))
       .sort((a, b) => String(a.fireAt || a.occurrenceStart).localeCompare(String(b.fireAt || b.occurrenceStart)));
-    upcoming.sort((a, b) => a.fireAt.localeCompare(b.fireAt));
     return { ok: true, result: { firedNow, pending, pendingCount: pending.length, upcoming } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  // Server heartbeat entry (registered in server.js): fires due
+  // reminders for every user. System/admin callers only — a member
+  // calling this could otherwise trigger other people's bells early
+  // (firedKeys makes it once-only, but the gate is the honest shape).
+  registerLensAction("calendar", "reminders-sweep", (ctx, _a, _p = {}) => {
+  try {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const role = ctx?.actor?.role;
+    if (!(ctx?.actor?.system === true || role === "admin" || role === "owner" || role === "founder")) {
+      return { ok: false, error: "reminders-sweep is a server job" };
+    }
+    ensureBacklogMaps(s);
+    const now = Date.now();
+    let firedNow = 0, users = 0;
+    for (const userId of s.events.keys()) {
+      if (userId === "anon") continue;
+      users++;
+      firedNow += fireDueReminders(s, userId, now, 0).firedNow;
+    }
+    return { ok: true, result: { firedNow, users } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -2096,42 +2681,141 @@ export default function registerCalendarActions(registerLensAction) {
     saveCal();
     return { ok: true, result: { event: e } };
   });
+  // ── Real invites (step 10) ────────────────────────────────────────
+  // Account holders get a bell notice and answer from it (or the token
+  // link); email guests get an emailed .ics when SMTP is configured,
+  // otherwise the owner gets a copyable invite link + .ics and the UI
+  // says so. Only the guest can RSVP — the owner answering for them
+  // was the old fake.
+  function buildEventIcs(event, guestEmail) {
+    const lines = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Concord OS//Calendar Lens//EN",
+      "CALSCALE:GREGORIAN", "METHOD:REQUEST", "BEGIN:VEVENT",
+      `UID:${event.id}@concord-os`,
+      `DTSTAMP:${icsUtc(new Date())}`,
+      `DTSTART:${icsUtc(new Date(event.start))}`,
+      `DTEND:${icsUtc(new Date(event.end || event.start))}`,
+      `SUMMARY:${icsEscape(event.title || "Untitled event")}`,
+    ];
+    if (event.description) lines.push(`DESCRIPTION:${icsEscape(event.description)}`);
+    if (event.location) lines.push(`LOCATION:${icsEscape(event.location)}`);
+    if (event.conferenceLink) lines.push(`URL:${icsEscape(event.conferenceLink)}`);
+    if (guestEmail) lines.push(`ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=TRUE:mailto:${guestEmail.replace(/[\r\n,;]/g, "")}`);
+    lines.push("END:VEVENT", "END:VCALENDAR");
+    return lines.map(foldIcsLine).join("\r\n") + "\r\n";
+  }
 
-  // ── Item 6 — Guest RSVP + invite emails ───────────────────────
-  // invites-send records per-guest invites against an event; each guest
-  // gets an RSVP token. invite-rsvp records accepted/declined/tentative.
-  // The ICS export already emits ATTENDEE lines so the invite is portable.
+  function inviteView(iv) {
+    return { ...iv, inviteUrl: `/invite/${iv.token}` };
+  }
 
-  registerLensAction("calendar", "invites-send", (ctx, _a, params = {}) => {
+  function findInviteByToken(s, token) {
+    if (!isStrongShareToken(token, "inv")) return null;
+    for (const [ownerId, list] of s.eventInvites) {
+      if (!Array.isArray(list)) continue;
+      const invite = list.find((iv) => iv.token === token);
+      if (invite) return { ownerId, invite };
+    }
+    return null;
+  }
+
+  function applyRsvp(s, ownerId, invite, rsvp) {
+    invite.rsvp = rsvp;
+    invite.respondedAt = isoCal();
+    const event = listCal(s.events, ownerId).find((e) => e.id === invite.eventId);
+    // An account guest who accepts gets the event on their own calendar.
+    if (rsvp === "accepted" && invite.guestUserId && event && !event.deletedAt) {
+      const guestEvents = listCal(s.events, invite.guestUserId);
+      if (!guestEvents.some((e) => e.inviteId === invite.id)) {
+        const calendars = ensureDefaultCalendars(s, invite.guestUserId);
+        const seq = ensureSeqCal(s, invite.guestUserId);
+        guestEvents.push({
+          id: uidCal("evt"),
+          number: `EV-${String(seq.evt).padStart(6, "0")}`,
+          calendarId: (calendars.find((c) => c.isDefault) || calendars[0]).id,
+          title: event.title, description: event.description || "",
+          location: event.location || "", start: event.start, end: event.end,
+          tz: event.tz || null, allDay: Boolean(event.allDay),
+          recurrence: null, reminders: [10], attendees: event.attendees || [],
+          conferenceLink: event.conferenceLink || "", createdAt: isoCal(),
+          inviteId: invite.id, invitedBy: ownerId,
+        });
+        seq.evt++;
+      }
+    }
+    if (rsvp === "declined" && invite.guestUserId) {
+      const guestEvents = listCal(s.events, invite.guestUserId);
+      const i = guestEvents.findIndex((e) => e.inviteId === invite.id);
+      if (i >= 0) guestEvents.splice(i, 1);
+    }
+    saveCal();
+    notifyCalUser(ownerId, "invite-rsvp",
+      `${invite.guest} ${rsvp} "${invite.eventTitle}".`);
+    return invite;
+  }
+
+  registerLensAction("calendar", "invites-send", async (ctx, _a, params = {}) => {
   try {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     ensureBacklogMaps(s);
     const userId = aidCal(ctx);
     const event = listCal(s.events, userId).find(e => e.id === String(params.eventId || ""));
     if (!event || event.deletedAt) return { ok: false, error: "event not found" };
-    const guests = Array.isArray(params.guests) ? params.guests.map(g => String(g).trim()).filter(Boolean) : [];
-    if (guests.length === 0) return { ok: false, error: "guests array (emails/identifiers) required" };
+    const guests = Array.isArray(params.guests) ? [...new Set(params.guests.map(g => String(g).trim()).filter(Boolean))] : [];
+    if (guests.length === 0) return { ok: false, error: "guests array (usernames or emails) required" };
+    if (guests.length > 50) return { ok: false, error: "invite at most 50 guests at a time" };
+    // Resolve everyone first: an unknown username refuses the whole
+    // send in plain words rather than silently inviting nobody.
+    const resolved = [];
+    for (const guest of guests) {
+      const person = resolveCalUser(guest);
+      if (person) {
+        if (person.id === userId) return { ok: false, error: "you can't invite yourself" };
+        resolved.push({ guest: person.username, person, email: person.email });
+      } else if (isEmail(guest)) {
+        resolved.push({ guest: guest.toLowerCase(), person: null, email: guest.toLowerCase() });
+      } else {
+        return { ok: false, error: `${guest.replace(/^@/, "")} doesn't have a Concord account — use their email instead` };
+      }
+    }
     const list = listCal(s.eventInvites, userId);
     const created = [];
-    for (const guest of guests) {
+    for (const { guest, person, email } of resolved) {
       if (list.some(iv => iv.eventId === event.id && iv.guest.toLowerCase() === guest.toLowerCase())) continue;
       const invite = {
         id: uidCal('inv'),
-        token: uidCal('tok'),
+        token: newShareToken("inv"),
         eventId: event.id,
         eventTitle: event.title,
         eventStart: event.start,
         guest,
+        guestUserId: person ? person.id : null,
+        guestEmail: email || null,
         rsvp: 'pending',
         message: String(params.message || "").trim().slice(0, 500),
         sentAt: isoCal(),
         respondedAt: null,
+        delivery: 'copy',
       };
+      const ics = buildEventIcs(event, email);
+      invite.ics = ics;
+      if (person) {
+        invite.delivery = notifyCalUser(person.id, "invite",
+          `${calUserLabel(userId)} invited you to "${event.title}" (${event.start}). Answer here: /invite/${invite.token}`)
+          ? 'notice' : 'copy';
+      } else if (email && emailConfigured()) {
+        const sent = await sendEmail({
+          to: email,
+          subject: `Invitation: ${event.title}`,
+          text: `${calUserLabel(userId)} invited you to "${event.title}" at ${event.start}.\nAnswer here: https://concord-os.org/invite/${invite.token}\nThe attached .ics adds it to your calendar.`,
+          attachments: [{ filename: "invite.ics", content: ics, contentType: "text/calendar" }],
+        });
+        invite.delivery = sent.ok ? 'email' : 'copy';
+      }
       list.push(invite);
-      created.push(invite);
+      created.push(inviteView(invite));
     }
-    // Mirror guests onto the event attendee list for ICS export parity.
-    event.attendees = [...new Set([...(event.attendees || []), ...guests])];
+    event.attendees = [...new Set([...(event.attendees || []), ...resolved.map((r) => r.guest)])];
     saveCal();
     return { ok: true, result: { eventId: event.id, sent: created.length, invites: created, attendees: event.attendees } };
     } catch (e) { return handlerFailure(e); }
@@ -2144,23 +2828,90 @@ export default function registerCalendarActions(registerLensAction) {
     if (params.eventId) list = list.filter(iv => iv.eventId === String(params.eventId));
     const counts = { accepted: 0, declined: 0, tentative: 0, pending: 0 };
     for (const iv of list) counts[iv.rsvp] = (counts[iv.rsvp] || 0) + 1;
-    return { ok: true, result: { invites: list, count: list.length, rsvpCounts: counts } };
+    return { ok: true, result: { invites: list.map(inviteView), count: list.length, rsvpCounts: counts } };
+  });
+
+  // Invites addressed to the caller (their notice inbox in Calendar).
+  registerLensAction("calendar", "invites-for-me", (ctx, _a, _p = {}) => {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    ensureBacklogMaps(s);
+    const me = aidCal(ctx);
+    const mine = [];
+    for (const [ownerId, list] of s.eventInvites) {
+      if (!Array.isArray(list)) continue;
+      for (const iv of list) {
+        if (String(iv.guestUserId || "") === String(me)) {
+          const event = listCal(s.events, ownerId).find((e) => e.id === iv.eventId);
+          mine.push({
+            ...inviteView(iv), from: calUserLabel(ownerId),
+            event: event ? { title: event.title, start: event.start, end: event.end, tz: event.tz || null, location: event.location || "" } : null,
+          });
+        }
+      }
+    }
+    mine.sort((a, b) => String(b.sentAt).localeCompare(String(a.sentAt)));
+    return { ok: true, result: { invites: mine, count: mine.length } };
   });
 
   registerLensAction("calendar", "invite-rsvp", (ctx, _a, params = {}) => {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
     ensureBacklogMaps(s);
-    const list = listCal(s.eventInvites, aidCal(ctx));
-    const token = String(params.token || "");
-    const id = String(params.id || "");
-    const invite = list.find(iv => (token && iv.token === token) || (id && iv.id === id));
-    if (!invite) return { ok: false, error: "invite not found" };
     const rsvp = ['accepted', 'declined', 'tentative'].includes(params.rsvp) ? params.rsvp : null;
     if (!rsvp) return { ok: false, error: "rsvp must be accepted | declined | tentative" };
-    invite.rsvp = rsvp;
-    invite.respondedAt = isoCal();
-    saveCal();
-    return { ok: true, result: { invite } };
+    const me = aidCal(ctx);
+    // By token: whoever holds the invite link is the guest.
+    if (params.token) {
+      const found = findInviteByToken(s, String(params.token));
+      if (!found) return { ok: false, error: "invite not found" };
+      if (found.ownerId === me && String(found.invite.guestUserId || "") !== String(me)) {
+        return { ok: false, error: "only the guest can answer this invite" };
+      }
+      return { ok: true, result: { invite: inviteView(applyRsvp(s, found.ownerId, found.invite, rsvp)) } };
+    }
+    // By id: only the named guest account, never the owner.
+    for (const [ownerId, list] of s.eventInvites) {
+      if (!Array.isArray(list)) continue;
+      const invite = list.find((iv) => iv.id === String(params.id || ""));
+      if (!invite) continue;
+      if (String(invite.guestUserId || "") !== String(me)) {
+        return { ok: false, error: "only the guest can answer this invite" };
+      }
+      return { ok: true, result: { invite: inviteView(applyRsvp(s, ownerId, invite, rsvp)) } };
+    }
+    return { ok: false, error: "invite not found" };
+  });
+
+  registerLensAction("calendar", "invite-public-view", (_ctx, _a, params = {}) => {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    ensureBacklogMaps(s);
+    const found = findInviteByToken(s, String(params.token || ""));
+    if (!found) return { ok: false, error: "invite not found" };
+    const { ownerId, invite } = found;
+    const event = listCal(s.events, ownerId).find((e) => e.id === invite.eventId);
+    if (!event || event.deletedAt) return { ok: false, error: "this event was cancelled" };
+    return {
+      ok: true,
+      result: {
+        invite: { guest: invite.guest, rsvp: invite.rsvp, respondedAt: invite.respondedAt, message: invite.message || "" },
+        from: calUserLabel(ownerId),
+        event: {
+          title: event.title, start: event.start, end: event.end,
+          tz: event.tz || null, location: event.location || "",
+          description: event.description || "", conferenceLink: event.conferenceLink || "",
+        },
+      },
+    };
+  });
+
+  registerLensAction("calendar", "invite-public-rsvp", (_ctx, _a, params = {}) => {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    ensureBacklogMaps(s);
+    const rsvp = ['accepted', 'declined', 'tentative'].includes(params.rsvp) ? params.rsvp : null;
+    if (!rsvp) return { ok: false, error: "rsvp must be accepted | declined | tentative" };
+    const found = findInviteByToken(s, String(params.token || ""));
+    if (!found) return { ok: false, error: "invite not found" };
+    const invite = applyRsvp(s, found.ownerId, found.invite, rsvp);
+    return { ok: true, result: { invite: { guest: invite.guest, rsvp: invite.rsvp, respondedAt: invite.respondedAt } } };
   });
 
   registerLensAction("calendar", "invite-revoke", (ctx, _a, params = {}) => {
@@ -2172,6 +2923,67 @@ export default function registerCalendarActions(registerLensAction) {
     list.splice(i, 1);
     saveCal();
     return { ok: true, result: { revoked: true } };
+  });
+
+  // ── Subscribe out (step 14): a public ICS URL for Apple/Outlook ───
+  // The token is the credential; rotating it kills the old URL. The
+  // feed carries the owner's own events only, series as RRULE.
+  registerLensAction("calendar", "subscribe-link", (ctx, _a, _p = {}) => {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidCal(ctx);
+    let feed = s.subscribeFeeds.get(userId);
+    if (!feed || !isStrongShareToken(feed.token, "sub")) {
+      feed = { token: newShareToken("sub"), createdAt: isoCal() };
+      s.subscribeFeeds.set(userId, feed);
+      saveCal();
+    }
+    return { ok: true, result: { url: `/api/calendar/subscribe/${feed.token}`, token: feed.token } };
+  });
+
+  registerLensAction("calendar", "subscribe-rotate", (ctx, _a, _p = {}) => {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidCal(ctx);
+    const feed = { token: newShareToken("sub"), createdAt: isoCal() };
+    s.subscribeFeeds.set(userId, feed);
+    saveCal();
+    return { ok: true, result: { url: `/api/calendar/subscribe/${feed.token}`, token: feed.token } };
+  });
+
+  registerLensAction("calendar", "public-subscribe-feed", (_ctx, _a, params = {}) => {
+    const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const token = String(params.token || "");
+    if (!isStrongShareToken(token, "sub")) return { ok: false, error: "feed not found" };
+    let ownerId = null;
+    for (const [uid, feed] of s.subscribeFeeds) {
+      if (feed && feed.token === token) { ownerId = uid; break; }
+    }
+    if (!ownerId) return { ok: false, error: "feed not found" };
+    const lines = [
+      "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Concord OS//Calendar Lens//EN",
+      "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+      `X-WR-CALNAME:${icsEscape(`${calUserLabel(ownerId)} — Concord Calendar`)}`,
+    ];
+    let count = 0;
+    for (const e of listCal(s.events, ownerId)) {
+      if (e.deletedAt) continue;
+      lines.push("BEGIN:VEVENT");
+      lines.push(`UID:${e.id}@concord-os`);
+      lines.push(`DTSTAMP:${icsUtc(new Date())}`);
+      lines.push(`DTSTART:${icsUtc(new Date(e.start))}`);
+      lines.push(`DTEND:${icsUtc(new Date(e.end || e.start))}`);
+      lines.push(`SUMMARY:${icsEscape(e.title || "Untitled event")}`);
+      if (e.description) lines.push(`DESCRIPTION:${icsEscape(e.description)}`);
+      if (e.location) lines.push(`LOCATION:${icsEscape(e.location)}`);
+      const rrule = recurrenceToRrule(normalizeRecurrence(e.recurrence));
+      if (rrule) lines.push(`RRULE:${rrule}`);
+      lines.push("END:VEVENT");
+      count++;
+    }
+    lines.push("END:VCALENDAR");
+    return {
+      ok: true,
+      result: { ics: lines.map(foldIcsLine).join("\r\n") + "\r\n", eventCount: count, contentType: "text/calendar" },
+    };
   });
 
   // feed — ingest upcoming public holidays (Nager.Date) as visible DTUs.
@@ -2255,4 +3067,66 @@ function parseIcsDate(raw) {
   return z
     ? `${y}-${mo}-${d}T${h}:${mi}:${s}Z`
     : `${y}-${mo}-${d}T${h}:${mi}:${s}`;
+}
+
+
+// RRULE (RFC 5545) -> Concord recurrence shape, and back.
+function parseRrule(raw, tz) {
+  if (!raw || typeof raw !== "string") return null;
+  const parts = {};
+  for (const kv of raw.split(";")) {
+    const [k, v] = kv.split("=");
+    if (k && v) parts[k.trim().toUpperCase()] = v.trim();
+  }
+  const freq = { DAILY: "daily", WEEKLY: "weekly", MONTHLY: "monthly", YEARLY: "yearly" }[parts.FREQ];
+  if (!freq) return null;
+  let until = null;
+  if (parts.UNTIL) {
+    const m = parts.UNTIL.match(/^(\d{4})(\d{2})(\d{2})/);
+    if (m) until = `${m[1]}-${m[2]}-${m[3]}`;
+  }
+  return {
+    freq,
+    interval: Math.max(1, Number(parts.INTERVAL) || 1),
+    count: Number(parts.COUNT) > 0 ? Math.floor(Number(parts.COUNT)) : null,
+    until,
+    byDay: parts.BYDAY ? parts.BYDAY.split(",").map((d) => d.trim().toUpperCase().slice(-2)) : [],
+    tz: tz || null,
+  };
+}
+
+function recurrenceToRrule(rec) {
+  if (!rec || !rec.freq) return null;
+  const parts = [`FREQ=${String(rec.freq).toUpperCase()}`];
+  if (rec.interval && rec.interval > 1) parts.push(`INTERVAL=${rec.interval}`);
+  if (rec.count) parts.push(`COUNT=${rec.count}`);
+  if (rec.until) parts.push(`UNTIL=${String(rec.until).replace(/-/g, "").slice(0, 8)}`);
+  if (Array.isArray(rec.byDay) && rec.byDay.length) parts.push(`BYDAY=${rec.byDay.join(",")}`);
+  return parts.join(";");
+}
+
+// A naive ICS local time in a named zone -> true UTC ISO. Zone helpers
+// live inside the registrar closure, so this uses Intl directly.
+function icsNaiveToUtcIso(naive, tz) {
+  if (!tz || typeof naive !== "string" || /Z$|[+-]\d{2}:?\d{2}$/.test(naive)) {
+    const ms = new Date(naive).getTime();
+    return Number.isFinite(ms) ? new Date(ms).toISOString() : naive;
+  }
+  const m = naive.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return naive;
+  const wallAsUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  const offsetAt = (utcMs) => {
+    const parts = {};
+    for (const p of fmt.formatToParts(new Date(utcMs))) if (p.type !== "literal") parts[p.type] = Number(p.value);
+    return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+      - Math.floor(utcMs / 1000) * 1000;
+  };
+  let utc = wallAsUtc - offsetAt(wallAsUtc);
+  const refined = wallAsUtc - offsetAt(utc);
+  if (refined !== utc) utc = refined;
+  return new Date(utc).toISOString();
 }

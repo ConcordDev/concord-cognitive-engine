@@ -17,8 +17,13 @@ interface Schedule {
   id: string; title: string; description: string; durationMin: number;
   availability: { weekdays: number[]; startHour: number; endHour: number };
   bookingCount: number;
+  tz?: string; publicToken?: string; bookingUrl?: string;
+  bufferMin?: number; minNoticeMin?: number; dailyLimit?: number; questions?: string[];
 }
-interface Slot { slotStart: string; label: string; available: boolean; conflictTitle?: string }
+interface Slot {
+  slotStart?: string; startUtc?: string; endUtc?: string;
+  label: string; available: boolean; conflictTitle?: string; tz?: string;
+}
 interface Booking { id: string; slotStart: string; bookerName: string; note: string }
 
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -35,7 +40,10 @@ export function AppointmentSchedules() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [showNew, setShowNew] = useState(false);
-  const [form, setForm] = useState({ title: '', durationMin: 30, startHour: 9, endHour: 17 });
+  const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const blankForm = { title: '', description: '', durationMin: 30, startHour: 9, endHour: 17, tz: browserTz, bufferMin: 0, minNoticeMin: 0, dailyLimit: 0, questions: '' };
+  const [form, setForm] = useState(blankForm);
+  const [formError, setFormError] = useState('');
   // F5: booking used native prompt()/confirm(), which never surface in
   // embedded browsers — slots and delete looked dead. Inline state now.
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
@@ -48,7 +56,7 @@ export function AppointmentSchedules() {
   const deepLinkDone = useRef(false);
 
   useEffect(() => {
-    setBaseUrl(`${window.location.origin}${window.location.pathname}`);
+    setBaseUrl(window.location.origin);
   }, []);
 
   const refresh = useCallback(async () => {
@@ -56,7 +64,6 @@ export function AppointmentSchedules() {
     const list = (r.data?.result?.schedules as Schedule[]) || [];
     setSchedules(list);
     setLoading(false);
-    // The booking link (?book=<id>) opens this page on that schedule.
     if (!deepLinkDone.current) {
       deepLinkDone.current = true;
       const wanted = new URLSearchParams(window.location.search).get('book');
@@ -77,13 +84,25 @@ export function AppointmentSchedules() {
   useEffect(() => { if (active) void loadSlots(active, date); }, [active, date, loadSlots]);
 
   async function create() {
-    if (!form.title.trim()) return;
-    const r = await lensRun('calendar', 'appointment-schedule-create', form);
+    if (!form.title.trim()) { setFormError('Give the booking page a title.'); return; }
+    setFormError('');
+    const r = await lensRun('calendar', 'appointment-schedule-create', {
+      title: form.title.trim(),
+      description: form.description.trim() || undefined,
+      durationMin: form.durationMin,
+      startHour: form.startHour,
+      endHour: form.endHour,
+      tz: form.tz,
+      bufferMin: form.bufferMin,
+      minNoticeMin: form.minNoticeMin,
+      dailyLimit: form.dailyLimit,
+      questions: form.questions.split('\n').map(q => q.trim()).filter(Boolean),
+    });
     if (r.data?.ok) {
-      setShowNew(false); setForm({ title: '', durationMin: 30, startHour: 9, endHour: 17 });
+      setShowNew(false); setForm(blankForm);
       await refresh();
       setActive(r.data.result?.schedule.id);
-    }
+    } else setFormError(r.data?.error || 'Could not create that booking page.');
   }
   async function del(id: string) {
     if (confirmDeleteId !== id) { setConfirmDeleteId(id); return; }
@@ -92,13 +111,17 @@ export function AppointmentSchedules() {
     if (active === id) setActive(null);
     await refresh();
   }
-  function bookingLink(id: string) { return baseUrl ? `${baseUrl}?book=${id}` : ''; }
-  async function copyLink(id: string) {
-    const link = bookingLink(id);
+  function bookingLink(schedule: Schedule) {
+    if (!baseUrl) return '';
+    const path = schedule.bookingUrl || (schedule.publicToken ? `/book/${schedule.publicToken}` : '');
+    return path ? `${baseUrl}${path}` : '';
+  }
+  async function copyLink(schedule: Schedule) {
+    const link = bookingLink(schedule);
     if (!link) return;
     try { await navigator.clipboard.writeText(link); } catch { /* link is visible in the panel */ }
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(cur => (cur === id ? null : cur)), 2000);
+    setCopiedId(schedule.id);
+    setTimeout(() => setCopiedId(cur => (cur === schedule.id ? null : cur)), 2000);
   }
   function book(slotStart: string) {
     if (!active) return;
@@ -155,16 +178,16 @@ export function AppointmentSchedules() {
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <CalendarClock className="w-4 h-4 text-blue-400" />
+        <CalendarClock className="w-4 h-4 alm-text-sky" />
         <h3 className="text-sm font-bold text-white">Appointment Schedules</h3>
         <span className="text-[11px] text-gray-400">booking pages</span>
-        <button onClick={() => setShowNew(v => !v)} className="ml-auto px-2.5 py-1 text-xs rounded-lg bg-blue-600 hover:bg-blue-500 text-white inline-flex items-center gap-1">
+        <button onClick={() => setShowNew(v => !v)} className="ml-auto px-2.5 py-1 text-xs rounded-lg alm-btn-primary inline-flex items-center gap-1">
           <Plus className="w-3 h-3" />New
         </button>
       </div>
 
       {showNew && (
-        <div className="bg-lattice-elevated/70 border border-blue-800/40 rounded-lg p-3 mb-3 space-y-2">
+        <div className="bg-lattice-elevated/70 border alm-border-sky rounded-lg p-3 mb-3 space-y-2">
           <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Schedule title (e.g. Office hours)"
             className="w-full bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-sm text-white" />
           <div className="flex flex-wrap gap-2 items-center text-xs text-gray-400">
@@ -186,8 +209,37 @@ export function AppointmentSchedules() {
                 {Array.from({ length: 24 }, (_, i) => i + 1).map(i => <option key={i} value={i}>{i}:00</option>)}
               </select>
             </label>
-            <button onClick={create} className="ml-auto px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold">Create</button>
+            <button onClick={create} className="alm-btn-primary ml-auto px-3 py-1 rounded font-semibold">Create</button>
           </div>
+          <input value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Description guests see (optional)"
+            className="w-full bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-sm text-white" />
+          <div className="flex flex-wrap gap-3 items-center text-xs text-gray-400">
+            <label>Your time zone
+              <input value={form.tz} onChange={e => setForm({ ...form, tz: e.target.value })} aria-label="Booking page time zone"
+                className="ml-1 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-gray-200" />
+            </label>
+            <label>Buffer between bookings (min)
+              <input type="number" min={0} value={form.bufferMin} onChange={e => setForm({ ...form, bufferMin: Number(e.target.value) || 0 })}
+                className="ml-1 w-16 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-gray-200" />
+            </label>
+            <label>Minimum notice (min)
+              <input type="number" min={0} value={form.minNoticeMin} onChange={e => setForm({ ...form, minNoticeMin: Number(e.target.value) || 0 })}
+                className="ml-1 w-20 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-gray-200" />
+            </label>
+            <label>Daily limit (0 = none)
+              <input type="number" min={0} value={form.dailyLimit} onChange={e => setForm({ ...form, dailyLimit: Number(e.target.value) || 0 })}
+                className="ml-1 w-16 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-gray-200" />
+            </label>
+          </div>
+          <textarea value={form.questions} onChange={e => setForm({ ...form, questions: e.target.value })} rows={2}
+            placeholder="Questions for guests, one per line (optional)"
+            aria-label="Questions for guests"
+            className="w-full bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-sm text-white resize-none" />
+          <p className="text-[11px] text-gray-400">
+            Guests book from the public link without an account, in their own time zone.
+            Booking payments are not taken here.
+          </p>
+          {formError && <p role="alert" className="text-[11px] text-rose-300">{formError}</p>}
         </div>
       )}
 
@@ -199,11 +251,11 @@ export function AppointmentSchedules() {
             {schedules.map(s => (
               <li key={s.id} className="group flex items-center gap-1">
                 <button onClick={() => setActive(s.id)}
-                  className={cn('flex-1 text-left rounded-lg px-2.5 py-2 border', active === s.id ? 'bg-blue-600/15 border-blue-700/50' : 'bg-lattice-elevated/60 border-lattice-border hover:border-white/20')}>
+                  className={cn('flex-1 text-left rounded-lg px-2.5 py-2 border', active === s.id ? 'alm-action-icon alm-border-sky' : 'bg-lattice-elevated/60 border-lattice-border hover:border-white/20')}>
                   <p className="text-xs font-semibold text-white truncate">{s.title}</p>
-                  <p className="text-[10px] text-gray-400 tabular-nums">{s.durationMin}m · {s.bookingCount} booked</p>
+                  <p className="text-[10px] text-gray-400 tabular-nums">{s.durationMin}m · {s.bookingCount} booked{s.tz ? ` · ${s.tz.replace(/_/g, ' ')}` : ''}</p>
                 </button>
-                <button aria-label="Copy booking link" title="Copy booking link" onClick={() => void copyLink(s.id)} className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:text-blue-300">
+                <button aria-label="Copy booking link" title="Copy booking link" onClick={() => void copyLink(s)} className="opacity-0 group-hover:opacity-100 p-1 text-gray-400 hover:alm-text-sky">
                   {copiedId === s.id ? <Check className="w-3 h-3 text-emerald-400" /> : <Link2 className="w-3 h-3" />}
                 </button>
                 {confirmDeleteId === s.id ? (
@@ -219,15 +271,15 @@ export function AppointmentSchedules() {
             <div className="bg-lattice-elevated/60 border border-lattice-border rounded-lg p-3">
               <div className="flex items-center gap-2 mb-2">
                 <p className="text-xs text-gray-400 tabular-nums">
-                  {activeSchedule.availability.weekdays.map(d => WD[d]).join(' ')} · {activeSchedule.availability.startHour}:00–{activeSchedule.availability.endHour}:00
+                  {activeSchedule.availability.weekdays.map(d => WD[d]).join(' ')} · {activeSchedule.availability.startHour}:00–{activeSchedule.availability.endHour}:00{activeSchedule.tz ? ` ${activeSchedule.tz.replace(/_/g, ' ')}` : ''}
                 </p>
                 <input type="date" value={date} onChange={e => setDate(e.target.value)}
                   className="ml-auto bg-lattice-deep border border-lattice-border rounded px-2 py-1 text-xs text-gray-200" />
               </div>
               <div className="flex items-center gap-2 mb-2 rounded border border-lattice-border bg-lattice-deep px-2 py-1.5">
-                <Link2 className="w-3 h-3 text-blue-400 shrink-0" />
-                <span className="text-[11px] text-gray-400 truncate flex-1">{bookingLink(activeSchedule.id) || 'Booking link'}</span>
-                <button onClick={() => void copyLink(activeSchedule.id)} className="text-[11px] text-blue-300 hover:text-blue-200 inline-flex items-center gap-1 shrink-0">
+                <Link2 className="w-3 h-3 alm-text-sky shrink-0" />
+                <span className="text-[11px] text-gray-400 truncate flex-1">{bookingLink(activeSchedule) || 'Booking link appears once this page is saved'}</span>
+                <button onClick={() => void copyLink(activeSchedule)} className="text-[11px] alm-text-sky  inline-flex items-center gap-1 shrink-0">
                   {copiedId === activeSchedule.id ? <><Check className="w-3 h-3 text-emerald-400" />Copied</> : <><Copy className="w-3 h-3" />Copy link</>}
                 </button>
               </div>
@@ -240,18 +292,18 @@ export function AppointmentSchedules() {
               )}
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 mb-3">
                 {slots.length === 0 && <p className="col-span-full text-[11px] text-gray-400 italic">No slots on this day.</p>}
-                {slots.map(s => (
-                  <button key={s.slotStart} disabled={!s.available} onClick={() => book(s.slotStart)}
+                {slots.map(s => { const start = s.startUtc || s.slotStart || ''; return (
+                  <button key={start} disabled={!s.available} onClick={() => book(start)}
                     title={!s.available && s.conflictTitle ? `Busy — ${s.conflictTitle}` : undefined}
                     className={cn('px-2 py-1.5 text-xs rounded border tabular-nums',
-                      selectedSlot === s.slotStart ? 'border-blue-400 bg-blue-600/30 text-white'
-                      : s.available ? 'border-blue-700/50 text-blue-300 hover:bg-blue-600/20' : 'border-lattice-border text-lattice-muted line-through cursor-not-allowed')}>
-                    {s.label}
+                      selectedSlot === start ? 'alm-border-sky alm-action-icon'
+                      : s.available ? 'alm-border-sky alm-text-sky' : 'border-lattice-border text-lattice-muted line-through cursor-not-allowed')}>
+                    {s.label}{s.tz ? ` ${s.tz.replace(/_/g, ' ')}` : ''}
                   </button>
-                ))}
+                ); })}
               </div>
               {selectedSlot && (
-                <div className="mb-3 rounded border border-blue-700/40 bg-blue-600/5 p-2.5 space-y-2">
+                <div className="mb-3 rounded border alm-border-sky p-2.5 space-y-2">
                   <p className="text-[11px] text-gray-300">
                     Book <span className="text-white font-semibold tabular-nums">{selectedSlot.slice(0, 10)} · {selectedSlot.slice(11, 16)}</span> — {activeSchedule.durationMin} min
                   </p>
@@ -263,7 +315,7 @@ export function AppointmentSchedules() {
                   </div>
                   {bookError && <p className="text-[11px] text-rose-300">{bookError}</p>}
                   <div className="flex gap-2">
-                    <button onClick={() => void submitBooking()} className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">Book</button>
+                    <button onClick={() => void submitBooking()} className="px-3 py-1 rounded alm-btn-primary text-xs font-semibold">Book</button>
                     <button onClick={() => setSelectedSlot(null)} className="px-3 py-1 rounded border border-lattice-border text-gray-300 text-xs">Cancel</button>
                   </div>
                 </div>
@@ -273,7 +325,7 @@ export function AppointmentSchedules() {
                   <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">Bookings</p>
                   {bookings.map(b => (
                     <div key={b.id} className="group flex items-center gap-2 text-xs text-gray-300 py-0.5">
-                      <Check className="w-3 h-3 text-blue-400" />
+                      <Check className="w-3 h-3 alm-text-sky" />
                       <span className="font-mono tabular-nums text-gray-400">{b.slotStart.slice(5, 16).replace('T', ' ')}</span>
                       <span className="truncate flex-1">{b.bookerName}</span>
                       <button onClick={() => cancelBooking(b.id)} className="opacity-0 group-hover:opacity-100 text-rose-400 text-[10px]">cancel</button>

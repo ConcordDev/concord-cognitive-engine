@@ -51,9 +51,12 @@ describe('FIX-calendar-010 — Event action sits above the bottom nav', () => {
     expect(rootTag).not.toContain(' min-h-[640px]');
   });
 
-  it('the button row carries a 64px bottom reserve', () => {
+  it('the phone New button is fixed clear of the bottom nav', () => {
+    // Almanac round 2: the floating pill became a 56px round phone
+    // button fixed 96px from the bottom (dossier section 4), so the
+    // clearance no longer depends on in-flow chrome or viewport math.
     expect(buttonRow).not.toBe('');
-    expect(buttonRow).toContain('pb-16');
-    expect(buttonRow).not.toContain('py-5');
+    expect(buttonRow).toContain('fixed bottom-24');
+    expect(buttonRow).toContain('sm:hidden');
   });
 });

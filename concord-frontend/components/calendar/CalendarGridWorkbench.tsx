@@ -23,6 +23,7 @@ import { browserTimeZone, calendarDateKey, COMMON_TIME_ZONES, fromZonedInputValu
 import { RecurrenceEditor, RecurrenceScopeDialog, describeRecurrence, type RecurrenceScope, type UiRecurrence } from '@/components/calendar/RecurrenceEditor';
 import Link from 'next/link';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+import { EVENT_CATEGORIES, weekRangeLabel } from '@/components/calendar/almanac';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -39,7 +40,14 @@ interface CalendarEvent {
   allDay: boolean;
   color: string;
   category: string;
-  eventType: EventType;
+  /** Legacy creator type; '' = no type chosen (the default for new events). */
+  eventType: EventType | '';
+  calendarName?: string;
+  calendarColor?: string;
+  sharedBy?: string;
+  accessRole?: 'viewer' | 'editor' | 'manager' | null;
+  /** Pencilled: shown optimistically until the server confirms the save. */
+  pending?: boolean;
   location?: string;
   url?: string;
   collaborators?: string[];
@@ -73,7 +81,23 @@ export type ViewMode = 'month' | 'week' | 'day' | 'agenda';
 // Constants
 // ---------------------------------------------------------------------------
 
-const CALENDAR_COLORS = ['#4285f4', '#ea4335', '#34a853', '#fbbc04', '#a142f4', '#24c1e0', '#f538a0', '#f6911e'];
+// Almanac calendar inks (components/calendar/almanac.css --alm-*). Stored
+// as values because a calendar's colour is user data, not chrome.
+const CALENDAR_COLORS = ['#5E7F4A', '#A4493A', '#B98A2E', '#4E6175', '#7A4E6B', '#3E7CB1'];
+
+// Stored colours predate the Almanac (bright web palette). Display maps
+// them onto the muted inks so chips read printed, not neon; the stored
+// value itself is user data and is left alone.
+const INK_MAP: Record<string, string> = {
+  '#4285f4': '#3E7CB1', '#3b82f6': '#3E7CB1', '#06b6d4': '#4E6175',
+  '#22c55e': '#5E7F4A', '#10b981': '#5E7F4A', '#ef4444': '#A4493A',
+  '#f97316': '#B98A2E', '#eab308': '#B98A2E', '#8b5cf6': '#7A4E6B',
+  '#ec4899': '#7A4E6B',
+};
+export function inkColor(color?: string | null): string {
+  if (!color) return '#4E6175';
+  return INK_MAP[color.toLowerCase()] || color;
+}
 
 const EVENT_TYPE_META: Record<EventType, { label: string; color: string }> = {
   release:   { label: 'Launches',        color: '#22c55e' },
@@ -85,14 +109,12 @@ const EVENT_TYPE_META: Record<EventType, { label: string; color: string }> = {
 };
 
 const COLORS = [
-  { name: 'Green',  value: '#22c55e' },
-  { name: 'Cyan',   value: '#06b6d4' },
-  { name: 'Red',    value: '#ef4444' },
-  { name: 'Purple', value: '#8b5cf6' },
-  { name: 'Orange', value: '#f97316' },
-  { name: 'Blue',   value: '#3b82f6' },
-  { name: 'Pink',   value: '#ec4899' },
-  { name: 'Yellow', value: '#eab308' },
+  { name: 'Moss',  value: '#5E7F4A' },
+  { name: 'Brick', value: '#A4493A' },
+  { name: 'Ochre', value: '#B98A2E' },
+  { name: 'Slate', value: '#4E6175' },
+  { name: 'Plum',  value: '#7A4E6B' },
+  { name: 'Sky',   value: '#3E7CB1' },
 ];
 
 const PLATFORMS = ['Web', 'Mobile', 'Desktop', 'API', 'Social', 'Email', 'Print'];
@@ -148,7 +170,7 @@ const REMINDER_OPTIONS = [
 ];
 
 
-const CategoryIcon = ({ type, className }: { type: EventType; className?: string }) => {
+const CategoryIcon = ({ type, className }: { type: EventType | ''; className?: string }) => {
   switch (type) {
     case 'release':   return <Rocket className={className} />;
     case 'session':   return <CalendarDays className={className} />;
@@ -156,6 +178,7 @@ const CategoryIcon = ({ type, className }: { type: EventType; className?: string
     case 'collab':    return <Users className={className} />;
     case 'marketing': return <Megaphone className={className} />;
     case 'learning':  return <BookOpen className={className} />;
+    default:          return <CalendarDays className={className} />;
   }
 };
 
@@ -187,6 +210,8 @@ interface BackendCalendar {
   color: string;
   visible: boolean;
   isDefault: boolean;
+  sharedBy?: string;
+  role?: 'viewer' | 'editor' | 'manager';
 }
 
 interface BackendRecurrence {
@@ -219,6 +244,10 @@ interface BackendEvent {
   occurrenceStart?: string;
   occurrenceEnd?: string;
   occurrenceKey?: string;
+  calendarName?: string;
+  calendarColor?: string;
+  sharedBy?: string;
+  accessRole?: 'viewer' | 'editor' | 'manager' | null;
 }
 
 interface BackendConflict { eventId: string; title: string; start: string; end: string }
@@ -227,7 +256,7 @@ const EVENT_META_DELIM_OPEN = '\n\n<!--concord-cal-meta:';
 const EVENT_META_DELIM_CLOSE = '-->';
 
 interface EncodedEventMeta {
-  eventType: EventType;
+  eventType: EventType | '';
   category: string;
   platforms?: string[];
   linkedProject?: string;
@@ -240,19 +269,19 @@ function encodeEventDescription(plain: string, meta: EncodedEventMeta): string {
 }
 
 function decodeEventDescription(raw: string): { plain: string; meta: EncodedEventMeta } {
-  const fallback: EncodedEventMeta = { eventType: 'session', category: EVENT_TYPE_META.session.label };
+  const fallback: EncodedEventMeta = { eventType: '', category: '' };
   const idx = (raw || '').indexOf(EVENT_META_DELIM_OPEN);
   if (idx === -1) return { plain: raw || '', meta: fallback };
   const plain = raw.slice(0, idx);
   const jsonStr = raw.slice(idx + EVENT_META_DELIM_OPEN.length, raw.length - EVENT_META_DELIM_CLOSE.length);
   try {
     const parsed = JSON.parse(jsonStr) as Partial<EncodedEventMeta>;
-    const eventType = (parsed.eventType && EVENT_TYPE_META[parsed.eventType]) ? parsed.eventType : 'session';
+    const eventType = (parsed.eventType && EVENT_TYPE_META[parsed.eventType as EventType]) ? parsed.eventType : '';
     return {
       plain,
       meta: {
         eventType,
-        category: parsed.category || EVENT_TYPE_META[eventType].label,
+        category: parsed.category || '',
         platforms: parsed.platforms,
         linkedProject: parsed.linkedProject,
         color: parsed.color,
@@ -282,7 +311,7 @@ function minutesToReminders(mins?: number[]): { time: number; unit: 'minutes' | 
 /** Backend occurrence (from events-list, or the master row from events-create/update) → UI CalendarEvent. */
 function fromBackendEvent(e: BackendEvent): CalendarEvent {
   const { plain, meta } = decodeEventDescription(e.description || '');
-  const typeMeta = EVENT_TYPE_META[meta.eventType];
+  const typeMeta = meta.eventType ? EVENT_TYPE_META[meta.eventType] : undefined;
   return {
     id: e.id,
     title: e.title,
@@ -290,8 +319,8 @@ function fromBackendEvent(e: BackendEvent): CalendarEvent {
     startDate: new Date(e.occurrenceStart || e.start),
     endDate: new Date(e.occurrenceEnd || e.end),
     allDay: e.allDay,
-    color: meta.color || typeMeta.color,
-    category: meta.category || typeMeta.label,
+    color: meta.color || e.calendarColor || typeMeta?.color || COLORS[0].value,
+    category: meta.category || '',
     eventType: meta.eventType,
     location: e.location || undefined,
     url: e.conferenceLink || undefined,
@@ -322,6 +351,10 @@ function fromBackendEvent(e: BackendEvent): CalendarEvent {
     seriesEnd: new Date(e.end),
     artworkColor: meta.artworkColor,
     calendarId: e.calendarId,
+    calendarName: e.calendarName,
+    calendarColor: e.calendarColor,
+    sharedBy: e.sharedBy,
+    accessRole: e.accessRole ?? null,
     tz: e.tz || e.recurrence?.tz || undefined,
   };
 }
@@ -369,7 +402,7 @@ function toBackendEventParams(ev: CalendarEvent): Record<string, unknown> {
 // Component
 // ---------------------------------------------------------------------------
 
-export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode } = {}) {
+export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra?: ReactNode; onNavigate?: (view: 'google' | 'book' | 'sync') => void } = {}) {
   const { user } = useAuth();
   const accountTz = resolveCalendarTimeZone(profileTimeZone(user));
 
@@ -391,8 +424,16 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   const [viewMode, setViewMode] = useState<ViewMode>('month');
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [calendars, setCalendars] = useState<BackendCalendar[]>([]);
+  const [sharedCalendars, setSharedCalendars] = useState<BackendCalendar[]>([]);
+  const [shareForId, setShareForId] = useState<string | null>(null);
+  const [shareForm, setShareForm] = useState({ person: '', role: 'viewer' });
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
+  const detailReturnFocusRef = useRef<HTMLElement | null>(null);
+  const weekScrollRef = useRef<HTMLDivElement | null>(null);
   const [showCalForm, setShowCalForm] = useState(false);
-  const [calForm, setCalForm] = useState({ name: '', color: '#34a853' });
+  const [calForm, setCalForm] = useState({ name: '', color: CALENDAR_COLORS[0] });
   const [calFormError, setCalFormError] = useState<string | null>(null);
   const [confirmDeleteCalId, setConfirmDeleteCalId] = useState<string | null>(null);
 
@@ -402,16 +443,14 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   // sidebar's category filter always rendered "No categories yet" and the
   // per-day visibility filter silently no-op'd. Deriving from the same table
   // the event-type picker already uses makes the filter genuinely work.)
-  const [categoryVisibility, setCategoryVisibility] = useState<Record<EventType, boolean>>({
-    release: true, session: true, deadline: true, collab: true, marketing: true, learning: true,
-  });
+  const [categoryVisibility, setCategoryVisibility] = useState<Record<string, boolean>>({});
   const categories: CalendarCategory[] = useMemo(
-    () => (Object.keys(EVENT_TYPE_META) as EventType[]).map((type) => ({
-      id: type,
-      name: EVENT_TYPE_META[type].label,
-      color: EVENT_TYPE_META[type].color,
-      visible: categoryVisibility[type] ?? true,
-      icon: type,
+    () => EVENT_CATEGORIES.map((name, i) => ({
+      id: name,
+      name,
+      color: CALENDAR_COLORS[i % CALENDAR_COLORS.length],
+      visible: categoryVisibility[name] ?? true,
+      icon: 'session' as EventType,
     })),
     [categoryVisibility],
   );
@@ -421,7 +460,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   const [error, setError] = useState<{ message: string } | null>(null);
 
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
-  const [detailInvites, setDetailInvites] = useState<Array<{ id: string; guest: string; rsvp: string }>>([]);
+  const [detailInvites, setDetailInvites] = useState<Array<{ id: string; guest: string; rsvp: string; respondedAt?: string | null; delivery?: string }>>([]);
   const [dueReminders, setDueReminders] = useState<Array<{ id: string; eventTitle: string; occurrenceStart: string; offsetMin: number; fireAt?: string; missed?: boolean }>>([]);
   const [lastDeleted, setLastDeleted] = useState<{ id: string; title: string } | null>(null);
   // S15 (§3b): drag gestures, the M3 settle marker, the M7 flash.
@@ -479,13 +518,18 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   // North star (docs/lens-northstar/08): the grid is the page; the calendars
   // sidebar is one click away, not always open.
   const [showSidebar, setShowSidebar] = useState(false);
+  // Almanac layout: the margin rail is part of the page on desktop;
+  // on a phone the agenda is the first view (dossier section 4).
+  useEffect(() => {
+    if (window.matchMedia('(min-width: 1024px)').matches) setShowSidebar(true);
+    else if (window.matchMedia('(max-width: 639px)').matches) setViewMode('agenda');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // New event form
   const [newEvent, setNewEvent] = useState<Partial<CalendarEvent>>(() => {
-    // F13: a fresh form starts at the next clean hour in the user's
-    // zone (never Start = End at the current instant) with the honest
-    // default type — 'session' (Work Sessions), the same type the
-    // decoder falls back to, so the highlight matches what saves.
+    // A fresh form starts at the next clean hour, with no type chosen;
+    // its colour follows the chosen calendar once calendars load.
     const slot = nextHourSlotInZone(accountTz);
     return {
       title: '',
@@ -493,9 +537,9 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       startDate: slot.start,
       endDate: slot.end,
       allDay: false,
-      color: EVENT_TYPE_META.session.color,
-      category: EVENT_TYPE_META.session.label,
-      eventType: 'session',
+      color: COLORS[0].value,
+      category: '',
+      eventType: '',
       platforms: [],
       collaborators: [],
       linkedProject: '',
@@ -525,7 +569,8 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   // view's "upcoming events" list to have real substance.
   const monthKey = `${currentDate.getFullYear()}-${currentDate.getMonth()}`;
   const fetchData = useCallback(async () => {
-    setIsLoading(true);
+    // Skeleton only on the very first load — saves update in place.
+    if (!hasLoadedRef.current) setIsLoading(true);
     setIsError(false);
     setError(null);
     try {
@@ -538,14 +583,17 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       ]);
       if (calRes.data.ok === false) throw new Error(calRes.data.error || 'Failed to load calendars');
       if (evRes.data.ok === false) throw new Error(evRes.data.error || 'Failed to load events');
-      const backendCalendars = (calRes.data.result as { calendars?: BackendCalendar[] } | null)?.calendars || [];
+      const calResult = calRes.data.result as { calendars?: BackendCalendar[]; sharedWithMe?: BackendCalendar[] } | null;
+      const backendCalendars = calResult?.calendars || [];
       const backendEvents = (evRes.data.result as { events?: BackendEvent[] } | null)?.events || [];
       setCalendars(backendCalendars);
+      setSharedCalendars(calResult?.sharedWithMe || []);
       setEvents(backendEvents.map(fromBackendEvent));
     } catch (e) {
       setIsError(true);
       setError({ message: e instanceof Error ? e.message : 'Failed to load calendar' });
     } finally {
+      hasLoadedRef.current = true;
       setIsLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -564,7 +612,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     (async () => {
       try {
         const r = await lensRun({ domain: 'calendar', action: 'invites-list', input: { eventId: selectedEvent.id } });
-        if (!cancelled) setDetailInvites(((r.data?.result as { invites?: Array<{ id: string; guest: string; rsvp: string }> } | null)?.invites) || []);
+        if (!cancelled) setDetailInvites(((r.data?.result as { invites?: Array<{ id: string; guest: string; rsvp: string; respondedAt?: string | null; delivery?: string }> } | null)?.invites) || []);
       } catch { if (!cancelled) setDetailInvites([]); }
     })();
     return () => { cancelled = true; };
@@ -669,7 +717,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       const eventStart = new Date(event.startDate);
       const categoryVisible = categories.find((c) => c.name === event.category)?.visible ?? true;
       if (!categoryVisible) return false;
-      const calVisible = calendars.find((c) => c.id === event.calendarId)?.visible ?? true;
+      const calVisible = [...calendars, ...sharedCalendars].find((c) => c.id === event.calendarId)?.visible ?? true;
       if (!calVisible) return false;
       return isSameDay(eventStart, date);
     });
@@ -738,15 +786,8 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   };
 
-  const handleEventTypeChange = (eventType: EventType) => {
-    const meta = EVENT_TYPE_META[eventType];
-    const cat = categories.find((c) => c.icon === eventType);
-    setNewEvent({
-      ...newEvent,
-      eventType,
-      color: meta.color,
-      category: cat?.name || meta.label,
-    });
+  const handleCategoryChange = (category: string) => {
+    setNewEvent({ ...newEvent, category, eventType: '' });
   };
 
   const handleTogglePlatform = (platform: string) => {
@@ -811,22 +852,26 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
 
   const formTz = newEvent.tz || accountTz;
 
+  const defaultCalendar = () => calendars.find((c) => c.isDefault) || calendars[0];
   const defaultNewEventForm = (): Partial<CalendarEvent> => {
     const slot = nextHourSlotInZone(accountTz);
+    const cal = defaultCalendar();
     return {
       title: '',
       description: '',
       startDate: slot.start,
       endDate: slot.end,
       allDay: false,
-      color: EVENT_TYPE_META.session.color,
-      category: EVENT_TYPE_META.session.label,
-      eventType: 'session',
+      // New event takes its calendar's colour; no type by default.
+      color: cal?.color || COLORS[0].value,
+      category: '',
+      eventType: '',
       platforms: [],
       collaborators: [],
       linkedProject: '',
       reminders: [],
       tz: accountTz,
+      calendarId: cal?.id,
     };
   };
 
@@ -838,8 +883,63 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     end.setHours(11);
     setEditingEventId(null);
     setActivityNote(null);
-    setNewEvent({ ...defaultNewEventForm(), startDate: start, endDate: end, eventType: 'session', category: EVENT_TYPE_META.session.label, color: EVENT_TYPE_META.session.color });
+    setNewEvent({ ...defaultNewEventForm(), startDate: start, endDate: end });
     setShowCreateModal(true);
+  };
+
+  const openEvent = (event: CalendarEvent, el?: HTMLElement | null) => {
+    detailReturnFocusRef.current = el || (document.activeElement as HTMLElement | null);
+    setSelectedEvent(event);
+    setShowEventModal(true);
+  };
+  const closeDetail = useCallback(() => {
+    setShowEventModal(false);
+    setSelectedEvent(null);
+    detailReturnFocusRef.current?.focus?.();
+  }, []);
+  useEffect(() => {
+    if (!showEventModal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeDetail(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showEventModal, closeDetail]);
+
+  // Week opens at 8 AM, or at now when today is in the visible week.
+  useEffect(() => {
+    if (viewMode !== 'week' || !weekScrollRef.current) return;
+    const now = new Date();
+    const inWeek = getWeekDates(selectedDate).some((d) => isSameDay(d, now));
+    const hour = inWeek ? Math.max(8, now.getHours()) : 8;
+    weekScrollRef.current.scrollTop = hour * 64;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode]);
+
+  // Free-time finder handoff: "Use this time" parks a prefill, then the
+  // grid mounts and opens New event with the slot + guests filled in.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('concord:calendar:prefill');
+      if (!raw) return;
+      sessionStorage.removeItem('concord:calendar:prefill');
+      const pre = JSON.parse(raw) as { start: string; end: string; guests?: string[] };
+      const start = new Date(pre.start); const end = new Date(pre.end);
+      if (Number.isNaN(start.getTime())) return;
+      setCurrentDate(start); setSelectedDate(start);
+      setEditingEventId(null);
+      setNewEvent({ ...defaultNewEventForm(), startDate: start, endDate: end, collaborators: pre.guests || [] });
+      setShowCreateModal(true);
+    } catch { /* no prefill */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const calendarOf = (event: CalendarEvent) =>
+    [...calendars, ...sharedCalendars].find((c) => c.id === event.calendarId);
+  const calendarLabel = (event: CalendarEvent) => {
+    const cal = calendarOf(event);
+    return {
+      name: event.calendarName || cal?.name || 'Calendar',
+      color: event.calendarColor || cal?.color || event.color,
+    };
   };
 
   // ── S15 drag: move / resize event blocks ──────────────────────────
@@ -971,9 +1071,10 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       startDate: newEvent.startDate,
       endDate: newEvent.endDate || new Date(),
       allDay: newEvent.allDay || false,
-      color: newEvent.color || COLORS[0].value,
-      category: newEvent.category || EVENT_TYPE_META.release.label,
-      eventType: newEvent.eventType || 'release',
+      color: newEvent.color || [...calendars, ...sharedCalendars].find((c) => c.id === (newEvent.calendarId || defaultCalId))?.color || COLORS[0].value,
+      category: newEvent.category || '',
+      eventType: newEvent.eventType || '',
+      pending: true,
       location: newEvent.location,
       url: newEvent.url,
       platforms: newEvent.platforms,
@@ -1021,20 +1122,25 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
         if (recurringEdit && typeof affected === 'number' && affected > 1) {
           flashNote(`Updated ${affected} occurrences of this series.`);
         } else {
-          flashNote(eventUpdatedSentence(id) ?? 'Event updated.');
+          flashNote(eventUpdatedSentence(id, calendarLabel(event).name) ?? 'Saved.');
         }
+        // Ink in: the pencilled event becomes the confirmed one, in place.
+        setEvents((prev) => prev.map((e) => (e.id === wasEditing ? { ...event, id, pending: false } : e)));
       } else {
         const r = await lensRun({ domain: 'calendar', action: 'events-create', input: params });
         if (r.data.ok === false) throw new Error(r.data.error || 'Failed to create event');
         const id = eventIdFromResult(r.data);
         if (!id) throw new Error('The server returned no event id');
-        flashNote(eventSavedSentence(id) + (calendarDateKey(event.startDate).endsWith('-02-29') ? ' A day that only sometimes exists.' : ''));
+        flashNote((eventSavedSentence(id, calendarLabel(event).name) ?? 'Saved.') + (calendarDateKey(event.startDate).endsWith('-02-29') ? ' A day that only sometimes exists.' : ''));
+        setEvents((prev) => prev.map((e) => (e.id === event.id ? { ...event, id, pending: false } : e)));
       }
       setCurrentDate(event.startDate);
       setSelectedDate(event.startDate);
-      const sameMonth = event.startDate.getFullYear() === currentDate.getFullYear() && event.startDate.getMonth() === currentDate.getMonth();
-      if (sameMonth) await fetchData();
+      // Recurring saves need the expanded occurrences; everything else
+      // already inked in above. Any refetch is silent (no skeleton).
+      if (event.recurrence || recurringEdit) await fetchData();
     } catch (e) {
+      // Roll the pencilled event back out and say why.
       setEvents(previousEvents);
       const message = e instanceof Error ? e.message : 'Failed to save event';
       // One surface per failure (F13): the banner above the grid is the
@@ -1143,7 +1249,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
   };
 
   const toggleCategoryVisibility = (categoryId: string) => {
-    setCategoryVisibility((prev) => ({ ...prev, [categoryId]: !(prev[categoryId as EventType] ?? true) }));
+    setCategoryVisibility((prev) => ({ ...prev, [categoryId]: !(prev[categoryId] ?? true) }));
   };
 
   // Multi-calendar filter/picker — real calendars-list/calendars-update/
@@ -1171,12 +1277,27 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     try {
       const r = await lensRun({ domain: 'calendar', action: 'calendars-create', input: { name, color: calForm.color } });
       if (r.data.ok === false) throw new Error(r.data.error || 'Failed to create calendar');
-      setCalForm({ name: '', color: '#34a853' });
+      setCalForm({ name: '', color: CALENDAR_COLORS[0] });
       setShowCalForm(false);
       setCalFormError(null);
       await fetchData();
     } catch (e) {
       setCalFormError(e instanceof Error ? e.message : 'Failed to create calendar');
+    }
+  };
+
+  const submitShare = async (cal: BackendCalendar) => {
+    setShareError(null); setShareNote(null);
+    const person = shareForm.person.trim();
+    if (!person) { setShareError('Enter a username or email.'); return; }
+    try {
+      const r = await lensRun({ domain: 'calendar', action: 'calendar-share', input: { calendarId: cal.id, sharedWith: person, role: shareForm.role } });
+      if (r.data.ok === false) throw new Error(r.data.error || 'Could not share this calendar');
+      setShareNote('They can see it now.');
+      setShareForm({ person: '', role: 'viewer' });
+    } catch (e) {
+      // Server refusal (e.g. unknown person) shown verbatim.
+      setShareError(e instanceof Error ? e.message : 'Could not share this calendar');
     }
   };
 
@@ -1217,19 +1338,19 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     }
 
     return (
-      <div className="flex flex-1 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.015]">
+      <div className="alm-grid flex min-h-0 flex-1 flex-col overflow-hidden rounded-[4px] shadow-[0_1px_0_rgba(59,42,30,0.08)]">
         {isLeapFebruary(currentDate) && (
-          <p className="border-b border-white/[0.06] py-1.5 text-center font-serif text-[13px] italic text-violet-200/90">A bonus day. Spend it like one.</p>
+          <p className="border-b border-white/[0.06] py-1.5 text-center font-serif text-[13px] italic alm-text-sky">A bonus day. Spend it like one.</p>
         )}
-        <div className="grid grid-cols-7 border-b border-white/[0.06]">
+        <div className="grid grid-cols-7 border-b-2" style={{ borderColor: 'var(--alm-lines-strong)' }}>
           {DAY_NAMES.map((day) => (
-            <div key={day} className="py-3 text-center text-[12px] uppercase tracking-[0.12em] text-lattice-muted">
+            <div key={day} className="alm-weekday py-2.5 text-center">
               {day}
             </div>
           ))}
         </div>
 
-        <div className="grid flex-1 grid-cols-7 grid-rows-6">
+        <div className="grid min-h-0 flex-1 grid-cols-7" style={{ gridTemplateRows: 'repeat(6, minmax(0, 1fr))' }}>
           {days.map((date, index) => {
             if (!date) return <div key={index} />;
 
@@ -1246,27 +1367,41 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 onDoubleClick={() => openCreateFor(date)}
                 title="Double-click to add an event"
                 className={cn(
-                  'flex min-h-[72px] cursor-pointer flex-col items-center gap-1 border-b border-r border-white/[0.05] p-1.5 transition-colors [&:nth-child(7n)]:border-r-0',
-                  isSelected ? 'bg-white/[0.035]' : 'hover:bg-white/[0.02]',
+                  'alm-cell flex min-h-0 cursor-pointer flex-col items-center gap-0.5 overflow-hidden border-b border-r p-1 transition-colors sm:gap-1 sm:p-1.5 [&:nth-child(7n)]:border-r-0',
+                  (date.getDay() === 0 || date.getDay() === 6) && 'alm-cell-weekend',
+                  today && 'alm-cell-today',
+                  isSelected && !today && 'shadow-[inset_0_0_0_1px_var(--alm-lines-strong)]',
                 )}
-                role="button"
-                tabIndex={0}
-                aria-label={date.toDateString()}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedDate(date); setCurrentDate(date); } }}
+                style={{ borderColor: 'var(--alm-lines)' }}
               >
-                <span
+                <button
+                  type="button"
+                  aria-label={date.toDateString()}
+                  aria-pressed={isSelected}
+                  onClick={(e) => { e.stopPropagation(); setSelectedDate(date); setCurrentDate(date); }}
                   className={cn(
-                    'font-vault text-[20px] leading-8 tabular-nums',
-                    today ? 'text-violet-300 [text-shadow:0_0_18px_rgba(167,139,250,0.7)]' : isCurrentMonth ? 'text-zinc-200' : 'text-lattice-muted',
+                    'alm-title rounded-full px-1 text-[18px] leading-7 tabular-nums sm:text-[20px] sm:leading-8',
+                    today ? 'alm-bg-sky' : isCurrentMonth ? '' : 'opacity-50',
                   )}
                 >
                   {date.getDate()}
-                </span>
+                </button>
+                {/* Phone: dots per day; the day's list sits below the grid.
+                    8px dots with the tighter phone cell padding above —
+                    at 6px under a 32px day number the row clipped them
+                    out of sight entirely (390px smoke, 2026-12-18). */}
+                {dayEvents.length > 0 && (
+                  <span className="flex shrink-0 gap-1 sm:hidden" aria-hidden="true">
+                    {dayEvents.slice(0, 4).map((event) => (
+                      <span key={event.id} data-testid="month-day-dot" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: inkColor(event.color) }} />
+                    ))}
+                  </span>
+                )}
                 {marker && (
-                  <span className="text-[9px] uppercase tracking-[0.14em] text-violet-300/80">{marker}</span>
+                  <span className="text-[9px] uppercase tracking-[0.14em] alm-text-sky">{marker}</span>
                 )}
 
-                <div className="w-full space-y-1">
+                <div className="hidden w-full space-y-1 sm:block">
                   {dayEvents.slice(0, 2).map((event) => (
                     <button
                       key={event.id}
@@ -1274,28 +1409,29 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                       onClick={(e) => {
                         e.stopPropagation();
                         if (consumeDragClick()) return;
-                        setSelectedEvent(event);
-                        setShowEventModal(true);
+                        openEvent(event, e.currentTarget);
                       }}
                       onPointerDown={(e) => beginDrag(e, event, 0, false, true)}
                       onPointerMove={moveDrag}
                       onPointerUp={endDrag}
                       onPointerCancel={cancelDrag}
                       className={cn(
-                        'w-full rounded-lg border border-white/[0.08] bg-black/40 px-2 py-1 text-left transition-colors hover:border-white/20 cursor-grab touch-none',
-                        dragView?.key === dragKeyOf(event) && 'shadow-xl ring-1 ring-white/40 relative z-50',
+                        'alm-chip alm-inked w-full px-2 py-1 text-left transition-colors cursor-grab touch-none',
+                        event.pending && 'alm-pencilled',
+                        dragView?.key === dragKeyOf(event) && 'shadow-xl ring-1 relative z-50',
                         justMovedStart === new Date(event.startDate).toISOString() && 'cal-settle',
                       )}
                       style={{
+                        ['--chip' as string]: inkColor(event.color),
                         transform: dragView?.key === dragKeyOf(event) ? `translate(${dragView.dxPx}px, ${dragView.dyPx}px)` : undefined,
                       }}
                     >
-                      <span className="flex items-center gap-1.5 truncate text-[12px] text-zinc-100">
-                        <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ backgroundColor: event.color }} aria-hidden="true" />
-                        <span className="truncate">{event.title}</span>
+                      <span className="flex items-start gap-1.5 text-[12px]">
+                        <span className="mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ backgroundColor: inkColor(event.color) }} aria-hidden="true" />
+                        <span className="line-clamp-2 break-words font-semibold leading-4">{event.title}</span>
                       </span>
                       {!event.allDay && (
-                        <span className="block truncate pl-3 text-[11px] tabular-nums text-lattice-muted">
+                        <span className="alm-mono block truncate pl-3 text-[11px] opacity-75">
                           {formatTime(new Date(event.startDate))} – {formatTime(new Date(event.endDate))}
                         </span>
                       )}
@@ -1315,6 +1451,22 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             );
           })}
         </div>
+        {/* Phone: the chosen day's events under the dotted month. */}
+        <div className="max-h-44 shrink-0 overflow-y-auto border-t p-2 sm:hidden" style={{ borderColor: 'var(--alm-lines)' }}>
+          <p className="alm-title px-1 pb-1 text-[15px]">
+            {selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+          </p>
+          {getEventsForDay(selectedDate).length === 0
+            ? <p className="px-1 text-[13px] opacity-70">No events this day.</p>
+            : getEventsForDay(selectedDate).map((event) => (
+              <button key={event.id} type="button" onClick={(e) => openEvent(event, e.currentTarget)}
+                className={cn('flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[14px]', event.pending && 'alm-pencilled')}>
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: inkColor(event.color) }} aria-hidden="true" />
+                <span className="flex-1">{event.title}</span>
+                {!event.allDay && <span className="alm-mono text-[12px] opacity-70">{formatTime(new Date(event.startDate))}</span>}
+              </button>
+            ))}
+        </div>
       </div>
     );
   };
@@ -1323,8 +1475,10 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     const weekDates = getWeekDates(selectedDate);
     const hours = getHoursArray();
 
+    const now = new Date();
+    const nowInWeek = weekDates.some((d) => isToday(d));
     return (
-      <div className="relative flex-1 overflow-y-auto">
+      <div ref={weekScrollRef} className="relative min-h-0 flex-1 overflow-y-auto">
         {/* FIX-calendar-003: the day header and all-day rows now live INSIDE
             the scroll container (sticky), sharing its content box with the
             timed grid. Outside it, the scroller's scrollbar gutter shifted
@@ -1338,11 +1492,11 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
               key={i}
               className={cn(
                 'flex-1 py-2 text-center border-l border-lattice-border',
-                isToday(date) && 'bg-neon-blue/10'
+                isToday(date) && 'alm-action-icon'
               )}
             >
               <p className="text-xs text-gray-400">{DAY_NAMES[i]}</p>
-              <p className={cn('text-lg font-semibold tabular-nums', isToday(date) && 'text-neon-blue')}>
+              <p className={cn('text-lg font-semibold tabular-nums', isToday(date) && 'alm-text-sky')}>
                 {date.getDate()}
               </p>
             </div>
@@ -1360,10 +1514,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 {allDayEvents.map((event) => (
                   <button
                     key={event.id}
-                    onClick={() => {
-                      setSelectedEvent(event);
-                      setShowEventModal(true);
-                    }}
+                    onClick={(e) => openEvent(event, e.currentTarget)}
                     className="w-full text-left px-2 py-1 rounded text-xs font-medium truncate flex items-center gap-1"
                     style={{ backgroundColor: event.color + '30', color: event.color }}
                   >
@@ -1386,6 +1537,13 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
 
         <div>
           <div className="relative">
+            {nowInWeek && (
+              <div data-testid="now-line" aria-hidden="true" className="pointer-events-none absolute left-16 right-0 z-20 flex items-center"
+                style={{ top: `${((now.getHours() * 60 + now.getMinutes()) / 60) * 64}px` }}>
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: 'var(--alm-brick)' }} />
+                <span className="h-[2px] flex-1" style={{ background: 'var(--alm-brick)' }} />
+              </div>
+            )}
             {hours.map((hour) => (
               <div key={hour} className="flex h-16 border-b border-lattice-border/50">
                 <div className="w-16 flex-shrink-0 flex items-start justify-center -mt-2 text-xs text-gray-400 tabular-nums">
@@ -1405,7 +1563,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         setNewEvent({ ...defaultNewEventForm(), startDate: newStart, endDate: newEnd });
                         setEditingEventId(null);
                         setShowCreateModal(true);
-                      }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+                      }}>
                       {hourEvents.map((event) => {
                         const start = new Date(event.startDate);
                         const end = new Date(event.endDate);
@@ -1419,15 +1577,15 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                             onClick={(e) => {
                               e.stopPropagation();
                               if (consumeDragClick()) return;
-                              setSelectedEvent(event);
-                              setShowEventModal(true);
+                              openEvent(event, e.currentTarget);
                             }}
                             onPointerDown={(e) => beginDrag(e, event, 64, true, false)}
                             onPointerMove={moveDrag}
                             onPointerUp={endDrag}
                             onPointerCancel={cancelDrag}
                             className={cn(
-                              'absolute left-1 right-1 rounded px-2 py-1 text-xs font-medium overflow-hidden z-10 cursor-grab touch-none',
+                              'alm-inked absolute left-1 right-1 rounded px-2 py-1 text-xs font-medium overflow-hidden z-10 cursor-grab touch-none',
+                              event.pending && 'alm-pencilled',
                               dragView?.key === dragKeyOf(event) && 'shadow-xl ring-1 ring-white/40 cursor-grabbing',
                               justMovedStart === new Date(event.startDate).toISOString() && 'cal-settle',
                             )}
@@ -1469,7 +1627,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="py-4 text-center border-b border-lattice-border">
           <p className="text-sm text-gray-400">{DAY_NAMES_FULL[selectedDate.getDay()]}</p>
-          <p className={cn('text-3xl font-bold tabular-nums', isToday(selectedDate) && 'text-neon-blue')}>
+          <p className={cn('text-3xl font-bold tabular-nums', isToday(selectedDate) && 'alm-text-sky')}>
             {selectedDate.getDate()}
           </p>
           <p className="text-sm text-gray-400 tabular-nums">
@@ -1483,10 +1641,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             {allDayEvents.map((event) => (
               <button
                 key={event.id}
-                onClick={() => {
-                  setSelectedEvent(event);
-                  setShowEventModal(true);
-                }}
+                onClick={(e) => openEvent(event, e.currentTarget)}
                 className="w-full text-left px-3 py-2 rounded font-medium flex items-center gap-2"
                 style={{ backgroundColor: event.color + '30', color: event.color }}
               >
@@ -1522,7 +1677,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                     setNewEvent({ ...defaultNewEventForm(), startDate: newStart, endDate: newEnd });
                     setEditingEventId(null);
                     setShowCreateModal(true);
-                  }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+                  }}>
                   {hourEvents.map((event) => {
                     const start = new Date(event.startDate);
                     const end = new Date(event.endDate);
@@ -1536,15 +1691,15 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         onClick={(e) => {
                           e.stopPropagation();
                           if (consumeDragClick()) return;
-                          setSelectedEvent(event);
-                          setShowEventModal(true);
+                          openEvent(event, e.currentTarget);
                         }}
                         onPointerDown={(e) => beginDrag(e, event, 80, true, false)}
                         onPointerMove={moveDrag}
                         onPointerUp={endDrag}
                         onPointerCancel={cancelDrag}
                         className={cn(
-                          'absolute left-2 right-2 rounded-lg px-3 py-2 text-sm overflow-hidden cursor-grab touch-none',
+                          'alm-inked absolute left-2 right-2 rounded-lg px-3 py-2 text-sm overflow-hidden cursor-grab touch-none',
+                          event.pending && 'alm-pencilled',
                           dragView?.key === dragKeyOf(event) && 'shadow-xl ring-1 ring-white/40 cursor-grabbing',
                           justMovedStart === new Date(event.startDate).toISOString() && 'cal-settle',
                         )}
@@ -1594,8 +1749,8 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
     return (
       <div className="border-t border-lattice-border p-4">
         <div className="flex items-center gap-2 mb-4">
-          <Rocket className="w-5 h-5 text-neon-cyan" />
-          <h3 className="text-lg font-semibold text-neon-cyan">Upcoming Releases</h3>
+          <Rocket className="w-5 h-5 alm-text-sky" />
+          <h3 className="text-lg font-semibold alm-text-sky">Upcoming Releases</h3>
         </div>
 
         <div className="relative">
@@ -1611,13 +1766,10 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   className="flex-shrink-0 w-48"
                 >
                   <div className="flex flex-col items-center">
-                    <div className="w-4 h-4 rounded-full bg-neon-cyan border-2 border-lattice-surface z-10 mb-3" />
+                    <div className="w-4 h-4 rounded-full alm-bg-sky border-2 border-lattice-surface z-10 mb-3" />
                     <div
-                      className="w-full rounded-lg border border-lattice-border p-3 bg-lattice-elevated hover:border-neon-cyan/40 transition-colors cursor-pointer"
-                      onClick={() => {
-                        setSelectedEvent(event);
-                        setShowEventModal(true);
-                      }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+                      className="w-full rounded-lg border border-lattice-border p-3 bg-lattice-elevated  transition-colors cursor-pointer"
+                      onClick={(e) => openEvent(event, e.currentTarget)}>
                       {/* Artwork gradient */}
                       <div
                         className="w-full h-20 rounded-md mb-2 flex items-center justify-center"
@@ -1646,10 +1798,10 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                       )}
                       {/* Countdown */}
                       <div className="mt-2 flex items-center gap-1">
-                        <Timer className="w-3 h-3 text-neon-cyan" />
+                        <Timer className="w-3 h-3 alm-text-sky" />
                         <span className={cn(
                           'text-xs font-semibold tabular-nums',
-                          daysLeft <= 3 ? 'text-red-400' : daysLeft <= 7 ? 'text-yellow-400' : 'text-neon-cyan'
+                          daysLeft <= 3 ? 'text-red-400' : daysLeft <= 7 ? 'text-yellow-400' : 'alm-text-sky'
                         )}>
                           {daysLeft <= 0 ? 'Today!' : `${daysLeft}d left`}
                         </span>
@@ -1689,7 +1841,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   <div
                     className={cn(
                       'w-12 h-12 rounded-lg flex flex-col items-center justify-center',
-                      isToday(date) ? 'bg-neon-blue text-white' : 'bg-lattice-elevated'
+                      isToday(date) ? 'alm-bg-sky' : 'bg-lattice-elevated'
                     )}
                   >
                     <span className="text-xs">{DAY_NAMES[date.getDay()]}</span>
@@ -1707,12 +1859,9 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   {dayEvents.map((event) => (
                     <button
                       key={event.id}
-                      onClick={() => {
-                        setSelectedEvent(event);
-                        setShowEventModal(true);
-                      }}
+                      onClick={(e) => openEvent(event, e.currentTarget)}
                       className="w-full text-left p-3 rounded-lg hover:bg-lattice-elevated transition-colors"
-                      style={{ borderLeft: `4px solid ${event.color}` }}
+                      style={{ borderLeft: `4px solid ${inkColor(event.color)}` }}
                     >
                       <div className="flex items-center justify-between">
                         <h4 className="font-semibold text-sm flex items-center gap-2">
@@ -1723,6 +1872,12 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                           {formatDateRange(new Date(event.startDate), new Date(event.endDate), event.allDay)}
                         </span>
                       </div>
+                      <p className="text-sm text-gray-400 flex items-center gap-1.5 mt-1">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: inkColor(calendarLabel(event).color) }} aria-hidden="true" />
+                        {calendarLabel(event).name}
+                        {event.sharedBy && <span>· shared by {event.sharedBy}</span>}
+                        {event.accessRole === 'viewer' && <span>· view only</span>}
+                      </p>
                       {event.location && (
                         <p className="text-sm text-gray-400 flex items-center gap-1 mt-1">
                           <MapPin className="w-3 h-3" />
@@ -1754,7 +1909,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
               <p>No upcoming events</p>
               <button
                 onClick={() => openCreateFor(selectedDate)}
-                className="mt-4 btn-neon"
+                className="mt-4 alm-btn-primary rounded-lg px-4 py-2 font-semibold"
               >
                 Schedule Something
               </button>
@@ -1775,7 +1930,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="max-h-64 w-full shrink-0 overflow-y-auto border-b border-lattice-border bg-lattice-surface/30 md:max-h-none md:w-[280px] md:border-b-0 md:border-r"
+          className="alm-rail max-h-64 w-full shrink-0 overflow-y-auto border-b md:max-h-none md:w-[260px] md:border-b-0"
         >
           <div className="w-70 p-4 space-y-6">
             {/* Mini calendar */}
@@ -1784,7 +1939,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 <button onClick={() => navigateMonth(-1)} className="p-1 rounded hover:bg-lattice-elevated" aria-label="Previous">
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <span className="text-sm font-medium tabular-nums">
+                <span className="alm-title text-[15px] tabular-nums">
                   {MONTH_NAMES[currentDate.getMonth()]} {currentDate.getFullYear()}
                 </span>
                 <button onClick={() => navigateMonth(1)} className="p-1 rounded hover:bg-lattice-elevated" aria-label="Next">
@@ -1818,14 +1973,14 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         onClick={() => { setSelectedDate(date); setCurrentDate(date); }}
                         className={cn(
                           'w-7 h-7 rounded-full text-xs tabular-nums transition-colors relative',
-                          isToday(date) && 'bg-neon-blue text-white',
-                          isSameDay(date, selectedDate) && !isToday(date) && 'bg-neon-cyan/20 text-neon-cyan',
+                          isToday(date) && 'alm-bg-sky',
+                          isSameDay(date, selectedDate) && !isToday(date) && 'alm-action-icon',
                           !isToday(date) && !isSameDay(date, selectedDate) && 'hover:bg-lattice-elevated'
                         )}
                       >
                         {i}
                         {hasEvents && !isToday(date) && (
-                          <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-neon-cyan" />
+                          <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full alm-bg-sky" />
                         )}
                       </button>
                     );
@@ -1839,10 +1994,10 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             {/* Create button */}
             <button
               onClick={() => openCreateFor(selectedDate)}
-              className="w-full btn-neon flex items-center justify-center gap-2"
+              className="w-full rounded-[4px] border px-4 py-2 font-semibold flex items-center justify-center gap-2 hover:bg-[var(--alm-hover)]" style={{ borderColor: 'var(--alm-lines-strong)' }}
             >
               <Plus className="w-4 h-4" />
-              Schedule Event
+              New event
             </button>
 
             {/* Calendars — real calendars-list/calendars-update multi-calendar
@@ -1851,7 +2006,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 "which kind of event" filter). */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h4 className="text-sm font-medium">Calendars</h4>
+                <h4>My calendars</h4>
                 <button
                   onClick={handleAddCalendar}
                   className="p-1 rounded hover:bg-lattice-elevated text-gray-400 hover:text-white"
@@ -1866,8 +2021,9 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                     aria-label="New calendar name"
                     value={calForm.name}
                     onChange={(e) => setCalForm({ ...calForm, name: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submitCalForm(); } }}
                     placeholder="Calendar name"
-                    className="w-full bg-lattice-surface rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                    className="w-full bg-lattice-surface rounded px-2 py-1.5 text-sm focus:outline-none "
                   />
                   <div className="flex items-center gap-1.5">
                     {CALENDAR_COLORS.map((c) => (
@@ -1877,7 +2033,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   </div>
                   {calFormError && <p className="text-xs text-rose-300">{calFormError}</p>}
                   <div className="flex gap-2">
-                    <button onClick={() => void submitCalForm()} disabled={!calForm.name.trim()} className="flex-1 py-1.5 rounded bg-neon-cyan text-black text-xs font-semibold disabled:opacity-50">Create calendar</button>
+                    <button onClick={() => void submitCalForm()} disabled={!calForm.name.trim()} className="flex-1 py-1.5 rounded alm-btn-primary text-xs font-semibold disabled:opacity-50">Create calendar</button>
                     <button onClick={() => setShowCalForm(false)} className="flex-1 py-1.5 rounded border border-lattice-border text-xs">Cancel</button>
                   </div>
                 </div>
@@ -1897,7 +2053,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                           'w-4 h-4 rounded flex items-center justify-center',
                           cal.visible ? 'opacity-100' : 'opacity-30'
                         )}
-                        style={{ backgroundColor: cal.color }}
+                        style={{ backgroundColor: inkColor(cal.color) }}
                       >
                         {cal.visible && <Check className="w-3 h-3 text-white" />}
                       </div>
@@ -1905,6 +2061,9 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         {cal.name}
                       </span>
                     </button>
+                    <button type="button" onClick={() => { setShareForId(shareForId === cal.id ? null : cal.id); setShareError(null); setShareNote(null); }}
+                      aria-label={`Share calendar ${cal.name}`} aria-expanded={shareForId === cal.id}
+                      className="px-2 py-1 text-[11px] rounded border border-lattice-border alm-text-sky">Share</button>
                     {!cal.isDefault && (
                       confirmDeleteCalId === cal.id ? (
                         <button onClick={() => void deleteCalendar(cal)} aria-label={`Confirm delete calendar ${cal.name}`} className="px-2 py-1 text-[11px] rounded bg-rose-500/15 text-rose-300">Delete?</button>
@@ -1917,9 +2076,51 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
               </div>
             </div>
 
+            {shareForId && (() => {
+              const cal = calendars.find((c) => c.id === shareForId);
+              if (!cal) return null;
+              return (
+                <div className="mb-3 space-y-2 rounded-lg border border-lattice-border bg-lattice-deep p-3">
+                  <p className="text-xs font-medium">Share {cal.name}</p>
+                  <input aria-label="Share with" value={shareForm.person}
+                    onChange={(e) => setShareForm({ ...shareForm, person: e.target.value })}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void submitShare(cal); } }}
+                    placeholder="Username or email"
+                    className="w-full bg-lattice-surface rounded px-2 py-1.5 text-sm focus:outline-none" />
+                  <div className="flex gap-2">
+                    <select aria-label="Share role" value={shareForm.role}
+                      onChange={(e) => setShareForm({ ...shareForm, role: e.target.value })}
+                      className="rounded bg-lattice-surface px-2 py-1.5 text-xs">
+                      {['viewer', 'editor', 'manager'].map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                    <button type="button" onClick={() => void submitShare(cal)} className="alm-btn-primary flex-1 py-1.5 rounded text-xs font-semibold">Share</button>
+                  </div>
+                  {shareError && <p role="alert" className="text-xs text-rose-300">{shareError}</p>}
+                  {shareNote && <p role="status" className="text-xs alm-text-sky">{shareNote}</p>}
+                </div>
+              );
+            })()}
+
+            {sharedCalendars.length > 0 && (
+              <div>
+                <h4 className="mb-3">Shared with me</h4>
+                <div className="space-y-2">
+                  {sharedCalendars.map((cal) => (
+                    <div key={cal.id} className="flex items-center gap-3 p-2 rounded-lg">
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: inkColor(cal.color) }} aria-hidden="true" />
+                      <span className="flex-1 text-sm">{cal.name}</span>
+                      <span className="text-[11px] text-gray-400">
+                        {cal.sharedBy ? `by ${cal.sharedBy} · ` : ''}{cal.role || 'viewer'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Categories */}
             <div>
-              <h4 className="text-sm font-medium mb-3">Categories</h4>
+              <h4 className="mb-3">Categories</h4>
               <div className="space-y-2">
                 {categories.map((category) => (
                   <button
@@ -1932,20 +2133,24 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         'w-4 h-4 rounded flex items-center justify-center',
                         category.visible ? 'opacity-100' : 'opacity-30'
                       )}
-                      style={{ backgroundColor: category.color }}
+                      style={{ backgroundColor: inkColor(category.color) }}
                     >
                       {category.visible && <Check className="w-3 h-3 text-white" />}
                     </div>
-                    <CategoryIcon
-                      type={category.icon}
-                      className={cn('w-4 h-4', !category.visible && 'text-gray-400')}
-                    />
                     <span className={cn('text-sm', !category.visible && 'text-gray-400')}>
                       {category.name}
                     </span>
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div>
+              <h4 className="mb-3">Booking pages</h4>
+              <button type="button" onClick={() => onNavigate?.('book')}
+                className="w-full rounded-[4px] border px-3 py-2 text-left text-[14px] font-medium hover:bg-[var(--alm-hover)]" style={{ borderColor: 'var(--alm-lines-strong)' }}>
+                Make a link people can book from
+              </button>
             </div>
 
             {/* Selected date events */}
@@ -1958,12 +2163,9 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   getEventsForDay(selectedDate).map((event) => (
                     <button
                       key={event.id}
-                      onClick={() => {
-                        setSelectedEvent(event);
-                        setShowEventModal(true);
-                      }}
+                      onClick={(e) => openEvent(event, e.currentTarget)}
                       className="w-full text-left p-2 rounded-lg hover:bg-lattice-elevated transition-colors"
-                      style={{ borderLeft: `3px solid ${event.color}` }}
+                      style={{ borderLeft: `3px solid ${inkColor(event.color)}` }}
                     >
                       <p className="text-sm font-medium flex items-center gap-1.5">
                         <CategoryIcon type={event.eventType} className="w-3 h-3" />
@@ -2069,44 +2271,39 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
       className="flex h-[calc(100vh-7rem)] flex-col md:min-h-[640px]"
       style={{ height: 'calc(100dvh - 7rem)' }}
     >
-      {/* Header — name heading, period label, quiet view switch */}
-      <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-4 pb-5 sm:px-8">
-        <div className="min-w-0">
-          <h1 className="font-vault text-[2.75rem] leading-tight text-zinc-100">Calendar</h1>
-          <div className="mt-1 flex items-center gap-1 text-[15px] text-zinc-400">
-            <button
-              type="button"
-              onClick={() => { if (viewMode === 'month') navigateMonth(-1); else if (viewMode === 'week') navigateWeek(-1); else navigateDay(-1); }}
-              className="rounded-md p-1 text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200"
-              aria-label="Previous"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="tabular-nums">
+      {/* Masthead — the almanac page head: eyebrow, period title in
+          Literata, prev/today/next, search, ruled view index, one
+          sky New button. No duplicate period label. */}
+      <header className="alm-masthead px-4 pt-5 pb-4 sm:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <p className="alm-eyebrow">The Almanac · Calendar</p>
+            <h1 className="alm-title mt-1 text-[2.5rem] leading-none tabular-nums">
               {viewMode === 'day'
                 ? selectedDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
-                : `${MONTH_NAMES[currentDate.getMonth()]} ${currentDate.getFullYear()}`}
-            </span>
-            <button
-              type="button"
-              onClick={() => { if (viewMode === 'month') navigateMonth(1); else if (viewMode === 'week') navigateWeek(1); else navigateDay(1); }}
-              className="rounded-md p-1 text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200"
-              aria-label="Next"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <button type="button" onClick={goToToday} className="ml-2 rounded-md px-2 py-0.5 text-[13px] text-lattice-muted hover:bg-white/[0.06] hover:text-zinc-200">
-              Today
-            </button>
-            <input
-              type="month"
-              aria-label="Jump to month"
-              title="Jump to month"
-              value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`}
-              onChange={(e) => jumpToMonth(e.target.value)}
-              className="ml-1 rounded-md bg-transparent px-1 py-0.5 text-[13px] text-lattice-muted [color-scheme:dark] hover:bg-white/[0.06] hover:text-zinc-200"
-            />
-          </div>
+                : viewMode === 'week'
+                  ? weekRangeLabel(selectedDate)
+                  : `${MONTH_NAMES[currentDate.getMonth()]} ${currentDate.getFullYear()}`}
+            </h1>
+            <div className="mt-2.5 flex items-center gap-1 text-[14px]">
+              <button type="button" onClick={() => { if (viewMode === 'month') navigateMonth(-1); else if (viewMode === 'week') navigateWeek(-1); else navigateDay(-1); }}
+                className="rounded-sm border p-1 hover:bg-[var(--alm-hover)]" style={{ borderColor: 'var(--alm-lines)' }} aria-label="Previous">
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button type="button" onClick={goToToday} className="rounded-sm border px-2.5 py-1 text-[13px] font-medium hover:bg-[var(--alm-hover)]" style={{ borderColor: 'var(--alm-lines)' }}>Today</button>
+              <button type="button" onClick={() => { if (viewMode === 'month') navigateMonth(1); else if (viewMode === 'week') navigateWeek(1); else navigateDay(1); }}
+                className="rounded-sm border p-1 hover:bg-[var(--alm-hover)]" style={{ borderColor: 'var(--alm-lines)' }} aria-label="Next">
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <input type="month" aria-label="Jump to month" title="Jump to month"
+                value={`${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`}
+                onChange={(e) => jumpToMonth(e.target.value)}
+                className="alm-mono ml-1 w-[9.5rem] rounded-sm border bg-transparent px-1.5 py-0.5 text-[13px]" style={{ borderColor: 'var(--alm-lines)' }} />
+              <button type="button" onClick={() => setShowSidebar(!showSidebar)} aria-pressed={showSidebar}
+                className="ml-2 rounded-sm px-2 py-1 text-[13px] font-medium hover:bg-[var(--alm-hover)] lg:hidden">
+                {showSidebar ? 'Hide calendars' : 'Calendars'}
+              </button>
+            </div>
           <style>{`@keyframes cal-settle{from{transform:translateY(-4px);opacity:.55}to{transform:translateY(0);opacity:1}}@keyframes cal-view-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}@keyframes cal-note-flash{0%{box-shadow:inset 0 0 0 0 rgba(45,212,191,0)}30%{box-shadow:inset 0 0 0 1px rgba(45,212,191,.55)}100%{box-shadow:inset 0 0 0 0 rgba(45,212,191,0)}}.cal-settle{animation:cal-settle 140ms ease-out}.cal-view-in{animation:cal-view-in 220ms ease-out}.cal-note-flash{animation:cal-note-flash 650ms ease-out;border-radius:6px;padding-left:6px;margin-left:-6px}@media (prefers-reduced-motion: reduce){.cal-settle,.cal-view-in,.cal-note-flash{animation:none}}`}</style>
           {activityNote && (
             <p key={noteSeq} className={cn('mt-2 text-[13px] text-zinc-300', noteSeq > 0 && 'cal-note-flash')} role="status">{activityNote}</p>
@@ -2137,43 +2334,44 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
               )}
             </div>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pb-1">
-          {headerExtra}
-          <CalendarEventSearch onPick={(d) => { setSelectedDate(d); setCurrentDate(d); setViewMode('day'); }} />
-          <button
-            type="button"
-            onClick={() => setShowSidebar(!showSidebar)}
-            className={cn('text-[14px] transition-colors', showSidebar ? 'text-zinc-100' : 'text-lattice-muted hover:text-zinc-200')}
-            aria-pressed={showSidebar}
-          >
-            Calendars
-          </button>
-          <nav className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-5" aria-label="Calendar range">
-            {(['day', 'week', 'month', 'agenda'] as ViewMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => setViewMode(mode)}
-                aria-current={viewMode === mode ? 'true' : undefined}
-                className={cn(
-                  'border-b pb-1 text-[15px] capitalize transition-colors',
-                  viewMode === mode ? 'border-zinc-100 text-zinc-100' : 'border-transparent text-lattice-muted hover:text-zinc-200',
-                )}
-              >
-                {mode}
-              </button>
-            ))}
-          </nav>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-1">
+            {headerExtra}
+            <CalendarEventSearch onPick={(d) => { setSelectedDate(d); setCurrentDate(d); setViewMode('day'); }} />
+            <nav className="alm-viewswitch flex items-center overflow-hidden rounded-[4px]" aria-label="Calendar range">
+              {(['day', 'week', 'month', 'agenda'] as ViewMode[]).map((mode) => (
+                <button key={mode} type="button" onClick={() => setViewMode(mode)}
+                  aria-current={viewMode === mode ? 'true' : undefined}
+                  className="px-3 py-1.5 text-[14px] capitalize transition-colors">
+                  {mode}
+                </button>
+              ))}
+            </nav>
+            <button type="button" onClick={() => openCreateFor(selectedDate)} title="New event (N)"
+              className="alm-btn-primary hidden items-center gap-1.5 rounded-[4px] px-4 py-2 text-[14px] font-semibold shadow-sm sm:inline-flex">
+              <Plus className="h-4 w-4" /> New
+            </button>
+          </div>
         </div>
       </header>
 
       <div className="flex flex-1 flex-col overflow-hidden md:flex-row">
         {renderSidebar()}
 
-        <main className="relative flex flex-1 flex-col overflow-hidden px-8">
-          <div key={viewMode} className="flex flex-1 flex-col overflow-hidden cal-view-in">
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-3 sm:px-8">
+          {events.length === 0 && calendars.length <= 1 && sharedCalendars.length === 0 && (
+            <section aria-label="Get started" className="mb-3 shrink-0 rounded-2xl border p-4" style={{ borderColor: 'var(--alm-lines)', background: 'var(--alm-surface)' }}>
+              <h2 className="alm-title text-[20px]">Your week, on one page</h2>
+              <p className="mt-1 text-[13px] opacity-80">Start with whichever fits — or just press N to add an event.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button type="button" onClick={() => onNavigate?.('google')} className="alm-btn-primary rounded-lg px-4 py-2 text-[14px] font-semibold">Connect Google Calendar</button>
+                <button type="button" onClick={() => onNavigate?.('sync')} className="rounded-lg border px-4 py-2 text-[14px] font-medium" style={{ borderColor: 'var(--alm-lines)' }}>Subscribe to another calendar</button>
+                <button type="button" onClick={() => onNavigate?.('book')} className="rounded-lg border px-4 py-2 text-[14px] font-medium" style={{ borderColor: 'var(--alm-lines)' }}>Make a booking page</button>
+              </div>
+              <p className="mt-3 text-[12px] opacity-70">What Calendar won&apos;t do: no text-message reminders, and no payments for bookings.</p>
+            </section>
+          )}
+          <div key={viewMode} className="flex min-h-0 flex-1 flex-col overflow-hidden cal-view-in">
             {viewMode === 'month' && renderMonthView()}
             {viewMode === 'week' && renderWeekView()}
             {viewMode === 'day' && renderDayView()}
@@ -2186,20 +2384,18 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
               OperatorErrorBanner, ~26px dismissed, ~50px full) pushes the
               whole fixed-height workbench down by that much. 64px keeps the
               button clear of the nav with margin in every chrome state. */}
-          <div className="pointer-events-none flex flex-col items-center gap-2 pt-5 pb-16">
-            {events.length === 0 && (
-              <p className="text-[13px] text-lattice-muted">No events scheduled yet. Double-click a day, or press N.</p>
-            )}
-            <button
-              type="button"
-              onClick={() => openCreateFor(selectedDate)}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-teal-700/90 px-8 py-3 text-[15px] font-medium text-white shadow-[0_8px_32px_rgba(45,212,191,0.2)] transition-colors hover:bg-teal-600"
-              title="New event (N)"
-            >
-              <Plus className="h-4 w-4" />
-              Event
+          {events.length === 0 && (calendars.length > 1 || sharedCalendars.length > 0) && (
+            <p className="pt-3 text-center text-[13px] text-lattice-muted">No events scheduled yet. Double-click a day, or press N.</p>
+          )}
+          {/* Phone: 56px round New, clear of the bottom bar (dossier §4).
+              Desktop uses the masthead New button. */}
+          <div className="pointer-events-none fixed bottom-24 right-4 z-40 sm:hidden">
+            <button type="button" onClick={() => openCreateFor(selectedDate)} aria-label="New event"
+              className="alm-btn-primary pointer-events-auto inline-flex h-14 w-14 items-center justify-center rounded-full shadow-lg">
+              <Plus className="h-6 w-6" />
             </button>
           </div>
+          <div className="pb-16 sm:pb-5" />
         </main>
       </div>
 
@@ -2213,9 +2409,10 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-            onClick={() => setShowEventModal(false)}
+            onClick={closeDetail}
           >
             <motion.div
+              role="dialog" aria-modal="true" aria-label={selectedEvent.title}
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
@@ -2233,23 +2430,31 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   </div>
                   <div>
                     <h2 className="text-xl font-bold">{selectedEvent.title}</h2>
-                    <span className="text-xs px-2 py-0.5 rounded-full" style={{ backgroundColor: selectedEvent.color + '20', color: selectedEvent.color }}>
-                      {EVENT_TYPE_META[selectedEvent.eventType]?.label}
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: calendarLabel(selectedEvent).color }} aria-hidden="true" />
+                      {calendarLabel(selectedEvent).name}
+                      {selectedEvent.category && <span className="opacity-70">· {selectedEvent.category}</span>}
+                      {selectedEvent.sharedBy && <span className="opacity-70">· shared by {selectedEvent.sharedBy}</span>}
+                      {selectedEvent.accessRole === 'viewer' && <span className="opacity-70">· view only</span>}
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={() => { setShowEventModal(false); setEditingEventId(selectedEvent.id); setEditingOriginal(selectedEvent); setShowCreateModal(true); setNewEvent(selectedEvent); }} className="p-2 rounded-lg hover:bg-lattice-elevated text-gray-400" aria-label="Edit">
-                    <Edit2 className="w-4 h-4" />
-                  </button>
+                  {selectedEvent.accessRole !== 'viewer' && (
+                    <>
+                      <button onClick={() => { setShowEventModal(false); setEditingEventId(selectedEvent.id); setEditingOriginal(selectedEvent); setShowCreateModal(true); setNewEvent(selectedEvent); }} className="p-2 rounded-lg hover:bg-lattice-elevated text-gray-400" aria-label="Edit">
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => void handleDeleteEvent(selectedEvent)}
+                        className="p-2 rounded-lg hover:bg-lattice-elevated text-gray-400 hover:text-red-400"
+                      aria-label="Delete">
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
                   <button
-                    onClick={() => void handleDeleteEvent(selectedEvent)}
-                    className="p-2 rounded-lg hover:bg-lattice-elevated text-gray-400 hover:text-red-400"
-                  aria-label="Delete">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setShowEventModal(false)}
+                    onClick={closeDetail}
                     className="p-2 rounded-lg hover:bg-lattice-elevated text-gray-400"
                   aria-label="Close">
                     <X className="w-4 h-4" />
@@ -2287,7 +2492,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 {selectedEvent.url && (
                   <div className="flex items-center gap-3 text-gray-400">
                     <Video className="w-5 h-5" />
-                    <a href={selectedEvent.url} className="text-neon-cyan hover:underline">
+                    <a href={selectedEvent.url} className="alm-text-sky hover:underline">
                       Join session
                     </a>
                   </div>
@@ -2296,7 +2501,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 {selectedEvent.linkedProject && (
                   <div className="flex items-center gap-3 text-gray-400">
                     <CheckSquare className="w-5 h-5" />
-                    <span>Project: <span className="text-neon-cyan">{selectedEvent.linkedProject}</span></span>
+                    <span>Project: <span className="alm-text-sky">{selectedEvent.linkedProject}</span></span>
                   </div>
                 )}
 
@@ -2328,7 +2533,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                     <div className="flex flex-wrap gap-1">
                       {detailInvites.map((iv) => (
                         <span key={iv.id} className="text-xs px-2 py-0.5 rounded-full bg-lattice-elevated text-gray-300">
-                          {iv.guest} · <span className="capitalize">{iv.rsvp}</span>
+                          {iv.guest} · {iv.rsvp === 'pending' ? 'No answer yet' : iv.rsvp}{iv.respondedAt ? ` · ${new Date(iv.respondedAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}
                         </span>
                       ))}
                     </div>
@@ -2362,13 +2567,16 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   </div>
                 )}
 
-                {eventOnCalendarSentence(selectedEvent.id) && (
-                  <p className="text-[13px] text-zinc-300" role="status">{eventOnCalendarSentence(selectedEvent.id)}</p>
+                {eventOnCalendarSentence(selectedEvent.id, calendarLabel(selectedEvent).name) && (
+                  <p className="text-[13px]" role="status">{eventOnCalendarSentence(selectedEvent.id, calendarLabel(selectedEvent).name)}</p>
+                )}
+                {selectedEvent.accessRole === 'viewer' && (
+                  <p className="text-[13px] opacity-80">You can view this calendar but not change it. Ask {selectedEvent.sharedBy || 'the owner'} for editor access to make changes.</p>
                 )}
 
                 {selectedEvent.eventType === 'release' && (
                   <div className="pt-4 border-t border-lattice-border">
-                    <Link href="/lenses/board" className="flex items-center gap-2 text-neon-cyan hover:underline">
+                    <Link href="/lenses/board" className="flex items-center gap-2 alm-text-sky hover:underline">
                       <ExternalLink className="w-4 h-4" />
                       Open release dashboard
                     </Link>
@@ -2376,9 +2584,11 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 )}
               </div>
               </div>
-              <aside className="border-t md:border-t-0 md:border-l border-lattice-border bg-lattice-bg/40 p-4 overflow-y-auto">
-                <EventActionRail event={selectedEvent} />
-              </aside>
+              {selectedEvent.accessRole !== 'viewer' && (
+                <aside className="border-t md:border-t-0 md:border-l border-lattice-border bg-lattice-bg/40 p-4 overflow-y-auto">
+                  <EventActionRail event={selectedEvent} />
+                </aside>
+              )}
             </motion.div>
           </motion.div>
         )}
@@ -2445,26 +2655,24 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 <p className="mb-4 text-[13px] text-rose-300" role="alert">{activityNote}</p>
               )}
               <div className="space-y-4">
-                {/* Event type selector */}
+                {/* Category — none chosen by default */}
                 <div>
-                  <label className="text-xs text-gray-400 mb-2 block">Event Type</label>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    {(Object.keys(EVENT_TYPE_META) as EventType[]).map((type) => {
-                      const meta = EVENT_TYPE_META[type];
-                      const isActive = newEvent.eventType === type;
+                  <label className="text-xs text-gray-400 mb-2 block">Category (optional)</label>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Category">
+                    {['', ...EVENT_CATEGORIES].map((category) => {
+                      const isActive = (newEvent.category || '') === category;
                       return (
                         <button
-                          key={type}
-                          onClick={() => handleEventTypeChange(type)}
+                          key={category || 'none'}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => handleCategoryChange(category)}
                           className={cn(
-                            'flex flex-col items-center gap-1 p-2 rounded-lg border transition-colors text-xs',
-                            isActive
-                              ? 'border-neon-cyan bg-neon-cyan/10 text-neon-cyan'
-                              : 'border-lattice-border hover:border-white/20 text-gray-400'
+                            'rounded-full border px-3 py-1.5 text-xs transition-colors',
+                            isActive ? 'alm-border-sky alm-text-sky' : 'border-lattice-border text-gray-400',
                           )}
                         >
-                          <CategoryIcon type={type} className="w-4 h-4" />
-                          <span>{meta.label}</span>
+                          {category || 'No category'}
                         </button>
                       );
                     })}
@@ -2511,7 +2719,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         if (d) setNewEvent({ ...newEvent, startDate: d });
                       }}
                       onBlur={() => setStartDraft(null)}
-                      className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                      className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none "
                     />
                   </div>
                   <div>
@@ -2528,7 +2736,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         if (d) setNewEvent({ ...newEvent, endDate: d });
                       }}
                       onBlur={() => setEndDraft(null)}
-                      className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                      className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none "
                     />
                   </div>
                 </div>
@@ -2547,7 +2755,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         endDate: newEvent.endDate ? fromZonedInputValue(toZonedInputValue(newEvent.endDate, formTz), nextTz) || newEvent.endDate : newEvent.endDate,
                       });
                     }}
-                    className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                    className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none "
                   >
                     {Array.from(new Set([formTz, accountTz, ...COMMON_TIME_ZONES])).map((z) => (
                       <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>
@@ -2582,16 +2790,23 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                 )}
 
                 {/* Calendar (multi-calendar support — real calendars-list) */}
-                {calendars.length > 0 && (
+                {(calendars.length > 0 || sharedCalendars.length > 0) && (
                   <div>
                     <label className="text-xs text-gray-400 mb-1 block">Calendar</label>
                     <select
+                      aria-label="Calendar"
                       value={newEvent.calendarId || calendars.find((c) => c.isDefault)?.id || calendars[0]?.id || ''}
-                      onChange={(e) => setNewEvent({ ...newEvent, calendarId: e.target.value })}
-                      className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                      onChange={(e) => {
+                        const cal = [...calendars, ...sharedCalendars].find((c) => c.id === e.target.value);
+                        setNewEvent({ ...newEvent, calendarId: e.target.value, color: cal?.color || newEvent.color });
+                      }}
+                      className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none"
                     >
                       {calendars.map((cal) => (
                         <option key={cal.id} value={cal.id}>{cal.name}</option>
+                      ))}
+                      {sharedCalendars.filter((cal) => cal.role === 'editor' || cal.role === 'manager').map((cal) => (
+                        <option key={cal.id} value={cal.id}>{cal.name} (shared{cal.sharedBy ? ` by ${cal.sharedBy}` : ''})</option>
                       ))}
                     </select>
                   </div>
@@ -2609,7 +2824,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   <select
                     value={newEvent.linkedProject || ''}
                     onChange={(e) => setNewEvent({ ...newEvent, linkedProject: e.target.value })}
-                    className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                    className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none "
                   >
                     <option value="">None</option>
                     {projects.map((proj) => (
@@ -2632,7 +2847,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                             className={cn(
                               'text-xs px-3 py-1.5 rounded-full border transition-colors',
                               isSelected
-                                ? 'border-neon-cyan bg-neon-cyan/10 text-neon-cyan'
+                                ? 'alm-border-sky alm-action-icon'
                                 : 'border-lattice-border text-gray-400 hover:border-white/20'
                             )}
                           >
@@ -2646,7 +2861,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
 
                 {/* Collaborator tags */}
                 <div>
-                  <label className="text-xs text-gray-400 mb-1 block">Collaborators (optional)</label>
+                  <label className="text-xs text-gray-400 mb-1 block">Guests (optional) — username or email</label>
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
                       <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -2655,8 +2870,8 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                         value={collaboratorInput}
                         onChange={(e) => setCollaboratorInput(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void handleAddCollaborator(); } }}
-                        placeholder="@username"
-                        className="w-full bg-lattice-deep rounded-lg pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                        placeholder="@username or email"
+                        className="w-full bg-lattice-deep rounded-lg pl-10 pr-3 py-2 text-sm focus:outline-none "
                       />
                     </div>
                     <button
@@ -2721,7 +2936,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                           className={cn(
                             'text-xs px-3 py-1.5 rounded-full border transition-colors',
                             isSelected
-                              ? 'border-neon-cyan bg-neon-cyan/10 text-neon-cyan'
+                              ? 'alm-border-sky alm-action-icon'
                               : 'border-lattice-border text-gray-400 hover:border-white/20'
                           )}
                         >
@@ -2743,7 +2958,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                       value={newEvent.location || ''}
                       onChange={(e) => setNewEvent({ ...newEvent, location: e.target.value })}
                       placeholder="Location or address"
-                      className="w-full bg-lattice-deep rounded-lg pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan"
+                      className="w-full bg-lattice-deep rounded-lg pl-10 pr-3 py-2 text-sm focus:outline-none "
                     />
                   </div>
                 </div>
@@ -2761,7 +2976,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                     onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
                     placeholder="Add notes, details, links..."
                     rows={3}
-                    className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-neon-cyan resize-none"
+                    className="w-full bg-lattice-deep rounded-lg px-3 py-2 text-sm focus:outline-none  resize-none"
                   />
                 </div>
 
@@ -2776,7 +2991,7 @@ export function CalendarGridWorkbench({ headerExtra }: { headerExtra?: ReactNode
                   <button
                     onClick={() => void handleCreateEvent()}
                     disabled={!newEvent.title}
-                    className="flex-1 py-2 rounded-lg bg-neon-cyan text-black font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="alm-btn-primary flex-1 py-2 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {editingEventId ? 'Save' : 'Schedule'}
                   </button>

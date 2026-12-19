@@ -31,6 +31,10 @@ export const PUBLIC_PAGE_PREFIXES: readonly string[] = [
   '/dtu/',
   '/ar/view/',
   '/profile/',
+  // Calendar booking + invite links: a guest with no account books or
+  // RSVPs here; a background 401 must not bounce them to /login.
+  '/book/',
+  '/invite/',
 ];
 
 export function isPublicPagePath(pathname: string): boolean {

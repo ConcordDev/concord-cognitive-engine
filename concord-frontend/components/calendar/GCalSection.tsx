@@ -341,15 +341,15 @@ export function GCalSection() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-180px)] min-h-[640px] bg-lattice-deep border border-blue-500/15 rounded-lg overflow-hidden">
+    <div className="flex h-[calc(100vh-180px)] min-h-[640px] bg-lattice-deep border alm-border-sky/15 rounded-lg overflow-hidden">
       {/* Left rail */}
       <aside className="w-56 bg-lattice-void border-r border-white/5 flex flex-col flex-shrink-0">
         <header className="px-3 py-3 border-b border-white/5 flex items-center gap-2">
-          <CalIcon className="w-4 h-4 text-blue-400" />
+          <CalIcon className="w-4 h-4 alm-text-sky" />
           <span className="text-xs font-semibold text-gray-200">Calendar</span>
         </header>
         <div className="p-3">
-          <button onClick={() => openNewEvent()} className="w-full px-3 py-1.5 text-xs rounded bg-blue-600 text-white font-bold hover:bg-blue-400 inline-flex items-center justify-center gap-1">
+          <button onClick={() => openNewEvent()} className="w-full px-3 py-1.5 text-xs rounded alm-btn-primary text-white font-bold hover:brightness-110 inline-flex items-center justify-center gap-1">
             <Plus className="w-3 h-3" />Create event
           </button>
         </div>
@@ -368,7 +368,7 @@ export function GCalSection() {
                 ))}
               </div>
               <div className="flex gap-1.5">
-                <button onClick={addCalendar} disabled={!calName.trim()} className="flex-1 px-2 py-1 text-[11px] rounded bg-blue-600 text-white font-semibold disabled:opacity-40">Create</button>
+                <button onClick={addCalendar} disabled={!calName.trim()} className="flex-1 px-2 py-1 text-[11px] rounded alm-btn-primary text-white font-semibold disabled:opacity-40">Create</button>
                 <button onClick={() => setShowCalForm(false)} className="flex-1 px-2 py-1 text-[11px] rounded border border-white/15 text-gray-300">Cancel</button>
               </div>
             </div>
@@ -421,12 +421,12 @@ export function GCalSection() {
                     </select>
                   </div>
                   <div className="flex gap-1.5">
-                    <button onClick={addTask} disabled={!taskTitle.trim()} className="flex-1 px-2 py-1 text-[11px] rounded bg-blue-600 text-white font-semibold disabled:opacity-40">Add task</button>
+                    <button onClick={addTask} disabled={!taskTitle.trim()} className="flex-1 px-2 py-1 text-[11px] rounded alm-btn-primary text-white font-semibold disabled:opacity-40">Add task</button>
                     <button onClick={() => setShowTaskForm(false)} className="flex-1 px-2 py-1 text-[11px] rounded border border-white/15 text-gray-300">Cancel</button>
                   </div>
                 </div>
               )}
-              <button onClick={runAutoSchedule} disabled={aiBusy} className="mb-1.5 w-full px-2 py-1 text-[11px] rounded border border-blue-500/30 text-blue-300 hover:bg-blue-500/10 disabled:opacity-40 inline-flex items-center justify-center gap-1">
+              <button onClick={runAutoSchedule} disabled={aiBusy} className="mb-1.5 w-full px-2 py-1 text-[11px] rounded border alm-border-sky/30 alm-text-sky hover:alm-btn-primary/10 disabled:opacity-40 inline-flex items-center justify-center gap-1">
                 {aiBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}AI auto-schedule
               </button>
               <ul className="flex-1 overflow-y-auto space-y-0.5">
@@ -435,11 +435,11 @@ export function GCalSection() {
                 )}
                 {tasks.filter(t => t.status === 'todo').map(t => (
                   <li key={t.id} className="group flex items-center gap-1.5 text-[11px] py-0.5">
-                    <button aria-label="Stop" onClick={() => toggleTask(t)}><Square className="w-3 h-3 text-gray-400 hover:text-blue-300" /></button>
+                    <button aria-label="Stop" onClick={() => toggleTask(t)}><Square className="w-3 h-3 text-gray-400 hover:alm-text-sky" /></button>
                     <span className="truncate flex-1 text-gray-300">{t.title}</span>
                     <span className={cn('text-[9px] tabular-nums', PRIORITY_COLOUR[t.priority])}>{t.estimateMin}m</span>
-                    {t.blockedEventId && <Clock className="w-2.5 h-2.5 text-blue-400" />}
-                    {!t.blockedEventId && <button aria-label={`Time-block ${t.title}`} title="Time-block at the next hour" onClick={() => timeBlockTask(t)} className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-blue-300"><Clock className="w-2.5 h-2.5" /></button>}
+                    {t.blockedEventId && <Clock className="w-2.5 h-2.5 alm-text-sky" />}
+                    {!t.blockedEventId && <button aria-label={`Time-block ${t.title}`} title="Time-block at the next hour" onClick={() => timeBlockTask(t)} className="opacity-0 group-hover:opacity-100 text-gray-400 hover:alm-text-sky"><Clock className="w-2.5 h-2.5" /></button>}
                     <button aria-label="Delete" onClick={() => deleteTask(t.id)} className="opacity-0 group-hover:opacity-100 text-rose-300"><Trash2 className="w-2.5 h-2.5" /></button>
                   </li>
                 ))}
@@ -477,7 +477,7 @@ export function GCalSection() {
           )}
           <div className="ml-auto flex items-center gap-1">
             {(['month', 'week', 'day'] as View[]).map(v => (
-              <button key={v} onClick={() => setView(v)} className={cn('px-2.5 py-1 text-xs rounded', view === v ? 'bg-blue-600/15 text-blue-300 border border-blue-500/30' : 'text-gray-400 border border-transparent hover:text-white')}>
+              <button key={v} onClick={() => setView(v)} className={cn('px-2.5 py-1 text-xs rounded', view === v ? 'alm-btn-primary/15 alm-text-sky border alm-border-sky/30' : 'text-gray-400 border border-transparent hover:text-white')}>
                 {v[0].toUpperCase() + v.slice(1)}
               </button>
             ))}
@@ -486,7 +486,7 @@ export function GCalSection() {
 
         {/* NL quick-add */}
         <div className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
-          <Sparkles className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
+          <Sparkles className="w-3.5 h-3.5 alm-text-sky flex-shrink-0" />
           <input
             value={quickAdd}
             onChange={e => setQuickAdd(e.target.value)}
@@ -494,13 +494,13 @@ export function GCalSection() {
             placeholder='Quick add — e.g. "Team standup every Monday at 9am for 30 min"'
             className="flex-1 bg-transparent text-xs text-white placeholder:text-gray-400 outline-none"
           />
-          <button onClick={quickAddSubmit} disabled={quickBusy || !quickAdd.trim()} className="px-2.5 py-1 text-xs rounded bg-blue-600 text-white font-bold hover:bg-blue-400 disabled:opacity-40">
+          <button onClick={quickAddSubmit} disabled={quickBusy || !quickAdd.trim()} className="px-2.5 py-1 text-xs rounded alm-btn-primary text-white font-bold hover:brightness-110 disabled:opacity-40">
             {quickBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Add'}
           </button>
         </div>
         {parsedPreview && (
-          <div className="px-4 py-2 bg-blue-500/[0.06] border-b border-blue-500/20 flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] text-blue-200 tabular-nums">
+          <div className="px-4 py-2 alm-btn-primary/[0.06] border-b alm-border-sky/20 flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] alm-text-sky tabular-nums">
               {new Date(parsedPreview.start).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
               {' · '}
               {new Date(parsedPreview.start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
@@ -510,18 +510,18 @@ export function GCalSection() {
               {' · '}
             </span>
             <span className="text-[11px] text-white font-medium flex-1 truncate">{parsedPreview.title}</span>
-            <button onClick={() => void confirmQuickAdd()} disabled={quickBusy} className="px-2 py-0.5 text-[11px] rounded bg-blue-600 text-white font-semibold hover:bg-blue-400 disabled:opacity-40">Add event</button>
+            <button onClick={() => void confirmQuickAdd()} disabled={quickBusy} className="px-2 py-0.5 text-[11px] rounded alm-btn-primary text-white font-semibold hover:brightness-110 disabled:opacity-40">Add event</button>
             <button onClick={() => setParsedPreview(null)} className="px-2 py-0.5 text-[11px] rounded border border-white/15 text-gray-300">Cancel</button>
           </div>
         )}
 
         {/* AI proposals banner */}
         {proposals && proposals.length > 0 && (
-          <div className="px-4 py-2 bg-blue-500/[0.06] border-b border-blue-500/20">
-            <div className="text-[10px] uppercase tracking-wider text-blue-300 mb-1">{proposals.length} AI proposal(s) — click to commit</div>
+          <div className="px-4 py-2 alm-btn-primary/[0.06] border-b alm-border-sky/20">
+            <div className="text-[10px] uppercase tracking-wider alm-text-sky mb-1">{proposals.length} AI proposal(s) — click to commit</div>
             <div className="flex flex-wrap gap-1.5">
               {proposals.map(p => (
-                <button key={p.taskId} onClick={() => commitProposal(p)} className="px-2 py-1 text-[11px] rounded border border-blue-500/30 text-blue-200 hover:bg-blue-500/15 inline-flex items-center gap-1 tabular-nums">
+                <button key={p.taskId} onClick={() => commitProposal(p)} className="px-2 py-1 text-[11px] rounded border alm-border-sky/30 alm-text-sky hover:alm-btn-primary/15 inline-flex items-center gap-1 tabular-nums">
                   <Zap className="w-3 h-3" />{p.title} — {new Date(p.proposedStart).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </button>
               ))}
@@ -543,9 +543,9 @@ export function GCalSection() {
       {/* Event modal */}
       {editEvent && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setEditEvent(null)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-          <div onClick={e => e.stopPropagation()} className="bg-lattice-deep border border-blue-500/30 rounded-lg w-full max-w-md overflow-hidden" role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+          <div onClick={e => e.stopPropagation()} className="bg-lattice-deep border alm-border-sky/30 rounded-lg w-full max-w-md overflow-hidden" role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
             <header className="px-4 py-3 border-b border-white/10 flex items-center gap-2">
-              <CalIcon className="w-4 h-4 text-blue-400" />
+              <CalIcon className="w-4 h-4 alm-text-sky" />
               <span className="text-sm font-semibold text-gray-200 flex-1">{editEvent._new ? 'New event' : 'Edit event'}</span>
               <button aria-label="Close" onClick={() => setEditEvent(null)} className="text-gray-400 hover:text-white"><X className="w-4 h-4" /></button>
             </header>
@@ -565,7 +565,7 @@ export function GCalSection() {
               <input value={editEvent.location || ''} onChange={e => setEditEvent({ ...editEvent, location: e.target.value })} placeholder="Location" className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <textarea value={editEvent.description || ''} onChange={e => setEditEvent({ ...editEvent, description: e.target.value })} placeholder="Description" rows={2} className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <div className="flex items-center gap-2 pt-1">
-                <button onClick={saveEvent} className="flex-1 px-3 py-1.5 text-xs rounded bg-blue-600 text-white font-bold hover:bg-blue-400">{editEvent._new ? 'Create' : 'Save'}</button>
+                <button onClick={saveEvent} className="flex-1 px-3 py-1.5 text-xs rounded alm-btn-primary text-white font-bold hover:brightness-110">{editEvent._new ? 'Create' : 'Save'}</button>
                 {!editEvent._new && editEvent.id && <button onClick={() => deleteEvent(editEvent.id!)} className="px-3 py-1.5 text-xs rounded border border-rose-500/30 text-rose-300 hover:bg-rose-500/10">{confirmDelete ? 'Delete?' : 'Delete'}</button>}
               </div>
             </div>
@@ -599,7 +599,7 @@ function MonthGrid({ grid, cursor, today, eventsForDay, calById, onDayClick, onE
         const dayEvents = eventsForDay(d);
         return (
           <div key={i} onClick={() => onDayClick(d)} className={cn('border-r border-b border-white/5 p-1 overflow-hidden cursor-pointer hover:bg-white/[0.02]', !inMonth && 'bg-lattice-deep/30')} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-            <div className={cn('text-[11px] font-mono tabular-nums mb-0.5 w-5 h-5 flex items-center justify-center rounded-full', isToday ? 'bg-blue-600 text-white' : inMonth ? 'text-gray-300' : 'text-lattice-muted')}>{d.getDate()}</div>
+            <div className={cn('text-[11px] font-mono tabular-nums mb-0.5 w-5 h-5 flex items-center justify-center rounded-full', isToday ? 'alm-btn-primary text-white' : inMonth ? 'text-gray-300' : 'text-lattice-muted')}>{d.getDate()}</div>
             <div className="space-y-0.5">
               {dayEvents.slice(0, 4).map(e => {
                 const cal = calById.get(e.calendarId);
@@ -632,9 +632,9 @@ function DayColumns({ days, today, eventsForDay, calById, onEventClick, onDayCli
         const dayEvents = eventsForDay(d);
         return (
           <div key={i} className="border-r border-white/5 flex flex-col">
-            <div onClick={() => onDayClick(d)} className={cn('px-2 py-1.5 border-b border-white/5 cursor-pointer hover:bg-white/[0.03]', isToday && 'bg-blue-500/[0.06]')} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
+            <div onClick={() => onDayClick(d)} className={cn('px-2 py-1.5 border-b border-white/5 cursor-pointer hover:bg-white/[0.03]', isToday && 'alm-btn-primary/[0.06]')} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
               <div className="text-[10px] uppercase text-gray-400">{d.toLocaleDateString(undefined, { weekday: 'short' })}</div>
-              <div className={cn('text-sm font-mono tabular-nums', isToday ? 'text-blue-300' : 'text-gray-300')}>{d.getDate()}</div>
+              <div className={cn('text-sm font-mono tabular-nums', isToday ? 'alm-text-sky' : 'text-gray-300')}>{d.getDate()}</div>
             </div>
             <div className="flex-1 overflow-y-auto p-1 space-y-1">
               {dayEvents.length === 0 && <div className="text-[10px] text-gray-400 italic px-1 py-2">No events</div>}
