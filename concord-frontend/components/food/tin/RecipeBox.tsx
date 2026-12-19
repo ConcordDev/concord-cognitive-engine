@@ -2,6 +2,7 @@
 
 // The recipe box: index cards you can search, a read view that opens first, and an edit form that
 // keeps ingredients AND steps. Import a link, review it, then save it into the same box.
+import { STARTER_RECIPES } from './starters';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { formatQty, ingredientToLine, parseIngredientLine, scaleIngredient, type TinRecipe } from './lib';
@@ -198,11 +199,16 @@ function RecipeView({ recipe, flags, onBack, onEdit, onDelete, onCooked, onCook 
   );
 }
 
-export function RecipeBox({ box, onCook, startImport, flags }: { box: Box; onCook?: (r: TinRecipe, servings: number) => void; startImport?: boolean; flags?: Record<string, string[]> }) {
+export function RecipeBox({ box, onCook, startImport, flags, onGo }: { box: Box; onCook?: (r: TinRecipe, servings: number) => void; startImport?: boolean; flags?: Record<string, string[]>; onGo?: (room: 'pantry') => void }) {
   const [q, setQ] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState<'new' | 'edit' | null>(null);
   const [importing, setImporting] = useState(!!startImport);
+  const [starting, setStarting] = useState(false);
+  async function addStarters() {
+    setStarting(true);
+    try { for (const r of STARTER_RECIPES) await box.add(r); } catch { /* the box shows its own error */ } finally { setStarting(false); }
+  }
   const open = box.recipes.find((r) => r.id === openId) || null;
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -231,7 +237,12 @@ export function RecipeBox({ box, onCook, startImport, flags }: { box: Box; onCoo
       {box.loaded && box.recipes.length === 0 && !importing && (
         <div className="tin-card" style={{ padding: 24, textAlign: 'center' }} data-testid="recipe-empty">
           <h2 style={{ fontSize: 24 }}>Paste a link from any recipe site.</h2>
-          <p className="tin-muted">Or type one in yourself. Each recipe keeps its ingredients and its steps.</p>
+          <p className="tin-muted">Or start from what is in your kitchen. Each recipe keeps its ingredients and its steps.</p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 12 }}>
+            <button type="button" className="tin-btn-primary" onClick={() => setImporting(true)}>Import a recipe</button>
+            {onGo && <button type="button" className="tin-btn" onClick={() => onGo('pantry')}>Add what is in my pantry</button>}
+            <button type="button" className="tin-btn" disabled={starting} onClick={addStarters}>Add three starter recipes</button>
+          </div>
         </div>
       )}
       {box.loaded && box.recipes.length > 0 && list.length === 0 && <p className="tin-muted">Nothing matches “{q}”.</p>}

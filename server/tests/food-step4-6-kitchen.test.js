@@ -126,3 +126,14 @@ test("one account cannot edit another's diary entry", async () => {
   const log = await lensRun("food", "nutrition-log", { params: { dish: "Toast", calories: 90 } }, a);
   assert.equal((await lensRun("food", "nutrition-entry-update", { params: { id: log.result.entry.id, portions: 3 } }, b)).error, "entry_not_found");
 });
+
+// ── Step 9: waste report never says "undefined kg" (FIX-food-004) ───────────
+test("waste report in pounds gives a null kg total, not undefined; in kg it gives the total", async () => {
+  const lb = await lensRun("food", "wasteReport", { data: { wasteLog: [{ item: "Lettuce", quantity: 2, unit: "lb", cost: 4, reason: "spoilage" }] } });
+  assert.equal(lb.result.weeklyWasteKg, null);
+  assert.equal(lb.result.totalWasteQuantity, 2);
+  const kg = await lensRun("food", "wasteReport", { data: { wasteLog: [{ item: "Lettuce", quantity: 2.5, unit: "kg", cost: 4, reason: "spoilage" }] } });
+  assert.equal(kg.result.weeklyWasteKg, 2.5);
+  const none = await lensRun("food", "wasteReport", { data: { wasteLog: [] } });
+  assert.equal(none.result.weeklyWasteKg, 0);
+});

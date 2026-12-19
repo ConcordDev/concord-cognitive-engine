@@ -22,7 +22,7 @@ export const TIN_ROOMS: { id: TinRoom; label: string; keys: string }[] = [
 ];
 
 /** The five rooms of a home kitchen. One recipe box feeds all of them. */
-export function TinApp({ room, startImport }: { room: TinRoom; startImport?: boolean }) {
+export function TinApp({ room, startImport, onGo }: { room: TinRoom; startImport?: boolean; onGo?: (room: TinRoom) => void }) {
   const box = useRecipes();
   const al = useAllergens();
   // A change in the box can change what the allergen check says.
@@ -30,7 +30,7 @@ export function TinApp({ room, startImport }: { room: TinRoom; startImport?: boo
   }, [box.recipes]);
   return (
     <div className={`tin tin-fade ${tinFontVars}`} data-room={room} key={room}>
-      {room === 'recipes' && <><AllergenBar a={al} /><div style={{ height: 12 }} /><TinRecipes box={box} flags={al.flags} startImport={startImport} /></>}
+      {room === 'recipes' && <><AllergenBar a={al} /><div style={{ height: 12 }} /><TinRecipes box={box} flags={al.flags} startImport={startImport} onGo={onGo} /></>}
       {room === 'week' && <WeekRoom recipes={box.recipes} />}
       {room === 'shopping' && <ShoppingRoom />}
       {room === 'pantry' && <PantryRoom />}

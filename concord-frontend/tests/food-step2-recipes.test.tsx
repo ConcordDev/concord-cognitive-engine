@@ -19,9 +19,20 @@ import { TinRecipes } from '@/components/food/tin/TinRecipes';
 beforeEach(() => { store = []; run.mockClear(); });
 
 describe('Food step 2 — one recipe box with steps', () => {
-  it('an empty box says what to do', async () => {
+  it('an empty box says what to do and offers starter recipes with real steps', async () => {
     render(<TinRecipes />);
     expect(await screen.findByText('Paste a link from any recipe site.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add three starter recipes' }));
+    await waitFor(() => expect(store).toHaveLength(3));
+    expect(store.every((r) => (r.steps as string[]).length >= 3)).toBe(true);
+    expect(store.map((r) => r.title)).toContain('Two-egg omelette');
+  });
+
+  it('the empty box offers the pantry as a second way in', async () => {
+    const onGo = vi.fn();
+    render(<TinRecipes onGo={onGo} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add what is in my pantry' }));
+    expect(onGo).toHaveBeenCalledWith('pantry');
   });
 
   it('import: preview shows ingredients and steps; saving puts it in the box with its steps', async () => {

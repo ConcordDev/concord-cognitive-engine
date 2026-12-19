@@ -95,7 +95,7 @@ export default function FoodLensPage() {
         </div>
 
         <div key={activeView} className="space-y-4">
-          {(HOME_VIEWS.some((v) => v.id === activeView)) && <TinApp room={activeView as TinRoom} />}
+          {(HOME_VIEWS.some((v) => v.id === activeView)) && <TinApp room={activeView as TinRoom} onGo={(r) => setActive(r)} />}
           {restaurant && activeView === 'kitchen' && <FoodKitchenWorkbench group={'kitchen' as KitchenGroup} />}
           {restaurant && activeView === 'discover' && (
             <div className="space-y-4">
