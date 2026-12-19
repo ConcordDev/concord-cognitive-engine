@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Printer, Star, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { SourcedNumber } from '@/components/lens-kit';
+import { sourced } from '@/lib/lens-kit/sourced';
 import { STARTER_RECIPES } from './starters';
 import { food, isoDay } from './kitchenApi';
 import { formatQty, ingredientToLine, parseIngredientLine, scaleIngredient, type Recipe } from './lib';
@@ -123,15 +125,32 @@ export function RecipeForm({ initial, onSave, onClose }: { initial?: Recipe; onS
   );
 }
 
-interface Imported { title: string; servings: number; totalTimeMin: number; ingredients: { qty: number; unit: string; item: string }[]; steps: { order: number; instruction: string }[]; sourceUrl: string; nutrition?: { calories?: number } }
+interface Imported {
+  title: string; servings: number | null; totalTimeMin: number | null; prepMin?: number; cookMin?: number;
+  ingredients: { qty: number; unit: string; item: string }[]; steps: { order: number; instruction: string }[];
+  sourceUrl: string; nutrition?: { calories?: number };
+}
+
+const PHOTO_MAX_BYTES = 6 * 1024 * 1024;
+
+function readAsDataUrl(f: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ''));
+    r.onerror = () => reject(new Error('Could not read that photo.'));
+    r.readAsDataURL(f);
+  });
+}
 
 function ImportPanel({ add, onSaved, onClose }: { add: Box['add']; onSaved: (r: Recipe) => void; onClose: () => void }) {
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [prev, setPrev] = useState<Imported | null>(null);
+  const [from, setFrom] = useState<'link' | 'photo'>('link');
+  const photoRef = useRef<HTMLInputElement>(null);
   const preview = async () => {
-    setBusy(true); setErr(''); setPrev(null);
+    setBusy(true); setErr(''); setPrev(null); setFrom('link');
     try {
       const { data } = await lensRun<{ recipe: Imported }>('food', 'recipe-import-url', { url: url.trim() });
       if (!data.ok || !data.result) {
@@ -140,12 +159,29 @@ function ImportPanel({ add, onSaved, onClose }: { add: Box['add']; onSaved: (r: 
       } else setPrev(data.result.recipe);
     } catch (e) { setErr(e instanceof Error ? e.message : 'Import failed.'); } finally { setBusy(false); }
   };
+  const fromPhoto = async (f: File | undefined) => {
+    if (!f) return;
+    setErr(''); setPrev(null); setFrom('photo');
+    if (!f.type.startsWith('image/')) { setErr('That file is not a picture.'); return; }
+    if (f.size > PHOTO_MAX_BYTES) { setErr('That photo is over 6 MB. Try a smaller one.'); return; }
+    setBusy(true);
+    try {
+      const imageB64 = await readAsDataUrl(f);
+      const { data } = await lensRun<{ recipe: Imported }>('food', 'recipe-import-photo', { imageB64 });
+      if (!data.ok || !data.result) setErr(data.message || 'Could not read a recipe from that photo. You can type it in yourself.');
+      else setPrev(data.result.recipe);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not read that photo.'); } finally { setBusy(false); }
+  };
   const save = async () => {
     if (!prev) return;
     setBusy(true);
     try {
       const r = await add({
-        title: prev.title, servings: prev.servings, cookMin: prev.totalTimeMin, sourceUrl: prev.sourceUrl || url,
+        title: prev.title,
+        servings: prev.servings ?? undefined,
+        prepMin: prev.prepMin || undefined,
+        cookMin: prev.cookMin || prev.totalTimeMin || undefined,
+        sourceUrl: from === 'link' ? (prev.sourceUrl || url) : undefined,
         ingredients: prev.ingredients.map((i) => (i.qty ? { item: i.item, qty: i.qty, unit: i.unit } : { item: i.item, qty: null, unit: '', raw: i.item })),
         steps: prev.steps.map((s) => s.instruction),
         calories: prev.nutrition?.calories,
@@ -154,24 +190,88 @@ function ImportPanel({ add, onSaved, onClose }: { add: Box['add']; onSaved: (r: 
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save.'); } finally { setBusy(false); }
   };
   const previewPlate = prev ? { id: `import-${prev.title}`, title: prev.title, ingredients: prev.ingredients.map((i) => ({ item: i.item, qty: i.qty || null, unit: i.unit })), cookCount: 0 } : null;
+  const facts = prev ? [
+    prev.servings ? `serves ${prev.servings}` : 'servings not shown',
+    prev.totalTimeMin ? `${prev.totalTimeMin} min` : (prev.prepMin || prev.cookMin) ? `${(prev.prepMin || 0) + (prev.cookMin || 0)} min` : 'time not shown',
+    `${prev.ingredients.length} ingredients`, `${prev.steps.length} steps`,
+  ].join(' · ') : '';
   return (
     <section className="ct-card ct-pad ct-stack" aria-labelledby="ct-imp-h">
       <div className="ct-section-h"><h2 id="ct-imp-h" className="ct-h">Import a recipe</h2><button type="button" className="ct-btn-quiet" onClick={onClose}>Close</button></div>
-      <p className="ct-muted ct-small">Paste the link. The page is read once, you check what came through, then it goes in your box.</p>
+      <p className="ct-muted ct-small">Paste a link, or take a photo of a cookbook page or a recipe card. It is read once, you check what came through, then it goes in your box.</p>
       <div className="ct-row" style={{ alignItems: 'end' }}>
         <label className="ct-grow">Recipe link<input type="url" value={url} placeholder="https://" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && url.trim()) void preview(); }} /></label>
-        <button type="button" className="ct-btn-go" disabled={busy || !url.trim()} onClick={preview}>{busy && !prev ? 'Reading…' : 'Read the page'}</button>
+        <button type="button" className="ct-btn-go" disabled={busy || !url.trim()} onClick={preview}>{busy && from === 'link' && !prev ? 'Reading…' : 'Read the page'}</button>
+      </div>
+      <div className="ct-row">
+        <button type="button" className="ct-btn" disabled={busy} onClick={() => photoRef.current?.click()}><Camera aria-hidden="true" size={18} /> {busy && from === 'photo' && !prev ? 'Reading the photo…' : 'From a photo'}</button>
+        <input ref={photoRef} type="file" accept="image/*" capture="environment" className="ct-sr" aria-label="Photo of a recipe" onChange={(e) => { void fromPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+        <span className="ct-muted ct-small">Read by the photo reader. Check every amount before you save.</span>
       </div>
       {err && <p role="alert" className="ct-alert">{err}</p>}
       {prev && previewPlate && (
         <div data-testid="import-preview" className="ct-stack">
           <div className="ct-row"><Plate recipe={previewPlate} size={96} decorative /><div className="ct-grow"><h3 className="ct-h" style={{ fontSize: 24 }}>{prev.title}</h3>
-            <p className="ct-muted ct-mono">serves {prev.servings} · {prev.totalTimeMin} min · {prev.ingredients.length} ingredients · {prev.steps.length} steps</p></div></div>
+            <p className="ct-muted ct-mono">{facts}</p></div></div>
           <ul className="ct-ing">{prev.ingredients.map((i, k) => <li key={k}>{[i.qty ? formatQty(i.qty) : '', i.unit, i.item].filter(Boolean).join(' ')}</li>)}</ul>
           <ol className="ct-steps">{prev.steps.map((s) => <li key={s.order}>{s.instruction}</li>)}</ol>
           <div><button type="button" className="ct-btn-go" disabled={busy} onClick={save}>Save to my recipes</button></div>
         </div>
       )}
+    </section>
+  );
+}
+
+function UsdaPanel({ recipe, onDone }: { recipe: Recipe; onDone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState(false);
+  const n = recipe.usdaNutrition;
+  const run = async () => {
+    setBusy(true); setErr('');
+    try {
+      const { data } = await lensRun('food', 'recipe-nutrition-usda', { id: recipe.id });
+      if (!data.ok) setErr(data.message || 'USDA could not be reached. Try again later.');
+      else await onDone();
+    } catch (e) { setErr(e instanceof Error ? e.message : 'USDA could not be reached.'); } finally { setBusy(false); }
+  };
+  if (recipe.ingredients.length === 0) return null;
+  return (
+    <section className="ct-card ct-pad ct-stack ct-noprint" aria-labelledby="ct-usda-h" data-testid="usda-panel">
+      <div className="ct-section-h"><h3 id="ct-usda-h" className="ct-h" style={{ fontSize: 20 }}>USDA estimate</h3>
+        <button type="button" className="ct-btn" disabled={busy} onClick={run}>{busy ? 'Looking up…' : n ? 'Look up again' : 'Look up in USDA'}</button>
+      </div>
+      {!n && !err && <p className="ct-muted ct-small">Looks each ingredient up in USDA FoodData Central. Only weighed or measured amounts are counted; eggs, cans and “a pinch” are left out rather than guessed.</p>}
+      {n && (
+        <>
+          <div className="ct-nutri">
+            {([['kcal', 'kcal', ''], ['protein', 'protein', 'g'], ['carbs', 'carbs', 'g'], ['fat', 'fat', 'g']] as const).map(([k, label, unit]) => (
+              <div key={k}><strong><SourcedNumber n={sourced({
+                value: Math.round(n.perServing[k]), unit, label, style: unit ? 'number' : 'integer',
+                source: { kind: 'feed', name: 'USDA FoodData Central', at: n.computedAt },
+                uncertainty: { kind: 'unknown', reason: `matched by name; ${n.notCounted} of ${n.counted + n.notCounted} ingredients not counted${n.hasApprox ? '; cups weighed as water' : ''}` },
+              })} /></strong>{label}</div>
+            ))}
+          </div>
+          <p className="ct-muted ct-small" data-testid="usda-summary">
+            Per serving, from {n.counted} of {n.counted + n.notCounted} ingredients{n.partial ? ' (so the real figure is higher)' : ''}.
+            {n.hasApprox ? ' Cups and spoons are weighed as if they were water, so those lines are rough.' : ''}
+          </p>
+          <button type="button" className="ct-btn-quiet" aria-expanded={open} onClick={() => setOpen(!open)} style={{ justifySelf: 'start' }}>{open ? 'Hide the lines' : 'Show each line'}</button>
+          {open && (
+            <ul className="ct-history" data-testid="usda-lines">
+              {n.lines.map((l, k) => (
+                <li key={k}>
+                  <strong>{l.ingredient}</strong>{' · '}
+                  {l.counted ? <>{l.grams} g{l.approx ? ' (rough)' : ''} as “{l.match?.description}”{l.kcal != null ? ` · ${l.kcal} kcal` : ''}</> : <span className="ct-muted">not counted: {l.why}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="ct-notice">Source: USDA FoodData Central, matched by name, so the match can be wrong. Your own figures above are not changed. Not nutritional or dietary advice.</p>
+        </>
+      )}
+      {err && <p role="alert" className="ct-alert">{err}</p>}
     </section>
   );
 }
@@ -316,14 +416,14 @@ function RecipePage({ recipe, box, photos, pantryNames, flags, onBack, onCook, o
             <section className="ct-card ct-pad ct-stack" aria-labelledby="ct-nu-h">
               <h3 id="ct-nu-h" className="ct-h" style={{ fontSize: 20 }}>Per serving</h3>
               <div className="ct-nutri">
-                <div><strong>{Math.round(recipe.calories / (recipe.servings || 1))}</strong>kcal</div>
-                <div><strong>{Math.round(recipe.protein / (recipe.servings || 1))} g</strong>protein</div>
-                <div><strong>{Math.round(recipe.carbs / (recipe.servings || 1))} g</strong>carbs</div>
-                <div><strong>{Math.round(recipe.fat / (recipe.servings || 1))} g</strong>fat</div>
+                {([['calories', 'kcal', ''], ['protein', 'protein', 'g'], ['carbs', 'carbs', 'g'], ['fat', 'fat', 'g']] as const).map(([k, label, unit]) => (
+                  <div key={k}><strong><SourcedNumber n={sourced({ value: Math.round(recipe[k] / (recipe.servings || 1)), unit, label, style: unit ? 'number' : 'integer', source: { kind: 'user', note: 'the figures saved with this recipe, divided by its servings' }, uncertainty: { kind: 'unknown', reason: 'entered by hand, not measured' } })} /></strong>{label}</div>
+                ))}
               </div>
               <p className="ct-notice">From the numbers saved with this recipe, divided by its {recipe.servings} {recipe.servings === 1 ? 'serving' : 'servings'}. Not nutritional or dietary advice.</p>
             </section>
           )}
+          <UsdaPanel recipe={recipe} onDone={box.reload} />
           <section className="ct-card ct-pad ct-stack ct-noprint" aria-labelledby="ct-ph-h">
             <div className="ct-section-h"><h3 id="ct-ph-h" className="ct-h" style={{ fontSize: 20 }}>Photos</h3>
               <button type="button" className="ct-btn" onClick={() => fileRef.current?.click()}><Camera aria-hidden="true" size={18} /> Add a photo</button>
@@ -354,6 +454,43 @@ function RecipePage({ recipe, box, photos, pantryNames, flags, onBack, onCook, o
       {editing && <RecipeForm initial={recipe} onSave={async (i) => { await box.update(recipe.id, i); }} onClose={() => setEditing(false)} />}
       {planning && <PlanDialog recipe={recipe} onClose={() => setPlanning(false)} onPlanned={(m) => { setMsg(m); onPlanned?.(); }} />}
     </article>
+  );
+}
+
+interface CookingWaiting { recipesCopied: number; pantryCopied: number; waiting: number }
+
+/** The old Cooking lens kept its own recipe box. This moves it across, once. */
+export function CookingMove({ onMoved }: { onMoved: () => Promise<void> }) {
+  const [peek, setPeek] = useState<CookingWaiting | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    void lensRun<CookingWaiting>('food', 'cooking-import', { dryRun: true }).then(({ data }) => {
+      if (live && data.ok && data.result) setPeek(data.result);
+    }).catch(() => { /* nothing to offer */ });
+    return () => { live = false; };
+  }, []);
+  if (done) return <p role="status" className="ct-muted ct-small" data-testid="cooking-moved">{done}</p>;
+  if (!peek || peek.waiting === 0) return null;
+  const move = async () => {
+    setBusy(true); setErr('');
+    try {
+      const { data } = await lensRun<CookingWaiting>('food', 'cooking-import', {});
+      if (!data.ok || !data.result) { setErr(data.message || 'Could not bring them across.'); return; }
+      await onMoved();
+      const r = data.result;
+      setDone(`Brought across ${r.recipesCopied} ${r.recipesCopied === 1 ? 'recipe' : 'recipes'}${r.pantryCopied ? ` and ${r.pantryCopied} pantry ${r.pantryCopied === 1 ? 'item' : 'items'}` : ''} from Cooking.`);
+    } catch (e) { setErr(e instanceof Error ? e.message : 'Could not bring them across.'); } finally { setBusy(false); }
+  };
+  const bits = [peek.recipesCopied ? `${peek.recipesCopied} ${peek.recipesCopied === 1 ? 'recipe' : 'recipes'}` : '', peek.pantryCopied ? `${peek.pantryCopied} pantry ${peek.pantryCopied === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(' and ');
+  return (
+    <div className="ct-card ct-pad ct-row" data-testid="cooking-move" style={{ alignItems: 'center' }}>
+      <p className="ct-grow" style={{ margin: 0 }}>You have {bits} in the old Cooking lens. Cooking now lives here.</p>
+      <button type="button" className="ct-btn-go" disabled={busy} onClick={move}>{busy ? 'Bringing them across…' : 'Bring them here'}</button>
+      {err && <p role="alert" className="ct-alert">{err}</p>}
+    </div>
   );
 }
 

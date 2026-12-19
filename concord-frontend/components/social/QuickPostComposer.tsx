@@ -439,7 +439,7 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
                   placeholder="Describe this image (alt text)"
                   aria-label={`Alt text for ${a.name}`}
                   maxLength={500}
-                  className="mt-1 w-full rounded border border-zinc-800 bg-transparent px-2 py-1 text-[12px] text-zinc-200 placeholder-zinc-500"
+                  className="mt-1 w-full rounded border border-zinc-800 bg-transparent px-2 py-1 text-[12px] text-zinc-200 placeholder-zinc-400"
                 />
               )}
             </li>
@@ -455,7 +455,7 @@ export function QuickPostComposer({ currentUserId, username, onPosted, className
             placeholder="Content warning (shown before the post's media)"
             aria-label="Content warning"
             maxLength={120}
-            className="w-full rounded border border-zinc-800 bg-transparent px-2 py-1 text-[12px] text-zinc-200 placeholder-zinc-500"
+            className="w-full rounded border border-zinc-800 bg-transparent px-2 py-1 text-[12px] text-zinc-200 placeholder-zinc-400"
           />
         </div>
       )}

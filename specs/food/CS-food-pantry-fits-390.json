@@ -1,0 +1,31 @@
+{
+  "id": "CS-food-pantry-fits-390",
+  "lens": "food",
+  "why": "The Pantry room, with its add form and recall board, fits a 390px phone",
+  "path": "/lenses/food",
+  "account": "member",
+  "viewport": "mobile",
+  "steps": [
+    {
+      "do": "click",
+      "target": {
+        "role": "button",
+        "name": "Pantry",
+        "match": "contains"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Food recalls"
+        }
+      }
+    },
+    {
+      "noHorizontalScroll": {}
+    }
+  ]
+}

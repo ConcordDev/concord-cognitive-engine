@@ -4,7 +4,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
-import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
+import { getOffCategory, getSpoonacularMealPlan, getSpoonacularRecipeNutrition, getUsdaSearch, getFdaFoodRecalls, OFF_CATEGORIES } from "../lib/food-feed-sources.js";
 import { presentOwnedId } from "../lib/public-actor.js";
 import { boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
@@ -1770,6 +1770,248 @@ export default function registerFoodActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
+  // ─── Retiring the old Cooking lens into Food ─────────────────────────
+  // The Cooking lens kept its own store (STATE.cookingLens). These three
+  // actions bring what was unique there into Food: moving your recipes and
+  // pantry across, reading a recipe off a photo, and USDA nutrition.
+
+  /**
+   * cooking-import — copy the caller's recipes and pantry from the old
+   * Cooking lens into Food. Safe to run twice: each copied recipe remembers
+   * the Cooking id it came from (importedFrom) and is never copied again.
+   * Pantry rows with the same name are skipped, not doubled.
+   */
+  registerLensAction("food", "cooking-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const old = globalThis._concordSTATE?.cookingLens;
+    const oldRecipes = old?.recipes instanceof Map ? (old.recipes.get(userId) || []) : [];
+    const oldPantry = old?.pantry instanceof Map ? (old.pantry.get(userId) || []) : [];
+    if (!s.recipes.has(userId)) s.recipes.set(userId, []);
+    if (!s.pantry.has(userId)) s.pantry.set(userId, []);
+    const mine = s.recipes.get(userId);
+    const pantry = s.pantry.get(userId);
+    const done = new Set(mine.map((r) => r.importedFrom).filter(Boolean));
+    const dryRun = params.dryRun === true;
+    let recipesCopied = 0, recipesSkipped = 0, pantryCopied = 0, pantrySkipped = 0;
+    for (const r of oldRecipes) {
+      if (!r || !r.id || done.has(r.id) || !String(r.title || "").trim()) { recipesSkipped++; continue; }
+      recipesCopied++;
+      if (dryRun) continue;
+      const tags = (Array.isArray(r.tags) ? r.tags : []).filter((t) => t !== "photo-import");
+      const recipe = cleanRecipeInput({
+        title: r.title,
+        servings: r.servings || 1,
+        prepMin: r.prepMin || 0,
+        cookMin: r.cookMin || 0,
+        notes: r.notes || "",
+        tags,
+        sourceUrl: r.sourceUrl || "",
+        ingredients: (Array.isArray(r.ingredients) ? r.ingredients : []).map((i) => (typeof i === "string"
+          ? i
+          : { item: i.name || i.item || "", qty: i.qty ?? null, unit: i.unit || "" })),
+        steps: Array.isArray(r.steps) ? r.steps : [],
+      }, {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        slot: "", servings: 1, calories: 0, protein: 0, carbs: 0, fat: 0, prepMin: 0, cookMin: 0,
+        notes: "", tags: [], ingredients: [], steps: [], sourceUrl: "", sourceDomain: "",
+        createdAt: r.createdAt || new Date().toISOString(),
+      });
+      recipe.importedFrom = r.id;
+      mine.push(recipe);
+      done.add(r.id);
+    }
+    const have = new Set(pantry.map((p) => normName(p.itemName)));
+    for (const p of oldPantry) {
+      const nm = String(p?.name || "").trim();
+      if (!nm || have.has(normName(nm))) { pantrySkipped++; continue; }
+      pantryCopied++;
+      if (dryRun) continue;
+      pantry.push({
+        id: `pan_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        itemName: nm,
+        qty: Number.isFinite(Number(p.qty)) && p.qty !== null ? Number(p.qty) : 1,
+        unit: String(p.unit || "item"),
+        purchaseDate: String(p.addedAt || new Date().toISOString()).slice(0, 10),
+        expirationDate: null,
+        location: "pantry",
+      });
+      have.add(normName(nm));
+    }
+    if (!dryRun && (recipesCopied || pantryCopied)) saveStateIfAvailable();
+    return { ok: true, result: { recipesCopied, recipesSkipped, pantryCopied, pantrySkipped, dryRun, waiting: recipesCopied + pantryCopied } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
+  /**
+   * recipe-import-photo — read a printed recipe off a photo with the vision
+   * brain. Returns a preview in the same shape as recipe-import-url; nothing
+   * is saved until the cook checks it and saves it with recipe-add.
+   */
+  registerLensAction("food", "recipe-import-photo", async (_ctx, _a, params = {}) => {
+    const imageB64 = typeof params.imageB64 === "string" ? params.imageB64.replace(/^data:image\/\w+;base64,/, "") : "";
+    const imageUrl = String(params.imageUrl || "").trim();
+    if (!imageB64 && !imageUrl) return { ok: false, error: "imageB64 or imageUrl required" };
+    if (imageB64.length > 8_000_000) return { ok: false, error: "photo too large" };
+    const prompt = "You are reading a printed recipe from a cookbook page or card. Transcribe it as strict JSON only, no prose, with this exact shape: {\"title\":\"\",\"servings\":4,\"prepMin\":0,\"cookMin\":0,\"ingredients\":[\"1 cup flour\"],\"steps\":[\"Step one\"]}. Copy the recipe's real words and amounts. If a field is not visible, use an empty string, 0, or an empty array. Do not invent anything.";
+    let vis;
+    try {
+      vis = imageB64 ? await callVision(imageB64, prompt) : await callVisionUrl(imageUrl, prompt);
+    } catch (e) {
+      return { ok: false, error: "photo_reader_unavailable", reason: e instanceof Error ? e.message : String(e), message: "The photo reader isn't reachable right now. You can type the recipe in yourself." };
+    }
+    if (!vis?.ok) return { ok: false, error: "photo_reader_unavailable", reason: String(vis?.error || "no_answer"), message: "The photo reader isn't reachable right now. You can type the recipe in yourself." };
+    let parsed;
+    try {
+      const m = /\{[\s\S]*\}/.exec(String(vis.content || ""));
+      parsed = JSON.parse(m ? m[0] : String(vis.content || ""));
+    } catch { return { ok: false, error: "no_recipe_found", message: "Couldn't read a recipe from that photo. Try a clearer, straight-on picture." }; }
+    if (!String(parsed?.title || "").trim()) return { ok: false, error: "no_recipe_found", message: "No recipe title found in that photo." };
+    const ingredients = (Array.isArray(parsed.ingredients) ? parsed.ingredients : []).map(String).map((x) => x.trim()).filter(Boolean);
+    const steps = (Array.isArray(parsed.steps) ? parsed.steps : []).map(String).map((x) => x.trim()).filter(Boolean);
+    const recipe = shapeRecipe({ title: String(parsed.title).trim(), servings: parsed.servings, ingredients, steps }, "");
+    recipe.prepMin = Math.max(0, Math.round(Number(parsed.prepMin) || 0));
+    recipe.cookMin = Math.max(0, Math.round(Number(parsed.cookMin) || 0));
+    if (!(Number(parsed.prepMin) || Number(parsed.cookMin))) recipe.totalTimeMin = null;
+    if (!Number(parsed.servings)) recipe.servings = null;
+    return { ok: true, result: { recipe, source: "photo", model: vis.model || null } };
+  });
+
+  /**
+   * recipe-nutrition-usda — look each ingredient up in USDA FoodData Central
+   * and add up what can honestly be added up. Weights convert exactly.
+   * Volumes are turned into grams as if the food weighed what water does,
+   * and those lines are marked "approx". Counts ("2 eggs", "1 can") and
+   * missing amounts have no weight, so they are listed as not counted
+   * instead of guessed. The result is stored on the recipe as
+   * usdaNutrition; the cook's own calorie figures are never overwritten.
+   */
+  registerLensAction("food", "recipe-nutrition-usda", async (ctx, _a, params = {}) => {
+  try {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const id = String(params.id || params.recipeId || "").trim();
+    const recipe = (s.recipes.get(userId) || []).find((r) => r.id === id);
+    if (!recipe) return { ok: false, error: "recipe not found" };
+    const ings = Array.isArray(recipe.ingredients) ? recipe.ingredients : [];
+    if (!ings.length) return { ok: false, error: "no_ingredients", message: "This recipe has no ingredients to look up." };
+    const KEYS = { kcal: ["Energy"], protein: ["Protein"], fat: ["Total lipid (fat)"], carbs: ["Carbohydrate, by difference"] };
+    const pick = (food, names) => {
+      for (const n of food.foodNutrients || []) {
+        const nm = n.nutrientName || n.nutrient?.name || "";
+        if (!names.includes(nm)) continue;
+        if (nm === "Energy") {
+          const eu = String(n.unitName || n.nutrient?.unitName || "").toLowerCase();
+          if (eu !== "" && eu !== "kcal") continue;
+        }
+        const v = Number(n.value ?? n.amount);
+        if (Number.isFinite(v)) return v;
+      }
+      return null;
+    };
+    const totals = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
+    const lines = [];
+    let unavailable = null;
+    for (const ing of ings.slice(0, 40)) {
+      const name = String(ing.item || "").trim();
+      const qty = Number(ing.qty);
+      let grams = null, approx = false, why = "";
+      if (!Number.isFinite(qty) || qty <= 0) why = "no amount";
+      else {
+        const g = convertQty(qty, ing.unit, "g");
+        if (g != null) grams = g;
+        else {
+          const ml = convertQty(qty, ing.unit, "ml");
+          if (ml != null) { grams = ml; approx = true; }
+          else why = ing.unit ? `"${ing.unit}" has no weight` : "counted, not weighed";
+        }
+      }
+      if (grams == null) { lines.push({ ingredient: name, counted: false, why }); continue; }
+      const found = await getUsdaSearch({ query: name, pageSize: 1 });
+      if (!found.ok) {
+        unavailable = found.reason || "unavailable";
+        lines.push({ ingredient: name, counted: false, grams: r2(grams), why: "USDA lookup failed" });
+        continue;
+      }
+      const food = (found.data?.foods || [])[0];
+      if (!food) { lines.push({ ingredient: name, counted: false, grams: r2(grams), why: "no USDA match" }); continue; }
+      const f = grams / 100;
+      const per = {};
+      for (const [k, names] of Object.entries(KEYS)) {
+        const v = pick(food, names);
+        per[k] = v == null ? null : v * f;
+        if (v != null) totals[k] += v * f;
+      }
+      lines.push({
+        ingredient: name, counted: true, approx, grams: Math.round(grams),
+        match: { fdcId: food.fdcId, description: food.description, dataType: food.dataType || null },
+        kcal: per.kcal == null ? null : Math.round(per.kcal),
+      });
+    }
+    const counted = lines.filter((l) => l.counted).length;
+    if (!counted && unavailable) {
+      return { ok: false, error: "usda_unavailable", reason: unavailable, message: "USDA FoodData Central didn't answer. Try again later." };
+    }
+    const servings = Math.max(1, Number(recipe.servings) || 1);
+    const round = (o) => ({ kcal: Math.round(o.kcal), protein: r2(o.protein), fat: r2(o.fat), carbs: r2(o.carbs) });
+    const usdaNutrition = {
+      total: round(totals),
+      perServing: round({ kcal: totals.kcal / servings, protein: totals.protein / servings, fat: totals.fat / servings, carbs: totals.carbs / servings }),
+      servings,
+      counted,
+      notCounted: lines.length - counted,
+      partial: counted < ings.length,
+      hasApprox: lines.some((l) => l.approx),
+      lines,
+      source: "USDA FoodData Central",
+      computedAt: new Date().toISOString(),
+    };
+    recipe.usdaNutrition = usdaNutrition;
+    saveStateIfAvailable();
+    return { ok: true, result: { recipeId: recipe.id, usdaNutrition } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
+  /**
+   * food-recalls — the newest US FDA food recall records (openFDA food
+   * enforcement reports). Each record notes which of the caller's pantry
+   * items its product text names, as a prompt to check the label, never as
+   * a verdict. An unreachable feed is an honest failure.
+   */
+  registerLensAction("food", "food-recalls", async (ctx, _a, params = {}) => {
+  try {
+    const s = await getFdaFoodRecalls();
+    if (!s.ok) return { ok: false, error: "recalls_unavailable", reason: s.reason, message: "The FDA recall feed didn't answer. Try again later." };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const st = getFoodState();
+    const names = [...new Set(((st?.pantry?.get(userId)) || []).map((p) => normName(p.itemName)).filter((n) => n.length >= 4))];
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const res = names.map((n) => [n, new RegExp(`\\b${esc(n)}s?\\b`, "i")]);
+    const iso = (d) => (/^\d{8}$/.test(String(d || "")) ? `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}-${String(d).slice(6, 8)}` : null);
+    const limit = Math.max(1, Math.min(50, Math.round(Number(params.limit) || 20)));
+    const recalls = (s.data?.results || []).slice(0, limit).map((x) => {
+      const product = String(x.product_description || "").slice(0, 600);
+      // Match only the product's name: the text before its first ";" or an
+      // "Ingredients" list, so a pantry "milk" doesn't flag every cheese
+      // whose ingredients name milk.
+      const nameOnly = product.split(/;|\bingredients?\b\s*:/i)[0].slice(0, 160);
+      return {
+        id: String(x.recall_number || ""),
+        product,
+        reason: String(x.reason_for_recall || "").slice(0, 600),
+        firm: String(x.recalling_firm || ""),
+        classification: String(x.classification || ""),
+        status: String(x.status || ""),
+        distribution: String(x.distribution_pattern || "").slice(0, 300),
+        reportDate: iso(x.report_date),
+        pantryHits: res.filter(([, re]) => re.test(nameOnly)).map(([n]) => n),
+      };
+    });
+    return { ok: true, result: { recalls, source: "U.S. FDA (openFDA food enforcement reports)", fetchedAt: s.fetchedAt, stale: s.stale } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
   registerLensAction("food", "recipe-list", (ctx, _a, _params = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
@@ -1957,9 +2199,12 @@ export default function registerFoodActions(registerLensAction) {
       for (const ing of (rec?.ingredients || [])) {
         if (ing.qty == null || !(Number(ing.qty) > 0)) continue;
         const nm = normName(ing.item);
-        const p = pantry.find((x) => normName(x.itemName) === nm && normUnit(x.unit) === normUnit(ing.unit));
-        if (!p) continue;
-        const take = Math.min(Number(p.qty), Number(ing.qty) * f);
+        // Same name, and a unit that converts to the pantry's (100 g of pasta
+        // comes off a 1 lb bag); a "bottle" or "can" is never guessed at.
+        let need = null;
+        const p = pantry.find((x) => normName(x.itemName) === nm && x.qty != null && (need = convertQty(Number(ing.qty) * f, ing.unit, x.unit)) != null);
+        if (!p || need == null) continue;
+        const take = Math.min(Number(p.qty), need);
         p.qty = Math.round((Number(p.qty) - take) * 100) / 100;
         used.push({ item: p.itemName, used: Math.round(take * 100) / 100, left: p.qty, unit: p.unit });
       }
@@ -2204,9 +2449,82 @@ export default function registerFoodActions(registerLensAction) {
   try {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    return { ok: true, result: buildShopping(s, userId, params) };
+    // A list shared with the caller: read the owner's list, only if the owner shared it.
+    const owner = listOwnerFor(s, userId, params.ownerId);
+    if (owner.error) return { ok: false, error: owner.error, message: owner.message };
+    const out = buildShopping(s, owner.id, params);
+    return { ok: true, result: owner.id === userId ? out : { ...out, ownerId: owner.id, ownerName: shareRow(s, owner.id).ownerName || null } };
     } catch (e) { return handlerFailure(e); }
 });
+
+  // ─── Shared shopping list: the owner shares their list with other Concord accounts ───
+  // A member reads the owner's list (built from the owner's plan and pantry) and ticks it;
+  // everyone sees the same ticks on their next refresh. Only the owner adds or removes people;
+  // a member can leave. Nothing else of the owner's is shown.
+  const SHARE_MAX = 8;
+  function sharesMap(s) { if (!(s.listShares instanceof Map)) s.listShares = new Map(); return s.listShares; }
+  function shareRow(s, ownerId) { const m = sharesMap(s); if (!m.has(ownerId)) m.set(ownerId, { ownerName: null, members: [] }); return m.get(ownerId); }
+  function listOwnerFor(s, userId, ownerId) {
+    if (ownerId == null || ownerId === "" || String(ownerId) === String(userId)) return { id: userId };
+    const row = sharesMap(s).get(String(ownerId));
+    if (!row || !row.members.some((x) => x.userId === String(userId))) return { error: "not_shared_with_you", message: "That list is not shared with you." };
+    return { id: String(ownerId) };
+  }
+  function lookupUser(ctx, field, value) {
+    try {
+      const sql = field === "id"
+        ? "SELECT id, username FROM users WHERE id = ? LIMIT 1"
+        : "SELECT id, username FROM users WHERE username = ? COLLATE NOCASE AND COALESCE(is_active, 1) = 1 LIMIT 1";
+      const row = ctx?.db?.prepare?.(sql)?.get(String(value));
+      return row?.id ? { id: String(row.id), username: String(row.username || "") } : null;
+    } catch { return null; }
+  }
+  registerLensAction("food", "shopping-share-add", (ctx, _a, params = {}) => {
+    try {
+      const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = String(ctx?.actor?.userId || ctx?.userId || "anon");
+      const name = String(params.username || "").trim().replace(/^@/, "");
+      if (!name) return { ok: false, error: "username_required", message: "Type the Concord username to share with." };
+      const who = lookupUser(ctx, "username", name);
+      if (!who) return { ok: false, error: "user_not_found", message: `No Concord account is called ${name}.` };
+      if (who.id === userId) return { ok: false, error: "cannot_share_with_self", message: "That is your own account." };
+      const row = shareRow(s, userId);
+      if (!row.ownerName) row.ownerName = lookupUser(ctx, "id", userId)?.username || null;
+      if (row.members.some((x) => x.userId === who.id)) return { ok: true, result: { members: row.members, already: true } };
+      if (row.members.length >= SHARE_MAX) return { ok: false, error: "share_full", message: `A list can be shared with up to ${SHARE_MAX} people.` };
+      row.members.push({ userId: who.id, username: who.username, addedAt: new Date().toISOString() });
+      saveStateIfAvailable();
+      return { ok: true, result: { members: row.members } };
+    } catch (e) { return handlerFailure(e); }
+  });
+  registerLensAction("food", "shopping-share-remove", (ctx, _a, params = {}) => {
+    try {
+      const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = String(ctx?.actor?.userId || ctx?.userId || "anon");
+      // The owner removes anyone; a member removes only themself (leaving).
+      const ownerId = params.ownerId ? String(params.ownerId) : userId;
+      const target = String(params.userId || (ownerId !== userId ? userId : ""));
+      if (!target) return { ok: false, error: "userId_required" };
+      if (ownerId !== userId && target !== userId) return { ok: false, error: "forbidden", message: "Only the list's owner can remove other people." };
+      const row = sharesMap(s).get(ownerId);
+      if (!row || !row.members.some((x) => x.userId === target)) return { ok: false, error: "not_a_member", message: "That person is not on this list." };
+      row.members = row.members.filter((x) => x.userId !== target);
+      saveStateIfAvailable();
+      return { ok: true, result: { members: ownerId === userId ? row.members : [], left: ownerId !== userId } };
+    } catch (e) { return handlerFailure(e); }
+  });
+  registerLensAction("food", "shopping-share-status", (ctx, _a, _p = {}) => {
+    try {
+      const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = String(ctx?.actor?.userId || ctx?.userId || "anon");
+      const mine = sharesMap(s).get(userId);
+      const withMe = [];
+      for (const [ownerId, row] of sharesMap(s)) {
+        if (ownerId !== userId && row.members.some((x) => x.userId === userId)) withMe.push({ ownerId, ownerName: row.ownerName || null });
+      }
+      return { ok: true, result: { members: mine ? mine.members : [], sharedWithMe: withMe } };
+    } catch (e) { return handlerFailure(e); }
+  });
 
   // ─── Recipe Tin kitchen: week plan cells, one pantry, real shopping list, allergens ───
   const ALLERGEN_TERMS = {
@@ -2339,6 +2657,24 @@ export default function registerFoodActions(registerLensAction) {
   }
   const normName = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
   const normUnit = (u) => { const x = String(u || "").toLowerCase().replace(/\.$/, ""); const m = { cups: "cup", tablespoon: "tbsp", tablespoons: "tbsp", teaspoon: "tsp", teaspoons: "tsp", grams: "g", gram: "g", ounces: "oz", ounce: "oz", pounds: "lb", pound: "lb", item: "", items: "" }; return m[x] ?? x; };
+  // Kitchen unit conversion inside one family (mass to grams, volume to
+  // millilitres). Counts like "bottle", "can" or "clove" have no size, so
+  // they never convert: convertQty returns null and callers say so.
+  const UNIT_BASE = {
+    g: ["mass", 1], kg: ["mass", 1000], mg: ["mass", 0.001], oz: ["mass", 28.349523125], lb: ["mass", 453.59237],
+    ml: ["vol", 1], l: ["vol", 1000], tsp: ["vol", 4.92892159375], tbsp: ["vol", 14.78676478125], cup: ["vol", 236.5882365],
+    "fl oz": ["vol", 29.5735295625], pint: ["vol", 473.176473], quart: ["vol", 946.352946], gallon: ["vol", 3785.411784],
+  };
+  const UNIT_ALIAS = { kgs: "kg", kilogram: "kg", kilograms: "kg", lbs: "lb", milliliter: "ml", milliliters: "ml", millilitre: "ml", millilitres: "ml", liter: "l", liters: "l", litre: "l", litres: "l", "fl. oz": "fl oz", "fluid ounce": "fl oz", "fluid ounces": "fl oz", pints: "pint", pt: "pint", quarts: "quart", qt: "quart", gallons: "gallon", gal: "gallon", t: "tsp", T: "tbsp" };
+  function unitKey(u) { const n = normUnit(u); return UNIT_ALIAS[n] || n; }
+  function convertQty(qty, fromUnit, toUnit) {
+    const a = unitKey(fromUnit); const b = unitKey(toUnit);
+    if (a === b) return Number(qty);
+    const x = UNIT_BASE[a]; const y = UNIT_BASE[b];
+    if (!x || !y || x[0] !== y[0]) return null;
+    return (Number(qty) * x[1]) / y[1];
+  }
+  const r2 = (n) => Math.round(n * 100) / 100;
   function pantryState(p, today) {
     if (!p.expirationDate) return "ok";
     const days = Math.floor((Date.parse(`${p.expirationDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
@@ -2381,9 +2717,15 @@ export default function registerFoodActions(registerLensAction) {
         const st = pantryState(p, today);
         if (st === "expired") { status = "replace"; pantryNote = "Yours is past its date, so replace it."; }
         else if (it.qty == null) { status = "have"; pantryNote = "In your pantry."; }
-        else if (normUnit(p.unit) === it.unit && Number(p.qty) >= it.qty) { status = "have"; pantryNote = `You have ${p.qty} ${p.unit}.`; }
-        else if (normUnit(p.unit) === it.unit) { status = "buy"; pantryNote = `You have ${p.qty} ${p.unit}, need ${Math.round(it.qty * 100) / 100}.`; it.qty = Math.round((it.qty - Number(p.qty)) * 100) / 100; }
-        else { status = "have"; pantryNote = "In your pantry (in a different unit, check the amount)."; }
+        else {
+          // What the pantry holds, in the list's unit; null when the units can't be compared.
+          const held = p.qty == null ? null : convertQty(Number(p.qty), p.unit, it.unit);
+          const same = unitKey(p.unit) === unitKey(it.unit);
+          const heldText = same ? `${p.qty} ${p.unit}`.trim() : `${p.qty} ${p.unit} (${r2(held ?? 0)} ${it.unit})`;
+          if (held == null) { status = "check"; pantryNote = `You have ${`${p.qty ?? ""} ${p.unit || ""}`.trim() || "some"}, which can't be compared with ${r2(it.qty)} ${it.unit}. Check the amount.`; }
+          else if (held >= it.qty - 1e-9) { status = "have"; pantryNote = `You have ${heldText}.`; }
+          else { status = "buy"; pantryNote = `You have ${heldText}, need ${r2(it.qty)} ${it.unit}.`; it.qty = r2(it.qty - held); }
+        }
       }
       return { ...it, qty: it.qty == null ? null : Math.round(it.qty * 100) / 100, status, haveInPantry: status === "have", pantryNote, got: !!ticks[it.key] };
     });
@@ -2398,23 +2740,28 @@ export default function registerFoodActions(registerLensAction) {
       aisle,
       items: aisleMap.get(aisle).sort((a, b) => (a.got - b.got) || a.name.localeCompare(b.name)),
     }));
-    const toBuy = items.filter((i) => i.status !== "have").length;
-    return { byAisle, totalItems: items.length, totalToBuy: toBuy, alreadyHave: items.length - toBuy, storeName, days, meals: plan.length };
+    const toBuy = items.filter((i) => i.status === "buy" || i.status === "replace").length;
+    const toCheck = items.filter((i) => i.status === "check").length;
+    return { byAisle, totalItems: items.length, totalToBuy: toBuy, alreadyHave: items.length - toBuy - toCheck, toCheck, storeName, days, meals: plan.length };
   }
   registerLensAction("food", "shopping-tick", (ctx, _a, params = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const key = String(params.key || ""); if (!key) return { ok: false, error: "key_required" };
-    const t = ticksFor(s, userId);
+    const owner = listOwnerFor(s, userId, params.ownerId);
+    if (owner.error) return { ok: false, error: owner.error, message: owner.message };
+    const t = ticksFor(s, owner.id);
     if (params.got === false) delete t[key]; else t[key] = true;
     saveStateIfAvailable();
     return { ok: true, result: { key, got: !!t[key] } };
   });
-  registerLensAction("food", "shopping-ticks-clear", (ctx, _a, _p = {}) => {
+  registerLensAction("food", "shopping-ticks-clear", (ctx, _a, params = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const owner = listOwnerFor(s, userId, params.ownerId);
+    if (owner.error) return { ok: false, error: owner.error, message: owner.message };
     s.shoppingTicks = s.shoppingTicks instanceof Map ? s.shoppingTicks : new Map();
-    s.shoppingTicks.set(userId, {});
+    s.shoppingTicks.set(owner.id, {});
     saveStateIfAvailable();
     return { ok: true, result: { cleared: true } };
   });

@@ -10,6 +10,16 @@ export interface Recipe {
   calories: number; protein: number; carbs: number; fat: number;
   avgRating: number; ratingCount: number; cookCount: number; lastCookedAt: string | null; photoCount: number;
   createdAt?: string; minted?: boolean;
+  usdaNutrition?: UsdaNutrition;
+}
+
+/** USDA FoodData Central figures worked out on the server (food.recipe-nutrition-usda). */
+export interface UsdaNutrition {
+  total: { kcal: number; protein: number; fat: number; carbs: number };
+  perServing: { kcal: number; protein: number; fat: number; carbs: number };
+  servings: number; counted: number; notCounted: number; partial: boolean; hasApprox: boolean;
+  lines: { ingredient: string; counted: boolean; approx?: boolean; grams?: number; why?: string; kcal?: number | null; match?: { fdcId: number; description: string } }[];
+  source: string; computedAt: string;
 }
 
 /** 1.5 → "1½", 0.333 → "⅓". Odd values fall back to a trimmed decimal. */

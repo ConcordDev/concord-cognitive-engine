@@ -8,6 +8,7 @@ import { isoDay } from './kitchenApi';
 import type { Recipe } from './lib';
 import type { PantryItem, usePantry, usePhotos } from './useKitchen';
 import { Plate } from './Plate';
+import { RecallBoard } from './RecallBoard';
 
 const LOCS = ['fridge', 'freezer', 'pantry', 'counter'];
 const LOC_NAME: Record<string, string> = { fridge: 'Fridge', freezer: 'Freezer', pantry: 'Cupboard', counter: 'Counter' };
@@ -75,6 +76,7 @@ export function PantryRoom({ pantry, recipes = [], photos, onOpen }: { pantry: R
         ))}
       </div>
 
+      <div className="ct-stack" style={{ gap: 20, minWidth: 0 }}>
       <aside className="ct-card ct-pad ct-stack" aria-label="What can I cook">
         <h3 className="ct-h" style={{ fontSize: 24 }}>What can I cook?</h3>
         {pantry.matches.length === 0 ? <p className="ct-muted ct-small">Add recipes and pantry items and this ranks your recipes by what you already have.</p> : (
@@ -97,6 +99,8 @@ export function PantryRoom({ pantry, recipes = [], photos, onOpen }: { pantry: R
         )}
         <p className="ct-muted ct-small">Salt, pepper and water are assumed. Items past their date do not count.</p>
       </aside>
+      <RecallBoard pantryKey={pantry.items.map((i) => i.itemName).sort().join('|')} />
+      </div>
     </section>
   );
 }
