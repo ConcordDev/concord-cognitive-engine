@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { formatClock, parseTimers, safeTempFor, scaleIngredient, type Recipe } from './lib';
+import { formatClock, parseTimers, safeTempFor, scaleIngredient, stepIngredients, type Recipe } from './lib';
 import { counterFontVars } from './counterFonts';
 
 interface Running { key: string; label: string; endsAt: number; total: number }
@@ -60,6 +60,8 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
   const step = steps[i] ?? '';
   const stepTimers = parseTimers(step);
   const temp = safeTempFor(step);
+  const forStep = stepIngredients(step, recipe.ingredients);
+  const upNext = steps[i + 1] ?? '';
 
   useEffect(() => { closeRef.current?.focus(); }, []);
   const startTimer = useCallback((sec: number, n: number) => {
@@ -139,6 +141,15 @@ export function CookMode({ recipe, servings, onClose, onDone }: {
               })}
             </div>
           )}
+          {forStep.length > 0 && (
+            <div className="ct-step-ings">
+              <p className="ct-eyebrow">For this step</p>
+              <ul aria-label="For this step">
+                {forStep.map((n) => <li key={n} className="ct-mono" data-qty>{scaleIngredient(recipe.ingredients[n], factor).text}</li>)}
+              </ul>
+            </div>
+          )}
+          {upNext && <p className="ct-up-next"><span className="ct-eyebrow">Coming up</span> {upNext}</p>}
           {err && <p role="alert" className="ct-alert">{err}</p>}
         </main>
       )}

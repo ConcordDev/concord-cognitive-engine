@@ -15,8 +15,10 @@ afterEach(() => { vi.useRealTimers(); });
 describe('Food step 3 — Cook Mode', () => {
   it('shows one step at a time with Next and Back', () => {
     render(<CookMode recipe={recipe} servings={4} onClose={() => {}} onDone={async () => {}} />);
-    expect(screen.getByText('Chop the onions.')).toBeInTheDocument();
-    expect(screen.queryByText(/Roast the chicken/)).toBeNull();
+    expect(screen.getByText('Chop the onions.')).toHaveClass('ct-cook-step');
+    // The next step is shown only as a small "Coming up" preview, not as the step to do.
+    expect(screen.getByText(/Roast the chicken/).closest('.ct-up-next')).not.toBeNull();
+    expect(screen.getAllByText(/Roast the chicken/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText(/Roast the chicken/)).toBeInTheDocument();

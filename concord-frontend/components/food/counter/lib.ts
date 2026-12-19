@@ -66,6 +66,25 @@ export function parseTimers(text: string): number[] {
   return out;
 }
 
+/**
+ * The ingredients a method step mentions, by name, in recipe order. A name
+ * counts when the whole name or its last word appears as a word in the step
+ * (so "olive oil" matches "warm the oil"), with a plural or singular form.
+ * Lines without a usable name are never matched.
+ */
+export function stepIngredients(step: string, ingredients: Ingredient[]): number[] {
+  const text = ` ${step.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ')} `;
+  const has = (w: string) => w.length > 2 && (text.includes(` ${w} `) || text.includes(` ${w}s `) || text.includes(` ${w}es `) || (w.endsWith('s') && text.includes(` ${w.slice(0, -1)} `)));
+  const out: number[] = [];
+  ingredients.forEach((g, n) => {
+    const name = (g.item || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    const last = name.split(' ').pop() || '';
+    if (has(name) || has(last)) out.push(n);
+  });
+  return out;
+}
+
 export function formatClock(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const r = s % 60;
