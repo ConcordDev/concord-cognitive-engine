@@ -78,3 +78,27 @@ describe('lensRun — shaped failure message carry', () => {
     expect(r.data.message).toBe('The feed is unreachable right now.');
   });
 });
+
+// The adapters above return a response directly, which skips axios's settle step:
+// the real transports call settle(), which rejects any status validateStatus refuses.
+// This one settles the same way, so it proves a live 4xx refusal really resolves.
+describe('lensRun — a 4xx refusal settled the way the real transport settles it', () => {
+  const originalAdapter = api.defaults.adapter;
+  afterEach(() => { api.defaults.adapter = originalAdapter; });
+
+  it('keeps the server message for a 400 refusal', async () => {
+    api.defaults.adapter = (config: InternalAxiosRequestConfig) => new Promise((resolve, reject) => {
+      const response = {
+        status: 400, statusText: 'Bad Request', headers: {}, config,
+        data: { ok: false, error: 'usda_unavailable', reason: 'upstream_backoff', message: "USDA FoodData Central didn't answer. Try again later." },
+      } as AxiosResponse;
+      const ok = !config.validateStatus || config.validateStatus(response.status);
+      if (ok) resolve(response);
+      else reject(Object.assign(new Error(`Request failed with status code ${response.status}`), { isAxiosError: true, config, response }));
+    });
+    const r = await lensRun('food', 'recipe-nutrition-usda', { id: 'r1' });
+    expect(r.data.ok).toBe(false);
+    expect(r.data.error).toBe('usda_unavailable');
+    expect(r.data.message).toBe("USDA FoodData Central didn't answer. Try again later.");
+  });
+});

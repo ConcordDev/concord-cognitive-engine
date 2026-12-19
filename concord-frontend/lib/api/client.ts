@@ -516,10 +516,17 @@ api.interceptors.request.use(
     // Handler refusals on /api/lens/run are HTTP 4xx with {ok:false, error}.
     // Resolve them so existing callers can read data.ok instead of throwing
     // before the check. 5xx still rejects (and stays in the retry set).
+    // axios merges its defaults into the config before request interceptors run,
+    // so `validateStatus` is always set here: axios's own default (2xx only) is
+    // what arrives unless the caller chose one. Testing `!config.validateStatus`
+    // never fired, every refusal rejected, and the error path dropped the
+    // server's message on the way (fromAxiosError keeps no body).
     if (
       typeof config.url === 'string' &&
       config.url.includes('/api/lens/run') &&
-      !config.validateStatus
+      (!config.validateStatus
+        || config.validateStatus === axios.defaults.validateStatus
+        || config.validateStatus === api.defaults.validateStatus)
     ) {
       config.validateStatus = (status) => status < 500;
     }
