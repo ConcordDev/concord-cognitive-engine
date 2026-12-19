@@ -2755,10 +2755,10 @@ export default function registerFoodActions(registerLensAction) {
     saveStateIfAvailable();
     return { ok: true, result: { key, got: !!t[key] } };
   });
-  registerLensAction("food", "shopping-ticks-clear", (ctx, _a, _p = {}) => {
+  registerLensAction("food", "shopping-ticks-clear", (ctx, _a, params = {}) => {
     const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const owner = listOwnerFor(s, userId, _p.ownerId);
+    const owner = listOwnerFor(s, userId, params.ownerId);
     if (owner.error) return { ok: false, error: owner.error, message: owner.message };
     s.shoppingTicks = s.shoppingTicks instanceof Map ? s.shoppingTicks : new Map();
     s.shoppingTicks.set(owner.id, {});
