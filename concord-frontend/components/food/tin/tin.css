@@ -84,3 +84,9 @@
 .tin-fade { animation: tin-fade-in 100ms ease-out; padding: 16px; border-radius: 16px; }
 @keyframes tin-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tin-fade { animation: none; } }
+
+.tin input[type="checkbox"], .tin input[type="radio"] { appearance: auto; -webkit-appearance: checkbox; accent-color: var(--tin-rust); background: transparent; padding: 0; width: 24px; min-height: 24px; height: 24px; border-radius: 4px; }
+
+.tin-cell { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.tin-cell .tin-btn-quiet { min-height: 36px; padding: 4px 10px; font-size: 14px; border-radius: 8px; }
+.tin-cell > div > span:last-child { flex-wrap: wrap; }

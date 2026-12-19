@@ -14,6 +14,7 @@ import { FoodActionPanel } from '@/components/food/FoodActionPanel';
 import { FoodKitchenWorkbench, type KitchenGroup } from '@/components/food/FoodKitchenWorkbench';
 import { TinApp, type TinRoom } from '@/components/food/tin/TinApp';
 import { PipingProvider } from '@/components/panel-polish';
+import { useViewport } from '@/hooks/useViewport';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
@@ -45,6 +46,8 @@ export default function FoodLensPage() {
   useLensIdentity('food');
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('food');
   const [activeView, setActive] = useState<FoodView>('recipes');
+  const { isMobile, isTouch } = useViewport();
+  const phone = isMobile || isTouch;
   const [restaurant, setRestaurant] = useState(false);
   useEffect(() => {
     try { setRestaurant(localStorage.getItem(RESTAURANT_KEY) === '1'); } catch { /* storage blocked: stays off */ }
@@ -80,7 +83,7 @@ export default function FoodLensPage() {
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
           </>
         )}
-        tabs={tabs}
+        tabs={phone ? undefined : tabs}
         activeTab={activeView}
         onTab={(id) => setActive(id as FoodView)}
         tabsLabel="Food views"
@@ -129,6 +132,7 @@ export default function FoodLensPage() {
           tabs={views.map((v) => ({ id: v.id, label: v.label, icon: v.icon }))}
           active={activeView}
           onSelect={(id) => setActive(id as FoodView)}
+          className="pr-[4.75rem]"
         />
         </div>
       </NorthStarFrame>

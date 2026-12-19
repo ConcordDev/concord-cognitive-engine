@@ -172,3 +172,16 @@ describe('Allergens', () => {
     expect(save).toHaveBeenCalledWith(['peanut']);
   });
 });
+
+describe('Refusals that arrive as a code only', () => {
+  it('the calorie floor still reads as a sentence', async () => {
+    handlers['nutrition-day-summary'] = () => ({ entries: [], totals: { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, goal: null });
+    run.mockImplementation(async (_d: string, action: string) => (action === 'nutrition-goal-set'
+      ? { data: { ok: false, error: 'calorie_goal_too_low', message: null, result: null } }
+      : { data: { ok: true, result: { entries: [], totals: { calories: 0, protein_g: 0, carbs_g: 0, fat_g: 0 }, goal: null } } }));
+    render(<TrackRoom />);
+    fireEvent.change(await screen.findByLabelText('Daily calorie goal'), { target: { value: '600' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set goal' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('a doctor or dietitian should set that number');
+  });
+});

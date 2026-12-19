@@ -137,3 +137,16 @@ test("waste report in pounds gives a null kg total, not undefined; in kg it give
   const none = await lensRun("food", "wasteReport", { data: { wasteLog: [] } });
   assert.equal(none.result.weeklyWasteKg, 0);
 });
+
+test("Plan my week fills the slots it has recipes for and names the ones it left empty", async () => {
+  const ctx = await depthCtx("food-s4-c");
+  await add(ctx, { ...pancakes, ingredients: [{ item: "flour", qty: 1, unit: "cup" }] });
+  await add(ctx, { ...soup });
+  const r = await lensRun("food", "meal-plan-auto", { params: { startDate: "2026-12-21", days: 2, mealsPerDay: 3 } }, ctx);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.result.emptySlots, ["Lunch"]);
+  assert.equal(r.result.meals.length, 4); // 2 days × (Breakfast + Dinner)
+  assert.ok(r.result.meals.every((m) => m.slot !== "Lunch"));
+  const none = await depthCtx("food-s4-d");
+  assert.equal((await lensRun("food", "meal-plan-auto", { params: { days: 1 } }, none)).ok, false);
+});

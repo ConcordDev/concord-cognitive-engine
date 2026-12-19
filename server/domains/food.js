@@ -2109,9 +2109,11 @@ export default function registerFoodActions(registerLensAction) {
       if (scoreRecipe(r) >= 0) bySlot[slot].push(r);
     }
     const missing = slots.filter((sl) => bySlot[sl].length === 0);
-    if (missing.length) {
+    // A slot with no eligible recipe is left empty and reported; only a plan with nothing at all refuses.
+    if (missing.length === slots.length) {
       return { ok: false, error: `No eligible recipes for slot(s): ${missing.join(", ")}. Add recipes with the right slot, or relax avoidTags.` };
     }
+    for (let i = slots.length - 1; i >= 0; i--) if (missing.includes(slots[i])) slots.splice(i, 1);
     const meals = [];
     const pantryGaps = new Set();
     for (let d = 0; d < days; d++) {
@@ -2149,7 +2151,7 @@ export default function registerFoodActions(registerLensAction) {
       ok: true,
       result: {
         meals, days, mealsPerDay,
-        recipesConsidered: recipes.length, skippedForAllergen,
+        recipesConsidered: recipes.length, skippedForAllergen, emptySlots: missing,
         pantryItemsUsed: pantryNames.size,
         ingredientsToBuy: [...pantryGaps].sort(),
       },

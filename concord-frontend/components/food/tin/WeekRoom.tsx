@@ -49,8 +49,8 @@ export function WeekRoom({ recipes, onChanged }: { recipes: TinRecipe[]; onChang
   async function planWeek() {
     setBusy(true); setErr(''); setNote('');
     try {
-      const r = await food<{ meals: unknown[]; skippedForAllergen?: number }>('meal-plan-auto', { startDate: startIso, days: 7, mealsPerDay: 3 });
-      setNote(`Planned ${r.meals.length} meals from your recipes.${r.skippedForAllergen ? ` Left out ${r.skippedForAllergen} recipe${r.skippedForAllergen > 1 ? 's' : ''} with your allergens.` : ''}`);
+      const r = await food<{ meals: unknown[]; skippedForAllergen?: number; emptySlots?: string[] }>('meal-plan-auto', { startDate: startIso, days: 7, mealsPerDay: 3 });
+      setNote(`Planned ${r.meals.length} meals from your recipes.${r.emptySlots?.length ? ` No recipes for ${r.emptySlots.join(' or ')}, so ${r.emptySlots.length > 1 ? 'those are' : 'that is'} left empty.` : ''}${r.skippedForAllergen ? ` Left out ${r.skippedForAllergen} recipe${r.skippedForAllergen > 1 ? 's' : ''} with your allergens.` : ''}`);
       await load(); onChanged?.();
     } catch (e) { setErr(e instanceof Error ? e.message : 'Could not plan the week.'); } finally { setBusy(false); }
   }
