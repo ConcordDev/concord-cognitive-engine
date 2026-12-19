@@ -33,8 +33,17 @@ test("composer keeps the chosen audience after a successful post", () => {
   assert.doesNotMatch(block, /choosePrivacy\('public'\)/, "selector keeps the chosen audience on success");
 });
 
+// Since the Commons redesign (Dec 18) the home feed renders the full PostCard
+// through PostRow, so the audience badge lives on PostCard and the privacy
+// field travels through normalizePost and the feed Post type.
+const postCard = readFileSync(join(root, "concord-frontend", "components", "social", "feed", "PostCard.tsx"), "utf8");
+const normalizePost = readFileSync(join(root, "concord-frontend", "components", "social", "feed", "normalizePost.ts"), "utf8");
+const feedTypes = readFileSync(join(root, "concord-frontend", "components", "social", "feed", "types.ts"), "utf8");
+
 test("social home card shows an audience badge on non-public posts", () => {
-  assert.match(socPage, /item\.privacy === 'private'/, "private posts are badged");
-  assert.match(socPage, /item\.privacy === 'followers'/, "followers posts are badged");
-  assert.match(socPage, /privacy\?: string;/, "the feed item type carries privacy");
+  assert.match(socPage, /<PostRow\b/, "the home feed renders the full post card");
+  assert.match(postCard, /post\.privacy === 'private'/, "private posts are badged");
+  assert.match(postCard, /post\.privacy === 'followers'/, "followers posts are badged");
+  assert.match(normalizePost, /privacy:/, "privacy is carried from the server row");
+  assert.match(feedTypes, /privacy\?: 'public' \| 'followers' \| 'private';/, "the feed item type carries privacy");
 });
