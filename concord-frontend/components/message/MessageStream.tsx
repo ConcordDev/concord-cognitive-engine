@@ -261,7 +261,7 @@ export function MessageStream({
             fr.readAsDataURL(blob);
           });
           const up = await lensRun('message', 'file-upload', { channelId: channel.id, name: 'Voice note.webm', sizeBytes: blob.size, mimeType: blob.type || 'audio/webm', dataUrl });
-          if (up.data?.ok) voiceFile = up.data.result.file;
+          if (up.data?.ok && up.data.result?.file) voiceFile = up.data.result.file;
         } catch { /* the transcript still sends */ }
       }
       const sendResult = await lensRun({
