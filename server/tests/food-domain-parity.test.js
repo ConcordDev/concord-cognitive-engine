@@ -92,10 +92,13 @@ describe("food.vision-identify", () => {
     assert.equal(r.ok, false);
   });
 
-  it("graceful fallback on vision error", async () => {
+  // Changed on purpose (Food step 1): a vision failure used to come back ok:true with "Vision
+  // unavailable" and 0 kcal, which looked like a result. It now says it failed.
+  it("a vision error is an honest failure, not a made-up result", async () => {
     const r = await call("vision-identify", ctxA, { imageDataUrl: "data:image/png;base64,iVBOR" });
-    assert.equal(r.ok, true);
-    assert.ok(["fallback", "llava-vision", "error"].includes(r.result.source));
+    if (r.ok) { assert.equal(r.result.source, "llava-vision"); return; }
+    assert.ok(["vision_unavailable", "vision_no_dish"].includes(r.error));
+    assert.ok(r.message);
   });
 });
 

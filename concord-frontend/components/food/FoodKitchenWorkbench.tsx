@@ -33,7 +33,6 @@ import { LensContextPanel } from '@/components/lens/LensContextPanel';
 import { ArtifactRenderer } from '@/components/artifact/ArtifactRenderer';
 import { ArtifactUploader } from '@/components/artifact/ArtifactUploader';
 import { FeedbackWidget } from '@/components/feedback/FeedbackWidget';
-import { VisionAnalyzeButton } from '@/components/common/VisionAnalyzeButton';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ---------------------------------------------------------------------------
@@ -2665,14 +2664,15 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
           <p className="text-3xl font-bold tabular-nums">{dashboardMetrics.activeBookings}</p>
           <p className={ds.textMuted}>{dashboardMetrics.totalCovers} total covers</p>
         </div>
-        <div className={ds.panel}>
+        {dashboardMetrics.forecastCovers > 0 && (
+          <div className={ds.panel}>
           <div className="flex items-center gap-2 mb-2">
             <Target className="w-5 h-5 text-cyan-400" />
             <span className={ds.textMuted}>Covers Forecast</span>
           </div>
           <p className="text-3xl font-bold tabular-nums">{dashboardMetrics.forecastCovers}</p>
           <p className={ds.textMuted}>vs {dashboardMetrics.totalCovers} actual</p>
-        </div>
+        </div>)}
         <div className={ds.panel}>
           <div className="flex items-center gap-2 mb-2">
             <AlertTriangle className="w-5 h-5 text-orange-400" />
@@ -2862,16 +2862,6 @@ export function FoodKitchenWorkbench({ group }: { group: KitchenGroup }) {
           </button>
         ))}
       </nav>
-
-      <VisionAnalyzeButton
-        domain="food"
-        prompt="Analyze this food image. Identify the dish or ingredients visible. List likely ingredients, suggest dietary tags (vegan, gluten-free, etc.), and estimate nutritional category."
-        onResult={(res) => {
-          setFormDescription(res.analysis);
-          if (res.suggestedTags?.length) setFormNotes(res.suggestedTags.join(', '));
-        }}
-        className="inline-flex"
-      />
 
       <div className="flex gap-6">
         <div className="flex-1 min-w-0">

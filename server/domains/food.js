@@ -10,6 +10,10 @@ import { boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 
+/** Calorie goals are optional. Below the hard floor is refused; below the soft floor is saved with a warning. */
+export const CALORIE_GOAL_HARD_FLOOR = 1000;
+export const CALORIE_GOAL_SOFT_FLOOR = 1200;
+
 export default function registerFoodActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("food", "vision", async (ctx, artifact, _params) => {
@@ -887,11 +891,11 @@ export default function registerFoodActions(registerLensAction) {
     if (!imageB64) return { ok: false, error: "image decode failed" };
     try {
       const { callVision } = await import("../lib/vision-inference.js");
-      const prompt = `Identify the food in this image. Output ONLY JSON: {"dish":"name","ingredientsVisible":["..."],"estimatedCalories":350,"confidence":0.0-1.0,"macros":{"protein_g":20,"carbs_g":40,"fat_g":12}}`;
+      const prompt = `Identify the food in this image. Output ONLY JSON with these keys: dish (string), ingredientsVisible (array of strings), estimatedCalories (number, your own estimate for the portion shown), confidence (number from 0 to 1), macros (object with protein_g, carbs_g, fat_g numbers). If you cannot tell what the food is, set dish to an empty string.`;
       const out = await callVision(imageB64, prompt, { temperature: 0.1, max_tokens: 512 });
       const text = String(out?.text || out?.content || out?.response || "").trim();
       const parsed = extractJsonFood(text);
-      if (!parsed?.dish) return { ok: true, result: { dish: "Unknown food", ingredientsVisible: [], estimatedCalories: 0, confidence: 0, source: "fallback" } };
+      if (!parsed?.dish) return { ok: false, error: "vision_no_dish", message: "The photo could not be identified as food. Try a closer, brighter photo." };
       return {
         ok: true,
         result: {
@@ -908,7 +912,7 @@ export default function registerFoodActions(registerLensAction) {
         },
       };
     } catch (e) {
-      return { ok: true, result: { dish: "Vision unavailable", ingredientsVisible: [], estimatedCalories: 0, confidence: 0, source: "error", error: e?.message } };
+      return { ok: false, error: "vision_unavailable", message: "Photo identification is not available right now, so nothing was logged. Nothing was guessed." };
     }
   });
 
@@ -1918,9 +1922,27 @@ export default function registerFoodActions(registerLensAction) {
     if (goal.calories === 0 && goal.protein_g === 0 && goal.carbs_g === 0 && goal.fat_g === 0) {
       return { ok: false, error: "at least one of calories/protein_g/carbs_g/fat_g must be > 0" };
     }
+    // Home Food step 1 (food-walk B5): a calorie goal is optional and has a floor. Below the hard
+    // floor is refused with the reason; between the hard floor and the soft floor it is saved with a
+    // plain warning. Nothing here is medical advice, it only stops a typo or a crash-diet number.
+    const warnings = [];
+    if (goal.calories > 0 && goal.calories < CALORIE_GOAL_HARD_FLOOR) {
+      return { ok: false, error: "calorie_goal_too_low", message: `${goal.calories} kcal a day is below the ${CALORIE_GOAL_HARD_FLOOR} kcal floor this app will save. If you are under medical advice to eat less, a doctor or dietitian should set that number, not an app.` };
+    }
+    if (goal.calories > 0 && goal.calories < CALORIE_GOAL_SOFT_FLOOR) {
+      warnings.push(`${goal.calories} kcal a day is low for most adults. Check it with a doctor or dietitian before you follow it.`);
+    }
     s.nutritionGoals.set(userId, goal);
     saveStateIfAvailable();
-    return { ok: true, result: { goal } };
+    return { ok: true, result: { goal, warnings } };
+  });
+
+  registerLensAction("food", "nutrition-goal-clear", (ctx, _a, _params = {}) => {
+    const s = getFoodState2(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const had = s.nutritionGoals.delete(userId);
+    saveStateIfAvailable();
+    return { ok: true, result: { cleared: had } };
   });
 
   registerLensAction("food", "nutrition-goal-get", (ctx, _a, _params = {}) => {
