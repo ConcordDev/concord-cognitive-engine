@@ -128,6 +128,7 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     if (!isAdmin) return res.status(403).json({ ok: false, error: "admin only" });
     const STATE = stateOf();
     if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    // eslint-disable-next-line no-restricted-syntax -- safe: admin-only (the admin names the account to mark; isAdmin checked above)
     const userId = String(req.body?.userId || "");
     if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
     return sendLayer(res, setTestAccount(canonicalSocial(STATE), userId, req.body?.isTestAccount !== false));

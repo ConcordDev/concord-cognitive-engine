@@ -100,7 +100,7 @@ export function TubeDesk({ composeSignal = 0 }: { composeSignal?: number }) {
     setMembers([]); setDrawerNote(null);
     if (!activeChan) return;
     void lensRun('message', 'channels-members', { channelId: activeChan.id }).then((r) => {
-      if (r.data?.ok) setMembers(r.data.result.members);
+      if (r.data?.ok) setMembers(r.data.result?.members ?? []);
     }).catch(() => {});
   }, [activeChan?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -121,7 +121,7 @@ export function TubeDesk({ composeSignal = 0 }: { composeSignal?: number }) {
     if (r.data?.ok === false) { setDrawerNote("That person can't be added."); return; }
     setDrawerNote(`${u.displayName || u.username} was added.`);
     const m = await lensRun('message', 'channels-members', { channelId: activeChan.id });
-    if (m.data?.ok) setMembers(m.data.result.members);
+    if (m.data?.ok) setMembers(m.data.result?.members ?? []);
   }
   async function leave() {
     if (!activeChan || !confirm(`Leave ${activeChan.name}?`)) return;
