@@ -10,7 +10,7 @@ export const TRANSACTION_TABS = [
 
 export type TxFilterId = (typeof TRANSACTION_TABS)[number]['id'];
 
-export type WalletView = 'home' | 'activity' | 'pay' | 'cashout' | 'tools';
+export type WalletView = 'home' | 'activity' | 'pay' | 'receive' | 'earnings' | 'cashout';
 
 export type WalletPanelProps = { onNavigate?: (view: WalletView) => void };
 
@@ -101,4 +101,79 @@ export function formatTxType(type: string): string {
     TRANSFER: 'Transfer',
   };
   return map[type] || type.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Display mirror of server/economy/fees.js — server stays source of truth.
+ *  The ledger-summary endpoint returns the same rates; these constants are
+ *  the fallback before it loads and are pinned by tests. */
+export const LEDGER_FEES = {
+  transferRate: 0.02,
+  withdrawalRate: 0.02,
+  marketplaceRate: 0.04,
+  marketplaceTotalRate: 0.06,
+  royaltyRate: 0.02,
+  minWithdrawCoins: 15,
+  holdHours: 48,
+  pegUsd: 1,
+} as const;
+
+/** Server calculateFee rounds fee cents to nearest; mirror exactly. */
+export function coinFee(amount: number, rate: number = LEDGER_FEES.transferRate): number {
+  const cents = Math.round(amount * 100);
+  return Math.round(cents * rate) / 100;
+}
+
+export interface LedgerSummary {
+  balance: number;
+  totalCredits: number;
+  totalDebits: number;
+  available: number;
+  earnedSettled: number;
+  claimed: number;
+  eligibleCashOut: number;
+  onHold: number;
+  nextReleaseAt: string | null;
+  earnings: {
+    sales: number;
+    royalties: number;
+    tips: number;
+    total: number;
+    pending: number;
+    available: number;
+  };
+  fees: {
+    transferRate: number;
+    withdrawalRate: number;
+    marketplaceRate: number;
+    marketplaceTotalRate: number;
+    royaltyRate: number;
+    minWithdrawCoins: number;
+    holdHours: number;
+    pegUsd: number;
+  };
+}
+
+/** Human receive link — never a raw token. Amount/note ride as query. */
+export function receiveLink(origin: string, username: string, amount?: string, note?: string): string {
+  const base = `${origin.replace(/\/$/, '')}/lenses/wallet?pay=${encodeURIComponent('@' + username.replace(/^@/, ''))}`;
+  const params = new URLSearchParams();
+  if (amount && Number(amount) > 0) params.set('amount', amount);
+  if (note?.trim()) params.set('note', note.trim());
+  const qs = params.toString();
+  return qs ? `${base}&${qs}` : base;
+}
+
+export function formatCC(n: number, decimals = 2): string {
+  return n.toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/** "releases in 31h" / "releases in 2d 4h" / "releasing now" */
+export function releaseLabel(nextReleaseAt: string | null, now: Date = new Date()): string | null {
+  if (!nextReleaseAt) return null;
+  const ms = new Date(nextReleaseAt).getTime() - now.getTime();
+  if (!Number.isFinite(ms)) return null;
+  if (ms <= 0) return 'releasing now';
+  const hours = Math.ceil(ms / 3_600_000);
+  if (hours < 48) return `releases in ${hours}h`;
+  return `releases in ${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
