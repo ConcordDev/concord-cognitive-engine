@@ -3,6 +3,8 @@ import { TASK_PROMPTS } from "../lib/prompt-registry.js";
 import { executeToolCall } from "../lib/chat-agent.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { executorForUser, tier1ConnectedForUser } from "../lib/concord-local/tier1-relay.js";
+import { executorForUserTier2, tier2StatusForUser } from "../lib/concord-local/tier2-registry.js";
 // server/domains/agents.js
 // Domain actions for autonomous agents: capability scoring, task routing,
 // swarm coordination, performance benchmarking — plus a real agent runtime:
@@ -192,9 +194,18 @@ export default function registerAgentsActions(registerLensAction) {
     graph_check:  { kind: "read",    live: false },
     metric_read:  { kind: "read",    live: false },
     alert_send:   { kind: "io",      live: false },
-    code_execute: { kind: "io",      live: false },
-    file_read:    { kind: "read",    live: false },
-    file_write:   { kind: "write",   live: false },
+    // Concord Local Tier 2 (paired companion daemon): exec runs only on
+    // the user's paired device, only inside a workspace grant with exec
+    // enabled, under the daemon's own approval gates. Live in catalog;
+    // `connected` is honest per session (see toolCatalog).
+    code_execute: { kind: "io",      live: true, tier: 2, requires: "paired-device-exec", scope: "Runs only on your paired Concord Local device, inside a workspace grant with exec enabled. Without a paired device online with an exec grant: not connected." },
+    // Concord Local Tier 1: live ONLY inside a browser session holding a
+    // folder grant (Settings → Local files). The server alone cannot touch
+    // a user's disk; runTool routes these to ctx.concordLocalTier1 (the
+    // client-relayed grant executor) and otherwise reports not_connected
+    // with the grant instruction instead of inventing file contents.
+    file_read:    { kind: "read",    live: true, tier: 1, requires: "browser-folder-grant", scope: "Reads only inside folders the user granted in this browser session (Settings → Local files), or on a paired Concord Local device (Tier 2 fallback). Without either: not connected." },
+    file_write:   { kind: "write",   live: true, tier: 1, requires: "browser-folder-grant", scope: "read+propose folders get diffs only; a write applies only in read+write mode after the user approves the diff. Falls back to a paired Concord Local device (Tier 2) when no browser grant exists. Without either: not connected." },
   };
   function toolMeta(name) {
     return TOOL_CATALOG[name] || { kind: "compute", live: false };
@@ -233,6 +244,43 @@ export default function registerAgentsActions(registerLensAction) {
     });
     if (!meta.live) {
       return done(false, { notConnected: true, error: `${toolName} is not connected in Concord; no output was produced` });
+    }
+    // Concord Local Tier 1 file tools execute in the user's browser, under
+    // their folder grant — never on this server. The client-relayed
+    // executor arrives on ctx.concordLocalTier1 (core-lib seam); without
+    // it there is no grant in this session and the honest answer is
+    // not_connected with the way to grant, not fabricated contents.
+    if (toolName === "file_read" || toolName === "file_write" || toolName === "code_execute") {
+      // ctx executor wins (tests / in-process); otherwise the live
+      // browser relay for this user (socket grant announcement), then
+      // the paired-device registry (Tier 2). code_execute is Tier 2
+      // only — a browser folder grant can never run commands.
+      const tier1 = toolName === "code_execute"
+        ? null
+        : (ctx?.concordLocalTier1 || executorForUser(userId));
+      const tier2 = (!tier1 || typeof tier1.execute !== "function")
+        ? (ctx?.concordLocalTier2 || executorForUserTier2(userId, { tool: toolName }))
+        : null;
+      const executor = (tier1 && typeof tier1.execute === "function") ? tier1 : tier2;
+      if (!executor || typeof executor.execute !== "function") {
+        return done(false, {
+          notConnected: true,
+          error: toolName === "code_execute"
+            ? "code_execute needs a paired Concord Local device online with an exec-enabled workspace grant: pair your computer in Settings → Local files and enable exec for a workspace. Nothing was run."
+            : `${toolName} needs a folder grant in this browser session (Settings → Local files, Chrome/Edge desktop) or a paired Concord Local device online. No file was read or written.`,
+        });
+      }
+      try {
+        const r = await executor.execute(toolName, stepInput, context);
+        if (!r?.ok) {
+          const notConnected = ["not_connected", "exec_not_granted", "device_revoked"].includes(r?.code);
+          return done(false, { notConnected, error: r?.error || `${toolName} failed on the local device` });
+        }
+        const { ok: _ok, ...rest } = r;
+        return done(true, rest);
+      } catch (e) {
+        return done(false, { error: String(e?.message || e) });
+      }
     }
     try {
       if (toolName === "web_search" || toolName === "dtu_create") {
@@ -291,6 +339,34 @@ export default function registerAgentsActions(registerLensAction) {
     const okCount = steps.filter((st) => st.status === "ok").length;
     return okCount === steps.length ? "completed" : okCount === 0 ? "failed" : "partial";
   };
+
+  // The tool catalog, with honest live/scope per tool. Chat/agent UIs read
+  // this so "live" is never claimed wider than the backing: Tier 1 file
+  // tools are live only under a browser folder grant (see scope).
+  registerLensAction("agents", "toolCatalog", (ctx, _a, _params = {}) => {
+    const tier1Connected = typeof ctx?.concordLocalTier1?.execute === "function" || tier1ConnectedForUser(aActor(ctx));
+    const tier2 = tier2StatusForUser(aActor(ctx));
+    const tier2Connected = typeof ctx?.concordLocalTier2?.execute === "function" || tier2.connected;
+    const tier2ExecConnected = typeof ctx?.concordLocalTier2?.execute === "function" || tier2.execConnected;
+    return {
+      ok: true,
+      result: {
+        tools: Object.entries(TOOL_CATALOG).map(([name, meta]) => ({
+          name,
+          kind: meta.kind,
+          live: meta.live,
+          ...(meta.tier ? { tier: meta.tier } : {}),
+          ...(meta.requires ? { requires: meta.requires } : {}),
+          ...(meta.scope ? { scope: meta.scope } : {}),
+          // Live-in-catalog ≠ connected in this session for grant tools.
+          // File tools connect via a Tier 1 grant OR a paired device;
+          // code_execute only via a paired device with an exec grant.
+          ...(meta.requires === "browser-folder-grant" ? { connected: tier1Connected || tier2Connected } : {}),
+          ...(meta.requires === "paired-device-exec" ? { connected: tier2ExecConnected } : {}),
+        })),
+      },
+    };
+  });
 
   registerLensAction("agents", "executeRun", async (ctx, _a, params = {}) => {
     try {
@@ -354,7 +430,10 @@ export default function registerAgentsActions(registerLensAction) {
           stoppedReason = "token_budget_exceeded";
           break;
         }
-        const stepInput = goal;
+        // File tools accept structured params.toolInput {op,path,query,
+        // content}; every other tool keeps the goal-string step input.
+        const stepInput = (tool === "file_read" || tool === "file_write" || tool === "code_execute") && params.toolInput && typeof params.toolInput === "object"
+          ? params.toolInput : goal;
         const exec = await runTool(ctx, userId, tool, stepInput, agent, stepMaterial(steps));
         tokensSpent += exec.tokens;
 

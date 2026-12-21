@@ -49,6 +49,7 @@ import { isBuildReport } from '@/lib/conkay/build-report';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
 import { ConKayBarStrip } from './ConKayBarStrip';
+import { ConKayLocalSection } from '@/components/concord-local/LensLocalSections';
 
 const BeamViewport = dynamic(() => import('../workspace/BeamViewport'), {
   ssr: false,
@@ -244,6 +245,12 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
               />
             )}
           </div>
+          {/* Concord Local: bind a project folder, export the design into it. */}
+          {!guest && (
+            <div className="min-w-0 border-t border-[color:var(--ws-line)] pt-2">
+              <ConKayLocalSection designId={designId} />
+            </div>
+          )}
         </aside>
 
         {/* Stage */}

@@ -38,6 +38,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { CwBinderPanel } from '@/components/creative-writing/CwBinderPanel';
+import { WritingLocalSection } from '@/components/concord-local/LensLocalSections';
 
 interface PageRow {
   id: string;
@@ -504,6 +505,11 @@ export default function CreativeWritingPage() {
             </div>
           </div>
         </section>
+
+        {/* Concord Local: manuscript files in a granted folder, in place. */}
+        <div className="mt-6 min-w-0">
+          <WritingLocalSection />
+        </div>
 
         <button
           type="button"
