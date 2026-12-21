@@ -2283,6 +2283,7 @@ import createFederationRouter from "./routes/federation.js";
 import registerOAuthRoutes from "./routes/oauth.js";
 import registerConnectorOAuthRoutes from "./routes/connector-oauth.js";
 import { mountDxOAuth } from "./routes/dx-oauth.js";
+import { mountConcordLocal } from "./routes/concord-local.js";
 import createAuditRouter from "./routes/audit.js";
 import createMCPRouter from "./routes/mcp.js";
 import { QualiaEngine, hooks as qualiaHooks } from "./existential/index.js";
@@ -9233,7 +9234,11 @@ globalThis.__concordPlatformInternalLensDenial = (ctx, domain) =>
 // submissions were 401ing on every metric per page load, silently wasting
 // the same 30-req/min anonymous IP bucket real anonymous traffic (including
 // registration) also depends on.
-const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
+// NOTE: Concord Local entries are exact device-auth routes, not the
+// /api/local/device/ prefix: claim is pairing-code scoped; heartbeat/
+// result/approvals are device-token scoped (verified in the route).
+// A prefix entry would also open any future write under it.
+const WRITE_AUTH_PUBLIC_PATHS = ["/api/local/pair/claim", "/api/local/device/heartbeat", "/api/local/device/result", "/api/local/device/approvals", "/api/local/device/approvals/", "/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
 function productionWriteAuthMiddleware(req, res, next) {
   // Authenticated users can write to any endpoint
   if (req.user?.id) return next();
@@ -13366,6 +13371,16 @@ function _serializeState() {
     },
     users: Array.from(STATE.users.values()),
     orgs: Array.from(STATE.orgs.values()),
+    // Concord Local: paired-device registry (hashed tokens only),
+    // institution policy caps, pending phone approvals (token hashed).
+    // Without these keys the registry mirror in tier2-registry.js was
+    // write-only — every restart unpaired every device.
+    concordLocalDevices: Array.isArray(STATE.concordLocalDevices) ? STATE.concordLocalDevices : [],
+    concordLocalPolicy: STATE.concordLocalPolicy && typeof STATE.concordLocalPolicy === "object" ? STATE.concordLocalPolicy : null,
+    concordLocalApprovals: Array.isArray(STATE.concordLocalApprovals) ? STATE.concordLocalApprovals : [],
+    concordLocalBindings: Array.isArray(STATE.concordLocalBindings) ? STATE.concordLocalBindings : [],
+    concordLocalPacks: Array.isArray(STATE.concordLocalPacks) ? STATE.concordLocalPacks : [],
+    concordLocalAssignments: Array.isArray(STATE.concordLocalAssignments) ? STATE.concordLocalAssignments : [],
     apiKeys: Array.from(STATE.apiKeys.values()),
     jobs: activeJobs,
     sources: capArr(STATE.sources, 5000),
@@ -13517,6 +13532,16 @@ function _hydrateState(obj) {
 
   STATE.orgs.clear();
   if (Array.isArray(obj.orgs)) for (const o of obj.orgs) if (o && o.id) STATE.orgs.set(o.id, o);
+
+  // Concord Local registry/policy/approvals: plain arrays/objects on
+  // STATE; the concord-local modules validate records on hydrate
+  // (sanitizeDeviceRecord drops malformed/plaintext-token records).
+  if (Array.isArray(obj.concordLocalDevices)) STATE.concordLocalDevices = obj.concordLocalDevices;
+  if (obj.concordLocalPolicy && typeof obj.concordLocalPolicy === "object") STATE.concordLocalPolicy = obj.concordLocalPolicy;
+  if (Array.isArray(obj.concordLocalApprovals)) STATE.concordLocalApprovals = obj.concordLocalApprovals;
+  if (Array.isArray(obj.concordLocalBindings)) STATE.concordLocalBindings = obj.concordLocalBindings;
+  if (Array.isArray(obj.concordLocalPacks)) STATE.concordLocalPacks = obj.concordLocalPacks;
+  if (Array.isArray(obj.concordLocalAssignments)) STATE.concordLocalAssignments = obj.concordLocalAssignments;
 
   STATE.apiKeys.clear();
   if (Array.isArray(obj.apiKeys)) for (const k of obj.apiKeys) if (k && k.id) STATE.apiKeys.set(k.id, k);
@@ -31689,6 +31714,7 @@ ${_operatorV6Block}` : "";
           const { executeToolCall: _imageTool } = await import("./lib/chat-agent.js");
           return _imageTool(_toolCtx, runMacro, LENS_ACTIONS, call);
         }
+        case "local_file":
         case "list_capabilities":
         case "invoke_capability": {
           // Concord Runtime — one implementation, shared with the agent loop
@@ -41269,6 +41295,11 @@ mountDxOAuth(app, {
     catch { return null; }
   },
 });
+
+// ---- Concord Local Tier 2 (paired companion daemon) ----
+// Pair-start/devices are user-auth; claim/heartbeat/result are
+// code/device-token scoped (see WRITE_AUTH_PUBLIC_PATHS note above).
+mountConcordLocal(app, { requireAuth });
 
 // Backup endpoints extracted to routes/system.js
 
@@ -60837,6 +60868,12 @@ function initChatSocketHandlers(io) {
   // work. CONCORD_CHAT_RATELIMIT=0 disables.
   const _chatBudget = makeEscalationBudget({ perWorldPerMin: Number(process.env.CONCORD_CHAT_PER_MIN) || 60 });
   io.on("connection", (socket) => {
+    // Concord Local Tier 1 relay: this socket may announce a browser
+    // folder grant and answer file tool calls on the ack (the server
+    // never touches the disk). Best-effort; chat works without it.
+    import("./lib/concord-local/tier1-relay.js")
+      .then((m) => m.registerTier1Socket(socket))
+      .catch(() => {});
     socket.on("chat:message", async (data, ack) => {
       try {
         const { sessionId, prompt, lens } = data || {};
