@@ -13,6 +13,7 @@ import {
   registerGeneratedAsset,
 } from '../lib/asset-gen/generate-asset.js';
 import { resolveCurrentBest, promoteVersion } from '../lib/evo-asset/registry.js';
+import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from '../lib/conkay/nextgen/agent-tool.js';
 import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild, buildStepFile, sizeSavedBuild, uncertaintyForSavedBuild } from '../lib/conkay/build/index.js';
 
 const ARCHETYPES = Object.freeze(['sword', 'spear', 'staff', 'mace', 'shield']);
@@ -391,6 +392,13 @@ export default function createConkayDesignRouter({ requireAuth, db }) {
     const userId = req.user?.id || req.user?.userId || null;
     res.json({ ok: true, builds: userId ? listBuilds(db, userId, Number(req.query.limit) || 20) : [] });
   });
+
+  /** POST /api/conkay/solver — headless agent solver tool (compose|direct|catalogue), receipt per call. */
+  router.post('/solver', auth, async (req, res) => {
+    const r = await runAgentSolverTool(req.body || {});
+    res.status(r.ok ? 200 : 422).json(r);
+  });
+  router.get('/solver/tool', auth, (_req, res) => res.json({ ok: true, tool: CONKAY_SOLVER_TOOL }));
 
   return router;
 }

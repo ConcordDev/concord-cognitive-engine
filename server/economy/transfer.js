@@ -5,6 +5,7 @@
 import { recordTransactionBatch, generateTxId, checkRefIdProcessed } from "./ledger.js";
 import { calculateFee, PLATFORM_ACCOUNT_ID, isReservedDebitAccount } from "./fees.js";
 import { validateAmount, validateBalance, validateUsers } from "./validators.js";
+import { assertPaidPurchaseAllowed } from "./money-gate.js";
 
 /**
  * Execute an atomic transfer between two users.
@@ -223,6 +224,13 @@ export function executeMarketplacePurchase(db, { buyerId, sellerId, amount, list
     const existing = checkRefIdProcessed(db, refId);
     if (existing.exists) return { ok: true, idempotent: true, entries: existing.entries };
   }
+
+  // Money-off hard gate (money-gate.js): a paid purchase never settles
+  // while money is off — refused before any ledger row is written.
+  // Price-0 never reaches here (validateAmount rejects < 0.01; free
+  // listings settle ledger-free in marketplace-service).
+  const moneyGate = assertPaidPurchaseAllowed(amount);
+  if (!moneyGate.ok) return moneyGate;
 
   // Validate amount (fast-fail outside transaction)
   const amtCheck = validateAmount(amount);

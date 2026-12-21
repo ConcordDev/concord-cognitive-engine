@@ -11,7 +11,15 @@
 //                           { designId, ops }       → or graph ops [{ node, path, value (SI) }]
 //   conkay_design.list      {}                      → your designs
 //   conkay_design.solvers   {}                      → the solver registry
-//   conkay_design.solve     { text }                → one-shot sizing check: hand calc + FEA + safety factor pass/fail (not saved)
+//   conkay_design.solve     { text }                → one-shot sizing check: hand calc + FEA + safety factor pass/fail (not saved).
+//                           Stated dims/material/support/load are honoured and echoed (stated, verify for
+//                           brackets); defaults only when unstated and labelled assumed (materialAssumed /
+//                           materialCarried / materialNote); contradictory specs refuse by name
+//                           (code contradictory_spec + conflicts), nothing invented to fill them.
+//   conkay_design.solve.direct { solver, target, inputs, tier? } → one direct-call solver (targets []) through its typed
+//                           port schema and solver.select tiers (not saved; same no-sign-in gate as compose/solve).
+//                           Unknown solver/target/input refused by name; missing required inputs are questions;
+//                           NOT_COMPUTED (incl. engine_unavailable) is a labelled result, not an error.
 //   conkay_design.parse-brief { brief }             → numeric targets + unparsed intent
 //   conkay_design.feasibility { brief, bounds? }    → physics bound on whether any design could meet it
 //   conkay_design.from-brief  { brief }             → open a design: system tree + wired requirements
@@ -28,11 +36,15 @@ import { solveDesignText, summarizeDesignSolve } from "../lib/conkay/nlp-design-
 import { parseBrief } from "../lib/conkay/compiler/requirement-parser.js";
 import { checkFeasibility } from "../lib/conkay/compiler/feasibility.js";
 import { compileBrief } from "../lib/conkay/compiler/architectures.js";
-// Registers bracket.plate before any design is opened. Kept off index.js so
-// this solver does not collide with in-flight ConKay solver PRs.
-import "../lib/conkay/physics/solvers/bracket-plate.js";
+// bracket.plate registers via lib/conkay/index.js (imported above) — one registry, one count.
 import { carAcceptanceAsync } from "../lib/conkay/compiler/car-from-library.js";
 import { getMaterial } from "../lib/conkay/materials/index.js";
+import { runChain, validateChain, solverCatalogue } from "../lib/conkay/compose/chain.js";
+import { solveDirect } from "../lib/conkay/compose/direct.js";
+import * as ng from "../lib/conkay/nextgen/store.js";
+import { researchSourcedValue, requireSourcedInput } from "../lib/conkay/nextgen/research-wiring.js";
+import { recordTurn, listTurns, getTurn, verifyTurn } from "../lib/conkay/nextgen/turn-ledger.js";
+import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from "../lib/conkay/nextgen/agent-tool.js";
 
 const SESSION_CACHE_MAX = 64;
 const sessions = new Map(); // designId -> session (LRU by insertion order)
@@ -46,10 +58,14 @@ function cache(id, session) {
   while (sessions.size > SESSION_CACHE_MAX) sessions.delete(sessions.keys().next().value);
 }
 
-function loadRow(db, id, userId) {
+function loadRow(db, id, userId, need = "read") {
   const row = db.prepare("SELECT * FROM conkay_designs WHERE id = ?").get(String(id || ""));
-  if (!row || row.owner_id !== userId) return null; // someone else's design reads as not found
-  return row;
+  if (!row || !userId) return null;
+  let role = row.owner_id === userId ? "owner" : null;
+  if (!role) { try { role = ng.roleFor(db, "design", row.id, userId, row.owner_id); } catch { role = null; } }
+  if (!role) return null; // unshared design reads as not found
+  if (need === "edit" && role === "viewer") return null;
+  return { ...row, _role: role };
 }
 
 /** Rebuild a session from the stored IR and edit log. */
@@ -140,7 +156,52 @@ export function _resetDesignSessionCache() {
 export default function registerConkayDesignActions(registerLensActionRaw) {
   const actions = {};
   const registerLensAction = (domain, name, fn) => { actions[name] = fn; return registerLensActionRaw(domain, name, fn); };
-  registerLensAction("conkay_design", "solvers", () => ({ ok: true, result: { solvers: listSolvers() } }));
+  registerLensAction("conkay_design", "solvers", () => ({ ok: true, result: { solvers: listSolvers(), catalogue: solverCatalogue() } }));
+  // Refusals carry message + result:{errors,questions}: the frontend
+  // lensRun unwrap keeps those, but drops bare errors/questions fields
+  // on a terminal { ok:false, error } node.
+  const refusal = (error, errors = [], questions = []) => ({
+    ok: false, error, errors, questions,
+    message: [...errors, ...questions.map((q) => q.ask)].join(" ") || error,
+    result: { errors, questions },
+  });
+  registerLensAction("conkay_design", "compose", (ctx, _artifact, params) => {
+    let steps = params?.steps;
+    if (!steps && params?.chainId && ctx?.db) {
+      const loaded = ng.loadChain(ctx.db, { chainId: params.chainId, userId: actor(ctx) });
+      if (!loaded.ok) return refusal(loaded.error, [loaded.message || loaded.error]);
+      steps = loaded.chain.steps;
+    }
+    // Researched inputs enter only through the sourced gate (locator/tier/hash).
+    if (Array.isArray(steps)) {
+      steps = JSON.parse(JSON.stringify(steps));
+      for (const step of steps) for (const [port, v] of Object.entries(step.inputs || {})) {
+        if (v && typeof v === "object" && v.sourcedClaimId) {
+          const row = ctx?.db?.prepare("SELECT * FROM conkay_research_claims WHERE id = ? AND user_id = ?").get(String(v.sourcedClaimId), actor(ctx));
+          const claim = row ? { status: row.status, value: row.value, unit: row.unit, locator: row.locator, tier: row.tier, evidence_sha: row.evidence_sha } : null;
+          const gate = requireSourcedInput(claim);
+          if (!gate.ok) return refusal("unsourced_input", [gate.refusal || `input ${step.id}.${port} is not sourced`]);
+          step.inputs[port] = `${gate.input.value} ${gate.input.unit}`;
+          step.sourcedInputs = { ...(step.sourcedInputs || {}), [port]: gate.input };
+        }
+      }
+    }
+    if (!Array.isArray(steps) || !steps.length) return refusal("send steps: [{ id, check, material?, inputs: { port: quantity-with-unit | { from: 'step.output' } } }]");
+    const v = validateChain(steps);
+    if (!v.ok) return refusal("chain_invalid", v.errors, v.questions);
+    const r = runChain(steps);
+    return r.ok ? { ok: true, result: r } : refusal(r.error || "chain_invalid", r.errors || [], r.questions || []);
+  });
+
+  registerLensAction("conkay_design", "solve.direct", async (_ctx, _artifact, params) => {
+    if (!params?.solver) return { ok: false, error: "send solver, target and inputs, e.g. { solver: \"math.linsolve\", target: \"solve\", inputs: { A: [[2,1],[1,3]], b: [5,5] } } — conkay_design.solvers lists every direct solver with its typed ports" };
+    const r = await solveDirect({ solver: params.solver, target: params.target, inputs: params.inputs || {}, tier: params.tier });
+    if (r.ok) return { ok: true, result: r.result, plugs: r.plugs };
+    const errors = r.errors || [], questions = r.questions || [];
+    return { ...r, errors, questions,
+      message: r.message || [...errors, ...questions.map((q) => q.ask)].join(" ") || r.error,
+      result: { errors, questions } };
+  });
 
   registerLensAction("conkay_design", "solve", (_ctx, _artifact, params) => {
     const text = String(params?.text || params?.brief || params?.prompt || "").slice(0, 4000);
@@ -249,7 +310,7 @@ export default function registerConkayDesignActions(registerLensActionRaw) {
 
   registerLensAction("conkay_design", "edit", async (ctx, _artifact, params) => {
     const db = ctx?.db;
-    const row = db && loadRow(db, params?.designId, actor(ctx));
+    const row = db && loadRow(db, params?.designId, actor(ctx), "edit");
     if (!row) return { ok: false, error: "design not found" };
     const s = sessionFor(db, row);
     if (!s.ok) return { ok: false, error: s.error };
@@ -284,7 +345,79 @@ export default function registerConkayDesignActions(registerLensActionRaw) {
     const db = ctx?.db;
     const userId = actor(ctx);
     if (!db || !userId) return { ok: true, result: { designs: [] } };
-    const designs = db.prepare("SELECT id, name, created_at, updated_at FROM conkay_designs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100").all(userId);
+    let designs;
+    try {
+      designs = db.prepare(`SELECT d.id, d.name, d.created_at, d.updated_at,
+        CASE WHEN d.owner_id = ? THEN 'owner' ELSE s.role END AS role
+        FROM conkay_designs d LEFT JOIN conkay_shares s
+          ON s.resource_type='design' AND s.resource_id=d.id AND s.user_id=?
+        WHERE d.owner_id = ? OR s.user_id IS NOT NULL
+        ORDER BY d.updated_at DESC LIMIT 100`).all(userId, userId, userId);
+    } catch {
+      designs = db.prepare("SELECT id, name, created_at, updated_at FROM conkay_designs WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100").all(userId);
+    }
     return { ok: true, result: { designs } };
   });
+
+  // ── Next-gen blockers: chains/ACL/branch/pins/sign-off/room/telemetry ──
+  const ngAction = (name, fn) => registerLensAction("conkay_design", name, async (ctx, _a, params) => {
+    const userId = actor(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "sign in" };
+    if (!ctx?.db) return { ok: false, error: "no database" };
+    try { const r = await fn(ctx.db, userId, params || {}); return r?.ok === false ? r : { ok: true, result: r }; }
+    catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+  ngAction("chain.save", (db, userId, p) => ng.saveChain(db, { ownerId: userId, name: p.name, steps: p.steps, designId: p.designId }));
+  ngAction("chain.load", (db, userId, p) => ng.loadChain(db, { chainId: p.chainId, userId }));
+  ngAction("chain.update", (db, userId, p) => ng.updateChain(db, { chainId: p.chainId, userId, steps: p.steps, name: p.name }));
+  ngAction("chain.list", (db, userId, p) => ng.listChains(db, { userId, designId: p.designId }));
+  ngAction("chain.versions", (db, userId, p) => ng.chainVersions(db, { chainId: p.chainId, userId }));
+  ngAction("chain.share", (db, userId, p) => ng.shareResource(db, { resourceType: "chain", resourceId: p.chainId, grantedBy: userId, userId: p.userId, role: p.role }));
+  ngAction("chain.unshare", (db, userId, p) => ng.unshareResource(db, { resourceType: "chain", resourceId: p.chainId, grantedBy: userId, userId: p.userId }));
+  ngAction("design.share", (db, userId, p) => ng.shareResource(db, { resourceType: "design", resourceId: p.designId, grantedBy: userId, userId: p.userId, role: p.role }));
+  ngAction("design.unshare", (db, userId, p) => ng.unshareResource(db, { resourceType: "design", resourceId: p.designId, grantedBy: userId, userId: p.userId }));
+  ngAction("design.shares", (db, userId, p) => ng.listShares(db, { resourceType: "design", resourceId: p.designId, userId }));
+  ngAction("branch.fork", (db, userId, p) => ng.forkDesign(db, { sourceId: p.designId, userId, name: p.name, baseRevision: p.baseRevision }));
+  ngAction("branch.merge", async (db, userId, p) => {
+    const r = ng.mergeBranch(db, { branchId: p.branchId, userId });
+    if (!r.ok) return r;
+    sessions.delete(r.branch.source_design_id); // replay merged log on next read; failure surfaces there
+    const row = loadRow(db, r.branch.source_design_id, userId);
+    const s = row && sessionFor(db, row);
+    return { ...r, replayOk: !!(s && s.ok), ...(s && !s.ok ? { replayError: s.error } : {}) };
+  });
+  ngAction("branch.list", (db, userId, p) => ng.listBranches(db, { sourceDesignId: p.designId, userId }));
+  ngAction("pin.add", (db, userId, p) => ng.addCommentPin(db, { designId: p.designId, userId, body: p.body, nodeId: p.nodeId, revision: p.revision }));
+  ngAction("pin.list", (db, userId, p) => ng.listCommentPins(db, { designId: p.designId, userId, includeResolved: p.includeResolved !== false }));
+  ngAction("pin.resolve", (db, userId, p) => ng.resolveCommentPin(db, { pinId: p.pinId, userId }));
+  ngAction("signoff.add", (db, userId, p) => ng.addSignoff(db, { designId: p.designId, userId, note: p.note, revision: p.revision }));
+  ngAction("signoff.list", (db, userId, p) => ng.listSignoffs(db, { designId: p.designId, userId }));
+  ngAction("signoff.verify", (db, userId, p) => ng.verifySignoff(db, { signoffId: p.signoffId, userId }));
+  ngAction("room", (db, userId, p) => {
+    const access = ng.designAccess(db, p.designId, userId);
+    if (!access.ok) return access;
+    const shares = { ok: true, shares: db.prepare("SELECT user_id, role FROM conkay_shares WHERE resource_type='design' AND resource_id=?").all(p.designId) };
+    return { ok: true, room: { roomId: `collab:conkay-design:${p.designId}`, designId: p.designId, role: access.role,
+      members: [{ userId: access.row.owner_id, role: "owner" }, ...(shares.ok ? shares.shares.map((s) => ({ userId: s.user_id, role: s.role })) : [])],
+      pins: ng.listCommentPins(db, { designId: p.designId, userId }).pins || [],
+      note: "Design room: share-gated membership + part-anchored pins; live presence rides the collab session room of the same id." } };
+  });
+  ngAction("telemetry.ingest", (db, userId, p) => ng.ingestTelemetry(db, { designId: p.designId, userId, points: p.points }));
+  ngAction("telemetry.query", (db, userId, p) => ng.queryTelemetry(db, { designId: p.designId, userId, sensorId: p.sensorId, from: p.from, to: p.to, limit: p.limit }));
+  ngAction("telemetry.latest", (db, userId, p) => ng.latestTelemetry(db, { designId: p.designId, userId, sensorId: p.sensorId }));
+  ngAction("telemetry.drift", (db, userId, p) => ng.telemetryDrift(db, { designId: p.designId, userId, sensorId: p.sensorId, from: p.from, to: p.to }));
+  registerLensAction("conkay_design", "research.value", async (ctx, _a, p) => {
+    const userId = actor(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "sign in" };
+    const r = await researchSourcedValue({ db: ctx?.db, userId, subject: p?.subject, property: p?.property, unit: p?.unit, materialClass: p?.materialClass, query: p?.query });
+    return { ok: true, result: r };
+  });
+  ngAction("turn.record", (db, userId, p) => recordTurn(db, { userId, designId: p.designId, prompt: p.prompt, brain: p.brain, model: p.model, toolCalls: p.toolCalls, plugTrace: p.plugTrace, evidenceSha: p.evidenceSha, receiptIds: p.receiptIds }));
+  ngAction("turn.list", (db, userId, p) => ({ ok: true, turns: listTurns(db, { userId, designId: p.designId, limit: p.limit }) }));
+  ngAction("turn.verify", (db, userId, p) => { const row = db.prepare("SELECT * FROM conkay_turn_ledger WHERE id = ?").get(String(p.turnId || "")); if (!row || row.user_id !== userId) return { ok: false, error: "not_found" }; return { ok: true, verification: verifyTurn(row) }; });
+  registerLensAction("conkay_design", "agent.solver", async (_ctx, _a, p) => {
+    const r = await runAgentSolverTool(p || {});
+    return r.ok ? { ok: true, result: r } : r;
+  });
+  registerLensAction("conkay_design", "agent.tool", () => ({ ok: true, result: { tool: CONKAY_SOLVER_TOOL } }));
 }

@@ -10,6 +10,7 @@
  *   hood  — under the hood: the solver's receipt for the study, or a
  *           design's live build stream;
  *   duct  — the sheet-metal duct takeoff (chart, pieces, flat patterns, job sheet);
+ *   chain — the solver chain editor (typed plugs between checks, provenance trace);
  *   guest — the public demo: the same workshop with nothing stored.
  * /lenses/conkay, /conkay/demo, /conkay/designs[/id[/live]] and
  * /conkay/workbench all mount this component.
@@ -26,7 +27,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  ArrowLeft, Boxes, PanelLeftClose, PanelLeftOpen, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen,
+  ArrowLeft, Boxes, PanelLeftClose, PanelLeftOpen, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen, Workflow,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DISPLAY_LABELS, VIEW_LABELS, utilizationColor, type DisplayMode, type ViewPreset } from '@/lib/conkay/beam-view';
@@ -45,7 +46,9 @@ import { KayHome } from './KayHome';
 import { useWorkshopController, type LiveBuild as LiveBuildState, type WorkshopController } from './useWorkshopController';
 import { BuildReportCard } from './BuildReportCard';
 import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
+import { ChainEditor } from './ChainEditor';
 import { isBuildReport } from '@/lib/conkay/build-report';
+import { studyIsOnTable, viewportTitle } from '@/lib/conkay/viewport-state';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
 import { ConKayBarStrip } from './ConKayBarStrip';
@@ -63,13 +66,14 @@ function TableLoading({ label }: { label: string }) {
   return <div className="flex h-full items-center justify-center text-sm text-[color:var(--ws-muted)]"><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> {label}</div>;
 }
 
-export type WorkshopView = 'table' | 'wall' | 'hood' | 'duct';
+export type WorkshopView = 'table' | 'wall' | 'hood' | 'duct' | 'chain';
 
 const VIEWS: Array<{ id: WorkshopView; label: string; icon: typeof Box; key: string }> = [
-  { id: 'table', label: 'Table', icon: Box, key: 'g t' },
+  { id: 'table', label: 'Build', icon: Box, key: 'g t' },
   { id: 'wall', label: 'Wall', icon: LayoutGrid, key: 'g w' },
   { id: 'hood', label: 'Under the hood', icon: Cpu, key: 'g h' },
   { id: 'duct', label: 'Duct takeoff', icon: Ruler, key: 'g d' },
+  { id: 'chain', label: 'Solver chain', icon: Workflow, key: 'g c' },
 ];
 
 export interface WorkshopProps {
@@ -101,7 +105,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   // Set when the person sends something; a build that follows opens the Workshop.
   const asked = useRef(false);
 
-  // A newly designed object comes down onto the table through go(), so
+  // A newly designed object comes down onto the proving ground through go(), so
   // the URL follows (?design=<id>) and a reload lands on it.
   const goRef = useRef<(v: WorkshopView, d: string | null) => void>(() => {});
   const c = useWorkshopController({
@@ -116,7 +120,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   useEffect(() => {
     const qv = params.get('view');
     const qd = params.get('design');
-    if (qv === 'table' || qv === 'wall' || qv === 'hood' || qv === 'duct') setViewState(qv);
+    if (qv === 'table' || qv === 'wall' || qv === 'hood' || qv === 'duct' || qv === 'chain') setViewState(qv);
     if (qd) setDesignId(qd);
     const qb = params.get('build');
     if (qb) void c.openBuild(qb);
@@ -171,7 +175,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
       <ConKayBarStrip c={c} />
       {/* Phone / tablet: the three panes as tabs */}
       <div role="tablist" aria-label="Workspace panels" className="m-2 flex gap-1 rounded-full border border-[color:var(--ws-line)] p-1 lg:hidden">
-        {([['model', 'Table', Boxes], ['chat', 'Kay', MessageSquare], ['browse', 'Browse', PanelLeft]] as const).map(([id, label, Icon]) => (
+        {( [['model', 'Build', Boxes], ['chat', 'Kay', MessageSquare], ['browse', 'Browse', PanelLeft]] as const).map(([id, label, Icon]) => (
           <button key={id} role="tab" type="button" aria-selected={c.mobileTab === id} onClick={() => c.setMobileTab(id)}
             className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 text-sm', c.mobileTab === id ? 'bg-[color:var(--ws-arc-soft)] text-[color:var(--ws-arc)]' : 'text-[color:var(--ws-muted)]')}>
             <Icon className="h-4 w-4" aria-hidden /> {label}
@@ -185,7 +189,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
         {/* Folded rail (desktop): the views as icons, one click to unfold. */}
         {!railOpen && (
           <aside data-testid="workshop-rail-folded" className="ws-glass hidden min-h-0 flex-col items-center gap-1 rounded-xl py-2 lg:flex">
-            <button type="button" onClick={() => setRailOpen(true)} aria-label="Show the workshop menu" title="Show the workshop menu" data-testid="workshop-rail-open"
+            <button type="button" onClick={() => setRailOpen(true)} aria-label="Show the Proving Ground menu" title="Show the Proving Ground menu" data-testid="workshop-rail-open"
               className="rounded-md p-2 text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]"><PanelLeftOpen className="h-4 w-4" aria-hidden /></button>
             <button type="button" onClick={toKay} aria-label="Back to the conversation" title="Back to the conversation"
               className="rounded-md p-2 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-text)]"><ArrowLeft className="h-4 w-4" aria-hidden /></button>
@@ -203,16 +207,16 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
           <div className="flex items-start justify-between gap-2 px-2 pt-1">
             <div>
               <div className="ws-glow-text text-[17px] font-semibold tracking-[0.32em] text-[color:var(--ws-arc)]">CONKAY</div>
-              <div className="ws-label mt-0.5">The workshop</div>
+              <div className="ws-label mt-0.5">The Proving Ground</div>
             </div>
-            <button type="button" onClick={() => setRailOpen(false)} aria-label="Fold the workshop menu" title="Fold the workshop menu" data-testid="workshop-rail-fold"
+            <button type="button" onClick={() => setRailOpen(false)} aria-label="Fold the Proving Ground menu" title="Fold the Proving Ground menu" data-testid="workshop-rail-fold"
               className="hidden rounded-md p-1.5 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-text)] lg:block"><PanelLeftClose className="h-4 w-4" aria-hidden /></button>
           </div>
           <button type="button" onClick={toKay} data-testid="back-to-kay"
             className="flex items-center gap-2 rounded-md border border-[color:var(--ws-line-strong)] px-2.5 py-1.5 text-[13px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)]">
             <ArrowLeft className="h-4 w-4" aria-hidden /> Back to the conversation
           </button>
-          <nav aria-label="Workshop views" className="flex flex-col gap-0.5">
+          <nav aria-label="Proving Ground views" className="flex flex-col gap-0.5">
             {VIEWS.map((v) => (
               <button key={v.id} type="button" onClick={() => go(v.id)} aria-current={view === v.id ? 'page' : undefined}
                 className={cn('flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] tracking-wide transition-colors',
@@ -235,10 +239,10 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
                 onCreateWorkspace={c.createWorkspace}
                 materials={c.materials}
                 materialId={c.inputs.materialId}
-                onMaterial={(id) => { c.setInputs({ ...c.inputs, materialId: id }); c.setDesign(null); c.ws.startBeam(); c.setMobileTab('model'); go('table', null); }}
-                onOpenModel={(name, dims, materialId, partId) => { c.ws.openModel(name, dims, materialId, partId); c.setDesign(null); c.setViewMesh(null); c.setMobileTab('model'); go('table', null); }}
-                onNewStudy={() => { c.ws.resetStudy(); c.setDesign(null); c.setViewMesh(null); c.setMobileTab('model'); go('table', null); }}
-                onOpenShowcase={(id, label) => { c.setDesign({ kind: 'showcase', id, label }); c.setMobileTab('model'); go('table', null); }}
+                onMaterial={(id) => { c.setInputs({ ...c.inputs, materialId: id }); c.setDesign(null); c.setBuild(null); c.setViewMesh(null); c.setSelectedPart(null); c.setBlank(false); c.ws.startBeam(); c.setMobileTab('model'); go('table', null); }}
+                onOpenModel={(name, dims, materialId, partId) => { c.openSavedModel(name, dims, materialId, partId); go('table', null); }}
+                onNewStudy={() => { c.newDesign(); go('table', null); }}
+                onOpenShowcase={(id, label) => { c.openShowcase(id, label); go('table', null); }}
                 onAskAboutDtu={(d) => void c.openDtu(d.id, d.title)}
                 refreshKey={c.refreshKey}
               />
@@ -251,9 +255,10 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
           {view === 'table' && (designId ? <DesignOnTable id={designId} onBack={closeDesign} /> : <StudyTable c={c} logOpen={logOpen} onOpenLog={() => setLogOpen(true)} />)}
           {view === 'wall' && <Wall c={c} onOpenDesign={openDesign} />}
           {view === 'duct' && <DuctTakeoffPanel guest={guest} />}
+          {view === 'chain' && <ChainEditor guest={guest} />}
           {view === 'hood' && (designId ? <HoodDesign id={designId} onBack={() => go('table', designId)} /> : <HoodStudy c={c} onTable={() => go('table', null)} />)}
           {(view !== 'table' || !designId) && (
-            <VoiceComposer variant="workshop" busy={c.busy || c.status === 'solving'} placeholder={c.build ? 'Ask Kay about this build, or describe something new to build' : undefined} onSend={(t) => { if (view !== 'table' || designId) go('table', null); void c.send(t); }} speakText={c.speak} lastLine={logOpen ? null : lastKayLine(c)} />
+            <VoiceComposer variant="workshop" busy={false} placeholder={c.busy || c.status === 'solving' ? 'Kay is working — send anyway and it queues, visibly, in order' : c.build ? 'Ask Kay about this build, or describe something new to build' : undefined} hint={c.queue.length ? `${c.queue.length} queued — runs next, in order. Cancel in Kay's log.` : undefined} onSend={(t) => { if (view !== 'table' || designId) go('table', null); void c.send(t); }} speakText={c.speak} lastLine={logOpen ? null : lastKayLine(c)} />
           )}
         </div>
 
@@ -297,6 +302,9 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
     } : null
   ), [result, fresh]);
   const meshOk = Boolean(viewMesh && ((Array.isArray(viewMesh.positions) && Array.isArray(viewMesh.indices) && viewMesh.positions.length >= 9) || (typeof viewMesh.url === 'string' && /^\/api\/media\/[^/]+\/stream$/.test(viewMesh.url))));
+  const blankTable = c.blank && !design && !viewMesh && !report;
+  const tableTitle = viewportTitle(c.table);
+  const studyOnTable = studyIsOnTable(c.table);
   const led = status === 'solving' ? 'bg-[color:var(--ws-amber)] animate-pulse' : fresh ? 'bg-[color:var(--ws-go)] shadow-[0_0_8px_var(--ws-go)]' : 'bg-[color:var(--ws-faint)]';
 
   return (
@@ -306,8 +314,10 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
         <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', led)} aria-hidden />
-            {viewMesh || report ? (
-              <span className="min-w-0 max-w-[16rem] truncate text-sm font-medium capitalize text-[color:var(--ws-text)]" data-testid="viewport-model-title">{(viewMesh || build)?.title || 'ConKay model'}</span>
+            {blankTable ? (
+              <span className="min-w-0 max-w-[16rem] truncate text-sm font-medium text-[color:var(--ws-text)]" data-testid="viewport-model-title">New design</span>
+            ) : !studyOnTable ? (
+              <span className="min-w-0 max-w-[16rem] truncate text-sm font-medium capitalize text-[color:var(--ws-text)]" data-testid="viewport-model-title">{tableTitle || 'ConKay model'}</span>
             ) : (
               <input value={inputs.name} onChange={(e) => setInputs({ ...inputs, name: e.target.value.slice(0, 80) })} aria-label="Study name"
                 className="min-w-0 max-w-[16rem] truncate bg-transparent text-sm font-medium tracking-wide text-[color:var(--ws-text)] focus:outline-none focus:ring-1 focus:ring-[color:var(--ws-line-strong)]" />
@@ -323,19 +333,20 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
             <button type="button" onClick={() => c.setShowDims((v) => !v)} aria-pressed={c.showDims} title={c.showDims ? 'Hide dimensions' : 'Show dimensions'} aria-label={c.showDims ? 'Hide dimensions' : 'Show dimensions'} className="rounded-md p-1.5 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-arc)]">
               {c.showDims ? <Eye className="h-4 w-4" aria-hidden /> : <EyeOff className="h-4 w-4" aria-hidden />}
             </button>
-            <button type="button" onClick={() => void c.openSave()} disabled={busy} title="Save model" aria-label="Save model" aria-expanded={c.saveOpen} className="rounded-md p-1.5 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-arc)] disabled:opacity-50">
+            <button type="button" onClick={() => void c.openSave()} disabled={busy || !studyOnTable} title={studyOnTable ? 'Save model' : 'Save applies to the beam study — a design/build on the table is already saved under its own name'} aria-label="Save model" aria-expanded={c.saveOpen} className="rounded-md p-1.5 text-[color:var(--ws-muted)] hover:bg-[color:var(--ws-arc-soft)] hover:text-[color:var(--ws-arc)] disabled:opacity-50">
               <Save className="h-4 w-4" aria-hidden />
             </button>
           </div>
         </div>
 
+        <SpecStrip c={c} />
         {c.saveOpen && <SaveStrip c={c} />}
-        {c.buildError ? <p role="alert" className="absolute inset-x-3 top-11 z-20 rounded-md border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-deep)] px-3 py-2 text-[12px] text-[color:var(--ws-amber)]">{c.buildError}</p> : null}
+        {c.buildError ? <p role="alert" className="absolute inset-x-3 top-[4.75rem] z-20 rounded-md border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-deep)] px-3 py-2 text-[12px] text-[color:var(--ws-amber)]">{c.buildError}</p> : null}
 
         {design && <DesignPane design={design} onClose={() => c.setDesign(null)} />}
         {!report && c.liveBuild ? <LiveBuildStrip live={c.liveBuild} parts={viewMesh?.partRanges?.length ?? c.liveBuild.parts ?? 0} /> : null}
-        {!design && !viewMesh && !report && ws.fresh && status !== 'loading' && (
-          <StartScreen busy={busy} onPick={(t) => void c.send(t)} onBeam={ws.startBeam} />
+        {!design && !viewMesh && !report && (blankTable || ws.fresh) && status !== 'loading' && (
+          <StartScreen busy={false} onPick={(t) => void c.send(t)} onBeam={() => { c.setBlank(false); ws.startBeam(); }} />
         )}
         {viewMesh && meshOk ? (
           <>
@@ -345,20 +356,22 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
               extents_mm={viewMesh.extents_mm} partList={viewMesh.partList} partRanges={viewMesh.partRanges} engineering={viewMesh.engineering}
               partStatus={report?.partStatus ?? c.liveBuild?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? c.setSelectedPart : undefined}
               blueprint={!report && !!c.liveBuild}
-              className="absolute inset-x-0 bottom-0 top-10" testId="viewport-model"
+              className="absolute inset-x-0 bottom-0 top-[4.75rem]" testId="viewport-model"
               partsPanel={!report}
               partsHeader={<button type="button" data-testid="viewport-back" onClick={() => c.setViewMesh(null)} className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to study</button>}
             />
             {report ? (
               <BuildReportCard report={report} title={build?.title} onClose={closeBuild}
                 selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref}
-                className="absolute z-20 bg-[color:var(--ws-glass-strong)] max-sm:inset-x-2 max-sm:bottom-2 max-sm:max-h-[48%] sm:right-3 sm:top-[4.75rem] sm:max-h-[calc(100%-5.5rem)] sm:w-72 sm:max-w-[calc(100%-1.5rem)]" />
+                className="absolute z-20 bg-[color:var(--ws-glass-strong)] max-sm:inset-x-2 max-sm:bottom-2 max-sm:max-h-[48%] sm:right-3 sm:top-[7.5rem] sm:max-h-[calc(100%-5.5rem)] sm:w-72 sm:max-w-[calc(100%-1.5rem)]" />
             ) : null}
           </>
         ) : report ? (
           <div className="absolute inset-0 flex items-start justify-center overflow-y-auto px-3 pb-3 pt-11">
             <BuildReportCard report={report} title={build?.title} onClose={closeBuild} onEdit={c.editBuild} onSize={c.sizeBuild} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} className="w-full max-w-xl" />
           </div>
+        ) : blankTable ? (
+          <div data-testid="viewport-blank" className="absolute inset-0" aria-label="Blank design table" />
         ) : (
           <BeamViewport
             dims={inputs.dims} support={inputs.support} utilization={c.utilization} view={c.view} display={c.display} showDims={c.showDims}
@@ -367,8 +380,8 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
           />
         )}
 
-        {!viewMesh && !report && (
-          <div className="ws-glass absolute left-3 top-11 z-10 w-52 max-w-[calc(100%-1.5rem)] rounded-lg">
+        {!viewMesh && !report && !blankTable && !design && (
+          <div className="ws-glass absolute left-3 top-[4.75rem] z-10 w-52 max-w-[calc(100%-1.5rem)] rounded-lg">
             <button type="button" onClick={() => c.setParamsOpen((v) => !v)} aria-expanded={c.paramsOpen} className="flex w-full items-center justify-between px-3 py-2">
               <span className="ws-label flex items-center gap-1.5"><SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> Parameters</span>
               {c.paramsOpen ? <ChevronUp className="h-3.5 w-3.5 text-[color:var(--ws-muted)]" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5 text-[color:var(--ws-muted)]" aria-hidden />}
@@ -376,7 +389,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
             {c.paramsOpen && (
               <div className="border-t border-[color:var(--ws-line)] px-3 pb-3 pt-2">
                 <ParameterPanel ref={c.paramRef} inputs={inputs} materials={c.materials} onChange={setInputs} />
-                <button type="button" onClick={() => void c.send('run fea')} disabled={busy}
+                <button type="button" onClick={() => void c.send('run fea')} title={busy ? 'Kay is busy — this queues and runs next' : undefined}
                   className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-[color:var(--ws-arc)] py-1.5 text-xs font-semibold tracking-wide text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(89,227,255,0.35)] transition-[filter] hover:brightness-110 disabled:opacity-60">
                   {status === 'solving' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />} Run FEA
                 </button>
@@ -385,8 +398,8 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
           </div>
         )}
 
-        {!viewMesh && (
-          <div className="absolute right-3 top-11 z-10 flex max-w-[60%] flex-wrap items-center justify-end gap-1.5">
+        {!viewMesh && !blankTable && (
+          <div className="absolute right-3 top-[4.75rem] z-10 flex max-w-[60%] flex-wrap items-center justify-end gap-1.5">
             {c.utilization && (c.display === 'stress' || c.display === 'wire-stress') && (
               <div className="ws-glass hidden items-center gap-1.5 rounded-md px-2 py-1 sm:flex">
                 <span className="ws-label">Utilization</span>
@@ -400,7 +413,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
         )}
 
         {/* Readouts float on the table's lower edge. */}
-        {!viewMesh && !design && (
+        {!viewMesh && !design && !blankTable && (
           <div className="absolute inset-x-3 bottom-3 z-10 space-y-1.5">
             {ws.notice && <p role="status" className="ws-glass flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-xs text-[color:var(--ws-amber)]"><Loader2 className="h-3 w-3 animate-spin" aria-hidden /> {ws.notice}</p>}
             {ws.error && status === 'error' && <p role="alert" className="ws-glass w-fit rounded-md px-2 py-1 text-xs text-[color:var(--ws-red)]">{ws.error}</p>}
@@ -413,7 +426,50 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
           </div>
         )}
       </div>
+      <RunHistory c={c} />
     </section>
+  );
+}
+
+function SpecStrip({ c }: { c: WorkshopController }) {
+  const mat = c.materials.find((m) => m.id === c.inputs.materialId);
+  const report = c.build?.report && isBuildReport(c.build.report) ? c.build.report : null;
+  const buildMat = report?.parts.find((p) => p.material)?.material;
+  const run = c.runs[c.runs.length - 1];
+  const studyOnTable = studyIsOnTable(c.table);
+  const state = c.status === 'solving' || c.busy ? 'Running' : c.blank && !report ? 'Blank' : run && (report || studyOnTable) ? run.verdict.replace('_', ' ') : 'Ready';
+  return (
+    <div data-testid="pg-spec-strip" className="pg-spec absolute inset-x-3 top-10 z-10 flex flex-wrap items-center gap-x-4 gap-y-0.5 rounded-md border border-[color:var(--ws-line)] bg-[color:var(--ws-glass-strong)] px-2.5 py-1 text-[color:var(--ws-muted)]">
+      <span>Material: <b className="text-[color:var(--ws-text)]">{buildMat || (studyOnTable ? mat?.label || c.inputs.materialId : '—')}</b></span>
+      <span>Units: <b className="text-[color:var(--ws-text)]">mm / N / MPa</b></span>
+      <span>Run <b className="text-[color:var(--ws-text)]">#{String((run?.n ?? 0) + (c.busy ? 1 : 0)).padStart(3, '0')}</b></span>
+      <span className={state === 'PASS' ? 'text-[color:var(--ws-go)]' : state === 'FAIL' ? 'text-[color:var(--ws-red)]' : state === 'MISMATCH' || state === 'NOT CHECKED' ? 'text-[color:var(--ws-amber)]' : ''}>● {state}</span>
+    </div>
+  );
+}
+
+function RunHistory({ c }: { c: WorkshopController }) {
+  const [compare, setCompare] = useState<number[]>([]);
+  if (!c.runs.length) return null;
+  const picked = c.runs.filter((r) => compare.includes(r.n));
+  return (
+    <div data-testid="pg-run-history" className="ws-glass rounded-xl px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="ws-label">Run history</span>
+        {picked.length === 2 && <span className="ws-num truncate text-[11px] text-[color:var(--ws-muted)]">#{picked[0].n} {picked[0].verdict}: {picked[0].detail} → #{picked[1].n} {picked[1].verdict}: {picked[1].detail}</span>}
+      </div>
+      <div className="mt-1.5 flex gap-1.5 overflow-x-auto pb-0.5">
+        {c.runs.slice(-8).map((r) => (
+          <button key={r.n} type="button" data-verdict={r.verdict} aria-pressed={compare.includes(r.n)} title={`${r.label} — ${r.detail}`}
+            onClick={() => setCompare((cur) => cur.includes(r.n) ? cur.filter((x) => x !== r.n) : [...cur.slice(-1), r.n])}
+            className="pg-run shrink-0 text-left text-[11px] text-[color:var(--ws-muted)]">
+            <span className="ws-num text-[color:var(--ws-text)]">Run {String(r.n).padStart(3, '0')}</span>{' '}
+            <b className={r.verdict === 'PASS' ? 'text-[color:var(--ws-go)]' : r.verdict === 'FAIL' ? 'text-[color:var(--ws-red)]' : 'text-[color:var(--ws-amber)]'}>{r.verdict.replace('_', ' ')}</b>
+            <span className="block max-w-[11rem] truncate">{r.detail}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -467,7 +523,7 @@ function SaveStrip({ c }: { c: WorkshopController }) {
 
 function DesignOnTable({ id, onBack }: { id: string; onBack: () => void }) {
   return (
-    <section aria-label="Design on the table" className="ws-table ws-corners min-h-0 flex-1 overflow-y-auto rounded-xl border border-[color:var(--ws-line)] p-3 sm:p-4">
+    <section aria-label="Design in Build" className="ws-table ws-corners min-h-0 flex-1 overflow-y-auto rounded-xl border border-[color:var(--ws-line)] p-3 sm:p-4">
       <DesignBuilder id={id} embedded onBack={onBack} />
     </section>
   );
@@ -480,7 +536,7 @@ function Wall({ c, onOpenDesign }: { c: WorkshopController; onOpenDesign: (id: s
     <section aria-label="The wall" className="ws-table ws-corners min-h-0 flex-1 overflow-y-auto rounded-xl border border-[color:var(--ws-line)] p-4 sm:p-6">
       <header className="mb-4">
         <h1 className="ws-glow-text text-[22px] font-semibold tracking-[0.18em] text-[color:var(--ws-text)]">THE WALL</h1>
-        <p className="mt-1 text-[13px] text-[color:var(--ws-muted)]">Everything built in here. Open one and it comes down onto the table.</p>
+        <p className="mt-1 text-[13px] text-[color:var(--ws-muted)]">Everything built in here. Open one and it comes down onto the proving ground.</p>
       </header>
       <DesignsIndex embedded onOpen={onOpenDesign} />
       {c.guest ? (
@@ -490,7 +546,7 @@ function Wall({ c, onOpenDesign }: { c: WorkshopController; onOpenDesign: (id: s
           <div>
             <h2 className="ws-label mb-2">Your models</h2>
             <div className="ws-glass rounded-lg p-2">
-              <ModelsPanel refreshKey={c.refreshKey} onOpenModel={(name, dims, materialId, partId) => { c.ws.openModel(name, dims, materialId, partId); c.setDesign(null); c.setViewMesh(null); onOpenDesign(''); }} />
+              <ModelsPanel refreshKey={c.refreshKey} onOpenModel={(name, dims, materialId, partId) => { c.openSavedModel(name, dims, materialId, partId); onOpenDesign(''); }} />
             </div>
           </div>
           <div>
@@ -516,13 +572,13 @@ function HoodStudy({ c, onTable }: { c: WorkshopController; onTable: () => void 
       <header className="mb-4 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="ws-glow-text text-[22px] font-semibold tracking-[0.18em] text-[color:var(--ws-text)]">UNDER THE HOOD</h1>
-          <p className="mt-1 text-[13px] text-[color:var(--ws-muted)]">The solver&rsquo;s receipt for what&rsquo;s on the table — every number, where it came from, and what wasn&rsquo;t checked.</p>
+          <p className="mt-1 text-[13px] text-[color:var(--ws-muted)]">The solver&rsquo;s receipt for what&rsquo;s on the proving ground — every number, where it came from, and what wasn&rsquo;t checked.</p>
         </div>
-        <button type="button" onClick={onTable} className="rounded-md border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[12px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to the table</button>
+        <button type="button" onClick={onTable} className="rounded-md border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[12px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to Build</button>
       </header>
       {!r ? (
         <p className="ws-glass rounded-lg p-4 text-[13px] text-[color:var(--ws-muted)]">
-          {result ? 'The inputs changed since the last solve, so its receipt no longer describes the table. Run FEA again.' : 'Nothing solved yet. Run FEA and the solver’s receipt lands here.'}
+          {result ? 'The inputs changed since the last solve, so its receipt no longer describes the build. Run FEA again.' : 'Nothing solved yet. Run FEA and the solver’s receipt lands here.'}
         </p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -585,7 +641,7 @@ function HoodDesign({ id, onBack }: { id: string; onBack: () => void }) {
           <h1 className="ws-glow-text text-[22px] font-semibold tracking-[0.18em] text-[color:var(--ws-text)]">UNDER THE HOOD</h1>
           <p className="mt-1 text-[13px] text-[color:var(--ws-muted)]">How this design got made — each iteration, the check that failed, the candidates and what changed.</p>
         </div>
-        <button type="button" onClick={onBack} className="rounded-md border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[12px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to the table</button>
+        <button type="button" onClick={onBack} className="rounded-md border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[12px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to Build</button>
       </header>
       <LiveBuild id={id} embedded />
     </section>

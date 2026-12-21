@@ -49,6 +49,11 @@ import {
 
 import { publishArtifact, purchaseArtifact } from "../economy/creative-marketplace.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 // ── In-Memory SQLite Helper ─────────────────────────────────────────────
 
 let Database;

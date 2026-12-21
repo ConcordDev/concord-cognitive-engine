@@ -151,16 +151,25 @@ export function toConfirm(takeoff, enteredJob = {}) {
   if (takeoff?.status === "needs_input") return takeoff.needs.map((n) => ({ item: n.field, kind: "missing", why: n.why }));
   if (!takeoff || takeoff.status !== "complete") return [];
   const pu = takeoff.units.pressure, u = takeoff.units.length;
+  // Values as actually used (entered, or explicitly-requested defaults the
+  // takeoff labelled in defaultsApplied — never shown as entered values).
+  const eff = takeoff.inputs?.job || j;
+  const defaulted = new Set((takeoff.defaultsApplied || []).map((d) => d.field));
+  const kindFor = (...fields) => (fields.some((f) => defaulted.has(f)) ? "default" : "confirm");
   const items = [
-    { item: "pressure class", kind: "confirm", value: `${j.pressureClass} ${pu}`, why: `it picks the gauge${takeoff.label ? "" : " and reinforcement"} row in the ${takeoff.label ? "reference" : "shop"} chart; confirm it against the job's duct specification` },
-    { item: "seam type", kind: "confirm", value: `${j.seam?.type}, pocket ${j.seam?.pocket} ${u}, flange ${j.seam?.flange} ${u}`, why: "the allowances are the values entered; confirm them against the shop's seam machine" },
-    { item: "connector", kind: "confirm", value: `${j.connector?.type}, end allowance ${j.connector?.endAllowance} ${u}${j.connector?.driveExtra === undefined ? ", no drive turn-over" : `, drive extra ${j.connector.driveExtra} ${u}`}`, why: "added at every piece end and to every drive" },
+    { item: "pressure class", kind: kindFor("job.pressureClass"), value: `${eff.pressureClass} ${pu}`, why: `it picks the gauge${takeoff.label ? "" : " and reinforcement"} row in the ${takeoff.label ? "reference" : "shop"} chart; confirm it against the job's duct specification` },
+    { item: "seam type", kind: kindFor("job.seam.type", "job.seam.pocket", "job.seam.flange"), value: `${eff.seam?.type}, pocket ${eff.seam?.pocket} ${u}, flange ${eff.seam?.flange} ${u}`, why: "confirm the allowances against the shop's seam machine" },
+    { item: "connector", kind: kindFor("job.connector.type", "job.connector.endAllowance", "job.connector.driveExtra"), value: `${eff.connector?.type}, end allowance ${eff.connector?.endAllowance} ${u}${eff.connector?.driveExtra === undefined ? ", no drive turn-over" : `, drive extra ${eff.connector.driveExtra} ${u}`}`, why: "added at every piece end and to every drive" },
     takeoff.label ? { item: "shop chart", kind: "missing", value: takeoff.label, why: `the gauges are from "${takeoff.chart?.name}" (${takeoff.chart?.source?.citation}), not the shop's chart; confirm them against the shop's own chart before fabrication` } : { item: "shop chart", kind: takeoff.validation?.shop?.status === "shop_chart" ? "confirm" : "missing", value: `${takeoff.chart?.name} (${takeoff.chart?.source?.citation})`, why: takeoff.validation?.shop?.status === "shop_chart" ? "the gauge, weight and reinforcement come only from this chart; confirm it is the current one" : "the chart is not marked as the shop's own; load the shop's chart" },
   ];
+  const itemised = new Set(["job.pressureClass", "job.seam.type", "job.seam.pocket", "job.seam.flange", "job.connector.type", "job.connector.endAllowance", "job.connector.driveExtra", "job.sizeBasis", "job.construction", "job.bend.rollKFactor"]);
+  for (const d of takeoff.defaultsApplied || []) {
+    if (!itemised.has(d.field)) items.push({ item: d.field, kind: "default", value: String(d.value), why: d.why });
+  }
   if (j.sizeBasis === undefined) items.push({ item: "size basis", kind: "default", value: "inside (airway) dimensions", why: "sizes were read as inside dimensions; say sizeBasis \"outside\" if they are outside" });
   if (j.construction === undefined && takeoff.pieces.some((p) => p.kind === "rect_straight")) items.push({ item: "straight duct construction", kind: "default", value: "two L-shaped halves", why: "say construction \"one_piece\" if the shop wraps it in one piece" });
   if (j.bend?.rollKFactor === undefined && takeoff.pieces.some((p) => /round|elbow|offset/.test(p.kind))) items.push({ item: "rolled arc K-factor", kind: "default", value: "0.5", why: "rolled arcs (round duct, wrappers, gores) are developed on mid-thickness" });
-  const fromChart = [...new Set(takeoff.pieces.filter((p) => p.gauge.radiusFrom !== "job.bend.insideRadius" || p.gauge.kFactorFrom !== "job.bend.kFactor").map((p) => p.gauge.gauge))];
+  const fromChart = [...new Set(takeoff.pieces.filter((p) => (p.gauge.radiusFrom === "chart minInsideRadius" || p.gauge.kFactorFrom === "chart kFactor")).map((p) => p.gauge.gauge))];
   if (fromChart.length) items.push({ item: "brake radius and K-factor", kind: "confirm", value: `from the chart for gauge ${fromChart.join(", ")}`, why: "confirm they match the brake tooling the job runs on" });
   if (takeoff.pieces.some((p) => p.vanes)) items.push({ item: "turning vanes", kind: "confirm", value: "count = ⌊diagonal ÷ spacing⌋", why: "confirm the vane count and spacing convention with the shop" });
   const roundedUp = takeoff.pieces.filter((p) => p.gauge.chartRow?.roundedUp || p.gauge.chartRow?.pressureRoundedUp);

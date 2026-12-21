@@ -9,6 +9,7 @@
 
 import { isBuildReport, type BuildReport } from '@/lib/conkay/build-report';
 import { LensBarSlot } from '@/components/shell/LensBarSlot';
+import { studyIsOnTable, viewportTitle } from '@/lib/conkay/viewport-state';
 import type { WorkshopController } from './useWorkshopController';
 
 type Tone = 'go' | 'fail' | 'idle';
@@ -41,10 +42,12 @@ function Cell({ label, children, className }: { label: string; children: React.R
 
 export function ConKayBarStrip({ c }: { c: WorkshopController }) {
   const report = c.build?.report && isBuildReport(c.build.report) ? c.build.report : null;
-  const title = (c.viewMesh || c.build)?.title || (c.design ? c.inputs.name : null);
-  if (!title && !report && !c.result) return null;
+  // The drawing is what's on the table — a design is labelled by its own
+  // name, never the stale study behind it; a blank table has no block.
+  const title = viewportTitle(c.table);
+  if (!title) return null;
 
-  const checks = checksCell(report, c.result, c.ws.stale);
+  const checks = checksCell(report, studyIsOnTable(c.table) ? c.result : null, c.ws.stale);
   const units = report ? Array.from(new Set(Object.values(report.units))).join(' · ') : 'mm · N · MPa';
 
   return (
