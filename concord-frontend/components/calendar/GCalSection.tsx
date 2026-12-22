@@ -177,7 +177,7 @@ export function GCalSection() {
     };
     try {
       const r = await lensRun({ domain: 'calendar', action: 'calendars-update', input: { id: cal.id, visible: !cal.visible } });
-      if (r.data?.ok === false) undo(r.data?.error);
+      if (r.data?.ok === false) undo(r.data?.error ?? undefined);
     } catch (err) { console.error('[GCal] toggleCal', err); undo(); }
   }
 
