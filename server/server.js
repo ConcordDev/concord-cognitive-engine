@@ -9015,6 +9015,15 @@ function authMiddleware(req, res, next) {
   // (see the "/api/chat" alwaysPublic removal comment above — that removal
   // was correct, this is the narrow, correct replacement for this one path).
   if (req.method === "GET" && /^\/api\/chat\/share\/[^/]+$/.test(req.path)) return next();
+  // Calendar public booking + invite pages (Almanac steps 8/10) and the
+  // subscribe feed (step 14): token-addressed, each route below calls
+  // one hardcoded calendar handler directly, never /api/lens/run. The
+  // token resolves server-side to exactly one schedule/invite/feed.
+  if (req.method === "GET" && /^\/api\/calendar\/book\/[^/]+$/.test(req.path)) return next();
+  if (req.method === "POST" && /^\/api\/calendar\/book\/[^/]+(\/cancel)?$/.test(req.path)) return next();
+  if (req.method === "GET" && /^\/api\/calendar\/invite\/[^/]+$/.test(req.path)) return next();
+  if (req.method === "POST" && /^\/api\/calendar\/invite\/[^/]+\/rsvp$/.test(req.path)) return next();
+  if (req.method === "GET" && /^\/api\/calendar\/subscribe\/[^/]+$/.test(req.path)) return next();
 
   // Public share viewers for creative proof links, published event pages,
   // shared docs pages and experience clips/reels. Token/slug-scoped; each kind
@@ -9233,7 +9242,7 @@ globalThis.__concordPlatformInternalLensDenial = (ctx, domain) =>
 // submissions were 401ing on every metric per page load, silently wasting
 // the same 30-req/min anonymous IP bucket real anonymous traffic (including
 // registration) also depends on.
-const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
+const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
 function productionWriteAuthMiddleware(req, res, next) {
   // Authenticated users can write to any endpoint
   if (req.user?.id) return next();
@@ -64508,6 +64517,115 @@ app.get("/api/chat/share/:token", async (req, res) => {
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
+});
+
+
+// Calendar public pages (Almanac steps 8/10/14): booking page, invite
+// RSVP page, subscribe feed. Same security shape as the chat/animation
+// share routes above — hardcoded action names, handler invoked
+// directly, token is the only caller-supplied identifier and resolves
+// server-side to exactly one schedule/invite/feed. Anonymous writes
+// are rate-limited per endpoint and again per token in the domain.
+function _runCalendarPublicAction(action, data) {
+  const handler = LENS_ACTIONS.get(action);
+  if (!handler) return { ok: false, error: "calendar_unavailable" };
+  const virtualCtx = { db: STATE?.db || globalThis._concordDB, actor: null, state: STATE };
+  return handler(virtualCtx, { id: null, domain: "calendar", type: "domain_action", data, meta: {} }, data);
+}
+
+app.get("/api/calendar/book/:token", async (req, res) => {
+  try {
+    const result = await _runCalendarPublicAction("calendar.public-booking-page", {
+      token: String(req.params.token || "").slice(0, 120),
+      date: typeof req.query.date === "string" ? req.query.date.slice(0, 10) : undefined,
+    });
+    if (!result?.ok) return res.status(404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.post("/api/calendar/book/:token", perEndpointRateLimit("write.calendar-book"), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const result = await _runCalendarPublicAction("calendar.public-book", {
+      token: String(req.params.token || "").slice(0, 120),
+      slotStartUtc: b.slotStartUtc, name: b.name, email: b.email,
+      note: b.note, answers: b.answers,
+    });
+    if (!result?.ok) return res.status(400).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.post("/api/calendar/book/:token/cancel", perEndpointRateLimit("write.calendar-book"), async (req, res) => {
+  try {
+    const result = await _runCalendarPublicAction("calendar.public-book-cancel", {
+      token: String(req.params.token || "").slice(0, 120),
+      cancelToken: String(req.body?.cancelToken || "").slice(0, 120),
+    });
+    if (!result?.ok) return res.status(400).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.get("/api/calendar/invite/:token", async (req, res) => {
+  try {
+    const result = await _runCalendarPublicAction("calendar.invite-public-view", {
+      token: String(req.params.token || "").slice(0, 120),
+    });
+    if (!result?.ok) return res.status(404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.post("/api/calendar/invite/:token/rsvp", perEndpointRateLimit("write.calendar-rsvp"), async (req, res) => {
+  try {
+    const result = await _runCalendarPublicAction("calendar.invite-public-rsvp", {
+      token: String(req.params.token || "").slice(0, 120),
+      rsvp: req.body?.rsvp,
+    });
+    if (!result?.ok) return res.status(400).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+app.get("/api/calendar/subscribe/:token", async (req, res) => {
+  try {
+    const result = await _runCalendarPublicAction("calendar.public-subscribe-feed", {
+      token: String(req.params.token || "").slice(0, 120),
+    });
+    if (!result?.ok) return res.status(404).json(result);
+    res.setHeader("Content-Type", "text/calendar; charset=utf-8");
+    res.send(result.result.ics);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+// Calendar reminders heartbeat (step 13): due reminders reach the bell
+// with no page open. ~1 min cadence (frequency 4 x 15s tick).
+registerHeartbeat("calendar-reminders", {
+  frequency: 4,
+  scope: "global",
+  handler: async () => {
+    const handler = LENS_ACTIONS.get("calendar.reminders-sweep");
+    if (!handler) return;
+    await handler(
+      { db: STATE?.db || globalThis._concordDB, actor: { system: true, userId: "system" }, state: STATE },
+      { id: null, domain: "calendar", type: "domain_action", data: {}, meta: {} },
+      {},
+    );
+  },
 });
 
 // tokenPrefix: kinds addressed by a bearer token only accept the strong

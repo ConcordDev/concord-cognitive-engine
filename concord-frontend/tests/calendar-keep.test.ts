@@ -23,12 +23,13 @@ const event = {
 
 describe('calendar keep', () => {
   it('names a saved event only when the server returned an id', () => {
-    expect(eventSavedSentence('evt_abc')).toBe('Event saved. evt_abc. Google Calendar was not used.');
-    expect(eventUpdatedSentence('evt_abc')).toBe('Event updated. evt_abc. Google Calendar was not used.');
-    expect(eventOnCalendarSentence('evt_abc')).toBe('On your calendar. evt_abc');
+    expect(eventSavedSentence('evt_abc', 'Family')).toBe('Saved to Family.');
+    expect(eventSavedSentence('evt_abc')).not.toMatch(/evt_|Google/);
+    expect(eventUpdatedSentence('evt_abc', 'Family')).toBe('Saved to Family.');
+    expect(eventOnCalendarSentence('evt_abc', 'Family')).toBe('On Family.');
     expect(eventSavedSentence('')).toBeNull();
     expect(eventSavedSentence('pending_1')).toBeNull();
-    expect(eventNotSavedSentence('title required')).toBe('Not saved. title required. Google Calendar was not used.');
+    expect(eventNotSavedSentence('title required')).toBe('Not saved. title required');
     expect(eventIdFromResult({ ok: true, result: { event: { id: 'evt_abc' } } })).toBe('evt_abc');
     expect(eventIdFromResult({ ok: false, result: null })).toBe('');
   });
@@ -55,7 +56,7 @@ describe('calendar keep', () => {
       ok: true,
       result: { post: { id: 'pst_1', privacy: 'private', citedDtuId: 'dtu_9' } },
     });
-    expect(ok.text).toBe('Sent DTU dtu_9 to your Timeline as private post pst_1. Google Calendar was not updated.');
+    expect(ok.text).toBe('Sent to your Timeline as a private post.');
     expect(sendEventDtuOutcome('dtu_9', { ok: false, error: 'refused' }).text).toMatch(/^Not sent/);
     expect(sendEventDtuOutcome('dtu_9', {
       ok: true,
@@ -77,7 +78,7 @@ describe('calendar keep', () => {
       result: { draft: { id: 'th_1', status: 'draft', citedDtuId: 'dtu_9' } },
     });
     expect(ok.claimed).toBe(true);
-    expect(ok.text).toMatch(/Drafted in Thread as th_1, citing dtu_9/);
+    expect(ok.text).toBe('Drafted in Thread. Not posted.');
     expect(draftEventInThreadOutcome('dtu_9', {
       ok: true,
       result: { draft: { id: 'th_2', status: 'draft', citedDtuId: 'other' } },

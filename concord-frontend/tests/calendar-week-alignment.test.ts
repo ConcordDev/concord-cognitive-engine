@@ -14,7 +14,7 @@ const week = src.slice(src.indexOf('const renderWeekView'), src.indexOf('const r
 
 describe('FIX-calendar-003 — week view column alignment structure', () => {
   it('the week root is the single scroll container', () => {
-    expect(week).toContain('className="relative flex-1 overflow-y-auto"');
+    expect(week).toContain('ref={weekScrollRef} className="relative min-h-0 flex-1 overflow-y-auto"');
   });
   it('header + all-day rows sit in one sticky wrapper inside the scroller', () => {
     const stickyAt = week.indexOf('sticky top-0 z-20 bg-lattice-deep');

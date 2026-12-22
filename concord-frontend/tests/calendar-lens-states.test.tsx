@@ -189,10 +189,11 @@ describe('calendar lens — four UX states', () => {
   it('EMPTY: shows the honest empty CTA when there are no events', async () => {
     setBackend({ events: [] });
     const { getByText, getByTitle } = render(<CalendarLensPage />);
+    // Round-2 Almanac: the empty state is the first-run offers, and the
+    // one sky CTA is the masthead New button (no floating pill).
     await waitFor(() =>
-      expect(getByText(/No events scheduled yet/i)).toBeInTheDocument(),
+      expect(getByText(/Connect Google Calendar/i)).toBeInTheDocument(),
     );
-    // The page's one CTA is the floating "+ Event" (north star 08).
     expect(getByTitle(/New event/i)).toBeInTheDocument();
   });
 

@@ -709,7 +709,7 @@ api.interceptors.response.use(
         if (isBackgroundFetch) {
           // If the refresh was already attempted and failed, the session is
           // truly dead. Toast once per ~30s so the user knows without spam.
-          if ((error.config as InternalAxiosRequestConfig & { _authRetried?: boolean })?._authRetried) {
+          if ((error.config as InternalAxiosRequestConfig & { _authRetried?: boolean })?._authRetried && !isPublicPagePath(window.location.pathname)) {
             const now = Date.now();
             if (now > _sessionExpiredToastShownUntil) {
               _sessionExpiredToastShownUntil = now + SESSION_EXPIRED_TOAST_DEBOUNCE_MS;

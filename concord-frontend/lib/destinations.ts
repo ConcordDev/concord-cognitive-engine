@@ -78,8 +78,10 @@ export const DESTINATIONS: DestinationDef[] = [
   // resolve; the tab strip lives inside app/lenses/frontier/page.tsx
   // itself).
   { id: 'frontier', name: 'Frontier', icon: Rocket, group: 'knowledge' },
-  { id: 'calendar', name: 'Calendar', icon: CalendarDays, group: 'knowledge',
-    absorbs: ['events', 'event-timeline', 'sessions'] },
+  // Calendar absorbs nothing: event-timeline is a platform event log and
+  // sessions is the resume service (calendar dossier step 15) — neither
+  // is a calendar, so neither rides Calendar's tab strip.
+  { id: 'calendar', name: 'Calendar', icon: CalendarDays, group: 'knowledge' },
   { id: 'agents', name: 'Agents', icon: Bot, group: 'knowledge',
     absorbs: ['personas'] },
   // Comms

@@ -54,7 +54,7 @@ export function CalendarEventSearch({ onPick }: { onPick: (date: Date) => void }
   return (
     <div className="relative">
       <label htmlFor={`${id}-q`} className="sr-only">Search events</label>
-      <div className="flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2">
+      <div className="flex items-center gap-1.5 rounded-md border px-2" style={{ borderColor: 'var(--alm-lines)' }}>
         <Search className="h-3.5 w-3.5 text-lattice-muted" aria-hidden />
         <input
           id={`${id}-q`}
@@ -68,7 +68,7 @@ export function CalendarEventSearch({ onPick }: { onPick: (date: Date) => void }
         />
       </div>
       {hits !== null && (
-        <div id={`${id}-results`} role="region" aria-label="Event search results" className="absolute right-0 z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-white/10 bg-zinc-950 p-1 shadow-xl">
+        <div id={`${id}-results`} role="region" aria-label="Event search results" className="absolute right-0 z-30 mt-1 w-[min(18rem,calc(100vw-2rem))] rounded-lg border p-1 shadow-xl" style={{ background: 'var(--alm-surface)', borderColor: 'var(--alm-lines)' }}>
           {busy && hits.length === 0 ? <p className="px-2 py-1.5 text-[12px] text-lattice-muted">Searching…</p>
             : error ? <p role="alert" className="px-2 py-1.5 text-[12px] text-red-300">{error}</p>
             : hits.length === 0 ? <p className="px-2 py-1.5 text-[12px] text-lattice-muted">No events match “{q.trim()}”.</p>

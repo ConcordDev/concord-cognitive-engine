@@ -17,7 +17,10 @@ const RANGE = { rangeStart: "2027-01-01", rangeEnd: "2027-01-10" };
 let eventId;
 
 beforeEach(() => {
-  globalThis._concordSTATE = {};
+  globalThis._concordSTATE = { users: new Map([
+    ["u_erin", { id: "u_erin", username: "erin", email: "erin@example.com" }],
+    ["u_frank", { id: "u_frank", username: "frank", email: "frank@example.com" }],
+  ]) };
   const c = call("events-create", {
     title: "Design sync", start: "2027-01-04T10:00:00.000Z", end: "2027-01-04T11:00:00.000Z",
     attendees: ["@alice", "bob@example.com"],
@@ -56,32 +59,32 @@ describe("attendees round-trip", () => {
 });
 
 describe("invites", () => {
-  it("send creates pending invites, dedupes, and mirrors guests onto attendees", () => {
-    const r = call("invites-send", { eventId, guests: ["@erin", "bob@example.com"] });
+  it("send creates pending invites, dedupes, and mirrors guests onto attendees", async () => {
+    const r = await call("invites-send", { eventId, guests: ["@erin", "bob@example.com"] });
     assert.equal(r.ok, true);
     // Dedupe is against the invite list (empty here), not the attendee list.
     assert.equal(r.result.sent, 2);
-    const again = call("invites-send", { eventId, guests: ["@erin"] });
+    const again = await call("invites-send", { eventId, guests: ["@erin"] });
     assert.equal(again.result.sent, 0, "re-sending to the same guest dedupes");
     const list = call("invites-list", { eventId });
     assert.equal(list.result.rsvpCounts.pending, list.result.count);
-    assert.ok(listed().attendees.includes("@erin"), "guest mirrored onto the event for ICS export");
+    assert.ok(listed().attendees.includes("erin"), "guest mirrored onto the event for ICS export");
   });
 
-  it("rsvp by token records the response; revoke removes the invite", () => {
-    const r = call("invites-send", { eventId, guests: ["@frank"] });
+  it("rsvp by token records the response; revoke removes the invite", async () => {
+    const r = await call("invites-send", { eventId, guests: ["@frank"] });
     const inv = r.result.invites[0];
-    const resp = call("invite-rsvp", { token: inv.token, rsvp: "accepted" });
+    const resp = map.get("invite-rsvp")({ actor: { userId: "u_frank" }, userId: "u_frank" }, { data: {} }, { token: inv.token, rsvp: "accepted" });
     assert.equal(resp.ok, true);
     assert.equal(resp.result.invite.rsvp, "accepted");
     assert.ok(resp.result.invite.respondedAt);
-    assert.equal(call("invite-rsvp", { token: inv.token, rsvp: "maybe" }).ok, false);
+    assert.equal(map.get("invite-rsvp")({ actor: { userId: "u_frank" }, userId: "u_frank" }, { data: {} }, { token: inv.token, rsvp: "maybe" }).ok, false);
     assert.equal(call("invite-revoke", { id: inv.id }).ok, true);
     assert.equal(call("invites-list", { eventId }).result.count, 0);
   });
 
-  it("invites-send requires a real event and at least one guest", () => {
-    assert.equal(call("invites-send", { eventId: "evt_nope", guests: ["@x"] }).ok, false);
-    assert.equal(call("invites-send", { eventId, guests: [] }).ok, false);
+  it("invites-send requires a real event and at least one guest", async () => {
+    assert.equal((await call("invites-send", { eventId: "evt_nope", guests: ["@x"] })).ok, false);
+    assert.equal((await call("invites-send", { eventId, guests: [] })).ok, false);
   });
 });
