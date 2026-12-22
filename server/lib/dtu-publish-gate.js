@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { candidateOf } from "./verify-gate/service.js";
 import { collectWebSources } from "./dtu-grounding.js";
 import { shelfOf, needsPublishCheck } from "./dtu-shelf.js";
+import { alternativeMusicDenial, musicPilot } from "./dtu-product.js";
 
 export const bodyHashOf = (dtu) => createHash("sha256").update(String(candidateOf(dtu).body || "")).digest("hex");
 
@@ -30,8 +31,15 @@ export function currentReceipt(dtu) {
 /**
  * @returns {null | { error: string, message: string }} null when the DTU may be published
  */
-export function publishGateDenial(dtu) {
+export function publishGateDenial(dtu, { reviewedMusic = false } = {}) {
   if (!dtu) return { error: "not_found", message: "DTU not found." };
+  if (!reviewedMusic) {
+    const denial = alternativeMusicDenial(dtu);
+    if (denial) return denial;
+  }
+  if (musicPilot() && ["imported", "acquired"].includes(dtu.origin?.kind) && dtu.type !== "media") {
+    return { error: "distribution_review_required", message: "A private copy is not distribution permission." };
+  }
   const s = shelfOf(dtu);
   if (s.shelf === "system") return { error: "private_shelf", message: `This is ${s.reason}; system rows are not published.` };
   if (s.shelf === "records" && s.reason === "personal context") return { error: "private_shelf", message: "This is personal context (chat memory, notes, records); it is not published." };

@@ -125,7 +125,7 @@ export function LibraryView({ initialTab, onTab, onRelease, onArtist }: {
 
       {tab === 'purchases' && !error && (purchases === null ? <TileSkeleton /> : purchases.length ? (
         <Grid>{purchases.map((r) => <ReleaseTile key={r.id} release={r} onOpen={onRelease} onArtist={() => onArtist(r.artist)} />)}</Grid>
-      ) : <Empty title="No purchases yet">When you buy a release it lives here, in full, for good.</Empty>)}
+      ) : <Empty title="No purchases yet">Find purchased releases and their listening rights here.</Empty>)}
 
       {tab === 'songs' && !error && (songs === null ? <TileSkeleton n={1} /> : songs.length ? <SongList tracks={songs} onRadio={(t) => void radio(t)} testId="ln-saved-songs" lists={lists || []} onAdd={(trackId, playlistId) => void addTo(trackId, playlistId)} /> : <Empty title="No saved songs">Tap the heart next to any song to keep it here.</Empty>)}
 

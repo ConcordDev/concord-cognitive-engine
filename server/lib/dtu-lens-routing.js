@@ -34,6 +34,7 @@ export const KIND_LENS_MAP = Object.freeze({
   dynamical_system: "robotics", control_theory: "robotics",
   physics: "physics", quantum: "physics", mechanics: "physics",
   algorithm: "code", ml_model: "ml", dataset: "ml",
+  music_release: "music", music_track: "music", recording: "music",
 });
 
 const isStr = (v) => typeof v === "string" && v.length > 0;

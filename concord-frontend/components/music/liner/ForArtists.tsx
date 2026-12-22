@@ -17,7 +17,11 @@ import { analyzeFile } from '@/lib/music/analyze';
 import { fmtCC, fmtDuration, MAX_TRACK_UPLOAD_BYTES, music, trackTooLargeMessage, TYPE_LABEL, uploadCover, uploadTrackFile, type ArtistCard, type Release } from './linerApi';
 import { Cover, Empty } from './parts';
 
-interface Mine { releases: Release[]; artist: ArtistCard | null; salesGrossCC: number; creatorPoolCC: number }
+interface Mine {
+  releases: Release[]; artist: ArtistCard | null; salesGrossCC: number; creatorPoolCC: number;
+  settledCC?: number;
+  settlements?: Array<{ releaseId: string; amount: number; title?: string; type: string; paidAt: string }>;
+}
 interface Upload { name: string; stage: 'analysing' | 'uploading' | 'adding' | 'done' | 'error'; progress: number; note?: string }
 
 /** How long measuring may delay an upload. Past this, the file goes up without numbers. */
@@ -103,10 +107,18 @@ export function ForArtists({ onRelease, onArtist, focusId, onFocus }: {
       {mine && (
         <div className="mb-8 grid gap-3 sm:grid-cols-3" data-testid="ln-earnings">
           <Stat label="Releases out" value={String(mine.releases.filter((r) => r.status === 'published').length)} />
-          <Stat label="Sales" value={fmtCC(mine.salesGrossCC)} />
-          <Stat label="Your 95% creator pool" value={fmtCC(mine.creatorPoolCC)} hint="Paid to your wallet the moment each sale settles. Remixes share it with the artists they came from." />
+          <Stat label="Legacy sales estimate" value={fmtCC(mine.salesGrossCC)} hint="Earlier purchases at today's prices, before fees and royalty splits." />
+          {mine.settledCC != null && <Stat label="Reviewed releases · settled" value={fmtCC(mine.settledCC)} hint="Your ledger credits from sales and royalties." />}
         </div>
       )}
+      {!!mine?.settlements?.length && <details className="mb-6">
+        <summary className="cursor-pointer text-sm font-semibold">Recent payouts</summary>
+        {mine.settlements.map((p, i) => <button type="button" key={`${p.releaseId}-${i}`} onClick={() => onRelease(p.releaseId)}
+          className="ln-row flex w-full justify-between gap-3 px-2 py-2 text-left text-sm">
+          <span>{p.type === 'ROYALTY_PAYOUT' ? 'Royalty' : 'Sale'} · {p.title || p.releaseId} · {p.paidAt.slice(0, 10)}</span>
+          <span className="ln-mono">{fmtCC(p.amount)}</span>
+        </button>)}
+      </details>}
 
       <div className="grid gap-8 xl:grid-cols-[20rem_minmax(0,1fr)]">
         <aside>
@@ -172,6 +184,9 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
   const [credits, setCredits] = useState(r.credits.length ? r.credits : [{ role: '', name: '' }]);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [evidence, setEvidence] = useState('');
+  const [signedVersion, setSignedVersion] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const files = useRef<HTMLInputElement>(null);
@@ -250,6 +265,19 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
     if (u.ok && u.result) onChange(u.result.release); else showToast('error', u.error || 'Not removed.');
   };
 
+  const submit = async () => {
+    if (!r.review?.version || dirty || signedVersion !== r.review.version) return;
+    setSubmitting(true);
+    const result = await music<{ release: Release }>('release-submit', {
+      id: r.id, version: signedVersion, policy: r.review.policy, attest: true, evidence: evidence.trim(),
+    });
+    setSubmitting(false);
+    if (!result.ok || !result.result) { showToast('error', result.error || 'Submission failed.'); return; }
+    onChange(result.result.release);
+    setEvidence('');
+    setSignedVersion(null);
+  };
+
   const publish = async () => {
     if (dirty && !(await save())) return;
     setPublishing(true);
@@ -270,6 +298,12 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
   const checks: Array<[boolean, string]> = [[!!form.title.trim(), 'A title'], [r.tracks.length > 0, 'At least one song'], [r.type !== 'single' || r.tracks.length <= 3, 'A single holds up to 3 songs']];
   const ready = checks.every(([ok]) => ok);
   const price = Number(form.priceCC);
+
+  if (r.offerVersion) return <div className="ln-card p-5">
+    <h2 className="ln-serif text-2xl">{r.title}</h2>
+    <p className="my-3 text-sm">{r.available ? 'Reviewed release' : 'Off sale'} · Terms are fixed. Start a new release to change them.</p>
+    <button type="button" onClick={onView} className="ln-btn ln-btn-primary h-10 px-4">View release</button>
+  </div>;
 
   return (
     <div className="ln-card ln-rise p-4 sm:p-6" data-testid="ln-editor">
@@ -391,10 +425,26 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
         {form.streaming === 'preview' && price === 0 ? ' Previews only apply to priced releases.' : ''}
       </p>
 
+      {r.review && <section className="mt-5 space-y-3 border-t ln-rule pt-4 text-sm">
+        <h3 className="ln-eyebrow">Distribution permission</h3>
+        <p role="status">{dirty ? 'Save your changes before review.' : r.review.error || 'Permission reviewed for this version.'}</p>
+        {!dirty && r.review.status === 'unsigned' && !!r.review.version && <>
+          <Field label="Private evidence reference"><input className="ln-input h-9 w-full px-2" aria-label="Private evidence reference" maxLength={100} value={evidence} onChange={e => setEvidence(e.target.value)} /></Field>
+          <p>Use the case reference supplied by the review team. Do not enter documents or personal information.</p>
+          <label className="flex items-start gap-2">
+            <input type="checkbox" checked={signedVersion === r.review.version} onChange={e => setSignedVersion(e.target.checked ? r.review?.version ?? null : null)} />
+            <span>I sign as the person responsible for this release. I have credited contributors and have permission to distribute these tracks and artwork on the terms above.</span>
+          </label>
+          <button type="button" className="ln-btn ln-btn-quiet h-10 px-4" onClick={() => void submit()}
+            disabled={submitting || !r.credits.length || signedVersion !== r.review.version || !/^[a-zA-Z0-9_-]{3,100}$/.test(evidence.trim())}>
+            {submitting ? 'Submitting…' : 'Sign and submit for review'}
+          </button>
+        </>}
+      </section>}
       <div className="mt-6 flex flex-wrap items-center gap-2 border-t ln-rule pt-4">
         <button type="button" onClick={() => void save()} disabled={!dirty || saving} className="ln-btn ln-btn-quiet h-10 px-5 text-sm" data-testid="ln-save">{saving && <Loader2 className="h-4 w-4 animate-spin" />} Save</button>
         {!out && (
-          <button type="button" onClick={() => void publish()} disabled={!ready || publishing} className="ln-btn ln-btn-primary h-10 px-6 text-sm" data-testid="ln-publish">
+          <button type="button" onClick={() => void publish()} disabled={!ready || publishing || (!!r.review && (dirty || r.review.status !== 'allow'))} className="ln-btn ln-btn-primary h-10 px-6 text-sm" data-testid="ln-publish">
             {publishing && <Loader2 className="h-4 w-4 animate-spin" />} Publish {TYPE_LABEL[r.type]}
           </button>
         )}

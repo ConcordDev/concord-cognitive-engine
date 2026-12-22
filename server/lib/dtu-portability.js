@@ -142,6 +142,11 @@ export function exportUserCorpus(db, userId, opts = {}) {
     }
   }
 
+  // Receipts travel as references only. The receiving instance must ask the
+  // issuer; an envelope cannot mint media grants or carry restricted bytes.
+  const receipts = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='dtu_music_receipts'").get()
+    ? db.prepare(`SELECT copy_id,release_id,dtu_id,version,paid_at,price FROM dtu_music_receipts
+        WHERE buyer=? ORDER BY paid_at DESC LIMIT ?`).all(userId, limit) : [];
   const dtus_sha256 = sha256(canonicalStringify(dtus));
   const citations_sha256 = sha256(canonicalStringify(citations));
   const attachments_sha256 = attachments.length ? sha256(canonicalStringify(attachments)) : null;
@@ -157,7 +162,9 @@ export function exportUserCorpus(db, userId, opts = {}) {
     citations,
     economy_ledger: ledger,
     attachments,
+    ...(receipts.length ? { listening_receipts: receipts } : {}),
     hashes: {
+      ...(receipts.length ? { receipts_sha256: sha256(canonicalStringify(receipts)) } : {}),
       dtus_sha256,
       citations_sha256,
       ...(attachments_sha256 ? { attachments_sha256 } : {}),
@@ -192,6 +199,12 @@ export function validateEnvelope(envelope) {
   if (!Array.isArray(envelope.dtus)) return { ok: false, reason: "dtus_missing", error: "dtus_missing" };
 
   const expectedDtuHash = envelope.hashes?.dtus_sha256;
+  if (envelope.listening_receipts || envelope.hashes?.receipts_sha256) {
+    if (!Array.isArray(envelope.listening_receipts) ||
+        sha256(canonicalStringify(envelope.listening_receipts)) !== envelope.hashes?.receipts_sha256) {
+      return { ok: false, reason: "receipt_hash_mismatch", error: "receipt_hash_mismatch" };
+    }
+  }
   if (expectedDtuHash) {
     const recomputed = sha256(canonicalStringify(envelope.dtus));
     if (recomputed !== expectedDtuHash) return { ok: false, reason: "dtu_hash_mismatch", error: "dtu_hash_mismatch" };
@@ -235,6 +248,8 @@ export async function importEnvelope(db, envelope, opts = {}) {
   if (!validation.ok) return validation;
 
   const stats = { dtus: 0, citations: 0, economy: 0, skipped: 0 };
+  if (envelope.listening_receipts?.length) stats.pendingIssuerConfirmation = envelope.listening_receipts.length;
+  const inserted = new Set();
 
   // @sql-loop-ok: import is idempotent per dtu.id, so the per-row
   // SELECT is the contract (skip-if-exists). Caller-bounded by
@@ -243,16 +258,23 @@ export async function importEnvelope(db, envelope, opts = {}) {
     try {
       const exists = db.prepare(`SELECT id FROM dtus WHERE id = ?`).get(dtu.id);
       if (exists) { stats.skipped++; continue; }
+      const metadata = opts.importerId ? {
+        origin: { kind: "imported", format: "pack", recordedAt: new Date().toISOString() },
+        sourceCreator: dtu.creator_id,
+        importedMetadata: dtu.meta_json,
+      } : dtu.meta_json;
       db.prepare(`
         INSERT INTO dtus (id, type, title, creator_id, data,
-                          skill_level, total_experience, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                          skill_level, total_experience, created_at${opts.importerId ? ", visibility, owner_user_id" : ""})
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?${opts.importerId ? ", 'private', ?" : ""})
       `).run(
-        dtu.id, dtu.kind, dtu.title, dtu.creator_id,
-        typeof dtu.meta_json === "string" ? dtu.meta_json : JSON.stringify(dtu.meta_json || {}),
+        dtu.id, dtu.kind, dtu.title, opts.importerId || dtu.creator_id,
+        typeof metadata === "string" ? metadata : JSON.stringify(metadata || {}),
         dtu.skill_level || 1, dtu.total_experience || 0,
         dtu.created_at || Math.floor(Date.now() / 1000),
+        ...(opts.importerId ? [opts.importerId] : []),
       );
+      inserted.add(dtu.id);
       stats.dtus++;
     } catch { stats.skipped++; }
   }
@@ -279,7 +301,7 @@ export async function importEnvelope(db, envelope, opts = {}) {
     catch { storeArtifact = null; }
     if (storeArtifact) {
       for (const att of envelope.attachments) {
-        if (!att || !att.base64 || !att.dtuId) { stats.skipped++; continue; }
+        if (!att || !att.base64 || !att.dtuId || (opts.importerId && !inserted.has(att.dtuId))) { stats.skipped++; continue; }
         try {
           const buf = Buffer.from(att.base64, "base64");
           await storeArtifact(att.dtuId, buf, att.mime || "application/octet-stream", att.name || "attachment");

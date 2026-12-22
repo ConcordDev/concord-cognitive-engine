@@ -33,7 +33,10 @@ export default function registerDtuPortabilityMacros(register) {
   register("dtu_portability", "import", async (ctx, input = {}) => {
     const db = ctx?.db;
     if (!db) return { ok: false, reason: "no_db", error: "no_db" };
+    const importerId = ctx?.actor?.userId;
+    if (!importerId || importerId === "anon") return { ok: false, reason: "no_actor", error: "no_actor" };
     return await importEnvelope(db, input.envelope, {
+      importerId,
       importCitations: input.importCitations !== false,
       importAttachments: input.importAttachments !== false,
     });

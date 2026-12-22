@@ -13,6 +13,7 @@ import { economyAudit } from "./audit.js";
 import { isEmergentAccount } from "./emergent-accounts.js";
 import logger from '../logger.js';
 import { canListOnMarketplace } from "../lib/source-attribution.js";
+import { alternativeMusicDenial, musicPilot } from "../lib/dtu-product.js";
 
 function uid(prefix = "lst") {
   return `${prefix}_` + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -68,6 +69,8 @@ export function createListing(db, {
   const roundedPrice = Math.round(priceNum * 100) / 100;
   if (priceNum > 0 && roundedPrice === 0) return { ok: false, error: "invalid_price" };
   if (!contentData) return { ok: false, error: "missing_content_data" };
+  const musicDenied = alternativeMusicDenial({ type: contentType }) || alternativeMusicDenial(contentData);
+  if (musicDenied) return musicDenied;
 
   // ── License Compliance Gate ──
   // Block listings for content derived from non-commercial or all-rights-reserved sources
@@ -75,12 +78,17 @@ export function createListing(db, {
     const dtuRow = db.prepare("SELECT data FROM dtu_store WHERE id = ?").get(contentId);
     if (dtuRow) {
       const dtu = JSON.parse(dtuRow.data);
+      const denial = alternativeMusicDenial(dtu);
+      if (denial) return denial;
       const licenseCheck = canListOnMarketplace(dtu);
       if (!licenseCheck.allowed) {
         return { ok: false, error: "license_blocked", reason: licenseCheck.reason };
       }
     }
-  } catch (_e) { /* dtu_store may not exist or source-attribution may fail; allow listing */ }
+  } catch (_e) {
+    if (musicPilot()) return { ok: false, error: "distribution_store_unavailable" };
+    // Legacy minimal installations have no dtu_store.
+  }
 
   // SHA-256 hash for duplicate detection
   const contentHash = hashContent(contentData);
@@ -177,6 +185,11 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
   ).get(listingId);
 
   if (!listing) return { ok: false, error: "listing_not_found_or_inactive" };
+  if (musicPilot()) {
+    const row = db.prepare("SELECT data FROM dtu_store WHERE id=?").get(listing.content_id);
+    const denial = alternativeMusicDenial({ type: listing.content_type }) || (row && alternativeMusicDenial(JSON.parse(row.data)));
+    if (denial) return denial;
+  }
 
   // Can't buy your own listing
   if (listing.seller_id === buyerId) return { ok: false, error: "cannot_buy_own_listing" };

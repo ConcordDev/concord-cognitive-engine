@@ -15,6 +15,8 @@
 // so a blocking syscall that stalls the event loop is named (slow_sync_io / event_loop_block.syncIo).
 import { installSlowSyncIoOnce, installSlowNativeOnce, setSlowSyncIoReporter, slowSyncIoSince, sqlProfileTop, resetSqlProfile } from "./lib/slow-sync-io.js";
 import { publishGateDenial } from "./lib/dtu-publish-gate.js";
+import { currentMusicOffer, musicAvailable, musicFilesAvailable } from "./domains/music-releases.js";
+import { alternativeMusicDenial, distribution, musicPilot, settleMusic } from "./lib/dtu-product.js";
 import { mountPodcastPublicRoutes } from "./domains/podcast-studio.js";
 import { persistToolCall as _persistToolCall } from "./lib/chat/tool-call-normalize.js";
 import { stripeSecretKey as _economyStripeSecretKey } from "./lib/stripe.js";
@@ -28155,6 +28157,7 @@ register("dtu", "create", async (ctx, input) => {
     lineage,
     source,
     meta,
+    origin: { kind: lineage.length ? "derived" : "native", recordedAt: nowISO() },
     // SECURITY: ownerId always comes from the authenticated actor — never
     // from input.authorId, which would let callers forge ownership.
     ownerId: ctx?.actor?.userId || ctx?.actor?.id || null,
@@ -48036,6 +48039,7 @@ register("import", "json", (ctx, input) => {
     });
     if (decision.action === "deny") { denied++; skipped++; continue; }
     if (decision.action !== "write" || !decision.dtu) { skipped++; continue; }
+    if (decision.dtu.visibility === "private") PUBLIC_LATTICE.publishedDTUs.delete(decision.dtu.id);
     STATE.dtus.set(decision.dtu.id, decision.dtu);
     imported++;
   }
@@ -49351,8 +49355,15 @@ register("marketplace", "list", async (ctx, input) => {
   if (dtu.ownerId && dtu.ownerId !== userId) {
     return { ok: false, error: "not_your_dtu" };
   }
+  if (dtu.meta?.offerVersion || (musicPilot() && (dtu.meta?.type === "music_release" || contentType === "music_release"))) {
+    const release = STATE.musicLens?.releases?.get(dtu.meta?.releaseId);
+    const offer = release && currentMusicOffer(STATE, release);
+    if (!offer || release.artistId !== userId || release.status !== "draft" ||
+        offer.version !== dtu.meta.offerVersion || release.priceCC !== price ||
+        distribution(db, offer).status !== "allow") return { ok: false, error: "distribution_review_required" };
+  }
   // Same rule as the public lattice: knowledge is checked before it goes on sale.
-  const publishGate = publishGateDenial(dtu);
+  const publishGate = publishGateDenial(dtu, { reviewedMusic: !!dtu.meta?.offerVersion });
   if (publishGate) return { ok: false, ...publishGate };
   // Owner private work may be local (dtu.create default) or personal (locker).
   // Block already-global / already-marketplace scopes from a second list path.
@@ -49446,6 +49457,7 @@ register("marketplace", "updateListing", async (ctx, input) => {
   const dtu = STATE.dtus.get(dtuId);
   if (!dtu) return { ok: false, error: "dtu_not_found" };
   if (!dtu.marketplace) return { ok: false, error: "not_listed" };
+  if (dtu.meta?.offerVersion) return { ok: false, error: "reviewed_terms_are_fixed" };
   if (dtu.ownerId && dtu.ownerId !== userId) return { ok: false, error: "not_listing_owner" };
 
   if (typeof price === "number" && Number.isFinite(price) && price >= 0) dtu.marketplace.price = price;
@@ -49479,6 +49491,7 @@ register("marketplace", "unlist", async (ctx, input) => {
   if (dtu.ownerId && dtu.ownerId !== userId) return { ok: false, error: "not_listing_owner" };
   dtu.marketplace.listed = false;
   dtu.marketplace.withdrawnAt = new Date().toISOString();
+  if (dtu.meta?.offerVersion) STATE.dtus.set(dtuId, dtu);
   return { ok: true, listing: dtu.marketplace };
 }, { description: "Withdraw (unlist) the caller's own marketplace listing without losing purchase history." });
 
@@ -49488,9 +49501,16 @@ register("marketplace", "relist", async (ctx, input) => {
   const dtu = STATE.dtus.get(dtuId);
   if (!dtu) return { ok: false, error: "dtu_not_found" };
   if (!dtu.marketplace) return { ok: false, error: "not_listed_before" };
+  if (dtu.meta?.offerVersion) {
+    const release = STATE.musicLens?.releases?.get(dtu.meta.releaseId);
+    const offer = release && currentMusicOffer(STATE, release);
+    if (!offer || release.dtuId !== dtuId || offer.version !== dtu.meta.offerVersion ||
+        distribution(db, offer).status !== "allow") return { ok: false, error: "distribution_review_required" };
+  } else if (alternativeMusicDenial(dtu)) return alternativeMusicDenial(dtu);
   if (dtu.ownerId && dtu.ownerId !== userId) return { ok: false, error: "not_listing_owner" };
   dtu.marketplace.listed = true;
   delete dtu.marketplace.withdrawnAt;
+  if (dtu.meta?.offerVersion) STATE.dtus.set(dtuId, dtu);
   return { ok: true, listing: dtu.marketplace };
 }, { description: "Reactivate a previously-withdrawn marketplace listing." });
 
@@ -49498,6 +49518,7 @@ register("marketplace", "purchase", async (ctx, input) => {
   const { dtuId } = input || {};
   const dtu = STATE.dtus.get(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
+  if (alternativeMusicDenial(dtu)) return { ok: false, error: "use_music_release_checkout" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
 
   const buyerId = ctx?.actor?.userId || ctx?.actor?.id;
@@ -49510,6 +49531,8 @@ register("marketplace", "purchase", async (ctx, input) => {
   clone.scope = "local";
   clone.meta = clone.meta || {};
   clone.meta.purchasedFrom = dtuId;
+  clone.origin = { kind: "acquired", parentId: dtuId, recordedAt: nowISO() };
+  clone.visibility = "private";
   clone.meta.purchasedAt = new Date().toISOString();
   clone.meta.owner = buyerId;
   clone.ownerId = buyerId || clone.ownerId;
@@ -50254,6 +50277,16 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  let reviewedOffer;
+  if (dtu.meta?.offerVersion) {
+    const release = STATE.musicLens?.releases?.get(dtu.meta.releaseId);
+    if (!release || !await musicFilesAvailable(STATE, release)) return { ok: false, error: "release_files_unavailable" };
+    if (STATE.musicLens.releases.get(release.id) !== release || !musicAvailable(STATE, release) || release.dtuId !== dtuId ||
+        release.offerVersion !== input.version || release.priceCC !== dtu.marketplace.price ||
+        release.artistId !== dtu.marketplace.seller || !release.priceCC ||
+        dtu.meta.origin_peer_id || dtu.origin_peer_id) return { ok: false, error: "offer_unavailable" };
+    reviewedOffer = currentMusicOffer(STATE, release);
+  } else if (alternativeMusicDenial(dtu)) return alternativeMusicDenial(dtu);
 
   // Federated origin: if the DTU's metadata records origin_peer_id (set
   // when it was imported from a peer), delegate the purchase to the
@@ -50302,6 +50335,8 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
     clone.scope = "local";
     clone.meta = clone.meta || {};
     clone.meta.purchasedFrom = dtuId;
+    clone.origin = { kind: "acquired", parentId: dtuId, recordedAt: nowISO() };
+    clone.visibility = "private";
     clone.meta.purchasedAt = new Date().toISOString();
     clone.meta.owner = buyerId0;
     clone.ownerId = buyerId0 || clone.ownerId;
@@ -50320,8 +50355,9 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
 
   const royalties = computeRoyaltyCascade(dtu);
   const payments = [];
-  let remainingPool = creatorPool;
+  let remainingPool = reviewedOffer ? price - Math.round(platformFee * 100) / 100 : creatorPool;
 
+  const pendingRoyaltyRecords = [];
   for (const royalty of royalties) {
     const amount = Math.round(creatorPool * royalty.rate * 100) / 100;
     remainingPool -= amount;
@@ -50344,7 +50380,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
 
     // Create royalty DTU for audit trail
     const royaltyDtuId = uid("dtu");
-    STATE.dtus.set(royaltyDtuId, {
+    pendingRoyaltyRecords.push({
       id: royaltyDtuId,
       title: `Royalty: $${amount} to ${royalty.originalCreator}`,
       tier: "regular",
@@ -50377,9 +50413,21 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   // declaration sat after this loop, so `clone.id` here hit a temporal-dead-zone
   // ReferenceError and every PAID purchase threw before any wallet was credited.)
   const buyerIdPaid = ctx?.actor?.userId || ctx?.actor?.id;
+  const copyId = uid("dtu");
+  if (reviewedOffer) {
+    try {
+      settleMusic(db, reviewedOffer, copyId, dtuId, buyerIdPaid, payments, PLATFORM_ACCOUNT_ID);
+    } catch (error) {
+      structuredLog("error", "music_checkout_failed", { dtuId, error: error.message });
+      return { ok: false, error: "Checkout was not completed. Check your library before retrying." };
+    }
+  }
+  for (const record of pendingRoyaltyRecords) STATE.dtus.set(record.id, record);
   const grantPaid = buyerIdPaid ? dtuGrantPurchaseScopes(dtu, buyerIdPaid, dtu.marketplace || {}) : { scopes: [] };
   const clone = JSON.parse(JSON.stringify(dtu));
-  clone.id = uid("dtu");
+  clone.id = copyId;
+  clone.origin = { kind: "acquired", parentId: dtuId, recordedAt: nowISO() };
+  clone.visibility = "private";
   clone.scope = "local";
   clone.meta = clone.meta || {};
   clone.meta.purchasedFrom = dtuId;
@@ -50397,7 +50445,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   // ── ACTUALLY CREDIT WALLETS ──────────────────────────────────────
   // Every payment computed above MUST hit the wallet immediately.
   // No deferred settlement — creators get paid the instant a sale happens.
-  for (const payment of payments) {
+  for (const payment of reviewedOffer ? [] : payments) {
     if (payment.type === "platform_fee" && payment.amount > 0) {
       // Platform fee — bridge straight into economy_ledger under the
       // canonical PLATFORM_ACCOUNT_ID, mirroring the "Bridge marketplace fee
@@ -50453,7 +50501,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   // CREDIT_ROW_PREDICATE already treats correctly.
   try {
     const buyerId = ctx?.actor?.userId;
-    if (buyerId && price > 0) {
+    if (!reviewedOffer && buyerId && price > 0) {
       debitWallet(buyerId, price, `Purchase: ${dtu.title || dtuId}`, `purchase:${dtuId}:${clone.id}:${buyerId}:debit`);
     }
   } catch (_e) {
@@ -50491,7 +50539,7 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
       REALTIME.io.to(`user:${sellerId}`).emit("marketplace:sale", {
         listingId: dtu.marketplace?.listingId ?? dtuId,
         title: dtu.title || "(untitled)",
-        earnings: Math.round((price - (price * 0.05)) * 100) / 100,
+        earnings: Math.round(remainingPool * 100) / 100,
       });
     }
   } catch (_e) { /* sale emit best-effort */ }
@@ -54842,6 +54890,8 @@ registerLensAction("marketplace", "sell", (ctx, artifact, _params) => {
   // it — see lib/marketplace-action-gate.js.
   const _sellDenied = marketplaceOwnerDenial({ isOwner: _lensIsOwnerActor(ctx, artifact), isAdmin: _lensIsAdminActor(ctx), internal: ctx?.internal === true || ctx?.actor?.internal === true, userId: ctx?.actor?.userId });
   if (_sellDenied) return _sellDenied;
+  const musicDenied = alternativeMusicDenial(artifact.data) || alternativeMusicDenial(STATE.dtus.get(artifact.data?.dtuId));
+  if (musicDenied) return musicDenied;
   // CI-17: licence-class enforcement (§5.4) — behind FF_ASSET_LICENSE_GATE.
   const _licenseDenied = marketplaceLicenseDenial(artifact);
   if (_licenseDenied) return _licenseDenied;

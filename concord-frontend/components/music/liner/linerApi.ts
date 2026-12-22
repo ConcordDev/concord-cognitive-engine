@@ -55,6 +55,11 @@ export interface Release {
   publishedAt: string | null;
   dtuId?: string;
   sales?: number;
+  review?: { status: 'unsigned' | 'review' | 'allow' | 'deny'; version?: string; policy: string; error?: string };
+  offerVersion?: string;
+  available?: boolean;
+  measureUse?: boolean;
+  receipt?: { id: string; price: number; paidAt: number; version: string; mediaId?: string | null; seconds?: number | null };
   owned: boolean;
   remixOf: Array<{ id: string; title: string; artist: ArtistCard }>;
   remixes: Array<{ id: string; title: string; artist: ArtistCard }>;

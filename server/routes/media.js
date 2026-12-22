@@ -23,6 +23,7 @@ import path from "node:path";
 import { asyncHandler } from "../lib/async-handler.js";
 import { ValidationError, NotFoundError } from "../lib/errors.js";
 import { validateSafeFetchUrl } from "../lib/ssrf-guard.js";
+import { musicPilot } from "../lib/dtu-product.js";
 import {
   createMediaDTU,
   getMediaDTU,
@@ -312,6 +313,9 @@ export default function createMediaRouter({ STATE }) {
     if (!resolvedMediaType) {
       throw new ValidationError("mediaType or mimeType is required");
     }
+    if (musicPilot() && mimeType && detectMediaType(mimeType) !== resolvedMediaType) {
+      throw new ValidationError("Media type must match the uploaded file.");
+    }
     const maxBytes = MAX_FILE_SIZES[resolvedMediaType];
     if (maxBytes && fileSize > maxBytes) {
       return res.status(413).json({
@@ -393,7 +397,7 @@ export default function createMediaRouter({ STATE }) {
       codec,
       bitrate,
       tags,
-      privacy,
+      privacy: musicPilot() && resolvedMediaType === "audio" ? "private" : privacy,
       tier,
       artifactRef,
       previewStart,
@@ -466,7 +470,7 @@ export default function createMediaRouter({ STATE }) {
       mimeType: resolvedMediaType === "video" ? "video/mp4" : `${resolvedMediaType}/unknown`,
       originalFilename: url.split("/").pop() || "remote-media",
       tags,
-      privacy,
+      privacy: musicPilot() && resolvedMediaType === "audio" ? "private" : privacy,
       tier,
     });
 
@@ -577,7 +581,7 @@ export default function createMediaRouter({ STATE }) {
         if (gated.viaShare && !pricedCreateOrCommercial(mediaDTU)) {
           return sendRangedBuffer(res, buffer, contentType, req.headers.range, { privateCache: true });
         }
-        if (!viewerId) {
+        if (!viewerId && !(mediaDTU.reviewedRelease && pricedCreateOrCommercial(mediaDTU))) {
           const anon = sliceAnonymousPreview(buffer, mediaDTU);
           res.set({
             "X-Concord-Preview": "true",
