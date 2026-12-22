@@ -13,9 +13,11 @@ import { CrisisCard } from '@/components/mental-health/CrisisCard';
 export function GetHelpNow({ className = '' }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    sheet.current?.focus(); // so a keyboard or screen reader starts inside the sheet
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -33,8 +35,16 @@ export function GetHelpNow({ className = '' }: { className?: string }) {
         <LifeBuoy className="h-4 w-4" aria-hidden="true" /> Get help now
       </button>
       {open && (
-        <div role="dialog" aria-modal="true" aria-label="Get help now" className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 p-3 sm:items-center" onClick={() => setOpen(false)}>
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div
+          ref={sheet}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Get help now"
+          tabIndex={-1}
+          className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 p-3 focus:outline-none sm:items-center"
+          onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
+        >
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto">
             <CrisisCard asked onDismiss={() => { setOpen(false); btn.current?.focus(); }} />
           </div>
         </div>
