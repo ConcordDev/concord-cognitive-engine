@@ -35,7 +35,7 @@ import { meshToSTL } from '../lib/asset-gen/stl-export.js';
 // unsurfaced" section, now closed). Named imports mirror how server.js's
 // structuralCheck/electricalCheck combinators already consume this module's
 // other named exports (eng.columnBuckling, eng.voltageDrop, …).
-import { boltedConnection, transformerSizing, sectionProperties, columnBuckling } from '../lib/compute/engineering-compute.js';
+import { boltedConnection, transformerSizing, sectionProperties, columnBuckling, steelColumnStrength } from '../lib/compute/engineering-compute.js';
 // checkThermalGate is the thermal-stress cross-check adapter (Wave E,
 // Cross-System Multi-Physics CAD): given the SAME nodes/members/loads/
 // supports model shape this file's own `runFEA` action already accepts
@@ -2214,13 +2214,13 @@ export default function registerEngineeringActions(registerLensAction) {
         : (loadN != null ? loadN / 4448.2216152605 : null);
 
       let axialUtilizationEuler = null;
-      let factorOfSafety = null;
+      let eulerRatio = null;
       if (loadKips != null && loadKips > 0 && pcrKips > 0) {
         axialUtilizationEuler = loadKips / pcrKips;
-        factorOfSafety = pcrKips / loadKips;
+        eulerRatio = pcrKips / loadKips;
       } else if (loadN != null && loadN > 0 && pcrN > 0) {
         axialUtilizationEuler = loadN / pcrN;
-        factorOfSafety = pcrN / loadN;
+        eulerRatio = pcrN / loadN;
       }
 
       // Optional: pure-axial FEA column for honesty contrast (stress util ≠ Euler util).
@@ -2266,7 +2266,31 @@ export default function registerEngineeringActions(registerLensAction) {
         }
       }
 
-      const passBuckling = axialUtilizationEuler == null ? null : axialUtilizationEuler <= 1;
+      // Euler ignores yielding, so it can fail a column but never pass one.
+      // A pass and a factor of safety need the AISC E3 strength (area + Fy).
+      const inPerM = 1 / 0.0254;
+      const strength = steelColumnStrength(hasSi ? {
+        loadKips: loadKips ?? undefined,
+        lengthFt: Number(data.lengthM) / 0.3048,
+        modulusE: Number(data.E_Pa ?? data.E) / 6894.757293168,
+        momentI: Number(data.I_m4 ?? data.I) * inPerM ** 4,
+        area: (data.A_m2 ?? data.area) == null ? undefined : Number(data.A_m2 ?? data.area) * inPerM ** 2,
+        yieldKsi: data.yieldPa == null ? undefined : Number(data.yieldPa) / 6894757.293168,
+        kFactor: K,
+      } : {
+        loadKips: loadKips ?? undefined,
+        lengthFt: data.lengthFt,
+        modulusE: data.modulusE ?? data.E_psi ?? data.elasticModulus,
+        momentI: data.momentI ?? data.I_in4,
+        area: data.area,
+        yieldKsi: data.yieldKsi,
+        kFactor: K,
+      });
+      const hasStrength = !strength.error;
+      const factorOfSafety = hasStrength ? strength.factorOfSafety : null;
+      let passBuckling = null;
+      if (axialUtilizationEuler != null && axialUtilizationEuler > 1) passBuckling = false;
+      else if (axialUtilizationEuler != null && hasStrength) passBuckling = loadKips <= strength.allowableKips;
 
       return {
         ok: true,
@@ -2281,10 +2305,14 @@ export default function registerEngineeringActions(registerLensAction) {
           loadN: loadN,
           loadKips: loadKips,
           axialUtilizationEuler,
+          eulerRatio,
           factorOfSafety,
-          factorOfSafetyNote: factorOfSafety == null
+          factorOfSafetyNote: axialUtilizationEuler == null
             ? 'no positive axial load supplied — factor of safety not computed; Pcr is the load-independent Euler critical load'
-            : null,
+            : hasStrength
+              ? null
+              : `factor of safety not computed: give the steel area and yield strength. Pcr is an elastic limit, not a safe load (${strength.error})`,
+          steelStrength: hasStrength ? strength : null,
           passBuckling,
           feaAxialUtilization,
           feaContrast,
@@ -2293,7 +2321,6 @@ export default function registerEngineeringActions(registerLensAction) {
             note: 'Closed-form Euler critical load. Not an FEA eigenvalue buckling mode. Axial utilization is P/Pcr, distinct from FEA σ/σ_allow utilization.',
             not: [
               'fea_eigenvalue_buckling',
-              'AISC_E_factor_design',
               'local_or_LTB_buckling',
             ],
           },
@@ -2319,6 +2346,7 @@ export default function registerEngineeringActions(registerLensAction) {
         boltGrade: data.boltGrade,
         numBolts: data.numBolts,
         loadType: data.loadType,
+        threads: data.threads,
       });
       if (r.error) return { ok: false, error: r.error, inputs: r.inputs };
       return { ok: true, result: r };

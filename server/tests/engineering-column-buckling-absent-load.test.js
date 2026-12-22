@@ -38,7 +38,7 @@ describe('FIX-engineering-003 — absent load is never a silent null', () => {
     const r = columnBuckling({ ...GEOM });
     assert.equal(r.error, undefined);
     assert.ok(Math.abs(r.value - PCR_KIPS) < 0.01, `Pcr ${r.value} ≈ ${PCR_KIPS}`);
-    assert.equal(r.factorOfSafety, null);
+    assert.equal(r.eulerRatio, null);
     assert.ok(Array.isArray(r.warnings) && r.warnings.some((w) => /no axial load supplied/.test(String(w))),
       `warnings must explain the null FoS, got ${JSON.stringify(r.warnings)}`);
   });
@@ -46,7 +46,7 @@ describe('FIX-engineering-003 — absent load is never a silent null', () => {
   it('compute: a positive load computes FoS and carries no absent-load warning', () => {
     const r = columnBuckling({ ...GEOM, loadKips: 50 });
     assert.equal(r.error, undefined);
-    assert.ok(Math.abs(r.factorOfSafety - 22.858) < 0.01);
+    assert.ok(Math.abs(r.eulerRatio - 22.858) < 0.01);
     assert.ok(!(r.warnings || []).some((w) => /no axial load supplied/.test(String(w))));
   });
 
@@ -58,7 +58,7 @@ describe('FIX-engineering-003 — absent load is never a silent null', () => {
     const r = columnBuckling({ ...GEOM, loadKips: 0 });
     assert.equal(r.error, undefined);
     assert.ok(Math.abs(r.value - PCR_KIPS) < 0.01, `Pcr ${r.value} ≈ ${PCR_KIPS}`);
-    assert.equal(r.factorOfSafety, null);
+    assert.equal(r.eulerRatio, null);
     assert.ok((r.warnings || []).some((w) => /axial load is zero/.test(String(w))),
       `warnings must explain the null FoS, got ${JSON.stringify(r.warnings)}`);
   });
@@ -73,9 +73,10 @@ describe('FIX-engineering-003 — absent load is never a silent null', () => {
   });
 
   it('domain: a positive load computes FoS and the note is null', () => {
-    const r = call('engineering', 'columnBucklingCheck', { lengthFt: 12, modulusE: 29_000_000, momentI: 82.8, loadKips: 50 });
+    const r = call('engineering', 'columnBucklingCheck', { lengthFt: 12, modulusE: 29_000_000, momentI: 18.3, area: 7.08, yieldKsi: 50, loadKips: 50 });
     assert.equal(r.ok, true);
-    assert.ok(Math.abs(r.result.factorOfSafety - 22.858) < 0.01);
+    assert.ok(Math.abs(r.result.factorOfSafety - r.result.steelStrength.nominalKips / 50) < 1e-9);
+    assert.equal(r.result.passBuckling, true);
     assert.equal(r.result.factorOfSafetyNote, null);
   });
 

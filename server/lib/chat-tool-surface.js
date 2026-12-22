@@ -260,7 +260,7 @@ export const CHAT_COMPUTE_KEYS = Object.freeze([
   "chemistry.molecularAnalysis", "chemistry.balanceReaction", "chemistry.solutionChemistry", "chemistry.enthalpyOfReaction", "chemistry.gibbsFreeEnergy",
   "physics.beamDeflection", "physics.windLoad", "physics.momentOfInertia", "physics.heatTransfer", "physics.carnotEfficiency", "physics.idealGasLaw",
   "quantum.simulateCircuit", "quantum.analyzeCircuit", "quantum.measureCircuit", "quantum.circuitDepth",
-  "engineering.columnBuckling", "engineering.weldStrength", "engineering.reinforcedConcreteWall", "engineering.voltageDrop", "engineering.heatLoadCalc",
+  "engineering.columnBuckling", "engineering.steelColumnStrength", "engineering.weldStrength", "engineering.reinforcedConcreteWall", "engineering.voltageDrop", "engineering.heatLoadCalc",
   "statistics.linearRegression", "statistics.polynomialRegression", "statistics.pearsonCorrelation", "statistics.fitNormal", "statistics.hypothesisTest",
   "math.differentiate", "math.integrate", "math.solve", "math.simplify",
 ]);

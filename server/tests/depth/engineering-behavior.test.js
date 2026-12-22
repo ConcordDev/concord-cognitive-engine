@@ -205,14 +205,18 @@ describe("engineering — multi-discipline calc suite (server.js inline LENS_ACT
     const r = await lensRun("engineering", "structuralCheck", {
       data: {
         loadKips: 50, lengthFt: 10, modulusE: 29e6, momentI: 100, kFactor: 1,
-        windMph: 120, wallHeightFt: 10, wallThicknessIn: 8, concreteFc: 4000, rebarSpacingIn: 12, rebarSize: 5,
+        windMph: 110, wallHeightFt: 10, wallThicknessIn: 8, concreteFc: 4000, rebarSpacingIn: 12, rebarSize: 5,
         weldSize: 0.25, length: 10, material: "e70xx",
       },
     });
     assert.equal(r.ok, true);
     assert.ok(Math.abs(r.result.results.buckling.value - 1987.6286641082734) < 1e-6);
-    assert.ok(Math.abs(r.result.results.buckling.factorOfSafety - 39.752573282165464) < 1e-6);
-    assert.ok(Math.abs(r.result.results.bending.value - 67.1029485157697) < 1e-6);
+    assert.ok(Math.abs(r.result.results.buckling.eulerRatio - 39.752573282165464) < 1e-6);
+    // Euler alone is never a safety verdict, and no area or Fy was given.
+    assert.equal(r.result.results.buckling.factorOfSafety, undefined);
+    assert.match(String(r.result.results.column.error), /area, yieldKsi/);
+    assert.equal(r.result.results.bending.governs, "bending");
+    assert.ok(Math.abs(r.result.results.bending.value - 3.957) < 0.001);
     assert.equal(r.result.results.weld.value, 37.1175); // 0.3·70·0.707·0.25·10
     assert.equal(r.result.results.weld.fExxKsi, 70);
   });

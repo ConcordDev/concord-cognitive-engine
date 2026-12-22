@@ -88,12 +88,23 @@ const EMT_AREA_SQIN = {
 // STRUCTURAL
 // --------------------------------------------------------------------
 
+const REBAR_AREA_SQIN = { 3: 0.11, 4: 0.20, 5: 0.31, 6: 0.44, 7: 0.60, 8: 0.79 };
+// ASCE 7-16 Table 26.11-1: power-law exponent and gradient height (ft).
+const WIND_EXPOSURE = { b: [7.0, 1200], c: [9.5, 900], d: [11.5, 700] };
+const NOT_SEALED = "Preliminary check only. Not checked or sealed by a licensed engineer.";
+
 /**
- * Preliminary sizing of a reinforced concrete wall against lateral
- * wind load. Returns a factor of safety plus required thickness if
- * the provided section is insufficient.
+ * Reinforced concrete wall under out-of-plane wind, on a 1 ft strip.
+ * Returns the lower of the bending and shear strength ratios (capacity over
+ * demand, both already factored, so 1.0 is the limit).
  *
- * Units: imperial (mph, ft, in, psi).
+ * Wind: ASCE 7-16 26.10-1 and 29.3, q = 0.00256·Kz·Kzt·Kd·V², p = q·G·Cf, with
+ * V the ultimate wind speed (load factor 1.0). Bending: ACI 318-19 22.2, one
+ * layer of vertical bars. Shear: ACI 318-19 Table 22.5.5.1(c), concrete only.
+ * Vertical bars are never counted as shear steel. In-plane (racking) load,
+ * openings, wall ends and the footing are not checked.
+ *
+ * Units: mph, ft, in, psi.
  */
 export function reinforcedConcreteWall({
   windMph,
@@ -102,64 +113,84 @@ export function reinforcedConcreteWall({
   concreteFc = 4000,
   rebarSpacingIn = 12,
   rebarSize = 5,
+  wallSupport = "cantilever",
+  rebarPlacement = "center",
+  windExposure = "C",
+  forceCoefficient = 1.4,
+  topographicFactor = 1,
 }) {
-  const inputs = { windMph, wallHeightFt, wallThicknessIn, concreteFc, rebarSpacingIn, rebarSize };
+  const inputs = { windMph, wallHeightFt, wallThicknessIn, concreteFc, rebarSpacingIn, rebarSize, wallSupport, rebarPlacement, windExposure, forceCoefficient, topographicFactor };
   if (!isNum(windMph) || windMph < 0) return err("windMph must be ≥ 0", inputs);
   if (!isNum(wallHeightFt) || wallHeightFt <= 0) return err("wallHeightFt must be > 0", inputs);
   if (!isNum(wallThicknessIn) || wallThicknessIn <= 0) return err("wallThicknessIn must be > 0", inputs);
   if (!isNum(concreteFc) || concreteFc <= 0) return err("concreteFc must be > 0", inputs);
+  if (!isNum(rebarSpacingIn) || rebarSpacingIn <= 0) return err("rebarSpacingIn must be > 0", inputs);
+  if (!isNum(forceCoefficient) || forceCoefficient <= 0) return err("forceCoefficient must be > 0", inputs);
+  if (!isNum(topographicFactor) || topographicFactor < 1) return err("topographicFactor must be at least 1", inputs);
+  const barArea = REBAR_AREA_SQIN[rebarSize];
+  if (!barArea) return err(`rebarSize must be one of #${Object.keys(REBAR_AREA_SQIN).join(", #")}`, inputs);
+  if (!["cantilever", "supported"].includes(wallSupport)) return err("wallSupport must be cantilever or supported", inputs);
+  if (!["center", "tension-face"].includes(rebarPlacement)) return err("rebarPlacement must be center or tension-face", inputs);
+  const exposure = WIND_EXPOSURE[String(windExposure).toLowerCase()];
+  if (!exposure) return err("windExposure must be B, C or D", inputs);
 
-  // Velocity pressure (ASCE simplified): qz ≈ 0.00256 · V²  (psf)
-  const qz = 0.00256 * windMph * windMph;
-  // Assume Cp = 1.0 windward, GCf ≈ 0.85. Net pressure on wall:
-  const loadPsf = qz * 1.0 * 0.85;
+  const kz = 2.01 * (Math.max(wallHeightFt, 15) / exposure[1]) ** (2 / exposure[0]);
+  const loadPsf = 0.00256 * kz * topographicFactor * 0.85 * windMph * windMph * 0.85 * forceCoefficient;
+  const fixedBase = wallSupport === "cantilever";
+  const momentDemand = (loadPsf * wallHeightFt ** 2) / (fixedBase ? 2 : 8); // ft-lb per ft
+  const shearDemand = loadPsf * wallHeightFt * (fixedBase ? 1 : 0.5); // lb per ft
 
-  // Shear capacity of concrete: Vc = 2·√fc' · b · d   (ACI 318, lb)
-  // For a 12-inch strip (b = 12"), d = thickness − 1.5" cover.
+  const barDiameter = rebarSize / 8;
+  const cover = rebarSize > 5 ? 2 : 1.5; // ACI 318-19 20.5.1.3.1, exposed to weather
+  const d = rebarPlacement === "center" ? wallThicknessIn / 2 : wallThicknessIn - cover - barDiameter / 2;
+  if (d - barDiameter / 2 <= 0 || wallThicknessIn / 2 < cover + barDiameter / 2) return err("the wall is too thin to cover these bars", inputs);
+
   const b = 12;
-  const d = Math.max(wallThicknessIn - 1.5, 0.1);
-  const sqrtFc = Math.sqrt(concreteFc);
-  const vcPerFt = 2 * sqrtFc * b * d; // lbf per 12" strip
-
-  // Rebar contribution: As·fy, with #5 bar area 0.31 in², fy = 60000 psi.
-  const rebarAreaTable = { 3: 0.11, 4: 0.20, 5: 0.31, 6: 0.44, 7: 0.60, 8: 0.79 };
-  const As = rebarAreaTable[rebarSize] ?? 0.31;
   const fy = 60000;
-  const barsPerFt = 12 / rebarSpacingIn;
-  const vsPerFt = As * fy * barsPerFt * 0.6; // shear component (phi ≈ 0.6)
+  const As = (barArea * 12) / rebarSpacingIn;
+  const a = (As * fy) / (0.85 * concreteFc * b);
+  const beta1 = Math.min(0.85, Math.max(0.65, 0.85 - (0.05 * (concreteFc - 4000)) / 1000));
+  const c = a / beta1;
+  const strain = (0.003 * (d - c)) / c;
+  const yieldStrain = fy / 29e6;
+  if (strain < yieldStrain) return err("too much steel for this thickness: the concrete would crush before the bars yield", inputs);
+  const phi = Math.min(0.9, 0.65 + (0.25 * (strain - yieldStrain)) / 0.003);
+  const momentCapacity = (phi * As * fy * (d - a / 2)) / 12;
 
-  const capacityLbPerFt = vcPerFt + vsPerFt;
-  // Shear demand on a 1-ft strip over the full height.
-  const demandLbPerFt = loadPsf * wallHeightFt;
+  const rho = As / (b * d);
+  const sizeEffect = Math.min(1, Math.sqrt(2 / (1 + d / 10)));
+  const rootFc = Math.min(100, Math.sqrt(concreteFc));
+  const shearCapacity = 0.75 * Math.min(8 * sizeEffect * Math.cbrt(rho), 5) * rootFc * b * d;
 
-  const factorOfSafety = demandLbPerFt > 0 ? capacityLbPerFt / demandLbPerFt : Infinity;
-  // Back-solve required thickness for FoS = 2.0 from concrete alone.
-  const targetVcPerFt = 2 * demandLbPerFt - vsPerFt;
-  const requiredD = targetVcPerFt > 0 ? targetVcPerFt / (2 * sqrtFc * b) : 0;
-  const requiredThickness = Math.max(requiredD + 1.5, 6);
-
-  const result = ok(
-    factorOfSafety,
-    "ratio",
-    "FoS = (Vc + Vs) / (q · h)",
-    inputs,
-    {
-      loadPsf,
-      capacityPsf: capacityLbPerFt / (wallHeightFt || 1),
-      requiredThickness,
-      shearDemandLbPerFt: demandLbPerFt,
-      shearCapacityLbPerFt: capacityLbPerFt,
-    },
-  );
-  if (factorOfSafety < 1) pushWarn(result, "wall fails under specified wind load");
-  else if (factorOfSafety < 1.5) pushWarn(result, "factor of safety below 1.5 — consider thicker wall");
-  if (wallThicknessIn < 6) pushWarn(result, "wall thinner than 6 in minimum for structural concrete");
+  if (loadPsf === 0) return err("windMph must be > 0 to check the wall", inputs);
+  const bendingRatio = momentCapacity / momentDemand;
+  const shearRatio = shearCapacity / shearDemand;
+  const governs = bendingRatio <= shearRatio ? "bending" : "shear";
+  const result = ok(Math.min(bendingRatio, shearRatio), "capacity ÷ demand", "lower of φMn/Mu and φVc/Vu (ACI 318-19, ASCE 7-16)", inputs, {
+    governs,
+    bendingRatio,
+    shearRatio,
+    windPressurePsf: loadPsf,
+    momentDemandFtLbPerFt: momentDemand,
+    momentCapacityFtLbPerFt: momentCapacity,
+    shearDemandLbPerFt: shearDemand,
+    shearCapacityLbPerFt: shearCapacity,
+  });
+  if (result.value < 1) pushWarn(result, `fails in ${governs} under this wind`);
+  if (As / (b * wallThicknessIn) < 0.0015) pushWarn(result, "less vertical steel than the ACI 318 minimum for a wall (0.15%)");
+  if (rebarSpacingIn > Math.min(3 * wallThicknessIn, 18)) pushWarn(result, "bars further apart than ACI 318 allows (3 × thickness or 18 in)");
+  if (wallThicknessIn < 6) pushWarn(result, "thinner than the usual 6 in minimum for structural concrete");
+  pushWarn(result, "Not checked: racking along the wall, openings, higher wind at the wall ends, and the footing.");
+  pushWarn(result, NOT_SEALED);
   return result;
 }
 
 /**
  * Euler critical buckling load for a slender column.
  * Pcr = π² · E · I / (k·L)²
+ * This is a ceiling, not a safe load: it ignores yielding, so a stocky column
+ * fails far below it. It gives no factor of safety for that reason.
+ * steelColumnStrength() gives the load a steel column can carry.
  * Inputs: kips, ft, psi, in⁴.
  */
 export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor = 1 }) {
@@ -191,22 +222,63 @@ export function columnBuckling({ loadKips, lengthFt, modulusE, momentI, kFactor 
   const pcrLb = (PI * PI * modulusE * momentI) / (effective * effective);
   const pcrKips = pcrLb / 1000;
 
-  let factorOfSafety = null;
-  if (isNum(loadKips) && loadKips > 0) factorOfSafety = pcrKips / loadKips;
+  let eulerRatio = null;
+  if (isNum(loadKips) && loadKips > 0) eulerRatio = pcrKips / loadKips;
 
   const result = ok(pcrKips, "kips", "Pcr = π²EI/(kL)²", inputs, {
     criticalLoadLb: pcrLb,
     effectiveLengthIn: effective,
-    factorOfSafety,
+    eulerRatio,
   });
-  if (factorOfSafety !== null && factorOfSafety < 1.67) {
-    pushWarn(result, "below AISC recommended FS of 1.67");
-  }
+  if (eulerRatio !== null && eulerRatio < 1) pushWarn(result, "the load is past the buckling limit: this column fails");
+  pushWarn(result, "Elastic buckling limit, not a safe load. Yielding can govern well below it.");
   if (loadKips === undefined || loadKips === null) {
-    pushWarn(result, "no axial load supplied — factor of safety not computed (Pcr is load-independent)");
+    pushWarn(result, "no axial load supplied — ratio not computed (Pcr is load-independent)");
   } else if (loadKips === 0) {
-    pushWarn(result, "axial load is zero — factor of safety not computed (Pcr is load-independent)");
+    pushWarn(result, "axial load is zero — ratio not computed (Pcr is load-independent)");
   }
+  return result;
+}
+
+/**
+ * Axial strength of a steel column without slender elements, AISC 360-16 E3
+ * (flexural buckling, elastic and inelastic).
+ * momentI must be for the axis it will buckle about, usually the weak one.
+ * Units: kips, ft, psi, in⁴, in², ksi.
+ */
+export function steelColumnStrength({ loadKips, lengthFt, modulusE = 29e6, momentI, area, yieldKsi, kFactor = 1 }) {
+  const inputs = { loadKips, lengthFt, modulusE, momentI, area, yieldKsi, kFactor };
+  if (![lengthFt, modulusE, momentI, area, yieldKsi, kFactor].every(isNum)) {
+    return err("lengthFt, modulusE, momentI, area, yieldKsi, kFactor required", inputs);
+  }
+  if (![lengthFt, modulusE, momentI, area, yieldKsi, kFactor].every((v) => v > 0)) return err("positive values required", inputs);
+  if (loadKips !== undefined && loadKips !== null) {
+    if (!isNum(loadKips)) return err("loadKips must be a number", inputs);
+    if (loadKips < 0) return err(`loadKips must not be negative (got ${loadKips})`, inputs);
+  }
+  if (yieldKsi > 100) return err("yieldKsi must be 100 or less (AISC 360 A3)", inputs);
+  if (modulusE < 25e6 || modulusE > 31e6) return err("this check is for steel: modulusE should be near 29,000,000 psi", inputs);
+  const r = Math.sqrt(momentI / area);
+  const slenderness = (kFactor * lengthFt * 12) / r;
+  const fe = (PI * PI * (modulusE / 1000)) / (slenderness * slenderness);
+  const inelastic = yieldKsi / fe <= 2.25;
+  const fcr = inelastic ? 0.658 ** (yieldKsi / fe) * yieldKsi : 0.877 * fe;
+  const nominalKips = fcr * area;
+  const allowableKips = nominalKips / 1.67;
+  const hasLoad = isNum(loadKips) && loadKips > 0;
+  const result = ok(allowableKips, "kips", inelastic ? "Pn/Ω, Fcr = 0.658^(Fy/Fe)·Fy (AISC E3-2)" : "Pn/Ω, Fcr = 0.877·Fe (AISC E3-3)", inputs, {
+    allowableKips,
+    designStrengthLrfdKips: 0.9 * nominalKips,
+    nominalKips,
+    criticalStressKsi: fcr,
+    slenderness,
+    factorOfSafety: hasLoad ? nominalKips / loadKips : null,
+  });
+  if (hasLoad && loadKips > allowableKips) pushWarn(result, `the load is more than this column can safely carry (factor of safety ${(nominalKips / loadKips).toFixed(2)}, AISC asks for 1.67)`);
+  if (!hasLoad) pushWarn(result, "no axial load supplied, so no factor of safety");
+  if (slenderness > 200) pushWarn(result, "very slender: AISC suggests keeping KL/r under 200");
+  pushWarn(result, "Not checked: bending with the load, thin flanges or webs, and twisting.");
+  pushWarn(result, NOT_SEALED);
   return result;
 }
 
@@ -230,25 +302,39 @@ export function weldStrength({ weldSize, length, material = "e70xx" }) {
   });
 }
 
+// AISC 360-16 Table J3.2, nominal shear strength (ksi), [threads in the shear
+// plane, threads outside it]. A307 has one value for both.
+const BOLT_SHEAR_KSI = { a307: [27, 27], a325: [54, 68], a490: [68, 84] };
+
 /**
- * Bolted connection, AISC allowable shear. A325 group with ≈ 48 ksi
- * allowable shear (bearing type, threads included).
+ * Bolt shear, AISC 360-16 J3.6: Rn = Fnv·Ab per shear plane, Ω = 2.00, φ = 0.75.
+ * The value is the ASD allowable (Rn/Ω); the LRFD design strength is beside it.
+ * Bearing, tear-out, block shear, slip and tension are not checked.
  */
-export function boltedConnection({ boltDiameter, boltGrade = "a325", numBolts, loadType = "single" }) {
-  const inputs = { boltDiameter, boltGrade, numBolts, loadType };
+export function boltedConnection({ boltDiameter, boltGrade = "a325", numBolts, loadType = "single", threads = "included" }) {
+  const inputs = { boltDiameter, boltGrade, numBolts, loadType, threads };
   if (!isNum(boltDiameter) || !isNum(numBolts)) return err("numeric required", inputs);
   if (boltDiameter <= 0 || numBolts <= 0) return err("positive values required", inputs);
-  const fvTable = { a307: 24, a325: 48, a490: 60 }; // ksi, threads included
-  const fv = fvTable[String(boltGrade).toLowerCase()] ?? 48;
+  if (!Number.isInteger(numBolts)) return err("numBolts must be a whole number", inputs);
+  const strengths = BOLT_SHEAR_KSI[String(boltGrade).toLowerCase()];
+  if (!strengths) return err("boltGrade must be a307, a325 or a490", inputs);
+  if (!["included", "excluded"].includes(threads)) return err("threads must be included or excluded", inputs);
+  if (!["single", "double"].includes(loadType)) return err("loadType must be single or double", inputs);
   const area = (PI * boltDiameter * boltDiameter) / 4;
   const planes = loadType === "double" ? 2 : 1;
-  const perBoltKips = fv * area * planes;
-  const totalKips = perBoltKips * numBolts;
-  return ok(totalKips, "kips", "R = Fv·Ab·n·planes", inputs, {
+  const nominalPerBolt = strengths[threads === "excluded" ? 1 : 0] * area * planes;
+  const allowable = (nominalPerBolt / 2) * numBolts;
+  const result = ok(allowable, "kips", "Rn/Ω = Fnv·Ab·planes·n / 2.00 (AISC J3.6)", inputs, {
+    allowableKips: allowable,
+    designStrengthLrfdKips: 0.75 * nominalPerBolt * numBolts,
+    perBoltKips: nominalPerBolt / 2,
+    perBoltLrfdKips: 0.75 * nominalPerBolt,
     shearPlanes: planes,
-    perBoltKips,
     boltAreaSqIn: area,
   });
+  pushWarn(result, "Bolt shear only. Bearing, tear-out and block shear in the plates can govern, and a long joint carries less per bolt.");
+  pushWarn(result, NOT_SEALED);
+  return result;
 }
 
 // --------------------------------------------------------------------
@@ -309,6 +395,7 @@ export function breakerSizing({ loadAmps, continuous = false, factor = 1.25 }) {
 export function conduitFill({ wireCount, wireAWG, conduitType = "EMT", conduitSize = "1/2" }) {
   const inputs = { wireCount, wireAWG, conduitType, conduitSize };
   if (!isNum(wireCount) || wireCount <= 0) return err("wireCount > 0 required", inputs);
+  if (String(conduitType).toUpperCase() !== "EMT") return err("only EMT conduit is supported", inputs);
   const key = typeof wireAWG === "number" ? wireAWG : String(wireAWG);
   const wireArea = THHN_AREA_SQIN[key];
   if (!isNum(wireArea)) return err(`unknown wireAWG: ${wireAWG}`, inputs);
@@ -336,9 +423,14 @@ export function transformerSizing({ loadKva, voltage, phase = 3, powerFactor = 0
   const inputs = { loadKva, voltage, phase, powerFactor, growthFactor };
   if (!isNum(loadKva) || loadKva <= 0) return err("loadKva must be > 0", inputs);
   if (!isNum(voltage) || voltage <= 0) return err("voltage must be > 0", inputs);
+  if (!isNum(growthFactor) || growthFactor < 1) return err("growthFactor must be at least 1", inputs);
+  if (phase !== 1 && phase !== 3) return err("phase must be 1 or 3", inputs);
   const required = loadKva * growthFactor;
-  const ladder = [15, 30, 45, 75, 112.5, 150, 225, 300, 500, 750, 1000, 1500, 2000, 2500];
-  const selected = ladder.find(k => k >= required) ?? ladder[ladder.length - 1];
+  const ladder = phase === 1
+    ? [5, 7.5, 10, 15, 25, 37.5, 50, 75, 100, 167, 250, 333, 500]
+    : [15, 30, 45, 75, 112.5, 150, 225, 300, 500, 750, 1000, 1500, 2000, 2500];
+  const selected = ladder.find(k => k >= required);
+  if (!selected) return err(`needs ${required} kVA, more than the largest standard size here (${ladder[ladder.length - 1]} kVA)`, inputs);
   // Primary current from selected kVA.
   const primaryAmps =
     phase === 3
@@ -774,6 +866,7 @@ export function sectionProperties(kind, p = {}) {
 export default {
   reinforcedConcreteWall,
   columnBuckling,
+  steelColumnStrength,
   weldStrength,
   boltedConnection,
   voltageDrop,

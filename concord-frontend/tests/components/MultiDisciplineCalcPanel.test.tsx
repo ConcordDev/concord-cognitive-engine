@@ -33,12 +33,12 @@ describe('MultiDisciplineCalcPanel — bolted connection (engineering.connection
       data: {
         ok: true,
         result: {
-          value: 84.82300164692441,
+          value: 47.71293842639498,
           unit: 'kips',
-          formula: 'R = Fv·Ab·n·planes',
+          formula: 'Rn/Ω = Fnv·Ab·planes·n / 2.00 (AISC J3.6)',
           warnings: [],
           shearPlanes: 1,
-          perBoltKips: 21.205750411731103,
+          perBoltKips: 11.928234606598746,
           boltAreaSqIn: 0.44178646691106466,
         },
       },
@@ -57,12 +57,13 @@ describe('MultiDisciplineCalcPanel — bolted connection (engineering.connection
       boltGrade: 'a325',
       numBolts: 4,
       loadType: 'single',
+      threads: 'included',
     });
 
     // Renders the REAL value the macro returned, not a re-derived one.
-    await waitFor(() => expect(screen.getByText(/Connection — allowable shear capacity/)).toBeInTheDocument());
-    expect(screen.getByText('84.823')).toBeInTheDocument();
-    expect(screen.getByText('R = Fv·Ab·n·planes')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/Bolts — allowable shear/)).toBeInTheDocument());
+    expect(screen.getByText('47.713')).toBeInTheDocument();
+    expect(screen.getByText('Rn/Ω = Fnv·Ab·planes·n / 2.00 (AISC J3.6)')).toBeInTheDocument();
   });
 
   it('renders an honest failure card (never a fabricated success) when the real function rejects invalid input', async () => {
@@ -80,6 +81,44 @@ describe('MultiDisciplineCalcPanel — bolted connection (engineering.connection
     fireEvent.click(screen.getByText('Check Connection'));
 
     await waitFor(() => expect(screen.getByText('positive values required')).toBeInTheDocument());
+  });
+});
+
+describe('MultiDisciplineCalcPanel — structural check', () => {
+  beforeEach(() => {
+    lensRunMock.mockReset();
+    lensRunMock.mockResolvedValue({
+      data: {
+        ok: true,
+        result: {
+          ok: true,
+          results: {
+            column: { value: 118.6, unit: 'kips', warnings: [] },
+            buckling: { value: 252.6, unit: 'kips', warnings: ['Elastic buckling limit, not a safe load.'] },
+            bending: { value: 3.957, unit: 'capacity ÷ demand', governs: 'bending', warnings: [] },
+            weld: { value: 37.1, unit: 'kips', warnings: [] },
+          },
+        },
+      },
+    });
+  });
+  const sent = () => lensRunMock.mock.calls.find((c) => c[1] === 'structuralCheck')?.[2];
+
+  it('sends the steel and wall details and shows the safe load beside the elastic limit', async () => {
+    render(<MultiDisciplineCalcPanel />);
+    fireEvent.change(screen.getByLabelText('Wall held at'), { target: { value: 'supported' } });
+    fireEvent.click(screen.getByText('Run Structural Check'));
+    await waitFor(() => expect(screen.getByText('118.6')).toBeInTheDocument());
+    expect(sent()).toMatchObject({ area: 7.08, yieldKsi: 50, momentI: 18.3, wallSupport: 'supported', rebarPlacement: 'center', windExposure: 'C' });
+    expect(screen.getByText(/elastic buckling limit, not a safe load/)).toBeInTheDocument();
+  });
+
+  it('sends a blank field as blank, not as a made-up number', async () => {
+    render(<MultiDisciplineCalcPanel />);
+    fireEvent.change(screen.getByLabelText('Unbraced length (ft)'), { target: { value: '' } });
+    fireEvent.click(screen.getByText('Run Structural Check'));
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent().lengthFt).toBeNull();
   });
 });
 
