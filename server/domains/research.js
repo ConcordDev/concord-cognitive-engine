@@ -8,6 +8,9 @@ import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { crossrefAuthorName } from "../lib/crossref-authors.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
+import {
+  CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
+} from "../lib/research/citation-files.js";
 
 export default function registerResearchActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -686,9 +689,42 @@ export default function registerResearchActions(registerLensAction) {
     if (!Array.isArray(raw)) return [];
     return [...new Set(raw.map((t) => rfClean(t, 40).toLowerCase()).filter(Boolean))].slice(0, 30);
   }
-  function citationKey(ref) {
-    const firstAuthor = rfClean(ref.authors, 400).split(/[,;&]/)[0].trim().split(/\s+/).pop() || "ref";
-    return `${firstAuthor.toLowerCase().replace(/[^a-z]/g, "")}${ref.year || ""}`;
+  // Long enough for a large collaboration; 400 used to cut the author list.
+  const AUTHORS_MAX = 20_000;
+  const citationKey = (ref) => citationKeyFor(ref, plainAuthors(ref));
+  // Every author as { family, given, suffix, literal }. An imported file says
+  // which part is the family name (authorList); a typed string is parsed.
+  function refAuthors(ref) {
+    if (!Array.isArray(ref.authorList) || !ref.authorList.length) return parseAuthors(ref.authors);
+    return ref.authorList.map((a) => (a.literal || !a.given
+      ? { family: a.family, given: [], suffix: null, literal: true, raw: a.family }
+      : { family: a.family, given: a.given.split(/\s+/).filter(Boolean), suffix: a.suffix || null, literal: false, raw: null }));
+  }
+  const plainAuthors = (ref) => refAuthors(ref).map((a) => ({
+    family: a.literal ? a.raw : a.family, given: a.given.join(" "), suffix: a.suffix, literal: a.literal,
+  }));
+  // Bibliography order: family name, then year, then title.
+  function byFamilyName(a, b) {
+    const name = (r) => refAuthors(r).map((x) => [x.literal ? x.raw : x.family, ...x.given].join(" ")).join(" ");
+    const [na, nb] = [name(a), name(b)];
+    if (!na !== !nb) return na ? -1 : 1;
+    return na.localeCompare(nb, "en", { sensitivity: "base" })
+      || (a.year || 0) - (b.year || 0) || String(a.title).localeCompare(String(b.title), "en");
+  }
+  // The references an export or a bibliography covers: chosen ones, a
+  // collection, a tag, or the whole library.
+  function refsInScope(s, userId, params) {
+    if (Array.isArray(params.ids)) {
+      return { refs: params.ids.slice(0, 5000).map((id) => findRef(s, userId, id)).filter(Boolean), scope: "selection" };
+    }
+    if (params.collectionId) {
+      const col = (s.collections.get(userId) || []).find((c) => c.id === params.collectionId);
+      if (!col) return { error: "collection not found" };
+      return { refs: col.referenceIds.map((id) => findRef(s, userId, id)).filter(Boolean), scope: col.name };
+    }
+    const all = s.references.get(userId) || [];
+    const tag = rfClean(params.tag, 40).toLowerCase();
+    return tag ? { refs: all.filter((r) => (r.tags || []).includes(tag)), scope: tag } : { refs: [...all], scope: "library" };
   }
 
   // ── S7 (F10): citation strictness — CSL-as-data ────────────────────
@@ -750,7 +786,7 @@ export default function registerResearchActions(registerLensAction) {
     return { family: rest.slice(famStart).join(" "), given: rest.slice(0, famStart), suffix, literal: false, raw: null };
   }
   function parseAuthors(rawAuthors) {
-    const raw = rfClean(rawAuthors, 400);
+    const raw = rfClean(rawAuthors, AUTHORS_MAX);
     if (!raw) return [];
     const segments = raw
       .replace(/\bet\s+al\.?\s*$/i, "")
@@ -916,13 +952,16 @@ export default function registerResearchActions(registerLensAction) {
       doi: "doi-tag", // doi:10.…
     },
   };
-  const CITATION_STYLE_NAMES = [...Object.keys(CITATION_STYLES), "bibtex"];
+  const CITATION_STYLE_NAMES = [...Object.keys(CITATION_STYLES), "bibtex", "ris"];
 
   function formatCitation(ref, style) {
     const year = ref.year || "n.d.";
     const title = rfClean(ref.title, 400);
-    const journal = rfClean(ref.journal, 200);
-    const doi = rfClean(ref.doi, 120);
+    const journal = rfClean(ref.journal, 200) || (isArxivPreprint(ref) ? "arXiv" : "");
+    // A paper only on arXiv is cited by its arXiv number, with the DOI arXiv
+    // registers for it, so a reader can always find it.
+    const preprintId = isArxivPreprint(ref) ? arxivIdOf(ref) : null;
+    const doi = rfClean(ref.doi, 120) || (preprintId ? arxivDoi(preprintId) : "");
     // FIX-research-007: the bibliographic locator (volume / issue / pages)
     // is part of every journal style — APA wants "Journal, 50(3), 367",
     // MLA "vol. 50, no. 3, ... pp. 367", Chicago "50, no. 3 (year): 367",
@@ -932,22 +971,10 @@ export default function registerResearchActions(registerLensAction) {
     const issue = rfClean(ref.issue, 40);
     const pages = rfClean(ref.pages, 60);
     const pageLabel = pages ? (/[-–—]/.test(pages) ? `pp. ${pages}` : `p. ${pages}`) : "";
-    if (style === "bibtex") {
-      const authors = rfClean(ref.authors, 400) || "Unknown";
-      const fields = [
-        `  title={${title}}`,
-        `  author={${authors}}`,
-        ref.year ? `  year={${ref.year}}` : null,
-        journal ? `  journal={${journal}}` : null,
-        volume ? `  volume={${volume}}` : null,
-        issue ? `  number={${issue}}` : null,
-        pages ? `  pages={${pages.replace(/[-–—]/g, "--")}}` : null,
-        doi ? `  doi={${doi}}` : null,
-      ].filter(Boolean).join(",\n");
-      return `@${ref.type === "book" ? "book" : "article"}{${citationKey(ref)},\n${fields}\n}`;
-    }
+    if (style === "bibtex") return toBibtex(ref, plainAuthors(ref));
+    if (style === "ris") return toRis(ref, plainAuthors(ref)).trimEnd();
     const def = CITATION_STYLES[style] || CITATION_STYLES.apa;
-    const parsed = parseAuthors(ref.authors);
+    const parsed = refAuthors(ref);
     const authorStr = parsed.length ? formatAuthorList(parsed, def) : "Unknown";
     const titleOut = def.titleCase === "sentence" ? sentenceCaseTitle(title)
       : def.titleCase === "headline" ? headlineCaseTitle(title) : title;
@@ -992,7 +1019,7 @@ export default function registerResearchActions(registerLensAction) {
       }
       case "apa":
       default: {
-        let out = `${authorStr} (${year}). ${withDot(titleOut)}`;
+        let out = `${authorStr} (${year}). ${withDot(preprintId ? `${titleOut} (arXiv:${preprintId})` : titleOut)}`;
         if (journal) {
           let seg = journal;
           if (volume) seg += `, ${volume}`;
@@ -1021,7 +1048,7 @@ export default function registerResearchActions(registerLensAction) {
     if (dup) return { ok: true, result: { reference: dup, duplicate: true } };
     const ref = {
       id: rfId("ref"), title,
-      authors: rfClean(params.authors, 400) || null,
+      authors: rfClean(params.authors, AUTHORS_MAX) || null,
       year: Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null,
       type: REF_TYPES.includes(String(params.type).toLowerCase()) ? String(params.type).toLowerCase() : "article",
       journal: rfClean(params.journal, 200) || null,
@@ -1090,7 +1117,7 @@ export default function registerResearchActions(registerLensAction) {
     const ref = findRef(s, rfAid(ctx), params.id);
     if (!ref) return { ok: false, error: "reference not found" };
     if (params.title != null) { const t = rfClean(params.title, 400); if (t) ref.title = t; }
-    if (params.authors != null) ref.authors = rfClean(params.authors, 400) || null;
+    if (params.authors != null) { ref.authors = rfClean(params.authors, AUTHORS_MAX) || null; delete ref.authorList; }
     if (params.year != null) ref.year = Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null;
     if (params.journal != null) ref.journal = rfClean(params.journal, 200) || null;
     if (params.doi != null) ref.doi = rfClean(params.doi, 120) || null;
@@ -1300,15 +1327,9 @@ export default function registerResearchActions(registerLensAction) {
     const userId = rfAid(ctx);
     const style = CITATION_STYLE_NAMES.includes(String(params.style).toLowerCase())
       ? String(params.style).toLowerCase() : "apa";
-    let refs;
-    if (params.collectionId) {
-      const col = (s.collections.get(userId) || []).find((c) => c.id === params.collectionId);
-      if (!col) return { ok: false, error: "collection not found" };
-      refs = col.referenceIds.map((id) => findRef(s, userId, id)).filter(Boolean);
-    } else {
-      refs = [...(s.references.get(userId) || [])];
-    }
-    refs.sort((a, b) => rfClean(a.authors, 400).localeCompare(rfClean(b.authors, 400)));
+    const { refs, error } = refsInScope(s, userId, params);
+    if (error) return { ok: false, error };
+    refs.sort(byFamilyName);
     const entries = refs.map((r) => formatCitation(r, style));
     return {
       ok: true,
@@ -1320,6 +1341,48 @@ export default function registerResearchActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // ── Reference files in and out (BibTeX, RIS, CSL JSON) ──────────────
+  registerLensAction("research", "library-export", (ctx, _a, params = {}) => {
+    try {
+      const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const format = String(params.format || "bibtex").toLowerCase();
+      if (!Object.hasOwn(CITATION_FILE_FORMATS, format)) return { ok: false, error: "format must be bibtex, ris or csljson" };
+      const { refs, scope, error } = refsInScope(s, rfAid(ctx), params);
+      if (error) return { ok: false, error };
+      if (!refs.length) return { ok: false, error: "There are no references to export yet.", reason: "no_references" };
+      refs.sort(byFamilyName);
+      const people = refs.map(plainAuthors);
+      const keys = uniqueKeys(refs.map((r, i) => citationKeyFor(r, people[i])));
+      const content = format === "bibtex" ? `${refs.map((r, i) => toBibtex(r, people[i], keys[i])).join("\n\n")}\n`
+        : format === "ris" ? refs.map((r, i) => toRis(r, people[i])).join("\r\n")
+          : JSON.stringify(refs.map((r, i) => toCsl(r, people[i], keys[i])), null, 2);
+      const { extension, mime, label } = CITATION_FILE_FORMATS[format];
+      const slug = String(scope).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "references";
+      return { ok: true, result: { format, label, count: refs.length, filename: `${slug}.${extension}`, mime, content } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("research", "library-import", (ctx, _a, params = {}) => {
+    try {
+      const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
+      if (typeof params.content !== "string" || !params.content.trim()) return { ok: false, error: "Choose a file, or paste its text." };
+      const parsed = parseCitationFile(params.content, params.format);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const col = params.collectionId ? (s.collections.get(rfAid(ctx)) || []).find((c) => c.id === params.collectionId) : null;
+      if (params.collectionId && !col) return { ok: false, error: "collection not found" };
+      if (!parsed.works.length && !parsed.skipped.length) return { ok: false, error: "There are no references in this file." };
+      const added = []; const duplicates = [];
+      for (const w of parsed.works) {
+        const out = importWorkToLibrary(s, ctx, { ...w, source: "file" }, w.tags);
+        if (!out) continue;
+        (out.duplicate ? duplicates : added).push({ id: out.reference.id, title: out.reference.title });
+        if (col && !col.referenceIds.includes(out.reference.id)) col.referenceIds.push(out.reference.id);
+      }
+      saveResearchState();
+      return { ok: true, result: { format: parsed.format, added: added.length, duplicates: duplicates.length, skipped: parsed.skipped, references: added } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
 
   // ── Library stats ───────────────────────────────────────────────────
   registerLensAction("research", "library-stats", (ctx, _a, _params = {}) => {
@@ -1779,7 +1842,8 @@ export default function registerResearchActions(registerLensAction) {
         const mm = e.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`));
         return mm ? mm[1].replace(/\s+/g, " ").trim() : null;
       };
-      const id = get("id");
+      const id = get("id")?.replace(/^http:/, "https:") || null;
+      const primaryClass = e.match(/<arxiv:primary_category[^>]*\bterm="([^"]+)"/)?.[1] || null;
       const authors = [];
       const ar = /<author>\s*<name>([^<]+)<\/name>/g;
       let am;
@@ -1791,7 +1855,7 @@ export default function registerResearchActions(registerLensAction) {
         year: published ? Number(published.slice(0, 4)) : null,
         venue: "arXiv", doi: null, citationCount: null,
         openAccessUrl: arxivId ? `https://arxiv.org/pdf/${arxivId}.pdf` : null,
-        url: id, abstract: get("summary"), source: "arxiv",
+        url: id, abstract: get("summary"), source: "arxiv", primaryClass,
       });
     }
     return entries;
@@ -1818,7 +1882,7 @@ export default function registerResearchActions(registerLensAction) {
       ? String(params.provider) : "openalex";
     try {
       if (provider === "arxiv") {
-        const url = `http://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(query)}&start=0&max_results=${limit}&sortBy=relevance`;
+        const url = `https://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(query)}&start=0&max_results=${limit}&sortBy=relevance`;
         // FIX-research-006: one retry on a transient failure, then a
         // provider-named unreachable error — the panel's only options
         // used to be results or a bare "arXiv unreachable" with no
@@ -1907,6 +1971,17 @@ export default function registerResearchActions(registerLensAction) {
   // the metadata came from (S1: the record names its source). Returns
   // { reference, duplicate } — on a duplicate the reference is the
   // record already in the library and nothing new is filed (S3, F8).
+  function cleanAuthorList(list) {
+    if (!Array.isArray(list)) return null;
+    const out = list.slice(0, 5000).map((a) => {
+      const family = rfClean(a?.family, 200); const given = rfClean(a?.given, 200); const suffix = rfClean(a?.suffix, 20);
+      if (!family) return null;
+      return { family, given, ...(suffix ? { suffix } : {}), ...(a.literal || !given ? { literal: true } : {}) };
+    }).filter(Boolean);
+    return out.length ? out : null;
+  }
+  const displayName = (a) => [a.given, a.family, a.suffix].filter(Boolean).join(" ");
+
   function importWorkToLibrary(s, ctx, w, tags) {
     const title = rfClean(w?.title, 400);
     if (!title) return null;
@@ -1925,12 +2000,17 @@ export default function registerResearchActions(registerLensAction) {
       if (healed) saveResearchState();
       return { reference: dup, duplicate: true };
     }
-    const authors = Array.isArray(w.authors) ? w.authors.join(", ") : rfClean(w.authors, 400);
+    const authorList = cleanAuthorList(w.authorList);
+    const authors = authorList ? authorList.map(displayName).join(", ")
+      : Array.isArray(w.authors) ? w.authors.join(", ") : rfClean(w.authors, AUTHORS_MAX);
     const ref = {
       id: rfId("ref"), title,
-      authors: rfClean(authors, 400) || null,
+      authors: rfClean(authors, AUTHORS_MAX) || null,
+      ...(authorList ? { authorList } : {}),
       year: Number.isFinite(Number(w.year)) ? Math.round(Number(w.year)) : null,
-      type: w.source === "arxiv" ? "preprint" : "article",
+      type: w.source === "arxiv" ? "preprint" : REF_TYPES.includes(w.type) ? w.type : "article",
+      ...(arxivIdOf(w) ? { arxivId: arxivIdOf(w) } : {}),
+      ...(/^[a-z-]+(\.[A-Za-z-]+)?$/.test(w.primaryClass || "") ? { primaryClass: w.primaryClass } : {}),
       journal: rfClean(w.venue, 200) || null,
       volume: rfClean(w.volume, 40) || null,
       issue: rfClean(w.issue, 40) || null,
@@ -1995,7 +2075,13 @@ export default function registerResearchActions(registerLensAction) {
     return {
       id: msg.URL || (msg.DOI ? `https://doi.org/${msg.DOI}` : null),
       title: (msg.title || [])[0] || null,
-      authors: (msg.author || []).slice(0, 50).map(crossrefAuthorName),
+      authors: (msg.author || []).slice(0, 5000).map(crossrefAuthorName),
+      // Crossref says which part is the family name; keep that.
+      authorList: (msg.author || []).map((a) => (a?.family
+        ? (a.given && crossrefAuthorName(a) === `${a.family} ${a.given}`
+          ? { family: a.given, given: a.family } // recorded the wrong way round (lib/crossref-authors.js)
+          : { family: a.family, given: a.given, suffix: a.suffix })
+        : { family: crossrefAuthorName(a), literal: true })),
       year: msg["published-print"]?.["date-parts"]?.[0]?.[0]
         || msg["published-online"]?.["date-parts"]?.[0]?.[0]
         || msg.issued?.["date-parts"]?.[0]?.[0] || null,
@@ -2049,7 +2135,7 @@ export default function registerResearchActions(registerLensAction) {
 
   async function fetchArxivWork(id) {
     const xml = await (await fetch(
-      `http://export.arxiv.org/api/query?id_list=${encodeURIComponent(id)}`,
+      `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(id)}`,
       { signal: AbortSignal.timeout(9000) },
     )).text();
     return mapArxivWork(xml)[0] || null;
@@ -2460,18 +2546,12 @@ ${corpus}`;
       const userId = rfAid(ctx);
       const style = CITATION_STYLE_NAMES.includes(String(params.style).toLowerCase())
         ? String(params.style).toLowerCase() : "apa";
-      let refs;
-      if (params.collectionId) {
-        const col = (s.collections.get(userId) || []).find((c) => c.id === params.collectionId);
-        if (!col) return { ok: false, error: "collection not found" };
-        refs = col.referenceIds.map((id) => findRef(s, userId, id)).filter(Boolean);
-      } else {
-        refs = [...(s.references.get(userId) || [])];
-      }
+      const { refs, error } = refsInScope(s, userId, params);
+      if (error) return { ok: false, error };
       if (refs.length === 0) {
         return { ok: false, error: "references required", reason: "no_references" };
       }
-      refs.sort((a, b) => rfClean(a.authors, 400).localeCompare(rfClean(b.authors, 400)));
+      refs.sort(byFamilyName);
       const entries = refs.map((r) => formatCitation(r, style));
       return {
         ok: true,
