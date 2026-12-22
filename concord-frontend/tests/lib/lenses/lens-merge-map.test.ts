@@ -41,7 +41,7 @@ describe('LENS_MERGE_GROUPS', () => {
 
   it('includes the four core merge groups', () => {
     const targetIds = LENS_MERGE_GROUPS.map(g => g.targetId);
-    expect(targetIds).toContain('paper');
+    expect(targetIds).toContain('research');
     expect(targetIds).toContain('sim');
     expect(targetIds).toContain('graph');
     expect(targetIds).toContain('whiteboard');
@@ -65,18 +65,18 @@ describe('SUPER_LENS_MERGE_GROUPS', () => {
     expect(targetIds).toContain('food');
   });
 
-  it('paper merge group has 12 sources', () => {
-    const paperGroup = LENS_MERGE_GROUPS.find(g => g.targetId === 'paper');
-    expect(paperGroup).toBeDefined();
-    expect(paperGroup!.sources.length).toBe(12); // organ moved to the HR group
+  it('Research merge group has 12 sources', () => {
+    const researchGroup = LENS_MERGE_GROUPS.find(g => g.targetId === 'research');
+    expect(researchGroup).toBeDefined();
+    expect(researchGroup!.sources.length).toBe(12); // organ moved to the HR group
   });
 });
 
 describe('getMergeGroup', () => {
   it('returns merge group for known target', () => {
-    const group = getMergeGroup('paper');
+    const group = getMergeGroup('research');
     expect(group).toBeDefined();
-    expect(group!.targetId).toBe('paper');
+    expect(group!.targetId).toBe('research');
     expect(group!.targetName).toBe('Research');
   });
 
@@ -126,8 +126,8 @@ describe('getAllMergeSourceIds', () => {
 
   it('does not include target ids (core targets have no self-referencing sources)', () => {
     const ids = getAllMergeSourceIds();
-    // Core merge groups: paper/sim/graph/whiteboard targets should not be sources
-    expect(ids).not.toContain('paper');
+    // Core merge groups: research/sim/graph/whiteboard targets should not be sources
+    expect(ids).not.toContain('research');
     expect(ids).not.toContain('sim');
     expect(ids).not.toContain('graph');
     expect(ids).not.toContain('whiteboard');
@@ -135,10 +135,10 @@ describe('getAllMergeSourceIds', () => {
 });
 
 describe('findMergeGroupForSource', () => {
-  it('finds group for source merging into paper', () => {
+  it('finds group for source merging into Research', () => {
     const group = findMergeGroupForSource('hypothesis');
     expect(group).toBeDefined();
-    expect(group!.targetId).toBe('paper');
+    expect(group!.targetId).toBe('research');
   });
 
   it('finds group for source merging into sim', () => {
@@ -198,8 +198,8 @@ describe('POST_MERGE_STANDALONE_LENSES', () => {
   });
 
   it('includes core product lenses', () => {
-    expect(POST_MERGE_STANDALONE_LENSES).toContain('paper');
-    expect(POST_MERGE_STANDALONE_LENSES).toContain('reasoning');
+    expect(POST_MERGE_STANDALONE_LENSES).toContain('research');
+    expect(POST_MERGE_STANDALONE_LENSES).not.toContain('reasoning');
     expect(POST_MERGE_STANDALONE_LENSES).toContain('council');
     expect(POST_MERGE_STANDALONE_LENSES).toContain('agents');
     expect(POST_MERGE_STANDALONE_LENSES).toContain('sim');

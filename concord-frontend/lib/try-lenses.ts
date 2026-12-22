@@ -16,7 +16,7 @@ export const TRY_LENSES: ReadonlyArray<TryLens> = [
   { name: 'Music', href: '/lenses/music', lensId: 'music', blurb: 'Start a track, or listen to one.' },
   { name: 'Art', href: '/lenses/art', lensId: 'art', blurb: 'Make or show a picture.' },
   { name: 'Podcast', href: '/lenses/podcast', lensId: 'podcast', blurb: 'Start a show.' },
-  { name: 'Paper', href: '/lenses/paper', lensId: 'paper', blurb: 'Write something and keep it.' },
+  { name: 'Research', href: '/lenses/research', lensId: 'research', blurb: 'Find a source and check it’s real.' },
   { name: 'ConKay', href: '/lenses/conkay', lensId: 'conkay', blurb: 'Describe what you want to build.' },
   { name: 'Code', href: '/lenses/code', lensId: 'code', blurb: 'Write a change and see it run.' },
   { name: 'Marketplace', href: '/lenses/marketplace', lensId: 'marketplace', blurb: "Look at what's for sale (selling isn't on yet)." },

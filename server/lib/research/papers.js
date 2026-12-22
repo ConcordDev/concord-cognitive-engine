@@ -47,6 +47,14 @@ function nothingNew(ctx, s, me) {
   looked.get(s).set(me, stamp); return false;
 }
 
+/** File a note under a name nobody else in this notebook has. */
+export function writeNote(s, me, title, body, at, tags = []) {
+  if (!s.notes.has(me)) s.notes.set(me, new Map());
+  const notes = s.notes.get(me); const taken = new Set([...notes.values()].map((n) => n.title));
+  const base = text(title, 190) || "Untitled"; let name = base; for (let i = 2; taken.has(name); i += 1) name = `${base} ${i}`;
+  const n = { id: newId("note"), title: name, body: String(body).slice(0, 100_000), tags, createdAt: at || now(), updatedAt: at || now() }; notes.set(n.id, n); return n;
+}
+
 /** @returns {number} how many things came over this time */
 export function bringInPapers(ctx, s, me, h) {
   if (!me || me === "anon" || nothingNew(ctx, s, me)) return 0;
@@ -69,11 +77,7 @@ export function bringInPapers(ctx, s, me, h) {
     ref.tags = [...new Set([...(ref.tags || []), ...list(p.tags).map((t) => text(t, 40).toLowerCase()).filter(Boolean)])].slice(0, 30);
     return ref;
   };
-  const write = (title, body, at, tags = []) => {
-    const notes = mine("notes"); const taken = new Set([...notes.values()].map((n) => n.title));
-    const base = text(title, 190) || "Untitled"; let name = base; for (let i = 2; taken.has(name); i += 1) name = `${base} ${i}`;
-    const n = { id: newId("note"), title: name, body: String(body).slice(0, 100_000), tags, createdAt: at || now(), updatedAt: at || now() }; notes.set(n.id, n); return n;
-  };
+  const write = (title, body, at, tags) => writeNote(s, me, title, body, at, tags);
 
   for (const p of papers.filter(fresh)) {
     const ref = file(p); done.set(p.id, ref.id); came += 1;

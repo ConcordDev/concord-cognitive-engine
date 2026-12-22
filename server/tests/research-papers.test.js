@@ -108,3 +108,23 @@ describe("a note as a file", () => {
   });
   it("a note that isn't yours isn't there", async () => { assert.match(await no("note-export", "bob", { noteId: await make("x") }), /deleted/); });
 });
+
+describe("what the other old screens kept", () => {
+  it("channels, pages, debates, chains and fact checks come over once, with nothing passed off as checked", async () => {
+    const S = state(); const at = "2026-02-01T00:00:00Z"; const mine = (x) => new Map([["ann", x]]);
+    S.philosophyLens = {
+      channels: mine([{ id: "ch1", title: "On trust", description: "Things to come back to", createdAt: at }]), blocks: mine([{ id: "b1", kind: "quote", content: "Trust,\nbut verify", source: "A proverb", channelIds: ["ch1"] }, { id: "b2", kind: "text", content: "elsewhere", channelIds: ["ch2"] }]),
+      references: mine([{ id: "p1", title: "Epistemology", topic: "epistemology", kind: "concept", extract: "The study of knowledge.", url: "https://en.wikipedia.org/wiki/Epistemology", savedAt: at }]),
+      debates: mine([{ id: "d1", title: "Lying", claim: "Lying is always wrong", createdAt: at, posts: [{ id: "x1", stance: "support", body: "It breaks trust" }, { id: "x2", stance: "rebut", body: "Not when it saves a life", replyTo: "x1" }, { id: "x3", stance: "clarify", body: "Do white lies count?" }] }]),
+    };
+    S.groundingLens = { checks: mine([{ id: "c1", claim: "Moss grows north", verdict: "mostly_false", sources: ["https://x.example/moss"], checkedAt: at }]) };
+    S.reasoning = { chains: new Map([["k1", { id: "k1", ownerId: "ann", question: "Will it rain?", conclusion: { statement: "It will rain" }, steps: ["s1"], createdAt: at }], ["k2", { id: "k2", ownerId: "bob", question: "Private", steps: [] }], ["k3", { id: "k3", ownerId: null, question: "Nobody’s", steps: [] }]]), steps: new Map([["s1", { id: "s1", conclusion: "Clouds are dark", justification: "I looked", premises: ["It is noon"] }]]) };
+    S.lensDomainIndex.set("debate", new Set(["f1", "f2"])); S.lensArtifacts.set("f1", { id: "f1", type: "debate", ownerId: "ann", createdAt: at, data: { topic: "Cats beat dogs", proArguments: [{ text: "Quiet" }], conArguments: [{ text: "Aloof" }] } }); S.lensArtifacts.set("f2", { id: "f2", type: "debate", ownerId: "ann", data: { topic: "Made a map", mapDebateId: "m1" } });
+    const look = async () => ({ claims: (await ok("claims-list", "ann")).claims, notes: (await ok("notes-list", "ann")).notes, refs: await library() }); let got = await look();
+    assert.deepEqual(got.claims.map((c) => c.text).sort(), ["Cats beat dogs", "It will rain", "Lying is always wrong"]); assert.deepEqual(got.notes.map((n) => n.title).sort(), ["Fact checks from Grounding", "On trust", "Remarks on Lying"]); assert.deepEqual(got.refs.map((r) => [r.title, r.type, r.journal, r.check]), [["Epistemology", "webpage", "Wikipedia", undefined]]);
+    const body = async (title) => (await ok("note-get", "ann", { id: got.notes.find((n) => n.title === title).id })).note.body; assert.equal(await body("On trust"), "Things to come back to\n\n> Trust,\n> but verify\nFrom A proverb"); assert.match(await body("Fact checks from Grounding"), /## Moss grows north\nmostly false, 2026-02-01\nhttps:\/\/x\.example\/moss/);
+    const nodes = async (t) => (await ok("claim-get", "ann", { claimId: got.claims.find((c) => c.text === t).id })).claim.nodes; const lie = await nodes("Lying is always wrong"); assert.deepEqual(lie.map((n) => [n.text, n.side]), [["Lying is always wrong", "claim"], ["It breaks trust", "for"], ["Not when it saves a life", "against"]]); assert.equal(lie[2].parentId, lie[1].id); assert.ok(lie.every((n) => n.standing === "bare"));
+    const rain = await nodes("It will rain"); assert.deepEqual(rain.map((n) => n.text), ["It will rain", "Clouds are dark", "I looked", "It is noon"]); assert.equal(rain[3].parentId, rain[1].id);
+    await ok("claim-delete", "ann", { claimId: got.claims[0].id }); S.philosophyLens.channels.get("ann").push({ id: "ch2", title: "Later", createdAt: at }); got = await look(); assert.equal(got.claims.length, 2, "a deleted one doesn't come back"); assert.equal(got.notes.length, 4); assert.equal(got.refs.length, 1); assert.equal((await ok("claims-list", "bob")).claims.length, 1);
+  });
+});

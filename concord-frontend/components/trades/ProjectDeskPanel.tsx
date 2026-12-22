@@ -226,6 +226,8 @@ const genId = () => `local-${Date.now()}-${++_idCounter}`;
 // Component
 // ---------------------------------------------------------------------------
 
+const focusOnOpen = (el: HTMLDivElement | null) => { if (el && !el.contains(document.activeElement)) el.focus(); };
+
 export default function ProjectDeskPanel() {
   // ----- Top-level navigation -----
   const [activeTab, setActiveTab] = useState<ModeTab>('jobs');
@@ -1831,13 +1833,13 @@ export default function ProjectDeskPanel() {
     // FIRST tab stop in the dialog, so a keyboard user pressing Enter on it
     // closed the dialog silently, bypassing handleSave's 'A job needs a
     // name.' validation. Neither is a control: the backdrop keeps mouse
-    // click-to-close only, the panel keeps its click stopPropagation, and
+    // click-to-close (a click inside the panel is ignored), Escape closes it, and
     // Tab now runs Close -> Title -> ... -> Cancel -> Create, where Enter
     // on Create runs the validation.
     return (
-      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)}>
+      <div className={ds.modalBackdrop} onClick={(e) => { if (!(e.target as Element).closest('[role="dialog"]')) setEditorOpen(false); }} onKeyDown={(e) => { if (e.key === 'Escape') setEditorOpen(false); }}>
         <div className={ds.modalContainer}>
-          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()}>
+          <div ref={focusOnOpen} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${editingItem ? 'Edit' : 'New'} ${activeArtifactType}`} className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto focus:outline-none')}>
             <div className="flex items-center justify-between p-6 border-b border-lattice-border">
               <h2 className={ds.heading2}>
                 {editingItem ? `Edit ${activeArtifactType}` : `New ${activeArtifactType}`}

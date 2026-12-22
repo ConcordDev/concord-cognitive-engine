@@ -68,7 +68,7 @@ export const DESTINATIONS: DestinationDef[] = [
   { id: 'crypto', name: 'Crypto', icon: Coins, group: 'create' },
   // Knowledge
   { id: 'research', name: 'Research', icon: BookOpen, group: 'knowledge',
-    absorbs: ['paper', 'science', 'philosophy', 'linguistics', 'history', 'mentorship', 'debate', 'answers', 'reasoning', 'grounding', 'translation'] },
+    absorbs: ['science', 'linguistics', 'history', 'mentorship', 'answers', 'translation'] },
   { id: 'lab', name: 'Lab', icon: FlaskConical, group: 'knowledge',
     absorbs: ['physics', 'chem', 'quantum', 'materials', 'math', 'engineering', 'robotics', 'astronomy', 'space', 'geology', 'ocean', 'environment', 'energy', 'aviation', 'mining', 'forestry', 'agriculture', 'landscaping', 'desert', 'telecommunications'] },
   // Frontier's ten engines (lib/frontier-engines.ts) are workspace TABS

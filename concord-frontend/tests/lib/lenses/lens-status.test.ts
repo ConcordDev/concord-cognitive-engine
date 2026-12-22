@@ -61,9 +61,9 @@ describe('LENS_STATUS_MAP', () => {
 
 describe('getLensStatus', () => {
   it('returns status entry for known lens', () => {
-    const entry = getLensStatus('paper');
+    const entry = getLensStatus('research');
     expect(entry).toBeDefined();
-    expect(entry!.id).toBe('paper');
+    expect(entry!.id).toBe('research');
     expect(entry!.status).toBe('product');
   });
 
@@ -78,7 +78,7 @@ describe('getLensStatus', () => {
     const entry = getLensStatus('hypothesis');
     expect(entry).toBeDefined();
     expect(entry!.status).toBe('deprecated');
-    expect(entry!.mergeTarget).toBe('paper');
+    expect(entry!.mergeTarget).toBe('research');
   });
 
   it('returns status for system lens', () => {
@@ -148,10 +148,10 @@ describe('getLensesByStatus', () => {
 });
 
 describe('getLensesMergingInto', () => {
-  it('returns lenses merging into paper', () => {
-    const mergingIntoPaper = getLensesMergingInto('paper');
-    expect(mergingIntoPaper.length).toBeGreaterThan(0);
-    const ids = mergingIntoPaper.map(e => e.id);
+  it('returns lenses merging into Research', () => {
+    const mergingIntoResearch = getLensesMergingInto('research');
+    expect(mergingIntoResearch.length).toBeGreaterThan(0);
+    const ids = mergingIntoResearch.map(e => e.id);
     expect(ids).toContain('hypothesis');
     expect(ids).toContain('reflection');
   });
@@ -190,7 +190,7 @@ describe('getProductLenses', () => {
 
   it('includes core product lenses', () => {
     const ids = getProductLenses().map(p => p.id);
-    expect(ids).toContain('paper');
+    expect(ids).toContain('research');
     expect(ids).toContain('chat');
     expect(ids).toContain('code');
     expect(ids).toContain('graph');
@@ -230,7 +230,7 @@ describe('getDeprecatedLenses', () => {
 
 describe('isPublicLens', () => {
   it('returns true for product lenses', () => {
-    expect(isPublicLens('paper')).toBe(true);
+    expect(isPublicLens('research')).toBe(true);
     expect(isPublicLens('chat')).toBe(true);
     expect(isPublicLens('code')).toBe(true);
   });

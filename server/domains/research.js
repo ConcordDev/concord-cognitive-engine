@@ -12,6 +12,7 @@ import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/rese
 import logger from "../logger.js";
 import { registerClaimActions } from "../lib/research/claims.js";
 import { bringInPapers, registerPaperActions, storeOldPdf } from "../lib/research/papers.js";
+import { bringInRooms } from "../lib/research/rooms.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
 import {
   CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
@@ -1505,7 +1506,7 @@ export default function registerResearchActions(registerLensAction) {
   // time any part of it is asked for. A failure there never hides the library.
   function withOldPapers(ctx) {
     const s = getResearchStateExt(); if (!s) return;
-    try { bringInPapers(ctx, s, researchActor(ctx), { findDuplicate: findDuplicateRef, save: saveResearchState }); } catch (e) { logger.warn("research", "old_papers_not_brought_in", { error: String(e?.message || e) }); }
+    try { bringInPapers(ctx, s, researchActor(ctx), { findDuplicate: findDuplicateRef, save: saveResearchState }); bringInRooms(s, researchActor(ctx), { save: saveResearchState }); } catch (e) { logger.warn("research", "old_papers_not_brought_in", { error: String(e?.message || e) }); }
   }
   function citeAs(ref, style) { return formatCitation(ref, CITATION_STYLE_NAMES.includes(String(style)) && style !== "ris" ? style : "apa"); }
   // Extract [[wikilink]] targets from note body.

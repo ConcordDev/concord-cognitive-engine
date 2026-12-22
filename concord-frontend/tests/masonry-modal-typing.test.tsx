@@ -70,4 +70,19 @@ describe('masonry modal typed input (F3)', () => {
       expect(lensRun).toHaveBeenCalledWith('masonry', 'pricebook-save', expect.objectContaining({ name: 'PR4 Test Brick' })),
     );
   });
+
+  it('is a dialog the keyboard starts in; Escape and a click outside close it, a click inside does not', async () => {
+    renderSuite();
+    fireEvent.click(screen.getByRole('button', { name: /Price Book/ }));
+    const open = async () => { fireEvent.click(await screen.findByRole('button', { name: /Add item/ })); return screen.findByRole('dialog', { name: 'New price item' }); };
+    let box = await open();
+    expect(box.contains(document.activeElement)).toBe(true);
+    fireEvent.click(box);
+    expect(box).toBeInTheDocument();
+    fireEvent.keyDown(box.querySelector('input')!, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    box = await open();
+    fireEvent.click(box.parentElement!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
