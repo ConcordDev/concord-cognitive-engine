@@ -55,7 +55,7 @@ export interface Release {
   publishedAt: string | null;
   dtuId?: string;
   sales?: number;
-  review?: { status: 'unsigned' | 'review' | 'allow' | 'deny'; version?: string; policy: string; error?: string };
+  review?: { status: 'unsigned' | 'review' | 'allow' | 'deny'; version?: string; policy: string; error?: string; appealDecision?: number };
   offerVersion?: string;
   available?: boolean;
   measureUse?: boolean;
@@ -66,6 +66,13 @@ export interface Release {
   artist: ArtistCard;
   tracks: ReleaseTrack[];
   durationSec: number;
+}
+
+export function listeningTerms(r: Release) {
+  const access = r.streaming === 'preview' && r.priceCC > 0
+    ? `${r.previewSec}-second previews. Buy to listen to every track in Music.`
+    : 'Stream every track for free in Music.';
+  return `${access} No download, stems, remix or resale rights.`;
 }
 
 export interface ArtistPage {

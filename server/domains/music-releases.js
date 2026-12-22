@@ -20,7 +20,7 @@ import crypto from "node:crypto";
 import { open } from "node:fs/promises";
 import { getMediaDTU, setMediaSaleTerms, grantMediaEntitlement } from "../lib/media-dtu.js";
 import { isQaUsername } from "../lib/qa-accounts.js";
-import { musicOffer, musicPilot, submitOffer, distribution, listeningReceipt, mayRemixMusic, policy, purchasedReleases } from "../lib/dtu-product.js";
+import { musicOffer, musicPilot, submitOffer, distribution, listeningReceipt, mayRemixMusic, artistReview, appealOffer, purchasedReleases } from "../lib/dtu-product.js";
 
 const mediaRecord = (STATE, id) => getMediaDTU(STATE, id)?.mediaDTU || null;
 
@@ -197,13 +197,11 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
   function releaseView(ctx, s, r) {
     const me = viewer(ctx);
     const mine = r.artistId === me;
-    const offer = mine && musicPilot() && r.status === "draft" ? currentMusicOffer(STATE(), r) : null;
+    const showReview = mine && (r.offerVersion || (musicPilot() && r.status === "draft"));
     const receipt = r.offerVersion && me && !mine ? listeningReceipt(dbOf(ctx), r.id, me) : undefined;
     const owned = mine || (r.offerVersion ? !!receipt : owners(s, r.id).includes(me));
     return {
-      ...(mine && musicPilot() && r.status === "draft" ? {
-        review: { ...distribution(dbOf(ctx), offer), version: offer?.version, policy },
-      } : {}),
+      ...(showReview ? { review: artistReview(dbOf(ctx), currentMusicOffer(STATE(), r)) } : {}),
       ...(r.offerVersion ? { offerVersion: r.offerVersion, receipt, available: available(r) } : {}),
       id: r.id,
       title: r.title,
@@ -448,6 +446,16 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const r = s?.releases.get(params.id);
     if (!musicPilot() || !r || r.status !== "draft" || r.artistId !== viewer(ctx)) return { ok: false, error: "Draft not found" };
     const result = submitOffer(dbOf(ctx), currentMusicOffer(STATE(), r), viewer(ctx), params);
+    if (!result.ok) return result;
+    return { ok: true, result: { release: releaseView(ctx, s, r) } };
+  });
+
+  registerLensAction("music", "release-appeal", (ctx, _a, params = {}) => {
+    const s = store();
+    const r = s?.releases.get(params.id);
+    const me = viewer(ctx);
+    if (!me || !r || r.artistId !== me || (!r.offerVersion && !musicPilot())) return { ok: false, error: "Release not found" };
+    const result = appealOffer(dbOf(ctx), currentMusicOffer(STATE(), r), me, params);
     if (!result.ok) return result;
     return { ok: true, result: { release: releaseView(ctx, s, r) } };
   });

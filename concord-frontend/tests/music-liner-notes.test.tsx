@@ -193,6 +193,23 @@ describe('ForArtists', () => {
     });
   });
 
+  it('shows the saved terms and appeals only the displayed distribution decision', async () => {
+    const draft = release({ status: 'draft', review: { status: 'deny', version: 'v1', policy: 'p1', appealDecision: 8 } });
+    handler = a => a === 'release-list-mine' ? ok({ releases: [draft], artist: null, salesGrossCC: 0 })
+      : a === 'release-appeal' ? ok({ release: { ...draft, review: { status: 'review', error: 'Appeal submitted' } } })
+      : ok({ profile: { bio: '', links: [] } });
+    render(<ForArtists onRelease={() => {}} onArtist={() => {}} focusId={draft.id} onFocus={() => {}} />);
+    fireEvent.click(await screen.findByText(/Preview buyer terms/));
+    expect(screen.getByText(/30-second previews. Buy to listen/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Private appeal reference'), { target: { value: 'case-2' } });
+    fireEvent.click(screen.getByText('Submit appeal'));
+    expect(await screen.findByText('Appeal submitted')).toBeTruthy();
+    expect(calls.find(c => c.action === 'release-appeal')?.input).toEqual({
+      id: draft.id, version: 'v1', decision: 8, evidence: 'case-2',
+    });
+    expect((screen.getByTestId('ln-publish') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('shows the real money split for the price being typed', async () => {
     const draft = release({ id: 'rel_d', status: 'draft', artist: { handle: 'me', key: 'a_me', name: 'me', isMe: true }, owned: true, sales: 0 });
     handler = (a) => (a === 'release-list-mine' ? ok({ releases: [draft], artist: draft.artist, salesGrossCC: 0, creatorPoolCC: 0 }) : ok({ profile: { bio: '', links: [] } }));

@@ -50,10 +50,39 @@ export function musicOffer(release, media, cover, sources) {
   return { manifest, json, version: createHash("sha256").update(json).digest("hex") };
 }
 
+const validEvidence = value => typeof value === "string" && /^[a-zA-Z0-9_-]{3,100}$/.test(value);
+
+// Only the signer sees the decision reference. Never expose the private reason.
+export function artistReview(db, offer) {
+  const review = { ...distribution(db, offer), version: offer?.version, policy };
+  if (!offer || review.status === "allow" || review.status === "unsigned") return review;
+  const row = db.prepare(`SELECT d.id,d.decision,d.expires_at,a.submitted_at FROM dtu_product_reviews r
+      JOIN dtu_product_decisions d ON d.review_id=r.id LEFT JOIN dtu_music_appeals a ON a.decision_id=d.id
+      WHERE r.work_id=? AND r.version=? AND r.signer=? ORDER BY d.id DESC LIMIT 1`)
+    .get(offer.manifest.id, offer.version, offer.manifest.artistId);
+  if (!row || (row.decision === "allow" && row.expires_at > Date.now())) return review;
+  if (row.submitted_at) return { ...review, error: "Appeal submitted. Distribution remains paused pending review." };
+  const reason = { deny: "declined", hold: "on hold", allow: "expired" }[row.decision];
+  return { ...review, appealDecision: row.id, error: `Distribution permission ${reason}. Submit a new evidence reference to request review.` };
+}
+
+export function appealOffer(db, offer, signer, input) {
+  return db.transaction(() => {
+    if (!offer || offer.manifest.artistId !== signer || input.version !== offer.version ||
+          !validEvidence(input.evidence) || !Number.isSafeInteger(input.decision) ||
+          artistReview(db, offer).appealDecision !== input.decision) {
+      return { ok: false, error: "Check the evidence reference and refresh the current review decision." };
+    }
+    db.prepare("INSERT INTO dtu_music_appeals(decision_id,evidence_ref,submitted_at) VALUES (?,?,?)")
+      .run(input.decision, input.evidence, Date.now());
+    return { ok: true };
+  }).immediate();
+}
+
 export function submitOffer(db, offer, signer, input) {
   if (!offer || !signer || offer.manifest.artistId !== signer || input.version !== offer.version ||
       input.policy !== policy || input.attest !== true || !offer.manifest.credits?.length ||
-      typeof input.evidence !== "string" || !/^[a-zA-Z0-9_-]{3,100}$/.test(input.evidence)) {
+      !validEvidence(input.evidence)) {
     return { ok: false, error: "Check the saved version, credits, evidence reference and declaration." };
   }
   const inserted = db.prepare(`INSERT INTO dtu_product_reviews

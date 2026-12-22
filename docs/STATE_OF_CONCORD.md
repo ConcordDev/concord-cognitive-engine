@@ -43,10 +43,10 @@ Still reclassifies 10 data-modules (172k lines, e.g. the deprecated 145k-line
 | Macro domains | **547** | verifier `macroDomains` |
 | Route prefixes | **2,983** | verifier `routePrefixes` |
 | Backend domain files | **468** | `ls server/domains/*.js \| wc -l` |
-| Numbered migrations | **536 files** (highest `541`) | `ls server/migrations/[0-9]*.js \| wc -l` |
+| Numbered migrations | **537 files** (highest `542`) | `ls server/migrations/[0-9]*.js \| wc -l` |
 | Route files | **151** | `ls server/routes/*.js \| wc -l` |
 | Lib modules | **1,079** top (`ls server/lib/*.js \| wc -l`) · **2,185** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
-| `server/server.js` | **97,515 lines** | `wc -l server/server.js` |
+| `server/server.js` | **97,516 lines** | `wc -l server/server.js` |
 | DB tables (cartographer) | **765** | `cd server && npm run cartograph:static` |
 | Socket events (cartographer) | **337** | cartographer |
 | Heartbeats (registered, excluding tests) | **155** | `grep -rohE "registerHeartbeat\(['\"][a-z0-9-]+['\"]" server/ --exclude-dir=tests --exclude-dir=node_modules --exclude=*.test.js \| sort -u \| wc -l` |

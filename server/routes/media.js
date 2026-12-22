@@ -20,6 +20,7 @@
 import express, { Router } from "express";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { asyncHandler } from "../lib/async-handler.js";
 import { ValidationError, NotFoundError } from "../lib/errors.js";
 import { validateSafeFetchUrl } from "../lib/ssrf-guard.js";
@@ -568,6 +569,9 @@ export default function createMediaRouter({ STATE }) {
       // already the right behaviour for a missing artifact.
       const buffer = retrieveArtifact(mediaDTU.id, artifactRef);
       if (buffer && Buffer.isBuffer(buffer)) {
+        if (mediaDTU.reviewedRelease && `sha256:${createHash("sha256").update(buffer).digest("hex")}` !== mediaDTU.reviewedDigest) {
+          return res.status(409).json({ ok: false, error: "recording_version_mismatch" });
+        }
         const contentType = artifactRef.type || mediaDTU.mimeType || "application/octet-stream";
         // Signed-out visitors get only the first ANON_PREVIEW_SECONDS of a PUBLIC
         // track/video (getMediaDTUForViewer above already refused anything not
@@ -608,6 +612,7 @@ export default function createMediaRouter({ STATE }) {
       }
     }
 
+    if (mediaDTU.reviewedRelease) return res.status(503).json({ ok: false, error: "recording_unavailable" });
     // Priced Create/Commercial with no bytes on disk must not fall through to
     // a metadata body that describes the full file to a non-licensee.
     if (pricedCreateOrCommercial(mediaDTU) && !viewerMayStreamFull(STATE, mediaDTU, viewerId)) {
@@ -909,7 +914,7 @@ export default function createMediaRouter({ STATE }) {
    * GET /author/:authorId — Get all media by a specific author.
    */
   router.get("/author/:authorId", asyncHandler(async (req, res) => {
-    const viewerId = req.user?.id || req.query.viewerId;
+    const viewerId = req.user?.id;
     const { limit, offset } = req.query;
 
     const result = getMediaByAuthor(STATE, req.params.authorId, {

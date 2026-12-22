@@ -49322,6 +49322,7 @@ function listedMediaMarketItems({ search, category } = {}) {
   const out = [];
   for (const [id, dtu] of STATE.dtus) {
     if (dtu?.type !== "media" || !dtu.marketplace?.listed || dtu.privacy !== "public") continue;
+    if (alternativeMusicDenial(dtu)) continue;
     if (category && category !== dtu.marketplace.contentType) continue;
     const title = dtu.marketplace.title || dtu.title || "";
     if (q && !(title.toLowerCase().includes(q) || String(dtu.marketplace.description || "").toLowerCase().includes(q))) continue;

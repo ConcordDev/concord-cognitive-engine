@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Heart, Loader2, Pause, Play, ShoppingBag, Check, GitFork } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showToast } from '@/components/common/Toasts';
-import { fmtCC, fmtDuration, fmtTotal, music, TYPE_LABEL, type ArtistCard, type Release } from './linerApi';
+import { fmtCC, fmtDuration, fmtTotal, listeningTerms, music, TYPE_LABEL, type ArtistCard, type Release } from './linerApi';
 import { Cover, Empty, Eq } from './parts';
 import { togglePause, useListeningPosition, useNowPlaying } from './play';
 import { useCoverTint } from './tint';
@@ -141,7 +141,8 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
             {mine && r.status === 'published' && <span className="text-sm text-[color:var(--ln-muted)]">{r.sales ?? 0} sold · {fmtCC(r.priceCC)}</span>}
           </div>
           {r.offerVersion && <p className="mt-2 text-sm">
-            {r.available ? 'Distribution permission reviewed.' : 'No longer on sale.'} Listen to every track. No download, stems, remix or resale rights.
+            {r.available ? 'Distribution permission reviewed.' : 'No longer on sale.'}{' '}
+            {r.receipt ? 'Listen to every track in Music. No download, stems, remix or resale rights.' : listeningTerms(r)}
           </p>}
           {r.receipt && <details className="mt-2 text-sm">
             <summary className="cursor-pointer">Receipt · {fmtCC(r.receipt.price)} · {new Date(r.receipt.paidAt).toLocaleDateString()}</summary>
@@ -160,7 +161,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
           </label>}
           {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 95% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 5% platform. You get full playback of every song.</p>}
           {buyError && <p className="mt-2 text-sm text-[color:var(--ln-accent)]" role="alert" data-testid="ln-buy-error">{buyError}</p>}
-          {gated && !mine && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You hear {r.previewSec}-second previews until you buy.</p>}
+          {gated && !mine && !r.offerVersion && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You hear {r.previewSec}-second previews until you buy.</p>}
         </div>
       </header>
 

@@ -3,7 +3,8 @@
 ## Reviewed release pilot (off by default)
 
 This is the **Music-only** implementation slice of #3342, not a platform-wide
-rights guarantee. Apply migration `541_dtu_music_products.js` before starting.
+rights guarantee. Apply migrations `541_dtu_music_products.js` and
+`542_music_review_appeals.js` before starting.
 `CONCORD_DTU_MUSIC_PILOT=1` is for an isolated pilot instance, not a production
 cutover. The flag changes which catalogue is visible: unreviewed releases are
 excluded from Music discovery and new sales; existing buyers can still open
@@ -14,7 +15,8 @@ regardless of the pilot switch. Local/public and administrative import
 exceptions are not a rights-review mechanism.
 
 1. In **For artists**, upload tracks, add credits and save. Supply the private
-   case reference from the review team, sign and submit. The case must cover
+   case reference from the review team, open **Preview buyer terms** to check
+   the saved price, tracks, permissions and version, then sign and submit. The case must cover
    the recordings, any artwork, contributors, remix parents, public preview,
    streaming and price. The server binds the authenticated account to those
    terms; the declaration alone grants nothing. Changing terms requires a
@@ -32,8 +34,11 @@ exceptions are not a rights-review mechanism.
    `reviewer` (independent operator ID), `decision` (`hold`, `deny`, or `allow`),
    and private `reason`. Approval also requires `identityChecked: true`,
    `rightsChecked: true`, and `expiresAt` (future Unix milliseconds).
-   This is a privileged database tool, not an identity provider. Record appeals
-   and restorations as subsequent decisions on the same case. Reload the
+   This is a privileged database tool, not an identity provider. On hold,
+   denial or expiry, the artist can submit one private appeal reference per
+   decision in **For artists**. An appeal never restores distribution on its
+   own. `queue` shows `appealed_at` for unresolved appeals and `show ID` retains
+   the evidence history. Record a subsequent decision on the same case. Reload the
    editor to see the decision, then publish. A hold or expiry stops new
    distribution, not an existing customer's listening license.
 4. The buyer confirms the displayed version. Publication and checkout read and
@@ -42,6 +47,9 @@ exceptions are not a rights-review mechanism.
    decisions and remix grants. The existing royalty calculation
    supplies the allocations; debit, credits, receipt and per-track listening
    grants commit together. Reopen from **Purchased**, even after withdrawal.
+   Withdrawn releases leave public media discovery. The media delete action
+   refuses recordings with listening receipts, and streaming rejects missing
+   or changed recording bytes instead of serving a replacement.
    The release page saves the current purchased track position in ten-second
    increments during playback. Corpus exports carry receipt references, not
    a portable right to play, remix or resell. Re-import reports references

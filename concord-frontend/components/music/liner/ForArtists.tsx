@@ -14,7 +14,7 @@ import { ArrowDown, ArrowUp, ImagePlus, Loader2, Plus, Trash2, Upload, X, Extern
 import { cn } from '@/lib/utils';
 import { showToast } from '@/components/common/Toasts';
 import { analyzeFile } from '@/lib/music/analyze';
-import { fmtCC, fmtDuration, MAX_TRACK_UPLOAD_BYTES, music, trackTooLargeMessage, TYPE_LABEL, uploadCover, uploadTrackFile, type ArtistCard, type Release } from './linerApi';
+import { fmtCC, fmtDuration, listeningTerms, MAX_TRACK_UPLOAD_BYTES, music, trackTooLargeMessage, TYPE_LABEL, uploadCover, uploadTrackFile, type ArtistCard, type Release } from './linerApi';
 import { Cover, Empty } from './parts';
 
 interface Mine {
@@ -299,9 +299,31 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
   const ready = checks.every(([ok]) => ok);
   const price = Number(form.priceCC);
 
+  const appeal = async () => {
+    if (!r.review?.appealDecision || submitting) return;
+    setSubmitting(true);
+    const result = await music<{ release: Release }>('release-appeal', {
+      id: r.id, version: r.review.version, decision: r.review.appealDecision, evidence: evidence.trim(),
+    });
+    setSubmitting(false);
+    if (!result.ok || !result.result) { showToast('error', result.error || 'Appeal not submitted.'); return; }
+    setEvidence('');
+    onChange(result.result.release);
+  };
+  const appealForm = r.review?.appealDecision && !dirty ? <div className="my-3 space-y-2">
+    <Field label="Private appeal reference"><input aria-label="Private appeal reference" maxLength={100}
+      className="ln-input h-9 w-full px-2" value={evidence} onChange={e => setEvidence(e.target.value)} /></Field>
+    <button type="button" className="ln-btn ln-btn-quiet h-10 px-4" onClick={() => void appeal()}
+      disabled={submitting || !/^[a-zA-Z0-9_-]{3,100}$/.test(evidence.trim())}>
+      {submitting ? 'Submitting…' : 'Submit appeal'}
+    </button>
+  </div> : null;
+
   if (r.offerVersion) return <div className="ln-card p-5">
     <h2 className="ln-serif text-2xl">{r.title}</h2>
     <p className="my-3 text-sm">{r.available ? 'Reviewed release' : 'Off sale'} · Terms are fixed. Start a new release to change them.</p>
+    {r.review?.error && <p role="status" className="text-sm">{r.review.error}</p>}
+    {appealForm}
     <button type="button" onClick={onView} className="ln-btn ln-btn-primary h-10 px-4">View release</button>
   </div>;
 
@@ -427,7 +449,15 @@ function Editor({ release, onChange, onView, onDeleted, onPublished }: {
 
       {r.review && <section className="mt-5 space-y-3 border-t ln-rule pt-4 text-sm">
         <h3 className="ln-eyebrow">Distribution permission</h3>
+        {!dirty && r.review.version && <details className="ln-card p-3">
+          <summary className="cursor-pointer font-semibold">Preview buyer terms · {fmtCC(r.priceCC)}</summary>
+          <p className="mt-2">{r.title} · {r.artist.name}</p>
+          <ol className="my-2 list-inside list-decimal">{r.tracks.map(track => <li key={track.mediaId}>{track.title}</li>)}</ol>
+          <p>{listeningTerms(r)}</p>
+          <p className="ln-mono mt-2 break-all text-xs">Version {r.review.version} · {r.review.policy}</p>
+        </details>}
         <p role="status">{dirty ? 'Save your changes before review.' : r.review.error || 'Permission reviewed for this version.'}</p>
+        {appealForm}
         {!dirty && r.review.status === 'unsigned' && !!r.review.version && <>
           <Field label="Private evidence reference"><input className="ln-input h-9 w-full px-2" aria-label="Private evidence reference" maxLength={100} value={evidence} onChange={e => setEvidence(e.target.value)} /></Field>
           <p>Use the case reference supplied by the review team. Do not enter documents or personal information.</p>
