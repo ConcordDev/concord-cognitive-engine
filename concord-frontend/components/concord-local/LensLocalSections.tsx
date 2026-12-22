@@ -243,7 +243,7 @@ export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) 
   return (
     <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="code-local-section">
       <WorkspaceBindingPicker lensId="code" fetchFn={fetchFn} onBindingChange={setBinding} />
-      <WatchInvalidationBanner domain="code" runFn={runFn} />
+      {binding && <WatchInvalidationBanner domain="code" runFn={runFn} />}
       <section aria-labelledby={`code-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
         <h3 id={`code-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
           Your real repo
@@ -339,7 +339,7 @@ export function WritingLocalSection({ fetchFn, runFn = defaultRun }: SectionProp
   return (
     <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="writing-local-section">
       <WorkspaceBindingPicker lensId="creative-writing" fetchFn={fetchFn} onBindingChange={setBinding} />
-      <WatchInvalidationBanner domain="creative-writing" runFn={runFn} />
+      {binding && <WatchInvalidationBanner domain="creative-writing" runFn={runFn} />}
       <section aria-labelledby={`writing-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
         <h3 id={`writing-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
           Manuscript files
@@ -404,7 +404,7 @@ export function ConKayLocalSection({ fetchFn, runFn = defaultRun, designId }: Co
   return (
     <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="conkay-local-section">
       <WorkspaceBindingPicker lensId="conkay_design" fetchFn={fetchFn} onBindingChange={setBinding} />
-      <WatchInvalidationBanner domain="conkay_design" runFn={runFn} />
+      {binding && <WatchInvalidationBanner domain="conkay_design" runFn={runFn} />}
       <section aria-labelledby={`conkay-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
         <h3 id={`conkay-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
           Export to your project folder

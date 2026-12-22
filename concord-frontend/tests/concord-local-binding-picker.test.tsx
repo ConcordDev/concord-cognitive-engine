@@ -100,3 +100,14 @@ describe('LensLocalSections honesty', () => {
     expect(screen.queryByRole('button', { name: 'Git status' })).toBeNull();
   });
 });
+
+describe('a lens with no folder connected', () => {
+  it('makes no file-change calls, and reports a failed load quietly', async () => {
+    const runFn = vi.fn(async () => ({ data: { ok: true, result: {}, error: null } }));
+    const offline = vi.fn(async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+    render(<CodeLocalSection fetchFn={offline} runFn={runFn} />);
+    expect(await screen.findByText(/Could not reach Concord/)).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(runFn).not.toHaveBeenCalled();
+  });
+});

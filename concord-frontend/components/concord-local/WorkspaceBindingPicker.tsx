@@ -213,7 +213,8 @@ export default function WorkspaceBindingPicker({
 
       {loadError && (
         <div className="mt-2">
-          <p role="alert" className="break-words text-sm text-rose-200">{loadError}</p>
+          {/* Loads by itself inside other lenses: say it quietly, never over the lens's own alert. */}
+          <p role="status" className="break-words text-sm text-rose-200">{loadError}</p>
           <button
             type="button"
             onClick={() => void load()}
