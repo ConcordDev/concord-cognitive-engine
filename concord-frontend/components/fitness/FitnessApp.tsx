@@ -764,6 +764,7 @@ export default function FitnessApp() {
       if (result.ok === false) { setActionResult({ message: `Action failed: ${(result as Record<string, unknown>).error || 'Unknown error'}` }); } else { setActionResult(result.result as Record<string, unknown>); }
     } catch (err) {
       console.error('Action failed:', err);
+      setActionResult({ message: 'Action failed: the request did not go through. Try again.' });
     }
   };
 
@@ -1425,6 +1426,10 @@ export default function FitnessApp() {
             <button onClick={() => setActionResult(null)} className={ds.btnGhost} aria-label="Close"><X className="w-4 h-4" /></button>
           </div>
           <div className="space-y-3">
+            {/* A refusal (or an action with only a message) used to render an empty panel. */}
+            {typeof actionResult.message === 'string' && actionResult.attendanceRate === undefined && (
+              <p role="status" className="text-sm text-gray-300">{actionResult.message}</p>
+            )}
             {/* progressionCalc */}
             {actionResult.recommendations !== undefined && Array.isArray(actionResult.recommendations) && (
               <div className="space-y-2">

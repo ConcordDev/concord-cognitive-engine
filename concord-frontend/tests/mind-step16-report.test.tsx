@@ -15,7 +15,7 @@ vi.mock('@/lib/api/client', () => ({
   }),
 }));
 
-import { MhReportPanel } from '@/components/mental-health/MhReportPanel';
+import { MhReportPanel, printReport } from '@/components/mental-health/MhReportPanel';
 
 describe('Mind step 16 — report', () => {
   beforeEach(() => { calls.length = 0; });
@@ -50,5 +50,29 @@ describe('Mind step 16 — report', () => {
     fireEvent.click(screen.getByRole('button', { name: /make report/i }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/at least one/);
     expect(calls.length).toBe(0);
+  });
+
+  it('downloads the text and the mood CSV as named files, and prints the escaped report', async () => {
+    const files: { name: string; type: string }[] = [];
+    let last: Blob;
+    URL.createObjectURL = vi.fn((b: Blob) => { last = b; return 'blob:x'; }) as never;
+    URL.revokeObjectURL = vi.fn();
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { files.push({ name: this.download, type: last.type }); });
+    render(<MhReportPanel />);
+    fireEvent.click(screen.getByRole('button', { name: '90 days' }));
+    fireEvent.click(screen.getByRole('button', { name: /make report/i }));
+    await screen.findByText(/Preview/);
+    expect(calls[0].days).toBe(90);
+    fireEvent.click(screen.getByRole('button', { name: /Text/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Mood CSV/ }));
+    expect(files.map((f) => [f.name.replace(/\d{4}-\d{2}-\d{2}/, 'DAY'), f.type])).toEqual([['mind-report-DAY.txt', 'text/plain'], ['mind-report-DAY.csv', 'text/csv']]);
+    spy.mockRestore();
+  });
+
+  it('puts user text into the print page as text, not markup', () => {
+    printReport({ summary: { periodDays: 7, from: '', to: '', sections: [] }, csv: '', text: '<img src=x onerror=alert(1)> & more' });
+    const doc = document.querySelector('iframe')!.contentDocument!;
+    expect(doc.querySelector('img')).toBeNull();
+    expect(doc.querySelector('pre')!.textContent).toContain('<img src=x onerror=alert(1)> & more');
   });
 });
