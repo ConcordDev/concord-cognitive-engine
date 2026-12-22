@@ -8,6 +8,12 @@ const h = vi.hoisted(() => ({ call: vi.fn(), params: {} as Record<string, unknow
 vi.mock('@/lib/lens-kit/api', () => ({ lensCall: h.call }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ isAuthenticated: true, isLoading: false }) }));
 vi.mock('@/lib/guest-bridge', () => ({ openGuestAuth: vi.fn() }));
+// The readers below run against saved replies, so nothing reaches the network. The real guard
+// needs a server-only package, which a frontend-only install doesn't have.
+vi.mock('../../../../../server/lib/ssrf-guard.js', () => ({
+  validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }),
+  fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); },
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useParams: () => h.params, useSearchParams: () => h.query, usePathname: () => '/lenses/sports' }));
 
 import { findLeague } from '../../../../../server/lib/sports/registry.js';
