@@ -59,13 +59,8 @@
 // write/exec; approval lives on the device with the person.
 
 import crypto from "node:crypto";
-import {
-  attestReceipt,
-  canonicalJson,
-  keyIdForRawPublic,
-  publicKeyFromRaw,
-  sha256Hex,
-} from "../receipts/attest.js";
+import { canonicalJson, keyIdForRawPublic, publicKeyFromRaw, sha256Hex } from "../receipts/attest.js";
+import { countersignCustody } from "../receipts/declarations.js";
 import { capGrants, effectivePolicy, rootViolation } from "./policy.js";
 import { approvalPublicKeyB64, approvalPublicKeys } from "./approval-token.js";
 import { ingestWatchEvents } from "./watch.js";
@@ -537,7 +532,7 @@ export function verifyDeviceReceipt(receipt, device, { tool, callId } = {}) {
 
 function serverReceiptFor(device, { userId, tool, callId, receipt, verdict }) {
   const body = receipt && typeof receipt === "object" && !Array.isArray(receipt) ? receipt : {};
-  return attestReceipt({
+  return countersignCustody({
     receiptSchema: "concord-local-tier2-server-receipt/1",
     tier: 2,
     tool,

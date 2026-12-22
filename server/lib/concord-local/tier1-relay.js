@@ -26,7 +26,8 @@
 // content never enters the server receipt — digest + tool trace only,
 // so a turn-ledger entry can carry it without carrying the file.
 
-import { attestReceipt, canonicalJson, sha256Hex } from "../receipts/attest.js";
+import { canonicalJson, sha256Hex } from "../receipts/attest.js";
+import { countersignCustody } from "../receipts/declarations.js";
 import { capGrants } from "./policy.js";
 
 export const TIER1_EVENTS = Object.freeze({
@@ -142,7 +143,7 @@ export function normalizeClientReceipt(receipt, tool) {
  */
 export function serverReceiptFor(clientReceipt, { userId, tool } = {}) {
   if (!clientReceipt) return null;
-  return attestReceipt({
+  return countersignCustody({
     receiptSchema: "concord-local-tier1-server-receipt/1",
     tier: 1,
     tool: tool || clientReceipt.tool,
