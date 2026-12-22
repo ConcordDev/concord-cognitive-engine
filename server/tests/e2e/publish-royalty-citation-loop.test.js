@@ -41,6 +41,11 @@ import { createListing, purchaseListing } from "../../economy/marketplace-servic
 import { getBalance, CREDIT_ROW_PREDICATE } from "../../economy/balances.js";
 import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 let db;
 
 beforeEach(() => {

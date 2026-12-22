@@ -10,6 +10,7 @@
  */
 
 import { namesNonBeamObject } from './new-design-intent';
+import { bareNumberNeedsUnit, unitClarification } from './proving-ground';
 
 export type BeamSupport = 'simply-supported' | 'cantilever' | 'fixed';
 
@@ -42,6 +43,8 @@ export interface WorkspaceCommand {
   unapplied?: string[];
   /** Sentence the conversation shows when `unapplied` is non-empty. */
   unappliedNote?: string;
+  /** Bare dimensional number refused pending a unit (Proving Ground step 2). */
+  unitClarification?: string;
 }
 
 export const DIM_LABELS: Record<keyof BeamDims, { symbol: string; name: string }> = {
@@ -134,6 +137,11 @@ export function parseWorkspaceCommand(
     // "increase/reduce <dim> by 2 mm"
     const rel = new RegExp(`(increase|raise|grow|thicken|widen|lengthen|reduce|decrease|lower|shrink|thin|cut|shorten)\\s+(?:the\\s+)?(?:${re})\\s+by\\s+${NUM}\\s*${LEN_UNIT}(?![a-z])`, 'i');
     const r = rel.exec(src);
+    if (r && !r[3] && bareNumberNeedsUnit(Number(r[2]), current[key])) {
+      mark(r);
+      cmd.unitClarification = unitClarification(DIM_LABELS[key].name, Number(r[2]), current[key]);
+      continue;
+    }
     if (r) {
       mark(r);
       const sign = /increase|raise|grow|thicken|widen|lengthen/i.test(r[1]) ? 1 : -1;
@@ -143,6 +151,11 @@ export function parseWorkspaceCommand(
       continue;
     }
     const a = abs.exec(src);
+    if (a && !a[2] && !/[a-z]_[a-z]\s*=/.test(a[0].toLowerCase()) && bareNumberNeedsUnit(Number(a[1]), current[key])) {
+      mark(a);
+      cmd.unitClarification = unitClarification(DIM_LABELS[key].name, Number(a[1]), current[key]);
+      continue;
+    }
     if (a) {
       mark(a);
       const v = toMm(Number(a[1]), a[2]);
@@ -174,6 +187,10 @@ export function parseWorkspaceCommand(
 
   const load = /(?:load|force|p|carrying|carries|holds|holding)\s*(?:to|=|:|of|at|is|a)?\s*(\d+(?:\.\d+)?)\s*(tonnes|tonne|tons|ton|kn|mn|lbf|lbs|kips|kip|kg|lb|n|t)(?![a-z])/i.exec(src)
     || /(?:^|\s)(\d+(?:\.\d+)?)\s*(tonnes|tonne|kn|mn|lbf|kips|kip|kg)(?![a-z])/i.exec(src);
+  if (!load && !cmd.unitClarification) {
+    const bareLoad = /(?:load|force)\s*(?:to|=|:|of|at|is)?\s*(\d+(?:\.\d+)?)(?![\d.a-z])/i.exec(src);
+    if (bareLoad) cmd.unitClarification = `load = ${bareLoad[1]} what — N, kN, or kg? I did not apply it. Say e.g. “load to ${bareLoad[1]} kN”.`;
+  }
   if (load) {
     mark(load);
     cmd.loadN = round(toN(Number(load[1]), load[2]));
@@ -204,7 +221,7 @@ export function parseWorkspaceCommand(
   cmd.save = /\bsave\b[^.]*\b(?:model|part)\b/i.test(src);
   cmd.keep = /\b(?:keep|save|cite|record)\b[^.]*\bdtu\b/i.test(src);
 
-  const anything = cmd.changes.length > 0 || Object.keys(cmd.dims).length > 0 || cmd.run || cmd.save || cmd.keep;
+  const anything = cmd.changes.length > 0 || Object.keys(cmd.dims).length > 0 || cmd.run || cmd.save || cmd.keep || Boolean(cmd.unitClarification);
   if (!anything) return null;
 
   const unapplied: string[] = [];

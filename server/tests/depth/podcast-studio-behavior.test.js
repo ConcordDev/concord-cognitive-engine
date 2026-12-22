@@ -18,6 +18,9 @@ import {
 } from "../../domains/podcast-studio.js";
 import { parseVtt, parseSrt, parsePodcastJson, parsePlain, parseTimestamp, toVtt } from "../../lib/podcast-transcript.js";
 
+// Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 let STATE;
 const run = (action, params, ctx) => lensRun("podcast", action, { params }, ctx);
 const wallet = (id) => getBalance(STATE.db, id).balance;

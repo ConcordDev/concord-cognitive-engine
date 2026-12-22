@@ -1,0 +1,111 @@
+/*
+ * The Relay — Projects lens identity.
+ * Approved by the owner 2026-12-18 (option C of the Projects pitch, "Relay").
+ *
+ * A relay race: every issue is a baton, every person a runner in a lane, and work changes hands
+ * only when the server records the hand-off. Dark slate track, chalk lane lines, one hot signal
+ * orange for the action and the baton. Every colour is a token here; components use var(--rl-*)
+ * and the shared lattice variables are re-pointed inside `.rl` so the older panels wear the same
+ * look without edits. The baton only moves on a server-confirmed assignment (RelayHandoff).
+ */
+
+.rl {
+  --rl-track: #12161c;          /* the track: page background */
+  --rl-track-2: #1a2029;        /* raised lane surface */
+  --rl-track-3: #232b36;        /* elevated: menus, inputs */
+  --rl-lane: #34404f;           /* lane lines, hairlines */
+  --rl-chalk: #e8edf2;          /* chalk white: text and the start line */
+  --rl-chalk-2: #a9b4c1;        /* secondary text (7.4:1 on --rl-track) */
+  --rl-signal: #ff6a1f;         /* signal orange: the one action colour and the baton */
+  --rl-signal-hot: #ff8545;     /* hover */
+  --rl-on-signal: #1b0d04;      /* text on a signal button (9.3:1) */
+  --rl-signal-soft: rgba(255, 106, 31, 0.14);
+  --rl-go: #3ddc97;             /* confirmed */
+  --rl-warn: #f5c542;           /* near limit */
+  --rl-stop: #ff5a5f;           /* refused, over limit */
+  --rl-focus: rgba(255, 106, 31, 0.6);
+
+  /* Re-point the shared lattice surfaces for everything inside the lens. */
+  --lattice-void-rgb: 18 22 28;
+  --lattice-deep-rgb: 22 27 34;
+  --lattice-surface-rgb: 26 32 41;
+  --lattice-elevated-rgb: 35 43 54;
+  --lattice-border-rgb: 52 64 79;
+  --lattice-bg-rgb: 18 22 28;
+  --lattice-base-rgb: 18 22 28;
+  --lattice-edge-rgb: 52 64 79;
+  --lattice-text-rgb: 232 237 242;
+
+  font-family: var(--rl-font-sans), system-ui, sans-serif;
+  color: var(--rl-chalk);
+  background: var(--rl-track);
+  /* faint lane lines running the length of the page */
+  background-image: repeating-linear-gradient(90deg, transparent 0 119px, rgba(232, 237, 242, 0.035) 119px 120px);
+}
+
+.rl h1, .rl .rl-display { font-family: var(--rl-font-display), system-ui, sans-serif; letter-spacing: 0.01em; }
+.rl .font-vault { font-family: var(--rl-font-display), system-ui, sans-serif; font-weight: 600; }
+.rl .tabular-nums, .rl kbd, .rl .rl-mono { font-family: var(--rl-font-mono), ui-monospace, monospace; }
+
+/* The one action colour: older panels used indigo and teal buttons; inside the lens they are the baton colour. */
+.rl .bg-indigo-600, .rl .bg-teal-400 { background-color: var(--rl-signal); color: var(--rl-on-signal); }
+.rl .hover\:bg-indigo-500:hover, .rl .hover\:bg-teal-300:hover { background-color: var(--rl-signal-hot); }
+.rl .text-indigo-400, .rl .text-indigo-300, .rl .text-indigo-200 { color: var(--rl-signal-hot); }
+.rl .border-indigo-900\/50 { border-color: rgba(255, 106, 31, 0.3); }
+.rl .bg-indigo-950\/40 { background-color: var(--rl-signal-soft); }
+
+/* Rooms are stations along a lane. */
+.rl-lane { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; border-bottom: 2px solid var(--rl-lane); position: relative; }
+.rl-station {
+  position: relative; display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0 1rem;
+  font-family: var(--rl-font-display), system-ui, sans-serif; font-size: 1.05rem; font-weight: 600; letter-spacing: 0.03em;
+  color: var(--rl-chalk-2); text-transform: uppercase; border: 0; background: transparent; cursor: pointer;
+}
+.rl-station:hover { color: var(--rl-chalk); }
+.rl-station[aria-current="page"] { color: var(--rl-chalk); }
+.rl-station[aria-current="page"]::after {
+  content: ""; position: absolute; left: 0.5rem; right: 0.5rem; bottom: -2px; height: 4px; border-radius: 2px;
+  background: var(--rl-signal);
+}
+.rl-station kbd { border: 1px solid var(--rl-lane); border-radius: 4px; padding: 0 4px; font-size: 10px; color: var(--rl-chalk-2); }
+.rl-station:focus-visible, .rl button:focus-visible, .rl a:focus-visible, .rl input:focus-visible, .rl select:focus-visible, .rl textarea:focus-visible {
+  outline: 2px solid var(--rl-focus); outline-offset: 2px;
+}
+
+.rl-new {
+  display: inline-flex; align-items: center; gap: 0.375rem; min-height: 40px; padding: 0 0.9rem; border-radius: 999px;
+  background: var(--rl-signal); color: var(--rl-on-signal); font-weight: 600; font-size: 0.875rem; border: 0; cursor: pointer;
+}
+.rl-new:hover { background: var(--rl-signal-hot); }
+.rl-menu { background: var(--rl-track-3); border: 1px solid var(--rl-lane); }
+
+/* First run: a start line. */
+.rl-start { border: 1px solid var(--rl-lane); background: var(--rl-track-2); border-radius: 14px; padding: 1rem 1.25rem; text-align: left; color: var(--rl-chalk); cursor: pointer; }
+.rl-start:hover { border-color: var(--rl-signal); }
+
+/* The hand-off: a baton slides from one lane to the other, only after the server says so. */
+.rl-handoff { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--rl-lane); border-radius: 10px; background: var(--rl-track-2); }
+.rl-handoff-track { position: relative; flex: 1; height: 26px; }
+.rl-handoff-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: var(--rl-lane); transform: translateY(-50%); }
+.rl-baton {
+  position: absolute; top: 50%; left: 0; width: 34px; height: 10px; border-radius: 5px; background: var(--rl-signal);
+  transform: translateY(-50%); animation: rl-pass 420ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
+}
+.rl-runner { font-size: 0.75rem; color: var(--rl-chalk); white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
+@keyframes rl-pass { from { left: 0; } to { left: calc(100% - 34px); } }
+
+/* Allocation lamps (load per person) use go / warn / stop, never the baton colour. */
+.rl-lamp { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--rl-lane); }
+.rl-lamp[data-on="go"] { background: var(--rl-go); }
+.rl-lamp[data-on="warn"] { background: var(--rl-warn); }
+.rl-lamp[data-on="stop"] { background: var(--rl-stop); }
+
+@media (prefers-reduced-motion: reduce) {
+  .rl-baton { animation: none; left: calc(100% - 34px); }
+}
+[data-reduced-motion="true"] .rl .rl-baton { animation: none; left: calc(100% - 34px); }
+
+@media (max-width: 640px) {
+  .rl-lane { overflow-x: auto; flex-wrap: nowrap; }
+  .rl-station { padding: 0 0.75rem; white-space: nowrap; }
+}

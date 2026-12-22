@@ -18,6 +18,9 @@ import { develop } from "../../lib/darkroom/develop.js";
 import { releaseFile, canDownload, getRelease } from "../../lib/darkroom/releases.js";
 import { deletePhoto } from "../../lib/photo-gallery.js";
 
+// Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 let STATE;
 const run = (a, p, ctx) => lensRun("photos", a, { params: p }, ctx);
 const wallet = (id) => getBalance(STATE.db, id).balance;
