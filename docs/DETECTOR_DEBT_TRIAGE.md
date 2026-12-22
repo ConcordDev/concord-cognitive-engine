@@ -33,6 +33,11 @@ kept for provenance and should not be read as current counts.
 
 ---
 
+## 2026-12-22 — calendar invite replies accepted as a public write (owner-authorized)
+
+- `authz-coverage` / `authz_write_auth_bypass`: `/api/calendar/invite/` in `WRITE_AUTH_PUBLIC_PATHS`. A guest with no account answers an event invite from the link they were sent (`POST /api/calendar/invite/:token/rsvp`). The random token is the access control, and the route is rate-limited (`write.calendar-rsvp`). The owner authorized accepting this one entry on 2026-12-22; nothing else in the baseline changed.
+- Known limit of this detector: every bypass path is reported at the same `file:line`, so they share one fingerprint and only the last path in the list is ever compared with the baseline. `/api/calendar/book/` (same token and rate-limit shape) is on the list too and was not flagged. Review additions to that list by reading it.
+
 ## 2026-12-16 — owner-authorized single-finding baseline add (PR #3279, heavy engines)
 
 One finding added to `audit/detectors/BASELINE.json` (828 fingerprints, totals 0 critical / 446 high / 256 medium / 68 low / 72 info = 842; `BUDGET.json` v15 `maxTotal` 1000 unchanged). Authorized by the owner on 2026-12-16 ("Accept in baseline"). No other finding was added or removed.
