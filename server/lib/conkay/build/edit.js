@@ -13,6 +13,7 @@
 // quantity (a length for a size, a force per length for a spread load) and
 // a material must be in the library or defined on the design.
 
+import { partLine } from "./place.js";
 import { parseAmount } from "../units/universal.js";
 import { MATERIALS } from "../materials/index.js";
 
@@ -175,6 +176,13 @@ export function memberLengthMismatches(compiledGraph) {
     for (const [partId, { L, members }] of byPart) {
       const total = members.reduce((s, x) => s + x.d, 0);
       if (Math.abs(total - L) <= 0.01 * L) continue;
+      // Several members in one line are one part split at its joints (a shaft at its gears and
+      // bearings). Past the outer joints the part just overhangs, unloaded; only a line longer
+      // than the part is a disagreement.
+      if (members.length > 1) {
+        const line = partLine(fm, partId);
+        if (line?.straight && line.length <= 1.01 * L) continue;
+      }
       for (const { m, d } of members) {
         if (Math.abs(d - L) > 0.01 * L) out.push({ target: n.id, member: m.id, part: partId, spanM: d, lengthM: L });
       }

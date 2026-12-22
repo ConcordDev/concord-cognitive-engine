@@ -11,6 +11,8 @@ import { deterministicPlan } from "./deterministic.js";
 import { buildReport } from "./report.js";
 import { openDesign } from "../index.js";
 import { designIrParts } from "../cad-glb.js";
+import { repairBuild, REPAIR_BUDGET_MS } from "./repair.js";
+import { framePoses, localPart, transformPositions } from "./place.js";
 
 /**
  * Model call through the person's brain routing; null when unavailable.
@@ -39,7 +41,20 @@ export async function defaultLookup(query) {
 
 /** The parts as one chat mesh artifact (metres) with a range per part. */
 export function buildMesh(graph, title) {
-  const { parts, skipped } = designIrParts({ nodes: [...graph.nodes.values()] });
+  // A frame part is drawn along x at the origin, then turned onto the line between its joints.
+  const poses = framePoses(graph.nodes);
+  const turned = new Map();
+  const { parts, skipped } = designIrParts({ nodes: [...graph.nodes.values()].map((n) => {
+    const pose = n.geometry ? poses.get(n.id) : null;
+    if (!pose) return n;
+    const t = localPart(n, pose);
+    turned.set(n.id, t);
+    return t.local;
+  }) });
+  for (const p of parts) {
+    const t = turned.get(p.id);
+    if (t) p.positions = transformPositions(p.positions, t.cols, t.at.map((v) => v * 1000));
+  }
   if (!parts.length) return { artifact: null, skipped };
   const positions = []; const indices = []; const partRanges = [];
   for (const p of parts) {
@@ -88,7 +103,7 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
  * brief → plan → solvers → report. deps: { chat, lookup } (injected in tests;
  * defaults route through the person's model and the textbook index).
  */
-export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null, timeoutMs = PLANNER_TIMEOUT_MS }) {
+export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null, timeoutMs = PLANNER_TIMEOUT_MS, repairBudgetMs = REPAIR_BUDGET_MS, deadlineMs = 0 }) {
   const text = [brief, ...answers.map((a) => a.answer)].join("\n");
   const stage = (name, payload) => { if (typeof onStage === "function") { try { onStage(name, payload); } catch { /* a listener never breaks a build */ } } };
   stage("planning", {});
@@ -108,16 +123,26 @@ export async function buildFromBrief({ brief, answers = [], previous = null, db 
         route: { kind: "deterministic", brain: null, note: "known family read from the brief; no model call" } };
     }
   }
-  const plan = await planBuild({
-    brief, answers, previous, timeoutMs,
-    chat: chat || (await defaultChat({ db, userId, timeoutMs })),
-    lookup: lookup === null ? defaultLookup : lookup,
-  });
+  const model = chat || (await defaultChat({ db, userId, timeoutMs }));
+  const plan = await planBuild({ brief, answers, previous, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup });
   if (!plan.ok) return plan;
   stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
   const ran = await checkBuild(plan.ir, { text, plan, settle, onStage });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
-  return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session,
+  // What the solvers found goes back to Kay until it passes or she can say what stops it. A question
+  // only the person can answer comes first: no point sizing around a missing fact.
+  const waiting = plan.questions.some((q) => q.blocking);
+  const repairMs = deadlineMs > 0 ? Math.min(repairBudgetMs, deadlineMs - Date.now()) : repairBudgetMs;
+  const best = waiting || !(repairMs > 0) ? { plan, ran, repair: null } : await repairBuild({
+    first: { plan, ran }, onStage: stage, budgetMs: repairMs,
+    revise: async (previousIr, findings, left) => {
+      const next = await planBuild({ brief, answers, previous: previousIr, findings, budgetMs: left, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup });
+      return next.ok ? { ...next, sources: [...plan.sources, ...next.sources], summary: next.summary || plan.summary } : next;
+    },
+    check: (next) => checkBuild(next.ir, { text, plan: next, settle, onStage }),
+  });
+  if (best.repair) best.ran.report.repair = best.repair;
+  return { ok: true, summary: best.plan.summary, ir: best.plan.ir, plan: best.plan, report: best.ran.report, artifact: best.ran.artifact, session: best.ran.session,
     route: { kind: "planner", brain: "conscious", note: "Kay planner (conscious brain slot) proposed the graph; solvers checked it" } };
 }
 
@@ -256,6 +281,7 @@ export function buildToolSummary(result) {
   return {
     summary: result.summary,
     verdict: r.verdict, headline: r.headline,
+    ...(r.repair ? { fixedAndRetried: { solved: r.repair.solved, changes: r.repair.changes, stillWrong: r.repair.remaining.slice(0, 6), ...(r.repair.blocker ? { blocker: r.repair.blocker } : {}) } } : {}),
     parts: r.parts, masses: r.masses,
     checked: r.checked.map((c) => ({ part: c.targetName, check: c.check, demand: c.demand, capacity: c.capacity, pass: c.pass, basis: c.basis })),
     notChecked: r.gaps.slice(0, 12).map((g) => ({ part: g.targetName, why: g.reason })),

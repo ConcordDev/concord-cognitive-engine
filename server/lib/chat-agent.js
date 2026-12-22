@@ -92,6 +92,9 @@ function _agentTodayBlock(opts = {}) {
 }
 
 const AGENT_MAX_TURNS = 8;
+// conkay_design hands these to the planner (conkay_build): sections it has no solver for, and
+// (the other way) a request that really starts something new while a build is open.
+import { HOLLOW_SECTION_RE, STARTS_NEW_RE } from "./conkay/agent-turn.js";
 const MAX_TOOL_RESULT_LEN = 12_000;
 // A reply that starts with a raw tool-result block is an echo, not an answer.
 const ECHOED_TOOL_RESULT_RE = /^\s*\[TOOL_RESULT:/;
@@ -330,7 +333,7 @@ Available tools (with one working example each):
 - list_recipes: List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) and their inputs. Check this FIRST for an engineering calculation. Params: {"query": "what you want to do"}
   Example: [TOOL_CALL: {"tool": "list_recipes", "params": {"query": "size a beam"}}]
 - run_recipe: Run a recipe in SI; returns the result, pass/fail checks and a receipt. Quote only numbers from its result. Params: {"recipe": "beam_sizing", "inputs": {"spanM": 4, "loadN": 10000, "widthM": "60 mm", "material": "steel-a36", "safetyFactor": 2}}
-- conkay_build: Design anything physical and check it with ConKay's solvers: Kay breaks the request into parts and puts on them every check that applies (frames and supports, pressure, pipe flow, heat, DC power, mixtures and concentrations, mass and cost), the solvers run, and you get what passed, what failed, what was NOT checked and why, plus questions only the person can answer and a 3D model shown below your reply. Any units. Use it for shelves, brackets, stands, tables, planters, tanks, plumbing, coolers, battery packs, recipes and solutions. Params: {"brief": "what to build in the person's own words and units", "answers": [{"ask": "a question it asked", "answer": "the person's answer"}]}
+- conkay_build: Design anything physical and check it with ConKay's solvers: Kay breaks the request into parts and puts on them every check that applies (frames and supports, pressure, pipe flow, heat, DC power, mixtures and concentrations, mass and cost), the solvers run, and you get what passed, what failed, what was NOT checked and why, plus questions only the person can answer and a 3D model shown below your reply. Any units. Use it for shelves, brackets, stands, tables, planters, tanks, plumbing, coolers, battery packs, recipes and solutions. Params: {"brief": "what to build in the person's own words and units", "answers": [{"ask": "a question it asked", "answer": "the person's answer"}], "buildId"?: "the open build, when this is a change to it (add a brace, a different layout): brief is then the change"}
   Example: [TOOL_CALL: {"tool": "conkay_build", "params": {"brief": "a 3 ft pine wall shelf that holds 40 lb of books"}}]
 - conkay_build_edit: Change values on the person's open build (only the ids listed for it) and re-run every check. Params: {"buildId": "bld_...", "edits": [{"id": "<value id>", "value": "<value in any unit>"}]}
 - conkay_build_uncertainty: How sure the open build's checks are: re-runs every solver over sampled material scatter (cited), load scatter and size tolerance; returns per check the 5–95 % utilization range and the probability it is not met, as written and with safety factors at 1. Read-only. Params: {"buildId": "bld_...", "loadCoV"?: 0.1, "dimensionCoV"?: 0.01, "samples"?: 1000}
@@ -1355,7 +1358,11 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
       case "conkay_build": {
         const brief = String(call.params.brief || call.params.text || call.params.prompt || "").slice(0, 4000);
         if (!brief.trim()) return { tool: call.tool, ok: false, error: "conkay_build requires a brief: what to build" };
-        const { buildFromBrief, saveBuild, buildToolSummary } = await import("./conkay/build/index.js");
+        const { buildFromBrief, saveBuild, loadBuild, buildToolSummary } = await import("./conkay/build/index.js");
+        // A change to the open build ("add a brace", "make it fold"): re-plan THAT design, keeping its id.
+        const openId = String(call.params.buildId || "").slice(0, 64);
+        const prior = openId ? loadBuild(ctx?.db || null, openId, ctx?.userId || null) : null;
+        if (openId && !prior?.plan?.ir) return { tool: call.tool, ok: false, error: "that build is not open for this person" };
         const answers = (Array.isArray(call.params.answers) ? call.params.answers : []).filter((a) => a?.answer).slice(0, 12)
           .map((a) => ({ ask: String(a.ask || "").slice(0, 400), answer: String(a.answer).slice(0, 1000) }));
         // Live stages (planning → planned → shape → checked), each fired by the
@@ -1364,8 +1371,13 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const onStage = typeof ctx?.onToolProgress === "function"
           ? (stage, payload) => ctx.onToolProgress({ tool: "conkay_build", stage, ...payload })
           : null;
-        const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null, onStage });
-        const id = saveBuild(ctx?.db || null, { userId: ctx?.userId || null, brief, answers, result });
+        if (prior) answers.unshift(...(prior.answers || []), { ask: "Change to make", answer: brief.slice(0, 1000) });
+        const asked = prior?.brief || brief;
+        const result = await buildFromBrief({ brief: asked, answers, previous: prior?.plan?.ir || null, db: ctx?.db || null, userId: ctx?.userId || null, onStage,
+          // leave the turn time to say what was built
+          ...(Number(ctx?.chatGenDeadlineMs) > 0 ? { deadlineMs: Number(ctx.chatGenDeadlineMs) - 20_000 } : {}) });
+        // a change that could not be planned leaves the open build as it was
+        const id = prior && !result.ok ? prior.id : saveBuild(ctx?.db || null, { id: prior?.id || null, userId: ctx?.userId || null, brief: asked, answers, result });
         if (!result.ok) {
           // Planner failures are terminal for this turn (timeout, budget,
           // no model, unusable format, invalid plan): the plain message and
@@ -1388,6 +1400,16 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         // factor pass/fail. Same code as POST /api/conkay/design, without mesh arrays.
         const text = String(call.params.text || call.params.brief || call.params.prompt || "").slice(0, 4000);
         if (!text.trim()) return { tool: call.tool, ok: false, error: "conkay_design requires text describing the part" };
+        // With a build open, a change to it is an edit of that build; and this solver has no tube, channel or
+        // angle section, so "50 x 50 mm tube, 3 mm wall" used to come back as a contradictory span.
+        if (ctx?.openBuildId && !STARTS_NEW_RE.test(ctx?.userPrompt || "")) {
+          return { tool: call.tool, ok: false, reason: "build_open", error: "The person has a build open; this tool would start a different part.",
+            retryHint: `Change the open build instead: conkay_build_edit with buildId ${ctx.openBuildId} for a listed value, or conkay_build with buildId ${ctx.openBuildId} and the change in the person's words to add, remove or reshape parts.` };
+        }
+        if (HOLLOW_SECTION_RE.test(text) && !/\b(?:duct|car|vehicle|robot)\b/i.test(`${text} ${ctx?.userPrompt || ""}`)) {
+          return { tool: call.tool, ok: false, reason: "section_not_here", error: "This quick solver has no tube, channel or angle section.",
+            retryHint: "Call conkay_build with the person's request in their own words and units: it has those sections and checks the whole part." };
+        }
         const { layoutWouldSubstitute, THREE_D_UNAVAILABLE_REPLY } = await import("./chat/route-3d-ask.js");
         const { layoutMeshFields, solvedPartMeshFields } = await import("./conkay/cad-glb.js");
         const userAsk = typeof ctx?.userPrompt === "string" ? ctx.userPrompt : "";
@@ -2796,6 +2818,7 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // inside a marathon tick, the session id (start_long_task is refused there).
     surface: opts.surface || null,
     marathonSessionId: opts.marathonSessionId || null,
+    openBuildId: opts.openBuildId || null,
     // Lens-ask scope (FIX-feed-009 / FIX-hypothesis-006): the domain this
     // thread is scoped to, when the turn declared one. executeToolCall pins
     // lens tool calls to it; null = unscoped (every other surface).

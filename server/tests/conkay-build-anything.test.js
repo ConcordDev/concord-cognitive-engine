@@ -126,7 +126,8 @@ test("a mechanism is a failure the report shows, not a pass", async () => {
 test("a build reports its real stages in order: planning, planned, shape, checked", async () => {
   // K3: the Workshop shows the parts as soon as they are planned and colours
   // them when the solvers report. Each stage fires when its step finishes.
-  const plan = { summary: "s", ir: shelfIr(["y", "z"]), lookups: [], questions: [], assumptions: [] };
+  // a design that holds up: one that doesn't goes back to Kay first (conkay-assembly-repair.test.js)
+  const plan = { summary: "s", ir: shelfIr(["x", "y", "z", "rx"]), lookups: [], questions: [], assumptions: [] };
   const stages = [];
   const r = await buildFromBrief({
     brief: "a 3 ft shelf", chat: async () => ({ ok: true, text: JSON.stringify(plan) }), lookup: null, settle: false,

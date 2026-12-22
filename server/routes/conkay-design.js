@@ -302,7 +302,8 @@ export default function createConkayDesignRouter({ requireAuth, db, state = null
     const prior = req.body?.id ? loadBuild(db, req.body.id, userId) : null;
     if (req.body?.id && !prior) return res.status(404).json({ ok: false, error: 'not_found' });
     try {
-      const result = await buildFromBrief({ brief: prior?.brief || brief, answers, previous: prior?.plan?.ir || null, db, userId });
+      const result = await buildFromBrief({ brief: prior?.brief || brief, answers, previous: prior?.plan?.ir || null, db, userId,
+        deadlineMs: Date.now() + 85_000 }); // one plain reply: inside the proxy's ~100 s limit
       const id = saveBuild(db, { id: prior?.id || null, userId, brief: prior?.brief || brief, answers, result });
       // Per-turn ledger: prompt hashed, never stored; failure labelled,
       // never breaks the build.

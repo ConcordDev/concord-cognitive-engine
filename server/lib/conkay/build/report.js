@@ -10,6 +10,7 @@
 import { scanAmounts, parseUnit, formatAmount, siSymbol } from "../units/universal.js";
 import { listParameters, memberLengthMismatches } from "./edit.js";
 import { buildGate } from "./gate.js";
+import { framePoses, layoutFindings } from "./place.js";
 
 // "mismatch" outranks fail: the checker modelled something other than the
 // stated part, so even its failures are about the wrong thing (gate.js).
@@ -75,7 +76,8 @@ const show = (value, unit, prefs) => {
     const t = s.si;
     return t >= 7200 ? `${Number((t / 3600).toPrecision(3))} h` : t >= 120 ? `${Number((t / 60).toPrecision(3))} min` : `${Number(t.toPrecision(3))} s`;
   }
-  return formatAmount(s.si, s.dim, prefs[s.dim]);
+  // "74 mm (74 mm)": the person's unit is the display unit, so say it once
+  return formatAmount(s.si, s.dim, prefs[s.dim]).replace(/^(.+?) \(\1\)$/, "$1");
 };
 
 function partTree(graph) {
@@ -129,11 +131,18 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
   for (const mm of memberMismatches) {
     gaps.push({ target: mm.part, targetName: nameOf(mm.part), reason: `the frame check models member ${mm.member} as ${show(mm.spanM, "m", prefs)} long but the part is ${show(mm.lengthM, "m", prefs)}: move its joints or change the part so they agree` });
   }
+  // The layout: parts that touch nothing, have no place, or sit inside each other.
+  const layout = layoutFindings(graph.nodes, framePoses(graph.nodes));
+  for (const l of layout.loose) gaps.push({ target: l.ids[0], targetName: l.names.slice(0, 4).join(", ") + (l.names.length > 4 ? ` and ${l.names.length - 4} more` : ""), layout: "loose", reason: `not attached to anything: the nearest part is ${l.nearest}, ${show(l.gap, "m", prefs)} away` });
+  for (const s of layout.stacked) gaps.push({ target: s.id, targetName: s.name, layout: "unplaced", reason: "has no position, so it is drawn at the origin" });
+  for (const b of layout.buried) gaps.push({ target: b.id, targetName: b.name, layout: "buried", reason: `is drawn ${show(b.depth, "m", prefs)} inside ${b.inside}` });
   // The gate: built geometry/mass vs the stated spec, the independent
   // recompute vs the solver outputs, and checker geometry
   // vs the part. A mismatch is the verdict, however the checks came out —
   // a PASS on a 1000x plate is not a pass (gate.js).
   const gate = buildGate({ planIr: plan.ir || null, graph, env, memberMismatches });
+  const adrift = layout.loose.reduce((n, l) => n + l.ids.length, 0);
+  const adriftNote = adrift ? `; ${adrift} ${adrift === 1 ? "part is" : "parts are"} not attached` : "";
   const fails = checked.filter((c) => !c.pass).length;
   const passes = checked.filter((c) => c.pass).length;
   const masses = env.filter((e) => e.solver?.id === "mass.part" && e.status !== "NOT_COMPUTED")
@@ -142,13 +151,13 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
     verdict: gate.verdict === "mismatch" ? "mismatch" : fails ? "fails" : passes ? "passes_checked" : "unchecked",
     headline: gate.verdict === "mismatch"
       ? `built does not match the spec: ${gate.reasons[0]}${gate.reasons.length > 1 ? ` (+${gate.reasons.length - 1} more)` : ""}`
-      : fails ? `${fails} of ${checked.length} checks fail` : passes ? `all ${passes} checks pass; ${gaps.length} not checked${gate.recomputeAgrees === true ? "; independent recompute agrees" : gate.recomputeAgrees === null ? "; not independently recomputed (see gate.recomputeReason)" : ""}` : "nothing was checked against a limit yet",
+      : fails ? `${fails} of ${checked.length} checks fail${adriftNote}` : passes ? `all ${passes} checks pass; ${gaps.length} not checked${gate.recomputeAgrees === true ? "; independent recompute agrees" : gate.recomputeAgrees === null ? "; not independently recomputed (see gate.recomputeReason)" : ""}${adriftNote}` : `nothing was checked against a limit yet${adriftNote}`,
     gate,
     units: prefs,
     parts: partTree(graph), masses,
     partStatus: partStatuses(graph, checked, gaps, gate.parts),
     parameters: plan.ir ? listParameters(plan.ir) : [],
-    checked, computed, gaps,
+    checked, computed, gaps, layout,
     questions: plan.questions || [], assumptions: plan.assumptions || [], sources: plan.sources || [],
   };
 }
