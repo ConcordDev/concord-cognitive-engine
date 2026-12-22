@@ -1,0 +1,16 @@
+{
+  "bin": {
+    "concord-local": "bin/concord-local.mjs"
+  },
+  "description": "Concord Local Tier 2 companion daemon: paired, grant-scoped local file/exec access with local approvals and device-signed receipts.",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "concord-local",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "type": "module",
+  "version": "0.2.0"
+}

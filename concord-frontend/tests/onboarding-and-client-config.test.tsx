@@ -87,4 +87,15 @@ describe('useClientConfig', () => {
     await act(async () => {});
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it('asks once a guest has signed in, and tells what was already on screen', async () => {
+    const m = await load('/');
+    const shell = renderHook(() => m.useClientConfig());
+    await act(async () => {});
+    expect(fetch).not.toHaveBeenCalled();
+    window.history.pushState({}, '', '/lenses/marketplace');
+    const shop = renderHook(() => m.useClientConfig());
+    await waitFor(() => expect(shop.result.current.flags.moneyLive).toBe(false));
+    expect(shell.result.current.flags.moneyLive).toBe(false);
+  });
 });

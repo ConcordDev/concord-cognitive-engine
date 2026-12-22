@@ -28,6 +28,7 @@
     "test:a11y": "npx playwright test tests/e2e/accessibility.spec.ts",
     "type-check": "tsc --noEmit",
     "type-check:ci": "NODE_OPTIONS='--max-old-space-size=8192' tsc --noEmit",
+    "type-check:concord-local": "tsc --noEmit -p tsconfig.concord-local.json",
     "validate-routes": "npx tsx scripts/validate-routes.ts",
     "score-lenses": "npx tsx scripts/score-lenses.ts",
     "validate-lens-quality": "npx tsx scripts/validate-lens-quality.ts",

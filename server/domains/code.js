@@ -34,6 +34,7 @@ import { createHash } from "node:crypto";
 import { analyzeSourceComplexity } from "../lib/code-ast-complexity.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { registerLocalLensActions } from "../lib/concord-local/lens-actions.js";
 
 // github.repo-tree / github.file-get and code.files-write are lens actions.
 // runMacro throws "macro not found" before its own catch, which the harness
@@ -3301,6 +3302,11 @@ Rules:
     };
     } catch (e) { return handlerFailure(e); }
 });
+
+  // ── Concord Local: real-repo mode in the bound workspace ──
+  // local-status/local-tree/local-read/local-search/local-propose/
+  // local-exec (git status|diff|log + npm test shapes, Tier 2 only).
+  registerLocalLensActions(registerLensAction, { domain: "code", lensId: "code", kind: "code" });
 
   // ── Proof: the evidence ledger every change carries (code-proof.js) ──
   registerCodeProof(registerLensAction, {
