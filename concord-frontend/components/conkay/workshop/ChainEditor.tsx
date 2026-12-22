@@ -48,8 +48,9 @@ export function ChainEditor({ guest = false }: { guest?: boolean }) {
   const [savedId, setSavedId] = useState<string | null>(null);
   const [savedVersion, setSavedVersion] = useState<number | null>(null);
   const [savedChains, setSavedChains] = useState<SavedChain[]>([]);
+  const [savedError, setSavedError] = useState<string | null>(null);
   const [shareUser, setShareUser] = useState('');
-  const refreshSaved = useCallback(() => { void listChainsRemote().then((r) => { if (r.ok) setSavedChains(r.result.chains); }); }, []);
+  const refreshSaved = useCallback(() => { void listChainsRemote().then((r) => { if (r.ok) { setSavedChains(r.result.chains); setSavedError(null); } else setSavedError(r.error); }); }, []);
   useEffect(() => { if (!guest) refreshSaved(); }, [guest, refreshSaved]);
   const saveChain = useCallback(async () => {
     const r = await saveChainRemote(chainName, steps, catalogue ?? [], savedId ?? undefined);
@@ -196,7 +197,7 @@ export function ChainEditor({ guest = false }: { guest?: boolean }) {
               {savedId ? `Save v${(savedVersion ?? 1) + 1}` : 'Save chain'}</button>
             <label className="min-w-0 flex-1 basis-48"><span className="ws-label mb-1 block">Saved chains</span>
               <select aria-label="Saved chains" data-testid="chain-saved-list" value="" onChange={(e) => { if (e.target.value) void loadSaved(e.target.value); }} className={inputCls}>
-                <option value="">{savedChains.length ? 'Load a saved chain…' : 'No saved chains yet'}</option>
+                <option value="">{savedChains.length ? 'Load a saved chain…' : savedError ? `Saved chains did not load: ${savedError}` : 'No saved chains yet'}</option>
                 {savedChains.map((c) => <option key={c.chainId} value={c.chainId}>{c.name} · v{c.version} · {c.role}</option>)}
               </select></label>
             <label className="min-w-0 basis-40"><span className="ws-label mb-1 block">Share with user id</span>

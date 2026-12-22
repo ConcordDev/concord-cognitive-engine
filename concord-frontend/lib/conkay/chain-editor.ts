@@ -293,7 +293,9 @@ export function deserializeSteps(wire: Array<Record<string, unknown>>, startUid:
   });
 }
 async function chainCall<T>(name: string, params: Record<string, unknown>): Promise<{ ok: true; result: T } | { ok: false; error: string }> {
-  const r = (await lensRun('conkay_design', name, params)) as Envelope<T>;
+  let r: Envelope<T>;
+  try { r = (await lensRun('conkay_design', name, params)) as Envelope<T>; }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   if (!r.data.ok || !r.data.result) return { ok: false, error: r.data.message || r.data.error || 'Chain action refused.' };
   return { ok: true, result: r.data.result };
 }

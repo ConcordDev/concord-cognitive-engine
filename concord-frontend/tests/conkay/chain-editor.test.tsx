@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 
 const lensRun = vi.fn();
-vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
+// The saved-chain list loads on mount beside the catalogue; it has its own mock
+// so each test's queued replies stay with the catalogue and compose calls.
+const chainApi = vi.fn();
+vi.mock('@/lib/api/client', () => ({
+  lensRun: (...a: unknown[]) => (String(a[1]).startsWith('chain.') ? chainApi(...a) : lensRun(...a)),
+}));
 
 import { ChainEditor } from '@/components/conkay/workshop/ChainEditor';
 
@@ -79,7 +84,45 @@ const RUN_RESULT = {
 };
 
 describe('ChainEditor', () => {
-  beforeEach(() => { lensRun.mockReset(); });
+  beforeEach(() => {
+    lensRun.mockReset();
+    chainApi.mockReset();
+    chainApi.mockResolvedValue({ data: { ok: true, error: null, result: { chains: [] } } });
+  });
+
+  it('saves, lists, reloads and shares a chain through the server', async () => {
+    const saved = { chainId: 'c1', name: 'Bracket', version: 1, role: 'owner' };
+    chainApi.mockImplementation(async (_d: string, action: string) => ({ data: { ok: true, error: null, result: {
+      'chain.list': { chains: [saved] },
+      'chain.save': { chain: saved },
+      'chain.load': { chain: { ...saved, version: 2, steps: [{ id: 'plate', check: 'geometry.plate-mass', material: 'steel-a36', inputs: { length: '200 mm' } }] } },
+      'chain.share': { shared: true },
+    }[action] } }));
+    lensRun.mockResolvedValueOnce(catalogue());
+    render(<ChainEditor />);
+    await screen.findByTestId('chain-empty');
+    expect(screen.getByTestId('chain-save')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('chain-add-step'));
+    fireEvent.change(screen.getByTestId('chain-name'), { target: { value: 'Bracket' } });
+    fireEvent.click(screen.getByTestId('chain-save'));
+    await waitFor(() => expect(screen.getByTestId('chain-notice').textContent).toBe('Saved “Bracket” v1.'));
+    fireEvent.change(screen.getByTestId('chain-saved-list'), { target: { value: 'c1' } });
+    await screen.findByTestId('chain-step-plate');
+    expect(screen.getByTestId('chain-notice').textContent).toMatch(/Loaded “Bracket” v2 \(owner\)/);
+    expect(screen.queryByTestId('chain-verdict')).toBeNull();
+    fireEvent.change(screen.getByTestId('chain-share-user'), { target: { value: ' ada ' } });
+    fireEvent.click(screen.getByTestId('chain-share'));
+    await waitFor(() => expect(screen.getByTestId('chain-notice').textContent).toBe('Shared as viewer with ada.'));
+    expect(chainApi).toHaveBeenLastCalledWith('conkay_design', 'chain.share', { chainId: 'c1', userId: 'ada', role: 'viewer' });
+  });
+
+  it('a saved-chain list that fails to load says so, not "none yet"', async () => {
+    chainApi.mockRejectedValue(new Error('offline'));
+    lensRun.mockResolvedValueOnce(catalogue());
+    render(<ChainEditor />);
+    await screen.findByTestId('chain-empty');
+    await waitFor(() => expect(screen.getByTestId('chain-saved-list').textContent).toBe('Saved chains did not load: offline'));
+  });
 
   it('guest gets the sign-in note and no catalogue call', () => {
     render(<ChainEditor guest />);

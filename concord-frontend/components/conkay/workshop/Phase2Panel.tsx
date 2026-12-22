@@ -47,7 +47,7 @@ export function Phase2Panel({ guest = false }: { guest?: boolean }) {
   const go = async (label: string, name: string, params: Record<string, unknown>) => {
     setBusy(label);
     try {
-      const r = (await lensRun('conkay_design', name, params)) as { ok?: boolean; result?: unknown; error?: string; message?: string };
+      const { data: r } = (await lensRun('conkay_design', name, params)) as { data: { ok?: boolean; result?: unknown; error?: string | null; message?: string } };
       setRun({ label, body: JSON.stringify(r.ok ? r.result : { error: r.error, message: r.message }, null, 2).slice(0, 6000) });
     } catch (e) {
       setRun({ label, body: e instanceof Error ? e.message : String(e) });
