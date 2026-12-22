@@ -1,0 +1,160 @@
+/*
+ * The Departure Board: Operations lens identity.
+ * Approved by the owner 2026-12-18 (direction A, "The Departure Board").
+ *
+ * A freight-terminal board. Every row is a work order, purchase order,
+ * shipment or stock line; its status is a flap that flips letter by letter
+ * only when the server confirms an event. One action colour (signal green);
+ * red only for a real exception (short stock, late order, failed delivery).
+ * Every colour the lens uses is a token here; components use var(--db-*) only.
+ * Fonts: departureFonts.ts (Archivo Narrow, Archivo, Space Mono).
+ */
+
+.db {
+  --db-panel: #15171a;
+  --db-row: #1c1f23;
+  --db-row-2: #22262b;
+  --db-rule: #2a2e33;
+  --db-flap: #f2f1ec;          /* flap white: status text, headings */
+  --db-grey: #8b9098;          /* caution grey: secondary text, the "by hand" tag. 5.6:1 on --db-panel */
+  --db-green: #2fbf71;         /* the one action colour: buttons, links, focus */
+  --db-green-ink: #08210f;     /* text on a green button */
+  --db-green-soft: rgba(47, 191, 113, 0.14);
+  --db-red: #e5484d;           /* a real exception only */
+  --db-red-soft: rgba(229, 72, 77, 0.14);
+  --db-focus: rgba(47, 191, 113, 0.65);
+  --db-radius: 2px;
+  --db-control: 44px;
+
+  --db-font-narrow-stack: var(--db-font-narrow), 'Archivo Narrow', 'Arial Narrow', sans-serif;
+  --db-font-ui: var(--db-font-sans), 'Archivo', system-ui, sans-serif;
+  --db-font-mono-stack: var(--db-font-mono), 'Space Mono', ui-monospace, monospace;
+
+  color: var(--db-flap);
+  background: var(--db-panel);
+  font-family: var(--db-font-ui);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-theme='light'] .db, .light .db {
+  --db-panel: #f5f4f0; --db-row: #ffffff; --db-row-2: #ecebe5; --db-rule: #d8d6cc;
+  --db-flap: #16181b; --db-grey: #565b62;
+}
+
+/* Frame: a rail of four places beside the board */
+.db-app { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100%; scrollbar-gutter: stable; }
+.db-rail { display: flex; flex-direction: column; gap: 2px; padding: 16px 12px; background: var(--db-row); border-right: 1px solid var(--db-rule); }
+.db-rail-title { font-family: var(--db-font-narrow-stack); font-weight: 700; font-size: 22px; letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px 14px; color: var(--db-flap); }
+.db-rail-title small { display: block; font-size: 11px; font-weight: 600; letter-spacing: .1em; color: var(--db-grey); }
+.db-place { display: flex; align-items: center; gap: 10px; min-height: var(--db-control); padding: 6px 10px; border: 0; border-left: 3px solid transparent; border-radius: var(--db-radius); background: transparent; color: var(--db-grey); font-family: var(--db-font-narrow-stack); font-weight: 700; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; text-align: left; cursor: pointer; }
+.db-place:hover { color: var(--db-flap); background: var(--db-row-2); }
+.db-place[aria-current='page'] { color: var(--db-flap); background: var(--db-row-2); border-left-color: var(--db-green); }
+.db-place kbd { margin-left: auto; font-family: var(--db-font-mono-stack); font-size: 11px; opacity: .8; }
+.db-place:focus-visible, .db-tab:focus-visible, .db-btn:focus-visible, .db-row:focus-visible { outline: 3px solid var(--db-focus); outline-offset: 2px; }
+
+.db-main { min-width: 0; padding: 20px 24px 32px; }
+.db-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+.db-title { font-family: var(--db-font-narrow-stack); font-weight: 700; font-size: 32px; line-height: 1.05; letter-spacing: .04em; text-transform: uppercase; margin: 0; }
+.db-sub { font-size: 13px; color: var(--db-grey); margin: 2px 0 0; }
+.db-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.db-btn { min-height: var(--db-control); padding: 0 16px; border: 1px solid var(--db-green); border-radius: var(--db-radius); background: var(--db-green); color: var(--db-green-ink); font-family: var(--db-font-ui); font-weight: 600; font-size: 14px; cursor: pointer; }
+.db-btn:hover { filter: brightness(1.08); }
+.db-btn-quiet { background: transparent; color: var(--db-flap); border-color: var(--db-rule); }
+
+.db-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--db-rule); margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
+.db-tabs::-webkit-scrollbar { display: none; }
+.db-tab { flex: 0 0 auto; min-height: var(--db-control); padding: 0 14px; border: 0; background: transparent; color: var(--db-grey); font-family: var(--db-font-narrow-stack); font-weight: 600; font-size: 16px; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; border-bottom: 3px solid transparent; }
+.db-tab:hover { color: var(--db-flap); }
+.db-tab[aria-current='page'] { color: var(--db-flap); border-bottom-color: var(--db-green); }
+
+/* The board */
+.db-board { border: 1px solid var(--db-rule); border-radius: var(--db-radius); overflow: hidden; }
+.db-cols, .db-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 96px 160px 200px; align-items: center; column-gap: 12px; padding: 0 14px; }
+.db-cols { min-height: 32px; background: var(--db-row-2); color: var(--db-grey); font-family: var(--db-font-narrow-stack); font-weight: 600; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.db-cols .num, .db-row .num { text-align: right; }
+.db-row { width: 100%; min-height: 56px; border: 0; border-top: 1px solid var(--db-rule); background: var(--db-row); color: var(--db-flap); text-align: left; font-family: var(--db-font-narrow-stack); font-weight: 600; font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; cursor: pointer; }
+.db-row:hover, .db-row[aria-pressed='true'] { background: var(--db-row-2); }
+.db-code, .db-qty, .db-time { font-family: var(--db-font-mono-stack); font-size: 13px; }
+.db-item { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-next { color: var(--db-grey); font-family: var(--db-font-ui); font-weight: 500; font-size: 14px; }
+.db-empty { padding: 28px 16px; color: var(--db-grey); text-align: center; background: var(--db-row); }
+
+/* Status flap: letters flip one by one, 30 ms apart, only when the server confirmed the change */
+.db-flap { display: inline-flex; align-items: center; gap: 8px; }
+.db-flap-word { display: inline-flex; font-family: var(--db-font-narrow-stack); font-weight: 700; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
+.db-flap-letter { display: inline-block; min-width: .6em; padding: 2px 1px; margin-right: 1px; background: var(--db-row-2); border-radius: 1px; text-align: center; }
+.db-flap-bad .db-flap-letter { background: var(--db-red-soft); color: var(--db-red); }
+@keyframes db-flip { 0% { transform: rotateX(0); } 50% { transform: rotateX(-90deg); } 100% { transform: rotateX(0); } }
+.db-flap-flip .db-flap-letter { animation: db-flip 150ms ease-in-out both; animation-delay: calc(var(--i) * 30ms); transform-origin: 50% 50%; }
+.db-bytag { font-family: var(--db-font-ui); font-weight: 500; font-size: 11px; color: var(--db-grey); border: 1px solid var(--db-grey); border-radius: var(--db-radius); padding: 0 5px; }
+
+/* Drawer: the record, its links and history */
+.db-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(400px, 100vw); z-index: 40; background: var(--db-row); border-left: 1px solid var(--db-rule); box-shadow: -8px 0 24px rgba(0, 0, 0, .35); overflow-y: auto; padding: 18px 18px 28px; animation: db-slide 160ms ease-out both; }
+@keyframes db-slide { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+.db-drawer h2 { font-family: var(--db-font-narrow-stack); font-size: 24px; letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+.db-drawer dl { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; margin: 14px 0; }
+.db-drawer dt { color: var(--db-grey); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.db-drawer dd { margin: 0; font-family: var(--db-font-mono-stack); font-size: 13px; overflow-wrap: anywhere; }
+.db-drawer ol { list-style: none; margin: 8px 0 0; padding: 0; border-left: 2px solid var(--db-rule); }
+.db-drawer li { padding: 3px 0 3px 12px; font-size: 13px; color: var(--db-grey); }
+
+/* ── Scoped theme layer: the existing panels, read as the board ───────────────
+ * The panels were written against dark zinc/cyan utilities. Inside .db they are
+ * remapped to this lens's tokens. Green is the only action colour; amber and
+ * rose read as grey ink or the exception red, never as decoration. */
+.db :is([class*='bg-[#0d1117]'], [class*='bg-[#111]'], [class*='bg-[#0a0e17]'], .bg-zinc-950, .bg-zinc-900, .bg-lattice-deep, .bg-lattice-surface) { background-color: var(--db-row); }
+.db :is(.bg-zinc-800, .bg-zinc-700, .bg-white\/10, .bg-white\/5) { background-color: var(--db-row-2); }
+.db :is(.border-white\/10, .border-white\/5, .border-lattice-border, .border-zinc-800, .border-zinc-700) { border-color: var(--db-rule); }
+.db :is(.text-white, .text-gray-100, .text-gray-200, .text-zinc-100, .text-zinc-200, .text-zinc-300) { color: var(--db-flap); }
+.db :is(.text-gray-300, .text-gray-400, .text-gray-500, .text-zinc-400, .text-zinc-500) { color: var(--db-grey); }
+.db :is(.text-cyan-200, .text-cyan-300, .text-cyan-400, .text-emerald-200, .text-emerald-300, .text-emerald-400, .text-green-300, .text-green-400, .text-sky-300, .text-sky-400, .text-blue-300, .text-blue-400, .text-violet-300, .text-purple-300, .text-neon-blue, .text-neon-purple, .text-neon-cyan, .text-teal-300, .text-indigo-300) { color: var(--db-green); }
+.db :is(.text-amber-200, .text-amber-300, .text-amber-400, .text-yellow-300, .text-yellow-400, .text-orange-300, .text-orange-400) { color: var(--db-flap); font-weight: 600; }
+.db :is(.text-rose-200, .text-rose-300, .text-rose-400, .text-red-300, .text-red-400) { color: var(--db-red); }
+.db :is(.bg-cyan-500, .bg-cyan-600, .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-sky-500, .bg-sky-600, .bg-blue-500, .bg-blue-600, .bg-violet-500, .bg-purple-500, .bg-neon-blue, .bg-neon-purple, .bg-neon-cyan, .bg-teal-500, .bg-amber-500, .bg-amber-600, .bg-orange-500) { background-color: var(--db-green); color: var(--db-green-ink); border-color: var(--db-green); }
+.db :is(.bg-cyan-500, .bg-emerald-600, .bg-emerald-700, .bg-sky-600, .bg-amber-600):is(.text-white, .text-black) { color: var(--db-green-ink); }
+.db :is(.hover\:bg-cyan-400:hover, .hover\:bg-emerald-500:hover, .hover\:bg-emerald-600:hover, .hover\:bg-sky-500:hover, .hover\:bg-amber-500:hover) { background-color: var(--db-green); filter: brightness(1.1); }
+.db :is([class*='bg-cyan-500/'], [class*='bg-emerald-500/'], [class*='bg-emerald-700/'], [class*='bg-emerald-900/'], [class*='bg-sky-500/'], [class*='bg-blue-500/'], [class*='bg-violet-500/'], [class*='bg-purple-500/'], [class*='bg-teal-500/'], [class*='bg-green-500/']) { background-color: var(--db-green-soft); }
+.db :is([class*='bg-amber-500/'], [class*='bg-amber-900/'], [class*='bg-yellow-500/'], [class*='bg-orange-500/'], [class*='bg-gray-500/'], [class*='bg-zinc-500/']) { background-color: var(--db-row-2); }
+.db :is([class*='bg-rose-500/'], [class*='bg-rose-950/'], [class*='bg-red-500/'], [class*='bg-red-900/']) { background-color: var(--db-red-soft); }
+.db :is([class*='border-cyan-'], [class*='border-emerald-'], [class*='border-sky-'], [class*='border-blue-'], [class*='border-violet-'], [class*='border-teal-']) { border-color: var(--db-green); }
+.db :is([class*='border-amber-'], [class*='border-yellow-'], [class*='border-orange-']) { border-color: var(--db-grey); }
+.db :is([class*='border-rose-'], [class*='border-red-']) { border-color: var(--db-red); }
+.db input, .db select, .db textarea { color: var(--db-flap); background-color: var(--db-panel); border-color: var(--db-rule); border-radius: var(--db-radius); }
+.db input::placeholder, .db textarea::placeholder { color: var(--db-grey); opacity: 1; }
+.db input:focus-visible, .db select:focus-visible, .db textarea:focus-visible, .db button:focus-visible, .db a:focus-visible { outline: 3px solid var(--db-focus); outline-offset: 2px; }
+.db :is(.rounded-lg, .rounded-xl, .rounded-2xl) { border-radius: var(--db-radius); }
+.db :is(.tabular-nums, .font-mono) { font-family: var(--db-font-mono-stack); }
+.db [role='alert'] { border-left: 4px solid var(--db-red); }
+.db a { color: var(--db-green); }
+
+/* ── Phone: the four places become one strip across the top ─────────────────
+ * The site's own bottom bar owns the bottom edge on phones, so the places sit at the top
+ * as one strip, and the board's rows become two lines. */
+@media (max-width: 900px) {
+  .db-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .db-rail { flex-direction: row; padding: 4px; gap: 2px; position: sticky; top: 0; z-index: 5; border-right: 0; border-bottom: 1px solid var(--db-rule); }
+  .db-rail-title { display: none; }
+  .db-place { flex: 1 1 0; min-width: 0; justify-content: center; border-left: 0; border-bottom: 3px solid transparent; font-size: 17px; padding: 4px 2px; }
+  .db-place[aria-current='page'] { border-bottom-color: var(--db-green); }
+  .db-place kbd, .db-place svg { display: none; }
+  .db-main { padding: 14px 12px 24px; }
+  .db-title { font-size: 26px; }
+  .db-cols { display: none; }
+  .db-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'code flap' 'item qty'; row-gap: 2px; padding: 8px 12px; min-height: 64px; }
+  .db-row > .db-code { grid-area: code; }
+  .db-row > .db-flap { grid-area: flap; justify-self: end; }
+  .db-row > .db-item { grid-area: item; }
+  .db-row > .db-qty { grid-area: qty; justify-self: end; }
+  .db-row > .db-next { display: none; }
+  .db-drawer { top: auto; width: 100vw; max-height: 80vh; border-left: 0; border-top: 1px solid var(--db-rule); border-radius: 12px 12px 0 0; animation-name: db-rise; }
+  @keyframes db-rise { from { transform: translateY(24px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .db input:not([type='checkbox']):not([type='radio']), .db select { min-height: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .db-flap-flip .db-flap-letter, .db-drawer { animation: none; }
+}
+[data-reduced-motion='true'] .db-flap-flip .db-flap-letter, [data-reduced-motion='true'] .db-drawer { animation: none; }
+
+/* P2: a disabled button must read as off, not as a dim live one */
+.db button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }

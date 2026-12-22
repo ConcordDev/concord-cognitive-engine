@@ -32,7 +32,7 @@ describe('manufacturing floor boards', () => {
     let machines: unknown[] = [];
     post.mockImplementation(async (_url: string, body: Body) => {
       if (body.action === 'oee-status') {
-        return ok({ machines, source: machines.length ? 'wired-feed' : 'empty', notes: machines.length ? null : 'POST via manufacturing.machine-register' });
+        return ok({ machines, source: machines.length ? 'entered-by-hand' : 'empty', notes: machines.length ? null : 'Add a machine on this board.' });
       }
       if (body.action === 'machine-register') {
         machines = [{
@@ -51,7 +51,7 @@ describe('manufacturing floor boards', () => {
     });
 
     render(<OEEDashboard />);
-    expect(await screen.findByText(/No machines registered/)).toBeInTheDocument();
+    expect(await screen.findByText(/No machines yet/)).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Machine id'), { target: { value: 'CNC-01' } });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Haas VF-2' } });
@@ -72,7 +72,7 @@ describe('manufacturing floor boards', () => {
     let orders: unknown[] = [];
     post.mockImplementation(async (_url: string, body: Body) => {
       if (body.action === 'work-orders') {
-        return ok({ orders, source: orders.length ? 'wired-feed' : 'empty', notes: orders.length ? null : 'POST via manufacturing.work-order-create' });
+        return ok({ orders, source: orders.length ? 'entered-by-hand' : 'empty', notes: orders.length ? null : 'Create one with New work order.' });
       }
       if (body.action === 'work-order-create') {
         orders = [{
@@ -118,12 +118,12 @@ describe('manufacturing floor boards', () => {
     post.mockImplementation(async (_url: string, body: Body) => {
       if (body.action === 'spc-chart') {
         if (samples.length === 0) {
-          return ok({ product: body.input?.product, samples: [], source: 'empty', notes: 'POST via manufacturing.spc-sample-log' });
+          return ok({ product: body.input?.product, samples: [], source: 'empty', notes: 'Enter a measurement to start the chart.' });
         }
         return ok({
           product: body.input?.product,
           samples,
-          source: 'wired-feed',
+          source: 'entered-by-hand',
           cpk: 1,
           ppm: 0,
           inControl: true,

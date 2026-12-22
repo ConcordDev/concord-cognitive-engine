@@ -282,8 +282,9 @@ device checks scheduled or done.
 
 **Who:** builder fixes, the same tester re-walks.
 
-- Fix the whole list in one pass: one PR per finding or per tight group, each
-  naming the finding it closes.
+- Fix the whole list in one pass: **one PR per lens, with one commit per fix**
+  (the owner's rule, Dec 17, 2026), each commit naming the finding it closes.
+  Never a separate PR per finding or per step.
 - The tester re-walks the jobs those fixes touch, plus the first ten minutes
   on another fresh account.
 - **Stop rule:** after the re-walk, no Blocker and no Slows-a-pro on a Must

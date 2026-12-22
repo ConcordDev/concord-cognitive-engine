@@ -254,20 +254,20 @@ export function ChildBriefPanel() {
   ];
 
   return (
-    <div className="rounded-lg border border-amber-500/20 bg-zinc-950/60 p-3 space-y-3">
-      <header className="flex items-center gap-2 border-b border-amber-500/10 pb-2">
-        <Baby className="h-4 w-4 text-amber-400" />
+    <div className="rounded-lg border border-[#D9B36A] bg-[#FBF6EA] p-3 space-y-3">
+      <header className="flex items-center gap-2 border-b border-[#D9B36A] pb-2">
+        <Baby className="h-4 w-4 text-[#8A5A00]" />
         <h3 className="text-sm font-semibold text-white">Child action brief</h3>
       </header>
-      <p className="text-[11px] text-zinc-400">
+      <p className="text-[11px] text-[#4F5A54]">
         Not a developmental assessment. Share concerns with your pediatrician. Milestone check reads the stored record. The notes are age-targeted guidance, not Wonder Weeks or Cozi.
       </p>
       <div>
-        <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Child on record</label>
+        <label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Child on record</label>
         <select
           value={childId}
           onChange={(e) => { setChildId(e.target.value); setRecord(null); setNotes(null); }}
-          className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-amber-400/40"
+          className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-[#C8321F]"
         >
           {children.length === 0
             ? <option value="">No child on record</option>
@@ -279,26 +279,26 @@ export function ChildBriefPanel() {
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Child name</label>
-          <input type="text" value={childName} onChange={(e) => setChildName(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-amber-400/40" placeholder="e.g. Ava" />
+          <label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Child name</label>
+          <input type="text" value={childName} onChange={(e) => setChildName(e.target.value)} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-[#C8321F]" placeholder="e.g. Ava" />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Years</label>
-          <input type="text" value={ageYears} onChange={(e) => setAgeYears(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-400/40" placeholder="2" />
+          <label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Years</label>
+          <input type="text" value={ageYears} onChange={(e) => setAgeYears(e.target.value.replace(/\D/g, ''))} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#C8321F]" placeholder="2" />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Months</label>
-          <input type="text" value={ageMonths} onChange={(e) => setAgeMonths(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-400/40" placeholder="3" />
+          <label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Months</label>
+          <input type="text" value={ageMonths} onChange={(e) => setAgeMonths(e.target.value.replace(/\D/g, ''))} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-[#C8321F]" placeholder="3" />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">DM recipient (caregiver)</label>
-          <input type="text" value={dmRecipient} onChange={(e) => setDmRecipient(e.target.value)} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-pink-400/40" placeholder="co-parent user id" />
+          <label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">DM recipient (caregiver)</label>
+          <input type="text" value={dmRecipient} onChange={(e) => setDmRecipient(e.target.value)} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-pink-400/40" placeholder="co-parent user id" />
         </div>
       </div>
 
       <div>
-        <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Recent notes (optional)</label>
-        <textarea value={recentNotes} onChange={(e) => setRecentNotes(e.target.value)} rows={2} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-amber-400/40 resize-none" placeholder="Started saying 2-word phrases this week; sleep regression past 4 days…" />
+        <label className="text-[10px] uppercase tracking-wider text-[#4F5A54] font-semibold mb-1 block">Recent notes (optional)</label>
+        <textarea value={recentNotes} onChange={(e) => setRecentNotes(e.target.value)} rows={2} className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1.5 text-[11px] text-white focus:outline-none focus:ring-2 focus:ring-[#C8321F] resize-none" placeholder="Started saying 2-word phrases this week; sleep regression past 4 days…" />
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
@@ -312,17 +312,17 @@ export function ChildBriefPanel() {
               onClick={a.handler}
               className={cn(
                 'group flex flex-col items-start gap-1.5 p-2.5 rounded-lg text-left border transition-all',
-                'bg-zinc-900/40 border-zinc-800',
-                'hover:bg-zinc-800/60 hover:border-zinc-700',
-                'disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-zinc-900/40 disabled:hover:border-zinc-800',
-                'focus:outline-none focus:ring-2 focus:ring-amber-400/40',
+                'bg-[#FBF6EA] border-[#A9C9BA]',
+                'hover:bg-[#E6EFE6] hover:border-[#A9C9BA]',
+                'disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-[#FBF6EA] disabled:hover:border-[#A9C9BA]',
+                'focus:outline-none focus:ring-2 focus:ring-[#C8321F]',
               )}
             >
               <div className="w-7 h-7 rounded-md flex items-center justify-center" style={{ backgroundColor: a.accent + '20', color: a.accent }}>
                 {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icon className="w-3.5 h-3.5" />}
               </div>
-              <div className="text-[12px] font-semibold text-zinc-100 leading-tight">{a.label}</div>
-              <div className="text-[10px] text-zinc-400 leading-tight line-clamp-2">{a.desc}</div>
+              <div className="text-[12px] font-semibold text-[#1C1C1A] leading-tight">{a.label}</div>
+              <div className="text-[10px] text-[#4F5A54] leading-tight line-clamp-2">{a.desc}</div>
             </button>
           );
         })}
@@ -354,7 +354,7 @@ export function ChildBriefPanel() {
               <li key={i} className="flex items-center gap-2">
                 <span className="font-mono text-cyan-200 w-12 shrink-0">{slot.time}</span>
                 <span>{slot.activity}</span>
-                <span className="text-zinc-500">· {slot.duration}m · {slot.category}</span>
+                <span className="text-[#4F5A54]">· {slot.duration}m · {slot.category}</span>
               </li>
             ))}
           </ul>
@@ -369,10 +369,10 @@ export function ChildBriefPanel() {
           </div>
           <ul className="space-y-1">
             {notes.articles.map((a) => (
-              <li key={a.id} className="text-[11px] text-zinc-200">{a.text}</li>
+              <li key={a.id} className="text-[11px] text-[#1C1C1A]">{a.text}</li>
             ))}
           </ul>
-          <p className="text-[10px] text-zinc-400">{notes.note}</p>
+          <p className="text-[10px] text-[#4F5A54]">{notes.note}</p>
         </div>
       )}
 

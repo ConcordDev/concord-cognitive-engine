@@ -12,6 +12,7 @@
  */
 
 import express from "express";
+import { requireSelf, actAsSession, requireAdminReq, requireSession, sessionUserId, isAdminReq } from "../lib/route-authz.js";
 import {
   LEGAL_POSITION,
   LENS_DISCLAIMER,
@@ -91,21 +92,26 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/disclaimers/acknowledge", (req, res) => {
+  router.post("/disclaimers/acknowledge", actAsSession, (req, res) => {
     const { userId, lensId } = req.body || {};
     if (!userId || !lensId) return res.status(400).json({ ok: false, error: "missing_required_fields" });
     const result = acknowledgeDisclaimer(db, { userId, lensId });
     res.json(result);
   });
 
-  router.get("/disclaimers/check/:userId/:lensId", (req, res) => {
+  router.get("/disclaimers/check/:userId/:lensId", requireSelf("params"), (req, res) => {
     const acknowledged = hasAcknowledgedDisclaimer(db, req.params.userId, req.params.lensId);
     res.json({ ok: true, acknowledged });
   });
 
   // ── User Agreements ─────────────────────────────────────────────────
-  // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/agreements", (req, res) => {
+  // Registered before /agreements/:userId so "types" isn't read as a user id.
+  router.get("/agreements/types", (_req, res) => {
+    res.json({ ok: true, types: TERMS_OF_SERVICE.agreements });
+  });
+
+  // AUTH: actAsSession — returns 401 without a session and pins userId to the caller (admins excepted)
+  router.post("/agreements", actAsSession, (req, res) => {
     const { userId, agreementType, ipAddress } = req.body || {};
     if (!userId || !agreementType) {
       return res.status(400).json({ ok: false, error: "missing_required_fields" });
@@ -114,19 +120,16 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
     res.status(result.ok ? 201 : 400).json(result);
   });
 
-  router.get("/agreements/:userId", (req, res) => {
+  router.get("/agreements/:userId", requireSelf("params"), (req, res) => {
     const agreements = getUserAgreements(db, req.params.userId);
     res.json({ ok: true, agreements, count: agreements.length });
   });
 
-  router.get("/agreements/check/:userId/:type", (req, res) => {
+  router.get("/agreements/check/:userId/:type", requireSelf("params"), (req, res) => {
     const agreed = hasAgreed(db, req.params.userId, req.params.type);
     res.json({ ok: true, agreed });
   });
 
-  router.get("/agreements/types", (_req, res) => {
-    res.json({ ok: true, types: TERMS_OF_SERVICE.agreements });
-  });
 
   // ── DMCA ────────────────────────────────────────────────────────────
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
@@ -136,7 +139,7 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/dmca/:id/review", (req, res) => {
+  router.post("/dmca/:id/review", requireAdminReq, (req, res) => {
     const { valid, notes } = req.body || {};
     const result = reviewDMCANotice(db, req.params.id, { valid, notes });
     res.json(result);
@@ -148,13 +151,13 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
     res.json(result);
   });
 
-  router.get("/dmca/:id", (req, res) => {
+  router.get("/dmca/:id", requireAdminReq, (req, res) => {
     const notice = getDMCANotice(db, req.params.id);
     if (!notice) return res.status(404).json({ ok: false, error: "notice_not_found" });
     res.json({ ok: true, notice });
   });
 
-  router.get("/dmca", (req, res) => {
+  router.get("/dmca", requireAdminReq, (req, res) => {
     const { status, limit } = req.query;
     const notices = getDMCANotices(db, { status, limit: parseInt(limit) || 50 });
     res.json({ ok: true, notices, count: notices.length });
@@ -162,7 +165,7 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
 
   // ── Copyright Strikes ───────────────────────────────────────────────
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/strikes", (req, res) => {
+  router.post("/strikes", requireAdminReq, (req, res) => {
     const { userId, dmcaNoticeId } = req.body || {};
     if (!userId || !dmcaNoticeId) {
       return res.status(400).json({ ok: false, error: "missing_required_fields" });
@@ -171,7 +174,7 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
     res.status(result.ok ? 201 : 400).json(result);
   });
 
-  router.get("/strikes/:userId", (req, res) => {
+  router.get("/strikes/:userId", requireSelf("params"), (req, res) => {
     const strikes = getUserStrikes(db, req.params.userId);
     const count = getStrikeCount(db, req.params.userId);
     res.json({
@@ -184,15 +187,19 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/strikes/:id/appeal", (req, res) => {
+  router.post("/strikes/:id/appeal", requireSession, (req, res) => {
     const { reason } = req.body || {};
+    const strike = db.prepare("SELECT user_id FROM copyright_strikes WHERE id = ?").get(req.params.id);
+    if (strike && String(strike.user_id) !== sessionUserId(req) && !isAdminReq(req)) {
+      return res.status(403).json({ ok: false, error: "forbidden", reason: "forbidden" });
+    }
     if (!reason) return res.status(400).json({ ok: false, error: "reason_required" });
     const result = appealStrike(db, req.params.id, { reason });
     res.json(result);
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/strikes/:id/resolve-appeal", (req, res) => {
+  router.post("/strikes/:id/resolve-appeal", requireAdminReq, (req, res) => {
     const { result: appealResult } = req.body || {};
     const result = resolveAppeal(db, req.params.id, { result: appealResult });
     res.json(result);
@@ -200,25 +207,28 @@ export default function createLegalLiabilityRouter({ db, requireAuth }) {
 
   // ── Disputes ────────────────────────────────────────────────────────
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/disputes", (req, res) => {
-    const result = openDispute(db, req.body || {});
+  router.post("/disputes", requireSession, (req, res) => {
+    const result = openDispute(db, { ...(req.body || {}), reporterId: sessionUserId(req) });
     res.status(result.ok ? 201 : 400).json(result);
   });
 
-  router.get("/disputes", (req, res) => {
+  router.get("/disputes", requireAdminReq, (req, res) => {
     const { status, type, limit } = req.query;
     const disputes = getDisputes(db, { status, disputeType: type, limit: parseInt(limit) || 50 });
     res.json({ ok: true, disputes, count: disputes.length });
   });
 
-  router.get("/disputes/:id", (req, res) => {
+  router.get("/disputes/:id", requireSession, (req, res) => {
     const dispute = getDispute(db, req.params.id);
-    if (!dispute) return res.status(404).json({ ok: false, error: "dispute_not_found" });
+    // Someone else's dispute answers the same as a missing one.
+    if (!dispute || (String(dispute.reporter_id) !== sessionUserId(req) && !isAdminReq(req))) {
+      return res.status(404).json({ ok: false, error: "dispute_not_found" });
+    }
     res.json({ ok: true, dispute });
   });
 
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.patch("/disputes/:id", (req, res) => {
+  router.patch("/disputes/:id", requireAdminReq, (req, res) => {
     const { status, resolution } = req.body || {};
     if (!status) return res.status(400).json({ ok: false, error: "status_required" });
     const result = updateDisputeStatus(db, req.params.id, { status, resolution });

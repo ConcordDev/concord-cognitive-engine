@@ -37,6 +37,8 @@ export interface FollowButtonProps {
 export function FollowButton({ targetUserId, currentUserId, compact = false, className }: FollowButtonProps) {
   const queryClient = useQueryClient();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
+  // A private account answers a follow with a request, not a follow.
+  const [requested, setRequested] = useState(false);
 
   const isSelf = !!currentUserId && currentUserId === targetUserId;
 
@@ -67,13 +69,22 @@ export function FollowButton({ targetUserId, currentUserId, compact = false, cla
     },
     onMutate: ({ wantsFollow }) => { setOptimistic(wantsFollow); },
     onError: () => { setOptimistic(null); },
-    onSuccess: () => {
+    onSuccess: (body, { wantsFollow }) => {
+      const pending = wantsFollow && (body as { pending?: boolean } | undefined)?.pending === true;
+      setRequested(pending);
+      if (pending) setOptimistic(false);
       queryClient.invalidateQueries({ queryKey: ['social-following', currentUserId] });
       queryClient.invalidateQueries({ queryKey: ['social-followers', targetUserId] });
       // Suggestion and discovery surfaces render follower counts from
       // their own caches; without these they kept the pre-follow number
       // until a reload (FIX-social-021). PeopleToFollow's own mutation
       // already invalidates the same keys.
+      // Profile pages read their own keys; refresh the counts and the
+      // viewer's follow list there too so nothing waits for a reload (S9).
+      queryClient.invalidateQueries({ queryKey: ['profile', targetUserId] });
+      queryClient.invalidateQueries({ queryKey: ['followers', targetUserId] });
+      queryClient.invalidateQueries({ queryKey: ['following', currentUserId] });
+      queryClient.invalidateQueries({ queryKey: ['my-following', currentUserId] });
       queryClient.invalidateQueries({ queryKey: ['discover-users'] });
       queryClient.invalidateQueries({ queryKey: ['suggested-follows'] });
     },
@@ -82,8 +93,8 @@ export function FollowButton({ targetUserId, currentUserId, compact = false, cla
 
   const onClick = useCallback(() => {
     if (mut.isPending || isSelf) return;
-    mut.mutate({ wantsFollow: !isFollowing });
-  }, [mut, isSelf, isFollowing]);
+    mut.mutate({ wantsFollow: requested ? false : !isFollowing });
+  }, [mut, isSelf, isFollowing, requested]);
 
   if (isSelf) return null;
   if (!currentUserId) return null; // hide for anonymous
@@ -93,8 +104,8 @@ export function FollowButton({ targetUserId, currentUserId, compact = false, cla
       type="button"
       onClick={onClick}
       disabled={mut.isPending}
-      aria-pressed={isFollowing}
-      title={isFollowing ? 'Unfollow' : 'Follow'}
+      aria-pressed={isFollowing || requested}
+      title={requested ? 'Cancel request' : isFollowing ? 'Unfollow' : 'Follow'}
       className={cn(
         'inline-flex items-center gap-1 rounded border font-medium transition-colors',
         isFollowing
@@ -111,7 +122,7 @@ export function FollowButton({ targetUserId, currentUserId, compact = false, cla
         ? <UserCheck className={cn(compact ? 'w-3 h-3' : 'w-3.5 h-3.5')} />
         : <UserPlus className={cn(compact ? 'w-3 h-3' : 'w-3.5 h-3.5')} />}
       {!compact && (
-        <span>{isFollowing ? 'Following' : 'Follow'}</span>
+        <span>{requested ? 'Requested' : isFollowing ? 'Following' : 'Follow'}</span>
       )}
     </button>
   );

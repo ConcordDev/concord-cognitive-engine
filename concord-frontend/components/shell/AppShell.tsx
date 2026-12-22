@@ -1,7 +1,7 @@
 'use client';
 
 import { useGuest } from '@/lib/guest';
-import { isFullHeightLens } from '@/lib/full-height-lenses';
+import { showsLegalFooter, showsPlayerBar } from '@/lib/lens-chrome';
 import { TOGGLE_SESSIONS_EVENT } from './RailAccount';
 import { PanelRight } from 'lucide-react';
 import { useState, useEffect, useSyncExternalStore } from 'react';
@@ -44,7 +44,7 @@ import { useEverTrue } from '@/hooks/useEverTrue';
 import { useRouter } from 'next/navigation';
 import { useSessionStore } from '@/store/sessions';
 import { useMusicStore } from '@/lib/music/store';
-import { isAudible, isStudioPath } from '@/lib/music/now-playing-visibility';
+import { isAudible } from '@/lib/music/now-playing-visibility';
 import { useEventRouter } from '@/lib/event-router';
 import { useSocialNotificationToast } from '@/hooks/useSocialNotificationToast';
 import { useChannelInboundToast } from '@/hooks/useChannelInboundToast';
@@ -221,11 +221,35 @@ export function AppShell({ children }: AppShellProps) {
   // waveform/canvas visualizer code.
   const hasNowPlayingTrack = useMusicStore((s) => !!s.nowPlaying.track);
   const nowPlayingEverActive = useEverTrue(hasNowPlayingTrack);
-  // In the studio, a paused track left over from earlier listening is noise
-  // over the producer's own song, so the bar shows there only while music
-  // is actually playing.
+  // Inside a lens (Studio included), a paused track left over from earlier
+  // listening is noise over the lens's own work, so the bar shows there
+  // only while music is actually playing. The music lens itself and the
+  // pages outside the lenses keep it whenever a track is loaded
+  // (lib/lens-chrome.ts).
   const nowPlayingAudible = useMusicStore((s) => isAudible(s.nowPlaying.playbackState));
-  const showNowPlaying = nowPlayingEverActive && (!isStudioPath(pathname) || nowPlayingAudible);
+  const showNowPlaying = nowPlayingEverActive && showsPlayerBar(pathname, nowPlayingAudible);
+  // While the bar is hidden it is unmounted, so its player-event sync is
+  // gone. Music can still start without it (a headphone or lock-screen play
+  // key goes straight to the player), so keep listening for 'play' here and
+  // flip the store to playing; that brings the bar back, and its own sync
+  // takes over from there. Imported lazily so the shell never pulls in the
+  // player for sessions that have not played anything.
+  const setNowPlayingState = useMusicStore((s) => s.setPlaybackState);
+  useEffect(() => {
+    if (!nowPlayingEverActive || showNowPlaying) return;
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void import('@/lib/music/player').then(({ getPlayer }) => {
+      if (cancelled) return;
+      const player = getPlayer();
+      if (player.getPlaybackState() === 'playing') setNowPlayingState('playing');
+      unsub = player.on('play', () => setNowPlayingState('playing'));
+    });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [nowPlayingEverActive, showNowPlaying, setNowPlayingState]);
 
   useEffect(() => {
     // WebSocket is connected in Providers.tsx — no duplicate connectSocket() here.
@@ -419,10 +443,10 @@ export function AppShell({ children }: AppShellProps) {
           style={mounted && installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
         >
           <LensErrorBoundary name="Main Content">{children}</LensErrorBoundary>
-          {/* Phase P — shared legal footer. Lives outside the world
-              lens (whose pathname-based exclusion happens above) and
-              shows Terms / Privacy / DMCA. */}
-          {mounted && !isFullHeightLens(pathname) && <LegalFooter />}
+          {/* Phase P — shared legal footer (Terms / Privacy / DMCA).
+              Shown on the pages outside the lenses; inside a lens the
+              lens owns the screen (lib/lens-chrome.ts). */}
+          {mounted && showsLegalFooter(pathname) && <LegalFooter />}
         </main>
       </div>
 

@@ -133,6 +133,10 @@ export function welcomeState(STATE, userId) {
     hasBio: typeof profile?.bio === "string" && profile.bio.trim().length > 0,
     hasFirstPost,
     dismissed: profile?.welcomeDismissed === true,
+    // Accounts older than a day, or with any post, are past their first ten minutes.
+    onboardingDone: profile?.onboardingDone === true
+      || hasFirstPost
+      || (profile?.createdAt ? Date.now() - Date.parse(profile.createdAt) > 86400000 : false),
   };
 }
 

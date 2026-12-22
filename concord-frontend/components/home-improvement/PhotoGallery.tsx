@@ -68,10 +68,10 @@ export function PhotoGallery() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold flex items-center gap-2 text-sm">
-          <Camera className="w-4 h-4 text-amber-400" /> Before / After Gallery
+          <Camera className="w-4 h-4 text-[#8A5A00]" /> Before / After Gallery
           <span className="text-xs text-gray-400">({entries.length})</span>
         </h3>
-        <button onClick={() => setShowForm((v) => !v)} className="text-xs flex items-center gap-1 text-amber-400 hover:text-amber-300">
+        <button onClick={() => setShowForm((v) => !v)} className="text-xs flex items-center gap-1 text-[#8A5A00] hover:text-[#8A5A00]">
           <Plus className="w-3.5 h-3.5" /> Add photos
         </button>
       </div>
@@ -126,7 +126,7 @@ export function PhotoGallery() {
                   </div>
                   <div className="flex items-center gap-1">
                     {e.beforeImage && e.afterImage && (
-                      <button onClick={() => setView((v) => ({ ...v, [e.id]: mode === 'before' ? 'after' : 'before' }))} className="text-xs px-2 py-1 bg-lattice-surface rounded text-amber-400">
+                      <button onClick={() => setView((v) => ({ ...v, [e.id]: mode === 'before' ? 'after' : 'before' }))} className="text-xs px-2 py-1 bg-lattice-surface rounded text-[#8A5A00]">
                         {mode === 'before' ? 'See after' : 'See before'}
                       </button>
                     )}

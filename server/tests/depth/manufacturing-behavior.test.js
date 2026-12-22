@@ -416,7 +416,7 @@ describe("manufacturing — SPC chart statistics (wave 12 top-up)", () => {
     ]);
     const r = await lensRun("manufacturing", "spc-chart", { params: { product: "WidgetX" } }, ctx);
     assert.equal(r.ok, true);
-    assert.equal(r.result.source, "wired-feed");
+    assert.equal(r.result.source, "entered-by-hand");
     assert.equal(r.result.centerLine, 10);          // mean of [8,12]
     assert.equal(r.result.upperControl, 16);        // 10 + 3·2
     assert.equal(r.result.lowerControl, 4);         // 10 − 3·2
@@ -450,7 +450,7 @@ describe("manufacturing — status feeds & instruction listing (wave 12 top-up)"
     assert.equal(r.ok, true);
     assert.equal(r.result.source, "empty");
     assert.deepEqual(r.result.machines, []);
-    assert.match(r.result.notes, /No machines registered yet/);
+    assert.match(r.result.notes, /Add a machine/);
   });
 
   it("work-instruction-create → work-instructions-list: list reflects the created set; workOrderId filter narrows", async () => {

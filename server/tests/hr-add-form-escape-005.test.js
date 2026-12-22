@@ -7,7 +7,10 @@ import { readFileSync } from 'node:fs';
 
 const src = readFileSync(new URL('../../concord-frontend/components/hr/HrPeoplePanel.tsx', import.meta.url), 'utf8');
 
+// The blank draft is a shared BLANK constant (add and Escape use the same reset), not an inline literal.
+assert.match(src, /const BLANK = \{ name: '', title: ''/, 'BLANK holds the empty draft');
+
 test('Add form Escape closes and resets the draft', () => {
-  assert.match(src, /if \(!showAdd\) return;[\s\S]*?e\.key === 'Escape'[\s\S]*?setShowAdd\(false\);[\s\S]*?setForm\(\{ name: '', title: '', department: '', managerId: '', salary: '' \}\)/, 'showAdd-scoped Escape listener closes and resets');
+  assert.match(src, /if \(!showAdd\) return;[\s\S]*?e\.key === 'Escape'[\s\S]*?setShowAdd\(false\);[\s\S]*?setForm\(BLANK\)/, 'showAdd-scoped Escape listener closes and resets');
   assert.match(src, />Cancel<\/button>/, 'form carries a Cancel control');
 });

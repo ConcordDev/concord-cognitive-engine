@@ -113,6 +113,13 @@ export const LENS_TARGET_FIELDS = Object.freeze({
   "lab.org-set-role": ["userId"],
   "command-center.teamSetRole": ["userId"],
   "spaces.promote": ["userId"],
+  "message.channels-members-remove": ["userId"], // only the channel creator may remove (domains/message.js)
+  // a shopping list shared with the people you live with (domains/food.js listOwnerFor:
+  // the owner, or someone the owner shared with, and nobody else)
+  "food.shopping-list-grouped": ["ownerId"],
+  "food.shopping-tick": ["ownerId"],
+  "food.shopping-ticks-clear": ["ownerId"],
+  "food.shopping-share-remove": ["userId", "ownerId"], // the owner removes anyone; a member removes only themselves
   // admin only (the handler checks the role)
   "admin.tenantAction": ["userId"],
   "jobs.set_demographic": ["userId"],

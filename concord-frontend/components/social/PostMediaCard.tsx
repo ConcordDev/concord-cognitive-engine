@@ -35,7 +35,17 @@ export interface PostListingAttachment {
   marketplaceRate?: number;
 }
 
+export interface PostMediaItem {
+  kind: 'image' | 'audio' | 'video' | string;
+  url: string;
+  alt?: string;
+}
+
 export interface PostMediaCardProps {
+  /** Files uploaded with the post (images with alt text, one audio or video). */
+  media?: PostMediaItem[] | null;
+  /** When set, the media sits behind a blurred cover with this warning. */
+  contentWarning?: string | null;
   mediaType?: string;
   mediaUrl?: string | null;
   listing?: PostListingAttachment | null;
@@ -51,7 +61,44 @@ function listingPrice(listing: PostListingAttachment): number | null {
   return null;
 }
 
-export function PostMediaCard({ mediaType, mediaUrl, listing, className }: PostMediaCardProps) {
+function UploadedMedia({ media, contentWarning, className }: { media: PostMediaItem[]; contentWarning?: string | null; className?: string }) {
+  const [shown, setShown] = useState(false);
+  const covered = !!contentWarning && !shown;
+  const images = media.filter((m) => m.kind === 'image');
+  return (
+    <div className={cn('relative mt-2 overflow-hidden rounded-xl', className)}>
+      <div className={cn(covered && 'pointer-events-none select-none blur-2xl')} aria-hidden={covered || undefined}>
+        {images.length > 0 && (
+          <div className={cn('grid gap-1', images.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
+            {images.map((m, i) => (
+              <figure key={m.url} className="relative m-0 overflow-hidden rounded-xl bg-black/20">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={m.url} alt={m.alt || ''} loading={i === 0 ? 'eager' : 'lazy'} className="max-h-[560px] w-full object-cover" />
+                {m.alt ? (
+                  <span className="absolute bottom-2 left-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-white" title={m.alt}>ALT</span>
+                ) : null}
+              </figure>
+            ))}
+          </div>
+        )}
+        {media.filter((m) => m.kind === 'video').map((m) => (
+          <video key={m.url} src={m.url} controls preload="metadata" className="w-full rounded-xl" aria-label={m.alt || 'Video'} />
+        ))}
+        {media.filter((m) => m.kind === 'audio').map((m) => (
+          <audio key={m.url} src={m.url} controls preload="none" className="w-full" aria-label={m.alt || 'Audio'} />
+        ))}
+      </div>
+      {covered && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 p-4 text-center">
+          <p className="text-sm font-medium text-zinc-50">Content warning: {contentWarning}</p>
+          <button type="button" onClick={() => setShown(true)} className="inline-flex min-h-[44px] items-center rounded-full border border-white/30 px-4 text-sm text-zinc-50 hover:bg-white/10">Show</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PostMediaCard({ media, contentWarning, mediaType, mediaUrl, listing, className }: PostMediaCardProps) {
   const router = useRouter();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -74,6 +121,8 @@ export function PostMediaCard({ mediaType, mediaUrl, listing, className }: PostM
       audio.removeEventListener('play', onPlay);
     };
   }, [mediaUrl]);
+
+  if (media && media.length > 0) return <UploadedMedia media={media} contentWarning={contentWarning} className={className} />;
 
   if (listing && listing.id) {
     const price = listingPrice(listing);

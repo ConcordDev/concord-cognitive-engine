@@ -10,12 +10,10 @@
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
     "output.ok === false || typeof output.result.role === 'string'",
-    "output.ok === false || Number.isFinite(output.result.market50)",
-    "output.ok === false || Number.isFinite(output.result.market75)",
-    "output.ok === false || Number.isFinite(output.result.rangeLow)",
-    "output.ok === false || Number.isFinite(output.result.rangeHigh)",
-    "output.ok === false || Number.isFinite(output.result.offerSuggestion)",
-    "output.ok === false || (output.result.rangeLow <= output.result.market50 && output.result.market50 <= output.result.rangeHigh)",
+    "output.ok === false || output.result.available === false",
+    "output.ok === false || output.result.reason === 'no_data_source'",
+    "output.ok === false || typeof output.result.message === 'string'",
+    "output.ok === false || output.result.market50 === undefined",
     "output.ok === true || typeof (output.error || output.message) === 'string'"
   ],
   "fuzz_cases": [
@@ -25,5 +23,5 @@
     { "input": {}, "expect": { "ok": false } },
     { "input": { "role": "" }, "expect": { "ok": false } }
   ],
-  "_note": "LENS_ACTIONS handler (server/domains/hr.js). 3-arg dispatch via /api/lens/run on key 'hr.compensationBenchmark'. HrActionPanel sends FLAT { role, location } and renders r.result.{role,market50,market75,rangeLow,rangeHigh,offerSuggestion} ($k). Deterministic pure compute: a role-keyword median seed scaled by a location cost-of-labor multiplier; p75 = +18%, range ±22%, offer = midpoint(median,p75). Was DEAD before the 2026-06-28 alignment fix (handler read data.salary/yearsExperience and returned benchmarkSalary/percentile — every comp card blank). Not driven by macro-assassin (lives in LENS_ACTIONS, not MACROS); pinned by server/tests/hr-lens-macros.test.js."
+  "_note": "LENS_ACTIONS handler (server/domains/hr.js). Since 2c814ab603 (2026-12-17) it no longer invents a market wage from role keywords: with no sourced figure behind it, it answers { available:false, reason:'no_data_source', message } and never a dollar amount, so market50 and the other wage fields must be absent. Real pay by job and area comes from hr.bls-wage-lookup (BLS OEWS). Pinned by server/tests/hr-lens-macros.test.js."
 }

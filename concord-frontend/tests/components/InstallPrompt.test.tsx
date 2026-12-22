@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
-const nav = vi.hoisted(() => ({ pathname: '/lenses/chat' }));
+const nav = vi.hoisted(() => ({ pathname: '/hub' }));
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
 }));
@@ -23,7 +23,7 @@ function fireInstallable(outcome: 'accepted' | 'dismissed' = 'dismissed') {
 
 describe('InstallPrompt', () => {
   beforeEach(() => {
-    nav.pathname = '/lenses/chat';
+    nav.pathname = '/hub';
     localStorage.removeItem('concord_pwa_dismissed');
     // A returning visitor who answered the cookie notice (lib/first-run.ts).
     localStorage.setItem('concord_cookie_consent', 'accepted');
@@ -78,11 +78,24 @@ describe('InstallPrompt', () => {
     expect(screen.queryByText('Install Concord')).toBeNull();
   });
 
-  it('still shows on paths that only share a prefix with Studio', () => {
-    nav.pathname = '/lenses/studiox';
-    render(<InstallPrompt />);
-    fireInstallable();
-    expect(screen.getByText('Install Concord')).toBeInTheDocument();
+  it('stays off every lens, not just Studio (the lens owns the screen)', () => {
+    for (const path of ['/lenses/chat', '/lenses/code', '/lenses/photos', '/lenses/studiox']) {
+      nav.pathname = path;
+      render(<InstallPrompt />);
+      fireInstallable();
+      expect(screen.queryByText('Install Concord')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('still shows on the lens index and pages outside the lenses', () => {
+    for (const path of ['/hub', '/lenses', '/settings']) {
+      nav.pathname = path;
+      render(<InstallPrompt />);
+      fireInstallable();
+      expect(screen.getByText('Install Concord')).toBeInTheDocument();
+      cleanup();
+    }
   });
 
   it('stays hidden when the user already dismissed it', () => {
@@ -116,8 +129,8 @@ describe('InstallPrompt', () => {
     expect(screen.queryByText('Install Concord')).toBeNull();
   });
 
-  it('hides an already-queued toast when the user opens Studio', () => {
-    nav.pathname = '/lenses/chat';
+  it('hides an already-queued toast when the user opens a lens', () => {
+    nav.pathname = '/hub';
     const { rerender } = render(<InstallPrompt />);
     fireInstallable();
     expect(screen.getByText('Install Concord')).toBeInTheDocument();

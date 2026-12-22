@@ -117,38 +117,16 @@ describe("hr lens — registration of the driven calculators", () => {
 
 /* ───────────────────── compensationBenchmark ───────────────────── */
 
-describe("hr.compensationBenchmark — EXACT fields the CompResult card renders", () => {
-  it("renders role / market50 / market75 / rangeLow / rangeHigh / offerSuggestion with real computed values", () => {
+describe("hr.compensationBenchmark — honest 'no data' (HR dossier step 2)", () => {
+  it("returns no dollar figure, with a reason the card can show", () => {
     const r = callViaComponent("compensationBenchmark", ctxA, { role: "Senior Engineer", location: "SF" });
     assert.equal(r.ok, true);
     const x = r.result;
-    // EXACT rendered fields (card reads x.role, x.market50, x.market75,
-    // x.rangeLow, x.rangeHigh, x.offerSuggestion):
     assert.equal(x.role, "Senior Engineer");
-    assert.equal(typeof x.market50, "number");
-    assert.equal(typeof x.market75, "number");
-    assert.equal(typeof x.rangeLow, "number");
-    assert.equal(typeof x.rangeHigh, "number");
-    assert.equal(typeof x.offerSuggestion, "number");
-    // real math: base senior 165 * eng 1.15 = 189.75; SF loc 1.3 → 246.675 → 247.
-    assert.equal(x.market50, 247);
-    assert.equal(x.market75, Math.round(247 * 1.18)); // 291
-    assert.equal(x.rangeLow, Math.round(247 * 0.78)); // 193
-    assert.equal(x.rangeHigh, Math.round(247 * 1.22)); // 301
-    assert.equal(x.offerSuggestion, Math.round((247 + 291) / 2)); // 269
-    // ordering sanity: low < median < p75 < high.
-    assert.ok(x.rangeLow < x.market50 && x.market50 < x.market75 && x.market75 < x.rangeHigh);
-    assertNoNonFiniteNumbers(x);
-  });
-
-  it("a remote junior role benchmarks lower than an on-site senior role", () => {
-    const jr = callViaComponent("compensationBenchmark", ctxA, { role: "Junior Developer", location: "remote" });
-    const sr = callViaComponent("compensationBenchmark", ctxA, { role: "Staff Engineer", location: "NYC" });
-    assert.equal(jr.ok, true);
-    assert.equal(sr.ok, true);
-    assert.ok(jr.result.market50 < sr.result.market50, "junior-remote < staff-NYC median");
-    assertNoNonFiniteNumbers(jr.result);
-    assertNoNonFiniteNumbers(sr.result);
+    assert.equal(x.available, false);
+    assert.equal(x.reason, "no_data_source");
+    assert.equal(typeof x.message, "string");
+    for (const k of ["market50", "market75", "rangeLow", "rangeHigh", "offerSuggestion"]) assert.equal(k in x, false);
   });
 
   it("VALIDATION: missing role → {ok:false}, never a crash", () => {
@@ -371,13 +349,10 @@ describe("hr lens — fail-CLOSED on poisoned numerics (Number.isFinite, not par
     assertNoNonFiniteNumbers(r.result);
   });
 
-  it("compensationBenchmark: a role with no salary/numeric input still yields finite $k figures", () => {
+  it("compensationBenchmark: a role with no numeric input never yields a non-finite or invented number", () => {
     const r = callViaComponent("compensationBenchmark", ctxA, { role: "Recruiter", location: "" });
     assert.equal(r.ok, true);
-    for (const k of ["market50", "market75", "rangeLow", "rangeHigh", "offerSuggestion"]) {
-      assert.ok(Number.isFinite(r.result[k]), `${k} must be finite`);
-      assert.ok(r.result[k] > 0, `${k} must be a positive $k figure`);
-    }
+    assert.equal(r.result.available, false);
     assertNoNonFiniteNumbers(r.result);
   });
 });

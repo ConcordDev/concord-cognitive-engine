@@ -1,4 +1,4 @@
-export type SocialPlaceId = 'home' | 'explore' | 'inbox' | 'you';
+export type SocialPlaceId = 'home' | 'explore' | 'communities' | 'threads' | 'inbox' | 'you';
 
 const VIEW_ALIASES: Record<string, SocialPlaceId> = {
   home: 'home',
@@ -10,6 +10,12 @@ const VIEW_ALIASES: Record<string, SocialPlaceId> = {
   clips: 'explore',
   spaces: 'explore',
   rooms: 'explore',
+  communities: 'communities',
+  community: 'communities',
+  forum: 'communities',
+  groups: 'communities',
+  threads: 'threads',
+  thread: 'threads',
   inbox: 'inbox',
   notifications: 'inbox',
   messages: 'inbox',

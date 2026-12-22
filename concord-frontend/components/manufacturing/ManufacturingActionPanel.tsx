@@ -8,7 +8,7 @@
 
 import { readAgentReply } from '@/lib/agent-reply';
 import { useState } from 'react';
-import { Factory, DollarSign, ShieldAlert, Calendar, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
+import { Factory, ShieldAlert, Calendar, Sparkles, Send, Globe, Wand2, Loader2, Check, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { api, apiHelpers } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
@@ -25,7 +25,7 @@ async function callMacro<T>(action: string, input: Record<string, unknown>): Pro
 }
 
 type Feedback = { kind: 'ok' | 'err'; text: string } | null;
-type ActionId = 'oee' | 'bom' | 'safe' | 'sched' | 'mint' | 'dm' | 'publish' | 'agent';
+type ActionId = 'oee' | 'safe' | 'sched' | 'mint' | 'dm' | 'publish' | 'agent';
 function pickMessage(e: unknown): string { const ax = e as { response?: { data?: { error?: string } }; message?: string }; return ax?.response?.data?.error ?? ax?.message ?? 'request failed'; }
 
 // Result shapes below mirror the REAL handler contract in
@@ -33,8 +33,6 @@ function pickMessage(e: unknown): string { const ax = e as { response?: { data?:
 // scheduleOptimize). Field names are aligned exactly to what each handler
 // RETURNS — no fabricated/aspirational fields.
 interface OEEResult { machine?: string; availability: number; performance: number; quality: number; oee: number; rating: string }
-interface BomItem { part?: string; quantity?: number; unitCost?: number; lineCost?: number }
-interface BomResult { product?: string; components?: BomItem[]; totalCost?: number; componentCount?: number }
 interface SafeIncident { type?: string; severity?: string; date?: string; oshaRecordable?: boolean }
 interface SafeResult { incidentRate: number; recordableIncidents: number; totalIncidents: number; hoursWorked: number; benchmark: string }
 interface SchedSeqEntry { position?: number; id?: string; priority?: number; dueDate?: string }
@@ -47,7 +45,6 @@ export function ManufacturingActionPanel() {
   const [idealCycleTime, setIdealCycleTime] = useState('');
   const [totalPieces, setTotalPieces] = useState('');
   const [goodPieces, setGoodPieces] = useState('');
-  const [bomText, setBomText] = useState('');
   const [incidentsText, setIncidentsText] = useState('');
   const [jobsText, setJobsText] = useState('');
   const [recipient, setRecipient] = useState('');
@@ -55,7 +52,6 @@ export function ManufacturingActionPanel() {
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [oeeResult, setOeeResult] = useState<OEEResult | null>(null);
-  const [bomResult, setBomResult] = useState<BomResult | null>(null);
   const [safeResult, setSafeResult] = useState<SafeResult | null>(null);
   const [schedResult, setSchedResult] = useState<SchedResult | null>(null);
   const [mintedDtuId, setMintedDtuId] = useState<string | null>(null);
@@ -78,20 +74,6 @@ export function ManufacturingActionPanel() {
     try {
       const r = await callMacro<OEEResult>('oeeCalculate', { artifact: { title: 'Line 1', data: { plannedTime: pt, downtime: dt, idealCycleTime: ct, totalPieces: tp, goodPieces: gp } } });
       if (r.ok && r.result) { setOeeResult(r.result); pipe.publish('mfg.oee', r.result, { label: `OEE ${r.result.oee}% (${r.result.rating})` }); ok(`OEE ${r.result.oee}% (${r.result.rating}).`); } else err(r.error ?? 'oee failed');
-    } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
-  }
-  async function actBom() {
-    if (!bomText.trim()) { err('Paste BOM JSON first.'); return; }
-    const parsed = parseJSON<{ product?: string; components?: unknown[]; bom?: unknown[] }>(bomText); if (!parsed) { err('Invalid BOM JSON.'); return; }
-    // Handler (server/domains/manufacturing.js#bomCost) reads `data.components`
-    // (each `{ name|partRef, quantity, unitCost }`) + product from artifact.title
-    // or `data.product`. Accept the `bom` alias and normalize to `components`.
-    const components = Array.isArray(parsed.components) ? parsed.components : Array.isArray(parsed.bom) ? parsed.bom : [];
-    if (components.length === 0) { err('BOM needs a non-empty "components" array.'); return; }
-    setBusy('bom'); setFeedback(null);
-    try {
-      const r = await callMacro<BomResult>('bomCost', { artifact: { data: { product: parsed.product, components } } });
-      if (r.ok && r.result) { setBomResult(r.result); pipe.publish('mfg.bom', r.result, { label: `BOM $${r.result.totalCost}` }); ok(`${r.result.componentCount} components · $${r.result.totalCost}.`); } else err(r.error ?? 'bom failed');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
   }
   async function actSafe() {
@@ -120,7 +102,7 @@ export function ManufacturingActionPanel() {
   async function actMint() {
     setBusy('mint'); setFeedback(null);
     try {
-      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Shop-floor — ${oeeResult?.rating ?? 'shift'}`, tags: ['manufacturing', 'shopfloor', oeeResult?.rating].filter((t): t is string => !!t), source: 'manufacturing:shift:mint', meta: { visibility: 'private', consent: { allowCitations: false }, mfg: { oee: oeeResult, bom: bomResult, safe: safeResult, sched: schedResult } } }, 'software', ['private']) });
+      const r = await api.post('/api/lens/run', { domain: 'dtu', name: 'create', input: withContentLicense({ title: `Shop-floor — ${oeeResult?.rating ?? 'shift'}`, tags: ['manufacturing', 'shopfloor', oeeResult?.rating].filter((t): t is string => !!t), source: 'manufacturing:shift:mint', meta: { visibility: 'private', consent: { allowCitations: false }, mfg: { oee: oeeResult, safe: safeResult, sched: schedResult } } }, 'software', ['private']) });
       const id = r.data?.result?.dtu?.id ?? r.data?.dtu?.id ?? r.data?.result?.id;
       if (id) { setMintedDtuId(id); pipe.publish('mfg.mintedDtuId', id, { label: `Shift DTU ${id.slice(0, 8)}…` }); ok(`Shift DTU ${id.slice(0, 8)}…`); } else err('No DTU id.');
     } catch (e) { err(pickMessage(e)); } finally { setBusy(null); }
@@ -130,7 +112,6 @@ export function ManufacturingActionPanel() {
     setBusy('dm'); setFeedback(null);
     const body = [`🏭 Shift brief`, '',
       oeeResult ? `OEE: ${oeeResult.oee}% (A ${oeeResult.availability}% × P ${oeeResult.performance}% × Q ${oeeResult.quality}%) — ${oeeResult.rating}` : '',
-      bomResult ? `BOM cost: $${bomResult.totalCost} × ${bomResult.componentCount} components` : '',
       safeResult ? `TRIR: ${safeResult.incidentRate} (${safeResult.recordableIncidents} recordable / ${safeResult.hoursWorked.toLocaleString()} hrs) · ${safeResult.benchmark}` : '',
       schedResult ? `Schedule: ${schedResult.count ?? 0} work orders sequenced` : '',
       mintedDtuId ? `\n[DTU ${mintedDtuId}]` : '',
@@ -162,7 +143,7 @@ export function ManufacturingActionPanel() {
   async function actAgent() {
     setBusy('agent'); setFeedback(null); setAgentReply(null);
     try {
-      const task = `Shop-floor review. ${oeeResult ? `OEE ${oeeResult.oee}% (avail ${oeeResult.availability}, perf ${oeeResult.performance}, qual ${oeeResult.quality}, ${oeeResult.rating}).` : ''} ${bomResult ? `BOM cost $${bomResult.totalCost} across ${bomResult.componentCount} components.` : ''} ${safeResult ? `TRIR ${safeResult.incidentRate} (${safeResult.benchmark}).` : ''} Identify the single biggest leverage for OEE improvement + one safety hazard to address. Plain text, 3 sentences max.`;
+      const task = `Shop-floor review. ${oeeResult ? `OEE ${oeeResult.oee}% (avail ${oeeResult.availability}, perf ${oeeResult.performance}, qual ${oeeResult.quality}, ${oeeResult.rating}).` : ''} ${safeResult ? `TRIR ${safeResult.incidentRate} (${safeResult.benchmark}).` : ''} Identify the single biggest leverage for OEE improvement + one safety hazard to address. Plain text, 3 sentences max.`;
       const r = await api.post('/api/lens/run', { domain: 'chat_agent', name: 'do', input: { task, maxTurns: 3 } });
       const reply = readAgentReply(r.data);
       if (reply.ok) { setAgentReply(reply.text); ok('Review ready.'); } else err(reply.reason);
@@ -171,7 +152,6 @@ export function ManufacturingActionPanel() {
 
   const actions = [
     { id: 'oee' as ActionId, label: 'OEE', desc: 'A × P × Q', icon: Factory, accent: '#22c55e', handler: actOee },
-    { id: 'bom' as ActionId, label: 'BOM', desc: 'unit cost + margin', icon: DollarSign, accent: '#f59e0b', handler: actBom },
     { id: 'safe' as ActionId, label: 'Safety', desc: 'OSHA TRIR', icon: ShieldAlert, accent: '#ef4444', handler: actSafe },
     { id: 'sched' as ActionId, label: 'Schedule', desc: 'scheduleOptimize', icon: Calendar, accent: '#06b6d4', handler: actSched },
     { id: 'mint' as ActionId, label: mintedDtuId ? 'Saved' : 'Mint', desc: mintedDtuId ? `${mintedDtuId.slice(0, 8)}…` : 'Private shift DTU', icon: Sparkles, accent: '#3b82f6', handler: actMint },
@@ -190,7 +170,7 @@ export function ManufacturingActionPanel() {
       <header className="flex flex-wrap items-center gap-2 border-b border-amber-500/10 pb-2">
         <Factory className="h-4 w-4 text-amber-400" />
         <h3 className="text-sm font-semibold text-white">Shop-floor bench</h3>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">OEE · BOM · TRIR · scheduler</span>
+        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">OEE · TRIR · scheduler</span>
       </header>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -208,10 +188,6 @@ export function ManufacturingActionPanel() {
             <RecallSlot ctl={dmRecall} />
             <RecallSlot ctl={publishRecall} />
           </div>
-        </div>
-        <div>
-          <label className="text-[10px] uppercase tracking-wider text-amber-400 font-semibold">BOM JSON</label>
-          <textarea id="manufacturing-bomtext" name="bomtext" value={bomText} onChange={(e) => setBomText(e.target.value)} rows={6} placeholder={'{"product":"HA-400","components":[{"name":"Housing","quantity":1,"unitCost":12.5}]}'} className="w-full bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5 text-[10px] text-white font-mono mt-1" />
         </div>
         <div className="grid grid-cols-1 gap-2">
           <div>
@@ -248,14 +224,6 @@ export function ManufacturingActionPanel() {
             <div className={cn('text-3xl font-bold', RATING_COLOR[oeeResult.rating])}>{oeeResult.oee}%</div>
             <div className="text-[10px] text-zinc-400">A {oeeResult.availability}% × P {oeeResult.performance}% × Q {oeeResult.quality}%</div>
             <div className={cn('text-[10px] font-semibold', RATING_COLOR[oeeResult.rating])}>{oeeResult.rating.replace('_', ' ')}</div>
-          </div>
-        )}
-        {bomResult && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 max-h-44 overflow-y-auto">
-            <div className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">BOM{bomResult.product ? ` · ${bomResult.product}` : ''}</div>
-            <div className="text-2xl font-bold text-amber-300">${bomResult.totalCost}</div>
-            <div className="text-[11px] text-zinc-400 font-semibold">{bomResult.componentCount} component{bomResult.componentCount === 1 ? '' : 's'}</div>
-            {(bomResult.components ?? []).slice(0, 4).map((i, idx) => <div key={idx} className="text-[10px] text-zinc-400 mt-0.5">{i.part} ×{i.quantity} = ${i.lineCost?.toFixed(2)}</div>)}
           </div>
         )}
         {safeResult && (

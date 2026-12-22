@@ -22,6 +22,7 @@ import {
   isSubstrateTable,
   assertSubstrateTable,
   BRIDGE_INFRASTRUCTURE_TABLES,
+  LOCAL_ONLY_DTU_NAMED_TABLES,
 } from "../lib/dtu-bridge/substrate-registry.js";
 
 const SERVER_DIR =
@@ -70,12 +71,23 @@ test("every DTU-shaped table created in the codebase is registered (no silent dr
   const created = collectCreatedTables(SERVER_DIR);
   for (const name of created) {
     if (BRIDGE_INFRASTRUCTURE_TABLES.includes(name)) continue; // the bridge's own bookkeeping, not substrate
+    if (LOCAL_ONLY_DTU_NAMED_TABLES.includes(name)) continue; // reviewed world/sim state, stays local
     if (name.includes("dtu") || name === "canonical_registry") {
       assert.ok(
         isSubstrateTable(name) || QUERY_DEFINED.has(name),
         `codebase creates DTU-shaped table "${name}" that the bridge registry does not list`
       );
     }
+  }
+});
+
+test("local-only DTU-named tables are a pinned, reviewed list and never substrate", () => {
+  assert.deepEqual([...LOCAL_ONLY_DTU_NAMED_TABLES], ["starter_material_dtu_copies"]);
+  assert.ok(Object.isFrozen(LOCAL_ONLY_DTU_NAMED_TABLES));
+  const created = collectCreatedTables(SERVER_DIR);
+  for (const t of LOCAL_ONLY_DTU_NAMED_TABLES) {
+    assert.equal(isSubstrateTable(t), false);
+    assert.ok(created.has(t), `${t} should actually be created in server/ (exemption must not be phantom)`);
   }
 });
 

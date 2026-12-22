@@ -317,7 +317,10 @@ describe("organ — hris-import CSV parse (shared ctx)", () => {
     const r = await lensRun("organ", "hris-import", { params: { csv } }, ctx);
     assert.equal(r.ok, true);
     assert.equal(r.result.imported, 2);
-    assert.equal(r.result.mode, "replace");
+    // Import always merges into HR's one employee store (nobody is removed);
+    // the caller's requested mode is echoed back alongside.
+    assert.equal(r.result.mode, "merge");
+    assert.equal(r.result.requestedMode, "replace");
     assert.ok(r.result.columnsDetected.includes("name"));
     assert.ok(r.result.columnsDetected.includes("compensation"));
     const alice = r.result.employees.find((e) => e.name === "Alice");

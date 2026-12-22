@@ -474,6 +474,7 @@ export default function registerOrganActions(registerLensAction) {
     if (!STATE.organLens) STATE.organLens = {};
     const o = STATE.organLens;
     if (!(o.roster instanceof Map)) o.roster = new Map();      // userId -> Array<Employee>
+    if (!(o.openReqs instanceof Map)) o.openReqs = new Map();   // userId -> Array<open requisition> (no person yet, so HR has no record)
     if (!(o.scenarios instanceof Map)) o.scenarios = new Map(); // userId -> Array<Scenario>
     if (!(o.snapshots instanceof Map)) o.snapshots = new Map(); // userId -> Array<Snapshot>
     return o;
@@ -584,6 +585,129 @@ export default function registerOrganActions(registerLensAction) {
     return roots.map(subtree);
   }
 
+
+  // ─────────────────────────────────────────────────────────────────────
+  // ONE EMPLOYEE STORE. People live in HR's store (STATE.hrLens.employees).
+  // Org design reads them through toOrg() and writes them back through
+  // fromOrgInto(), so a person added in HR's Rack is in the org chart, and a
+  // person added here is in HR. Only open requisitions (no person yet) are
+  // kept on the org side. The old organ-only roster is migrated on first
+  // touch (migrateLegacyRoster) and then removed, so the migration is idempotent.
+  // ─────────────────────────────────────────────────────────────────────
+  const HOURS_PER_YEAR = 2080; // hourly pay is shown annualised at 2,080 hours; compensationBasis says so
+  const hrEmps = (userId) => {
+    const STATE = globalThis._concordSTATE;
+    if (!STATE.hrLens) STATE.hrLens = {};
+    if (!(STATE.hrLens.employees instanceof Map)) STATE.hrLens.employees = new Map();
+    if (!STATE.hrLens.employees.has(userId)) STATE.hrLens.employees.set(userId, []);
+    return STATE.hrLens.employees.get(userId);
+  };
+  function toOrg(h) {
+    const hourly = h.payType === "hourly";
+    const x = h.org || {};
+    return {
+      id: h.id,
+      name: h.name,
+      title: h.title || "",
+      department: h.department || "",
+      managerId: h.managerId || null,
+      email: h.email || "",
+      location: x.location || "",
+      compensation: hourly ? oRound((h.hourlyRate || 0) * HOURS_PER_YEAR) : (h.salary || 0),
+      compensationBasis: hourly ? "annualised_hourly" : "salary",
+      startDate: h.hireDate || "",
+      level: x.level || "",
+      status: h.status === "terminated" ? "departed" : (x.onLeave ? "on_leave" : "active"),
+      skills: Array.isArray(x.skills) ? x.skills : [],
+      role: x.role || "",
+      ...(x.demographics ? { demographics: x.demographics } : {}),
+    };
+  }
+  function fromOrgInto(h, o) {
+    h.name = o.name;
+    h.title = o.title || null;
+    h.department = o.department || h.department || "General";
+    h.managerId = o.managerId || null;
+    h.email = o.email || null;
+    if (o.startDate) h.hireDate = String(o.startDate).slice(0, 10);
+    if (h.payType === "hourly") { if (o.compensation > 0) h.hourlyRate = oRound(o.compensation / HOURS_PER_YEAR); }
+    else h.salary = o.compensation;
+    if (o.status === "departed") {
+      if (h.status !== "terminated") { h.status = "terminated"; h.terminationDate = new Date().toISOString().slice(0, 10); }
+    } else if (h.status === "terminated") { h.status = "active"; h.terminationDate = null; }
+    h.org = {
+      ...(h.org || {}), location: o.location, level: o.level, skills: o.skills, role: o.role,
+      onLeave: o.status === "on_leave", ...(o.demographics ? { demographics: o.demographics } : {}),
+    };
+  }
+  function newHrEmployee(o) {
+    const h = {
+      id: o.id, name: o.name, payType: "salary", hourlyRate: null, phone: null,
+      title: o.title || null, department: o.department || "General", managerId: null, email: null,
+      hireDate: (o.startDate && String(o.startDate).slice(0, 10)) || new Date().toISOString().slice(0, 10),
+      salary: 0, employmentType: "full_time", status: "active", createdAt: new Date().toISOString(),
+    };
+    fromOrgInto(h, o);
+    return h;
+  }
+  // Fold the old organ-only roster into the HR store, once per user.
+  function migrateLegacyRoster(s, userId) {
+    const legacy = s.roster.get(userId);
+    if (!legacy) return;
+    s.roster.delete(userId);
+    if (!legacy.length) return;
+    const hr = hrEmps(userId);
+    const reqs = oList(s, "openReqs", userId);
+    const idMap = new Map();
+    const touched = [];
+    for (const l of legacy) {
+      if (l.status === "open_req") { reqs.push(l); continue; }
+      const email = String(l.email || "").toLowerCase();
+      const match = hr.find((h) => h.id === l.id)
+        || (email && hr.find((h) => String(h.email || "").toLowerCase() === email))
+        || hr.find((h) => h.name.toLowerCase() === String(l.name).toLowerCase() && (h.department || "") === (l.department || ""));
+      if (match) {
+        idMap.set(l.id, match.id);
+        match.org = { ...(match.org || {}), location: l.location, level: l.level, skills: l.skills, role: l.role, onLeave: l.status === "on_leave", ...(l.demographics ? { demographics: l.demographics } : {}) };
+        touched.push([match, l]);
+      } else {
+        const h = newHrEmployee(l);
+        hr.push(h);
+        idMap.set(l.id, h.id);
+        touched.push([h, l]);
+      }
+    }
+    for (const [h, l] of touched) {
+      if (!h.managerId && l.managerId) h.managerId = idMap.get(l.managerId) || null;
+    }
+    for (const r of reqs) if (r.managerId && idMap.has(r.managerId)) r.managerId = idMap.get(r.managerId);
+    saveOrgan();
+  }
+  // The roster every org-design action reads: HR people (as org records) + open requisitions.
+  function rosterOf(ctx) {
+    const s = getOrganState();
+    const u = oActor(ctx);
+    migrateLegacyRoster(s, u);
+    return [...hrEmps(u).map(toOrg), ...oList(s, "openReqs", u)];
+  }
+  // Create or update one person from an org-shaped record. Returns the org view.
+  function upsertOrgRecord(s, userId, o) {
+    const reqs = oList(s, "openReqs", userId);
+    const hr = hrEmps(userId);
+    const reqIdx = reqs.findIndex((e) => e.id === o.id);
+    const hrEmp = hr.find((e) => e.id === o.id);
+    if (o.status === "open_req") {
+      if (hrEmp) return { error: "that person is on the team; they cannot also be an open requisition" };
+      if (reqIdx === -1) reqs.push(o); else reqs[reqIdx] = o;
+      return { employee: o };
+    }
+    if (reqIdx !== -1) reqs.splice(reqIdx, 1); // requisition filled
+    if (hrEmp) { fromOrgInto(hrEmp, o); return { employee: toOrg(hrEmp) }; }
+    const h = newHrEmployee(o);
+    hr.push(h);
+    return { employee: toOrg(h) };
+  }
+
   /**
    * roster-set — replace the entire stored roster (used by editor save).
    */
@@ -592,9 +716,17 @@ export default function registerOrganActions(registerLensAction) {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
       const incoming = Array.isArray(params.employees) ? params.employees : [];
-      const roster = incoming.slice(0, 5000).map((e) => normEmployee(e, oClean(e.id, 80) || null));
-      s.roster.set(oActor(ctx), roster);
+      // One store: this reconciles (adds or updates) and never deletes people, because the
+      // same people carry HR time cards and pay. To remove someone, offboard them.
+      const u = oActor(ctx);
+      migrateLegacyRoster(s, u);
+      for (const e of incoming.slice(0, 5000)) {
+        const o = normEmployee(e, oClean(e.id, 80) || null);
+        const r = upsertOrgRecord(s, u, o);
+        if (r.error) return { ok: false, error: r.error };
+      }
       saveOrgan();
+      const roster = rosterOf(ctx);
       return { ok: true, result: { count: roster.length, employees: roster } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -608,7 +740,7 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx));
+      const roster = rosterOf(ctx);
       const active = roster.filter((e) => e.status === "active" || e.status === "on_leave");
       const openReqs = roster.filter((e) => e.status === "open_req");
       const departments = [...new Set(roster.map((e) => e.department).filter(Boolean))];
@@ -636,21 +768,23 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx));
+      const u = oActor(ctx);
+      const roster = rosterOf(ctx);
       const id = oClean(params.id, 80);
-      let emp;
+      let o;
       if (id) {
-        const idx = roster.findIndex((e) => e.id === id);
-        if (idx === -1) return { ok: false, error: "employee not found" };
-        emp = normEmployee({ ...roster[idx], ...params }, id);
-        roster[idx] = emp;
+        const cur = roster.find((e) => e.id === id);
+        if (!cur) return { ok: false, error: "employee not found" };
+        o = normEmployee({ ...cur, ...params }, id);
       } else {
         if (!oClean(params.name, 160)) return { ok: false, error: "name required" };
-        emp = normEmployee(params, null);
-        roster.push(emp);
+        o = normEmployee(params, null);
       }
+      const r = upsertOrgRecord(s, u, o);
+      if (r.error) return { ok: false, error: r.error };
       saveOrgan();
-      return { ok: true, result: { employee: emp, count: roster.length } };
+      const emp = r.employee;
+      return { ok: true, result: { employee: emp, count: rosterOf(ctx).length } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -663,18 +797,27 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx));
+      const u = oActor(ctx);
+      const roster = rosterOf(ctx);
       const id = oClean(params.id, 80);
-      const idx = roster.findIndex((e) => e.id === id);
-      if (idx === -1) return { ok: false, error: "employee not found" };
-      const removed = roster[idx];
+      const removed = roster.find((e) => e.id === id);
+      if (!removed) return { ok: false, error: "employee not found" };
+      const hr = hrEmps(u);
+      const reqs = oList(s, "openReqs", u);
       let reassigned = 0;
-      for (const e of roster) {
-        if (e.managerId === id) { e.managerId = removed.managerId; reassigned++; }
+      for (const h of hr) if (h.managerId === id) { h.managerId = removed.managerId || null; reassigned++; }
+      for (const r of reqs) if (r.managerId === id) { r.managerId = removed.managerId || null; reassigned++; }
+      let offboarded = false;
+      const reqIdx = reqs.findIndex((e) => e.id === id);
+      if (reqIdx !== -1) reqs.splice(reqIdx, 1);
+      else {
+        // A real person: offboard in HR (kept, with their time and pay history), never erase.
+        const h = hr.find((e) => e.id === id);
+        if (h && h.status !== "terminated") { h.status = "terminated"; h.terminationDate = new Date().toISOString().slice(0, 10); }
+        offboarded = true;
       }
-      roster.splice(idx, 1);
       saveOrgan();
-      return { ok: true, result: { removed: removed.id, reassigned, count: roster.length } };
+      return { ok: true, result: { removed: removed.id, reassigned, offboarded, count: rosterOf(ctx).length } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -688,7 +831,7 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx));
+      const roster = rosterOf(ctx);
       const empId = oClean(params.employeeId, 80);
       const newMgr = params.newManagerId == null || params.newManagerId === ""
         ? null : oClean(params.newManagerId, 80);
@@ -714,6 +857,9 @@ export default function registerOrganActions(registerLensAction) {
       }
       const prev = emp.managerId;
       emp.managerId = newMgr;
+      const u = oActor(ctx);
+      const target = hrEmps(u).find((e) => e.id === empId) || oList(s, "openReqs", u).find((e) => e.id === empId);
+      if (target) target.managerId = newMgr;
       saveOrgan();
       return { ok: true, result: { employeeId: empId, previousManagerId: prev, newManagerId: newMgr, tree: buildChartTree(roster) } };
     } catch (e) {
@@ -813,20 +959,32 @@ export default function registerOrganActions(registerLensAction) {
         }
         delete emp._mgrName;
       }
-      const target = oList(s, "roster", oActor(ctx));
-      let roster;
-      if (mode === "merge") {
-        const map = new Map(target.map((e) => [e.id, e]));
-        for (const e of imported) map.set(e.id, e);
-        roster = [...map.values()];
-      } else roster = imported;
-      s.roster.set(oActor(ctx), roster);
+      // One store: a CSV never wipes the team (they carry time cards and pay). Every row is
+      // matched to an existing person by id, then email, then name and updated, or added. A
+      // "replace" request is therefore run as a merge, and the result says so.
+      const u = oActor(ctx);
+      migrateLegacyRoster(s, u);
+      const have = hrEmps(u);
+      const idRemap = new Map();
+      for (const e of imported) {
+        const email = e.email.toLowerCase();
+        const m = have.find((h) => h.id === e.id)
+          || (email && have.find((h) => String(h.email || "").toLowerCase() === email))
+          || have.find((h) => h.name.toLowerCase() === e.name.toLowerCase() && (h.department || "") === (e.department || ""));
+        if (m && m.id !== e.id) idRemap.set(e.id, m.id);
+        if (m) e.id = m.id;
+      }
+      for (const e of imported) if (e.managerId && idRemap.has(e.managerId)) e.managerId = idRemap.get(e.managerId);
+      for (const e of imported) upsertOrgRecord(s, u, e);
       saveOrgan();
+      const roster = rosterOf(ctx);
       return {
         ok: true,
         result: {
           imported: imported.length,
-          mode,
+          mode: "merge",
+          requestedMode: mode,
+          note: mode === "replace" ? "Rows were merged into the team. Nobody was removed; offboard people in HR." : undefined,
           totalCount: roster.length,
           columnsDetected: Object.entries(cols).filter(([, v]) => v !== -1).map(([k]) => k),
           employees: roster,
@@ -844,7 +1002,7 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx)).filter((e) => e.status !== "departed");
+      const roster = rosterOf(ctx).filter((e) => e.status !== "departed");
       if (roster.length === 0) return { ok: true, result: { message: "No roster — import or add employees first.", departments: [], subtrees: [] } };
 
       // FIX-organ-004: a blank comp is stored as 0 (normEmployee), so
@@ -910,7 +1068,7 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx));
+      const roster = rosterOf(ctx);
       if (roster.length === 0) return { ok: true, result: { message: "No roster — import or add employees first.", employees: [] } };
 
       const active = roster.filter((e) => e.status === "active" || e.status === "on_leave");
@@ -983,7 +1141,7 @@ export default function registerOrganActions(registerLensAction) {
         baseComp: Math.max(0, oNum(r2.baseComp)),
         count: Math.max(1, Math.round(oNum(r2.count) || 1)),
       }));
-      const roster = oList(s, "roster", oActor(ctx)).filter((e) => e.status !== "departed");
+      const roster = rosterOf(ctx).filter((e) => e.status !== "departed");
       const currentHeadcount = roster.length;
       const currentComp = roster.reduce((sum, e) => sum + e.compensation, 0);
       const addedHeadcount = planned.reduce((sum, p) => sum + p.count, 0);
@@ -1052,7 +1210,7 @@ export default function registerOrganActions(registerLensAction) {
     try {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
-      const roster = oList(s, "roster", oActor(ctx));
+      const roster = rosterOf(ctx);
       if (roster.length === 0) return { ok: false, error: "roster is empty — nothing to snapshot" };
       const snapshots = oList(s, "snapshots", oActor(ctx));
       const snap = {
@@ -1101,7 +1259,7 @@ export default function registerOrganActions(registerLensAction) {
       const s = getOrganState();
       if (!s) return { ok: false, error: "STATE unavailable" };
       const snapshots = oList(s, "snapshots", oActor(ctx));
-      const roster = oList(s, "roster", oActor(ctx));
+      const roster = rosterOf(ctx);
 
       const resolve = (key) => {
         if (!key || key === "live") {

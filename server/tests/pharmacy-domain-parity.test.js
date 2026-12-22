@@ -329,41 +329,12 @@ describe("pharmacy backlog: refill auto-reorder", () => {
   });
 });
 
-describe("pharmacy backlog: graded interactions", () => {
-  it("interaction-grade requires 2 medications", async () => {
-    assert.equal((await call("interaction-grade", ctxA, { medications: ["aspirin"] })).ok, false);
-  });
-
-  it("interaction-grade resolves rxcuis + grades RxNav interactions", async () => {
-    globalThis.fetch = async (url) => {
-      if (url.includes("rxcui.json")) {
-        const cui = url.includes("warfarin") ? "11289" : "1191";
-        return { ok: true, json: async () => ({ idGroup: { rxnormId: [cui] } }) };
-      }
-      return {
-        ok: true,
-        json: async () => ({
-          fullInteractionTypeGroup: [{
-            sourceName: "ONCHigh",
-            fullInteractionType: [{
-              interactionPair: [{
-                severity: "high",
-                description: "Increased bleeding risk.",
-                interactionConcept: [
-                  { minConceptItem: { name: "warfarin" } },
-                  { minConceptItem: { name: "aspirin" } },
-                ],
-              }],
-            }],
-          }],
-        }),
-      };
-    };
-    const r = await call("interaction-grade", ctxA, { medications: ["warfarin", "aspirin"] });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.graded, 1);
-    assert.equal(r.result.highestSeverity, "high");
-    assert.deepEqual(r.result.sources, ["ONCHigh"]);
+describe("pharmacy: the retired RxNav interaction API is gone (S3)", () => {
+  it("interaction-grade no longer exists and no RxNav host is called", async () => {
+    const src = (await import("node:fs")).readFileSync(new URL("../domains/pharmacy.js", import.meta.url), "utf8");
+    assert.doesNotMatch(src, /registerLensAction\("pharmacy", "interaction-grade"/);
+    assert.doesNotMatch(src, /rxnav\.nlm\.nih\.gov\/REST\/interaction/);
+    assert.throws(() => call("interaction-grade", ctxA, { medications: ["warfarin", "aspirin"] }), /not registered/);
   });
 });
 

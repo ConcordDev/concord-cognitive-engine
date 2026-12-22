@@ -29,6 +29,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import expressRateLimit from "express-rate-limit";
+import { SAFE_ID, AUDIO_MAX_BYTES, AUDIO_USER_QUOTA, createAudioStore, studioProjectOwner, dirBytes } from "../lib/studio-audio-store.js";
 
 function uid() {
   return crypto.randomUUID();
@@ -421,34 +422,25 @@ export default function createStudioRouter({ db, requireAuth }) {
   // Access: the project must be in the caller's studio project roster (or a
   // collab session they joined).
 
-  const AUDIO_ROOT = path.join(
-    process.env.DATA_DIR || (fs.existsSync("/workspace") ? "/workspace/concord-data" : path.join(process.cwd(), "data")),
-    "studio-audio",
-  );
-  const SAFE_ID = /^[A-Za-z0-9_-]{1,96}$/;
-  const AUDIO_MAX_BYTES = 1024 * 1024 * 1024; // 1 GB per take
-  const AUDIO_USER_QUOTA = 20 * 1024 * 1024 * 1024; // 20 GB per user
-
-  function studioProjectOwner(userId, projectId) {
-    const st = globalThis._concordSTATE?.studioLens;
-    if (!st || !userId) return null;
-    if (st.projects?.get(userId)?.has(projectId)) return userId;
-    const session = st.collab?.get?.(projectId);
-    if (session && Array.isArray(session.collaborators) && session.collaborators.some((c) => c.userId === userId)) {
-      if (st.projects?.get(session.hostUserId)?.has(projectId)) return session.hostUserId;
+  const audioStore = createAudioStore();
+  const underAudioRoot = audioStore.under;
+  const audioDir = audioStore.projectDir;
+  /**
+   * A song or stem kept from the studio ("Keep song and stems as DTUs") is a
+   * DTU that names its project and asset. Its owner may still read that file
+   * from their own audio folder after the project is gone. Only the folder of
+   * the DTU's owner is ever read, so a DTU can't point anyone at someone
+   * else's audio.
+   */
+  function keptAudioOwner(userId, projectId, assetId) {
+    const dtus = globalThis._concordSTATE?.dtus;
+    if (!userId || typeof dtus?.values !== "function") return null;
+    for (const d of dtus.values()) {
+      if (!d || d.ownerId !== userId || d.source !== "studio-lens:breakdown") continue;
+      const m = d.machine || {};
+      if ((m.kind === "song" || m.kind === "stem") && m.projectId === projectId && m.assetId === assetId) return userId;
     }
     return null;
-  }
-  const AUDIO_ROOT_RESOLVED = path.resolve(AUDIO_ROOT);
-  /** Resolve a path under AUDIO_ROOT; throws if it would escape it. */
-  function underAudioRoot(...parts) {
-    const p = path.resolve(AUDIO_ROOT_RESOLVED, ...parts);
-    if (!p.startsWith(AUDIO_ROOT_RESOLVED + path.sep)) throw new Error("path outside audio root");
-    return p;
-  }
-  function audioDir(ownerId, projectId) {
-    const u = crypto.createHash("sha256").update(String(ownerId)).digest("hex").slice(0, 32);
-    return underAudioRoot(u, projectId);
   }
   // Uploads arrive in 4 MB chunks: 600/min per user covers ~40 MB/s.
   const audioWriteLimit = expressRateLimit({
@@ -461,24 +453,12 @@ export default function createStudioRouter({ db, requireAuth }) {
     keyGenerator: (req) => `studio-audio-r:${req.user?.id || "anon"}`,
     message: { ok: false, error: "Too many requests" },
   });
-  function dirBytes(dir) {
-    let total = 0;
-    try {
-      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, ent.name);
-        if (ent.isDirectory()) total += dirBytes(p);
-        else { try { total += fs.statSync(p).size; } catch { /* gone */ } }
-      }
-    } catch { /* missing */ }
-    return total;
-  }
-
   router.put(
     "/audio/:projectId/:assetId",
     requireAuth(),
     audioWriteLimit,
     express.raw({ type: () => true, limit: "8mb" }),
-    (req, res) => {
+    async (req, res) => {
       try {
         const { projectId, assetId } = req.params;
         if (!SAFE_ID.test(projectId) || !SAFE_ID.test(assetId)) return res.status(400).json({ ok: false, error: "bad id" });
@@ -497,7 +477,7 @@ export default function createStudioRouter({ db, requireAuth }) {
         const part = underAudioRoot(dir, `${assetId}.wav.part`);
         const final = underAudioRoot(dir, `${assetId}.wav`);
         if (offset === 0) {
-          const used = dirBytes(underAudioRoot(path.dirname(dir)));
+          const used = await dirBytes(underAudioRoot(path.dirname(dir)));
           if (used + total > AUDIO_USER_QUOTA) return res.status(413).json({ ok: false, error: "audio storage quota reached" });
           if (body.length < 12 || body.toString("ascii", 0, 4) !== "RIFF" || body.toString("ascii", 8, 12) !== "WAVE") {
             return res.status(415).json({ ok: false, error: "expected a WAV file" });
@@ -532,7 +512,10 @@ export default function createStudioRouter({ db, requireAuth }) {
     try {
       const { projectId, assetId } = req.params;
       if (!SAFE_ID.test(projectId) || !SAFE_ID.test(assetId)) return res.status(400).json({ ok: false, error: "bad id" });
-      const owner = studioProjectOwner(req.user?.id, projectId);
+      // The project's owner (or a collaborator), or someone who kept this
+      // song or stem as their own DTU: kept audio stays playable after its
+      // project is deleted (deleting a project leaves its audio files).
+      const owner = studioProjectOwner(req.user?.id, projectId) || keptAudioOwner(req.user?.id, projectId, assetId);
       if (!owner) return res.status(404).json({ ok: false, error: "not found" });
       const file = underAudioRoot(audioDir(owner, projectId), `${assetId}.wav`);
       if (!fs.existsSync(file)) return res.status(404).json({ ok: false, error: "not found" });

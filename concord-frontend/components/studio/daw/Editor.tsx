@@ -65,6 +65,10 @@ import { ScoreWorld } from '../booth/ScoreWorld';
 import '../booth/booth.css';
 import { useTakeLane } from './useTakeLane';
 import { quietSiteMusic } from '@/lib/daw/quiet-music';
+import { detectTempo, projectBpmFrom } from '@/lib/daw/dsp/tempo-detect';
+import { decodeWav } from '@/lib/daw/wav';
+import { applyStems, runStemSplit, StemSplitError, type PlacedStem } from '@/lib/daw/stem-split';
+import { applyKept, breakdownFor, keepBreakdown, KeepError } from '@/lib/daw/keep-breakdown';
 import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
 import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
@@ -84,9 +88,11 @@ export interface StudioEditorProps {
   initial: DAWProject;
   initialRev: number;
   onBack: () => void;
+  /** "Break down a song": bring this file in as the song and split it into stems. */
+  breakdown?: File | null;
 }
 
-export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps) {
+export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioEditorProps) {
   const api = useStudioProject(initial, initialRev);
   const { project } = api;
   const engine = getStudioEngine();
@@ -203,10 +209,11 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     showToast('success', slices.length ? `Loaded "${name}" into ${trackName}, chopped into ${slices.length} slice${slices.length === 1 ? '' : 's'}` : `Loaded "${name}" into ${trackName}`);
   }, [edit, engine]);
 
-  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole) => {
+  const placeAudio = useCallback((trackId: string | null, beat: number, id: string, meta: ReturnType<typeof assetMeta>, name: string, role?: TrackRole, songBpm?: number) => {
     const dropOn = trackId ? projectRef.current.tracks.find((t) => t.id === trackId) : undefined;
     if (ops.isSamplerTrack(dropOn)) { loadIntoSampler(dropOn!.id, id, name, meta); return; }
-    const lengthBeats = (meta.duration * bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat))) / 60;
+    // songBpm: the project takes the imported song's tempo (set in the same edit) so its bars line up.
+    const lengthBeats = (meta.duration * (songBpm || bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat)))) / 60;
     let target = trackId ? projectRef.current.tracks.find((t) => t.id === trackId && trackKind(t) === 'audio') : undefined;
     let newTrack: DAWTrack | null = null;
     if (!target) {
@@ -217,6 +224,7 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     const tid = target.id;
     edit((p) => {
       let q: DAWProject = { ...p, audioAssets: { ...(p.audioAssets || {}), [id]: meta }, sampleRate: p.sampleRate || meta.sampleRate };
+      if (songBpm) q = setTransportBpm(q, songBpm);
       if (newTrack) q = { ...q, tracks: [...q.tracks, newTrack] };
       return ops.addAudioClip(q, tid, Math.max(0, beat), lengthBeats, id, name).project;
     });
@@ -260,9 +268,10 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     });
   }, [edit, bpb]);
 
-  const importFiles = useCallback(async (files: File[], trackId: string | null, beat: number) => {
+  const importFiles = useCallback(async (files: File[], trackId: string | null, beat: number): Promise<string[]> => {
     setImporting(true);
     const skipped: string[] = [];
+    const placed: string[] = [];
     try {
       let first = true;
       for (const f of files) {
@@ -283,8 +292,15 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
         try {
           const decoded = await engine.ctx.decodeAudioData(buf.slice(0));
           const channels = Array.from({ length: Math.min(2, decoded.numberOfChannels) }, (_, i) => new Float32Array(decoded.getChannelData(i)));
+          // A whole song into an empty session: take its tempo so the grid, loops and MIDI line up with it.
+          const p0 = projectRef.current;
+          const fresh = first && files.length === 1 && !p0.tracks.some((t) => t.clips.length) && !(p0.arrangement?.tempo || []).length;
+          const est = fresh && decoded.duration >= 8 ? detectTempo(channels, decoded.sampleRate) : null;
+          const songBpm = est ? projectBpmFrom(est) : undefined;
           const { id, meta } = await storeAudio(f.name, channels, decoded.sampleRate);
-          placeAudio(first ? trackId : null, beat, id, meta, f.name);
+          placeAudio(first ? trackId : null, beat, id, meta, f.name, undefined, songBpm);
+          placed.push(id);
+          if (songBpm) showToast('info', `Tempo set to ${songBpm} BPM from the song. Change it in the transport if it's off.`);
           first = false;
         } catch {
           showToast('error', `${f.name}: this browser can't decode that audio format. Try WAV or MP3.`);
@@ -294,7 +310,121 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
     } finally {
       setImporting(false);
     }
+    return placed;
   }, [edit, engine, importMidi, placeAudio, storeAudio]);
+
+  // ── split a song into stems ──
+  // The server splits its stored copy of the clip's audio (studio.stems-split),
+  // so the project and that file are saved first. The stems come back as new
+  // files in the project; they're loaded here and laid out under the song.
+  const [splitting, setSplitting] = useState<{ assetId: string; label: string } | null>(null);
+  const splittingRef = useRef(false);
+  const splitAsset = useCallback(async (assetId: string) => {
+    if (splittingRef.current) return;
+    const meta0 = projectRef.current.audioAssets?.[assetId];
+    if (!meta0) { showToast('info', 'Pick an audio clip to split.'); return; }
+    if (meta0.stockId) { showToast('info', 'Stock sounds are already single parts. Split works on songs you bring in.'); return; }
+    splittingRef.current = true;
+    const say = (label: string) => setSplitting({ assetId, label });
+    // Show the progress on the song's clip in the inspector.
+    const src = projectRef.current.tracks.flatMap((t) => t.clips.map((c) => ({ t, c }))).find(({ c }) => c.audioBufferId === assetId);
+    if (src) { setSelTrack(src.t.id); setSelClip(src.c.id); }
+    showToast('info', 'Splitting the song into vocals, drums, bass and other. A 3-minute song takes about half a minute once it\'s uploaded.');
+    try {
+      say('Saving the song');
+      const ready = () => !projectRef.current.id.startsWith('local_') && !!projectRef.current.audioAssets?.[assetId]?.uploaded;
+      for (let waited = 0; !ready(); waited += 1000) {
+        if (waited > 15 * 60_000) throw new StemSplitError('The song is still uploading. Try again once the project says Saved.');
+        if (waited % 15_000 === 0) void api.saveNow(); // starts the upload; asks again if an earlier pass missed this file
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      const projectId = projectRef.current.id;
+      const stems = await runStemSplit(projectId, assetId, {
+        onState: (j) => say(j.state === 'running' ? 'Splitting into stems' : j.queuePosition ? `Waiting for ${j.queuePosition} other song${j.queuePosition === 1 ? '' : 's'}` : 'Starting the split'),
+      });
+      say('Loading the stems');
+      const base = (meta0.name || 'Song').replace(/\.[a-z0-9]+$/i, '').slice(0, 40);
+      const loaded: PlacedStem[] = [];
+      for (const st of stems) {
+        const buf = await studioTransport.downloadAudio(projectId, st.assetId);
+        if (!buf) throw new StemSplitError('The stems were made but didn\'t download. Try the split again.');
+        const { channels, sampleRate } = decodeWav(buf);
+        try {
+          await putAudio({ id: st.assetId, projectId, name: `${base} ${st.name}`, sampleRate, channelData: channels, createdAt: Date.now() });
+        } catch { /* private mode: the server copy is the one that counts */ }
+        engine.setAudio(st.assetId, { channels, sampleRate });
+        loaded.push({ stem: st.stem, name: st.name, role: st.role, meta: { ...assetMeta(st.assetId, `${base} ${st.name}`, channels, sampleRate), uploaded: true, stem: st.stem, stemOf: assetId } });
+      }
+      // Every clip of this song gets its stems (normally one).
+      const sources = projectRef.current.tracks.flatMap((t) => t.clips.filter((c) => c.audioBufferId === assetId).map((c) => c.id));
+      if (!sources.length) throw new StemSplitError('The song\'s clip was removed while it was splitting.');
+      let firstTrack: string | undefined;
+      edit((p) => sources.reduce((q, cid) => {
+        const r = applyStems(q, cid, loaded);
+        firstTrack = firstTrack || r.trackIds[0];
+        return r.project;
+      }, p));
+      if (firstTrack) setSelTrack(firstTrack);
+      setSelClip(null);
+      showToast('success', `Split into ${loaded.map((l) => l.name.toLowerCase()).join(', ')}. The original is muted on its own track.`);
+    } catch (e) {
+      const msg = e instanceof StemSplitError ? e.message : 'The split didn\'t work this time.';
+      showToast(e instanceof StemSplitError && e.reason === 'no_separator' ? 'info' : 'error', msg);
+    } finally {
+      splittingRef.current = false;
+      setSplitting(null);
+    }
+  }, [api, edit, engine]);
+
+  // ── keep a breakdown as DTUs ──
+  // The song, each stem and a snapshot of this session become private DTUs
+  // (see keep-breakdown.ts). The project is saved first so every file the
+  // DTUs point at is on the server.
+  const [keeping, setKeeping] = useState<{ assetId: string; label: string } | null>(null);
+  const keepingRef = useRef(false);
+  const keepAsset = useCallback(async (assetId: string) => {
+    if (keepingRef.current) return;
+    keepingRef.current = true;
+    const say = (label: string) => setKeeping({ assetId, label });
+    try {
+      say('Saving the project');
+      const ready = () => {
+        const p = projectRef.current;
+        const b = breakdownFor(p, assetId);
+        return !p.id.startsWith('local_') && !!b && [b.song, ...b.stems].every((a) => a.uploaded);
+      };
+      for (let waited = 0; !ready(); waited += 1000) {
+        if (waited > 5 * 60_000) throw new KeepError('Some audio is still uploading. Try again once the project says Saved.');
+        if (waited % 15_000 === 0) void api.saveNow();
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      const r = await keepBreakdown(projectRef.current, { only: assetId, onStep: say });
+      edit((p) => applyKept(p, r));
+      void api.saveNow();
+      const stems = Object.keys(r.assetDtus).length - 1;
+      showToast('success', r.reused
+        ? `Kept a new version of this session. The song and its ${stems} stems were already kept. All private, nothing published.`
+        : `Kept privately as DTUs: the song, ${stems} stems and this session. Nothing was published. The stems are in your library for other projects.`);
+    } catch (e) {
+      showToast('error', `Not kept. ${e instanceof KeepError ? e.message : 'Saving the DTUs didn\'t work this time.'}`);
+    } finally {
+      keepingRef.current = false;
+      setKeeping(null);
+    }
+  }, [api, edit]);
+
+  // "Break down a song" from the start screen: bring the file in, then split it.
+  const breakdownStarted = useRef(false);
+  useEffect(() => {
+    if (!breakdown || breakdownStarted.current) return;
+    breakdownStarted.current = true;
+    void (async () => {
+      const ids = await importFiles([breakdown], null, 0);
+      if (!ids.length) return;
+      await new Promise((r) => setTimeout(r, 0)); // let the clip land in the project
+      await splitAsset(ids[0]);
+    })();
+  }, [breakdown, importFiles, splitAsset]);
 
   const placeLibraryItem = useCallback(async (item: LibraryItem, trackId: string | null, beat: number) => {
     if (!item.url) { showToast('info', `"${item.title}" has no audio file attached yet.`); return; }
@@ -663,6 +793,11 @@ export function StudioEditor({ initial, initialRev, onBack }: StudioEditorProps)
       onDuplicateTrack={() => track && edit((p) => ops.duplicateTrack(p, track.id))}
       onTransport={(patch) => edit((p) => ({ ...p, transport: { ...p.transport, ...patch } }))}
       onProject={(next) => edit(() => next)}
+      onSplitStems={clip?.type === 'audio' && clip.audioBufferId && !splitting ? () => void splitAsset(clip.audioBufferId!) : undefined}
+      splitting={splitting && clip?.audioBufferId === splitting.assetId ? splitting.label : null}
+      onKeep={clip?.audioBufferId && !keeping && !splitting && breakdownFor(project, clip.audioBufferId) ? () => void keepAsset(clip.audioBufferId!) : undefined}
+      keeping={keeping && clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.id === breakdownFor(project, keeping.assetId)?.song.id ? keeping.label : null}
+      kept={!!(clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.dtuId)}
     />
   );
 

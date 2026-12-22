@@ -112,15 +112,15 @@ describe('HrCompliancePanel — I-9 / E-Verify', () => {
     const selects = container.querySelectorAll('select');
     fireEvent.change(selects[1], { target: { value: 'emp_1' } });
     fireEvent.change(selects[2], { target: { value: 'permanent_resident_card' } });
-    const docNumInput = container.querySelector('input[placeholder="Document #"]') as HTMLInputElement;
-    fireEvent.change(docNumInput, { target: { value: 'G-987654' } });
+    const docNumInput = container.querySelector('input[placeholder="Last 4 of the document number"]') as HTMLInputElement;
+    fireEvent.change(docNumInput, { target: { value: '7654' } }); // the app stores only the last 4 characters
 
     lensRunMock.mockImplementationOnce(() => Promise.resolve({ data: { ok: true, result: { record: { id: 'i9_new' } } } }));
     await act(async () => { fireEvent.click(getByText('Track I-9')); });
 
     const call = lensRunMock.mock.calls.find((c) => c[0] === 'hr' && c[1] === 'i9-add');
     expect(call).toBeTruthy();
-    expect(call![2]).toMatchObject({ employeeId: 'emp_1', documentType: 'permanent_resident_card', documentIdentifier: 'G-987654' });
+    expect(call![2]).toMatchObject({ employeeId: 'emp_1', documentType: 'permanent_resident_card', documentLast4: '7654' });
   });
 
   it('Verify calls i9-verify for the pending record', async () => {

@@ -29,6 +29,8 @@ interface Draft { id: string; title: string; content: string; platform: string; 
 interface Slot { day: string; time: string; score: number }
 interface Dash { drafts: number; scheduled: number; published: number; total: number }
 
+import { platformLabel, platformLimit } from '@/lib/social-platforms';
+
 const PLATFORMS = ['x', 'threads', 'linkedin', 'bluesky', 'mastodon'];
 
 function toLocalInput(iso: string): string {
@@ -73,7 +75,7 @@ export function ThreadComposer() {
   // Live split preview as the user types (debounced).
   useEffect(() => {
     if (!content.trim()) { setPreview([]); return; }
-    const limit = platform === 'linkedin' ? 2800 : platform === 'bluesky' ? 300 : 270;
+    const limit = platformLimit(platform);
     const h = setTimeout(() => {
       void lensRun('thread', 'split-preview', { content, limit }).then(r => setPreview((r.data?.result?.posts as Post[]) || []));
     }, 250);
@@ -253,7 +255,7 @@ export function ThreadComposer() {
           <div className="flex gap-1.5 mb-1.5">
             <select value={platform} onChange={e => setPlatform(e.target.value)} aria-label="Platform"
               className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
-              {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
+              {PLATFORMS.map(p => <option key={p} value={p}>{platformLabel(p)}</option>)}
             </select>
             <button onClick={save} disabled={!content.trim()}
               className="flex-1 px-2 py-1 text-xs rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold disabled:opacity-40">

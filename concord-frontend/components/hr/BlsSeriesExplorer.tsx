@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { TrendingUp, Loader2, LineChart as LineChartIcon, Sparkles } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
+import { withGaps } from './blsGaps';
 import { SaveAsDtuButton } from '@/components/dtu/SaveAsDtuButton';
 
 interface BlsPoint { year: string; period: string; periodName: string; value: number; footnotes?: string[] }
@@ -156,10 +157,8 @@ export function BlsSeriesExplorer() {
       });
 
       const historySeries = c.addSeries(lib.LineSeries, { color: '#22d3ee', lineWidth: 2 });
-      historySeries.setData(sortedPoints.map((p) => ({
-        time: isoMonth(Number(p.year), monthFromPeriod(p.period)),
-        value: p.value,
-      })));
+      // A missing month is a break in the line, never a drop to zero.
+      historySeries.setData(withGaps(sortedPoints) as never);
 
       if (forecastOn && forecast && forecast.predictions.length > 0) {
         const lastPoint = sortedPoints[sortedPoints.length - 1];

@@ -7,7 +7,8 @@
  * Extracted from page.tsx; macros preserved.
  */
 
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { QuoteCompare } from './QuoteCompare';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
 import { BOUNDS } from '@/lib/bounds';
@@ -22,7 +23,7 @@ import { cn } from '@/lib/utils';
 import {
   DOMAIN, ROOM_OPTIONS, roomLabel, STATUS_OPTIONS, STATUS_COLORS, statusLabel,
   EXPENSE_KINDS, cardVariants, MAX_MONEY, moneyOutOfRange,
-  type HiProject, type HiDashboard, type HiExpense,
+  type HiProject, type HiDashboard, type HiExpense, HI_CHANGED_EVENT,
 } from './hi-shared';
 
 export function HiStatsHeader() {
@@ -30,14 +31,20 @@ export function HiStatsHeader() {
   const [dashboard, setDashboard] = useState<HiDashboard | null>(null);
 
   useEffect(() => {
-    (async () => {
+    let live = true;
+    const load = async () => {
       const [{ data: list }, { data: dash }] = await Promise.all([
         lensRun<{ projects: HiProject[] }>(DOMAIN, 'project-list', {}),
         lensRun<HiDashboard>(DOMAIN, 'home-improvement-dashboard', {}),
       ]);
+      if (!live) return;
       if (list.ok && list.result) setProjects(list.result.projects || []);
       if (dash.ok && dash.result) setDashboard(dash.result);
-    })();
+    };
+    load();
+    // Any change in a panel below (project, task, expense) tells the tiles to re-read.
+    window.addEventListener(HI_CHANGED_EVENT, load);
+    return () => { live = false; window.removeEventListener(HI_CHANGED_EVENT, load); };
   }, []);
 
   const stats = useMemo(() => ({
@@ -51,7 +58,7 @@ export function HiStatsHeader() {
     <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { icon: Hammer, color: 'text-amber-400', value: stats.total, label: 'Projects' },
+          { icon: Hammer, color: 'text-[#8A5A00]', value: stats.total, label: 'Projects' },
           { icon: Wrench, color: 'text-neon-cyan', value: stats.active, label: 'In Progress' },
           { icon: DollarSign, color: 'text-neon-green', value: `$${stats.totalBudget.toLocaleString()}`, label: 'Total Budget' },
           { icon: CheckCircle2, color: 'text-neon-purple', value: stats.completed, label: 'Completed' },
@@ -82,9 +89,10 @@ export function HiStatsHeader() {
 export function ProjectsPanel() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [kindFilter, setKindFilter] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [beforeAfterView, setBeforeAfterView] = useState<'before' | 'after'>('before');
-  const [newProject, setNewProject] = useState({ name: '', room: 'kitchen', budget: 0, notes: '' });
+  const [newProject, setNewProject] = useState({ name: '', room: 'kitchen', budget: 0, notes: '', kind: 'project' });
   const [projects, setProjects] = useState<HiProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -94,11 +102,22 @@ export function ProjectsPanel() {
   const [taskDraft, setTaskDraft] = useState('');
   const [expenseDraft, setExpenseDraft] = useState({ label: '', amount: '', kind: 'materials' as HiExpense['kind'] });
 
+  const diyImported = useRef(false);
   const loadProjects = useCallback(async () => {
     setLoading(true);
+    // DIY projects join this one list (once; the server skips repeats), so a project shows the same everywhere.
+    if (!diyImported.current) {
+      diyImported.current = true;
+      try {
+        const diy = await lensRun<{ projects: { id: string; name?: string; title?: string; notes?: string }[] }>('diy', 'project-list', {});
+        const items = diy.data.ok && diy.data.result ? (diy.data.result.projects || []) : [];
+        if (items.length) await lensRun(DOMAIN, 'project-import', { items });
+      } catch { /* DIY not reachable: nothing to bring in */ }
+    }
     const { data } = await lensRun<{ projects: HiProject[] }>(DOMAIN, 'project-list', {});
     if (data.ok && data.result) setProjects(data.result.projects || []);
     setLoading(false);
+    window.dispatchEvent(new Event(HI_CHANGED_EVENT));
   }, []);
 
   const refreshAll = useCallback(async () => { await loadProjects(); }, [loadProjects]);
@@ -109,8 +128,9 @@ export function ProjectsPanel() {
   const filteredProjects = useMemo(() =>
     projects
       .filter(p => !search || p.name?.toLowerCase().includes(search.toLowerCase()) || roomLabel(p.room).toLowerCase().includes(search.toLowerCase()))
-      .filter(p => !statusFilter || p.status === statusFilter),
-    [projects, search, statusFilter]
+      .filter(p => !statusFilter || p.status === statusFilter)
+      .filter(p => !kindFilter || (p.kind || 'project') === kindFilter),
+    [projects, search, statusFilter, kindFilter]
   );
 
   const stats = useMemo(() => ({
@@ -137,7 +157,7 @@ export function ProjectsPanel() {
     const { data } = await lensRun(DOMAIN, 'project-add', newProject);
     setBusy(false);
     if (data.ok) {
-      setNewProject({ name: '', room: 'kitchen', budget: 0, notes: '' });
+      setNewProject({ name: '', room: 'kitchen', budget: 0, notes: '', kind: 'project' });
       setShowCreate(false);
       await refreshAll();
     }
@@ -221,6 +241,9 @@ export function ProjectsPanel() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <input value={newProject.name} onChange={e => setNewProject(p => ({ ...p, name: e.target.value }))} placeholder="Project name..." className="input-lattice placeholder:text-gray-400" />
               {newProject.name.length > BOUNDS.TITLE && <span role="note" className="col-span-full text-xs text-rose-300">Project name is limited to {BOUNDS.TITLE} characters (got {newProject.name.length}).</span>}
+              <select value={newProject.kind} onChange={e => setNewProject(p => ({ ...p, kind: e.target.value }))} className="input-lattice" aria-label="Kind of project">
+                <option value="project">Project</option><option value="diy">Do it myself</option><option value="contractor">Hire a contractor</option>
+              </select>
               <select value={newProject.room} onChange={e => setNewProject(p => ({ ...p, room: e.target.value }))} className="input-lattice">
                 {ROOM_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
@@ -229,7 +252,7 @@ export function ProjectsPanel() {
               <input value={newProject.notes} onChange={e => setNewProject(p => ({ ...p, notes: e.target.value }))} placeholder="Notes (optional)..." className="input-lattice placeholder:text-gray-400" />
               {newProject.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {newProject.notes.length}).</span>}
             </div>
-            <button onClick={createProject} disabled={busy || !newProject.name.trim() || newProject.name.length > BOUNDS.TITLE || newProject.notes.length > BOUNDS.NOTE || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <button onClick={createProject} disabled={busy || !newProject.name.trim() || newProject.name.length > BOUNDS.TITLE || newProject.notes.length > BOUNDS.NOTE || moneyOutOfRange(newProject.budget)} className="btn-neon green w-full focus:outline-none focus:ring-2 focus:ring-[#C8321F]">
               {busy ? 'Creating...' : 'Create Project'}
             </button>
             {!newProject.name.trim() && <span role="note" className="text-xs text-gray-400">Project name is required.</span>}
@@ -246,13 +269,16 @@ export function ProjectsPanel() {
           <option value="">All Status</option>
           {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+        <select value={kindFilter} onChange={e => setKindFilter(e.target.value)} className="input-lattice w-40" aria-label="Kind">
+          <option value="">All kinds</option><option value="project">Project</option><option value="diy">Do it myself</option><option value="contractor">Contractor</option>
+        </select>
       </div>
 
       {Object.keys(roomGroups).length > 0 ? (
         Object.entries(roomGroups).map(([room, roomProjects]) => (
           <div key={room} className="space-y-2">
             <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
-              <Home className="w-3.5 h-3.5 text-amber-400" />
+              <Home className="w-3.5 h-3.5 text-[#8A5A00]" />
               {roomLabel(room)}
               <span className="text-xs text-gray-400">({roomProjects.length})</span>
             </h3>
@@ -301,7 +327,7 @@ export function ProjectsPanel() {
                     </button>
                     <div className="flex items-center gap-1 ml-3">
                       <ChevronDown className={cn('w-4 h-4 text-gray-400 transition-transform', expanded && 'rotate-180')} onClick={() => setExpandedId(expanded ? null : p.id)} />
-                      <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="text-gray-400 hover:text-amber-300 p-1 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded">
+                      <button type="button" onClick={() => startEdit(p)} aria-label={`Edit ${p.name}`} className="text-gray-400 hover:text-[#8A5A00] p-1 focus:outline-none focus:ring-1 focus:ring-[#C8321F] rounded">
                         <Pencil className="w-4 h-4" />
                       </button>
                       <StickyDeleteConfirm onConfirm={() => deleteProject(p.id)} armAriaLabel={`Delete ${p.name}`} confirmAriaLabel={`Confirm delete ${p.name}`} className="text-gray-400 hover:text-red-400 p-1" armLabel={busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />} disabled={busy} />
@@ -322,10 +348,10 @@ export function ProjectsPanel() {
                         {editDraft.notes.length > BOUNDS.NOTE && <span role="note" className="col-span-full text-xs text-rose-300">Notes are limited to {BOUNDS.NOTE} characters (got {editDraft.notes.length}).</span>}
                       </div>
                       <div className="flex gap-2">
-                        <button onClick={() => saveEdit(p.id)} disabled={busy || !editDraft.name.trim() || editDraft.name.length > BOUNDS.TITLE || editDraft.notes.length > BOUNDS.NOTE || moneyOutOfRange(editDraft.budget)} className="btn-neon green focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <button onClick={() => saveEdit(p.id)} disabled={busy || !editDraft.name.trim() || editDraft.name.length > BOUNDS.TITLE || editDraft.notes.length > BOUNDS.NOTE || moneyOutOfRange(editDraft.budget)} className="btn-neon green focus:outline-none focus:ring-2 focus:ring-[#C8321F]">
                           {busy ? 'Saving...' : 'Save changes'}
                         </button>
-                        <button onClick={() => setEditingId(null)} disabled={busy} className="btn-neon focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <button onClick={() => setEditingId(null)} disabled={busy} className="btn-neon focus:outline-none focus:ring-2 focus:ring-[#C8321F]">
                           Cancel
                         </button>
                       </div>
@@ -360,6 +386,7 @@ export function ProjectsPanel() {
                         <div className="space-y-1.5">
                           <p className="text-xs font-semibold text-gray-300 flex items-center gap-1.5"><ListChecks className="w-3.5 h-3.5" />Tasks</p>
                           {p.tasks.length === 0 && <p className="text-xs text-gray-400">No tasks yet.</p>}
+                          <QuoteCompare projectId={p.id} onPicked={refreshAll} />
                           {p.tasks.map(t => (
                             <label key={t.id} className="flex items-center gap-2 text-sm cursor-pointer">
                               <input type="checkbox" checked={t.done} onChange={() => toggleTask(p.id, t.id)} disabled={busy} className="accent-neon-green" />
@@ -421,7 +448,7 @@ export function ProjectsPanel() {
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="panel p-4">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-semibold flex items-center gap-2">
-              <Home className="w-4 h-4 text-amber-400" /> Project Snapshot
+              <Home className="w-4 h-4 text-[#8A5A00]" /> Project Snapshot
             </h3>
             <button
               onClick={() => setBeforeAfterView(v => v === 'before' ? 'after' : 'before')}

@@ -57,22 +57,12 @@ export function ScheduledList({ onChanged }: { onChanged?: () => void }) {
     try { await lensRun({ domain: 'message', action: 'schedule-cancel', input: { id } }); await refresh(); onChanged?.(); }
     catch (e) { console.error('[Sched] cancel', e); }
   }
-  async function flush() {
-    try {
-      const r = await lensRun({ domain: 'message', action: 'schedule-flush-due', input: {} });
-      const n = r.data?.result?.sentCount || 0;
-      alert(`Sent ${n} due message(s).`);
-      await refresh();
-      onChanged?.();
-    } catch (e) { console.error('[Sched] flush', e); }
-  }
   return (
     <div className="bg-[#0d1117] border border-violet-500/15 rounded-lg overflow-hidden">
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <Calendar className="w-4 h-4 text-violet-400" />
         <span className="text-sm font-semibold text-gray-200">Scheduled sends</span>
         <span className="text-[10px] text-gray-400">{list.length}</span>
-        <button onClick={flush} className="ml-auto px-2 py-1 text-xs rounded border border-amber-500/30 text-amber-300 hover:bg-amber-500/10">Flush due now</button>
       </header>
       <div className="max-h-[32rem] overflow-y-auto">
         {loading ? <Loading /> : list.length === 0 ? <Empty icon={Calendar} label="No scheduled sends." /> : (

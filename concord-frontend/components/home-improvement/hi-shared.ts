@@ -7,6 +7,9 @@
 
 export const DOMAIN = 'home-improvement';
 
+/** Fired after any project/task/expense change so the stat tiles re-read the same store as the list. */
+export const HI_CHANGED_EVENT = 'home-improvement:changed';
+
 /**
  * FIX-home-improvement-005 (upper-bound leg): one ceiling for every money
  * field in the lens. The walked absurd value (99999999999) sits four orders
@@ -27,6 +30,7 @@ export interface HiProject {
   name: string;
   room: string;
   budget: number;
+  kind?: 'project' | 'diy' | 'contractor';
   status: 'planning' | 'in_progress' | 'on_hold' | 'complete';
   notes: string;
   tasks: HiTask[];
@@ -107,7 +111,7 @@ export const STATUS_OPTIONS: { value: HiProject['status']; label: string }[] = [
   { value: 'complete', label: 'Complete' },
 ];
 export const STATUS_COLORS: Record<string, string> = {
-  planning: 'text-yellow-400 bg-amber-500/10',
+  planning: 'text-yellow-400 bg-[#C8321F]/10',
   in_progress: 'text-neon-cyan bg-neon-cyan/10',
   on_hold: 'text-orange-400 bg-orange-400/10',
   complete: 'text-neon-green bg-neon-green/10',
