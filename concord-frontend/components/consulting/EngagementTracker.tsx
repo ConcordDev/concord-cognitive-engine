@@ -155,7 +155,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
 
       {dash && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-          {([['Engagements', dash.engagements], ['Active', dash.active], ['Hours', dash.loggedHours], ['Billed', usd(dash.billed)]] as const).map(([l, v]) => (
+          {([['Engagements', dash.engagements], ['Active', dash.active], ['Hours', dash.loggedHours], ['Billable', usd(dash.billed)]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>
               <p className="text-[9px] text-zinc-400 uppercase tracking-wide">{l}</p>
@@ -206,7 +206,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
                   <input value={editForm.budgetHours} onChange={e2 => setEditForm({ ...editForm, budgetHours: e2.target.value })}
                     className="ml-1.5 w-16 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200" />
                 </label>
-                <select aria-label="Engagement status" onChange={e2 => setEditForm({ ...editForm, status: e2.target.value })}
+                <select aria-label="Engagement status" value={editForm.status} onChange={e2 => setEditForm({ ...editForm, status: e2.target.value })}
                   className="min-h-11 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200">
                   {EDITABLE_STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
                 </select>

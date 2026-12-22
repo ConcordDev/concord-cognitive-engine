@@ -68,6 +68,20 @@ describe("public booking link", () => {
     assert.equal(anon("booking-page-book", { token: link.token, date: tomorrow, time: "09:00", service: "Cut", name: "P", email: "p@x.io" }).error, "link_revoked");
   });
 
+  it("saves the booking right away: no signed-in action follows to do it", () => {
+    const link = mk("u1");
+    const before = globalThis._concordSaveStateDebounced;
+    let saves = 0;
+    globalThis._concordSaveStateDebounced = () => { saves += 1; };
+    try {
+      const slot = { token: link.token, date: tomorrow, time: "10:30", service: "Cut", staff: "Any", name: "Pat", email: "p@x.io" };
+      assert.equal(anon("booking-page-book", slot).ok, true);
+      assert.equal(saves, 1);
+      assert.equal(anon("booking-page-book", slot).error, "slot_taken");
+      assert.equal(saves, 1);
+    } finally { globalThis._concordSaveStateDebounced = before; }
+  });
+
   it("queues no reminders: nothing is sent", () => {
     const link = mk("u1");
     anon("booking-page-book", { token: link.token, date: tomorrow, time: "10:00", service: "Cut", staff: "Any", name: "Pat", email: "p@x.io" });

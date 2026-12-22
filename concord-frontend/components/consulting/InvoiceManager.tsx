@@ -130,7 +130,7 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 flex flex-wrap items-end gap-2">
         <div className="flex-1 min-w-[160px]">
           <label className="block text-[10px] text-zinc-400 mb-1 uppercase">Engagement</label>
-          <select aria-label="Engagement" onChange={e => setEngId(e.target.value)}
+          <select aria-label="Engagement" value={engId} onChange={e => setEngId(e.target.value)}
             className="min-h-11 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
             <option value="">Select engagement…</option>
             {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
@@ -158,9 +158,9 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
         {invoices.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No invoices yet — log time on an engagement, then generate.</li>}
         {invoices.map(inv => (
           <li key={inv.id} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2">
-            <div className="group flex items-center gap-2">
+            <div className="group flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <FileText className="w-4 h-4 text-indigo-400 shrink-0" />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-3/4 sm:basis-0">
                 <p className="text-xs font-semibold text-zinc-100 truncate">{inv.number} · {inv.client}</p>
                 <p className="text-[10px] text-zinc-400">{inv.engagementName} · {inv.lineItems.length} items · {inv.issuedAt ? `issued ${inv.issuedAt} · due ${inv.dueDate}` : 'not issued yet'}</p>
               </div>

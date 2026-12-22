@@ -44,6 +44,7 @@ interface Booking {
   price: number;
   status: string;
   source: string;
+  contact?: { phone?: string; email?: string };
 }
 interface Slot { staff: string; date: string; time: string; duration: number }
 interface Reminder {
@@ -247,6 +248,7 @@ function BookingGrid() {
                             b.status === 'completed' ? 'bg-green-500/15 text-green-300' : 'bg-pink-500/15 text-pink-200')}>
                             <p className="font-semibold truncate">{b.client}</p>
                             <p className="text-gray-400 truncate">{b.service} · {b.duration}m</p>
+                            {(b.contact?.phone || b.contact?.email) && <p className="break-all text-gray-300">{b.contact.phone || b.contact.email}</p>}
                             {b.source === 'desk' ? (
                               <p className="text-[10px] text-purple-300 mt-1">Desk appointment — manage in the Desk view</p>
                             ) : (
@@ -280,7 +282,7 @@ function BookingGrid() {
             <div key={b.id} className="flex items-center gap-2 text-xs border-t border-lattice-border/40 pt-2">
               <span className="font-mono text-gray-300">{b.time}</span>
               <span className="font-semibold text-white truncate">{b.client}</span>
-              <span className="text-gray-400 truncate">{b.service} · {b.staff} · {b.duration}m</span>
+              <span className="text-gray-400 truncate">{b.service} · {b.staff} · {b.duration}m{(b.contact?.phone || b.contact?.email) ? ` · ${b.contact.phone || b.contact.email}` : ''}</span>
               {b.source === 'desk' ? (
                 <span className="ml-auto text-[10px] text-purple-300">Desk appointment — manage in the Desk view</span>
               ) : (

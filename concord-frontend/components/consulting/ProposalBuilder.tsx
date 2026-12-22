@@ -137,9 +137,9 @@ export function ProposalBuilder() {
         {proposals.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No proposals yet.</li>}
         {proposals.map(p => (
           <li key={p.id} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-3 py-2">
-            <div className="group flex items-center gap-2">
+            <div className="group flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <FileSignature className="w-4 h-4 text-indigo-400 shrink-0" />
-              <button onClick={() => setExpanded(expanded === p.id ? null : p.id)} className="text-left min-w-0 flex-1">
+              <button onClick={() => setExpanded(expanded === p.id ? null : p.id)} className="min-w-0 flex-1 basis-3/4 text-left sm:basis-0">
                 <p className="text-xs font-semibold text-zinc-100 truncate">{p.title}</p>
                 <p className="text-[10px] text-zinc-400">{p.client} · ${p.value.toLocaleString()} · {p.sectionCount ?? p.sections.length} sections · {p.completeness}% complete · {p.status}</p>
                 {p.signature && (

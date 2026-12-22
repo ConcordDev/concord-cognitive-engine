@@ -2048,7 +2048,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isClientLinkRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -9024,6 +9024,7 @@ function authMiddleware(req, res, next) {
   if (req.method === "GET" && /^\/api\/calendar\/invite\/[^/]+$/.test(req.path)) return next();
   if (req.method === "POST" && /^\/api\/calendar\/invite\/[^/]+\/rsvp$/.test(req.path)) return next();
   if (req.method === "GET" && /^\/api\/calendar\/subscribe\/[^/]+$/.test(req.path)) return next();
+  if (isClientLinkRequest(req.method, req.path)) return next(); // exact shapes, see middleware/csrf.js
 
   // Public share viewers for creative proof links, published event pages,
   // shared docs pages and experience clips/reels. Token/slug-scoped; each kind

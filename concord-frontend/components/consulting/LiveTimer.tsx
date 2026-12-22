@@ -127,7 +127,7 @@ export function LiveTimer({ engagements, onLogged }: { engagements: EngagementOp
         </div>
       ) : (
         <div className="space-y-2">
-          <select aria-label="Engagement" onChange={e => setEngId(e.target.value)}
+          <select aria-label="Engagement" value={engId} onChange={e => setEngId(e.target.value)}
             className="min-h-11 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
             <option value="">Select engagement…</option>
             {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}

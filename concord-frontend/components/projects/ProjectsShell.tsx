@@ -240,7 +240,7 @@ export function ProjectsShell() {
             <kbd>{r.key}</kbd>
           </button>
         ))}
-        {run && (
+        {run && run !== 'everything' && (
           <button
             type="button"
             onClick={() => setShowAll((v) => !v)}

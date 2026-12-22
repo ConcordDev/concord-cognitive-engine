@@ -25,6 +25,15 @@ export const INGEST_WEBHOOK_RE = /^\/api\/ingest\/webhook\/[a-f0-9]{32}$/;
 // Stripe webhook exemption in csrfExempt below.
 export const DEBUG_INGEST_RE = /^\/api\/debug\/ingest\/[^/]+\/envelope\/?$/;
 
+// Client links opened by people with no Concord account: a shared deliverable, a
+// proposal to sign, a booking page. The token in the path is the only credential
+// and resolves to one share, proposal or booking page. Exact shapes only.
+const CLIENT_LINK_GET_RE = /^\/api\/(consulting\/portal\/(proposal\/)?|services\/booking\/)[^/]+$/;
+const CLIENT_LINK_POST_RE = /^\/api\/(consulting\/portal\/([^/]+\/respond|proposal\/[^/]+\/sign)|services\/booking\/[^/]+\/book)$/;
+export function isClientLinkRequest(method, path) {
+  return (method === "GET" && CLIENT_LINK_GET_RE.test(path)) || (method === "POST" && CLIENT_LINK_POST_RE.test(path));
+}
+
 // Public receipt check. Exact path only — a prefix would also open
 // /api/receipts/verify/x and /api/receipts/verify-extra.
 export const RECEIPT_VERIFY_PATH = "/api/receipts/verify";

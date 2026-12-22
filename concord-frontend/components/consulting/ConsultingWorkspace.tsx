@@ -259,7 +259,7 @@ export function ConsultingWorkspace({ scope }: { scope?: ConsultingScope } = {})
                     aria-current={selected ? 'page' : undefined}
                     title={item.description}
                     className={cn(
-                      'flex min-h-11 w-full shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors',
+                      'flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 lg:w-full py-2 text-left text-sm transition-colors',
                       selected
                         ? 'bg-amber-100/10 text-stone-50'
                         : 'text-stone-400 hover:bg-amber-50/[0.04] hover:text-stone-200',
@@ -267,7 +267,8 @@ export function ConsultingWorkspace({ scope }: { scope?: ConsultingScope } = {})
                   >
                     <Icon className="h-4 w-4" />
                     <span>{item.label}</span>
-                    <kbd aria-hidden="true" className="ml-auto hidden font-mono text-[10px] text-stone-400 lg:inline">{item.key}</kbd>
+                    {/* As a room of Projects, the number keys belong to the rooms. */}
+                    {!scope && <kbd aria-hidden="true" className="ml-auto hidden font-mono text-[10px] text-stone-400 lg:inline">{item.key}</kbd>}
                   </button>
                 );
               })}

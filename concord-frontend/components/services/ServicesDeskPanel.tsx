@@ -902,7 +902,7 @@ export function ServicesDeskPanel() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <Activity className="w-5 h-5 text-green-400" />
           <div>
-            <p className="text-lg font-bold text-white">{appointments.filter(a => a.meta.status !== 'cancelled' && a.meta.status !== 'no_show').length}</p>
+            <p className="text-lg font-bold text-white">{appointments.filter(a => a.meta.status !== 'cancelled' && a.meta.status !== 'no_show').length + suiteBookings.filter(b => b.status === 'booked').length}</p>
             <p className="text-xs text-gray-400">Active bookings</p>
           </div>
         </motion.div>
@@ -1017,7 +1017,9 @@ export function ServicesDeskPanel() {
                       <div className="mt-2 space-y-1 text-sm text-gray-300">
                         <p>{b.service} · {b.staff}</p>
                         <p>{b.date} at {b.time} · {b.duration} min · ${b.price}</p>
-                        <p><span className={ds.badge('purple-400')}>{b.source === 'self-booking' ? 'Self-booking' : b.source === 'waitlist' ? 'Waitlist' : 'Booking grid'}</span></p>
+                        {b.contact?.phone && <p>{b.contact.phone}</p>}
+                        {b.contact?.email && <p className="break-all">{b.contact.email}</p>}
+                        <p><span className={ds.badge('purple-400')}>{b.source === 'booking-link' ? 'Booking link' : b.source === 'self-booking' ? 'Self-booking' : b.source === 'waitlist' ? 'Waitlist' : 'Booking grid'}</span></p>
                       </div>
                     </div>
                   ))}</div>

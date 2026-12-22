@@ -1462,6 +1462,8 @@ export default function registerServicesActions(registerLensAction) {
       };
       list.push(booking);
       link.bookedCount += 1;
+      // A signed-in action is saved by /api/lens/run; this one arrives on a public route, so save it here.
+      globalThis._concordSaveStateDebounced?.();
       return { ok: true, result: { booked: { service: booking.service, date, time: booking.time, duration: booking.duration, businessName: link.businessName }, note: "Concord does not send confirmations. The business will see your booking; keep this page's details." } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
