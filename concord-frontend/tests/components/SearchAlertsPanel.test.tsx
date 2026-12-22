@@ -31,6 +31,8 @@ const ALERT = {
   checkCount: 0,
 };
 
+const RECENT = { ...ALERT, lastCheckedAt: new Date().toISOString(), neverChecked: false };
+
 function listResponse(alerts: Array<Record<string, unknown>> = []) {
   return { data: { ok: true, result: { alerts, count: alerts.length }, error: null } };
 }
@@ -53,12 +55,24 @@ describe('SearchAlertsPanel', () => {
     await waitFor(() => expect(screen.getByText(/No saved search alerts yet/)).toBeInTheDocument());
   });
 
-  it('honestly labels checks as on-demand only — never implies automatic/push delivery', async () => {
+  it('honestly labels checks: once a day when Research opens, never background or push', async () => {
     lensRun.mockResolvedValueOnce(listResponse([]));
     render(<SearchAlertsPanel />);
     await waitFor(() => expect(lensRun).toHaveBeenCalled());
-    expect(screen.getByText(/Checked on demand only/)).toBeInTheDocument();
+    expect(screen.getByText(/once a day when you open Research/)).toBeInTheDocument();
     expect(screen.getByText(/no push\/email notification/i)).toBeInTheDocument();
+  });
+
+  it('runs the daily check for an alert not checked in 24 hours, and skips a fresh one', async () => {
+    const stale = { ...ALERT, id: 'alt_old', label: 'Old', lastCheckedAt: new Date(Date.now() - 3 * 86400000).toISOString(), neverChecked: false };
+    const fresh = { ...ALERT, id: 'alt_new', label: 'New', lastCheckedAt: new Date().toISOString(), neverChecked: false };
+    lensRun.mockImplementation((_d: string, action: string) => {
+      if (action === 'search-alert-list') return Promise.resolve(listResponse([stale, fresh]));
+      return Promise.resolve({ data: { ok: true, result: { newCount: 0, newResults: [], totalResults: 0 }, error: null } });
+    });
+    render(<SearchAlertsPanel />);
+    await waitFor(() => expect(lensRun).toHaveBeenCalledWith('law', 'search-alert-check', { id: 'alt_old' }));
+    expect(lensRun).not.toHaveBeenCalledWith('law', 'search-alert-check', { id: 'alt_new' });
   });
 
   it('a fresh, never-checked alert says so honestly', async () => {
@@ -108,7 +122,7 @@ describe('SearchAlertsPanel', () => {
 
   it('"Check now" calls search-alert-check and renders the REAL new-results returned', async () => {
     lensRun
-      .mockResolvedValueOnce(listResponse([ALERT]))
+      .mockResolvedValueOnce(listResponse([RECENT]))
       .mockResolvedValueOnce({
         data: {
           ok: true,
@@ -121,7 +135,7 @@ describe('SearchAlertsPanel', () => {
           error: null,
         },
       })
-      .mockResolvedValueOnce(listResponse([{ ...ALERT, neverChecked: false, checkCount: 1, lastCheckTotalResults: 1, hoursSinceLastCheck: 0 }]));
+      .mockResolvedValueOnce(listResponse([{ ...RECENT, neverChecked: false, checkCount: 1, lastCheckTotalResults: 1, hoursSinceLastCheck: 0 }]));
 
     render(<SearchAlertsPanel />);
     const row = (await screen.findByText('QI watch')).closest('li') as HTMLElement;
@@ -137,7 +151,7 @@ describe('SearchAlertsPanel', () => {
 
   it('"Check now" with zero new results reports it honestly (not an error, not silence)', async () => {
     lensRun
-      .mockResolvedValueOnce(listResponse([ALERT]))
+      .mockResolvedValueOnce(listResponse([RECENT]))
       .mockResolvedValueOnce({
         data: {
           ok: true,
@@ -160,7 +174,7 @@ describe('SearchAlertsPanel', () => {
 
   it('a failed underlying search surfaces the REAL error — never a fabricated "0 new results"', async () => {
     lensRun
-      .mockResolvedValueOnce(listResponse([ALERT]))
+      .mockResolvedValueOnce(listResponse([RECENT]))
       .mockResolvedValueOnce({ data: { ok: false, result: null, error: 'courtlistener rate limit — set COURTLISTENER_API_TOKEN env' } });
 
     render(<SearchAlertsPanel />);
@@ -174,7 +188,7 @@ describe('SearchAlertsPanel', () => {
 
   it('remove calls search-alert-remove and drops the row from the list', async () => {
     lensRun
-      .mockResolvedValueOnce(listResponse([ALERT]))
+      .mockResolvedValueOnce(listResponse([RECENT]))
       .mockResolvedValueOnce({ data: { ok: true, result: { removed: 'alt_1' }, error: null } })
       .mockResolvedValueOnce(listResponse([]));
 

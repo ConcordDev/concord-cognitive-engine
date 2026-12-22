@@ -48,7 +48,7 @@ export const DESTINATIONS: DestinationDef[] = [
   { id: 'healthcare', name: 'Healthcare', icon: HeartPulse, group: 'work',
     absorbs: ['pharmacy', 'mental-health', 'fitness', 'wellness', 'veterinary', 'organ', 'meditation'] },
   { id: 'legal', name: 'Legal', icon: Scale, group: 'work',
-    absorbs: ['law', 'disputes', 'ethics', 'audit', 'privacy'] },
+    absorbs: [] },  // law, disputes and ethics redirect into Chambers rooms; privacy and audit stay platform-wide pages (their legal parts are mounted in the Compliance section)
   // HR is its own product (The Punch Clock), not a tab inside Projects.
   { id: 'hr', name: 'HR', icon: Users, group: 'work' },
   { id: 'projects', name: 'Projects', icon: FolderKanban, group: 'work',

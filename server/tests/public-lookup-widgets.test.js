@@ -37,7 +37,7 @@ test("static: SE widgets call public-lookup se-search and show the CC BY-SA noti
     assert.ok(src.includes("'se-search'"), `${rel} should call the se-search action`);
     assert.ok(src.includes('LookupNotice provider="stackexchange"'), `${rel} must render the Stack Exchange attribution notice`);
     assert.equal(src.includes("api.stackexchange.com"), false, `${rel} must not reference the SE API host`);
-    assert.equal(src.includes("fetch("), false, `${rel} must not fetch directly`);
+    assert.doesNotMatch(src, /\bfetch\(/, `${rel} must not fetch directly`); // refetch() is react-query, not a direct call
   }
 });
 
@@ -48,7 +48,7 @@ test("static: HN widgets call public-lookup hn-search and surface stale state", 
     assert.ok(src.includes("'hn-search'"), `${rel} should call the hn-search action`);
     assert.ok(src.includes("lookupMeta"), `${rel} must read lookup freshness for the cached-copy note`);
     assert.equal(src.includes("hn.algolia.com/api"), false, `${rel} must not reference the Algolia API host`);
-    assert.equal(src.includes("fetch("), false, `${rel} must not fetch directly`);
+    assert.doesNotMatch(src, /\bfetch\(/, `${rel} must not fetch directly`); // refetch() is react-query, not a direct call
   }
 });
 

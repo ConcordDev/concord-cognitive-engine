@@ -6,7 +6,7 @@ import { Calendar, Loader2, Plus, AlertCircle, Gavel, Users, FileText, ScanText,
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { calendarDateKey } from '@/lib/calendar-date';
-import { cn } from '@/lib/utils';
+import { cn, downloadFile } from '@/lib/utils';
 
 interface Matter { id: string; name: string }
 interface CalEvent {
@@ -386,6 +386,11 @@ export function CalendarPanel() {
           </div>
         )}
 
+        {list.length > 0 && (
+          <div className="px-4 py-2 border-b border-white/10 flex items-center">
+            <button type="button" onClick={() => void exportIcs()} className="text-[11px] underline text-amber-300">Download docket (.ics)</button>
+          </div>
+        )}
         <div className="max-h-[28rem] overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center py-10 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
@@ -413,6 +418,18 @@ export function CalendarPanel() {
   );
 }
 
+/** Download the docket (or one event) as an .ics file the user's own calendar can import. */
+export async function exportIcs(id?: string): Promise<boolean> {
+  const r = await lensRun({ domain: 'legal', action: 'calendar-export-ics', input: id ? { id } : {} });
+  const out = r.data?.result as { fileName?: string; mime?: string; body?: string } | null | undefined;
+  if (!out?.body) {
+    showToast('error', r.data?.message || 'Nothing to export yet.');
+    return false;
+  }
+  downloadFile(out.body, out.fileName || 'chambers-docket.ics', out.mime || 'text/calendar');
+  return true;
+}
+
 function EventList({ events, muted, onDeleted }: { events: CalEvent[]; muted?: boolean; onDeleted?: () => void }) {
   const [armedId, setArmedId] = useState<string | null>(null);
   return (
@@ -430,6 +447,7 @@ function EventList({ events, muted, onDeleted }: { events: CalEvent[]; muted?: b
               {e.sourceRule && <div className="text-[9px] text-amber-300 font-mono">{e.sourceRule}</div>}
             </div>
             <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400">{e.kind}</span>
+            <button type="button" onClick={() => void exportIcs(e.id)} className="text-[11px] underline text-amber-300" aria-label={`Add “${e.title}” to my calendar`}>Add to calendar</button>
             <StickyDeleteConfirm
               armed={armedId === e.id}
               onArm={() => setArmedId(e.id)}

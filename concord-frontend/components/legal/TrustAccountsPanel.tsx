@@ -1,10 +1,10 @@
 'use client';
 
-import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
 import { Scale, Loader2, Plus, ArrowDown, ArrowUp, RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { formatMoney } from '@/lib/legal-money';
 
 interface Matter { id: string; name: string; clientName: string }
 interface TrustAccount {
@@ -13,11 +13,13 @@ interface TrustAccount {
 }
 interface MatterLedger { matterId: string; matterName: string; clientName: string; deposits: number; disbursements: number; balance: number }
 interface Reconciliation {
-  bookBalance: number; clientLedgerTotal: number; bankBalance: number;
-  bookVsClient: number; bookVsBank: number; reconciled: boolean; warnings: string[];
+  bookBalance: number; clientLedgerTotal: number; bankBalance: number | null;
+  state?: 'not_reconciled_yet' | 'reconciled' | 'out_of_balance'; message?: string;
+  bookVsClient: number; bookVsBank: number | null; reconciled: boolean; warnings: string[];
 }
 
 export function TrustAccountsPanel() {
+  const [txnError, setTxnError] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<TrustAccount[]>([]);
   const [matters, setMatters] = useState<Matter[]>([]);
   const [activeAcct, setActiveAcct] = useState<TrustAccount | null>(null);
@@ -80,7 +82,8 @@ export function TrustAccountsPanel() {
         domain: 'legal', action,
         input: { ...txnForm, accountId: activeAcct.id, amount: Number(txnForm.amount) },
       });
-      if (r.data?.ok === false) { showToast('error', r.data?.error || 'Action failed'); return; }
+      if (r.data?.ok === false) { setTxnError(r.data?.message || r.data?.error || 'That did not work.'); return; }
+      setTxnError(null);
       setTxnForm({ kind: 'deposit', matterId: '', amount: '', memo: '', payee: '', checkNumber: '' });
       setShowTxnForm(false);
       await refreshAccount(activeAcct.id);
@@ -88,7 +91,8 @@ export function TrustAccountsPanel() {
   }
 
   async function reconcile() {
-    if (!activeAcct) return;
+    // A blank box is "not entered", not a bank balance of zero.
+    if (!activeAcct || reconForm.bankBalance.trim() === '') return;
     try {
       await lensRun({ domain: 'legal', action: 'trust-reconcile', input: { accountId: activeAcct.id, bankBalance: Number(reconForm.bankBalance) || 0 } });
       setReconForm({ bankBalance: '' });
@@ -102,7 +106,7 @@ export function TrustAccountsPanel() {
         <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2 flex-wrap">
           <Scale className="w-4 h-4 text-amber-400" />
           <span className="text-sm font-semibold text-gray-200">IOLTA Trust accounting</span>
-          <span className="text-[10px] text-rose-300 font-mono">{recon && !recon.reconciled && '⚠ out of balance'}</span>
+          <span className="text-[10px] text-rose-300 font-mono">{recon && recon.state === 'out_of_balance' && '⚠ out of balance'}</span>
           <div className="ml-auto flex items-center gap-2">
             <select
               value={activeAcct?.id || ''}
@@ -122,7 +126,7 @@ export function TrustAccountsPanel() {
           <div className="p-3 grid grid-cols-12 gap-2 border-b border-white/10">
             <input value={acctForm.name} onChange={e => setAcctForm({ ...acctForm, name: e.target.value })} placeholder="Account name (e.g. Client Trust IOLTA)" className="col-span-5 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
             <input value={acctForm.bankName} onChange={e => setAcctForm({ ...acctForm, bankName: e.target.value })} placeholder="Bank name" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-            <input value={acctForm.accountNumber} onChange={e => setAcctForm({ ...acctForm, accountNumber: e.target.value })} placeholder="Acct # (last 4 ok)" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
+            <input value={acctForm.accountNumber} onChange={e => setAcctForm({ ...acctForm, accountNumber: e.target.value.replace(/\D/g, '').slice(0, 4) })} placeholder="Last 4 of account" aria-label="Last 4 digits of the account number" inputMode="numeric" maxLength={4} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
             <button onClick={createAccount} className="col-span-12 px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400">Open trust account</button>
           </div>
         )}
@@ -133,23 +137,25 @@ export function TrustAccountsPanel() {
             {recon && (
               <div className={cn(
                 'rounded-md border p-3 grid grid-cols-12 gap-2 items-center',
-                recon.reconciled ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : 'border-rose-500/30 bg-rose-500/[0.04]',
+                recon.reconciled ? 'border-emerald-500/30 bg-emerald-500/[0.04]' : recon.state === 'not_reconciled_yet' ? 'border-white/15 bg-white/[0.03]' : 'border-rose-500/30 bg-rose-500/[0.04]',
               )}>
                 <div className="col-span-3">
                   <div className="text-[10px] uppercase tracking-wider text-gray-400">Book (ledger)</div>
-                  <div className="text-base font-mono text-white">${recon.bookBalance.toFixed(2)}</div>
+                  <div className="text-base font-mono text-white">{formatMoney(recon.bookBalance)}</div>
                 </div>
                 <div className="col-span-3">
                   <div className="text-[10px] uppercase tracking-wider text-gray-400">Client ledgers</div>
-                  <div className="text-base font-mono text-white">${recon.clientLedgerTotal.toFixed(2)}</div>
+                  <div className="text-base font-mono text-white">{formatMoney(recon.clientLedgerTotal)}</div>
                 </div>
                 <div className="col-span-3">
                   <div className="text-[10px] uppercase tracking-wider text-gray-400">Bank statement</div>
-                  <div className="text-base font-mono text-white">${recon.bankBalance.toFixed(2)}</div>
+                  <div className="text-base font-mono text-white">{recon.bankBalance == null ? 'not entered' : formatMoney(recon.bankBalance)}</div>
                 </div>
                 <div className="col-span-3 text-right">
                   {recon.reconciled ? (
                     <span className="inline-flex items-center gap-1 text-xs text-emerald-300"><CheckCircle className="w-3.5 h-3.5" /> 3-way reconciled</span>
+                  ) : recon.state === 'not_reconciled_yet' ? (
+                    <span className="text-xs text-gray-300">Not reconciled yet: enter a bank statement balance.</span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-xs text-rose-300"><AlertTriangle className="w-3.5 h-3.5" /> out of balance</span>
                   )}
@@ -161,7 +167,7 @@ export function TrustAccountsPanel() {
                 )}
                 <div className="col-span-12 flex items-center gap-2 mt-1">
                   <input type="number" step="0.01" value={reconForm.bankBalance} onChange={e => setReconForm({ bankBalance: e.target.value })} placeholder="Bank statement balance" className="flex-1 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-                  <button onClick={reconcile} className="px-2.5 py-1.5 text-xs rounded border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 inline-flex items-center gap-1">
+                  <button onClick={reconcile} disabled={reconForm.bankBalance.trim() === ''} className="disabled:opacity-50 px-2.5 py-1.5 text-xs rounded border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 inline-flex items-center gap-1">
                     <RefreshCw className="w-3 h-3" />Save reconciliation
                   </button>
                 </div>
@@ -170,7 +176,7 @@ export function TrustAccountsPanel() {
 
             {/* Transaction entry */}
             <div className="flex items-center justify-between">
-              <div className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Client ledgers · ${balance?.total.toFixed(2) || '0.00'} total</div>
+              <div className="text-[10px] uppercase tracking-wider text-gray-400 font-semibold">Client ledgers · {formatMoney(balance?.total)} total</div>
               <button onClick={() => setShowTxnForm(v => !v)} className="px-2.5 py-1 text-xs rounded bg-amber-500 text-black font-semibold hover:bg-amber-400 inline-flex items-center gap-1">
                 <Plus className="w-3 h-3" />Transaction
               </button>
@@ -196,24 +202,39 @@ export function TrustAccountsPanel() {
                   {txnForm.kind === 'deposit' ? <ArrowDown className="w-3 h-3" /> : <ArrowUp className="w-3 h-3" />}
                   Post
                 </button>
+                {txnError && <p role="alert" className="col-span-12 text-[11px] text-rose-300">{txnError}</p>}
               </div>
             )}
 
-            <table className="w-full text-xs">
+            {/* Under 600 px the ledger is a list of cards so amounts never run together. */}
+            <ul aria-label="Trust ledger" className="divide-y divide-white/5 text-xs min-[600px]:hidden">
+              {balance?.byMatter.length === 0 && <li className="py-6 text-center italic text-gray-400">No trust ledger activity yet. Record a deposit to open a client balance.</li>}
+              {balance?.byMatter.map(b => (
+                <li key={b.matterId} className="space-y-1 py-2">
+                  <div className="text-white">{b.matterName}{b.clientName ? <span className="text-gray-400"> · {b.clientName}</span> : null}</div>
+                  <dl className="grid grid-cols-3 gap-2 font-mono tabular-nums">
+                    <div><dt className="text-[10px] uppercase text-gray-400">Deposits</dt><dd className="text-emerald-300">{formatMoney(b.deposits)}</dd></div>
+                    <div><dt className="text-[10px] uppercase text-gray-400">Disbursed</dt><dd className="text-rose-300">{formatMoney(b.disbursements)}</dd></div>
+                    <div><dt className="text-[10px] uppercase text-gray-400">Balance</dt><dd className="text-white">{formatMoney(b.balance)}</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <table className="hidden w-full text-xs min-[600px]:table">
               <thead className="text-[10px] uppercase text-gray-400 border-b border-white/5">
                 <tr><th className="text-left py-1.5">Matter</th><th className="text-left">Client</th><th className="text-right">Deposits</th><th className="text-right">Disbursements</th><th className="text-right">Balance</th></tr>
               </thead>
               <tbody className="divide-y divide-white/5">
                 {balance?.byMatter.length === 0 && (
-                  <tr><td colSpan={5} className="py-6 text-center text-gray-400 italic">No trust ledger activity yet.</td></tr>
+                  <tr><td colSpan={5} className="py-6 text-center text-gray-400 italic">No trust ledger activity yet. Record a deposit to open a client balance.</td></tr>
                 )}
                 {balance?.byMatter.map(b => (
                   <tr key={b.matterId} className="hover:bg-white/[0.03]">
                     <td className="py-1.5 text-white">{b.matterName}</td>
                     <td className="text-gray-300">{b.clientName || '—'}</td>
-                    <td className="text-right font-mono tabular-nums text-emerald-300">${b.deposits.toFixed(2)}</td>
-                    <td className="text-right font-mono tabular-nums text-rose-300">${b.disbursements.toFixed(2)}</td>
-                    <td className="text-right font-mono tabular-nums text-white">${b.balance.toFixed(2)}</td>
+                    <td className="text-right font-mono tabular-nums text-emerald-300">{formatMoney(b.deposits)}</td>
+                    <td className="text-right font-mono tabular-nums text-rose-300">{formatMoney(b.disbursements)}</td>
+                    <td className="text-right font-mono tabular-nums text-white">{formatMoney(b.balance)}</td>
                   </tr>
                 ))}
               </tbody>
