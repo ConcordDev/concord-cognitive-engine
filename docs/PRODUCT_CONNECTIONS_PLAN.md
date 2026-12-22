@@ -31,12 +31,14 @@ below and does not make its own copy.
 
 | # | Step | Server action | Result |
 |---|---|---|---|
-| 1 | Quote this design | `trades.quote-from-design {designId, customerId?, title?}` | Draft quote with parts, stock and ConKay's material estimate. Labour and markup are blank for the tradesperson. |
+| 1 | Quote this design | `trades.quote-from-design {buildId, customerId, title?, taxRate?}` | Draft quote with parts, stock and ConKay's material estimate. Labour and markup are blank for the tradesperson. |
 | 2 | Customer approves | `trades.quotes-accept {id}` | One job, linked to the quote and the design. |
 | 3 | Do the work | `trades.job-build-sheet {jobId}` | Cut list, build order, drawings and load test from the quoted version. |
 | 4 | Measure on site | `trades.site-measure {jobId, dimension, value, unit}` | Proposed change in ConKay, solved again. |
 | 5 | Design changed | `trades.quote-design-diff {quoteId}` | Quantity and cost differences. A sent or accepted quote is never rewritten; the change becomes a change order. |
 | 6 | Bill it | `trades.invoice-from-job {jobId}` | Quote lines, logged time and approved change orders, same tax. |
+
+Built: 1, 2, 3 and 5. A person starts step 1 with "Quote this job" in ConKay.
 
 These hold for every step:
 - Prices ConKay does not know are left blank and marked, never guessed.
