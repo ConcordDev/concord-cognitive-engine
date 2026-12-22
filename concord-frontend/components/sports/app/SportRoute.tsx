@@ -30,8 +30,11 @@ export function SportRoute() {
   if (!sport) return <NotHere what="That sport isn’t here yet" />;
 
   const asked = query?.get('league');
-  const league = sport.leagues.some((l) => l.id === asked) ? asked! : sport.leagues[0].id;
+  const known = sport.leagues.some((l) => l.id === asked);
+  const league = known ? asked! : sport.leagues[0].id;
   const [view, id, sub, who] = params?.view || [];
+  // Leagues reuse the same team numbers, so guessing the league here would show a different team.
+  if (view && asked && !known) return <NotHere what="That league isn’t here yet" />;
 
   if (view === 'game' && id && /^\d+$/.test(id) && sport.Game) return <sport.Game key={`${league}-${id}`} sport={sport} league={league} eventId={id} />;
   if (view === 'team' && id && /^\d+$/.test(id) && sub === 'player' && /^\d+$/.test(who || '')) return <TeamPage key={`${league}-${id}`} sport={sport} league={league} teamId={id} view="roster" playerId={who} />;

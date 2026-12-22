@@ -143,6 +143,13 @@ describe('a player’s page', () => {
     await open('team', '18', 'player', 'nobody');
     expect(screen.getByRole('heading', { name: /no page at that address/ })).toBeInTheDocument();
   });
+
+  it('an unknown league never shows another league’s team with the same number', async () => {
+    h.query = new URLSearchParams('league=college-football');
+    await open('team', '18');
+    expect(screen.getByRole('heading', { name: 'That league isn’t here yet' })).toBeInTheDocument();
+    expect(screen.queryByText('Knicks')).toBeNull();
+  });
 });
 
 it('a new page opens at its top, tabs stay put, and Back returns to where you were', () => {
