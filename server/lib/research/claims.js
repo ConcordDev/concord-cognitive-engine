@@ -206,7 +206,8 @@ export function registerClaimActions(register, h) {
     return { claims: seen.map((v) => { const reasons = v.nodes.slice(1); return { id: v.id, text: v.nodes[0].text, standing: v.nodes[0].standing, reasons: reasons.length, backed: reasons.filter((n) => n.standing === "backed").length, passages: v.nodes[0].backing.length, mine: v.mine, owner: v.owner, shared: v.people.length > 0 || !!v.token, updatedAt: v.updatedAt }; }) };
   }, { write: false });
 
-  act("claim-templates", () => ({ templates: TEMPLATES.map(({ id, name, parts }) => ({ id, name, parts: parts.map(([side, prompt]) => ({ side, prompt })) })) }), { write: false });
+  // A fixed list, so reading it leaves nothing behind.
+  register("research", "claim-templates", () => ({ ok: true, result: { templates: TEMPLATES.map(({ id, name, parts }) => ({ id, name, parts: parts.map(([side, prompt]) => ({ side, prompt })) })) } }));
 
   act("claim-start", (s, me, p, ctx) => {
     const text = clean(p.text, LIMITS.text); if (text.length < 4) return "Write the claim first.";
