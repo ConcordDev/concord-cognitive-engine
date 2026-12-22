@@ -187,7 +187,7 @@ describe("research.citations — Vancouver (the fifth style, §7 S7)", () => {
 
   it("an unknown style still falls back to APA (pre-S7 behaviour)", () => {
     const r = addRef(ATTENTION);
-    const out = call("cite-format", ctxA, { id: r.id, style: "harvard" });
+    const out = call("cite-format", ctxA, { id: r.id, style: "klingon" });
     assert.equal(out.result.style, "apa");
     assert.equal(out.result.citation, cite(r, "apa"));
   });

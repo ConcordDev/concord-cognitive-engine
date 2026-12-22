@@ -9,17 +9,18 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Minus, Plus } from 
 import { LensLoading } from '@/components/lens-kit';
 import { call, keys, uploadPdf, type Highlight, type Source } from './data';
 import { openPdf } from './pdf';
+import { readOnce } from './read-papers';
 import { PdfPages, type PageSelection } from './PdfPages';
 
 export const INKS = [{ id: 'yellow', name: 'Yellow' }, { id: 'green', name: 'Green' }, { id: 'pink', name: 'Pink' }] as const;
 type State = { at: 'loading' } | { at: 'ready'; pdf: PDFDocumentProxy; ratio: number } | { at: 'failed'; message: string; canUpload: boolean };
 
 interface Props {
-  source: Source; highlights: Highlight[]; active: Highlight | null;
+  source: Source; at?: number; highlights: Highlight[]; active: Highlight | null;
   onActive: (id: string | null) => void; onClose: () => void; onHighlighted: (h: Highlight, write: boolean) => void;
 }
 
-export function PdfReader({ source, highlights, active, onActive, onClose, onHighlighted }: Props) {
+export function PdfReader({ source, at, highlights, active, onActive, onClose, onHighlighted }: Props) {
   const qc = useQueryClient();
   const [state, setState] = useState<State>({ at: 'loading' });
   const [tryNo, setTryNo] = useState(0);
@@ -65,6 +66,10 @@ export function PdfReader({ source, highlights, active, onActive, onClose, onHig
     setGoTo({ page: to, at: jumps.current }); setPage(to); setTyped(String(to));
   }, [pages]);
   useEffect(() => { const p = active?.anchor?.page ?? active?.page; if (p && pages) jump(p); }, [active, pages, jump]);
+  useEffect(() => { if (at && pages) jump(at); }, [at, pages, jump]);
+  // The first time a paper opens here, keep its words so Ask can answer from it.
+  const doc = state.at === 'ready' ? state.pdf : null;
+  useEffect(() => { const ctl = new AbortController(); if (doc) void readOnce(source.id, doc, ctl.signal); return () => ctl.abort(); }, [doc, source.id]);
   const seen = useCallback((n: number) => { setPage((was) => { if (was !== n) setTyped(String(n)); return n; }); }, []);
 
   const highlight = async (color: string, write: boolean) => {

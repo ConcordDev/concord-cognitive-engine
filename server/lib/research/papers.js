@@ -11,6 +11,7 @@ import { storeArtifact } from "../artifact-store.js";
 import { cachedFetchJson } from "../external-fetch.js";
 import { recordStorageDelta, STORAGE_REASONS } from "../storage-quota.js";
 import { fromHypothesis } from "./claims.js";
+import { forgetPaperText } from "./ask.js";
 
 const now = () => new Date().toISOString();
 const newId = (p) => `${p}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
@@ -153,7 +154,7 @@ export function registerPaperActions(register, h) {
   // ── The same paper twice ────────────────────────────────────────────
   act("reference-twins", (s, me) => ({ groups: findTwins(refsOf(s, me)).map((g) => g.map((r) => ({ id: r.id, title: r.title, authors: r.authors, year: r.year, doi: r.doi, journal: r.journal, highlights: (s.annotations.get(me) || []).filter((a) => a.referenceId === r.id).length, hasPdf: (s.pdfs.get(me) || []).some((p) => p.referenceId === r.id), checked: r.check?.state === "verified" }))) }));
 
-  act("reference-merge", (s, me, p) => {
+  act("reference-merge", (s, me, p, ctx) => {
     const refs = refsOf(s, me); const keep = refs.find((r) => r.id === p.keep); if (!keep) return "The source to keep isn’t in your library.";
     const gone = refs.filter((r) => r !== keep && list(p.ids).includes(r.id)); if (!gone.length) return "Pick at least two sources to combine.";
     const ids = new Set(gone.map((r) => r.id)); const to = (id) => (ids.has(id) ? keep.id : id); const uniq = (a) => [...new Set(a)];
@@ -172,7 +173,8 @@ export function registerPaperActions(register, h) {
     for (const claims of s.claims?.values?.() || []) for (const a of claims) for (const n of a.nodes) for (const b of n.backing) if (b.by === me) b.referenceId = to(b.referenceId);
     for (const n of s.notes.get(me)?.values?.() || []) for (const r of gone) if (r.title !== keep.title && n.body.includes(`[[${r.title}]]`)) n.body = n.body.split(`[[${r.title}]]`).join(`[[${keep.title}]]`);
     const moved = s.papersBroughtIn?.get?.(me); if (moved) for (const k of Object.keys(moved)) moved[k] = to(moved[k]);
-    h.save(); return { reference: keep, removed: [...ids] };
+    h.save(); for (const id of ids) forgetPaperText(ctx?.db, me, id); // the text is read again under the source that stayed
+    return { reference: keep, removed: [...ids] };
   });
 
   // ── What changed since it was added ─────────────────────────────────

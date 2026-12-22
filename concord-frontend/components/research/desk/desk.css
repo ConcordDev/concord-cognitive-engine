@@ -3,8 +3,6 @@
  * the page and your thinking sits beside it. Red is kept for a DOI or a claim
  * that turned out wrong. docs/lens-dossiers/research.md, section 4.
  */
-@import 'pdfjs-dist/web/pdf_viewer.css';
-
 .rs {
   --lk-surface: #f7f3ea;
   --lk-surface-raised: #fffdf8;
@@ -389,3 +387,22 @@
   .rs-pick { width: max-content; max-width: calc(100% - 16px); }
 }
 @media (prefers-reduced-motion: reduce) { .rs *, .rs { animation: none !important; } }
+
+/* Ask: the question, then each sentence with the words behind it. */
+.rs-ask { display: grid; gap: 16px; align-content: start; max-width: 860px; }
+.rs-ask form { display: flex; gap: 8px; }
+.rs .rs-ask form input { flex: 1; min-width: 0; min-height: 44px; font-size: 16px; }
+.rs-ask-of { display: flex; align-items: center; gap: 10px; }
+.rs-ask-of select { min-width: 0; max-width: 100%; flex: 0 1 420px; }
+.rs-reading p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.rs-answer { display: grid; gap: 14px; justify-items: start; border-top: 1px solid var(--lk-line); padding-top: 18px; }
+.rs-answer h3 { font-size: 20px; }
+.rs-said-by { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.rs-said-by > li > p { font: 400 18px/1.55 var(--rs-serif); max-width: 68ch; }
+.rs-said-by .rs-mark-open { margin-top: 6px; }
+.rs-ask-this { justify-self: start; }
+.rs-connect, .rs-keys, .rs-found-page { display: grid; gap: 12px; }
+.rs-connect .rs-steps { display: grid; gap: 10px; margin: 0; padding-left: 22px; list-style: decimal; }
+.rs-key { overflow-wrap: anywhere; user-select: all; font-size: 13px; flex: 1 1 260px; }
+.rs-bookmark { cursor: grab; }
+@media (max-width: 640px) { .rs-ask form { flex-direction: column; } .rs-ask-of { flex-direction: column; align-items: stretch; } .rs-ask-of select { flex: none; } }

@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LensError, LensLoading } from '@/components/lens-kit';
 import { AutoSourceButton } from '@/components/common/AutoSourceButton';
 import { call, download, keys, useNotes, type Highlight, type Note, type Source, when } from './data';
-import { savedStyle } from './Margin';
+import { savedStyle } from './cite-styles';
 import { LinkedText } from './LinkedText';
 
 interface Version { id: string; title: string; createdAt: string; label: string | null }

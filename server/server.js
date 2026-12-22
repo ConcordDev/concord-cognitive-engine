@@ -9120,6 +9120,17 @@ function authMiddleware(req, res, next) {
     }
   }
 
+  // The Word and Google Docs tools: a key that can only read a Research library and
+  // write citations (lib/research/writer-keys.js). It never reaches any other route.
+  if (authHeader.startsWith(`Bearer ${WRITER_PREFIX}`)) {
+    const found = writerKeyUser(db, authHeader.slice(7), req);
+    const user = found.userId ? AuthDB.getUser(found.userId) : null;
+    if (!user) return res.status(found.status || 401).json({ ok: false, error: found.error || "This key doesn’t work any more." });
+    req.user = user;
+    req.authMethod = "writerKey";
+    return next();
+  }
+
   // 2. Try API key if enabled by AUTH_MODE (keys are stored hashed)
   // Optimization: hash the incoming key once and do O(1) lookup instead of O(n) iteration.
   // Sprint 32 — accept csk_ keys from the Authorization: Bearer header as
@@ -35021,6 +35032,7 @@ registerHeartbeat("agent-marathon-cycle", {
 // skips while the site is idle, and a background job must keep going after
 // the user closes the tab.
 import { createPdfRoute } from "./lib/research/pdf-route.js";
+import { WRITER_PREFIX, writerKeyUser } from "./lib/research/writer-keys.js";
 import { startLongTaskPump, startLongTask as _startResearchJob, kickLongTask as _kickResearchJob, longTaskStatus as _researchJobStatus } from "./lib/long-task.js";
 startLongTaskPump({ getDb: () => STATE?.db || globalThis._concordDB });
 

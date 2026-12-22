@@ -2,6 +2,7 @@
 
 /** The paper itself: pages drawn with pdf.js, selectable text, saved highlights. */
 
+import 'pdfjs-dist/web/pdf_viewer.css';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { Highlight } from './data';

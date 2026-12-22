@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
-import { Download, FilePlus2, NotebookPen, Search, X } from 'lucide-react';
+import { Blocks, Download, FilePlus2, NotebookPen, Search, X } from 'lucide-react';
 import { LensLoading } from '@/components/lens-kit';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { keys, useCollections, useHighlights, useSources, type Highlight, type Source } from './data';
@@ -15,6 +15,7 @@ import { Group, NewGroup } from './Group';
 import { Margin } from './Margin';
 import { NotesDesk, startNote } from './NotesDesk';
 import { AddSource, bringIn } from './AddSource';
+import { SavePage, takePage } from './SavePage';
 import { ExportLibrary } from './ExportLibrary';
 import { NO_FILTERS, SearchPane } from './SearchPane';
 import { SourceSheet } from './SourceSheet';
@@ -23,12 +24,14 @@ const PdfReader = dynamic(() => import('./PdfReader').then((m) => m.PdfReader), 
 const LinkMap = dynamic(() => import('./LinkMap').then((m) => m.LinkMap), { ssr: false, loading: () => <LensLoading /> });
 const Board = dynamic(() => import('./Board').then((m) => m.Board), { ssr: false, loading: () => <LensLoading /> });
 const Claims = dynamic(() => import('./Claims').then((m) => m.Claims), { ssr: false, loading: () => <LensLoading /> });
+const Ask = dynamic(() => import('./Ask').then((m) => m.Ask), { ssr: false, loading: () => <LensLoading /> });
+const Connect = dynamic(() => import('./Connect').then((m) => m.Connect), { ssr: false });
 const Review = dynamic(() => import('./CompareSources').then((m) => m.CompareSources), { ssr: false, loading: () => <LensLoading /> });
 const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLibrary), { ssr: false, loading: () => <LensLoading /> });
 
 const Upkeep = dynamic(() => import('./Upkeep').then((m) => m.Upkeep), { ssr: false, loading: () => <LensLoading /> });
 
-export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
+export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'ask', name: 'Ask', keys: 'k' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
 type Tab = (typeof TABS)[number]['id'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
@@ -50,6 +53,11 @@ export function ResearchDesk() {
   const share = params.get('share');
   const groupId = params.get('group');
   const reading = params.get('read') === '1';
+  const page = Number(params.get('page')) || undefined;
+  const about = params.get('about');
+  const connecting = params.get('connect') === '1';
+  const saving = params.get('save') === '1';
+  const savedPage = useMemo(() => (saving ? takePage() : null), [saving]);
   const go = useCallback((next: Record<string, string | null>, replace = false) => {
     const p = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(next)) { if (v) p.set(k, v); else p.delete(k); }
@@ -57,7 +65,7 @@ export function ResearchDesk() {
     router[replace ? 'replace' : 'push'](`${window.location.pathname}${s ? `?${s}` : ''}`, { scroll: false });
   }, [router]);
 
-  const toTab = useCallback((id: Tab) => go({ tab: id === 'library' ? null : id, q: null, claim: null, share: null, group: null }), [go]);
+  const toTab = useCallback((id: Tab) => go({ tab: id === 'library' ? null : id, q: null, claim: null, share: null, group: null, about: null }), [go]);
 
   const [words, setWords] = useState(query);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -80,7 +88,7 @@ export function ResearchDesk() {
   const marks = useMemo(() => (highlights.data || []).filter((h) => h.referenceId === openId).sort((a, b) => (a.anchor?.page ?? a.page ?? 0) - (b.anchor?.page ?? b.page ?? 0) || (a.anchor?.startOffset ?? 0) - (b.anchor?.startOffset ?? 0)), [highlights.data, openId]);
   const active: Highlight | null = marks.find((h) => h.id === activeId) || null;
 
-  const openSource = useCallback((id: string) => { setActiveId(null); setWritingId(null); setMarginOpen(false); go({ tab: null, source: id, q: null, read: null, note: null, claim: null, share: null, group: null }); }, [go]);
+  const openSource = useCallback((id: string) => { setActiveId(null); setWritingId(null); setMarginOpen(false); go({ tab: null, source: id, q: null, read: null, page: null, note: null, claim: null, share: null, group: null }); }, [go]);
   const openNote = useCallback((id: string | null) => go({ tab: 'notes', note: id, q: null, claim: null, share: null, group: null }), [go]);
   const newNote = useCallback(async (from: Parameters<typeof startNote>[0] = {}) => {
     const r = await startNote(from);
@@ -125,6 +133,7 @@ export function ResearchDesk() {
         <div className="rs-top-tools">
           <button type="button" className="rs-btn" title="New note (n)" onClick={() => void newNote()}><NotebookPen aria-hidden="true" /><span>New note</span></button>
           <button type="button" className="rs-btn" title="Add a source (a)" onClick={() => setAdding(true)}><FilePlus2 aria-hidden="true" /><span>Add source</span></button>
+          <button type="button" className="rs-btn" title="Use Research in Word, Google Docs and your browser" onClick={() => go({ connect: '1' })}><Blocks aria-hidden="true" /><span>Connect</span></button>
           <button type="button" className="rs-btn" title="Export your library" disabled={!all.length} onClick={() => setExporting(true)}><Download aria-hidden="true" /><span>Export library</span></button>
         </div>
       </header>
@@ -135,6 +144,7 @@ export function ResearchDesk() {
 
       <div role="tabpanel" id="rs-panel" aria-labelledby={`rs-tab-${tab}`} className="rs-panel" key={tab}>
         {tab === 'notes' ? <NotesDesk noteId={noteId} onOpen={openNote} sources={all} onOpenSource={openSource} />
+          : tab === 'ask' ? <Ask key={about || ''} sources={all} ready={sources.isSuccess} about={about} onAbout={(id) => go({ about: id }, true)} onOpenAt={(id, n) => go({ tab: null, about: null, source: id, q: null, read: n ? '1' : null, page: n ? String(n) : null })} onNote={(topic, body) => newNote({ topic, body })} onAdd={() => setAdding(true)} />
           : tab === 'claims' ? <Claims sources={all} claimId={claimId} share={share} onOpen={(id) => go({ claim: id, share: null })} onOpenSource={openSource} onFind={find} />
           : tab === 'maps' ? (
             <div className="rs-wide">
@@ -161,7 +171,7 @@ export function ResearchDesk() {
                     : source ? (
                       <>
                         {reading ? null : <button type="button" className="rs-quiet rs-back" onClick={() => go({ source: null })}>Back to your library</button>}
-                        {reading ? <PdfReader key={source.id} source={source} highlights={marks} active={active} onActive={setActiveId} onClose={() => go({ read: null })} onHighlighted={(h, write) => { setActiveId(h.id); if (write) { setWritingId(h.id); setMarginOpen(true); } }} />
+                        {reading ? <PdfReader key={source.id} source={source} at={page} highlights={marks} active={active} onActive={setActiveId} onClose={() => go({ read: null, page: null })} onHighlighted={(h, write) => { setActiveId(h.id); if (write) { setWritingId(h.id); setMarginOpen(true); } }} />
                           : <SourceSheet key={source.id} source={source} onRead={() => go({ read: '1' })} onGone={() => go({ source: null, read: null }, true)} onMargin={() => setMarginOpen(true)} />}
                       </>
                     ) : openId && sources.isSuccess ? <div className="rs-blank"><h2>That source isn&rsquo;t in your library</h2><button type="button" className="rs-btn" onClick={() => go({ source: null, read: null })}>Back to your library</button></div>
@@ -177,7 +187,7 @@ export function ResearchDesk() {
                     <button ref={sheetClose} type="button" className="rs-sheet-close" onClick={() => setMarginOpen(false)}>Close</button>
                     <Margin source={source} sources={all} onOpenSource={openSource} highlights={marks} activeId={activeId} writingId={writingId}
                       onOpenHighlight={(id) => { setActiveId(id); setMarginOpen(false); if (!reading) go({ read: '1' }); }} onWritten={() => setWritingId(null)}
-                      onOpenNote={openNote} onNewNote={(about) => void newNote({ about, highlights: marks })} />
+                      onOpenNote={openNote} onNewNote={(about) => void newNote({ about, highlights: marks })} onAsk={(s) => go({ tab: 'ask', about: s.id, read: null, page: null })} />
                   </aside>
                 ) : null}
               </div>
@@ -185,6 +195,8 @@ export function ResearchDesk() {
       </div>
       {adding ? <AddSource open onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); openSource(id); }} /> : null}
       {grouping ? <NewGroup onClose={() => setGrouping(false)} onOpen={(id) => go({ group: id })} /> : null}
+      {connecting ? <Connect onClose={() => go({ connect: null }, true)} /> : null}
+      {savedPage ? <SavePage page={savedPage} onClose={() => go({ save: null }, true)} onSaved={(id) => go({ save: null, tab: null, source: id, read: null }, true)} /> : null}
       {exporting ? <ExportLibrary open onClose={() => setExporting(false)} scope={scope} scopeName={scopeName} chosen={chosen} /> : null}
     </div>
   );

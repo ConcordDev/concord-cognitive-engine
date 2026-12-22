@@ -4,15 +4,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Trash2 } from 'lucide-react';
-import { call, checkSource, keys, type Highlight, type Source } from './data';
+import { Check, Copy, MessageCircleQuestion, Trash2 } from 'lucide-react';
+import { CITE_STYLES, rememberStyle, savedStyle } from './cite-styles';
+import { call, checkSource, copyRich, keys, type Highlight, type Source } from './data';
 import { Tick, tickWords } from './Tick';
-
-export const CITE_STYLES = [
-  { id: 'apa', name: 'APA' }, { id: 'mla', name: 'MLA' }, { id: 'chicago', name: 'Chicago' }, { id: 'vancouver', name: 'Vancouver' }, { id: 'bibtex', name: 'BibTeX' }, { id: 'ris', name: 'RIS' },
-] as const;
-const REMEMBER = 'concord:research:cite-style';
-export const savedStyle = () => { try { const v = window.localStorage.getItem(REMEMBER); return CITE_STYLES.some((s) => s.id === v) ? String(v) : 'apa'; } catch { return 'apa'; } };
 
 function CheckCard({ source }: { source: Source }) {
   const qc = useQueryClient();
@@ -83,19 +78,19 @@ function Cite({ source }: { source: Source }) {
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const q = useQuery({
     queryKey: ['research', 'cite', source.id, style, source.title, source.authors, source.year, source.doi, source.journal],
-    queryFn: async () => { const r = await call<{ citation: string }>('cite-format', { id: source.id, style }); if (!r.ok || !r.result) throw new Error(r.error); return r.result.citation; },
+    queryFn: async () => { const r = await call<{ citation: string; html?: string }>('cite-format', { id: source.id, style }); if (!r.ok || !r.result) throw new Error(r.error); return r.result; },
   });
-  const copy = async () => { try { await navigator.clipboard.writeText(q.data || ''); setCopied('yes'); } catch { setCopied('no'); } };
+  const copy = async () => { try { await copyRich(q.data?.citation || '', q.data?.html); setCopied('yes'); } catch { setCopied('no'); } };
   return (
     <section aria-labelledby="rs-cite">
       <div className="rs-margin-head">
         <h3 id="rs-cite">Cite</h3>
-        <select aria-label="Citation style" value={style} onChange={(e) => { setStyle(e.target.value); setCopied(null); try { window.localStorage.setItem(REMEMBER, e.target.value); } catch { /* private window */ } }}>
+        <select aria-label="Citation style" value={style} onChange={(e) => { setStyle(e.target.value); setCopied(null); rememberStyle(e.target.value); }}>
           {CITE_STYLES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
       </div>
       {q.isError ? <p role="alert" className="rs-bad">{q.error.message || 'The citation couldn’t be made.'}</p>
-        : <p className={style === 'bibtex' || style === 'ris' ? 'rs-citation rs-code' : 'rs-citation'} aria-busy={q.isPending}>{q.data || ' '}</p>}
+        : <p className={style === 'bibtex' || style === 'ris' ? 'rs-citation rs-code' : 'rs-citation'} aria-busy={q.isPending}>{q.data?.citation || ' '}</p>}
       <button type="button" className="rs-btn" disabled={!q.data} onClick={() => void copy()}>{copied === 'yes' ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />} {copied === 'yes' ? 'Copied' : 'Copy citation'}</button>
       {copied === 'no' ? <p role="alert" className="rs-bad">Your browser blocked copying. Select the text instead.</p> : null}
     </section>
@@ -123,10 +118,10 @@ function Related({ source, sources, onOpen }: { source: Source; sources: Source[
 interface Props {
   sources: Source[]; onOpenSource: (id: string) => void;
   source: Source; highlights: Highlight[]; activeId: string | null; writingId: string | null;
-  onOpenHighlight: (id: string) => void; onWritten: () => void; onOpenNote: (id: string) => void; onNewNote: (about: Source) => void;
+  onOpenHighlight: (id: string) => void; onWritten: () => void; onOpenNote: (id: string) => void; onNewNote: (about: Source) => void; onAsk: (about: Source) => void;
 }
 
-export function Margin({ source, sources, onOpenSource, highlights, activeId, writingId, onOpenHighlight, onWritten, onOpenNote, onNewNote }: Props) {
+export function Margin({ source, sources, onOpenSource, highlights, activeId, writingId, onOpenHighlight, onWritten, onOpenNote, onNewNote, onAsk }: Props) {
   const notes = useQuery({
     queryKey: [...keys.notes, 'about', source.title],
     queryFn: async () => { const r = await call<{ backlinks: { noteId: string; noteTitle: string }[] }>('backlinks-for', { title: source.title }); if (!r.ok || !r.result) throw new Error(r.error); return r.result.backlinks; },
@@ -134,6 +129,7 @@ export function Margin({ source, sources, onOpenSource, highlights, activeId, wr
   return (
     <div className="rs-margin-in">
       <CheckCard key={source.id} source={source} />
+      <button type="button" className="rs-btn rs-ask-this" onClick={() => onAsk(source)}><MessageCircleQuestion aria-hidden="true" /> Ask about this paper</button>
       <section aria-labelledby="rs-marks">
         <h3 id="rs-marks">Highlights</h3>
         {highlights.length ? (

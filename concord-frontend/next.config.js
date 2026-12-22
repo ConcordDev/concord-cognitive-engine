@@ -178,7 +178,8 @@ const nextConfig = {
         // which /lenses/world iframes same-origin. `/(.*)` used to set DENY
         // globally and that refused the embed even from the world lens.
         // /unity-client/ (the Unity living world) is the carve-out.
-        source: '/((?!unity-client/|runner/frame\\.html$).*)',
+        // The Word panel (word/taskpane.html) is framed by Word on the web; its CSP names who may.
+        source: '/((?!unity-client/|runner/frame\\.html$|word/taskpane\\.html$).*)',
         headers: [
           { key: 'X-Frame-Options', value: 'DENY' },
         ],

@@ -91,6 +91,14 @@ export const lookupError = (code: string | undefined) =>
     : code === 'not_found' ? 'No paper was found for that DOI or link. Check it for a typing mistake.'
       : code === 'unsupported_identifier' ? 'That isn’t a DOI or an arXiv link.' : code || 'That paper wasn’t found.';
 
+/** Copy words with their italics, so Word and Docs keep them. Plain text where the browser can't. */
+export async function copyRich(text: string, html?: string) {
+  if (html && typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+    try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]); return; } catch { /* plain text below */ }
+  }
+  await navigator.clipboard.writeText(text);
+}
+
 /** Hand the browser a file made from text the server built. */
 export function download(filename: string, mime: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));

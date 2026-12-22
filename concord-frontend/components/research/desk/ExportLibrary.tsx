@@ -5,8 +5,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { LensDialog, lensPrimary, lensQuiet } from '@/components/lens-kit';
-import { call, download } from './data';
-import { CITE_STYLES } from './Margin';
+import { CITE_STYLES, savedStyle } from './cite-styles';
+import { call, copyRich, download } from './data';
 import type { Scope } from './LibraryRail';
 
 type Format = 'bibtex' | 'ris' | 'csljson' | 'list';
@@ -17,17 +17,17 @@ const FORMATS: { id: Format; name: string; why: string }[] = [
 
 export function ExportLibrary({ open, onClose, scope, scopeName, chosen }: { open: boolean; onClose: () => void; scope: Scope; scopeName: string; chosen: Set<string> | null }) {
   const [format, setFormat] = useState<Format>('bibtex');
-  const [style, setStyle] = useState('apa');
+  const [style, setStyle] = useState(() => { const s = savedStyle(); return s === 'bibtex' || s === 'ris' ? 'apa' : s; });
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const which = chosen?.size ? { ids: [...chosen] } : scope.kind === 'collection' ? { collectionId: scope.id } : scope.kind === 'tag' ? { tag: scope.id } : {};
   const list = useQuery({
     queryKey: ['research', 'list', style, which], enabled: open && format === 'list', gcTime: 0,
-    queryFn: async () => { const r = await call<{ bibliography: string }>('bibliography-build', { style, ...which }); if (!r.ok || !r.result) throw new Error(r.error); return r.result.bibliography; },
+    queryFn: async () => { const r = await call<{ bibliography: string; html?: string }>('bibliography-build', { style, ...which }); if (!r.ok || !r.result) throw new Error(r.error); return r.result; },
   });
   const save = async () => {
     setError(null);
-    if (format === 'list') { try { await navigator.clipboard.writeText(list.data || ''); setCopied(true); } catch { setError('Your browser blocked copying. Select the text instead.'); } return; }
+    if (format === 'list') { try { await copyRich(list.data?.bibliography || '', list.data?.html); setCopied(true); } catch { setError('Your browser blocked copying. Select the text instead.'); } return; }
     const r = await call<{ filename: string; mime: string; content: string }>('library-export', { format, ...which });
     if (!r.ok || !r.result) { setError(r.error || 'The file couldn’t be made.'); return; }
     download(r.result.filename, r.result.mime, r.result.content); onClose();
@@ -42,7 +42,7 @@ export function ExportLibrary({ open, onClose, scope, scopeName, chosen }: { ope
       {format === 'list' ? (
         <>
           <label className="rs-area">Style<select value={style} onChange={(e) => { setStyle(e.target.value); setCopied(false); }}>{CITE_STYLES.filter((s) => s.id !== 'bibtex' && s.id !== 'ris').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-          {list.isError ? <p role="alert" className="rs-bad">{list.error.message}</p> : <pre className="rs-citation rs-listing" tabIndex={0} aria-label="Reference list">{list.data || ' '}</pre>}
+          {list.isError ? <p role="alert" className="rs-bad">{list.error.message}</p> : <pre className="rs-citation rs-listing" tabIndex={0} aria-label="Reference list">{list.data?.bibliography || ' '}</pre>}
         </>
       ) : null}
       {error ? <p role="alert" className="rs-bad">{error}</p> : null}

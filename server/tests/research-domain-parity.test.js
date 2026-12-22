@@ -409,7 +409,9 @@ describe("research — literature review", () => {
   });
 
   it("keeps a row for every paper when the model skips one or invents one", async () => {
-    const llm = { chat: async () => JSON.stringify({ rows: [{ paper: 1, method: "Walls were surveyed" }, { paper: 2, method: "Made up" }], synthesis: "s" }) };
+    // The shape ctx.llm.chat takes and returns in server.js. This used to hand back a bare string,
+    // which hid that the action passed the prompt in the wrong place and never got an answer.
+    const llm = { chat: async ({ messages }) => { assert.match(messages[0].content, /Moss/); return { ok: true, content: JSON.stringify({ rows: [{ paper: 1, method: "Walls were surveyed" }, { paper: 2, method: "Made up" }], synthesis: "s" }) }; } };
     const papers = [
       { id: "a", title: "Moss", abstract: "We surveyed two hundred walls across the city over one year." },
       { id: "b", title: "No abstract here" },

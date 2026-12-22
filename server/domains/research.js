@@ -10,13 +10,19 @@ import { crossrefAuthorName } from "../lib/crossref-authors.js";
 import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, plainText, searchWorks } from "../lib/research/search.js";
 import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/research/verify.js";
 import logger from "../logger.js";
+import { askModel, jsonIn } from "../lib/research/act.js";
+import { forgetPaperText, registerAskActions } from "../lib/research/ask.js";
+import { registerWriterKeys } from "../lib/research/writer-keys.js";
 import { registerClaimActions } from "../lib/research/claims.js";
 import { bringInPapers, registerPaperActions, storeOldPdf } from "../lib/research/papers.js";
 import { bringInRooms } from "../lib/research/rooms.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
 import {
-  CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
+  CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
 } from "../lib/research/citation-files.js";
+import {
+  AUTHORS_MAX, byFamilyName, CITATION_STYLE_NAMES, citeDocument, formatCitation, formatCitationHtml, plainAuthors, STYLE_LIST,
+} from "../lib/research/styles.js";
 
 /** Unknown stays unknown: Number(null) is 0, which would file a paper under the year 0. */
 const numberOrNull = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
@@ -713,28 +719,7 @@ export default function registerResearchActions(registerLensAction) {
     if (!Array.isArray(raw)) return [];
     return [...new Set(raw.map((t) => rfClean(t, 40).toLowerCase()).filter(Boolean))].slice(0, 30);
   }
-  // Long enough for a large collaboration; 400 used to cut the author list.
-  const AUTHORS_MAX = 20_000;
   const citationKey = (ref) => citationKeyFor(ref, plainAuthors(ref));
-  // Every author as { family, given, suffix, literal }. An imported file says
-  // which part is the family name (authorList); a typed string is parsed.
-  function refAuthors(ref) {
-    if (!Array.isArray(ref.authorList) || !ref.authorList.length) return parseAuthors(ref.authors);
-    return ref.authorList.map((a) => (a.literal || !a.given
-      ? { family: a.family, given: [], suffix: null, literal: true, raw: a.family }
-      : { family: a.family, given: a.given.split(/\s+/).filter(Boolean), suffix: a.suffix || null, literal: false, raw: null }));
-  }
-  const plainAuthors = (ref) => refAuthors(ref).map((a) => ({
-    family: a.literal ? a.raw : a.family, given: a.given.join(" "), suffix: a.suffix, literal: a.literal,
-  }));
-  // Bibliography order: family name, then year, then title.
-  function byFamilyName(a, b) {
-    const name = (r) => refAuthors(r).map((x) => [x.literal ? x.raw : x.family, ...x.given].join(" ")).join(" ");
-    const [na, nb] = [name(a), name(b)];
-    if (!na !== !nb) return na ? -1 : 1;
-    return na.localeCompare(nb, "en", { sensitivity: "base" })
-      || (a.year || 0) - (b.year || 0) || String(a.title).localeCompare(String(b.title), "en");
-  }
   // The references an export or a bibliography covers: chosen ones, a
   // collection, a tag, or the whole library.
   function refsInScope(s, userId, params) {
@@ -749,324 +734,6 @@ export default function registerResearchActions(registerLensAction) {
     const all = s.references.get(userId) || [];
     const tag = rfClean(params.tag, 40).toLowerCase();
     return tag ? { refs: all.filter((r) => (r.tags || []).includes(tag)), scope: tag } : { refs: [...all], scope: "library" };
-  }
-
-  // ── S7 (F10): citation strictness — CSL-as-data ────────────────────
-  // The four styles genuinely reformatted before S7, but the output was
-  // not strict: APA printed full first names ("David Silver, Aja
-  // Huang, …") where APA requires surnames + initials. Style rules now
-  // live in CITATION_STYLES as data (author form, list truncation /
-  // et-al rule, separators, year placement, title casing, DOI form),
-  // and formatCitation — the ONE engine behind reference-detail,
-  // cite-format, bibliography-build and generate-bibliography —
-  // consumes the table. No external CSL processor and no new
-  // dependency: the style set is small and the rules are data, per
-  // research.md §7 S7 ("CSL-as-data rather than hand-rolled formats").
-  //
-  // Stored refs carry authors as ONE display string in natural order
-  // ("David Silver, Aja Huang, …"): every importer joins display names
-  // with ", " (Crossref maps given+family, OpenAlex uses display_name,
-  // the arXiv parser takes feed names). parseAuthors therefore treats
-  // comma/semicolon segments as natural-order names, with two guarded
-  // recognitions for hand-entered inverted text: alternating
-  // "Family, Initials" pairs ("Vaswani, A.", "Silver, D., Hassabis,
-  // D."), and a lone single-token "Family, Given…" pair ("Silver,
-  // David" — the manual-add fixture form). Anything that cannot be
-  // split safely — a single token, an organisation, an all-caps name —
-  // is kept literal and renders exactly as stored: the parser never
-  // invents a split it cannot justify.
-  const NAME_PARTICLES = new Set(["van", "von", "der", "den", "ten", "ter", "de", "del", "della", "di", "da", "du", "la", "le", "bin", "ibn", "al"]);
-  const NAME_SUFFIXES = { jr: "Jr.", sr: "Sr.", ii: "II", iii: "III", iv: "IV" };
-  const ORG_TOKENS = new Set(["university", "institute", "institution", "organization", "organisation", "association", "society", "committee", "commission", "council", "foundation", "consortium", "group", "team", "corporation", "company", "inc", "ltd", "llc", "gmbh", "laboratory", "laboratories", "centre", "center", "department", "ministry", "agency", "academy", "college", "school", "hospital", "press", "publishers", "publishing", "editors", "editorial", "board", "network", "initiative", "project", "consortium"]);
-  const isInitialsOnly = (seg) => seg.length > 0 && seg.split(/\s+/).every((t) => /^(\p{Lu}\.)+$/u.test(t) || /^\p{Lu}$/u.test(t));
-
-  function splitSuffix(tokens) {
-    const out = [...tokens];
-    let suffix = null;
-    while (out.length > 1) {
-      const key = out[out.length - 1].toLowerCase().replace(/\.$/, "");
-      if (NAME_SUFFIXES[key]) { suffix = NAME_SUFFIXES[key]; out.pop(); } else break;
-    }
-    return { tokens: out, suffix };
-  }
-  function makeInvertedAuthor(familyRaw, givenTokens) {
-    const fam = splitSuffix(familyRaw.split(/\s+/).filter(Boolean));
-    return { family: fam.tokens.join(" "), given: givenTokens, suffix: fam.suffix, literal: false, raw: null };
-  }
-  function parseNaturalAuthor(seg) {
-    const tokens = seg.split(/\s+/).filter(Boolean);
-    if (tokens.length <= 1) return { family: tokens[0] || seg, given: [], suffix: null, literal: true, raw: seg };
-    // Organisations and all-caps names render as stored, never split.
-    const plain = tokens.map((t) => t.toLowerCase().replace(/[^\p{L}]/gu, ""));
-    if (plain.some((t) => ORG_TOKENS.has(t))) return { family: seg, given: [], suffix: null, literal: true, raw: seg };
-    if (seg === seg.toUpperCase() && /\p{L}{2,}/u.test(seg)) return { family: seg, given: [], suffix: null, literal: true, raw: seg };
-    const { tokens: rest, suffix } = splitSuffix(tokens);
-    if (rest.length <= 1) return { family: rest[0] || seg, given: [], suffix, literal: true, raw: seg };
-    // Family name = last token plus any preceding name particles
-    // ("George van den Driessche" → family "van den Driessche"),
-    // always leaving at least one given-name token.
-    let famStart = rest.length - 1;
-    while (famStart > 1 && NAME_PARTICLES.has(rest[famStart - 1].toLowerCase())) famStart -= 1;
-    return { family: rest.slice(famStart).join(" "), given: rest.slice(0, famStart), suffix, literal: false, raw: null };
-  }
-  function parseAuthors(rawAuthors) {
-    const raw = rfClean(rawAuthors, AUTHORS_MAX);
-    if (!raw) return [];
-    // Semicolons part people, so a comma between them is "Family, Given" or a
-    // suffix: "Vaswani, Ashish; Shazeer, Noam" is two people, not four.
-    if (raw.includes(";")) {
-      return raw.split(";").map((p) => p.trim().replace(/^(?:and|&)\s+/i, "")).filter((p) => p && !/^et\s+al\.?$/i.test(p)).flatMap((p) => {
-        const [family, given, more, extra] = p.split(",").map((x) => x.trim());
-        const suffix = more && NAME_SUFFIXES[more.toLowerCase().replace(/\.$/, "")];
-        if (!family || !given || extra || (more && !suffix)) return parseAuthors(p);
-        if (NAME_SUFFIXES[given.toLowerCase().replace(/\.$/, "")]) return [parseNaturalAuthor(`${family} ${given}`)];
-        const a = makeInvertedAuthor(family, given.split(/\s+/));
-        return [suffix ? { ...a, suffix } : a];
-      });
-    }
-    const segments = raw
-      .replace(/\bet\s+al\.?\s*$/i, "")
-      .split(/\s*,\s*|\s+&\s+/)
-      .map((s) => s.replace(/^and\s+/i, "").trim())
-      .filter((s) => s && !/^et\s+al\.?$/i.test(s));
-    if (!segments.length) return [];
-    // Inverted text, recognised only when the pattern is unambiguous:
-    // an even run of segments alternating family / initials-only, or a
-    // lone pair whose first segment is a single token ("Silver, David"
-    // / "Silver, David J") — importers never produce either shape for
-    // a multi-author natural-order list (their first segment always
-    // carries a given name), so the recognition cannot misfire on
-    // imported records.
-    if (segments.length >= 2 && segments.length % 2 === 0) {
-      let inverted = true;
-      for (let i = 0; i < segments.length; i += 2) {
-        if (isInitialsOnly(segments[i]) || !isInitialsOnly(segments[i + 1])) { inverted = false; break; }
-      }
-      if (inverted) {
-        const out = [];
-        for (let i = 0; i < segments.length; i += 2) out.push(makeInvertedAuthor(segments[i], segments[i + 1].split(/\s+/)));
-        return out;
-      }
-    }
-    if (segments.length === 2 && !segments[0].includes(" ")) {
-      return [makeInvertedAuthor(segments[0], segments[1].split(/\s+/))];
-    }
-    return segments.map(parseNaturalAuthor);
-  }
-  function initialGroups(author) {
-    return author.given
-      .map((tok) => tok.split("-").map((part) => {
-        const m = part.match(/\p{L}/u);
-        return m ? m[0].toUpperCase() : "";
-      }).filter(Boolean))
-      .filter((g) => g.length);
-  }
-  // "C. J." — hyphenated given names keep the hyphen: "Jean-Luc" → "J.-L."
-  const initialsSpaced = (a) => initialGroups(a).map((g) => g.map((l) => `${l}.`).join("-")).join(" ");
-  const initialsCompact = (a) => initialGroups(a).flat().join("");
-  function authorApaForm(a) {
-    if (a.literal) return a.raw;
-    const ini = initialsSpaced(a);
-    let out = ini ? `${a.family}, ${ini}` : a.family;
-    if (a.suffix) out += `, ${a.suffix}`;
-    return out;
-  }
-  function authorInvertedFull(a) {
-    if (a.literal) return a.raw;
-    const given = a.given.join(" ");
-    let out = given ? `${a.family}, ${given}` : a.family;
-    if (a.suffix) out += `, ${a.suffix}`;
-    return out;
-  }
-  function authorNaturalForm(a) {
-    if (a.literal) return a.raw;
-    const given = a.given.join(" ");
-    let out = given ? `${given} ${a.family}` : a.family;
-    if (a.suffix) out += ` ${a.suffix}`;
-    return out;
-  }
-  function authorVancouverForm(a) {
-    if (a.literal) return a.raw;
-    const ini = initialsCompact(a);
-    let out = ini ? `${a.family} ${ini}` : a.family;
-    if (a.suffix) out += ` ${a.suffix}`;
-    return out;
-  }
-  function formatAuthorList(authors, def) {
-    let forms;
-    if (def.authorForm === "first-inverted-rest-natural") {
-      forms = authors.map((a, i) => (i === 0 ? authorInvertedFull(a) : authorNaturalForm(a)));
-    } else if (def.authorForm === "family-initials-compact") {
-      forms = authors.map(authorVancouverForm);
-    } else {
-      forms = authors.map(authorApaForm);
-    }
-    if (def.etAl && authors.length >= def.etAl.minAuthors) {
-      return `${forms.slice(0, def.etAl.listCount).join(def.separator)}, et al.`;
-    }
-    if (def.ellipsisAfter && authors.length > def.ellipsisAfter) {
-      // APA 7 §9.8: 21+ authors → first 19, an ellipsis, the last one.
-      return `${forms.slice(0, def.ellipsisAfter - 1).join(def.separator)}, … ${forms[forms.length - 1]}`;
-    }
-    if (forms.length === 1) return forms[0];
-    if (def.lastSeparator) return forms.slice(0, -1).join(def.separator) + def.lastSeparator + forms[forms.length - 1];
-    return forms.join(def.separator);
-  }
-  const HEADLINE_MINOR = new Set(["a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "at", "by", "from", "in", "into", "of", "off", "on", "onto", "out", "over", "past", "to", "up", "upon", "with", "as", "via", "per"]);
-  function capFirstLetter(s, from = 0) {
-    const rest = s.slice(from);
-    const idx = rest.search(/\p{L}/u);
-    if (idx < 0) return s;
-    const i = from + idx;
-    return s.slice(0, i) + rest[idx].toUpperCase() + s.slice(i + 1);
-  }
-  // APA sentence case: capitalise the first word and the first word of
-  // a subtitle. The rest of the title is left EXACTLY as stored —
-  // downcasing would corrupt proper nouns the record carries ("Go",
-  // "COVID-19"), so the transform only ever raises, never lowers.
-  function sentenceCaseTitle(t) {
-    if (!t) return t;
-    let out = capFirstLetter(t);
-    const colon = out.indexOf(": ");
-    if (colon >= 0) out = capFirstLetter(out, colon + 2);
-    return out;
-  }
-  function headlineCaseTitle(t) {
-    if (!t) return t;
-    const parts = t.split(/(\s+)/);
-    const wordIdx = [];
-    parts.forEach((p, i) => { if (p.trim()) wordIdx.push(i); });
-    let prevEndsColon = true; // first word always capitalised
-    for (const i of wordIdx) {
-      const w = parts[i];
-      const isLast = i === wordIdx[wordIdx.length - 1];
-      const minor = !prevEndsColon && !isLast && HEADLINE_MINOR.has(w.toLowerCase().replace(/[^\p{L}]/gu, ""));
-      if (!minor) {
-        parts[i] = w.split("-").map((part, j) =>
-          (j > 0 && HEADLINE_MINOR.has(part.toLowerCase())) || /\p{Lu}/u.test(part.slice(1))
-            ? part : capFirstLetter(part)).join("-");
-      }
-      prevEndsColon = /:$/.test(w);
-    }
-    return parts.join("");
-  }
-  const withDot = (s) => (/[.!?…]$/.test(s) ? s : `${s}.`);
-  // Author lists can already end a sentence ("…, et al."); never double it.
-  const endSentence = (s) => (/[.!?…]$/.test(s) ? s : `${s}.`);
-  const quotedTitle = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
-
-  // The style table (CSL-as-data). journalForm is "as-stored" for every
-  // style: the records carry no abbreviation source (Vancouver's NLM
-  // abbreviations are not in the data), so no style invents one.
-  const CITATION_STYLES = {
-    apa: {
-      authorForm: "family-initials", // Silver, D.
-      separator: ", ", lastSeparator: ", & ",
-      ellipsisAfter: 20,
-      year: "paren-after-authors", titleCase: "sentence", journalForm: "as-stored",
-      doi: "url", // https://doi.org/…
-    },
-    mla: {
-      authorForm: "first-inverted-rest-natural", // Silver, David / David Silver
-      separator: ", ", lastSeparator: ", and ",
-      etAl: { minAuthors: 3, listCount: 1 },
-      year: "end-after-journal", titleCase: "headline", journalForm: "as-stored",
-      doi: "url-end",
-    },
-    chicago: {
-      authorForm: "first-inverted-rest-natural",
-      separator: ", ", lastSeparator: ", and ",
-      etAl: { minAuthors: 11, listCount: 7 }, // bibliography: ≤10 listed in full
-      year: "paren-after-journal", titleCase: "headline", journalForm: "as-stored",
-      doi: "url-end",
-    },
-    vancouver: {
-      authorForm: "family-initials-compact", // Silver D
-      separator: ", ", lastSeparator: null,
-      etAl: { minAuthors: 7, listCount: 6 },
-      year: "after-journal", titleCase: "as-stored", journalForm: "as-stored",
-      doi: "doi-tag", // doi:10.…
-    },
-  };
-  const CITATION_STYLE_NAMES = [...Object.keys(CITATION_STYLES), "bibtex", "ris"];
-
-  function formatCitation(ref, style) {
-    const year = ref.year || "n.d.";
-    const title = rfClean(ref.title, 400);
-    const journal = rfClean(ref.journal, 200) || (isArxivPreprint(ref) ? "arXiv" : "");
-    // A paper only on arXiv is cited by its arXiv number, with the DOI arXiv
-    // registers for it, so a reader can always find it.
-    const preprintId = isArxivPreprint(ref) ? arxivIdOf(ref) : null;
-    const doi = rfClean(ref.doi, 120) || (preprintId ? arxivDoi(preprintId) : "");
-    // FIX-research-007: the bibliographic locator (volume / issue / pages)
-    // is part of every journal style — APA wants "Journal, 50(3), 367",
-    // MLA "vol. 50, no. 3, ... pp. 367", Chicago "50, no. 3 (year): 367",
-    // Vancouver "year;50(3):367". Refs predating the storage fix simply
-    // lack the fields and format as before.
-    const volume = rfClean(ref.volume, 40);
-    const issue = rfClean(ref.issue, 40);
-    const pages = rfClean(ref.pages, 60);
-    const pageLabel = pages ? (/[-–—]/.test(pages) ? `pp. ${pages}` : `p. ${pages}`) : "";
-    if (style === "bibtex") return toBibtex(ref, plainAuthors(ref));
-    if (style === "ris") return toRis(ref, plainAuthors(ref)).trimEnd();
-    const def = CITATION_STYLES[style] || CITATION_STYLES.apa;
-    const parsed = refAuthors(ref);
-    const authorStr = parsed.length ? formatAuthorList(parsed, def) : "Unknown";
-    const titleOut = def.titleCase === "sentence" ? sentenceCaseTitle(title)
-      : def.titleCase === "headline" ? headlineCaseTitle(title) : title;
-    switch (style) {
-      case "mla": {
-        let out = `${endSentence(authorStr)} "${quotedTitle(titleOut)}"`;
-        if (journal) {
-          out += ` ${journal},`;
-          if (volume) out += ` vol. ${volume},`;
-          if (issue) out += ` no. ${issue},`;
-        }
-        out += ` ${year}`;
-        if (pages) out += `, ${pageLabel}`;
-        if (doi) out += `, https://doi.org/${doi}`;
-        return `${out}.`;
-      }
-      case "chicago": {
-        let out = `${endSentence(authorStr)} "${quotedTitle(titleOut)}"`;
-        if (journal) {
-          out += ` ${journal}`;
-          if (volume) out += ` ${volume}`;
-          if (issue) out += `, no. ${issue}`;
-        }
-        out += ` (${year})`;
-        if (pages) out += `: ${pages}`;
-        out += `.`;
-        if (doi) out += ` https://doi.org/${doi}.`;
-        return out;
-      }
-      case "vancouver": {
-        let out = `${endSentence(authorStr)} ${withDot(titleOut)}`;
-        if (journal) out += ` ${withDot(journal)}`;
-        out += ` ${year}`;
-        if (volume) {
-          out += `;${volume}`;
-          if (issue) out += `(${issue})`;
-          if (pages) out += `:${pages}`;
-        }
-        out += `.`;
-        if (doi) out += ` doi:${doi}.`;
-        return out;
-      }
-      case "apa":
-      default: {
-        let out = `${authorStr} (${year}). ${withDot(preprintId ? `${titleOut} (arXiv:${preprintId})` : titleOut)}`;
-        if (journal) {
-          let seg = journal;
-          if (volume) seg += `, ${volume}`;
-          if (issue && volume) seg += `(${issue})`;
-          if (pages) seg += `, ${pages}`;
-          out += ` ${withDot(seg)}`;
-        }
-        if (doi) out += ` https://doi.org/${doi}`;
-        return out;
-      }
-    }
   }
 
   // ── References ──────────────────────────────────────────────────────
@@ -1183,6 +850,7 @@ export default function registerResearchActions(registerLensAction) {
     for (const c of s.collections.get(userId) || []) c.referenceIds = c.referenceIds.filter((x) => x !== params.id);
     for (const r of arr) r.relatedIds = r.relatedIds.filter((x) => x !== params.id);
     saveResearchState();
+    forgetPaperText(ctx?.db, userId, params.id);
     return { ok: true, result: { deleted: params.id } };
   });
 
@@ -1389,7 +1057,7 @@ export default function registerResearchActions(registerLensAction) {
     if (!ref) return { ok: false, error: "reference not found" };
     const style = CITATION_STYLE_NAMES.includes(String(params.style).toLowerCase())
       ? String(params.style).toLowerCase() : "apa";
-    return { ok: true, result: { style, citation: formatCitation(ref, style), key: citationKey(ref) } };
+    return { ok: true, result: { style, citation: formatCitation(ref, style), html: formatCitationHtml(ref, style), key: citationKey(ref) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -1407,6 +1075,7 @@ export default function registerResearchActions(registerLensAction) {
       ok: true,
       result: {
         style, count: entries.length,
+        html: style === "bibtex" || style === "ris" ? null : refs.map((r) => `<p>${formatCitationHtml(r, style)}</p>`).join(""),
         entries,
         bibliography: entries.join(style === "bibtex" ? "\n\n" : "\n"),
       },
@@ -1414,6 +1083,24 @@ export default function registerResearchActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+  // Everything a word processor needs: the styles, and a whole document's citations at once.
+  registerLensAction("research", "cite-styles", () => ({ ok: true, result: { styles: STYLE_LIST } }));
+  registerLensAction("research", "cite-document", (ctx, _a, params = {}) => {
+    try {
+      const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const style = String(params.style || "apa").toLowerCase();
+      const marks = Array.isArray(params.citations) ? params.citations : null;
+      if (!marks) return { ok: false, error: "citations must be a list" };
+      if (marks.length > 5000 || marks.some((m) => !Array.isArray(m?.ids) || m.ids.length > 100)) return { ok: false, error: "That document has more citations than Concord can update at once.", reason: "too_many" };
+      const mine = new Map((s.references.get(rfAid(ctx)) || []).map((r) => [r.id, r]));
+      const out = citeDocument(marks.map((m) => ({ ids: m.ids.map(String), page: m.page })), style, (id) => mine.get(id) || null);
+      return out ? { ok: true, result: { style, ...out } } : { ok: false, error: "That style isn’t available for documents. Pick another.", reason: "style" };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  const mine = { state: getResearchStateExt, actor: researchActor };
+  registerAskActions(registerLensAction, mine);
+  registerWriterKeys(registerLensAction, mine);
   registerPaperActions(registerLensAction, {
     state: getResearchStateExt, save: saveResearchState, actor: researchActor, findDuplicate: findDuplicateRef,
     facts: checkedFacts, key: citationKey, cite: citeAs,
@@ -1780,6 +1467,7 @@ export default function registerResearchActions(registerLensAction) {
     rfListB(s.pdfs, userId).push(attachment);
     ref.hasPdf = true;
     saveResearchState();
+    forgetPaperText(ctx?.db, userId, ref.id); // a new PDF is read afresh
     return { ok: true, result: { attachment } };
   });
 
@@ -1803,6 +1491,7 @@ export default function registerResearchActions(registerLensAction) {
     const ref = findRef(s, userId, removed.referenceId);
     if (ref && !stillHas) ref.hasPdf = false;
     saveResearchState();
+    forgetPaperText(ctx?.db, userId, removed.referenceId); // read again from whatever PDF is left
     return { ok: true, result: { deleted: params.id } };
   });
 
@@ -2463,11 +2152,8 @@ Respond ONLY with strict JSON: {"rows":[{"paper":<index 1-based>,${dimensions.ma
 Keep each cell under 200 characters. Use only information present in the abstract; write "Not reported" if absent.
 
 ${corpus}`;
-        const out = await llm.chat(prompt, { maxTokens: 2000, temperature: 0.2 });
-        const txt = typeof out === "string" ? out : (out?.content || out?.text || "");
-        const jsonMatch = txt.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
+        const parsed = jsonIn(await askModel(llm, { prompt, maxTokens: 2000 }));
+        if (parsed) {
           if (Array.isArray(parsed.rows)) {
             const byPaper = new Map(parsed.rows.map((r) => [Number(r?.paper) - 1, r]));
             // One row for every paper asked about. A paper with no abstract gave
@@ -2557,8 +2243,7 @@ ${corpus}`;
     if (llm && typeof llm.chat === "function" && process.env.CONCORD_RESEARCH_GENERATE_LLM !== "0") {
       try {
         const prompt = `You are a research-methods advisor. Give a concise, rigorous analysis of this ${kind}:\n\n"${hypothesis}"\n\nCover: key constructs, a testable framing (variables + null hypothesis), a suitable study design, operationalization, threats to validity, and concrete next steps. Use markdown headings. Be specific; do not invent citations.`;
-        const out = await llm.chat(prompt, { maxTokens: 900, temperature: 0.4 });
-        const content = (typeof out === "string" ? out : (out?.content || out?.text || "")).trim();
+        const content = await askModel(llm, { prompt, maxTokens: 900, temperature: 0.4 });
         if (content) return { ok: true, result: { title, content, mode: "llm" } };
       } catch (_e) { /* fall through to deterministic */ }
     }

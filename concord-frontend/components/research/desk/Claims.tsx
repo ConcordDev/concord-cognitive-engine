@@ -8,7 +8,7 @@ import { LensAsync, LensDialog, LensError, LensLoading, statusOf } from '@/compo
 import { call, download, when, type Source } from './data';
 import { claimKeys, STANDING, want, type Claim, type ClaimRow, type Point } from './claims';
 import { ClaimMargin } from './ClaimMargin';
-import { savedStyle } from './Margin';
+import { savedStyle } from './cite-styles';
 import { StandingMark } from './Tick';
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
