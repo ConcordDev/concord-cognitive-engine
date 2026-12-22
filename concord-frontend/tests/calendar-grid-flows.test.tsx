@@ -191,15 +191,11 @@ describe('the margin', () => {
   });
 
   it('shows the event in every view, and says so when the calendar cannot load', async () => {
-    // The agenda lists only events that have not started yet, so a "today at
-    // 10:00" event vanished from it whenever this ran after 10:00. Pin the
-    // clock (Date only; timers stay real) to 08:00 today.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    const eight = new Date(); eight.setHours(8, 0, 0, 0);
-    vi.setSystemTime(eight);
+    // The event is at 10:00 today and the agenda lists only what has not started,
+    // so hold the clock at 08:00: on the real clock this failed after 10:00.
+    vi.useFakeTimers({ toFake: ['Date'], now: +start - 26 * 3_600_000 });
     onTestFinished(() => { vi.useRealTimers(); });
-    const ten = new Date(eight); ten.setHours(10, 0, 0, 0);
-    h.replies['events-list'] = ok({ events: [event({ start: ten.toISOString(), end: new Date(+ten + 3_600_000).toISOString() })] });
+    h.replies['events-list'] = ok({ events: [event({ start: new Date(+start - 86_400_000).toISOString(), end: new Date(+start - 82_800_000).toISOString() })] });
     const { unmount } = render(<CalendarGridWorkbench />);
     for (const v of ['month', 'week', 'day', 'agenda']) {
       await click(v);

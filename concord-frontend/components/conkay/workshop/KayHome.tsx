@@ -79,8 +79,8 @@ export function KayHome({ c, onSend, onDraft, draft, onOpenWorkshop }: {
             <ul className="mt-2.5 flex flex-wrap gap-1.5">
               {g.starters.map((s) => (
                 <li key={s.label}>
-                  <button type="button" onClick={() => pick(s)} disabled={c.busy}
-                    className="rounded-full border border-[color:var(--ws-line-strong)] px-3 py-1 text-[12.5px] text-[color:var(--ws-text)] transition-colors hover:border-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-50"
+                  <button type="button" onClick={() => pick(s)} title={c.busy ? 'Kay is busy — this queues and runs next' : undefined}
+                    className="rounded-full border border-[color:var(--ws-line-strong)] px-3 py-1 text-[12.5px] text-[color:var(--ws-text)] transition-colors hover:border-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]"
                     data-testid="kay-starter">
                     {s.label}{s.text.endsWith(' ') && !s.label.endsWith('…') ? '…' : ''}
                   </button>
@@ -102,16 +102,16 @@ export function KayHome({ c, onSend, onDraft, draft, onOpenWorkshop }: {
         <button type="button" onClick={onOpenWorkshop}
           className="flex items-center gap-1.5 rounded-full border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[12.5px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)]"
           data-testid="open-workshop">
-          <Boxes className="h-4 w-4" aria-hidden /> Open the Workshop
+          <Boxes className="h-4 w-4" aria-hidden /> Open the Proving Ground
         </button>
       </div>
       <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         <KayLog c={c} variant="home" empty={welcome} />
       </div>
       <div className="w-full max-w-3xl pt-2">
-        <VoiceComposer variant="workshop" busy={c.busy} onSend={onSend} speakText={c.speak} draft={draft}
-          placeholder="Ask Kay anything — an idea to pressure-test, a question, something to make"
-          hint="Type, or tap the ring and talk. Enter sends." />
+        <VoiceComposer variant="workshop" busy={false} onSend={onSend} speakText={c.speak} draft={draft}
+          placeholder={c.busy ? 'Kay is working — send anyway and it queues, visibly, in order' : 'Ask Kay anything — an idea to pressure-test, a question, something to make'}
+          hint={c.queue.length ? `${c.queue.length} queued — runs next, in order. Cancel in the log.` : c.busy ? 'Kay is working. A follow-up queues and runs after this run.' : 'Type, or tap the ring and talk. Enter sends.'} />
       </div>
     </div>
   );

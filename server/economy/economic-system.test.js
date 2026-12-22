@@ -37,6 +37,11 @@ import { distributeFee, getFeeSplitBalances } from "./fee-split.js";
 import { runTreasuryReconciliation } from "./treasury-reconciliation.js";
 import logger from '../logger.js';
 
+// Settlement-math subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 // Citation registration is consent-gated (see lib/consent.js#canCiteDtu and
 // the CLAUDE.md "Citation requires consent" invariant) — registerCitation()
 // queries the real `user_consent` table (created by migration 032) unless

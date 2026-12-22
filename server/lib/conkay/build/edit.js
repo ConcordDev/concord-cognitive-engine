@@ -152,19 +152,32 @@ function followMemberLength(ir, partId, lengthValue, applied) {
   }
 }
 
-/** Parts that are frame members but whose length no longer matches the span they model. */
+/**
+ * Parts that are frame members but whose length no longer matches the span
+ * they model. One part split into several members (a beam with a joint at
+ * its midspan load) matches when the members' lengths add up to the part.
+ */
 export function memberLengthMismatches(compiledGraph) {
   const out = [];
   for (const n of compiledGraph.nodes.values()) {
     const fm = n.props?.frameModel;
     if (!fm?.members) continue;
+    const byPart = new Map();
     for (const m of fm.members) {
       const part = m.part ? compiledGraph.node(m.part) : null;
       const L = part?.geometry?.length;
       const ni = fm.nodes.find((x) => x.id === m.i), nj = fm.nodes.find((x) => x.id === m.j);
       if (!(L > 0) || !ni || !nj) continue;
       const d = Math.hypot(nj.x - ni.x, nj.y - ni.y, nj.z - ni.z);
-      if (Math.abs(d - L) > 0.01 * L) out.push({ target: n.id, member: m.id, part: m.part, spanM: d, lengthM: L });
+      if (!byPart.has(m.part)) byPart.set(m.part, { L, members: [] });
+      byPart.get(m.part).members.push({ m, d });
+    }
+    for (const [partId, { L, members }] of byPart) {
+      const total = members.reduce((s, x) => s + x.d, 0);
+      if (Math.abs(total - L) <= 0.01 * L) continue;
+      for (const { m, d } of members) {
+        if (Math.abs(d - L) > 0.01 * L) out.push({ target: n.id, member: m.id, part: partId, spanM: d, lengthM: L });
+      }
     }
   }
   return out;

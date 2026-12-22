@@ -39,7 +39,7 @@ describe("consulting.invoice-* (invoicing from logged time)", () => {
     assert.equal(r.result.invoice.subtotal, 1600);
     assert.equal(r.result.invoice.tax, 160);
     assert.equal(r.result.invoice.total, 1760);
-    assert.equal(r.result.invoice.status, "issued");
+    assert.equal(r.result.invoice.status, "draft"); // changed on purpose: invoices start as drafts
     assert.equal(r.result.invoice.lineItems.length, 2);
   });
 
@@ -61,11 +61,48 @@ describe("consulting.invoice-* (invoicing from logged time)", () => {
     const eng = makeEngagement();
     call("time-log", ctxA, { engagementId: eng.id, hours: 2 });
     const inv = call("invoice-create", ctxA, { engagementId: eng.id }).result.invoice;
+    assert.equal(call("invoice-mark-paid", ctxA, { id: inv.id }).error, "invoice_not_issued");
+    assert.equal(call("invoice-issue", ctxA, { id: inv.id }).ok, true);
     const paid = call("invoice-mark-paid", ctxA, { id: inv.id });
     assert.equal(paid.ok, true);
     assert.equal(paid.result.invoice.status, "paid");
     const list = call("invoice-list", ctxA, {});
     assert.equal(list.result.collected, 400);
+  });
+
+  it("a draft can be deleted; an issued invoice is voided, never deleted, and its time is freed", () => {
+    const eng = makeEngagement();
+    call("time-log", ctxA, { engagementId: eng.id, hours: 1 });
+    const d = call("invoice-create", ctxA, { engagementId: eng.id }).result.invoice;
+    assert.equal(call("invoice-delete", ctxA, { id: d.id }).ok, true);
+    const inv = call("invoice-create", ctxA, { engagementId: eng.id }).result.invoice;
+    assert.equal(call("invoice-void", ctxA, { id: inv.id }).error, "invoice_not_voidable");
+    call("invoice-issue", ctxA, { id: inv.id });
+    assert.equal(call("invoice-list", ctxA, {}).result.outstanding, 200);
+    assert.equal(call("invoice-delete", ctxA, { id: inv.id }).error, "invoice_not_draft");
+    assert.equal(call("invoice-void", ctxA, { id: inv.id }).result.invoice.status, "void");
+    assert.equal(call("invoice-list", ctxA, {}).result.outstanding, 0);
+    assert.equal(call("invoice-create", ctxA, { engagementId: eng.id }).ok, true, "time is billable again after a void");
+  });
+
+  it("money is to the cent: 36 s at $85/h is $0.85 in the log, the list and the dashboard", () => {
+    const eng = call("engagement-create", ctxA, { name: "Cents", client: "Acme", rate: 85 }).result.engagement;
+    const e = call("time-log", ctxA, { engagementId: eng.id, hours: 0.01 });
+    assert.equal(e.result.billed, 0.85);
+    const row = call("engagement-list", ctxA, {}).result.engagements.find((x) => x.id === eng.id);
+    assert.equal(row.billed, 0.85);
+    assert.equal(row.unbilled, 0.85);
+    assert.equal(row.invoiced, 0);
+    assert.equal(call("consulting-dashboard", ctxA, {}).result.billed, 0.85);
+  });
+
+  it("deleting an engagement with time says how many entries go with it", () => {
+    const eng = makeEngagement();
+    call("time-log", ctxA, { engagementId: eng.id, hours: 1 });
+    call("time-log", ctxA, { engagementId: eng.id, hours: 2 });
+    const r = call("engagement-delete", ctxA, { id: eng.id });
+    assert.equal(r.entries, 2);
+    assert.match(r.message, /2 time entries/);
   });
 
   it("exports a printable invoice document", () => {
@@ -106,18 +143,36 @@ describe("consulting.proposal-* (builder + e-signature)", () => {
     assert.ok(list.result.proposals[0].completeness > 0);
   });
 
-  it("captures an e-signature and flips status to accepted", () => {
-    const id = call("proposal-create", ctxA, { title: "P" }).result.proposal.id;
-    const signed = call("proposal-sign", ctxA, { id, signerName: "Jane Client" });
+  it("the owner cannot sign; the client signs from their own link, which creates the engagement", () => {
+    const id = call("proposal-create", ctxA, { title: "P", client: "Acme", value: 5000 }).result.proposal.id;
+    // Changed on purpose (dossier step 9): proposal-sign by the owner is refused.
+    assert.equal(call("proposal-sign", ctxA, { id, signerName: "Jane Client" }).error, "client_must_sign");
+    const sent = call("proposal-send", ctxA, { id }).result.proposal;
+    assert.equal(sent.status, "sent");
+    assert.match(sent.signToken, /^[A-Za-z0-9_-]{32}$/);
+    const anon = { actor: null };
+    const view = call("proposal-view", anon, { token: sent.signToken });
+    assert.equal(view.result.proposal.title, "P");
+    assert.equal(view.result.proposal.signToken, undefined);
+    assert.equal(call("proposal-client-sign", anon, { token: sent.signToken, signerName: "Jane Client" }).error, "consent_required");
+    assert.equal(call("proposal-client-sign", anon, { token: sent.signToken, consent: true }).error, "name_required");
+    const signed = call("proposal-client-sign", anon, { token: sent.signToken, signerName: "Jane Client", consent: true, ip: "203.0.113.9" });
     assert.equal(signed.ok, true);
     assert.equal(signed.result.proposal.status, "accepted");
-    assert.equal(signed.result.proposal.signature.signerName, "Jane Client");
+    const mine = call("proposal-list", ctxA, {}).result.proposals[0];
+    assert.equal(mine.signature.ip, "203.0.113.9");
+    const engs = call("engagement-list", ctxA, {}).result.engagements;
+    assert.equal(engs.length, 1);
+    assert.equal(engs[0].id, mine.engagementId);
+    assert.equal(call("proposal-client-sign", anon, { token: sent.signToken, signerName: "X", consent: true }).error, "already_signed");
   });
 
-  it("rejects a signature without a signer name", () => {
+  it("an unknown or expired proposal link finds nothing", () => {
     const id = call("proposal-create", ctxA, { title: "P" }).result.proposal.id;
-    const r = call("proposal-sign", ctxA, { id });
-    assert.equal(r.ok, false);
+    const sent = call("proposal-send", ctxA, { id, expiresInDays: 1 }).result.proposal;
+    assert.equal(call("proposal-view", { actor: null }, { token: "nope" }).error, "link_not_found");
+    globalThis._concordSTATE.consultingLens.proposals.get("user_a")[0].signExpiresAt = new Date(Date.now() - 1000).toISOString();
+    assert.equal(call("proposal-view", { actor: null }, { token: sent.signToken }).error, "link_expired");
   });
 
   it("deletes a proposal", () => {
@@ -266,12 +321,25 @@ describe("consulting.profitability-report", () => {
 });
 
 describe("consulting.portal-* (client portal)", () => {
+  it("share tokens are 192-bit random, unique, and can be revoked or set to expire", () => {
+    const a = call("portal-share", ctxA, { title: "A", client: "Acme", expiresInDays: 7 }).result.share;
+    const b = call("portal-share", ctxA, { title: "B", client: "Acme" }).result.share;
+    assert.match(a.shareToken, /^[A-Za-z0-9_-]{32}$/);
+    assert.notEqual(a.shareToken, b.shareToken);
+    assert.ok(Date.parse(a.expiresAt) > Date.now());
+    assert.equal(b.expiresAt, null);
+    const r = call("portal-revoke", ctxA, { id: a.id });
+    assert.equal(r.ok, true);
+    assert.ok(r.result.share.revokedAt);
+    assert.equal(call("portal-revoke", ctxA, { id: "nope" }).ok, false);
+  });
   it("shares a deliverable and collects an external approval", () => {
     const eng = makeEngagement();
     const share = call("portal-share", ctxA, { title: "Phase 1 Report", engagementId: eng.id, client: "Acme", summary: "Findings" });
     assert.equal(share.ok, true);
     assert.equal(share.result.share.approvalStatus, "awaiting");
-    const resp = call("portal-respond", ctxA, { id: share.result.share.id, decision: "approved", respondedBy: "Jane" });
+    // The client answers through their own token; the owner has no way to answer for them.
+    const resp = call("portal-client-respond", { actor: null }, { token: share.result.share.shareToken, decision: "approved", name: "Jane" });
     assert.equal(resp.ok, true);
     assert.equal(resp.result.share.approvalStatus, "approved");
     const list = call("portal-list", ctxA, {});
@@ -280,7 +348,7 @@ describe("consulting.portal-* (client portal)", () => {
 
   it("rejects an invalid portal decision", () => {
     const share = call("portal-share", ctxA, { title: "Doc", client: "Acme" }).result.share;
-    const r = call("portal-respond", ctxA, { id: share.id, decision: "maybe" });
+    const r = call("portal-client-respond", { actor: null }, { token: share.shareToken, decision: "maybe", name: "Jane" });
     assert.equal(r.ok, false);
   });
 

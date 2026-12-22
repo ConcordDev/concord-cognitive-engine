@@ -10,32 +10,48 @@
 // Quantities may be unit strings in any unit ("3/4 in", "2 fl oz", "70 °F").
 // Constants (strength, density, resistivity, conductivity…) come from the
 // material library or carry a source; a missing one is a lookup or a question.
+//
+// Every family declares `solvers`: the exact registry ids its guide + example
+// teach. The twelve original families taught 21 graph-capable solvers
+// (2026-12-20 inventory); catalogue-domains.js teaches the rest (135/135
+// graph-capable incl. bracket.plate), and DIRECT_CALL_EXCEPTIONS names the
+// 33 direct-call solvers — reachable via conkay_design.solve.direct /
+// compose checks, never authored as design-graph props. Coverage is pinned at source in
+// tests/conkay-catalogue-coverage.test.js — a new solver with no family and
+// no named exception fails that pin.
 
-export const FAMILIES = Object.freeze([
+import { DOMAIN_FAMILIES, DIRECT_CALL_EXCEPTIONS } from "./catalogue-domains.js";
+
+export { DIRECT_CALL_EXCEPTIONS };
+
+const BASE_FAMILIES = [
   {
     id: "parts",
+    solvers: ["mass.part", "mass.assembly", "mass.cg", "cost.part", "cost.assembly", "cad.solid-check"],
+    exceptions: { "cad.solid-check": "targets extrude/revolve/loft parts and queues the OpenCascade kernel; example board is a box" },
     always: true,
     title: "Parts: geometry, material, mass and cost",
     when: "every physical thing; each part is a node with a shape and a material",
     guide: [
       'Each physical part is { id, kind: "Part", name, material, geometry, position? }. Group parts under an { kind: "Assembly" } node with CONTAINS edges { from: assemblyId, to: partId, type: "CONTAINS" } so the assembly mass adds up.',
       "Shapes and their keys: box { length, width, height }, plate { length, width, thickness }, rod | cylinder | bolt { diameter, length }, round-tube { length, outerDiameter, wall }, rect-tube { length, width, height, wall }, i-beam { length, height, flangeWidth, flangeThickness, webThickness }.",
-      "Real shapes beyond blocks: extrude { length, profile: [[a, b], ...] (a closed outline, any units), holes?: [[[a, b], ...] | { circle: { at: [a, b], diameter } }], fillet? } pushed along props.axis (default x) — brackets, rails, custom extrusions, plates with holes; an extruded part can be a frame member (its exact section properties are used). revolve { outline: [[r, z], ...] from the axis outward then up, wall } — a cup, bowl, bottle, lamp shade, pot (it reports what it holds); or revolve { profile: [[r, z], ...] closed } — a knob, a wheel, a bushing. loft { sections: [{ at, shape: \"naca\", chord, naca: \"2412\", twist? } | { at, shape: \"rect\" | \"ellipse\", width, height }], skin? } along props.axis — a wing, a blade, a hull, a fuselage.",
+      'Real shapes beyond blocks: extrude { length, profile: [[a, b], ...] (a closed outline), holes?: [[[a, b], ...] | { circle: { at: [a, b], diameter } }], fillet? } pushed along props.axis (default x) — brackets, rails, custom extrusions, plates with holes; an extruded part can be a frame member (its exact section properties are used). Profile, hole and revolve points need units: every nonzero coordinate is a quantity string in the person\'s units, e.g. a 200x100x6 mm plate is { shape: "extrude", length: "6 mm", profile: [[0, 0], ["200 mm", 0], ["200 mm", "100 mm"], [0, "100 mm"]], holes: [{ circle: { at: ["25 mm", "25 mm"], diameter: "10 mm" } }] } with props.axis "z". A bare nonzero coordinate ([[0, 0], [200, 0], ...]) is rejected, never read as metres; only 0 may stay bare, and metres are written "0.2 m". revolve { outline: [[r, z], ...] from the axis outward then up, wall } — a cup, bowl, bottle, lamp shade, pot (it reports what it holds); or revolve { profile: [[r, z], ...] closed } — a knob, a wheel, a bushing. loft { sections: [{ at, shape: "naca", chord, naca: "2412", twist? } | { at, shape: "rect" | "ellipse", width, height }], skin? } along props.axis — a wing, a blade, a hull, a fuselage.',
       "position { x, y, z } is the part's centre; z is up. A box or plate runs its length along x, its width along y and its height (thickness) along z. A rod, cylinder or tube runs along props.axis: \"x\", \"y\" or \"z\" (z for a vertical post).",
       "Library materials: steel-a36, steel-a992, steel-4140, stainless-304, aluminum-6061-t6, aluminum-5052-h32, aluminum-7075-t6, titanium-ti6al4v, copper-c11000, cast-iron-gray-30, douglas-fir, concrete-30mpa, abs-plastic, pla-plastic, polycarbonate, cfrp, gfrp-quasi-iso, rubber-natural, glass-soda-lime, foam-eps-30.",
       'Anything else is your own material under materials: { "<id>": { label, density: { value, source }, youngsModulus: { value, source }, poisson: { value, source }, yield: { value, source }, costPerKg?: { value, source } } } (a frame needs density, youngsModulus, poisson and yield) — every value with the book, table or datasheet it came from. Never a value without a source.',
     ],
     example: {
-      materials: { "red-oak": { label: "Red oak", density: { value: "45 lb/ft^3", source: "USDA Wood Handbook FPL-GTR-282, Table 5-3a" } } },
+      materials: { "red-oak": { label: "Red oak", category: "wood", density: { value: "45 lb/ft^3", source: "USDA Wood Handbook FPL-GTR-282, Table 5-3a" }, costPerKg: { value: "2 USD/kg", source: "example price" } } },
       nodes: [
         { id: "SHELF", kind: "Assembly", name: "shelf" },
-        { id: "BOARD", kind: "Part", name: "board", material: "red-oak", geometry: { shape: "box", length: "3 ft", width: "10 in", height: "3/4 in" } },
+        { id: "BOARD", kind: "Part", name: "board", material: "red-oak", position: { x: "1.5 ft", y: 0, z: 0 }, geometry: { shape: "box", length: "3 ft", width: "10 in", height: "3/4 in" } },
       ],
       edges: [{ from: "SHELF", to: "BOARD", type: "CONTAINS" }],
     },
   },
   {
     id: "frame",
+    solvers: ["structure.frame"],
     keywords: /\b(?:shelf|shelves|shelving|bracket|stand|frame|truss|rack|table|desk|bench|chair|stool|beam|joist|rafter|post|column|leg|arm|cantilever|span|hold|holds|carry|carries|support|supports|load|weight|kg|lb|lbs|pounds?|kn|n\b|bridge|ladder|deck|pergola|gantry|mount|hanger|hook|crane|cart|trolley)\b/i,
     title: "Load-bearing frames (beams, brackets, shelves, stands, trusses, tables)",
     when: "anything that holds weight or force: check stress in every member and stability",
@@ -62,6 +78,7 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "vessel",
+    solvers: ["geometry.capacity", "thermal.vessel-cooling"],
     keywords: /\b(?:cup|mug|bowl|glass|tumbler|bottle|jar|vase|pot|planter|bucket|pitcher|jug|kettle|carafe|flask|container|lamp\s*shade|shade|funnel|cone|bell)\b/i,
     title: "Turned shapes and vessels (cups, bowls, bottles, shades, planters)",
     when: "anything round that holds something or is turned on a lathe: real profile, mass, and what it holds",
@@ -77,13 +94,18 @@ export const FAMILIES = Object.freeze([
         { id: "MUG", kind: "Assembly", name: "mug" },
         { id: "BODY", kind: "Part", name: "mug body", material: "stoneware", position: { x: 0, y: 0, z: 0 },
           geometry: { shape: "revolve", outline: [[0, 0], ["40 mm", 0], ["42 mm", "95 mm"]], wall: "4 mm" },
-          props: { capacity: { min: "12 fl oz", source: "the person" } } },
+          props: { capacity: { min: "12 fl oz", source: "the person" },
+            cooling: { startTemperature: "90 °C", targetTemperature: "60 °C", fill: 0.9,
+              liquid: { density: { value: "965 kg/m3", source: "water at 90 °C, Incropera Table A.6" }, specificHeat: { value: "4205 J/(kg·K)", source: "water at 90 °C, Incropera Table A.6" } },
+              ambient: { temperature: "22 °C", conductivity: { value: "0.026 W/(m·K)", source: "air at 300 K, Incropera Table A.4" }, kinematicViscosity: { value: "15.89e-6 m^2/s", source: "air at 300 K, Incropera Table A.4" }, prandtl: { value: 0.707, source: "air at 300 K, Incropera Table A.4" } },
+              emissivity: { value: 0.9, source: "example ceramic emissivity" }, wallConductivity: { value: "1.5 W/(m·K)", source: "example stoneware conductivity" } } } },
       ],
       edges: [{ from: "MUG", to: "BODY", type: "CONTAINS" }],
     },
   },
   {
     id: "stability",
+    solvers: ["stability.tipping"],
     keywords: /\b(?:lamp|stand|shelf\s+unit|bookcase|bookshelf|cabinet|dresser|ladder|stool|chair|table|vase|tall|top[- ]heavy|tip(?:s|ping)?\s+over|tip(?:s|ping)?|topple|fall\s+over|stable|stability|easel|tripod|sign|display|tower|coat\s+rack|plant\s+stand|bottle|glass)\b/i,
     title: "Tipping over (lamps, stands, shelves, bottles, anything that stands)",
     when: "anything free-standing: how far it can lean, and what push knocks it over",
@@ -102,6 +124,7 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "wing",
+    solvers: ["aero.lifting-line"],
     keywords: /\b(?:wing|wings|plane|airplane|aeroplane|aircraft|glider|drone|uav|rc\s+plane|sailplane|airfoil|aerofoil|lift|fly|flying|hydrofoil|kite)\b/i,
     title: "Wings (planes, gliders, drones, hydrofoils)",
     when: "a lifting surface: lift, drag and whether it carries its weight",
@@ -119,19 +142,21 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "pressure",
+    solvers: ["vessel.hoop-stress", "vessel.burst-margin", "vessel.crash-seal-screen"],
     keywords: /\b(?:tank|vessel|cylinder|bottle|boiler|pressure|pressuri[sz]ed|psi|bar|air\s+tank|co2|propane|hydrogen|keg|canister|pipe\s+wall)\b/i,
     title: "Pressure vessels (tanks, bottles, pressurised cylinders)",
     when: "a closed container holding gas or liquid under pressure: hoop stress and burst margin",
     guide: [
-      "props.pressureVessel on the shell part: { innerRadius, wallThickness, length, workingPressure, wallStrength?: { lo, hi, source } }. Wall strength comes from the part's material when it is a library material; otherwise give it with its source.",
+      "props.pressureVessel on the shell part: { innerRadius, wallThickness, length, workingPressure, wallStrength?: { lo, hi, source }, crash?: { energyJ } (crash-seal screen; seal integrity after a crash is not computed) }. Wall strength comes from the part's material when it is a library material; otherwise give it with its source.",
     ],
     example: {
       nodes: [{ id: "TANK", kind: "Part", name: "air tank shell", material: "steel-a36", geometry: { shape: "round-tube", length: "500 mm", outerDiameter: "200 mm", wall: "3 mm" },
-        props: { pressureVessel: { innerRadius: "97 mm", wallThickness: "3 mm", length: "500 mm", workingPressure: "150 psi" } } }],
+        props: { pressureVessel: { innerRadius: "97 mm", wallThickness: "3 mm", length: "500 mm", workingPressure: "150 psi", crash: { energyJ: 5000 } } } }],
     },
   },
   {
     id: "flow",
+    solvers: ["fluid.pipe-network"],
     keywords: /\b(?:pipe|piping|plumbing|hose|tube|duct|pump|flow|gpm|l\/min|litres?\s+per|water|coolant|irrigation|sprinkler|drain|fountain|aquarium|hydroponic|siphon|faucet|valve)\b/i,
     title: "Fluid flow (pipes, hoses, pumps, plumbing)",
     when: "liquid moving through pipes: flow rates, velocities, pressure losses, a pump's operating point",
@@ -150,6 +175,7 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "heat",
+    solvers: ["thermal.conduction-1d"],
     keywords: /\b(?:heat|hot|warm|cold|insulat\w*|temperature|°[cf]|degrees|thermal|oven|kiln|freezer|fridge|cooler|wall|enclosure|box|cooking|sous|brew|smoker|burn|cool|cooling|heater)\b/i,
     title: "Heat through a wall or rod (insulation, heaters, enclosures)",
     when: "heat conducting through a layer or a rod: temperatures and heat flow",
@@ -166,6 +192,7 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "electrical",
+    solvers: ["electrical.dc-budget"],
     keywords: /\d\s*(?:v|a|w|mah|ah|wh)\b|\b(?:battery|batteries|volt|volts|amp|amps|watt|watts|wire|wiring|led|leds|motor|charger|solar|circuit|power|usb|arduino|raspberry|light|lamp|fan|runtime|run\s+time)\b/i,
     title: "DC power (batteries, wiring, loads, runtime)",
     when: "a battery or supply feeding loads: current, wire voltage drop, runtime",
@@ -183,6 +210,7 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "mixture",
+    solvers: ["chem.solution"],
     keywords: /\b(?:mix|mixture|solution|recipe|brine|cleaner|soap|fertili[sz]er|dilut\w*|concentration|molar|ppm|oz|ounces?|cups?|tbsp|tsp|gallons?|litres?|liters?|ml|grams?|salt|sugar|bleach|vinegar|alcohol|resin|epoxy|glaze|nutrient|chemical|chemicals|acid|base|ph)\b/i,
     title: "Mixtures and solutions (recipes, cleaners, fertiliser, resin)",
     when: "combining ingredients: mass fractions, concentrations, molarity, total volume",
@@ -201,6 +229,8 @@ export const FAMILIES = Object.freeze([
   },
   {
     id: "combustion",
+    solvers: ["chem.equilibrium", "chem.ignition", "chem.flameSpeed"],
+    exceptions: { "chem.equilibrium": "Cantera kernel queued / not installed on this host", "chem.ignition": "Cantera kernel queued / not installed on this host", "chem.flameSpeed": "Cantera kernel queued / not installed on this host" },
     keywords: /\b(?:combust\w*|flame|burn\w*|fuel|ignit\w*|propane|methane|natural\s+gas|hydrogen|engine|burner|stove|torch|rocket|equilibrium|adiabatic\s+flame)\b/i,
     title: "Combustion and gas chemistry (needs the Cantera kernel)",
     when: "flames, burners, fuels: equilibrium temperature and products, ignition delay, flame speed",
@@ -208,10 +238,52 @@ export const FAMILIES = Object.freeze([
       'props.chemistry: { op: "equilibrium" | "ignition" | "flameSpeed", mechanism: "gri30.yaml" (natural gas, methane, propane-light) | "h2o2.yaml" (hydrogen), fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi, T0, P0 }. Runs only where Cantera is installed; otherwise it is reported as not computed.',
     ],
     example: {
-      nodes: [{ id: "BURNER", kind: "Part", name: "burner flame", props: { chemistry: { op: "equilibrium", mechanism: "gri30.yaml", fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi: 1, T0: "300 K", P0: "1 atm" } } }],
+      nodes: [
+        { id: "BURNER", kind: "Part", name: "burner flame", props: { chemistry: { op: "equilibrium", mechanism: "gri30.yaml", fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi: 1, T0: "300 K", P0: "1 atm" } } },
+        { id: "IGN", kind: "Part", name: "ignition", props: { chemistry: { op: "ignition", mechanism: "gri30.yaml", fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi: 1, T0: "1200 K", P0: "1 atm" } } },
+        { id: "FLAME", kind: "Part", name: "flame speed", props: { chemistry: { op: "flameSpeed", mechanism: "gri30.yaml", fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi: 1, T0: "300 K", P0: "1 atm" } } },
+      ],
     },
   },
-]);
+  {
+    id: "bolted-joint",
+    solvers: ["joint.bolt-shear", "joint.bolt-bearing", "joint.bolt-tearout", "joint.bolt-tension", "joint.bolt-combined", "joint.gross-section", "joint.net-section", "joint.block-shear", "joint.bolt-group-distribution", "joint.slip-critical", "joint.prying-action", "joint.governing-check", "joint.bolt-screening"],
+    keywords: /\b(?:bolt|bolts|bolted|screw|screws|fastener|fasteners|joint|flange)\b/i,
+    title: "Bolted joints (shear, bearing, tearout, tension, fatigue)",
+    when: "parts joined by bolts: every failure mode, not just shear",
+    guide: [
+      "A Joint node CONTAINS Bolt (and Plate) children; loadCases carry shear/tension forces with units. Bolt geometry.diameter and material ultimate drive capacity; props.shearPlanes, props.threadsExcluded, props.edgeDistance/holeDiameter (tearout), props.stressArea (tension). Missing props are reported not computed naming the field — never defaulted.",
+      "Fatigue: props.fatigueCategory (A-E'), props.fatigueCycles, props.fatigueStressRange with units on the joint.",
+      "Every AISC limit state runs off the same Joint/Bolt/Plate shape: shear, bearing, tearout, tension (Bolt props.stressArea m², not derived), combined shear+tension, gross-section (Plate props.grossArea m²), net-section (props.netAreaEffective / holePattern + shearLagFactor), block-shear (props.blockShearPath), bolt-group (props.eccentricity + loadVector), slip-critical (props.fayingSurface (A, B or C), props.holeType, props.pretension (N)), prying (props.flangeThickness, props.tStubA/B, props.tributaryWidth). joint.governing-check aggregates them (props.kind picks the limit-state set); a blocked limit state never reads as ok. props.joint.boltScreen { joints: [{ …same fields… }] } plus the literal marker \"joint.boltScreen\": true screens a list of joints through the same solvers. SI numbers for areas/distances in props; loads are quantities with units.",
+    ],
+    example: {
+      nodes: [
+        { id: "J1", kind: "Joint", name: "bracket joint", props: { shearPlanes: 1, threadsExcluded: false, edgeDistance: 0.04, holeDiameter: 0.011,
+          grossArea: 0.001, netAreaEffective: 0.0008, shearLagFactor: 1, edgeDistancePerpendicular: 0.05,
+          fayingSurface: "A", holeType: "standard", pretension: 70000, eccentricity: { x: "50 mm", y: 0 }, loadVector: { x: 5000, y: 0 },
+          holePattern: [{ x: "40 mm", y: "50 mm" }, { x: "120 mm", y: "50 mm" }], flangeThickness: "12 mm", tStubA: "30 mm", tStubB: "40 mm", tributaryWidth: "100 mm",
+          "joint.boltScreen": true,
+          joint: { boltScreen: { joints: [{ id: "screen-1", load: { shearForceN: 2000, axialForceN: 0, momentNm: 0 },
+            geometry: { edgeDistance: 0.03, holeDiameter: 0.011, shearPlanes: 1, threadsExcluded: false, holePattern: [{ x: 0, y: 0 }, { x: 0.04, y: 0 }] },
+            bolts: [{ id: "b1", diameter: 0.01, stressArea: 58e-6, material: { id: "astm-a325", ultimatePa: 600e6 } }, { id: "b2", diameter: 0.01, stressArea: 58e-6, material: { id: "astm-a325", ultimatePa: 600e6 } }],
+            plates: [{ id: "p1", thickness: 0.008, width: 0.06, material: { id: "a36", ultimatePa: 400e6, yieldPa: 250e6 } }] }] } } } },
+        { id: "P1", kind: "Plate", name: "plate", material: "steel-a36", geometry: { shape: "plate", length: "200 mm", width: "100 mm", thickness: "10 mm" }, props: { grossArea: 0.001, netAreaEffective: 0.0008 } },
+        { id: "B1", kind: "Bolt", name: "M10 bolt", material: "astm-a325", geometry: { shape: "bolt", diameter: "10 mm", length: "40 mm" }, props: { stressArea: 58e-6 } },
+        { id: "B2", kind: "Bolt", name: "M10 bolt", material: "astm-a325", geometry: { shape: "bolt", diameter: "10 mm", length: "40 mm" }, props: { stressArea: 58e-6 } },
+      ],
+      edges: [{ from: "J1", to: "P1", type: "CONTAINS" }, { from: "J1", to: "B1", type: "CONTAINS" }, { from: "J1", to: "B2", type: "CONTAINS" }],
+      loadCases: [{ id: "LC1", loads: [{ target: "J1", shear: "5 kN", tension: "3 kN" }] }],
+    },
+  },
+];
+
+export const FAMILIES = Object.freeze([...BASE_FAMILIES, ...DOMAIN_FAMILIES]);
+
+/** Every solver id a catalogue family teaches the planner to author. */
+export function taughtSolverIds() {
+  return FAMILIES.flatMap((f) => f.solvers || []);
+}
+
 
 /** The families a brief touches, basics first. Text is the brief plus any answers. */
 export function selectFamilies(text) {
@@ -229,6 +301,7 @@ export function catalogueText(families) {
   return families.map((f) => [
     `## ${f.title}`,
     `Use when: ${f.when}.`,
+    ...(f.solvers?.length ? [`Solvers this teaches: ${f.solvers.join(", ")}.`] : []),
     ...f.guide.map((g) => `- ${g}`),
     `Example: ${JSON.stringify(f.example)}`,
   ].join("\n")).join("\n\n");

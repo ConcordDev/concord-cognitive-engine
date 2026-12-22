@@ -25,6 +25,15 @@ export const INGEST_WEBHOOK_RE = /^\/api\/ingest\/webhook\/[a-f0-9]{32}$/;
 // Stripe webhook exemption in csrfExempt below.
 export const DEBUG_INGEST_RE = /^\/api\/debug\/ingest\/[^/]+\/envelope\/?$/;
 
+// Client links opened by people with no Concord account: a shared deliverable, a
+// proposal to sign, a booking page. The token in the path is the only credential
+// and resolves to one share, proposal or booking page. Exact shapes only.
+const CLIENT_LINK_GET_RE = /^\/api\/(consulting\/portal\/(proposal\/)?|services\/booking\/)[^/]+$/;
+const CLIENT_LINK_POST_RE = /^\/api\/(consulting\/portal\/([^/]+\/respond|proposal\/[^/]+\/sign)|services\/booking\/[^/]+\/book)$/;
+export function isClientLinkRequest(method, path) {
+  return (method === "GET" && CLIENT_LINK_GET_RE.test(path)) || (method === "POST" && CLIENT_LINK_POST_RE.test(path));
+}
+
 // Public receipt check. Exact path only — a prefix would also open
 // /api/receipts/verify/x and /api/receipts/verify-extra.
 export const RECEIPT_VERIFY_PATH = "/api/receipts/verify";
@@ -72,7 +81,7 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     // /api/stripe/webhook is authenticated by Stripe's request SIGNATURE (verified
     // in handleWebhook), not a cookie/CSRF token — Stripe can't send one. It must
     // be CSRF-exempt or every webhook 403s and paid coins never mint.
-    const csrfExempt = ["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/google", "/api/auth/apple", "/health", "/ready", "/api/chat", "/api/lens", "/api/stripe/webhook", "/mcp", "/api/metrics/vitals", "/api/client-error", "/api/world/perf-telemetry", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/"];  // "/mcp" added Sprint 54 for local-first MCP server bypass; "/api/auth/refresh" is cookie-authenticated via the httpOnly refresh token (SameSite=lax already blocks cross-site POST) and must work before a CSRF cookie exists. The 3 telemetry paths added 2026-08-24 (found live during a real-browser load test) — all three are reported via navigator.sendBeacon (lib/perf.ts and its error-reporting sibling), which cannot attach a custom X-CSRF-Token header the way a fetch() call can; requiring one made every anonymous beacon 403 unconditionally. All three are fire-and-forget, non-sensitive (perf numbers / error messages / vitals), already have their own Gate-1 POST bypasses in server.js's authMiddleware for the identical reason, and have no state-changing side effect beyond appending to an in-memory buffer — the CSRF gate exists to stop a forged cross-site STATE CHANGE, and there is none here to forge.
+    const csrfExempt = ["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/google", "/api/auth/apple", "/health", "/ready", "/api/chat", "/api/lens", "/api/stripe/webhook", "/mcp", "/api/metrics/vitals", "/api/client-error", "/api/world/perf-telemetry", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/", "/api/consulting/portal/", "/api/services/booking/"];  // "/mcp" added Sprint 54 for local-first MCP server bypass; "/api/auth/refresh" is cookie-authenticated via the httpOnly refresh token (SameSite=lax already blocks cross-site POST) and must work before a CSRF cookie exists. The 3 telemetry paths added 2026-08-24 (found live during a real-browser load test) — all three are reported via navigator.sendBeacon (lib/perf.ts and its error-reporting sibling), which cannot attach a custom X-CSRF-Token header the way a fetch() call can; requiring one made every anonymous beacon 403 unconditionally. All three are fire-and-forget, non-sensitive (perf numbers / error messages / vitals), already have their own Gate-1 POST bypasses in server.js's authMiddleware for the identical reason, and have no state-changing side effect beyond appending to an in-memory buffer — the CSRF gate exists to stop a forged cross-site STATE CHANGE, and there is none here to forge.
     if (csrfExempt.some(p => req.path.startsWith(p))) return next();
     // The anonymous proof-link reviewer comment: exactly this one POST route,
     // not the /api/public-share/ prefix. No session cookie exists to forge.

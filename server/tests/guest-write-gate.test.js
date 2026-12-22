@@ -81,12 +81,12 @@ const ALLOWLIST = [
   { prefix: "/api/welding/portal/", reason: "unguessable single-purpose portal token, token-scoped server-side" },
   { prefix: "/api/spectate/", reason: "read-only spectator subscribe/heartbeat (no user data)" },
   { prefix: "/api/esign/", reason: "unguessable single-signer token, token-scoped server-side" },
+  { prefix: "/api/calendar/book/", reason: "unguessable booking-page token, token-scoped server-side, rate-limited" },
+  { prefix: "/api/calendar/invite/", reason: "unguessable single-invitee token (RSVP only), rate-limited" },
   { prefix: "/api/receipts/verify", reason: "exact path: verifies an Ed25519 signature, writes nothing" },
   { prefix: "/api/receipts/sheet", reason: "exact path: renders a calc sheet for a verified receipt, writes nothing" },
   { prefix: "/api/public-share/", reason: "proof-link reviewer comment only: token-scoped, rate-limited (PUBLIC_PROOF_COMMENT_RE)" },
   { prefix: "/api/ingest", reason: "token-scoped inbound ingest webhook (exact-route regex in the gate)" },
-  { prefix: "/api/calendar/book/", reason: "public booking link: an invitee with no account books or cancels a slot; token-scoped to one schedule, rate-limited (write.calendar-book), in WRITE_AUTH_PUBLIC_PATHS since the Calendar lens merge (Dec 22)" },
-  { prefix: "/api/calendar/invite/", reason: "public invite link: an invitee with no account RSVPs; token-scoped to one invite, rate-limited (write.calendar-rsvp), in WRITE_AUTH_PUBLIC_PATHS since the Calendar lens merge (Dec 22)" },
 ];
 
 function allowlisted(path) {

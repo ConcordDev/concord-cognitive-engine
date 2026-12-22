@@ -9,15 +9,18 @@
 
 import { scanAmounts, parseUnit, formatAmount, siSymbol } from "../units/universal.js";
 import { listParameters, memberLengthMismatches } from "./edit.js";
+import { buildGate } from "./gate.js";
 
-const RANK = { fail: 3, warn: 2, pass: 1, unchecked: 0 };
+// "mismatch" outranks fail: the checker modelled something other than the
+// stated part, so even its failures are about the wrong thing (gate.js).
+const RANK = { mismatch: 4, fail: 3, warn: 2, pass: 1, unchecked: 0 };
 
 /**
  * Worst check per part (node id), for colouring the 3D model. A check on a
  * part counts directly; a frame check names its member, and the member names
  * its part. A part nothing checked is "unchecked".
  */
-export function partStatuses(graph, checked, gaps) {
+export function partStatuses(graph, checked, gaps, mismatchParts = []) {
   const status = {};
   const bump = (id, s) => { if (id && RANK[s] > (RANK[status[id]] ?? -1)) status[id] = s; };
   for (const n of graph.nodes.values()) if (n.geometry) status[n.id] = "unchecked";
@@ -31,6 +34,7 @@ export function partStatuses(graph, checked, gaps) {
     else if (graph.node(c.target)?.geometry) { bump(c.target, s); c.part = c.target; }
   }
   for (const g of gaps) if (graph.node(g.target)?.geometry && !status[g.target]) status[g.target] = "unchecked";
+  for (const id of mismatchParts) if (graph.node(id)?.geometry) bump(id, "mismatch");
   return status;
 }
 
@@ -121,19 +125,28 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
       if (d.status === "not computed" && /^no .+ solver yet$/.test(d.reason || "")) gaps.push({ target: row.node, targetName: nameOf(row.node), domain: d.domain, reason: d.reason, needs: `a ${d.domain} solver` });
     }
   }
-  for (const mm of memberLengthMismatches(graph)) {
+  const memberMismatches = memberLengthMismatches(graph);
+  for (const mm of memberMismatches) {
     gaps.push({ target: mm.part, targetName: nameOf(mm.part), reason: `the frame check models member ${mm.member} as ${show(mm.spanM, "m", prefs)} long but the part is ${show(mm.lengthM, "m", prefs)}: move its joints or change the part so they agree` });
   }
+  // The gate: built geometry/mass vs the stated spec, the independent
+  // recompute vs the solver outputs, and checker geometry
+  // vs the part. A mismatch is the verdict, however the checks came out —
+  // a PASS on a 1000x plate is not a pass (gate.js).
+  const gate = buildGate({ planIr: plan.ir || null, graph, env, memberMismatches });
   const fails = checked.filter((c) => !c.pass).length;
   const passes = checked.filter((c) => c.pass).length;
   const masses = env.filter((e) => e.solver?.id === "mass.part" && e.status !== "NOT_COMPUTED")
     .map((e) => ({ id: e.target, name: nameOf(e.target), mass: Number.isFinite(e.outputs?.mass?.value) ? show(e.outputs.mass.value, e.outputs.mass.unit || "kg", prefs) : null }));
   return {
-    verdict: fails ? "fails" : passes ? "passes_checked" : "unchecked",
-    headline: fails ? `${fails} of ${checked.length} checks fail` : passes ? `all ${passes} checks pass; ${gaps.length} not checked` : "nothing was checked against a limit yet",
+    verdict: gate.verdict === "mismatch" ? "mismatch" : fails ? "fails" : passes ? "passes_checked" : "unchecked",
+    headline: gate.verdict === "mismatch"
+      ? `built does not match the spec: ${gate.reasons[0]}${gate.reasons.length > 1 ? ` (+${gate.reasons.length - 1} more)` : ""}`
+      : fails ? `${fails} of ${checked.length} checks fail` : passes ? `all ${passes} checks pass; ${gaps.length} not checked${gate.recomputeAgrees === true ? "; independent recompute agrees" : gate.recomputeAgrees === null ? "; not independently recomputed (see gate.recomputeReason)" : ""}` : "nothing was checked against a limit yet",
+    gate,
     units: prefs,
     parts: partTree(graph), masses,
-    partStatus: partStatuses(graph, checked, gaps),
+    partStatus: partStatuses(graph, checked, gaps, gate.parts),
     parameters: plan.ir ? listParameters(plan.ir) : [],
     checked, computed, gaps,
     questions: plan.questions || [], assumptions: plan.assumptions || [], sources: plan.sources || [],

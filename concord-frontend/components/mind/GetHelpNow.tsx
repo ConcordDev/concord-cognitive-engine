@@ -17,8 +17,7 @@ export function GetHelpNow({ className = '' }: { className?: string }) {
 
   useEffect(() => {
     if (!open) return;
-    // Move focus into the sheet so a screen reader lands on it.
-    sheet.current?.focus();
+    sheet.current?.focus(); // so a keyboard or screen reader starts inside the sheet
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -42,7 +41,7 @@ export function GetHelpNow({ className = '' }: { className?: string }) {
           aria-modal="true"
           aria-label="Get help now"
           tabIndex={-1}
-          className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 p-3 outline-none sm:items-center"
+          className="fixed inset-0 z-[300] flex items-end justify-center bg-black/60 p-3 focus:outline-none sm:items-center"
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}
         >
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto">
