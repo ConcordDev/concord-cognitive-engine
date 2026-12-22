@@ -266,7 +266,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
             onKeyDown={(e) => {
               if (e.key === 'Escape') { setCaseSearch(''); caseSearchInputRef.current?.blur(); }
             }}
-            placeholder="Search cases by title…  / focuses"
+            placeholder="Search cases by title"
             className={cn(ds.input, 'flex-1 min-w-[200px] text-sm py-1.5')}
           />
           <select
@@ -316,7 +316,7 @@ export function CaseFiles({ onCasesChange }: { onCasesChange?: (cases: CaseFileS
           type="text"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          placeholder="Case title…  n focuses"
+          placeholder="Case title, for example Harbour Bakery v. Ridgeline"
           className={cn(ds.input, 'md:col-span-2 text-sm py-1.5')}
         />
         <select value={newJurisdiction} onChange={(e) => setNewJurisdiction(e.target.value as Jurisdiction)} className={cn(ds.select, 'text-sm py-1.5')}>

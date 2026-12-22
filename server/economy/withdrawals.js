@@ -21,8 +21,10 @@ function nowISO() {
  * Request a withdrawal. Creates a pending withdrawal record.
  * Does NOT debit balance yet — that happens at processing.
  */
-// Withdrawal hold period: earnings must settle before withdrawal
-const WITHDRAWAL_HOLD_HOURS = 48;
+// Withdrawal hold period: earnings must settle before withdrawal.
+// Exported so display surfaces (wallet-clarity ledger summary) quote the
+// same hold the gate enforces instead of restating the number.
+export const WITHDRAWAL_HOLD_HOURS = 48;
 
 // Concord Coin closed-loop / utility-token model.
 // Only EARNED CC is withdrawable to fiat. Purchased CC (Stripe TOKEN_PURCHASE)

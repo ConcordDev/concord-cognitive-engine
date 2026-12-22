@@ -26,6 +26,8 @@ import { cn } from '@/lib/utils';
 
 interface SearchMatch {
   kind: string;
+  /** Why the name hit: "name 1 letter off", "same name", "matches by initial"… */
+  reason?: string;
   contact?: { name?: string; organization?: string; email?: string; number?: string };
   matter?: { name?: string; number?: string; clientName?: string };
 }
@@ -128,10 +130,11 @@ export function ConflictsPanel() {
             ) : (
               <ul className="space-y-1">
                 {searchResult.matches.map((m, i) => (
-                  <li key={i} className="text-xs text-[var(--ch-silk)]">
+                  <li key={i} className="text-xs text-[var(--ch-silk)] border-l-4 border-[var(--ch-ribbon)] pl-2">
                     {m.kind === 'contact'
                       ? <>Contact: <span className="font-semibold">{m.contact?.name}</span>{m.contact?.organization ? ` — ${m.contact.organization}` : ''}{m.contact?.email ? ` (${m.contact.email})` : ''}</>
                       : <>Matter: <span className="font-semibold">{m.matter?.name ?? m.matter?.number}</span>{m.matter?.clientName ? ` — client ${m.matter.clientName}` : ''}</>}
+                    {m.reason && <span className="block text-[11px] text-[var(--ch-foolscap-text)]">Why it hit: {m.reason}</span>}
                   </li>
                 ))}
               </ul>

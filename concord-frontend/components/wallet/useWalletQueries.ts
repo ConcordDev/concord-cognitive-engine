@@ -10,6 +10,7 @@ import {
   type BalanceData,
   type ConnectStatus,
   type EarningsSummary,
+  type LedgerSummary,
   type TransactionPage,
   type TxFilterId,
   type WalletTransaction,
@@ -21,6 +22,15 @@ export function useWalletBalance() {
     queryKey: ['wallet-balance'],
     queryFn: () => api.get('/api/economy/balance').then((r) => r.data as BalanceData),
     refetchInterval: 15000,
+    retry: false,
+  });
+}
+
+export function useWalletLedgerSummary() {
+  return useQuery({
+    queryKey: ['wallet-ledger-summary'],
+    queryFn: () => api.get('/api/economy/ledger-summary').then((r) => r.data as LedgerSummary),
+    refetchInterval: 30000,
     retry: false,
   });
 }
@@ -129,6 +139,7 @@ export function useWalletInvalidate() {
   return useMemo(
     () => () => {
       queryClient.invalidateQueries({ queryKey: ['wallet-balance'] });
+      queryClient.invalidateQueries({ queryKey: ['wallet-ledger-summary'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-transactions'] });
       queryClient.invalidateQueries({ queryKey: ['wallet-withdrawals'] });
       queryClient.invalidateQueries({ queryKey: ['economy-balance'] });

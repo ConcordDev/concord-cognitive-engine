@@ -7,7 +7,7 @@
  * real panels. The CTA jumps to the corpus search and focuses its input.
  */
 
-import { useCallback, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Gem, Library, Network, Search } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -17,6 +17,8 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { cn } from '@/lib/utils';
+import { setDepthBadgeRuntimeOverride } from '@/hooks/useDepthBadge';
+import { CorpusProvider, CorpusGate, badgeOverrideFor, type CorpusState } from '@/components/literary/useCorpusStats';
 import { SearchPanel } from '@/components/literary/SearchPanel';
 import { CrystalsPanel } from '@/components/literary/CrystalsPanel';
 import { AnnotationsPanel } from '@/components/literary/AnnotationsPanel';
@@ -31,12 +33,18 @@ const VIEWS: { id: LiteraryView; label: string; keys: string; hint: string; icon
   { id: 'lattice', label: 'Lattice', keys: '4', hint: 'Resonance graph', icon: Network },
 ];
 
+// Search + Annotations handle the corpus status themselves; Crystals and
+// Lattice have nothing to show over an empty corpus, so they sit behind the gate.
+const GatedCrystals = () => <CorpusGate><CrystalsPanel /></CorpusGate>;
+const GatedLattice = () => <CorpusGate><LatticePanel /></CorpusGate>;
+
 const PANELS: Record<LiteraryView, ComponentType> = {
   search: SearchPanel,
-  crystals: CrystalsPanel,
+  crystals: GatedCrystals,
   annotations: AnnotationsPanel,
-  lattice: LatticePanel,
+  lattice: GatedLattice,
 };
+
 
 function focusCorpusSearch(tries = 6) {
   const el = document.querySelector<HTMLInputElement>('input[placeholder^="Search themes"]');
@@ -48,6 +56,10 @@ export default function LiteraryLensPage() {
   useLensNav('literary');
   useLensIdentity('literary');
   const [active, setActive] = useState<LiteraryView>('search');
+  const onCorpus = useCallback((s: CorpusState) => {
+    setDepthBadgeRuntimeOverride('literary', badgeOverrideFor(s));
+  }, []);
+  useEffect(() => () => setDepthBadgeRuntimeOverride('literary', null), []);
 
   const openText = useCallback(() => {
     setActive('search');
@@ -70,6 +82,7 @@ export default function LiteraryLensPage() {
 
   return (
     <LensShell lensId="literary" asMain={false}>
+      <CorpusProvider onState={onCorpus}>
 
       <DepthBadge lensId="literary" size="sm" className="ml-2" />
       <div data-lens-theme="literary" className="relative min-h-full px-8 pb-28 pt-6">
@@ -131,6 +144,7 @@ export default function LiteraryLensPage() {
           Search the corpus
         </button>
       </div>
+      </CorpusProvider>
     </LensShell>
   );
 }

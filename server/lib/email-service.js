@@ -117,7 +117,9 @@ async function _getTransporter() {
  * @param {string} [opts.from] - Override from address
  * @returns {Promise<{ ok: boolean, messageId?: string, error?: string }>}
  */
-export async function sendEmail({ to, subject, text, html, from = null }) {
+export function emailConfigured() { return Boolean(SMTP_HOST); }
+
+export async function sendEmail({ to, subject, text, html, from = null, attachments = null }) {
   try {
     const transporter = await _getTransporter();
     const result = await transporter.sendMail({
@@ -126,6 +128,7 @@ export async function sendEmail({ to, subject, text, html, from = null }) {
       subject,
       text,
       html,
+      ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
     });
 
     logger.info("email-service", `Email sent to ${to}: ${subject} (${result.messageId})`);

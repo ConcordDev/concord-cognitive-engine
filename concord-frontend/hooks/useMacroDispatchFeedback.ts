@@ -192,7 +192,7 @@ export function useMacroDispatchFeedback<T = unknown>(): UseMacroDispatchFeedbac
           setState((s) => (s.runId === rid ? { ...s, status: 'done', result: data.result, error: null } : s));
           return data.result;
         }
-        setState((s) => (s.runId === rid ? { ...s, status: 'error', error: data.error || 'macro failed', result: null } : s));
+        setState((s) => (s.runId === rid ? { ...s, status: 'error', error: (data.setupNeeded && data.message) || data.error || 'macro failed', result: null } : s));
         return null;
       } catch (e) {
         if (liveRunRef.current !== rid) return null;

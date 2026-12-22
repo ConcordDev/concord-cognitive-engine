@@ -13,9 +13,13 @@ import {
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { ds } from '@/lib/design-system';
+import { LedgerAvatar } from './LedgerBits';
+import { coinFee, formatCC } from './wallet-model';
 
 // Display-only mirror of FEES.TRANSFER = COIN_FEE_RATE (2%) in server/economy/fees.js.
 const TRANSFER_FEE_RATE = 0.02;
+
+interface PickedUser { id: string; username: string; displayName: string; avatarUrl?: string | null }
 
 type Step = 'input' | 'confirm' | 'loading' | 'success' | 'error';
 
@@ -31,7 +35,10 @@ export function TransferFlow({
   onSuccess: () => void;
 }) {
   const [recipientId, setRecipientId] = useState('');
-  const [resolved, setResolved] = useState<{ id: string; displayName: string } | null>(null);
+  const [resolved, setResolved] = useState<{ id: string; displayName: string; username?: string; avatarUrl?: string | null } | null>(null);
+  const [picked, setPicked] = useState<PickedUser | null>(null);
+  const [suggestions, setSuggestions] = useState<PickedUser[]>([]);
+  const [note, setNote] = useState('');
   const [recipientError, setRecipientError] = useState('');
   const [resolving, setResolving] = useState(false);
   const [amount, setAmount] = useState('');
@@ -46,8 +53,46 @@ export function TransferFlow({
     };
   }, []);
 
-  const parsedAmount = parseInt(amount, 10) || 0;
-  const fee = Math.ceil(parsedAmount * TRANSFER_FEE_RATE * 100) / 100;
+  // Receive-link landing: /lenses/wallet?pay=@handle&amount=&note=
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const q = new URLSearchParams(window.location.search);
+    const pay = q.get('pay');
+    if (pay) setRecipientId(pay);
+    const amt = q.get('amount');
+    if (amt && Number(amt) > 0) setAmount(String(Math.round(Number(amt) * 100) / 100));
+    const n = q.get('note');
+    if (n) setNote(n.slice(0, 140));
+  }, []);
+
+  // Recipient autocomplete — same user search the message lens uses.
+  useEffect(() => {
+    const q = recipientId.trim().replace(/^@/, '');
+    if (picked && (recipientId === `@${picked.username}` || recipientId === picked.id)) {
+      setSuggestions([]);
+      return;
+    }
+    if (q.length < 2 || q.includes('@') || /\s/.test(q)) {
+      setSuggestions([]);
+      return;
+    }
+    const seq = ++resolveSeq.current;
+    const t = setTimeout(async () => {
+      try {
+        const r = await api.get('/api/social/users/search', { params: { q } });
+        if (seq !== resolveSeq.current) return;
+        const users = (r.data?.users ?? []) as PickedUser[];
+        setSuggestions(Array.isArray(users) ? users.slice(0, 6) : []);
+      } catch {
+        if (seq === resolveSeq.current) setSuggestions([]);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [recipientId, picked]);
+
+  // Whole coins or cents: a receive link for 12.75 CC must send 12.75, not 12.
+  const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
+  const fee = coinFee(parsedAmount, TRANSFER_FEE_RATE);
   const netAmount = Math.round((parsedAmount - fee) * 100) / 100;
   const overBalance = parsedAmount > balance;
   const detailsReady = parsedAmount > 0 && !overBalance && recipientId.trim().length > 0;
@@ -70,7 +115,7 @@ export function TransferFlow({
       if (seq !== resolveSeq.current) return;
       const data = res.data as {
         ok?: boolean;
-        user?: { id?: string; displayName?: string };
+        user?: { id?: string; displayName?: string; username?: string; avatarUrl?: string | null };
       };
       const user = data?.user;
       if (!data?.ok || !user?.id || !user.displayName) {
@@ -78,7 +123,7 @@ export function TransferFlow({
         setResolved(null);
         return;
       }
-      setResolved({ id: user.id, displayName: user.displayName });
+      setResolved({ id: user.id, displayName: user.displayName, username: user.username || picked?.username, avatarUrl: user.avatarUrl ?? picked?.avatarUrl ?? null });
       setStep('confirm');
     } catch (err: unknown) {
       if (seq !== resolveSeq.current) return;
@@ -99,7 +144,7 @@ export function TransferFlow({
     try {
       const res = await api.post(
         '/api/economy/transfer',
-        { to: resolved.id, amount: parsedAmount },
+        { to: resolved.id, amount: parsedAmount, metadata: note.trim() ? { note: note.trim() } : {} },
         { signal: abortController.signal },
       );
       const data = res.data as { ok?: boolean; error?: string };
@@ -144,6 +189,7 @@ export function TransferFlow({
               onChange={(e) => {
                 resolveSeq.current += 1;
                 setRecipientId(e.target.value);
+                setPicked(null);
                 setResolved(null);
                 setRecipientError('');
                 setResolving(false);
@@ -156,8 +202,39 @@ export function TransferFlow({
             />
             {recipientError && (
               <p id="wallet-transfer-recipient-error" className="text-xs text-red-400 mt-1" role="alert">
-                {recipientError}
+                {recipientError} — check the @handle and try again.
               </p>
+            )}
+            {picked && (
+              <p className="mt-2 flex items-center gap-2 text-sm">
+                <LedgerAvatar name={picked.displayName} avatarUrl={picked.avatarUrl} size={28} />
+                <span>{picked.displayName}</span>
+                <span className="ledger-muted ledger-amount">@{picked.username}</span>
+              </p>
+            )}
+            {suggestions.length > 0 && (
+              <ul className="ledger-panel mt-2 overflow-hidden" aria-label="Recipient suggestions">
+                {suggestions.map((u) => (
+                  <li key={u.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-white/5 min-h-[48px]"
+                      onClick={() => {
+                        setPicked(u);
+                        setRecipientId(`@${u.username}`);
+                        setSuggestions([]);
+                        setRecipientError('');
+                      }}
+                    >
+                      <LedgerAvatar name={u.displayName} avatarUrl={u.avatarUrl} size={32} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm">{u.displayName}</span>
+                        <span className="block text-xs ledger-muted ledger-amount">@{u.username}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
 
@@ -168,14 +245,30 @@ export function TransferFlow({
               <input
                 id="wallet-transfer-amount"
                 type="text"
-                inputMode="numeric"
+                inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^\d.]/g, '');
+                  if (/^\d*(\.\d{0,2})?$/.test(v)) setAmount(v);
+                }}
                 placeholder="0"
                 className={cn(ds.input, 'pl-10 font-mono')}
               />
             </div>
             <p className="text-xs text-gray-400 mt-1">Available: {balance.toLocaleString()} CC</p>
+          </div>
+
+          <div>
+            <label className={ds.label} htmlFor="wallet-transfer-note">Note (optional)</label>
+            <input
+              id="wallet-transfer-note"
+              type="text"
+              value={note}
+              maxLength={140}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="What is it for?"
+              className={ds.input}
+            />
           </div>
 
           {parsedAmount > 0 && detailsReady && (
@@ -221,49 +314,53 @@ export function TransferFlow({
 
       {step === 'confirm' && (
         <div className="space-y-5">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-lg bg-amber-500/20">
-              <Info className="w-5 h-5 text-amber-400" />
-            </div>
-            <div>
-              <h3 className={ds.heading3}>Confirm transfer</h3>
-              <p className={ds.textMuted}>Review before sending</p>
-            </div>
+          <div>
+            <p className="ledger-masthead">Send · Review entry</p>
+            <h3 className={cn(ds.heading3, 'mt-2')}>Confirm transfer</h3>
+            <p className={ds.textMuted}>Check the person before this entry is written.</p>
           </div>
-          <div className="bg-lattice-deep rounded-lg p-4 border border-lattice-border space-y-2">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-400">To</span>
-              <span className="text-white truncate max-w-[220px]">{resolved?.displayName}</span>
+          <div className="ledger-panel px-4 py-4 space-y-3">
+            <div className="flex items-center gap-3">
+              <LedgerAvatar name={resolved?.displayName || '?'} avatarUrl={resolved?.avatarUrl} size={48} />
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{resolved?.displayName}</p>
+                {resolved?.username && (
+                  <p className="text-sm ledger-muted ledger-amount">@{resolved.username}</p>
+                )}
+              </div>
             </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-400">Amount</span>
-              <span className="font-mono text-white">{parsedAmount.toLocaleString()} CC</span>
-            </div>
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-gray-400">Fee (2%)</span>
-              <span className="font-mono text-red-400">-{fee.toFixed(2)} CC</span>
-            </div>
-            <div className="border-t border-lattice-border pt-2 flex items-center justify-between">
-              <span className="text-sm font-medium text-white">Net</span>
-              <span className="font-mono text-lg font-bold" style={{ color: 'var(--lens-accent)' }}>
-                {netAmount.toFixed(2)} CC
-              </span>
-            </div>
+            <dl className="ledger-rule-top pt-2">
+              <div className="ledger-row flex items-baseline justify-between py-2">
+                <dt className="text-sm ledger-secondary">Amount</dt>
+                <dd className="ledger-amount">{formatCC(parsedAmount)} CC</dd>
+              </div>
+              <div className="ledger-row flex items-baseline justify-between py-2">
+                <dt className="text-sm ledger-secondary">Fee (2%)</dt>
+                <dd className="ledger-amount ledger-muted">-{formatCC(fee)} CC</dd>
+              </div>
+              <div className="flex items-baseline justify-between py-2">
+                <dt className="text-sm font-medium">They receive</dt>
+                <dd className="ledger-numeral text-2xl">{formatCC(netAmount)} <span className="ledger-brass text-sm">CC</span></dd>
+              </div>
+              {note.trim() && (
+                <div className="ledger-row flex items-baseline justify-between gap-4 py-2">
+                  <dt className="text-sm ledger-secondary">Note</dt>
+                  <dd className="text-sm text-right">{note.trim()}</dd>
+                </div>
+              )}
+            </dl>
           </div>
+          <p className="text-xs ledger-muted" role="note">
+            Ledger entries can&apos;t be unwritten. Concord will never ask you to send CC to
+            &ldquo;verify&rdquo; or &ldquo;unlock&rdquo; an account — if someone did, stop and
+            report them instead.
+          </p>
           <div className="flex gap-3">
-            <button type="button" onClick={() => setStep('input')} className={cn(ds.btnSecondary, 'flex-1')}>
+            <button type="button" onClick={() => setStep('input')} className="ledger-btn-quiet flex-1 px-4">
               Back
             </button>
-            <button
-              type="button"
-              onClick={handleTransfer}
-              className={cn(
-                ds.btnBase,
-                'flex-1 px-6 py-2 bg-[var(--lens-accent)]/20 text-[var(--lens-accent)] border border-[var(--lens-accent)]/50 hover:bg-[var(--lens-accent)]/30',
-              )}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              Confirm
+            <button type="button" onClick={handleTransfer} className="ledger-btn-brass flex-1 px-4">
+              Write this entry
             </button>
           </div>
         </div>

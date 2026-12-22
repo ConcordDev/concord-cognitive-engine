@@ -53,6 +53,8 @@ interface UseLensDataOptions {
   enabled?: boolean;
 }
 
+const NO_ITEMS: LensItem<never>[] = [];
+
 export function useLensData<T = Record<string, unknown>>(
   domain: string,
   type: string,
@@ -128,7 +130,9 @@ export function useLensData<T = Record<string, unknown>>(
   // read-only, flagged meta.sample — views label them "Example — sign
   // up to make your own". They are never written anywhere; mutations
   // against them are refused by the guest backstop in the API client.
-  const realItems: LensItem<T>[] = response?.artifacts || [];
+  // One shared empty list: a fresh [] per render re-fires every caller's
+  // useMemo/useEffect on `items` while loading or after an error.
+  const realItems: LensItem<T>[] = response?.artifacts || (NO_ITEMS as LensItem<T>[]);
   const showSamples = guest && !isLoading && !!response?.ok && realItems.length === 0 && seed.length > 0;
   const sampleItems: LensItem<T>[] = showSamples
     ? seed.map((s, i) => ({

@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useLegalDataVersion } from '@/components/legal/chambers/matterContext';
 import { Briefcase, Timer, FileText, Scale, AlertCircle, Loader2, Calendar } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import type { ClioNav } from './ClioShell';
+import type { ClioNav } from './chambers/matterNav';
+import { formatMoney } from '@/lib/legal-money';
 
 interface Summary {
   openMatters: number;
@@ -21,11 +23,11 @@ interface Summary {
 export function LegalDashboard({ onJumpTo }: { onJumpTo?: (n: ClioNav) => void }) {
   const [data, setData] = useState<Summary | null>(null);
   const [loading, setLoading] = useState(true);
+  const dataVersion = useLegalDataVersion();
 
   useEffect(() => {
     let cancelled = false;
     async function refresh() {
-      setLoading(true);
       try {
         const r = await lensRun({ domain: 'legal', action: 'dashboard-summary', input: {} });
         if (!cancelled) setData((r.data?.result as Summary) || null);
@@ -34,7 +36,7 @@ export function LegalDashboard({ onJumpTo }: { onJumpTo?: (n: ClioNav) => void }
     }
     refresh();
     return () => { cancelled = true; };
-  }, []);
+  }, [dataVersion]);
 
   if (loading) {
     return <div className="flex items-center justify-center py-12 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading dashboard…</div>;
@@ -45,9 +47,9 @@ export function LegalDashboard({ onJumpTo }: { onJumpTo?: (n: ClioNav) => void }
     <div className="space-y-3">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Tile label="Open matters" value={String(data.openMatters)} icon={Briefcase} onClick={() => onJumpTo?.('matters')} />
-        <Tile label="Unbilled time" value={`$${data.unbilledTime.toLocaleString()}`} sub={`${data.unbilledHours.toFixed(2)} hrs`} icon={Timer} tone="amber" onClick={() => onJumpTo?.('time')} />
-        <Tile label="Open bills" value={`$${data.openInvTotal.toLocaleString()}`} sub={data.overdueInvoices > 0 ? `${data.overdueInvoices} overdue` : 'on track'} icon={FileText} tone={data.overdueInvoices > 0 ? 'negative' : 'amber'} onClick={() => onJumpTo?.('invoices')} />
-        <Tile label="Trust balance" value={`$${data.trustBalance.toLocaleString()}`} icon={Scale} tone="positive" onClick={() => onJumpTo?.('trust')} />
+        <Tile label="Unbilled time" value={formatMoney(data.unbilledTime)} sub={`${data.unbilledHours.toFixed(2)} hrs`} icon={Timer} tone="amber" onClick={() => onJumpTo?.('time')} />
+        <Tile label="Open bills" value={formatMoney(data.openInvTotal)} sub={data.overdueInvoices > 0 ? `${data.overdueInvoices} overdue` : 'on track'} icon={FileText} tone={data.overdueInvoices > 0 ? 'negative' : 'amber'} onClick={() => onJumpTo?.('invoices')} />
+        <Tile label="Trust balance" value={formatMoney(data.trustBalance)} icon={Scale} tone="positive" onClick={() => onJumpTo?.('trust')} />
       </div>
 
       {data.runningTimers > 0 && (

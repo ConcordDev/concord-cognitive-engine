@@ -51,7 +51,7 @@ export default function registerCreativeActions(registerLensAction) {
           if (text) return { ok: true, result: { content: text, form } };
         } catch { /* fall through to deterministic skeleton */ }
       }
-      return { ok: true, result: { content: skeleton(), form } };
+      return { ok: true, result: { content: skeleton(), form, fallback: true, source: "template" } };
     }
 
     const kind = ["image", "text", "melody"].includes(params.kind) ? params.kind : "text";

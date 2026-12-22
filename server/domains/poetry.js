@@ -7,10 +7,12 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { addComment as wcAdd, listComments as wcList, deleteComment as wcDelete, countFor as wcCount, poemCritiquesLegacy as wcLegacy, lineRange as wcLineRange } from "../lib/writing-comments.js";
 
 const POETRYDB_BASE = "https://poetrydb.org";
 const DATAMUSE_BASE = "https://api.datamuse.com";
 
+import { buildChapbookPdf, safeFileStem } from "../lib/writing-compile.js";
 import { notComputed, advisory } from "../lib/lens-inputs.js";
 
 export default function registerPoetryActions(registerLensAction) {
@@ -269,6 +271,29 @@ export default function registerPoetryActions(registerLensAction) {
     }
     savePoetry();
     return { ok: true, result: { poem } };
+  });
+
+  // Chapbook PDF: a title page, then one poem per page. Only the caller's own
+  // poems are read; ids that aren't theirs are reported, not silently included.
+  registerLensAction("poetry", "chapbook-pdf", async (ctx, _a, params = {}) => {
+    try {
+      const s = getPoetryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const own = poList(s, poActor(ctx));
+      const ids = Array.isArray(params.poemIds) ? params.poemIds.map(String) : [];
+      const picked = ids.length ? ids.map((id) => own.find((p) => p.id === id)).filter(Boolean) : own;
+      if (!picked.length) return { ok: false, error: "no_poems", message: "Pick at least one poem of yours." };
+      const title = String(params.title || "Chapbook").slice(0, 120);
+      const author = params.author ? String(params.author).slice(0, 120) : "";
+      const { buffer, substituted } = await buildChapbookPdf({ title, author, poems: picked });
+      return {
+        ok: true,
+        result: {
+          format: "pdf", mime: "application/pdf", extension: "pdf", encoding: "base64",
+          fileName: `${safeFileStem(title, "chapbook")}.pdf`, body: buffer.toString("base64"),
+          poemCount: picked.length, skipped: ids.length - picked.length, substituted,
+        },
+      };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   registerLensAction("poetry", "poem-list", (ctx, _a, params = {}) => {
@@ -914,7 +939,7 @@ export default function registerPoetryActions(registerLensAction) {
       existing.form = poem.form;
       existing.updatedAt = poNow();
       savePoetry();
-      return { ok: true, result: { share: { id: existing.id, title: existing.title, critiqueCount: existing.critiques.length }, reshared: true } };
+      return { ok: true, result: { share: { id: existing.id, title: existing.title, critiqueCount: wcCount("poem", existing.poemId) }, reshared: true } };
     }
     const share = {
       id: poId("ws"),
@@ -947,7 +972,7 @@ export default function registerPoetryActions(registerLensAction) {
       ownerName: sh.ownerName,
       form: sh.form,
       lineCount: sh.body.split("\n").filter((l) => l.trim()).length,
-      critiqueCount: sh.critiques.length,
+      critiqueCount: wcCount("poem", sh.poemId),
       note: sh.note,
       updatedAt: sh.updatedAt,
     }));
@@ -958,7 +983,7 @@ export default function registerPoetryActions(registerLensAction) {
   /**
    * workshop-detail — the full shared poem with its line-level critiques.
    */
-  registerLensAction("poetry", "workshop-detail", (_ctx, _a, params = {}) => {
+  registerLensAction("poetry", "workshop-detail", (ctx, _a, params = {}) => {
     const s = getPoetryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const share = poShareList(s).get(params.id);
     if (!share) return { ok: false, error: "shared poem not found" };
@@ -972,8 +997,7 @@ export default function registerPoetryActions(registerLensAction) {
           form: share.form,
           body: share.body,
           note: share.note,
-          critiques: [...share.critiques].sort((a, b) =>
-            (a.lineIndex - b.lineIndex) || a.createdAt.localeCompare(b.createdAt)),
+          critiques: wcLegacy(share.poemId, share.body, ctx),
           createdAt: share.createdAt,
         },
       },
@@ -985,29 +1009,47 @@ export default function registerPoetryActions(registerLensAction) {
    * params: { id (shareId), lineIndex, comment, criticName, kind? }
    */
   registerLensAction("poetry", "workshop-critique", (ctx, _a, params = {}) => {
-    const s = getPoetryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const share = poShareList(s).get(params.id);
-    if (!share) return { ok: false, error: "shared poem not found" };
-    const comment = poClean(params.comment, 1000);
-    if (!comment) return { ok: false, error: "critique comment required" };
-    const lineCount = share.body.split("\n").length;
-    let lineIndex = Math.round(Number(params.lineIndex));
-    if (!Number.isFinite(lineIndex) || lineIndex < -1) lineIndex = -1; // -1 = whole-poem note
-    if (lineIndex >= lineCount) lineIndex = lineCount - 1;
-    const kind = ["praise", "suggestion", "question"].includes(params.kind) ? params.kind : "suggestion";
-    const critique = {
-      id: poId("crit"),
-      lineIndex,
-      comment,
-      kind,
-      criticId: poActor(ctx),
-      criticName: poClean(params.criticName, 60) || "Anonymous",
-      createdAt: poNow(),
-    };
-    share.critiques.push(critique);
-    share.updatedAt = poNow();
-    savePoetry();
-    return { ok: true, result: { critique, critiqueCount: share.critiques.length } };
+    try {
+      const s = getPoetryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const share = poShareList(s).get(params.id);
+      if (!share) return { ok: false, error: "shared poem not found" };
+      const comment = poClean(params.comment, 1000);
+      if (!comment) return { ok: false, error: "critique comment required" };
+      const lineCount = share.body.split("\n").length;
+      let lineIndex = Math.round(Number(params.lineIndex));
+      if (!Number.isFinite(lineIndex) || lineIndex < -1) lineIndex = -1; // -1 = whole-poem note
+      if (lineIndex >= lineCount) lineIndex = lineCount - 1;
+      const lr = lineIndex >= 0 ? wcLineRange(share.body, lineIndex) : null;
+      const r = wcAdd(ctx, {
+        targetKind: "poem", targetId: share.poemId, body: comment,
+        anchor: params.anchor || (lr && lr.quote ? lr : null), authorName: params.criticName,
+        kind: params.kind || "suggestion", lineIndex,
+      });
+      if (!r.ok) return r;
+      share.updatedAt = poNow();
+      savePoetry();
+      const c = r.result.comment;
+      return { ok: true, result: {
+        critique: { id: c.id, lineIndex, comment: c.body, kind: c.kind || "suggestion",
+          criticId: c.authorId, criticName: c.authorName, createdAt: c.createdAt },
+        comment: c, critiqueCount: wcCount("poem", share.poemId),
+      } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // Passage-anchored comments on a poem (own or workshop-shared), same store
+  // the creative-writing scene comments use.
+  registerLensAction("poetry", "comment-add", (ctx, _a, params = {}) => {
+    try { return wcAdd(ctx, { ...params, targetKind: "poem", targetId: params.targetId || params.poemId }); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+  registerLensAction("poetry", "comment-list", (ctx, _a, params = {}) => {
+    try { return wcList(ctx, "poem", params.targetId || params.poemId); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+  registerLensAction("poetry", "comment-delete", (ctx, _a, params = {}) => {
+    try { return wcDelete(ctx, params.id, "poem", params.targetId || params.poemId); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   /**

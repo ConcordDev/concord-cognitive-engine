@@ -3,10 +3,11 @@
 /**
  * WalletParityHub — Venmo / PayPal parity surface for the wallet lens.
  *
- * Surfaces the eight buildable backlog features end-to-end against the
- * `wallet` domain macros: money requests, invoices, recurring transfers,
- * the social transaction feed, split-the-bill, linked funding sources,
- * QR pay/receive, and a spending-insights dashboard.
+ * Ledger secondary surface: money requests, invoices, recurring sends,
+ * and split-the-bill against the `wallet` domain macros. The social
+ * feed, QR-token pay, funding notes, and insights moved off this hub
+ * in the Ledger redesign (Receive/Earnings/Cash Out own them now);
+ * backend macros are untouched.
  *
  * Every value here is real user input or computed from real platform
  * state (the `/api/economy/history` feed). No seed / mock data.
@@ -16,19 +17,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Receipt,
   CalendarClock,
-  Users2,
   Split,
   CreditCard,
-  QrCode,
-  PieChart,
   Plus,
   Trash2,
   Star,
-  Heart,
   Check,
-  X as XIcon,
   Loader2,
   RefreshCw,
+  X as XIcon,
 } from 'lucide-react';
 import { lensRun, api } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
@@ -65,20 +62,6 @@ interface Schedule {
   lastError?: string | null;
   lastTransfer?: { batchId?: string | null } | null;
   status: 'active' | 'paused' | 'canceled' | 'completed';
-}
-interface FeedComment { userId: string; text: string; at: string }
-interface FeedEntry {
-  id: string;
-  actorId: string;
-  counterparty: string;
-  direction: 'sent' | 'received';
-  note: string;
-  emoji: string;
-  amount: number | null;
-  visibility: 'public' | 'friends' | 'private';
-  likes: string[];
-  comments: FeedComment[];
-  createdAt: string;
 }
 interface SplitShare {
   userId: string;
@@ -120,19 +103,14 @@ interface InsightsResult {
   trend?: string;
   topCategory?: CategoryRow | null;
 }
-interface QrResult { payload: unknown; token: string; deepLink: string; webLink: string }
 interface RawTx { amount?: number; description?: string; merchant?: string; type?: string; created_at?: string; timestamp?: string; date?: string }
 
-type TabId = 'requests' | 'schedules' | 'feed' | 'splits' | 'cards' | 'qr' | 'insights';
+type TabId = 'requests' | 'schedules' | 'splits';
 
 const TABS: { id: TabId; label: string; icon: typeof Receipt }[] = [
   { id: 'requests', label: 'Requests', icon: Receipt },
   { id: 'schedules', label: 'Recurring', icon: CalendarClock },
-  { id: 'feed', label: 'Feed', icon: Users2 },
   { id: 'splits', label: 'Split', icon: Split },
-  { id: 'cards', label: 'Funding', icon: CreditCard },
-  { id: 'qr', label: 'QR Pay', icon: QrCode },
-  { id: 'insights', label: 'Insights', icon: PieChart },
 ];
 
 // ── Shared bits ──────────────────────────────────────────────────────────────
@@ -155,6 +133,18 @@ function walletErr(code: string | null | undefined): string {
   if (code === 'only that member can pay their share') return 'Only that person can pay their own share.';
   if (code === 'schedule is not active') return 'This schedule is not active, so nothing was sent.';
   return code;
+}
+
+/** Resolve @username/email to a user id via the economy lookup; raw ids pass through. */
+async function resolvePerson(raw: string): Promise<string | null> {
+  const q = raw.trim();
+  if (!q) return null;
+  try {
+    const r = await api.get('/api/economy/resolve-recipient', { params: { q } });
+    return r.data?.ok && r.data?.user?.id ? String(r.data.user.id) : null;
+  } catch {
+    return null;
+  }
 }
 
 function StatusPill({ status }: { status: string }) {
@@ -198,11 +188,7 @@ export function WalletParityHub() {
       <div className="p-4">
         {tab === 'requests' && <RequestsTab />}
         {tab === 'schedules' && <SchedulesTab />}
-        {tab === 'feed' && <FeedTab />}
         {tab === 'splits' && <SplitsTab />}
-        {tab === 'cards' && <CardsTab />}
-        {tab === 'qr' && <QrTab />}
-        {tab === 'insights' && <InsightsTab />}
       </div>
     </div>
   );
@@ -259,11 +245,13 @@ function RequestsTab() {
       .filter((li) => li.description);
     if (isInvoice && cleanItems.some((li) => !(li.amount > 0))) { setErr('Each line amount must be a number greater than 0.'); return; }
     setBusy(true);
+    const payer = await resolvePerson(payerId);
+    if (!payer) { setBusy(false); setErr('Unknown user — check the @username.'); return; }
     const total = isInvoice && cleanItems.length
       ? cleanItems.reduce((s, li) => s + li.amount, 0)
       : amt;
     const r = await lensRun<{ request: MoneyRequest }>('wallet', 'requestCreate', {
-      payerId: payerId.trim(),
+      payerId: payer,
       amount: total,
       note: note.trim(),
       emoji: emoji.trim(),
@@ -306,7 +294,7 @@ function RequestsTab() {
         <div className="grid sm:grid-cols-2 gap-2">
           <input
             className={inputCls}
-            placeholder="Payer user ID"
+            placeholder="Payer @username"
             value={payerId}
             onChange={(e) => setPayerId(e.target.value)}
           />
@@ -504,8 +492,10 @@ function SchedulesTab() {
     if (!recipientId.trim()) { setErr('Enter a recipient'); return; }
     if (!(Number(amount) > 0)) { setErr('Amount must be a number greater than 0.'); return; }
     setBusy(true);
+    const recipient = await resolvePerson(recipientId);
+    if (!recipient) { setBusy(false); setErr('Unknown user — check the @username.'); return; }
     const r = await lensRun('wallet', 'scheduleCreate', {
-      recipientId: recipientId.trim(),
+      recipientId: recipient,
       amount: Number(amount),
       frequency,
       note: note.trim(),
@@ -543,7 +533,7 @@ function SchedulesTab() {
       <div className="rounded-lg border border-lattice-border bg-lattice-deep p-3 space-y-2">
         <h4 className="text-sm font-semibold text-white">New recurring transfer</h4>
         <div className="grid sm:grid-cols-2 gap-2">
-          <input className={inputCls} placeholder="Recipient user ID" value={recipientId} onChange={(e) => setRecipientId(e.target.value)} />
+          <input className={inputCls} placeholder="Recipient @username" value={recipientId} onChange={(e) => setRecipientId(e.target.value)} />
           <input className={inputCls} inputMode="decimal" placeholder="Amount (CC)" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <div className="grid sm:grid-cols-2 gap-2">
@@ -633,175 +623,6 @@ function SchedulesTab() {
   );
 }
 
-// ── Social feed ──────────────────────────────────────────────────────────────
-
-function FeedTab() {
-  const [entries, setEntries] = useState<FeedEntry[]>([]);
-  const [scope, setScope] = useState<'all' | 'mine'>('all');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [counterparty, setCounterparty] = useState('');
-  const [note, setNote] = useState('');
-  const [emoji, setEmoji] = useState('');
-  const [amount, setAmount] = useState('');
-  const [direction, setDirection] = useState<'sent' | 'received'>('sent');
-  const [visibility, setVisibility] = useState<'public' | 'friends' | 'private'>('friends');
-  const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    const r = await lensRun<{ entries: FeedEntry[] }>('wallet', 'feedList', { scope });
-    if (r.data?.ok && r.data.result) setEntries(r.data.result.entries || []);
-    setLoading(false);
-  }, [scope]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  const post = useCallback(async () => {
-    setErr('');
-    if (!counterparty.trim()) { setErr('Enter the other person'); return; }
-    if (!note.trim()) { setErr('Add a note'); return; }
-    if (amount.trim() && !(Number(amount) > 0)) { setErr('Amount must be a number greater than 0.'); return; }
-    setBusy(true);
-    const r = await lensRun('wallet', 'feedPost', {
-      counterparty: counterparty.trim(),
-      note: note.trim(),
-      emoji: emoji.trim(),
-      direction,
-      visibility,
-      amount: amount ? Number(amount) : undefined,
-    });
-    setBusy(false);
-    if (r.data?.ok) {
-      setCounterparty(''); setNote(''); setEmoji(''); setAmount('');
-      void refresh();
-    } else {
-      setErr(r.data?.error || 'Could not post');
-    }
-  }, [counterparty, note, emoji, direction, visibility, amount, refresh]);
-
-  const like = useCallback(async (id: string, comment?: string) => {
-    const r = await lensRun('wallet', 'feedLike', { id, comment });
-    if (r.data?.ok) {
-      setCommentDrafts((d) => ({ ...d, [id]: '' }));
-      void refresh();
-    }
-  }, [refresh]);
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-lg border border-lattice-border bg-lattice-deep p-3 space-y-2">
-        <h4 className="text-sm font-semibold text-white">Share a payment</h4>
-        <div className="grid sm:grid-cols-2 gap-2">
-          <input className={inputCls} placeholder="Other person user ID" value={counterparty} onChange={(e) => setCounterparty(e.target.value)} />
-          <input className={inputCls} inputMode="decimal" placeholder="Amount (optional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        </div>
-        <div className="flex gap-2">
-          <input className={cn(inputCls, 'flex-1')} placeholder="What was it for?" value={note} onChange={(e) => setNote(e.target.value)} />
-          <input className={cn(inputCls, 'w-20')} placeholder="🎉" value={emoji} onChange={(e) => setEmoji(e.target.value.slice(0, 8))} />
-        </div>
-        <div className="grid sm:grid-cols-2 gap-2">
-          <select className={inputCls} value={direction} onChange={(e) => setDirection(e.target.value as 'sent' | 'received')}>
-            <option value="sent">I paid them</option>
-            <option value="received">They paid me</option>
-          </select>
-          <select className={inputCls} value={visibility} onChange={(e) => setVisibility(e.target.value as 'public' | 'friends' | 'private')}>
-            <option value="public">Public</option>
-            <option value="friends">Friends</option>
-            <option value="private">Private</option>
-          </select>
-        </div>
-        {err && <p className="text-xs text-red-400">{err}</p>}
-        <button onClick={post} disabled={busy} className={btnCls}>
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users2 className="w-4 h-4" />}
-          Post to feed
-        </button>
-      </div>
-
-      <div className="flex gap-1">
-        {(['all', 'mine'] as const).map((s) => (
-          <button
-            key={s}
-            onClick={() => setScope(s)}
-            className={cn(
-              'px-2.5 py-1 text-xs rounded capitalize',
-              scope === s ? 'bg-neon-cyan/20 text-neon-cyan' : 'text-gray-400 hover:text-white',
-            )}
-          >
-            {s === 'all' ? 'Everyone' : 'My activity'}
-          </button>
-        ))}
-      </div>
-
-      {loading ? (
-        <Loader2 className="w-5 h-5 mx-auto text-neon-cyan animate-spin" />
-      ) : entries.length === 0 ? (
-        <EmptyState message="No transaction activity yet" />
-      ) : (
-        <div className="space-y-2">
-          {entries.map((e) => (
-            <div key={e.id} className="rounded-lg border border-lattice-border bg-lattice-deep p-3">
-              <div className="flex items-start gap-2">
-                <span className="text-xl">{e.emoji || '💳'}</span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-white">
-                    <span className="font-mono">{e.actorId}</span>{' '}
-                    {e.direction === 'sent' ? 'paid' : 'got paid by'}{' '}
-                    <span className="font-mono">{e.counterparty}</span>
-                  </p>
-                  <p className="text-xs text-gray-400">{e.note}</p>
-                  <p className="text-[10px] text-gray-400 mt-0.5">
-                    {new Date(e.createdAt).toLocaleString()} · {e.visibility}
-                    {e.amount != null ? ` · ${e.amount.toLocaleString()} CC` : ''}
-                  </p>
-                </div>
-              </div>
-              <div className="mt-2 flex items-center gap-3">
-                <button
-                  onClick={() => like(e.id)}
-                  className="flex items-center gap-1 text-xs text-gray-400 hover:text-neon-pink"
-                >
-                  <Heart className="w-3.5 h-3.5" /> {e.likes.length}
-                </button>
-                <span className="text-xs text-gray-400">{e.comments.length} comment{e.comments.length !== 1 ? 's' : ''}</span>
-              </div>
-              {e.comments.length > 0 && (
-                <ul className="mt-1.5 space-y-0.5">
-                  {e.comments.map((c, i) => (
-                    <li key={i} className="text-[11px] text-gray-400">
-                      <span className="font-mono text-gray-300">{c.userId}</span>: {c.text}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="mt-1.5 flex gap-1.5">
-                <input
-                  className={cn(inputCls, 'text-xs py-1')}
-                  placeholder="Add a comment…"
-                  value={commentDrafts[e.id] || ''}
-                  onChange={(ev) => setCommentDrafts((d) => ({ ...d, [e.id]: ev.target.value }))}
-                />
-                <button
-                  onClick={() => {
-                    const txt = (commentDrafts[e.id] || '').trim();
-                    if (txt) void like(e.id, txt);
-                  }}
-                  className="px-2 text-xs text-neon-cyan hover:underline"
-                >
-                  Send
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ── Split the bill ───────────────────────────────────────────────────────────
 
 function SplitsTab() {
@@ -832,10 +653,16 @@ function SplitsTab() {
     const parts = participants.split(',').map((p) => p.trim()).filter(Boolean);
     if (parts.length === 0) { setErr('Add at least one participant'); return; }
     setBusy(true);
+    const resolvedParts: string[] = [];
+    for (const part of parts) {
+      const id = await resolvePerson(part);
+      if (!id) { setBusy(false); setErr(`Unknown user: ${part} — check the @username.`); return; }
+      resolvedParts.push(id);
+    }
     const r = await lensRun('wallet', 'splitCreate', {
       title: title.trim() || 'Split',
       total: t,
-      participants: parts,
+      participants: resolvedParts,
       note: note.trim(),
     });
     setBusy(false);
@@ -862,7 +689,7 @@ function SplitsTab() {
           <input className={inputCls} placeholder="Title (e.g. Dinner)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <input className={inputCls} inputMode="decimal" placeholder="Total amount (CC)" value={total} onChange={(e) => setTotal(e.target.value)} />
         </div>
-        <input className={inputCls} placeholder="Participant user IDs, comma-separated" value={participants} onChange={(e) => setParticipants(e.target.value)} />
+        <input className={inputCls} placeholder="Participant @usernames, comma-separated" value={participants} onChange={(e) => setParticipants(e.target.value)} />
         <input className={inputCls} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         {err && <p className="text-xs text-red-400">{err}</p>}
         <p className="text-[11px] text-gray-400">Split evenly across you + each participant.</p>
@@ -938,7 +765,7 @@ function SplitsTab() {
 
 // ── Funding sources ──────────────────────────────────────────────────────────
 
-function CardsTab() {
+export function FundingNotes() {
   const [cards, setCards] = useState<FundingCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -978,7 +805,7 @@ function CardsTab() {
       setLabel(''); setLast4(''); setBrand('');
       void refresh();
     } else {
-      setErr(r.data?.error || 'Could not add funding source');
+      setErr(r.data?.error || 'Could not save funding note');
     }
   }, [type, label, last4, brand, refresh]);
 
@@ -995,9 +822,11 @@ function CardsTab() {
   return (
     <div className="space-y-4">
       <div className="rounded-lg border border-lattice-border bg-lattice-deep p-3 space-y-2">
-        <h4 className="text-sm font-semibold text-white">Add a funding source</h4>
+        <h4 className="text-sm font-semibold text-white">Funding notes (not a linked card)</h4>
         <p className="text-[11px] text-gray-400">
-          Only the last 4 digits are stored — never a full card number.
+          A note for your own records only — nothing here is verified or charged, and it does
+          not buy CC while purchases are closed. Only the last 4 digits are stored, never a
+          full card number.
         </p>
         <div className="grid sm:grid-cols-3 gap-2">
           <select className={inputCls} value={type} onChange={(e) => setType(e.target.value as 'card' | 'bank' | 'paypal')}>
@@ -1023,14 +852,14 @@ function CardsTab() {
         {err && <p className="text-xs text-red-400">{err}</p>}
         <button onClick={add} disabled={busy} className={btnCls}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-          Add funding source
+          Save funding note
         </button>
       </div>
 
       {loading ? (
         <Loader2 className="w-5 h-5 mx-auto text-neon-cyan animate-spin" />
       ) : cards.length === 0 ? (
-        <EmptyState message="No funding sources linked yet" />
+        <EmptyState message="No funding notes saved" />
       ) : (
         <div className="space-y-2">
           {cards.map((c) => (
@@ -1059,7 +888,7 @@ function CardsTab() {
                     Make default
                   </button>
                 )}
-                <button onClick={() => remove(c.id)} className="text-gray-400 hover:text-red-400" aria-label="Remove funding source">
+                <button onClick={() => remove(c.id)} className="text-gray-400 hover:text-red-400" aria-label="Remove funding note">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -1071,110 +900,9 @@ function CardsTab() {
   );
 }
 
-// ── QR pay / receive ─────────────────────────────────────────────────────────
-
-function QrTab() {
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
-  const [qr, setQr] = useState<QrResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-
-  const [scanToken, setScanToken] = useState('');
-  const [scanResult, setScanResult] = useState<{ recipientId: string; amount: number | null; note: string | null } | null>(null);
-  const [scanErr, setScanErr] = useState('');
-
-  const generate = useCallback(async () => {
-    setErr('');
-    if (amount.trim() && !(Number(amount) > 0)) { setErr('Amount must be a number greater than 0.'); return; }
-    setBusy(true);
-    const r = await lensRun<QrResult>('wallet', 'qrGenerate', {
-      amount: amount ? Number(amount) : undefined,
-      note: note.trim(),
-    });
-    setBusy(false);
-    if (r.data?.ok && r.data.result) setQr(r.data.result);
-    else setErr(r.data?.error || 'Could not generate QR code');
-  }, [amount, note]);
-
-  const resolve = useCallback(async () => {
-    setScanErr('');
-    setScanResult(null);
-    if (!scanToken.trim()) { setScanErr('Paste a QR token'); return; }
-    const r = await lensRun<{ recipientId: string; amount: number | null; note: string | null }>(
-      'wallet',
-      'qrResolve',
-      { token: scanToken.trim() },
-    );
-    if (r.data?.ok && r.data.result) setScanResult(r.data.result);
-    else setScanErr(r.data?.error || 'Invalid QR code');
-  }, [scanToken]);
-
-  // Render the QR token as a scannable matrix using a public keyless QR API.
-  const qrImgUrl = qr
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=8&data=${encodeURIComponent(qr.token)}`
-    : null;
-
-  return (
-    <div className="grid md:grid-cols-2 gap-4">
-      <div className="rounded-lg border border-lattice-border bg-lattice-deep p-3 space-y-2">
-        <h4 className="text-sm font-semibold text-white">Receive — show your QR</h4>
-        <input className={inputCls} inputMode="decimal" placeholder="Request amount (optional)" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <input className={inputCls} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-        {err && <p className="text-xs text-red-400">{err}</p>}
-        <button onClick={generate} disabled={busy} className={btnCls}>
-          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <QrCode className="w-4 h-4" />}
-          Generate QR code
-        </button>
-        {qr && qrImgUrl && (
-          <div className="space-y-2 pt-1">
-            <div className="bg-white rounded p-2 w-fit mx-auto">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qrImgUrl} alt="Wallet pay QR code" width={180} height={180} />
-            </div>
-            <code className="block text-[10px] text-gray-400 break-all">{qr.token}</code>
-            <button
-              onClick={() => navigator.clipboard?.writeText(qr.token)}
-              className="text-[11px] text-neon-cyan hover:underline"
-            >
-              Copy token
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="rounded-lg border border-lattice-border bg-lattice-deep p-3 space-y-2">
-        <h4 className="text-sm font-semibold text-white">Pay — scan a QR token</h4>
-        <textarea
-          className={cn(inputCls, 'h-24 resize-none font-mono text-xs')}
-          placeholder="Paste a Concord wallet QR token here"
-          value={scanToken}
-          onChange={(e) => setScanToken(e.target.value)}
-        />
-        {scanErr && <p className="text-xs text-red-400">{scanErr}</p>}
-        <button onClick={resolve} className={btnCls}>
-          <QrCode className="w-4 h-4" /> Resolve token
-        </button>
-        {scanResult && (
-          <div className="rounded border border-lattice-border bg-lattice-surface p-2.5 text-sm space-y-1">
-            <p className="text-gray-400">Pay to: <span className="text-white font-mono">{scanResult.recipientId}</span></p>
-            <p className="text-gray-400">
-              Amount:{' '}
-              <span className="text-neon-cyan font-mono">
-                {scanResult.amount != null ? `${scanResult.amount.toLocaleString()} CC` : 'open (you choose)'}
-              </span>
-            </p>
-            {scanResult.note && <p className="text-gray-400">Note: <span className="text-white">{scanResult.note}</span></p>}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── Spending insights ────────────────────────────────────────────────────────
 
-function InsightsTab() {
+export function WalletInsights() {
   const [insights, setInsights] = useState<InsightsResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');

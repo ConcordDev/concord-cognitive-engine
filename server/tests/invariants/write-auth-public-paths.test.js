@@ -101,6 +101,14 @@ const SERVER_JS = path.join(
  *         same 30-req/min anonymous-IP bucket real anonymous traffic
  *         (including registration) also depends on. No sensitive data in the
  *         payload; nothing behind this route reads or writes per-user state.
+ *   /api/calendar/book/
+ *       — a guest, with no account, books an offered slot on one booking page,
+ *         or cancels their own booking with its separate cancel token.
+ *         Rate-limited per caller (write.calendar-book) and per page token.
+ *   /api/calendar/invite/
+ *       — an invited guest answers accepted / declined / tentative on the one
+ *         invite their token resolves to; nothing else is writable.
+ *         Rate-limited (write.calendar-rsvp).
  */
 const EXPECTED = [
   "/api/auth/login",
@@ -115,6 +123,8 @@ const EXPECTED = [
   "/api/welding/portal/",
   "/api/spectate/",
   "/api/esign/",
+  "/api/calendar/book/",
+  "/api/calendar/invite/",
 ];
 
 function parseAllowlist() {

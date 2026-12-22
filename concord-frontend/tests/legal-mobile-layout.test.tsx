@@ -12,13 +12,18 @@
  * scrollable strip below lg (overflow-x-auto, whitespace-nowrap
  * buttons), so every room stays reachable at 390px. The Ask button
  * keeps the mobile CTA line (bottom calc(4rem + safe-area) below lg,
- * bottom-8 on desktop). The ClioShell leg is unchanged: the Practice
- * shell still stacks below sm, and its test below is untouched.
+ * bottom-8 on desktop). The old Practice shell (ClioShell) and its stacking
+ * test were removed with the dead workbench (Legal dossier step 1).
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/components/disputes/CasesPanel', () => ({ CasesPanel: () => null }));
+vi.mock('@/components/ethics/DecisionToolkit', () => ({ DecisionToolkit: () => null }));
+vi.mock('@/components/ethics/PhilosophyStack', () => ({ PhilosophyStack: () => null }));
+vi.mock('@/components/audit/ComplianceSuite', () => ({ ComplianceSuite: () => null }));
+vi.mock('@/components/privacy/DataControlsPanel', () => ({ DataControlsPanel: () => null }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -31,7 +36,6 @@ vi.mock('@/components/lens/LiveIndicator', () => ({ LiveIndicator: () => null })
 vi.mock('@/components/lens/RealtimeDataPanel', () => ({ RealtimeDataPanel: () => null }));
 vi.mock('@/components/feeds/LensFeedPanel', () => ({ LensFeedPanel: () => null }));
 vi.mock('@/components/lens/LiveFeed', () => ({ default: () => null }));
-vi.mock('@/components/legal/ClioSection', () => ({ ClioSection: () => <div>practice workbench</div> }));
 vi.mock('@/components/legal/ContractAnalyzer', () => ({ default: () => null }));
 vi.mock('@/components/legal/CaseTracker', () => ({ default: () => null }));
 vi.mock('@/components/legal/LegalQA', () => ({ default: () => null }));
@@ -47,10 +51,21 @@ vi.mock('@/hooks/useRealtimeLens', () => ({
   useRealtimeLens: () => ({ data: null, insights: [], isLive: false, lastUpdated: null }),
 }));
 
-import LegalLensPage from '@/app/lenses/legal/page';
-import { ClioShell } from '@/components/legal/ClioShell';
+const viewport = { isMobile: false, isTouch: false };
+vi.mock('@/hooks/useViewport', () => ({ useViewport: () => viewport }));
 
-describe('FIX-legal-010 — Chambers room rail at 390px', () => {
+import LegalLensPage from '@/app/lenses/legal/page';
+
+describe('Legal dossier step 12 — one room switcher on a phone', () => {
+  it('drops the top rail on a phone so the bottom room bar is the only switcher', () => {
+    viewport.isMobile = true; viewport.isTouch = true;
+    render(<LegalLensPage />);
+    expect(screen.queryByRole('navigation', { name: 'Chambers rooms' })).toBeNull();
+    viewport.isMobile = false; viewport.isTouch = false;
+  });
+});
+
+describe('FIX-legal-010 — Chambers room rail on a narrow desktop window', () => {
   it('scrolls horizontally below lg so all six rooms stay reachable', () => {
     render(<LegalLensPage />);
     const nav = screen.getByRole('navigation', { name: 'Chambers rooms' });
@@ -65,22 +80,14 @@ describe('FIX-legal-010 — Chambers room rail at 390px', () => {
   });
 });
 
-describe('FIX-legal-010 — Practice shell at 390px', () => {
-  it('stacks: rail becomes a full-width strip and the main pane takes the width', () => {
-    const { container } = render(
-      <ClioShell activeNav="matters" onNavChange={() => {}}>
-        <div>matters pane</div>
-      </ClioShell>,
-    );
-    const root = container.firstElementChild as HTMLElement;
-    expect(root.className).toContain('flex-col');
-    expect(root.className).toContain('sm:flex-row');
-    const aside = container.querySelector('aside');
-    expect(aside!.className).toContain('w-full');
-    expect(aside!.className).toContain('sm:w-44');
-    const main = container.querySelector('main');
-    expect(main!.className).toContain('min-w-0');
-    expect(screen.getByText('matters pane')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Matters/ })).toBeTruthy();
+describe('Legal dossier step 1 — no workbench strip, no dead links', () => {
+  it('the shell renders without the workbench or its code-labelled buttons', () => {
+    const { container } = render(<LegalLensPage />);
+    expect(container.textContent).not.toMatch(/Legal workbench|deadlineCheck|conflictCheck/);
+  });
+  it('the Legal destination no longer lists Audit, Ethics, Privacy or Law as strip links', async () => {
+    const { DESTINATIONS } = await import('@/lib/destinations');
+    const legal = DESTINATIONS.find((d: { id: string }) => d.id === 'legal') as { absorbs?: string[] };
+    expect(legal.absorbs).toEqual([]);
   });
 });

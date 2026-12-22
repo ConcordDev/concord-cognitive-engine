@@ -1,0 +1,162 @@
+/* The Ledger — Wallet identity (approved 2026-12-20).
+   A creator's account book: ink-green ground, brass ink for cleared
+   money, muted grey for on-hold, ruled rows, serif numerals.
+   Scoped under .ledger so nothing leaks into shared chrome. */
+
+.ledger {
+  --ledger-ground: #0b1512;
+  --ledger-panel: #10201a;
+  --ledger-raised: #14281f;
+  --ledger-brass: #c9a35c;
+  --ledger-brass-bright: #e3c078;
+  --ledger-cream: #f2e8d5;
+  --ledger-secondary: #b9c4b4;
+  --ledger-muted: #7e8f82;
+  --ledger-rule: rgba(201, 163, 92, 0.22);
+  --ledger-row-rule: rgba(242, 232, 213, 0.08);
+  --ledger-cleared: #7fb069;
+  --ledger-hold: #8a958c;
+  --ledger-danger: #d97b6c;
+  color: var(--ledger-cream);
+}
+
+.ledger .ledger-panel {
+  background: linear-gradient(180deg, var(--ledger-raised), var(--ledger-panel));
+  border: 1px solid var(--ledger-rule);
+  border-radius: 14px;
+}
+
+.ledger .ledger-masthead {
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: var(--ledger-secondary);
+}
+
+.ledger .ledger-numeral {
+  font-family: var(--font-vault-serif), Georgia, 'Times New Roman', serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--ledger-cream);
+}
+
+.ledger .ledger-amount {
+  font-family: var(--font-jetbrains-mono), 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger .ledger-brass { color: var(--ledger-brass-bright); }
+.ledger .ledger-muted { color: var(--ledger-muted); }
+.ledger .ledger-secondary { color: var(--ledger-secondary); }
+.ledger .ledger-danger { color: var(--ledger-danger); }
+
+.ledger .ledger-row {
+  border-bottom: 1px solid var(--ledger-row-rule);
+}
+.ledger .ledger-row:last-child { border-bottom: none; }
+
+.ledger .ledger-rule-top { border-top: 1px solid var(--ledger-rule); }
+.ledger .ledger-rule-bottom { border-bottom: 1px solid var(--ledger-rule); }
+
+.ledger .ledger-action {
+  min-height: 64px;
+  border: 1px solid var(--ledger-rule);
+  border-radius: 12px;
+  background: rgba(20, 40, 31, 0.65);
+  color: var(--ledger-cream);
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.ledger .ledger-action:hover {
+  border-color: rgba(201, 163, 92, 0.55);
+  background: rgba(20, 40, 31, 0.95);
+}
+.ledger .ledger-action:focus-visible,
+.ledger .ledger-btn-brass:focus-visible,
+.ledger .ledger-btn-quiet:focus-visible {
+  outline: 2px solid var(--ledger-brass-bright);
+  outline-offset: 2px;
+}
+
+.ledger .ledger-btn-brass {
+  min-height: 48px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, var(--ledger-brass-bright), var(--ledger-brass));
+  color: #1d1503;
+  font-weight: 600;
+  transition: filter 150ms ease;
+}
+.ledger .ledger-btn-brass:hover:not(:disabled) { filter: brightness(1.06); }
+.ledger .ledger-btn-brass:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.ledger .ledger-btn-quiet {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--ledger-rule);
+  color: var(--ledger-cream);
+  background: transparent;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+.ledger .ledger-btn-quiet:hover:not(:disabled) {
+  border-color: rgba(201, 163, 92, 0.55);
+  background: rgba(20, 40, 31, 0.7);
+}
+.ledger .ledger-btn-quiet:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.ledger .ledger-input {
+  min-height: 48px;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--ledger-rule);
+  background: rgba(11, 21, 18, 0.8);
+  color: var(--ledger-cream);
+  padding: 0.65rem 0.85rem;
+  font-size: 15px;
+}
+.ledger .ledger-input::placeholder { color: var(--ledger-muted); }
+.ledger .ledger-input:focus {
+  outline: none;
+  border-color: rgba(201, 163, 92, 0.65);
+  box-shadow: 0 0 0 2px rgba(201, 163, 92, 0.18);
+}
+
+.ledger .ledger-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  font-size: 11px;
+  line-height: 1.4;
+  border: 1px solid var(--ledger-row-rule);
+  white-space: nowrap;
+}
+.ledger .ledger-chip-cleared {
+  color: var(--ledger-brass-bright);
+  background: rgba(201, 163, 92, 0.12);
+}
+.ledger .ledger-chip-hold {
+  color: var(--ledger-hold);
+  background: rgba(138, 149, 140, 0.12);
+}
+
+.ledger .ledger-maturing {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(242, 232, 213, 0.12);
+  overflow: hidden;
+}
+.ledger .ledger-maturing > div {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ledger-brass), var(--ledger-brass-bright));
+}
+
+/* Map the generic panel/input utilities still used by embedded flows
+   (Purchase/Withdraw/Stripe) onto Ledger ground inside the lens. */
+.ledger .bg-lattice-deep { background-color: rgba(11, 21, 18, 0.75) !important; }
+.ledger .bg-lattice-elevated { background-color: var(--ledger-raised) !important; }
+.ledger .border-lattice-border { border-color: var(--ledger-row-rule) !important; }
+
+@media (max-width: 480px) {
+  .ledger .ledger-action { min-height: 56px; }
+  .ledger .ledger-input { font-size: 16px; /* no iOS zoom */ }
+}

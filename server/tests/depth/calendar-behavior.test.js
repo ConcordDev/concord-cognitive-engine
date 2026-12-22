@@ -581,6 +581,9 @@ describe("calendar — accounts + sharing + invites (wave 16 top-up)", () => {
   });
 
   it("calendar-share → calendar-shares-list → calendar-unshare, with role upsert", async () => {
+    // Almanac step 2: the teammate is a real account (made-up names refuse).
+    if (!(globalThis._concordSTATE.users instanceof Map)) globalThis._concordSTATE.users = new Map();
+    globalThis._concordSTATE.users.set("depth-teammate", { id: "depth-teammate", username: "teammate", email: "teammate@x.com" });
     const cals = await lensRun("calendar", "calendars-list", {}, ctx);
     const calId = cals.result.calendars[0].id;
     const shared = await lensRun("calendar", "calendar-share", {
@@ -628,7 +631,7 @@ describe("calendar — accounts + sharing + invites (wave 16 top-up)", () => {
     assert.ok(sent.result.attendees.includes("a@x.com"));
     const token = sent.result.invites[0].token;
 
-    const rsvp = await lensRun("calendar", "invite-rsvp", { params: { token, rsvp: "accepted" } }, ctx);
+    const rsvp = await lensRun("calendar", "invite-public-rsvp", { params: { token, rsvp: "accepted" } }, { actor: { userId: "depth-guest" }, userId: "depth-guest" });
     assert.equal(rsvp.ok, true);
     assert.equal(rsvp.result.invite.rsvp, "accepted");
 

@@ -52,10 +52,10 @@ describe("soft delete + trash", () => {
     assert.equal(call("events-restore", { id: eventId }).ok, false);
   });
 
-  it("a trashed event cannot be edited or invited to", () => {
+  it("a trashed event cannot be edited or invited to", async () => {
     call("events-delete", { id: eventId });
     assert.equal(call("events-update", { id: eventId, title: "Zombie" }).ok, false);
-    assert.equal(call("invites-send", { eventId, guests: ["@x"] }).ok, false);
+    assert.equal((await call("invites-send", { eventId, guests: ["@x"] })).ok, false);
   });
 
   it("scoped deletes still sculpt the series instead of trashing it", () => {

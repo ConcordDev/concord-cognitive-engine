@@ -37,6 +37,8 @@ vi.mock('next/font/google', () => {
     Figtree: face('Figtree'),
     Shadows_Into_Light: face('Shadows Into Light'),
     Red_Hat_Mono: face('Red Hat Mono'),
+    // Calendar — the Almanac (components/calendar/almanacFonts.ts)
+    Literata: face('Literata'),
     // Education — the Reading Room (components/education/reading/readingFonts.ts)
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
@@ -65,6 +67,8 @@ vi.mock('next/font/google', () => {
     IM_Fell_English: face('IM Fell English'),
     Sora: face('Sora'),
     Space_Mono: face('Space Mono'),
+    // Writing — the Galley (components/creative-writing/galley/fonts.ts)
+    Literata: face('Literata'),
     // DTUs — the Binder (components/dtus/binder/binderFonts.ts)
     Bricolage_Grotesque: face('Bricolage Grotesque'),
     Outfit: face('Outfit'),
