@@ -1,0 +1,42 @@
+'use client';
+
+/** /lenses/sports/<sport> and /lenses/sports/<sport>/game/<id>. */
+
+import { useParams, useSearchParams } from 'next/navigation';
+import { SectionBar } from './shell/SportBar';
+import { sportById } from './sports/registry';
+import { SPORT_INFO } from './sports/leagues';
+import Link from 'next/link';
+
+function NotHere({ what }: { what: string }) {
+  return (
+    <div className="space-y-4">
+      <h1 className="sb-title">{what}</h1>
+      <p className="sb-muted">Pick a sport:</p>
+      <nav aria-label="Pick a sport" className="sb-tools">{SPORT_INFO.map((s) => <Link key={s.id} href={`/lenses/sports/${s.id}`} className="sb-button">{s.name}</Link>)}</nav>
+    </div>
+  );
+}
+
+export function SportRoute() {
+  const params = useParams<{ sport: string; view?: string[] }>();
+  const query = useSearchParams();
+  const sport = sportById(params?.sport);
+  if (!sport) return <NotHere what="That sport isn’t here yet" />;
+
+  const asked = query?.get('league');
+  const league = sport.leagues.some((l) => l.id === asked) ? asked! : sport.leagues[0].id;
+  const [view, id] = params?.view || [];
+
+  if (view === 'game' && id && /^\d+$/.test(id) && sport.Game) return <sport.Game key={`${league}-${id}`} sport={sport} league={league} eventId={id} />;
+  if (view) return <NotHere what="There’s no page at that address" />;
+
+  const raw = query?.get('date') || '';
+  const date = sport.nav === 'day' && /^\d{4}-\d\d-\d\d$/.test(raw) ? raw : null;
+  return (
+    <div>
+      <SectionBar label={`${sport.name} leagues`} items={sport.leagues.map((l) => ({ id: l.id, label: l.name, href: `/lenses/sports/${sport.id}?league=${l.id}`, on: l.id === league }))} />
+      <sport.Board sport={sport} league={league} date={date} />
+    </div>
+  );
+}

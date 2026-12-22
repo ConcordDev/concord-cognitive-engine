@@ -1,0 +1,96 @@
+'use client';
+
+/* eslint-disable @next/next/no-img-element */
+
+/** Pieces more than one sport's board and game page use. */
+
+import Link from 'next/link';
+import { useState, type ReactNode } from 'react';
+import type { Side, SportEvent, Table } from '../types';
+import { clockTime, dayName, todayLocal } from './time';
+
+export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
+
+export function Logo({ side, size = 24 }: { side: Pick<Side, 'logo'>; size?: number }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  return side.logo && broken !== side.logo
+    ? <img src={side.logo} alt="" width={size} height={size} loading="lazy" className="sb-logo" style={{ width: size, height: size }} onError={() => setBroken(side.logo)} />
+    : <span aria-hidden className="sb-logo" style={{ width: size, height: size }} />;
+}
+
+/** "7:30 PM", or "Sat, Dec 26, 7:30 PM" when it isn't today. */
+export function startLabel(e: Pick<SportEvent, 'start' | 'timeTbd'>): string {
+  const d = new Date(e.start);
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const time = e.timeTbd ? 'time to be set' : clockTime(e.start);
+  return key === todayLocal() ? time : `${dayName(e.start)}, ${time}`;
+}
+
+export function Status({ event }: { event: SportEvent }) {
+  if (event.state === 'live') return <span className="sb-live"><span className="sb-lamp" aria-hidden />{event.statusText || 'Live'}</span>;
+  if (event.state === 'scheduled') return <span>{startLabel(event)}</span>;
+  return <span>{event.statusText || event.state}</span>;
+}
+
+/** Team name for a board row: the full name when there's room, letters on a phone. */
+export function TeamName({ side }: { side: Side }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <Logo side={side} />
+      <span className={`sb-team${side.winner ? ' sb-winner' : ''}`}>
+        {side.rank ? <span className="sb-muted sb-rank">{side.rank}</span> : null}
+        <span className="sb-wide">{side.short}</span>
+        <abbr className="sb-narrow" title={side.name}>{side.abbrev || side.short}</abbr>
+      </span>
+    </span>
+  );
+}
+
+/** One game on a board: the sport supplies the table, this supplies the frame and the link. */
+export function GamePanel({ event, children, foot }: { event: SportEvent; children: ReactNode; foot?: ReactNode }) {
+  return (
+    <article className={`sb-panel sb-game${event.state === 'live' ? ' sb-is-live' : ''}`}>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <Status event={event} />
+        <Link href={gameHref(event)} className="sb-open" aria-label={`${event.away.name} at ${event.home.name}, game page`}>Game page</Link>
+      </div>
+      {children}
+      {(foot || event.note) && <div className="sb-muted flex flex-wrap gap-x-4 gap-y-1 text-sm">{foot}{event.note && <span>{event.note}</span>}</div>}
+    </article>
+  );
+}
+
+export function StatTable({ caption, table, limit }: { caption: string; table: Table; limit?: (p: Table['players'][number]) => boolean }) {
+  const rows = limit ? table.players.filter(limit) : table.players;
+  if (!rows.length) return null;
+  return (
+    <div className="sb-scroll" tabIndex={0} role="region" aria-label={caption}>
+      <table className="sb-stats">
+        <caption>{caption}</caption>
+        <thead><tr><th scope="col">Player</th>{table.columns.map((c, i) => <th key={`${c}-${i}`} scope="col">{c}</th>)}</tr></thead>
+        <tbody>
+          {rows.map((p, i) => (
+            <tr key={p.id || i}>
+              <th scope="row">{p.name} {p.position && <span className="sb-muted">{p.position}</span>}</th>
+              {p.stats.map((s, j) => <td key={j}>{s}</td>)}
+            </tr>
+          ))}
+        </tbody>
+        {table.totals && !limit && (
+          <tfoot><tr><th scope="row">Team</th>{table.totals.map((s, j) => <td key={j}>{s}</td>)}</tr></tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
+export function Recap({ recap }: { recap: { headline: string; body: string } | null }) {
+  if (!recap) return null;
+  return (
+    <section className="sb-recap">
+      <h2>{recap.headline}</h2>
+      {recap.body.split('\n').map((p, i) => <p key={i}>{p}</p>)}
+      <p className="sb-muted text-sm">From ESPN</p>
+    </section>
+  );
+}

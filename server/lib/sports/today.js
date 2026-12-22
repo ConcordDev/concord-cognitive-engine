@@ -1,5 +1,5 @@
 // server/lib/sports/today.js — what's on today for the teams a viewer follows.
-import { findLeague } from "./registry.js";
+import { findLeague, listSports } from "./registry.js";
 import { readBoard, readSchedule } from "./espn-client.js";
 
 export function safeZone(tz) {
@@ -12,6 +12,32 @@ export function localDay(ms, tz) {
 const shift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const RANK = { live: 0, delayed: 1, final: 2, scheduled: 3, postponed: 4, canceled: 5 };
+const byUrgency = (a, b) => RANK[a.state] - RANK[b.state] || a.start.localeCompare(b.start);
+
+/** Today's games in every league, grouped, for the all-sports view. */
+export async function todayEverywhere(tzInput) {
+  const tz = safeZone(tzInput);
+  const date = localDay(Date.now(), tz);
+  const failed = [];
+  const groups = await Promise.all(listSports().flatMap((sport) => sport.leagues.map(async (league) => {
+    const found = { sport, league };
+    try {
+      const boards = [await readBoard(found)];
+      // ESPN's current day is a US day. Elsewhere the viewer's day may be on another board.
+      if (sport.nav === "day" && boards[0].date !== date) boards.push(await readBoard(found, date.replaceAll("-", "")));
+      const seen = new Map();
+      for (const e of boards.flatMap((b) => b.events)) {
+        if (e.state === "live" || localDay(Date.parse(e.start), tz) === date) seen.set(e.id, e);
+      }
+      return { sport: sport.id, league: league.id, leagueName: league.name, events: [...seen.values()].sort(byUrgency) };
+    } catch {
+      failed.push({ league: league.id, name: league.name, sport: sport.id });
+      return null;
+    }
+  })));
+  const answered = groups.filter(Boolean);
+  return { date, tz, fetchedAt: new Date().toISOString(), failed, allFailed: answered.length === 0, groups: answered.filter((g) => g.events.length) };
+}
 
 export async function todayFor(follows, tzInput) {
   const tz = safeZone(tzInput);
@@ -52,7 +78,7 @@ export async function todayFor(follows, tzInput) {
   return {
     date, tz, fetchedAt: new Date(now).toISOString(), failed,
     allFailed: byLeague.size > 0 && failed.length === byLeague.size && events.size === 0,
-    events: [...events.values()].sort((a, b) => RANK[a.state] - RANK[b.state] || a.start.localeCompare(b.start)),
+    events: [...events.values()].sort(byUrgency),
     next: next.sort((a, b) => a.event.start.localeCompare(b.event.start)),
   };
 }

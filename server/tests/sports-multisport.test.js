@@ -44,7 +44,8 @@ function espn(routes) {
 }
 const down = () => { globalThis.fetch = async () => { throw new Error("socket hang up"); }; };
 
-before(() => { registerSportsActions((_d, name, fn) => ACTIONS.set(name, fn)); });
+const SPECS = new Map();
+before(() => { registerSportsActions((_d, name, fn, spec) => { ACTIONS.set(name, fn); if (spec) SPECS.set(name, spec); }); });
 beforeEach(() => {
   clearExternalFetchCache();
   clearEspnCache();
@@ -234,8 +235,8 @@ describe("sport-event", () => {
 
   it("no betting data leaves the server for any sport action", async () => {
     espn([
-      [/nba\/summary/, fx("nba-summary-final")], [/mlb\/summary/, fx("mlb-summary-final")],
-      [/nba\/scoreboard/, fx("nba-board-final")], [/mlb\/scoreboard/, fx("mlb-board-final")],
+      [/basketball\/nba\/summary/, fx("nba-summary-final")], [/mlb\/summary/, fx("mlb-summary-final")],
+      [/basketball\/nba\/scoreboard/, fx("nba-board-final")], [/mlb\/scoreboard/, fx("mlb-board-final")],
     ]);
     const out = JSON.stringify([
       await call("sport-board", anon, { league: "nba" }), await call("sport-board", anon, { league: "mlb" }),
@@ -254,7 +255,7 @@ describe("sport-event", () => {
 });
 
 describe("following real teams", () => {
-  const teams = () => espn([[/nba\/teams$|nba\/teams\?/, fx("nba-teams")]]);
+  const teams = () => espn([[/basketball\/nba\/teams$|nba\/teams\?/, fx("nba-teams")]]);
 
   it("espn-teams searches a league by city, name or abbreviation", async () => {
     teams();
@@ -313,7 +314,7 @@ describe("today", () => {
 
   it("a late New York game is still today there, though UTC says tomorrow", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: NIGHT });
-    espn([[/nba\/teams$/, fx("nba-teams")], [/scoreboard\?dates=20261221/, fx("nba-board-final")]]);
+    espn([[/basketball\/nba\/teams$/, fx("nba-teams")], [/scoreboard\?dates=20261221/, fx("nba-board-final")]]);
     await follow("nba", "18");
     const r = await call("today", ctxA, { tz: "America/New_York" });
     assert.equal(r.result.date, "2026-12-21");
@@ -322,7 +323,7 @@ describe("today", () => {
 
   it("only shows followed teams, each game once", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: NIGHT });
-    espn([[/nba\/teams$/, fx("nba-teams")], [/scoreboard/, fx("nba-board-final")]]);
+    espn([[/basketball\/nba\/teams$/, fx("nba-teams")], [/scoreboard/, fx("nba-board-final")]]);
     await follow("nba", "18");
     await follow("nba", "5");
     const r = await call("today", ctxA, { tz: "America/New_York" });
@@ -331,7 +332,7 @@ describe("today", () => {
 
   it("with no game today, gives the team's next one", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-20T17:00:00Z") });
-    espn([[/nba\/teams$/, fx("nba-teams")], [/teams\/18\/schedule/, fx("nba-schedule-ny")]]);
+    espn([[/basketball\/nba\/teams$/, fx("nba-teams")], [/teams\/18\/schedule/, fx("nba-schedule-ny")]]);
     await follow("nba", "18");
     const r = await call("today", ctxA, { tz: "America/New_York" });
     assert.equal(r.result.events.length, 0);
@@ -343,7 +344,7 @@ describe("today", () => {
   it("one league down is named, and the other still shows", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: NIGHT });
     const mlbTeams = { sports: [{ leagues: [{ teams: [{ team: { id: "30", displayName: "Tampa Bay Rays", abbreviation: "TB", logos: [] } }] }] }] };
-    espn([[/nba\/teams$/, fx("nba-teams")], [/mlb\/teams$/, mlbTeams], [/mlb\//, new Error("boom")], [/nba\/scoreboard/, fx("nba-board-final")]]);
+    espn([[/basketball\/nba\/teams$/, fx("nba-teams")], [/mlb\/teams$/, mlbTeams], [/mlb\//, new Error("boom")], [/basketball\/nba\/scoreboard/, fx("nba-board-final")]]);
     await follow("nba", "18");
     await follow("mlb", "30");
     const r = await call("today", ctxA, { tz: "America/New_York" });
@@ -354,7 +355,7 @@ describe("today", () => {
 
   it("every league down is a failure, and a bad time zone falls back to UTC", async (t) => {
     t.mock.timers.enable({ apis: ["Date"], now: NIGHT });
-    espn([[/nba\/teams$/, fx("nba-teams")]]);
+    espn([[/basketball\/nba\/teams$/, fx("nba-teams")]]);
     await follow("nba", "18");
     const ok = await call("today", ctxA, { tz: "Mars/Olympus" });
     assert.equal(ok.result.date, "2026-12-22");
@@ -370,6 +371,15 @@ describe("today", () => {
   });
 });
 
+describe("signed-out visitors", () => {
+  it("can read public scores and nothing personal, and the frontend's list agrees", () => {
+    const open = [...SPECS].filter(([, s]) => s.guestRead).map(([n]) => n).sort();
+    assert.deepEqual(open, ["all-scores", "espn-teams", "sport-board", "sport-catalog", "sport-event"]);
+    const mirror = readFileSync(new URL("../../concord-frontend/lib/guest-constants.ts", import.meta.url), "utf8");
+    assert.deepEqual([...mirror.matchAll(/'sports\.([a-z-]+)'/g)].map((m) => m[1]).sort(), open);
+  });
+});
+
 describe("sport-catalog counts", () => {
   it("counts live games per sport, and unknown (null) when ESPN fails", async () => {
     espn([[/mens-college-basketball\/scoreboard/, fx("ncaab-board-live")], [/hockey/, new Error("boom")]]);
@@ -378,6 +388,24 @@ describe("sport-catalog counts", () => {
     assert.equal(by.basketball.live, 1);
     assert.equal(by.hockey.live, null);
     assert.equal(by.soccer.live, 0);
+  });
+});
+
+describe("all sports at once", () => {
+  it("all-scores groups today's games by league and names the ones that failed", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-22T03:30:00Z") });
+    espn([[/hockey/, new Error("boom")], [/basketball\/nba\/scoreboard/, fx("nba-board-final")], [/mlb\/scoreboard/, fx("mlb-board-pre")]]);
+    const r = await call("all-scores", anon, { tz: "America/New_York" });
+    assert.deepEqual(r.result.groups.map((g) => g.league), ["nba"]);
+    assert.deepEqual(r.result.failed.map((f) => f.league), ["nhl"]);
+    down(); clearEspnCache();
+    assert.equal((await call("all-scores", anon, { tz: "UTC" })).ok, false);
+  });
+  it("espn-teams without a league searches every league and says which it couldn't", async () => {
+    espn([[/basketball\/nba\/teams$/, fx("nba-teams")]]);
+    const r = await call("espn-teams", anon, { q: "knicks" });
+    assert.deepEqual(r.result.teams.map((x) => [x.league, x.id]), [["nba", "18"]]);
+    assert.ok(r.result.failed.includes("NHL"));
   });
 });
 

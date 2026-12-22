@@ -54,6 +54,10 @@ vi.mock('next/font/google', () => {
     Gloock: face('Gloock'),
     Onest: face('Onest'),
     Geist_Mono: face('Geist Mono'),
+    // Sports — the Hand-Turned Scoreboard (components/sports/app/shell/scoreboardFonts.ts)
+    Graduate: face('Graduate'),
+    Fira_Sans: face('Fira Sans'),
+    Fira_Mono: face('Fira Mono'),
     // Board — the Cork Wall (components/board/wall/wallFonts.ts)
     Reenie_Beanie: face('Reenie Beanie'),
     Nunito_Sans: face('Nunito Sans'),

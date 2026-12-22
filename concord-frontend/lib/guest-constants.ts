@@ -22,4 +22,9 @@ export const GUEST_READ_ACTIONS: ReadonlySet<string> = new Set([
   'lens.get',
   'code.snippets-list',
   'code.snapshots-list',
+  'sports.sport-catalog',
+  'sports.sport-board',
+  'sports.sport-event',
+  'sports.espn-teams',
+  'sports.all-scores',
 ]);

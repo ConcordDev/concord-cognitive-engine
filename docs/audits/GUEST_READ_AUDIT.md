@@ -45,6 +45,7 @@ anonymous actor. Marked in this ticket:
 | `lens.get` | Read-only macro; anonymous actors get `not found` for anything not public/published (fixed above). |
 | `code.snippets-list` | Read-only; anonymous actors receive `[]` by the actorId rule (fixed above). The Code lens renders its client-side samples instead. |
 | `code.snapshots-list` | Same as snippets-list. |
+| `sports.sport-catalog`, `sports.sport-board`, `sports.sport-event`, `sports.espn-teams`, `sports.all-scores` | Read-only names; no brain, no paid API (ESPN's public scoreboard, cached and shared for 30 s); the handlers never read per-user state, so an anonymous actor gets the same public scores as anyone. League codes are matched against `lib/sports/registry.js`. `sports.today` is NOT marked: it reads who the caller follows. |
 
 No other action is marked. Lens views whose data needs a non-guestRead
 action render the labelled guest empty state (plus req-5 sample content

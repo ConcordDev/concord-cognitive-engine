@@ -16,7 +16,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { listSports, findLeague } from "../lib/sports/registry.js";
 import { ESPN_DOWN, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
-import { todayFor, safeZone, localDay } from "../lib/sports/today.js";
+import { todayFor, todayEverywhere, safeZone, localDay } from "../lib/sports/today.js";
 
 const SPORTSDB_BASE = "https://www.thesportsdb.com/api/v1/json";
 const ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports";
@@ -408,7 +408,9 @@ export default function registerSportsActions(registerLensAction) {
 
   // ── One lens, many sports ───────────────────────────────────────────
   // These never name a sport. lib/sports/registry.js says which exist, and
-  // each sport's own module shapes its board and its game page.
+  // each sport's own module shapes its board and its game page. The ones
+  // marked guestRead are public scores with nobody's data in them, so signed-out
+  // visitors can read them (mirrored in the frontend's lib/guest-constants.ts).
 
   // params: { counts?: boolean, tz } — counts adds games live now, games on the
   // viewer's today, and the next start (a sport out of season has one months
@@ -433,7 +435,7 @@ export default function registerSportsActions(registerLensAction) {
       };
     }));
     return { ok: true, result: { sports, fetchedAt: spNow() } };
-  });
+  }, { guestRead: true });
 
   // params: { league, date?: YYYYMMDD }
   registerLensAction("sports", "sport-board", async (_ctx, _a, params = {}) => {
@@ -444,7 +446,7 @@ export default function registerSportsActions(registerLensAction) {
       const board = await readBoard(found, date);
       return { ok: true, result: { sport: found.sport.id, league: found.league.id, leagueName: found.league.name, nav: found.sport.nav, ...board, source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
-  });
+  }, { guestRead: true });
 
   // params: { league, eventId }
   registerLensAction("sports", "sport-event", async (_ctx, _a, params = {}) => {
@@ -455,19 +457,40 @@ export default function registerSportsActions(registerLensAction) {
     try {
       return { ok: true, result: { ...(await readEvent(found, eventId)), source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
-  });
+  }, { guestRead: true });
 
-  // params: { league, q? }
+  // params: { league, q? }, or { q } alone to search every league
   registerLensAction("sports", "espn-teams", async (_ctx, _a, params = {}) => {
+    const everywhere = spClean(params.q, 60).toLowerCase();
+    if (!params.league && everywhere.length >= 2) {
+      const failed = [];
+      const lists = await Promise.all(listSports().flatMap((sport) => sport.leagues.map(async (league) => {
+        try {
+          const { teams } = await readTeams({ sport, league });
+          return teams.filter((t) => `${t.name} ${t.abbrev || ""}`.toLowerCase().includes(everywhere))
+            .map((t) => ({ ...t, sport: sport.id, league: league.id, leagueName: league.name }));
+        } catch { failed.push(league.name); return null; }
+      })));
+      if (lists.every((l) => l === null)) return { ok: false, reason: "source_down", error: ESPN_DOWN };
+      return { ok: true, result: { teams: lists.flatMap((l) => l || []).slice(0, 60), failed } };
+    }
     const found = findLeague(params.league);
     if (!found) return { ok: false, error: "That league isn't in the lens." };
     try {
       const { teams, fetchedAt } = await readTeams(found);
       const q = spClean(params.q, 60).toLowerCase();
       const hits = q ? teams.filter((t) => `${t.name} ${t.abbrev || ""}`.toLowerCase().includes(q)) : teams;
-      return { ok: true, result: { league: found.league.id, sport: found.sport.id, teams: hits, fetchedAt } };
+      const tagged = hits.map((t) => ({ ...t, sport: found.sport.id, league: found.league.id, leagueName: found.league.name }));
+      return { ok: true, result: { league: found.league.id, sport: found.sport.id, teams: tagged, failed: [], fetchedAt } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
-  });
+  }, { guestRead: true });
+
+  // params: { tz }
+  registerLensAction("sports", "all-scores", async (_ctx, _a, params = {}) => {
+    const { allFailed, ...day } = await todayEverywhere(params.tz);
+    if (allFailed) return { ok: false, reason: "source_down", error: ESPN_DOWN };
+    return { ok: true, result: day };
+  }, { guestRead: true });
 
   // params: { tz: IANA zone } — today is the viewer's day, not the server's.
   registerLensAction("sports", "today", async (ctx, _a, params = {}) => {
