@@ -346,7 +346,7 @@ export function SearchDeskPanel() {
     } else if (sortBy === 'tier') {
       const tierOrder: Record<string, number> = { hyper: 0, mega: 1, regular: 2, shadow: 3 };
       filtered.sort(
-        (a, b) => (tierOrder[a.tier || 'regular'] || 2) - (tierOrder[b.tier || 'regular'] || 2)
+        (a, b) => (tierOrder[a.tier || 'regular'] ?? 2) - (tierOrder[b.tier || 'regular'] ?? 2)
       );
     }
 

@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getLensManifest } from '@/lib/lenses/manifest';
+import { jobboxSkin } from '@/components/lens/skins/jobbox';
+import { marginSkin } from '@/components/lens/skins/margin';
+import { passbookSkin } from '@/components/lens/skins/passbook';
+import { platformSkin } from '@/components/lens/skins/platform';
 
 const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
@@ -46,6 +50,18 @@ describe('lens looks', () => {
 
   it.each(LOOKS)('$name is worn by its lens', ({ name, home }) => {
     expect(read(home)).toContain(`className={${name}Skin}`);
+  });
+
+  it('puts on its own class and no other look\'s', () => {
+    const skins: Record<string, string> = { jobbox: jobboxSkin, margin: marginSkin, passbook: passbookSkin, platform: platformSkin };
+    for (const { name } of LOOKS) {
+      const classes = skins[name].split(' ');
+      expect(classes).toContain('lens-skin');
+      expect(classes.filter((c) => c.startsWith('skin-'))).toEqual([`skin-${name}`]);
+      expect(classes).not.toContain('undefined');
+      // Every face the class loads is one the stylesheet really uses.
+      for (const v of classes.filter((c) => c.startsWith('--'))) expect(read(`components/lens/skins/${name}.css`)).toContain(`var(${v}`);
+    }
   });
 
   it('gives every lens its own ground, action colour and fonts', () => {
