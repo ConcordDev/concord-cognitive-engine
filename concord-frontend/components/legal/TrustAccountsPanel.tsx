@@ -91,7 +91,8 @@ export function TrustAccountsPanel() {
   }
 
   async function reconcile() {
-    if (!activeAcct) return;
+    // A blank box is "not entered", not a bank balance of zero.
+    if (!activeAcct || reconForm.bankBalance.trim() === '') return;
     try {
       await lensRun({ domain: 'legal', action: 'trust-reconcile', input: { accountId: activeAcct.id, bankBalance: Number(reconForm.bankBalance) || 0 } });
       setReconForm({ bankBalance: '' });
@@ -166,7 +167,7 @@ export function TrustAccountsPanel() {
                 )}
                 <div className="col-span-12 flex items-center gap-2 mt-1">
                   <input type="number" step="0.01" value={reconForm.bankBalance} onChange={e => setReconForm({ bankBalance: e.target.value })} placeholder="Bank statement balance" className="flex-1 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-                  <button onClick={reconcile} className="px-2.5 py-1.5 text-xs rounded border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 inline-flex items-center gap-1">
+                  <button onClick={reconcile} disabled={reconForm.bankBalance.trim() === ''} className="disabled:opacity-50 px-2.5 py-1.5 text-xs rounded border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 inline-flex items-center gap-1">
                     <RefreshCw className="w-3 h-3" />Save reconciliation
                   </button>
                 </div>

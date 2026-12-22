@@ -20,6 +20,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const lensRunMock = vi.fn();
 vi.mock('@/lib/api/client', () => ({
@@ -109,9 +110,11 @@ describe('Legal Q&A typing (FIX-legal-006)', () => {
   it('key-by-key typing lands in the box, enables Ask, and asks the typed question', async () => {
     const user = userEvent.setup();
     render(
-      <KeyboardProvider>
-        <LegalLensPage />
-      </KeyboardProvider>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <KeyboardProvider>
+          <LegalLensPage />
+        </KeyboardProvider>
+      </QueryClientProvider>,
     );
     await user.click(screen.getByRole('button', { name: 'Research' }));
     const box = await waitFor(() => screen.getByPlaceholderText(/Ask a legal question/));
