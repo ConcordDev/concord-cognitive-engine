@@ -73,7 +73,7 @@ function OpenClaim({ claim, sources, onOpen, onOpenSource, onFind }: Omit<Props,
   const reasons = claim.nodes.slice(1); const backed = reasons.filter((n) => n.standing === 'backed').length;
   return (
     <div className="rs-cols rs-claim" data-has="claim">
-      <main className="rs-centre">
+      <div className="rs-centre">
         <div className="rs-bar rs-claim-bar">
           <button type="button" className="rs-quiet" onClick={() => onOpen(null)}>All claims</button>
           <span className="rs-meta">{claim.owner ? `By ${claim.owner}. ` : ''}{reasons.length ? `${plural(reasons.length, 'reason')}, ${backed} backed` : ''}</span>
@@ -86,8 +86,8 @@ function OpenClaim({ claim, sources, onOpen, onOpenSource, onFind }: Omit<Props,
         </div>
         {error ? <p role="alert" className="rs-bad rs-pad">{error}</p> : null}
         <ul className="rs-tree" aria-label="The claim and its reasons"><Branch nodes={claim.nodes} point={claim.nodes[0]} picked={point.id} onPick={(id) => { setPicked(id); setSheet(true); }} /></ul>
-      </main>
-      <aside className="rs-margin" aria-label="The margin" data-open={sheet || undefined} onKeyDown={(e) => { if (e.key === 'Escape' && sheet) setSheet(false); }}>
+      </div>
+      <aside className="rs-margin" aria-label="The margin" data-open={sheet || undefined} onKeyDown={(e) => { if (e.key === 'Escape' && sheet) setSheet(false); }}><h2 className="sr-only">The margin</h2>
         <button ref={close} type="button" className="rs-sheet-close" onClick={() => setSheet(false)}>Close</button>
         <ClaimMargin key={point.id} claim={claim} point={point} sources={sources} canEdit={claim.can === 'edit'} onOpenSource={onOpenSource} onFind={onFind} onChange={change} />
       </aside>

@@ -104,7 +104,7 @@ function Page({ note, sources, onOpenNote, onOpenSource, onGone, onReload }: { n
         <input className="rs-note-title" aria-label="Note title" maxLength={200} value={s.title} onChange={(e) => s.setTitle(e.target.value)} onBlur={s.settle} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         <LinkedText label="Note" value={s.body} onChange={s.write} onLeave={() => void s.flush()} titles={sources.map((r) => r.title)} />
       </article>
-      <aside className="rs-margin" aria-label="About this note">
+      <aside className="rs-margin" aria-label="About this note"><h2 className="sr-only">About this note</h2>
         <div className="rs-margin-in">
           <p className="rs-meta" role="status">{s.state === 'saving' ? 'Saving' : s.state === 'saved' ? 'Saved' : ''}</p>
           {s.state === 'failed' ? <div role="alert" className="rs-bad"><p>Not saved: {s.error}</p><button type="button" className="rs-btn" onClick={() => void s.flush()}>Save again</button></div> : null}
@@ -168,13 +168,13 @@ export function NotesDesk({ noteId, onOpen, sources, onOpenSource }: Props) {
         </ul>
         {words.trim().length > 1 && found.isSuccess && !shown.length ? <div className="rs-pad"><p className="rs-meta">None of your notes mention that.</p><AutoSourceButton key={words} topic={words} lensDomain="research" /></div> : null}
       </aside>
-      <main className="rs-centre">
+      <div className="rs-centre">
         <button type="button" className="rs-quiet rs-back" onClick={() => onOpen(null)}>All notes</button>
         {note.data ? <Page key={`${note.data.id}:${round}`} note={note.data} sources={sources} onOpenNote={onOpen} onOpenSource={onOpenSource} onGone={() => onOpen('none')} onReload={() => setRound((n) => n + 1)} />
           : note.isError ? <LensError error={note.error} onRetry={() => void note.refetch()} />
             : id || list.isPending ? <LensLoading label="Opening the note" />
               : <div className="rs-blank"><h2>{all.length ? 'Pick a note' : 'Your first note'}</h2><p>Write what a source says and what you make of it. Notes save themselves.</p><button type="button" className="rs-btn rs-main" onClick={() => void startNote().then(opened)}>Start a note</button></div>}
-      </main>
+      </div>
     </div>
   );
 }

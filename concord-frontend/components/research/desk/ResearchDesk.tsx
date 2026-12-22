@@ -155,7 +155,7 @@ export function ResearchDesk() {
             ) : (
               <div className="rs-cols" data-has={searching ? 'search' : groupId ? 'group' : source ? 'source' : undefined} data-reading={(reading && source && !searching && !groupId) || undefined}>
                 <LibraryRail openId={openId} onOpen={openSource} scope={scope} onScope={setScope} chosen={chosen} onChosen={setChosen} onAdd={() => setAdding(true)} onGroup={(id) => go({ group: id, source: null, read: null, q: null })} />
-                <main className="rs-centre">
+                <div className="rs-centre">
                   {searching ? <SearchPane key={query} query={query} filters={filters} onFilters={setFilters} onOpen={openSource} onStartNote={(topic) => void newNote({ topic })} onClose={() => go({ q: null })} />
                     : groupId ? <Group key={groupId} id={groupId} onOpenSource={openSource} onClose={() => go({ group: null })} />
                     : source ? (
@@ -171,9 +171,9 @@ export function ResearchDesk() {
                           <ul className="rs-list">{highlights.data.slice(0, 40).map((h) => { const of = all.find((r) => r.id === h.referenceId); return of ? <li key={h.id} className="rs-mark" data-color={h.color}><button type="button" className="rs-mark-open" onClick={() => { go({ source: of.id, read: '1' }); setActiveId(h.id); }}>{h.quote ? <q>{h.quote}</q> : null}{h.text ? <span className="rs-note-text">{h.text}</span> : null}<span className="rs-meta">{of.title}{h.anchor?.page ?? h.page ? `, page ${h.anchor?.page ?? h.page}` : ''}</span></button></li> : null; })}</ul>
                         </div>
                       ) : <div className="rs-blank"><h2>{listed.length ? 'Pick a source to open it' : 'Nothing here yet'}</h2><p>What you highlight in your papers will collect here.</p></div>}
-                </main>
+                </div>
                 {showMargin && source ? (
-                  <aside className="rs-margin" aria-label="The margin" data-open={marginOpen || undefined} onKeyDown={(e) => { if (e.key === 'Escape' && marginOpen) setMarginOpen(false); }}>
+                  <aside className="rs-margin" aria-label="The margin" data-open={marginOpen || undefined} onKeyDown={(e) => { if (e.key === 'Escape' && marginOpen) setMarginOpen(false); }}><h2 className="sr-only">The margin</h2>
                     <button ref={sheetClose} type="button" className="rs-sheet-close" onClick={() => setMarginOpen(false)}>Close</button>
                     <Margin source={source} sources={all} onOpenSource={openSource} highlights={marks} activeId={activeId} writingId={writingId}
                       onOpenHighlight={(id) => { setActiveId(id); setMarginOpen(false); if (!reading) go({ read: '1' }); }} onWritten={() => setWritingId(null)}

@@ -43,7 +43,7 @@ export function LinkedText({ label, value, onChange, onLeave, titles }: Props) {
   return (
     <div className="rs-writing">
       <textarea ref={box} className="rs-note-body" aria-label={label} rows={12} maxLength={100000} value={value} placeholder="Start writing"
-        role="combobox" aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-activedescendant={open ? `${listId}-${at}` : undefined}
+        aria-haspopup="listbox" aria-controls={open ? listId : undefined} aria-autocomplete="list" aria-activedescendant={open ? `${listId}-${at}` : undefined}
         onChange={(e) => { onChange(e.target.value); look(e.target); }} onClick={(e) => look(e.currentTarget)}
         onBlur={() => { setTyped(null); onLeave?.(); }}
         onKeyDown={(e) => {
