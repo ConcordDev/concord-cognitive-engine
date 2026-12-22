@@ -501,14 +501,17 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
     const id = setInterval(() => { void refreshDueReminders(); }, 60_000);
     return () => clearInterval(id);
   }, [refreshDueReminders]);
-  const ackReminder = async (id: string) => {
-    await lensRun({ domain: 'calendar', action: 'reminders-acknowledge', input: { id } });
-    await refreshDueReminders();
+  const acknowledgeReminder = async (input: { id: string; snoozeMin?: number }) => {
+    try {
+      const r = await lensRun({ domain: 'calendar', action: 'reminders-acknowledge', input });
+      if (r.data.ok === false) throw new Error(r.data.error || 'Could not update that reminder');
+      await refreshDueReminders();
+    } catch (e) {
+      useUIStore.getState().addToast({ type: 'error', message: e instanceof Error ? e.message : 'Could not update that reminder' });
+    }
   };
-  const snoozeReminder = async (id: string) => {
-    await lensRun({ domain: 'calendar', action: 'reminders-acknowledge', input: { id, snoozeMin: 10 } });
-    await refreshDueReminders();
-  };
+  const ackReminder = (id: string) => acknowledgeReminder({ id });
+  const snoozeReminder = (id: string) => acknowledgeReminder({ id, snoozeMin: 10 });
   const [showEventModal, setShowEventModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const createModalRef = useRef<HTMLDivElement>(null);

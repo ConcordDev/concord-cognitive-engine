@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { lensRun } from '@/lib/api/client';
-import { deliveryLabel } from '@/components/calendar/almanac';
+import { copyText, deliveryLabel } from '@/components/calendar/almanac';
 import { browserTimeZone, calendarDateKey } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
 import { CalendarKeepMenu } from '@/components/calendar/CalendarKeepMenu';
@@ -200,7 +200,7 @@ export function EventActionRail({ event }: { event: EventLite }) {
         URL.revokeObjectURL(url);
         ok('Downloaded .ics.');
       } else {
-        err('No calendar file returned.');
+        err(r.data?.error || 'No calendar file returned.');
       }
     } catch (e) { err(pickMessage(e)); }
     finally { setBusy(null); }
@@ -308,7 +308,7 @@ export function EventActionRail({ event }: { event: EventLite }) {
               <p className="text-gray-400">{deliveryLabel(iv.delivery)}</p>
               {iv.delivery === 'copy' && iv.inviteUrl && (
                 <button type="button" className="alm-text-sky inline-flex items-center gap-1 hover:underline"
-                  onClick={() => { void navigator.clipboard?.writeText(new URL(iv.inviteUrl!, window.location.origin).href); ok('Invite link copied.'); }}>
+                  onClick={() => { const href = new URL(iv.inviteUrl!, window.location.origin).href; void copyText(href).then((done) => (done ? ok('Invite link copied.') : err(`Your browser blocked copying. The link is ${href}`))); }}>
                   <Copy className="w-3 h-3" /> Copy invite link
                 </button>
               )}

@@ -22,7 +22,7 @@ import { browserTimeZone, calendarDateKey, fromZonedInputValue, shiftDateKey, to
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
-import { deliveryLabel, rsvpLabel } from '@/components/calendar/almanac';
+import { copyText, deliveryLabel, rsvpLabel } from '@/components/calendar/almanac';
 
 // ── Shared types ──────────────────────────────────────────────────────
 interface Calendar { id: string; name: string; color: string; isDefault: boolean }
@@ -164,8 +164,9 @@ function SyncPanel() {
   }
   async function disconnect(id: string) {
     setBusy(id);
-    await lensRun('calendar', 'accounts-disconnect', { id });
+    const r = await lensRun('calendar', 'accounts-disconnect', { id });
     setBusy(null);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not disconnect that account. It is still connected.'); return; }
     // F14: disconnect clears the panel's residual state — a stale sync
     // error or push result for a gone account must not linger.
     setErr(null);
@@ -282,7 +283,7 @@ function SyncPanel() {
                   {pushResult?.id === a.id && (
                     pushResult.ok
                       ? <p className="sm:col-span-3 text-[11px] text-emerald-400 inline-flex items-center gap-1"><Check className="w-3 h-3" />{pushResult.msg}</p>
-                      : <p className="sm:col-span-3"><ErrLine msg={pushResult.msg} /></p>
+                      : <ErrLine msg={pushResult.msg} />
                   )}
                 </div>
               )}
@@ -321,7 +322,7 @@ function SubscribeOut() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="flex-1 min-w-[200px] truncate rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-[11px] text-gray-300">{url}</span>
           <button type="button" className="alm-text-sky text-[11px] hover:underline"
-            onClick={() => { void navigator.clipboard?.writeText(url); setCopied(true); }}>
+            onClick={() => void copyText(url).then((done) => { if (done) setCopied(true); else setErr('Your browser blocked copying. Select the link and copy it by hand.'); })}>
             {copied ? 'Copied' : 'Copy subscribe link'}
           </button>
           <button type="button" className="text-[11px] text-gray-400 hover:underline"
@@ -371,7 +372,9 @@ function SharingPanel() {
     else setErr(r.data?.error || 'Could not share calendar.');
   }
   async function unshare(id: string) {
-    await lensRun('calendar', 'calendar-unshare', { id });
+    setErr(null); setNote(null);
+    const r = await lensRun('calendar', 'calendar-unshare', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not stop sharing. They can still see it.'); return; }
     await refresh();
   }
 
@@ -428,6 +431,7 @@ function RemindersPanel() {
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [firedNow, setFiredNow] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -438,23 +442,21 @@ function RemindersPanel() {
     if (r.data?.ok) {
       setPending(r.data.result?.pending || []);
       setFiredNow(r.data.result?.firedNow ?? 0);
-    }
+      setErr(null);
+    } else setErr(r.data?.error || 'Could not check reminders.');
     setLoading(false);
   }, []);
   useSmartPolling(() => { void check(); }, 60_000);
 
-  async function ack(id: string) {
-    await lensRun('calendar', 'reminders-acknowledge', { id });
+  async function acknowledge(input: { id: string; snoozeMin?: number } | { all: true }) {
+    setErr(null);
+    const r = await lensRun('calendar', 'reminders-acknowledge', input);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not update that reminder.'); return; }
     await check();
   }
-  async function snooze(id: string) {
-    await lensRun('calendar', 'reminders-acknowledge', { id, snoozeMin: 10 });
-    await check();
-  }
-  async function ackAll() {
-    await lensRun('calendar', 'reminders-acknowledge', { all: true });
-    await check();
-  }
+  const ack = (id: string) => acknowledge({ id });
+  const snooze = (id: string) => acknowledge({ id, snoozeMin: 10 });
+  const ackAll = () => acknowledge({ all: true });
 
   if (loading) return <Spin />;
 
@@ -477,6 +479,7 @@ function RemindersPanel() {
           </button>
         )}
       </div>
+      {err && <ErrLine msg={err} />}
       {firedNow !== null && firedNow > 0 && (
         <p className="text-[11px] text-emerald-400">
           {firedNow} new reminder{firedNow !== 1 ? 's' : ''} fired.
@@ -540,7 +543,9 @@ function StatusPanel() {
     // leaves this list at once and sits in the Trash tab.
     if (confirmDeleteId !== id) { setConfirmDeleteId(id); return; }
     setConfirmDeleteId(null);
-    await lensRun('calendar', 'events-delete', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'events-delete', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not delete that.'); return; }
     await refresh();
   }
 
@@ -660,6 +665,7 @@ function ConferencePanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [provider, setProvider] = useState('jitsi');
+  const [err, setErr] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const now = Date.now();
@@ -680,15 +686,17 @@ function ConferencePanel() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function generate(eventId: string) {
-    setBusy(eventId);
-    await lensRun('calendar', 'conference-generate', { eventId, provider });
+    setBusy(eventId); setErr(null);
+    const r = await lensRun('calendar', 'conference-generate', { eventId, provider });
     setBusy(null);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not add a video link.'); return; }
     await refresh();
   }
   async function clear(eventId: string) {
-    setBusy(eventId);
-    await lensRun('calendar', 'conference-clear', { eventId });
+    setBusy(eventId); setErr(null);
+    const r = await lensRun('calendar', 'conference-clear', { eventId });
     setBusy(null);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not remove that video link.'); return; }
     await refresh();
   }
 
@@ -707,6 +715,7 @@ function ConferencePanel() {
           <option value="concord">Concord Meet</option>
         </select>
       </div>
+      {err && <ErrLine msg={err} />}
       {events.length === 0 ? (
         <Empty msg="No events yet — create an event to add a video link." />
       ) : (
@@ -799,7 +808,9 @@ function InvitesPanel() {
     else setErr(r.data?.error || 'Could not send invites.');
   }
   async function revoke(id: string) {
-    await lensRun('calendar', 'invite-revoke', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'invite-revoke', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not revoke that invite. The guest can still answer it.'); return; }
     await loadInvites(selectedEvent);
   }
 
@@ -842,7 +853,7 @@ function InvitesPanel() {
                   <span className="text-gray-400">{deliveryLabel(iv.delivery)}</span>
                   {iv.delivery === 'copy' && iv.inviteUrl && (
                     <button type="button" className="alm-text-sky hover:underline"
-                      onClick={() => { void navigator.clipboard?.writeText(new URL(iv.inviteUrl!, window.location.origin).href); setCopiedGuest(iv.guest); }}>
+                      onClick={() => { const href = new URL(iv.inviteUrl!, window.location.origin).href; void copyText(href).then((done) => { if (done) setCopiedGuest(iv.guest); else setErr(`Your browser blocked copying. The link is ${href}`); }); }}>
                       {copiedGuest === iv.guest ? 'Copied' : 'Copy invite link'}
                     </button>
                   )}
@@ -1171,7 +1182,7 @@ function Empty({ msg }: { msg: string }) {
 }
 function ErrLine({ msg }: { msg: string }) {
   return (
-    <p className="text-[11px] text-rose-400 inline-flex items-center gap-1">
+    <p role="alert" className="text-[11px] text-rose-400 inline-flex items-center gap-1">
       <AlertCircle className="w-3 h-3" /> {msg}
     </p>
   );
@@ -1184,22 +1195,28 @@ function TrashPanel() {
   const [items, setItems] = useState<TrashedEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmPermanentId, setConfirmPermanentId] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await lensRun<{ events: TrashedEvent[]; count: number }>('calendar', 'events-trash-list', {});
-    setItems(r.data?.result?.events || []);
+    if (r.data?.ok) setItems(r.data.result?.events || []);
+    else setErr(r.data?.error || 'Could not load the trash.');
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   async function restore(id: string) {
-    await lensRun('calendar', 'events-restore', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'events-restore', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not restore that event.'); return; }
     await load();
   }
   async function destroy(id: string) {
     if (confirmPermanentId !== id) { setConfirmPermanentId(id); return; }
     setConfirmPermanentId(null);
-    await lensRun('calendar', 'events-delete-permanent', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'events-delete-permanent', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not delete that event. It is still in the trash.'); return; }
     await load();
   }
 
@@ -1210,6 +1227,7 @@ function TrashPanel() {
         Deleted events live here until you empty the trash. Restoring puts an event
         back on your calendar exactly as it was.
       </p>
+      {err && <ErrLine msg={err} />}
       {items.length === 0 ? (
         <Empty msg="Trash is empty." />
       ) : (

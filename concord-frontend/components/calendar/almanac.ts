@@ -62,3 +62,13 @@ export function slotLabelInZone(startUtc: string, timeZone: string): string {
 }
 
 export const EVENT_CATEGORIES = ['Personal', 'Work', 'Family'] as const;
+
+/** Copies text and says whether it worked, so nothing claims "copied" when the browser refused. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}

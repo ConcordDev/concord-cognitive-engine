@@ -11,6 +11,7 @@ import { CalendarClock, Plus, Trash2, Check, Link2, Copy, X } from 'lucide-react
 import { lensRun } from '@/lib/api/client';
 import { calendarDateKey, shiftDateKey } from '@/lib/calendar-date';
 import { cn } from '@/lib/utils';
+import { copyText } from '@/components/calendar/almanac';
 import { Skeleton } from '@/components/ui';
 
 interface Schedule {
@@ -44,6 +45,7 @@ export function AppointmentSchedules() {
   const blankForm = { title: '', description: '', durationMin: 30, startHour: 9, endHour: 17, tz: browserTz, bufferMin: 0, minNoticeMin: 0, dailyLimit: 0, questions: '' };
   const [form, setForm] = useState(blankForm);
   const [formError, setFormError] = useState('');
+  const [actionError, setActionError] = useState('');
   // F5: booking used native prompt()/confirm(), which never surface in
   // embedded browsers — slots and delete looked dead. Inline state now.
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
@@ -107,7 +109,9 @@ export function AppointmentSchedules() {
   async function del(id: string) {
     if (confirmDeleteId !== id) { setConfirmDeleteId(id); return; }
     setConfirmDeleteId(null);
-    await lensRun('calendar', 'appointment-schedule-delete', { id });
+    setActionError('');
+    const r = await lensRun('calendar', 'appointment-schedule-delete', { id });
+    if (!r.data?.ok) { setActionError(r.data?.error || 'Could not delete that booking page. Guests can still book it.'); return; }
     if (active === id) setActive(null);
     await refresh();
   }
@@ -119,7 +123,8 @@ export function AppointmentSchedules() {
   async function copyLink(schedule: Schedule) {
     const link = bookingLink(schedule);
     if (!link) return;
-    try { await navigator.clipboard.writeText(link); } catch { /* link is visible in the panel */ }
+    setActionError('');
+    if (!(await copyText(link))) { setActionError(`Your browser blocked copying. The link is ${link}`); return; }
     setCopiedId(schedule.id);
     setTimeout(() => setCopiedId(cur => (cur === schedule.id ? null : cur)), 2000);
   }
@@ -145,7 +150,9 @@ export function AppointmentSchedules() {
   }
   async function cancelBooking(bookingId: string) {
     if (!active) return;
-    await lensRun('calendar', 'appointment-cancel-booking', { scheduleId: active, bookingId });
+    setActionError('');
+    const r = await lensRun('calendar', 'appointment-cancel-booking', { scheduleId: active, bookingId });
+    if (!r.data?.ok) { setActionError(r.data?.error || 'Could not cancel that booking. It is still on.'); return; }
     await loadSlots(active, date);
     await refresh();
   }
@@ -242,6 +249,8 @@ export function AppointmentSchedules() {
           {formError && <p role="alert" className="text-[11px] text-rose-300">{formError}</p>}
         </div>
       )}
+
+      {actionError && <p role="alert" className="text-xs text-rose-300 break-all">{actionError}</p>}
 
       {schedules.length === 0 ? (
         <p className="text-xs text-gray-400 italic">No appointment schedules yet — create one so others can book time with you.</p>

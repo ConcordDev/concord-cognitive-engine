@@ -139,14 +139,16 @@ export function GCalSection() {
         } });
         if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not save that event.'); return; }
       } else {
-        await lensRun({ domain: 'calendar', action: 'events-update', input: {
+        const r = await lensRun({ domain: 'calendar', action: 'events-update', input: {
           id: editEvent.id, title: editEvent.title, start: editEvent.start, end: editEvent.end,
           calendarId: editEvent.calendarId, description: editEvent.description, location: editEvent.location,
         } });
+        if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not save that event.'); return; }
       }
+      setRailError(null);
       setEditEvent(null);
       await refresh();
-    } catch (err) { console.error('[GCal] saveEvent', err); }
+    } catch (err) { console.error('[GCal] saveEvent', err); setRailError('Could not save that event.'); }
   }
 
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -158,7 +160,9 @@ export function GCalSection() {
     if (!confirmDelete) { setConfirmDelete(true); return; }
     setConfirmDelete(false);
     try {
-      await lensRun({ domain: 'calendar', action: 'events-delete', input: { id } });
+      const r = await lensRun({ domain: 'calendar', action: 'events-delete', input: { id } });
+      if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not delete that event.'); return; }
+      setRailError(null);
       setEditEvent(null);
       await refresh();
     } catch (err) { console.error('[GCal] deleteEvent', err); setRailError('Could not delete that event.'); }
@@ -166,8 +170,15 @@ export function GCalSection() {
 
   async function toggleCalendar(cal: CalendarMeta) {
     setCalendars(prev => prev.map(c => c.id === cal.id ? { ...c, visible: !c.visible } : c));
-    try { await lensRun({ domain: 'calendar', action: 'calendars-update', input: { id: cal.id, visible: !cal.visible } }); }
-    catch (err) { console.error('[GCal] toggleCal', err); }
+    if (cal.id === 'google') return; // the overlay lives only in this view; the server has no row for it
+    const undo = (why?: string) => {
+      setCalendars(prev => prev.map(c => c.id === cal.id ? { ...c, visible: cal.visible } : c));
+      setRailError(why || 'Could not update that calendar.');
+    };
+    try {
+      const r = await lensRun({ domain: 'calendar', action: 'calendars-update', input: { id: cal.id, visible: !cal.visible } });
+      if (r.data?.ok === false) undo(r.data?.error);
+    } catch (err) { console.error('[GCal] toggleCal', err); undo(); }
   }
 
   // F3: in-lens form instead of prompt() (which never surfaces in
@@ -187,9 +198,9 @@ export function GCalSection() {
     if (cal.isDefault) return; // server refuses anyway; the UI never offers it (see hasDelete below)
     try {
       const r = await lensRun({ domain: 'calendar', action: 'calendars-delete', input: { id: cal.id } });
-      if (!r.data?.ok) { console.error('[GCal] deleteCal', r.data?.error); return; }
+      if (!r.data?.ok) { setRailError(r.data?.error || 'Could not delete that calendar.'); return; }
       await refresh();
-    } catch (err) { console.error('[GCal] deleteCal', err); }
+    } catch (err) { console.error('[GCal] deleteCal', err); setRailError('Could not delete that calendar.'); }
   }
 
   async function addTask() {
@@ -219,13 +230,21 @@ export function GCalSection() {
   }
 
   async function toggleTask(t: Task) {
-    try { await lensRun({ domain: 'calendar', action: 'tasks-toggle', input: { id: t.id } }); await refresh(); }
-    catch (err) { console.error('[GCal] toggleTask', err); }
+    try {
+      const r = await lensRun({ domain: 'calendar', action: 'tasks-toggle', input: { id: t.id } });
+      if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not update that task.'); return; }
+      setRailError(null);
+      await refresh();
+    } catch (err) { console.error('[GCal] toggleTask', err); setRailError('Could not update that task.'); }
   }
 
   async function deleteTask(id: string) {
-    try { await lensRun({ domain: 'calendar', action: 'tasks-delete', input: { id } }); await refresh(); }
-    catch (err) { console.error('[GCal] deleteTask', err); }
+    try {
+      const r = await lensRun({ domain: 'calendar', action: 'tasks-delete', input: { id } });
+      if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not delete that task.'); return; }
+      setRailError(null);
+      await refresh();
+    } catch (err) { console.error('[GCal] deleteTask', err); setRailError('Could not delete that task.'); }
   }
 
   async function runAutoSchedule() {
@@ -234,17 +253,19 @@ export function GCalSection() {
     try {
       const day = ymd(view === 'month' ? new Date() : cursor);
       const r = await lensRun({ domain: 'calendar', action: 'ai-auto-schedule', input: { day } });
+      if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not plan your tasks.'); return; }
       setProposals((r.data?.result?.proposals || []) as Proposal[]);
-    } catch (err) { console.error('[GCal] autoSchedule', err); }
+    } catch (err) { console.error('[GCal] autoSchedule', err); setRailError('Could not plan your tasks.'); }
     finally { setAiBusy(false); }
   }
 
   async function commitProposal(p: Proposal) {
     try {
-      await lensRun({ domain: 'calendar', action: 'tasks-time-block', input: { taskId: p.taskId, start: p.proposedStart } });
+      const r = await lensRun({ domain: 'calendar', action: 'tasks-time-block', input: { taskId: p.taskId, start: p.proposedStart } });
+      if (r.data?.ok === false) { setRailError(r.data?.error || 'Could not time-block that task.'); return; }
       setProposals(prev => prev ? prev.filter(x => x.taskId !== p.taskId) : null);
       await refresh();
-    } catch (err) { console.error('[GCal] commitProposal', err); }
+    } catch (err) { console.error('[GCal] commitProposal', err); setRailError('Could not time-block that task.'); }
   }
 
   // Pull real events from the user's Google Calendar via the connector. Overlays
@@ -396,7 +417,7 @@ export function GCalSection() {
             ))}
           </ul>
         </div>
-        {railError && <p className="px-3 pb-1 text-[11px] text-rose-300">{railError}</p>}
+        {railError && !editEvent && <p role="alert" className="px-3 pb-1 text-[11px] text-rose-300">{railError}</p>}
         {/* Tasks */}
         <div className="px-3 pb-2 flex-1 overflow-hidden flex flex-col border-t border-white/5 pt-2">
           <div className="flex items-center gap-2 mb-1">
@@ -564,6 +585,7 @@ export function GCalSection() {
               </select>
               <input value={editEvent.location || ''} onChange={e => setEditEvent({ ...editEvent, location: e.target.value })} placeholder="Location" className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <textarea value={editEvent.description || ''} onChange={e => setEditEvent({ ...editEvent, description: e.target.value })} placeholder="Description" rows={2} className="w-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+              {railError && <p role="alert" className="text-[11px] text-rose-300">{railError}</p>}
               <div className="flex items-center gap-2 pt-1">
                 <button onClick={saveEvent} className="flex-1 px-3 py-1.5 text-xs rounded alm-btn-primary text-white font-bold hover:brightness-110">{editEvent._new ? 'Create' : 'Save'}</button>
                 {!editEvent._new && editEvent.id && <button onClick={() => deleteEvent(editEvent.id!)} className="px-3 py-1.5 text-xs rounded border border-rose-500/30 text-rose-300 hover:bg-rose-500/10">{confirmDelete ? 'Delete?' : 'Delete'}</button>}

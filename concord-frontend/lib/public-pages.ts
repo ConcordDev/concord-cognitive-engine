@@ -33,7 +33,7 @@ export const PUBLIC_PAGE_PREFIXES: readonly string[] = [
   '/profile/',
   // Calendar booking + invite links: a guest with no account books or
   // RSVPs here; a background 401 must not bounce them to /login.
-  '/book/',
+  '/meet/',
   '/invite/',
 ];
 
