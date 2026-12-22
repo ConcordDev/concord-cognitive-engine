@@ -49,12 +49,12 @@ function reply(result: Record<string, unknown> | null, ok = true) {
 
 // A populated wellness-dashboard envelope (real server shape).
 const POPULATED = {
-  streak: 3, sessionsThisWeek: 4, minutesThisWeek: 42,
+  daysShowedUp: 3, sessionsThisWeek: 4, minutesThisWeek: 42,
   latestMood: 4, avgSleepHours: 7.5, activeCourses: 1, gratitudeEntries: 2,
 };
 // An all-zero dashboard (the genuine "no check-ins yet" empty state).
 const EMPTY_DASH = {
-  streak: 0, sessionsThisWeek: 0, minutesThisWeek: 0,
+  daysShowedUp: 0, sessionsThisWeek: 0, minutesThisWeek: 0,
   latestMood: null, avgSleepHours: null, activeCourses: 0, gratitudeEntries: 0,
 };
 
@@ -97,7 +97,7 @@ describe('mental-health lens — four UX states', () => {
     await waitFor(() =>
       expect(lensRun.mock.calls.filter((c) => c[1] === 'wellness-dashboard').length).toBeGreaterThan(before));
     // recovers to populated
-    await waitFor(() => expect(getByText('Day streak')).toBeInTheDocument());
+    await waitFor(() => expect(getByText('Days you showed up (30d)')).toBeInTheDocument());
   });
 
   it('ERROR: an ok:false envelope surfaces the backend error (not a silent empty)', async () => {
@@ -122,9 +122,9 @@ describe('mental-health lens — four UX states', () => {
     lensRun.mockImplementation((_d: string, name: string) =>
       name === 'wellness-dashboard' ? reply(POPULATED) : panelDefault());
     const { getByText } = render(<MentalHealthSection />);
-    await waitFor(() => expect(getByText('Day streak')).toBeInTheDocument());
+    await waitFor(() => expect(getByText('Days you showed up (30d)')).toBeInTheDocument());
     // real values, not fabricated
-    expect(getByText('3')).toBeInTheDocument();        // streak
+    expect(getByText('3')).toBeInTheDocument();        // days you showed up
     expect(getByText('4/5')).toBeInTheDocument();      // latest mood
     expect(getByText('7.5h')).toBeInTheDocument();     // avg sleep
     expect(getByText(/not medical advice/i)).toBeInTheDocument();

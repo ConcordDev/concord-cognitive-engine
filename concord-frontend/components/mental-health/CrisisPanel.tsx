@@ -5,11 +5,10 @@ import { useMutation } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { Phone, MessageSquare, Globe2, Loader2, AlertCircle } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
-import { SaveAsDtuButton } from '@/components/dtu/SaveAsDtuButton';
 
-interface Hotline { name: string; phone?: string; text?: string; chat?: string; url?: string; availability?: string }
+interface Hotline { name: string; phone?: string; text?: string; chat?: string; url?: string; availability?: string; then?: string }
 interface HotlineSet {
-  country: string; available: boolean;
+  country: string; available: boolean; lastChecked?: string;
   hotlines?: { primary?: Hotline; veterans?: Hotline; spanish?: Hotline; lgbtq?: Hotline; trans?: Hotline; domestic?: Hotline; sa?: Hotline; teen?: Hotline; nhs?: Hotline; kids?: Hotline };
   disclaimer?: string;
   fallback?: string;
@@ -83,15 +82,6 @@ export function CrisisPanel() {
                   <div className="text-[10px] uppercase tracking-wider text-zinc-400">{role}</div>
                   <h3 className="text-sm font-semibold text-white">{h.name}</h3>
                 </div>
-                <SaveAsDtuButton
-                  compact
-                  apiSource="concord-988-reference"
-                  apiUrl={h.url || h.chat}
-                  title={`${set.country} crisis hotline: ${h.name}`}
-                  content={`Country: ${set.country}\nName: ${h.name}\nPhone: ${h.phone || ''}\nText: ${h.text || ''}\nChat: ${h.chat || h.url || ''}\nAvailability: ${h.availability || ''}`}
-                  extraTags={['mental-health', 'crisis', 'hotline', set.country.toLowerCase(), role]}
-                  rawData={{ country: set.country, role, hotline: h }}
-                />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
                 {h.phone && (
@@ -99,6 +89,7 @@ export function CrisisPanel() {
                     <Phone className="h-3 w-3" /> {h.phone}
                   </a>
                 )}
+                {h.then && <span className="text-[11px] text-zinc-300">{h.then}</span>}
                 {h.text && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-amber-200">
                     <MessageSquare className="h-3 w-3" /> {h.text}
@@ -114,6 +105,12 @@ export function CrisisPanel() {
             </div>
           ))}
         </motion.div>
+      )}
+
+      {set?.available && (
+        <p className="text-[11px] text-zinc-400">
+          Numbers last checked {set.lastChecked || 'on an unknown date'}. {set.fallback}
+        </p>
       )}
 
       {set?.disclaimer && (

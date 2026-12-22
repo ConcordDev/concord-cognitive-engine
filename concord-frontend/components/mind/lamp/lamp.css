@@ -1,0 +1,33 @@
+/* Journal — a page by lamplight. Warm paper, a pool of light, entries as pages of a bound book. */
+.jr { max-width: 46rem; margin: 0 auto; }
+.jr-desk { position: relative; isolation: isolate; border-radius: 28px; padding: 22px 20px 20px; background: radial-gradient(90% 70% at 85% 0%, rgba(242,180,140,.22), transparent 60%), linear-gradient(180deg, #1d1a1c, #2a211f); }
+.jr-prompts { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 12px; scrollbar-width: thin; }
+.jr-card { flex: 0 0 auto; max-width: 15rem; text-align: left; padding: 10px 14px; border-radius: 6px 14px 8px 12px; background: #f3e6d2; color: #3a2a1c; font-size: 13px; line-height: 1.4; border: 0; cursor: pointer; box-shadow: 0 6px 12px -8px rgba(0,0,0,.7); transform: rotate(-.8deg); transition: transform 140ms; }
+.jr-card:nth-child(2n) { transform: rotate(.9deg); }
+.jr-card:hover { transform: translateY(-3px) rotate(0); }
+.jr-card[aria-pressed='true'] { background: #f6c3a0; outline: 2px solid #fff3e4; }
+.jr-ask { font-family: var(--cn-font-head, Georgia, serif); font-style: italic; font-size: 1.1rem; color: #f1dfc6; margin: 6px 2px 10px; }
+.jr-sheet { border-radius: 10px 10px 14px 14px; background: #f6ecdb; color: #2d2118; padding: 14px 18px 12px; box-shadow: 0 18px 30px -18px rgba(0,0,0,.8), inset 0 0 0 1px rgba(120,80,40,.12); }
+.jr-title { width: 100%; background: transparent; border: 0; border-bottom: 1px solid rgba(90,60,30,.25); padding: 6px 0; font-family: var(--cn-font-head, Georgia, serif); font-size: 1.25rem; color: #2d2118; }
+.jr-title::placeholder, .jr-body::placeholder { color: rgba(60,40,25,.5); }
+.jr-body { width: 100%; resize: vertical; min-height: 200px; background: repeating-linear-gradient(transparent 0 29px, rgba(90,60,30,.16) 29px 30px); border: 0; padding: 0; font-family: var(--cn-font-head, Georgia, serif); font-size: 18px; line-height: 30px; color: #2d2118; }
+.jr-title:focus, .jr-body:focus { outline: none; }
+.jr-sheet:focus-within { box-shadow: 0 18px 30px -18px rgba(0,0,0,.8), 0 0 0 2px #f2b48c; }
+.jr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.jr-save { min-height: 48px; padding: 0 26px; border-radius: 999px; border: 0; background: linear-gradient(180deg, #f6c3a0, #e9a375); color: #2a1608; font-weight: 700; font-size: 15px; cursor: pointer; box-shadow: 0 3px 0 #a86a45; }
+.jr-save:active { transform: translateY(2px); box-shadow: 0 1px 0 #a86a45; }
+.jr-ghost { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid rgba(241,244,241,.3); background: transparent; color: #eadfce; font-size: 14px; cursor: pointer; }
+.jr-state { font-size: 12px; color: #d9c9b2; }
+.jr-shelf { margin-top: 22px; }
+.jr-find { display: flex; gap: 10px; align-items: center; }
+.jr-search { position: relative; flex: 1; }
+.jr-search input { width: 100%; min-height: 44px; border-radius: 999px; border: 1px solid var(--cn-rule, #3a403d); background: var(--cn-surface, #252a28); color: var(--cn-text, #e9edea); padding: 0 16px 0 40px; font-size: 14px; }
+.jr-pages { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 14px; }
+.jr-page { position: relative; padding: 16px 18px 14px 26px; border-radius: 6px 14px 14px 6px; background: #f1e5d1; color: #2d2118; box-shadow: 0 10px 18px -12px rgba(0,0,0,.7); border-left: 8px solid #c98a60; }
+.jr-page:nth-child(3n+2) { border-left-color: #8faf9a; }
+.jr-page:nth-child(3n) { border-left-color: #9a8fc0; }
+.jr-date { font-family: var(--cn-font-mono, ui-monospace, monospace); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #7a5a3d; }
+.jr-text { margin: 6px 0 0; font-family: var(--cn-font-head, Georgia, serif); font-size: 16px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; }
+.jr-edit { font-size: 13px; color: #7a4a24; text-decoration: underline; background: none; border: 0; cursor: pointer; min-height: 32px; }
+.jr-empty { margin: 16px 0 0; font-size: 14px; color: var(--cn-muted, #a7b0ab); }
+@media (prefers-reduced-motion: reduce) { .jr-card { transition: none; } }
