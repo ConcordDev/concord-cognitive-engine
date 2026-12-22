@@ -64371,7 +64371,7 @@ app.get("/api/consulting/portal/proposal/:token", async (req, res) => {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
-app.post("/api/consulting/portal/proposal/:token/sign", async (req, res) => {
+app.post("/api/consulting/portal/proposal/:token/sign", perEndpointRateLimit("write.consulting-portal"), async (req, res) => {
   try {
     const result = await _runConsultingPortalAction("proposal-client-sign", req.params.token, {
       signerName: req.body?.signerName, consent: req.body?.consent === true, ip: req.ip,
@@ -64385,7 +64385,7 @@ app.post("/api/consulting/portal/proposal/:token/sign", async (req, res) => {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
-app.post("/api/consulting/portal/:token/respond", async (req, res) => {
+app.post("/api/consulting/portal/:token/respond", perEndpointRateLimit("write.consulting-portal"), async (req, res) => {
   try {
     const result = await _runConsultingPortalAction("portal-client-respond", req.params.token, {
       decision: req.body?.decision, name: req.body?.name, note: req.body?.note,
@@ -64421,7 +64421,7 @@ app.get("/api/services/booking/:token", async (req, res) => {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
   }
 });
-app.post("/api/services/booking/:token/book", async (req, res) => {
+app.post("/api/services/booking/:token/book", perEndpointRateLimit("write.services-booking"), async (req, res) => {
   try {
     const b = req.body || {};
     const result = await _runServicesBookingAction("booking-page-book", req.params.token, {
