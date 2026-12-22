@@ -130,7 +130,7 @@ export function FilesPane({ ps, projectId, onReveal, changed }: { ps: ProjectSta
             <input autoFocus className="pf-input pf-mono h-6" value={renameTo} onChange={(e) => setRenameTo(e.target.value)} onBlur={() => setRenaming(null)} onKeyDown={(e) => e.key === 'Escape' && setRenaming(null)} aria-label={`Rename ${n.path}`} />
           </form>
         ) : (
-          <button type="button" className="pf-row py-[3px] pr-14 text-[12.5px]" style={{ paddingLeft: 23 + depth * 12 }} data-active={ps.active === n.path ? 'true' : 'false'} onClick={() => void ps.openFile(n.path)} title={n.path} data-testid="pf-file">
+          <button type="button" className="pf-row py-[3px] pr-14 text-[12.5px]" style={{ paddingLeft: 23 + depth * 12 }} data-active={ps.active === n.path ? 'true' : 'false'} onClick={() => onReveal(n.path, null)} title={n.path} data-testid="pf-file">
             <span className="truncate">{n.name}</span>
             {mark && <span className={cn('pf-mono ml-auto text-[10px]', mark === 'A' ? 'pf-add' : 'pf-text-2')} aria-label={mark === 'A' ? 'Added' : 'Modified'}>{mark}</span>}
           </button>

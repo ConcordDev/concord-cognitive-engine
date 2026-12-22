@@ -38,6 +38,8 @@ import { withAskGrant } from "./mcp-hermes-identity.js";
 import { brainChat, provenanceFrom } from "./byo-router.js";
 import { normalizeToolCall, normalizeCallParams } from "./chat/tool-call-normalize.js";
 import { cockpitFlag } from "./cockpit/flags.js";
+import { executorForUser } from "./concord-local/tier1-relay.js";
+import { executorForUserTier2 } from "./concord-local/tier2-registry.js";
 import {
   resolveAgentMaxTokens,
   resolveChatTimeoutMs,
@@ -141,6 +143,7 @@ export const TOOL_REQUIRED_PARAMS = {
   mcp_call:          ["serverId", "toolName"],
   invoke_capability: ["capability"],
   start_long_task:   ["goal"],
+  local_file:        [],
   // mcp_list and browser_act and run_authored_tool accept empty input.
 };
 
@@ -397,6 +400,9 @@ Available tools (with one working example each):
   Example: [TOOL_CALL: {"tool": "list_capabilities", "params": {}}]
 - invoke_capability: Run one Runtime capability by name through the governed envelope. Most are the operator's private systems and return operator_only for anyone else — say so plainly, never invent their data. Params: {"capability": "zuko.status", "input": {...}}
   Example: [TOOL_CALL: {"tool": "invoke_capability", "params": {"capability": "mission.supervisor", "input": {}}}]
+
+- local_file: Read, list, search, or propose changes inside a folder the user granted in THIS browser session (Settings → Local files, Chrome/Edge desktop) or, when no browser grant is live, inside a workspace on their paired Concord Local device. This is the ONLY way to touch the user's real files; with neither connected it reports not_connected — never claim you browsed their filesystem. Params: {"op": "list|read|search|propose|propose-patch", "path": "relative/path", "query": "search text", "content": "full proposed file text (propose only)", "baseHash": "sha256 from read (propose-patch only)", "patch": {"version": 1, "hunks": [{"startLine": 1, "deleteCount": 1, "insertLines": ["new line"], "contextBefore": [], "contextAfter": []}]}, "patchText": "or unified diff text (propose-patch only)", "workspaceName": "optional, when several folders are granted"}. propose/propose-patch NEVER write: they queue a diff the user approves (read+propose folders are never written by Concord). Patch context must match exactly or it conflict-stops. There is no exec/delete/move/binary-download through this tool.
+  Example: [TOOL_CALL: {"tool": "local_file", "params": {"op": "read", "path": "README.md"}}]
 
 Rules:
 - Use a tool when the task genuinely requires it. Don't fabricate results.
@@ -1179,6 +1185,37 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         } finally {
           clearTimeout(_browseTimer);
         }
+      }
+      case "local_file": {
+        // Concord Local: Tier 1 browser folder grant first, else the
+        // paired Tier 2 device — never on this server either way.
+        // Approval-shaped params are stripped here and again on the
+        // device; propose queues a diff, it never writes.
+        const { approval: _a, actor: _actor, approvedBy: _ab, approval_token: _at, approvalToken: _at2, ...fileParams } = call.params || {};
+        const userId = ctx?.actor?.userId || ctx?.userId;
+        const tier1 = ctx?.concordLocalTier1 || executorForUser(userId);
+        const tier = tier1 && typeof tier1.execute === "function" ? 1 : 2;
+        const executor = tier === 1 ? tier1 : (ctx?.concordLocalTier2 || executorForUserTier2(userId));
+        if (!executor || typeof executor.execute !== "function") {
+          return { tool: call.tool, ok: false, code: "not_connected",
+            error: "No folder is granted in this browser session and no paired Concord Local device is online, so Concord cannot see any local files. Ask the user to grant a folder in Settings → Local files (Chrome/Edge desktop) or open Concord Local on their computer, then retry. Do not invent file contents." };
+        }
+        const op = String(fileParams.op || "list");
+        const r = await executor.execute(op === "propose" || op === "propose-patch" ? "file_write" : "file_read", fileParams);
+        if (!r?.ok) return { tool: call.tool, ok: false, code: r?.code || "io_error", tier, error: r?.error || "local_file failed in the granted folder" };
+        // Tier 1 returns text; the daemon returns content/entries/
+        // matches/diff. Shape both into one result string.
+        const resultText = typeof r.text === "string" ? r.text
+          : typeof r.content === "string" ? r.content
+          : typeof r.diff === "string" ? r.diff
+          : JSON.stringify(r.entries ?? r.matches ?? r.result ?? "");
+        return { tool: call.tool, ok: true, tier, op: r.op || op, workspace: r.workspace || r.workspaceName || null,
+          status: r.status || "ok", path: r.path || fileParams.path || null,
+          result: String(resultText).slice(0, MAX_TOOL_RESULT_LEN),
+          ...(r.proposalId ? { proposalId: r.proposalId } : {}),
+          receipt: r.receipt ? { schema: r.receipt.receiptSchema, digest: r.receipt.signature?.digest || null,
+            attestedBy: tier === 2 ? "device" : "client",
+            signed: tier === 2 ? r.receipt.signatureValid === true : false } : null };
       }
       case "run_lens_action": {
         const domain = String(call.params.domain || "");
