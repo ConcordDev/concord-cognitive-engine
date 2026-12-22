@@ -38,6 +38,8 @@ export interface ClientConfig {
     artUi?: boolean;
     skillForge?: boolean;
     concordLinkSystem?: boolean;
+    /** false: paid sales are off. undefined: not known yet, so say nothing about it. */
+    moneyLive?: boolean;
   };
 }
 
