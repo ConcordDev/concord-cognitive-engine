@@ -12,7 +12,7 @@ export const CITE_STYLES = [
   { id: 'apa', name: 'APA' }, { id: 'mla', name: 'MLA' }, { id: 'chicago', name: 'Chicago' }, { id: 'vancouver', name: 'Vancouver' }, { id: 'bibtex', name: 'BibTeX' }, { id: 'ris', name: 'RIS' },
 ] as const;
 const REMEMBER = 'concord:research:cite-style';
-const savedStyle = () => { try { const v = window.localStorage.getItem(REMEMBER); return CITE_STYLES.some((s) => s.id === v) ? String(v) : 'apa'; } catch { return 'apa'; } };
+export const savedStyle = () => { try { const v = window.localStorage.getItem(REMEMBER); return CITE_STYLES.some((s) => s.id === v) ? String(v) : 'apa'; } catch { return 'apa'; } };
 
 function CheckCard({ source }: { source: Source }) {
   const qc = useQueryClient();

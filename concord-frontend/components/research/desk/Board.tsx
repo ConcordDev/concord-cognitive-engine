@@ -123,7 +123,7 @@ function OpenBoard({ start, sources, onOpenNote, onOpenSource, onClose }: Props 
                   <button type="button" className="rs-icon" aria-label={`Remove ${name}`} title="Remove the card" onClick={() => remove(c.id)}><Trash2 aria-hidden="true" /></button>
                 </div>
                 {from && from !== c.id ? <button type="button" className="rs-card-join" onClick={() => join(c.id)}><span>Join here</span></button> : null}
-                {c.kind === 'note' ? (note ? <><button type="button" className="rs-link" onClick={() => onOpenNote(note.id)}>{note.title}</button><p>{note.preview.replace(/\[\[|\]\]/g, '')}</p></> : notes.isSuccess ? <p className="rs-meta">This note was deleted.</p> : null)
+                {c.kind === 'note' ? (note ? <><button type="button" className="rs-link" onClick={() => onOpenNote(note.id)}>{note.title}</button><p>{(note.preview || '').replace(/\[\[|\]\]/g, '')}</p></> : notes.isSuccess ? <p className="rs-meta">This note was deleted.</p> : null)
                   : c.kind === 'reference' ? (source ? <><button type="button" className="rs-link" onClick={() => onOpenSource(source.id)}>{source.title}</button><p className="rs-meta">{[shortAuthors(source.authors), source.year].filter(Boolean).join(', ')}</p></> : <p className="rs-meta">This source isn&rsquo;t in your library any more.</p>)
                     : <textarea aria-label="Card text" placeholder="Write here" maxLength={2000} value={c.text} onChange={(e) => patch(c.id, { text: e.target.value })} onBlur={() => void flush()} />}
               </article>

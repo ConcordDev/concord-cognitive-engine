@@ -21,10 +21,11 @@ import { SourceSheet } from './SourceSheet';
 const PdfReader = dynamic(() => import('./PdfReader').then((m) => m.PdfReader), { ssr: false, loading: () => <LensLoading /> });
 const LinkMap = dynamic(() => import('./LinkMap').then((m) => m.LinkMap), { ssr: false, loading: () => <LensLoading /> });
 const Board = dynamic(() => import('./Board').then((m) => m.Board), { ssr: false, loading: () => <LensLoading /> });
+const Claims = dynamic(() => import('./Claims').then((m) => m.Claims), { ssr: false, loading: () => <LensLoading /> });
 const Review = dynamic(() => import('./CompareSources').then((m) => m.CompareSources), { ssr: false, loading: () => <LensLoading /> });
 const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLibrary), { ssr: false, loading: () => <LensLoading /> });
 
-export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
+export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
 type Tab = (typeof TABS)[number]['id'];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
@@ -42,6 +43,8 @@ export function ResearchDesk() {
   const query = params.get('q') || '';
   const openId = params.get('source');
   const noteId = params.get('note');
+  const claimId = params.get('claim');
+  const share = params.get('share');
   const reading = params.get('read') === '1';
   const go = useCallback((next: Record<string, string | null>, replace = false) => {
     const p = new URLSearchParams(window.location.search);
@@ -49,6 +52,8 @@ export function ResearchDesk() {
     const s = p.toString();
     router[replace ? 'replace' : 'push'](`${window.location.pathname}${s ? `?${s}` : ''}`, { scroll: false });
   }, [router]);
+
+  const toTab = useCallback((id: Tab) => go({ tab: id === 'library' ? null : id, q: null, claim: null, share: null }), [go]);
 
   const [words, setWords] = useState(query);
   const [filters, setFilters] = useState(NO_FILTERS);
@@ -70,8 +75,8 @@ export function ResearchDesk() {
   const marks = useMemo(() => (highlights.data || []).filter((h) => h.referenceId === openId).sort((a, b) => (a.anchor?.page ?? a.page ?? 0) - (b.anchor?.page ?? b.page ?? 0) || (a.anchor?.startOffset ?? 0) - (b.anchor?.startOffset ?? 0)), [highlights.data, openId]);
   const active: Highlight | null = marks.find((h) => h.id === activeId) || null;
 
-  const openSource = useCallback((id: string) => { setActiveId(null); setWritingId(null); setMarginOpen(false); go({ tab: null, source: id, q: null, read: null, note: null }); }, [go]);
-  const openNote = useCallback((id: string | null) => go({ tab: 'notes', note: id, q: null }), [go]);
+  const openSource = useCallback((id: string) => { setActiveId(null); setWritingId(null); setMarginOpen(false); go({ tab: null, source: id, q: null, read: null, note: null, claim: null, share: null }); }, [go]);
+  const openNote = useCallback((id: string | null) => go({ tab: 'notes', note: id, q: null, claim: null, share: null }), [go]);
   const newNote = useCallback(async (from: Parameters<typeof startNote>[0] = {}) => {
     const r = await startNote(from);
     if (!r.note) { setSaid(r.error || 'The note wasn’t made.'); return; }
@@ -79,7 +84,7 @@ export function ResearchDesk() {
   }, [openNote, qc]);
 
   useLensCommand([
-    ...TABS.map((t) => ({ id: `tab-${t.id}`, keys: t.keys, description: t.name, category: 'navigation' as const, action: () => go({ tab: t.id === 'library' ? null : t.id, q: null }) })),
+    ...TABS.map((t) => ({ id: `tab-${t.id}`, keys: t.keys, description: t.name, category: 'navigation' as const, action: () => toTab(t.id) })),
     { id: 'new-note', keys: 'n', description: 'New note', category: 'actions' as const, action: () => void newNote() },
     { id: 'add-source', keys: 'a', description: 'Add a source', category: 'actions' as const, action: () => setAdding(true) },
     { id: 'find', keys: '/', description: 'Find papers', category: 'navigation' as const, action: () => bar.current?.focus() },
@@ -90,7 +95,7 @@ export function ResearchDesk() {
     const i = TABS.findIndex((t) => t.id === tab);
     const to = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i - 1 + TABS.length) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
     if (to === undefined) return;
-    e.preventDefault(); go({ tab: TABS[to].id === 'library' ? null : TABS[to].id, q: null });
+    e.preventDefault(); toTab(TABS[to].id);
     e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[to]?.focus();
   };
 
@@ -99,7 +104,7 @@ export function ResearchDesk() {
   const showMargin = tab === 'library' && !searching && !!source;
   const scopeName = scope.kind === 'collection' ? collections.data?.find((c) => c.id === scope.id)?.name || '' : scope.id;
   const listed = inScope(all, scope, '', collections.data?.find((c) => c.id === scope.id)?.referenceIds || []);
-  const find = (v: string) => { if (v.trim()) go({ tab: null, q: v.trim(), read: null }); };
+  const find = (v: string) => { if (v.trim()) go({ tab: null, q: v.trim(), read: null, claim: null, share: null }); };
 
   return (
     <div className="rs-desk" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
@@ -119,12 +124,13 @@ export function ResearchDesk() {
         </div>
       </header>
       <div role="tablist" aria-label="Research views" className="rs-tabs" onKeyDown={onTabKey}>
-        {TABS.map((t) => <button key={t.id} type="button" role="tab" id={`rs-tab-${t.id}`} aria-controls="rs-panel" aria-selected={t.id === tab} tabIndex={t.id === tab ? 0 : -1} title={`${t.name} (${t.keys})`} onClick={() => go({ tab: t.id === 'library' ? null : t.id, q: null })}>{t.name}</button>)}
+        {TABS.map((t) => <button key={t.id} type="button" role="tab" id={`rs-tab-${t.id}`} aria-controls="rs-panel" aria-selected={t.id === tab} tabIndex={t.id === tab ? 0 : -1} title={`${t.name} (${t.keys})`} onClick={() => toTab(t.id)}>{t.name}</button>)}
       </div>
       {said ? <p role="status" className="rs-said">{said} <button type="button" className="rs-icon" aria-label="Dismiss" onClick={() => setSaid(null)}><X aria-hidden="true" /></button></p> : null}
 
       <div role="tabpanel" id="rs-panel" aria-labelledby={`rs-tab-${tab}`} className="rs-panel" key={tab}>
         {tab === 'notes' ? <NotesDesk noteId={noteId} onOpen={openNote} sources={all} onOpenSource={openSource} />
+          : tab === 'claims' ? <Claims sources={all} claimId={claimId} share={share} onOpen={(id) => go({ claim: id, share: null })} onOpenSource={openSource} onFind={find} />
           : tab === 'maps' ? (
             <div className="rs-wide">
               <div className="rs-switch" role="group" aria-label="Kind of map">{([['links', 'Links'], ['board', 'Board']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={map === id} onClick={() => setMap(id)}>{name}</button>)}</div>

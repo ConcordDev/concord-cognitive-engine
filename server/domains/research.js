@@ -9,6 +9,7 @@ import { cachedFetchJson } from "../lib/external-fetch.js";
 import { crossrefAuthorName } from "../lib/crossref-authors.js";
 import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, plainText, searchWorks } from "../lib/research/search.js";
 import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/research/verify.js";
+import { registerClaimActions } from "../lib/research/claims.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
 import {
   CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
@@ -1405,6 +1406,11 @@ export default function registerResearchActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  registerClaimActions(registerLensAction, {
+    state: getResearchStateExt, save: saveResearchState, actor: researchActor,
+    cite: (ref, style) => formatCitation(ref, CITATION_STYLE_NAMES.includes(String(style)) && !["bibtex", "ris"].includes(style) ? style : "apa"),
+  });
 
   // ── Reference files in and out (BibTeX, RIS, CSL JSON) ──────────────
   registerLensAction("research", "library-export", (ctx, _a, params = {}) => {

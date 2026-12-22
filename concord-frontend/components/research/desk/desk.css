@@ -248,6 +248,44 @@
 .rs-table thead th { font-weight: 600; }
 .rs-none { color: var(--lk-text-muted); }
 
+/* Claims */
+.rs-tick[data-state='disputed'] svg { stroke: var(--lk-danger); stroke-width: 1.8; }
+.rs-tick[data-soft] svg { stroke-dasharray: none; }
+.rs-tick[data-soft] path { stroke-dasharray: 0.09 0.07; animation: none; stroke-width: 1.6; }
+.rs-claims { max-width: 760px; margin: 0 auto; padding: 36px 20px 64px; display: grid; gap: 36px; }
+.rs-claim-start { display: grid; gap: 12px; }
+.rs-claim-start h2 { font-size: 26px; }
+.rs .rs-claim-start textarea { font: 400 19px/1.45 var(--rs-serif); padding: 12px 14px; }
+.rs-claim-list li { border-top: 1px solid var(--lk-line); }
+.rs-claim-list button { display: grid; grid-template-columns: 26px 1fr; gap: 8px; width: 100%; padding: 14px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.rs-claim-list button:hover { background: var(--rs-wash); }
+.rs-claim-list .rs-shelf-title { font-size: 18px; }
+.rs-claim, .rs-claim.rs-claim:has(*) { grid-template-columns: minmax(0, 1fr) 360px; }
+.rs-claim-bar { flex-wrap: wrap; }
+.rs-tree { padding: 32px 24px 64px; width: max-content; min-width: 100%; }
+.rs-branch { display: flex; align-items: center; position: relative; }
+.rs-branch > ul { display: grid; gap: 14px; margin-left: 28px; padding-left: 28px; position: relative; }
+.rs-branch > ul::before { content: ''; position: absolute; left: -28px; top: 50%; width: 28px; border-top: 1.5px solid var(--rs-control); }
+.rs-branch > ul > li::before { content: ''; position: absolute; left: -28px; top: 50%; width: 28px; border-top: 1.5px solid var(--rs-control); }
+.rs-branch > ul > li[data-side='against']::before { border-top-style: dashed; }
+.rs-branch > ul > li::after { content: ''; position: absolute; left: -28px; top: -7px; bottom: -7px; border-left: 1.5px solid var(--rs-control); }
+.rs-branch > ul > li:first-child::after { top: 50%; }
+.rs-branch > ul > li:last-child::after { bottom: 50%; }
+.rs-point { width: 268px; flex: none; display: grid; gap: 6px; padding: 12px 14px; text-align: left; border: 1px solid var(--rs-control); border-radius: 5px; background: var(--lk-surface); color: var(--lk-text); font: inherit; }
+.rs-tree > .rs-branch > .rs-point { width: 300px; }
+.rs-tree > .rs-branch > .rs-point .rs-point-text { font-size: 21px; line-height: 1.3; }
+.rs-point[aria-pressed='true'] { border-color: var(--lk-accent); box-shadow: 0 0 0 1px var(--lk-accent); }
+.rs-point:hover { background: var(--rs-wash); }
+.rs-side { font: 600 12px var(--rs-ui); color: var(--lk-text-muted); }
+.rs-point-text { font: 400 16px/1.4 var(--rs-serif); overflow-wrap: anywhere; }
+.rs-point-text[data-empty] { color: var(--lk-text-muted); font-style: italic; }
+.rs-point-foot { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--lk-text-muted); }
+.rs-claim-words { display: grid; gap: 8px; width: 100%; }
+.rs-claim-words select { max-width: 100%; }
+.rs-found { font: 400 15px/1.5 var(--rs-serif); overflow-wrap: anywhere; }
+.rs-start { justify-self: start; }
+.rs .rs-btn[aria-pressed='true'] { border-color: var(--lk-accent); color: var(--lk-accent); }
+
 /* Boards */
 .rs-boards { display: grid; gap: 14px; max-width: 720px; margin-top: 16px; }
 .rs-boards form input { flex: 1; min-width: 0; }
@@ -307,6 +345,14 @@
   .rs-sheet-close { display: block; margin: 8px 12px 0 auto; min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--lk-accent); font: 500 15px var(--rs-ui); }
   .rs-btn, .rs-quiet, .rs select, .rs-icon, .rs-find, .rs input:where([type='search'], [type='text'], :not([type])), .rs-tabs button, .rs-switch button, .rs-link { min-height: 44px; }
   .rs-icon { width: 44px; }
+  .rs-tree { width: auto; padding: 16px 14px 48px; }
+  .rs-branch { display: block; }
+  .rs-point, .rs-tree > .rs-branch > .rs-point { width: 100%; }
+  .rs-branch > ul { gap: 10px; margin: 10px 0 0 10px; padding-left: 16px; }
+  .rs-branch > ul::before { display: none; }
+  .rs-branch > ul > li::before { left: -16px; top: 24px; width: 16px; }
+  .rs-branch > ul > li::after, .rs-branch > ul > li:first-child::after { left: -16px; top: -10px; bottom: 0; }
+  .rs-branch > ul > li:last-child::after { bottom: auto; height: 34px; }
   .rs-board-bar .rs-end { width: 100%; margin: 0; }
   .rs-board-bar .rs-end select { flex: 1; width: 0; min-width: 0; }
   .rs-card-top .rs-icon, .rs-grip { min-height: 36px; }
