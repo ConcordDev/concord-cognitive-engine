@@ -401,7 +401,7 @@ Available tools (with one working example each):
 - invoke_capability: Run one Runtime capability by name through the governed envelope. Most are the operator's private systems and return operator_only for anyone else — say so plainly, never invent their data. Params: {"capability": "zuko.status", "input": {...}}
   Example: [TOOL_CALL: {"tool": "invoke_capability", "params": {"capability": "mission.supervisor", "input": {}}}]
 
-- local_file: Read, list, search, or propose changes inside a folder the user granted in THIS browser session (Settings → Local files, Chrome/Edge desktop) or, when no browser grant is live, inside a workspace on their paired Concord Local device. This is the ONLY way to touch the user's real files; with neither connected it reports not_connected — never claim you browsed their filesystem. Params: {"op": "list|read|search|propose", "path": "relative/path", "query": "search text", "content": "full proposed file text (propose only)", "workspaceName": "optional, when several folders are granted"}. propose NEVER writes: it queues a diff the user approves (read+propose folders are never written by Concord). There is no exec/delete/move through this tool.
+- local_file: Read, list, search, or propose changes inside a folder the user granted in THIS browser session (Settings → Local files, Chrome/Edge desktop) or, when no browser grant is live, inside a workspace on their paired Concord Local device. This is the ONLY way to touch the user's real files; with neither connected it reports not_connected — never claim you browsed their filesystem. Params: {"op": "list|read|search|propose|propose-patch", "path": "relative/path", "query": "search text", "content": "full proposed file text (propose only)", "baseHash": "sha256 from read (propose-patch only)", "patch": {"version": 1, "hunks": [{"startLine": 1, "deleteCount": 1, "insertLines": ["new line"], "contextBefore": [], "contextAfter": []}]}, "patchText": "or unified diff text (propose-patch only)", "workspaceName": "optional, when several folders are granted"}. propose/propose-patch NEVER write: they queue a diff the user approves (read+propose folders are never written by Concord). Patch context must match exactly or it conflict-stops. There is no exec/delete/move/binary-download through this tool.
   Example: [TOOL_CALL: {"tool": "local_file", "params": {"op": "read", "path": "README.md"}}]
 
 Rules:
@@ -1201,7 +1201,7 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             error: "No folder is granted in this browser session and no paired Concord Local device is online, so Concord cannot see any local files. Ask the user to grant a folder in Settings → Local files (Chrome/Edge desktop) or open Concord Local on their computer, then retry. Do not invent file contents." };
         }
         const op = String(fileParams.op || "list");
-        const r = await executor.execute(op === "propose" ? "file_write" : "file_read", fileParams);
+        const r = await executor.execute(op === "propose" || op === "propose-patch" ? "file_write" : "file_read", fileParams);
         if (!r?.ok) return { tool: call.tool, ok: false, code: r?.code || "io_error", tier, error: r?.error || "local_file failed in the granted folder" };
         // Tier 1 returns text; the daemon returns content/entries/
         // matches/diff. Shape both into one result string.

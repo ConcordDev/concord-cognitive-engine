@@ -21,6 +21,7 @@
 //   POST   /api/local/bindings                user auth { lensId, tier, workspaceId, deviceId?, mode?, exec? } → { binding }
 //   DELETE /api/local/bindings/:lensId        user auth → { lensId, removed }
 //   POST   /api/local/bindings/:lensId/package user auth { name, files } → propose package (never applied)
+//   POST   /api/local/bindings/:lensId/package-provider user auth { designId?, binaryFiles? } → lens provider package → propose
 //   GET    /api/local/packs                  user auth → { packs } (public + own private)
 //   POST   /api/local/packs                  user auth { name, version?, price:0, visibility?, lensBindings?, files|templates, solverChains?, docs? } → { pack }
 //   GET    /api/local/packs/:id              user auth → { pack } (private: owner only, else 404)
@@ -31,6 +32,14 @@
 //   POST   /api/local/classroom/assignments/:id/install user auth { lensId } → propose pack + assignment manifest
 //   POST   /api/local/classroom/assignments/:id/submit  user auth { filesManifest } → { submission } with receipt hash
 //   GET    /api/local/classroom/assignments/:id/submissions user auth → teacher: all; student: own (?scope=all non-teacher → 403)
+//   GET    /api/local/watch/invalidations?since=&lensId= user auth → external-change hints for bound lenses
+//   GET/POST /api/local/orgs              user auth → own orgs / create (creator is owner)
+//   GET    /api/local/orgs/:id            member only (non-member → 404)
+//   PUT    /api/local/orgs/:id/policy-caps owner/admin → restrict-only caps
+//   POST   /api/local/orgs/:id/members    owner/admin { memberId, role } (never owner)
+//   DELETE /api/local/orgs/:id/members/:memberId owner/admin (never owner)
+//   POST   /api/local/orgs/:id/cohorts    teacher+ { name, memberIds? }
+//   PUT    /api/local/orgs/:id/cohorts/:cohortId/members teacher+ { memberIds }
 //
 // Device auth is `Authorization: Bearer <deviceToken>` + `x-device-id`;
 // the token is verified against its stored hash in the registry and
@@ -60,10 +69,21 @@ import { effectivePolicy, setPolicy } from "../lib/concord-local/policy.js";
 import {
   bindWorkspace,
   executorForBinding,
+  lensInvalidations,
   listBindings,
   unbindWorkspace,
 } from "../lib/concord-local/bindings.js";
-import { proposePackage } from "../lib/concord-local/package.js";
+import {
+  createCohort,
+  createOrg,
+  getOrg,
+  listOrgs,
+  removeOrgMember,
+  setCohortMembers,
+  setOrgMember,
+  setOrgPolicyCaps,
+} from "../lib/concord-local/orgs.js";
+import { packageFromProvider, proposePackage } from "../lib/concord-local/package.js";
 import {
   forkPack,
   getPack,
@@ -239,6 +259,47 @@ export function mountConcordLocal(app, { requireAuth } = {}) {
     return res.status(status).json({ lensId, ...result });
   });
 
+  // Lens package-provider route: the lens branch registered how to
+  // build its package (ConKay Realization Package); this route
+  // resolves + validates it and proposes into the caller's binding.
+  // The actor is the session user; provider args cannot name another
+  // user (userId is server-set, body userId ignored).
+  app.post("/api/local/bindings/:lensId/package-provider", auth, async (req, res) => {
+    const userId = userIdOf(req);
+    if (!userId) {
+      return res.status(401).json({ ok: false, code: "auth_required", error: "Sign in to propose a lens package into a bound workspace." });
+    }
+    const lensId = req.params?.lensId;
+    const executor = executorForBinding(userId, lensId);
+    if (!executor) {
+      return res.status(409).json({
+        ok: false, code: "binding_not_found", applied: false,
+        error: `No workspace is bound to lens "${lensId}" for your account. Bind one first (POST /api/local/bindings); nothing was proposed.`,
+      });
+    }
+    const b = body(req);
+    const resolved = await packageFromProvider(lensId, {
+      userId,
+      designId: b.designId,
+      binaryFiles: b.binaryFiles,
+      db: globalThis._concordSTATE?.db ?? null,
+    });
+    if (!resolved.ok) {
+      const status = resolved.code === "no_package_provider" ? 404
+        : resolved.code === "invalid_package" ? 400 : 409;
+      return res.status(status).json({ lensId, applied: false, ...resolved });
+    }
+    const result = await proposePackage(executor, resolved.package);
+    const status = result.ok ? 200
+      : result.status === "invalid" ? 400
+      : result.status === "partial" ? 207
+      : 409;
+    return res.status(status).json({
+      lensId, ...result,
+      ...(resolved.meta ? { providerMeta: resolved.meta } : {}),
+    });
+  });
+
   // Workspace packs: price-0 publish/fork/install. The actor is the
   // session user only; a private pack belonging to someone else
   // reads as not found, and install proposes into the caller's own
@@ -256,7 +317,7 @@ export function mountConcordLocal(app, { requireAuth } = {}) {
     const b = body(req);
     return send(res, forkPack({
       userId: userIdOf(req), packId: req.params?.id,
-      name: b.name, visibility: b.visibility,
+      name: b.name, visibility: b.visibility, orgId: b.orgId,
     }));
   });
 
@@ -289,7 +350,7 @@ export function mountConcordLocal(app, { requireAuth } = {}) {
       teacherId: userIdOf(req),
       title: b.title, packId: b.packId, pack: b.pack,
       lockedInputs: b.lockedInputs, requiredChecks: b.requiredChecks,
-      dueAt: b.dueAt,
+      dueAt: b.dueAt, orgId: b.orgId, cohortId: b.cohortId,
     }));
   });
 
@@ -308,5 +369,60 @@ export function mountConcordLocal(app, { requireAuth } = {}) {
     send(res, listSubmissions({
       userId: userIdOf(req), assignmentId: req.params?.id,
       scope: req.query?.scope,
+    })));
+
+  // Watch invalidations: external-change hints for the caller's bound
+  // lenses (paired-device file watch; path/kind/hash only).
+  app.get("/api/local/watch/invalidations", auth, (req, res) =>
+    send(res, lensInvalidations({
+      userId: userIdOf(req),
+      since: Number(req.query?.since) || 0,
+      lensId: typeof req.query?.lensId === "string" ? req.query.lensId : null,
+    })));
+
+  // Orgs/cohorts: actor is always the session user; membership and
+  // role rules live in orgs.js (non-members read orgs as not found).
+  app.get("/api/local/orgs", auth, (req, res) =>
+    send(res, listOrgs({ userId: userIdOf(req) })));
+
+  app.post("/api/local/orgs", auth, (req, res) => {
+    const b = body(req);
+    return send(res, createOrg({
+      userId: userIdOf(req), name: b.name, policyCaps: b.policyCaps,
+    }));
+  });
+
+  app.get("/api/local/orgs/:id", auth, (req, res) =>
+    send(res, getOrg({ userId: userIdOf(req), orgId: req.params?.id })));
+
+  app.put("/api/local/orgs/:id/policy-caps", auth, (req, res) =>
+    send(res, setOrgPolicyCaps({
+      userId: userIdOf(req), orgId: req.params?.id, policyCaps: body(req).policyCaps ?? body(req),
+    })));
+
+  app.post("/api/local/orgs/:id/members", auth, (req, res) => {
+    const b = body(req);
+    return send(res, setOrgMember({
+      userId: userIdOf(req), orgId: req.params?.id,
+      memberId: b.memberId ?? b.userId, role: b.role,
+    }));
+  });
+
+  app.delete("/api/local/orgs/:id/members/:memberId", auth, (req, res) =>
+    send(res, removeOrgMember({
+      userId: userIdOf(req), orgId: req.params?.id, memberId: req.params?.memberId,
+    })));
+
+  app.post("/api/local/orgs/:id/cohorts", auth, (req, res) => {
+    const b = body(req);
+    return send(res, createCohort({
+      userId: userIdOf(req), orgId: req.params?.id, name: b.name, memberIds: b.memberIds,
+    }));
+  });
+
+  app.put("/api/local/orgs/:id/cohorts/:cohortId/members", auth, (req, res) =>
+    send(res, setCohortMembers({
+      userId: userIdOf(req), orgId: req.params?.id,
+      cohortId: req.params?.cohortId, memberIds: body(req).memberIds,
     })));
 }

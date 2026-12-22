@@ -29,6 +29,7 @@
 //   with the Tier 2 companion.
 
 import { analyzeDataText, detectDataFormat, summarizeDataProfile, DATA_EGRESS_LABEL } from "./data-profile";
+import { PatchError, resolvePatch } from "./patch";
 import { latestReceipt, type Tier1Receipt } from "./receipts";
 import type { ActivityEntry, GrantMode, Proposal, Result } from "./workspace";
 
@@ -52,7 +53,7 @@ export interface RelayWorkspace {
   propose(path: string, newContent: string): Promise<Result<{ proposal: Proposal }>>;
 }
 
-export type Tier1Op = "list" | "read" | "search" | "propose" | "analyze";
+export type Tier1Op = "list" | "read" | "search" | "propose" | "propose-patch" | "analyze";
 
 /** Workspace core read cap (DEFAULT_LIMITS.maxReadBytes), labelled in results. */
 export const TIER1_READ_CAP_BYTES = 1024 * 1024;
@@ -185,10 +186,10 @@ export function normalizeTier1Input(
       (tool === "file_write" ? "propose" : tool === "data_analyze" ? "analyze" : clean.query ? "search" : clean.path ? "read" : "list"),
   );
   const op = (rawOp === "write" ? "propose" : rawOp === "profile" ? "analyze" : rawOp) as Tier1Op;
-  if (!["list", "read", "search", "propose", "analyze"].includes(op)) {
-    return { error: `Unknown local file op "${rawOp}". Ops: list, read, search, propose, analyze. There is no exec in Tier 1.` };
+  if (!["list", "read", "search", "propose", "propose-patch", "analyze"].includes(op)) {
+    return { error: `Unknown local file op "${rawOp}". Ops: list, read, search, propose, propose-patch, analyze. There is no exec in Tier 1.` };
   }
-  if (tool === "file_read" && op === "propose") {
+  if (tool === "file_read" && (op === "propose" || op === "propose-patch")) {
     return { error: "file_read cannot propose changes; use file_write (which proposes a diff for approval, never writes directly)." };
   }
   if (tool === "file_write" && op === "analyze") {
@@ -331,6 +332,21 @@ export function createTier1Executor(deps: {
         // are enforced there; refusals pass through with their codes.
         const r = await ws.read(input.path);
         if (!r.ok) {
+          // SQLite/Parquet in the browser tier: honest NOT_COMPUTED
+          // with the daemon shape — no fake parse, no values read.
+          const binaryFormat = /\.(sqlite3?|db)$/i.test(input.path) ? "sqlite"
+            : /\.parquet$/i.test(input.path) ? "parquet" : null;
+          if (binaryFormat && (r.code === "binary" || r.code === "too_large")) {
+            return {
+              ok: true, tool, op, workspace, path: input.path,
+              format: binaryFormat, status: "NOT_COMPUTED",
+              reason: `${binaryFormat}_needs_tier2 (browser tier has no ${binaryFormat} engine; the paired companion profiles it on device, aggregates only)`,
+              profile: null, rowCount: null, columnCount: 0, columns: [], tables: [],
+              egress: DATA_EGRESS_LABEL, rawRowsReturned: false,
+              text: `${input.path}: ${binaryFormat} profile NOT_COMPUTED in the browser tier — pair the Concord Local companion (Tier 2) to profile it on device. No values were read or returned.`,
+              receipt: await latestReceipt(ws, tool),
+            };
+          }
           const hint =
             r.code === "too_large"
               ? ` Browser-tier analysis reads at most ${TIER1_READ_CAP_BYTES} bytes (1 MiB); larger files need the Tier 2 companion, which profiles on device without the browser cap.`
@@ -359,6 +375,62 @@ export function createTier1Executor(deps: {
             summarizeDataProfile(analyzed.profile) +
             (imported ? "\n(imported copy — not the live folder)" : "") +
             `\nEgress: aggregates only; raw rows never left this device. Browser read cap ${TIER1_READ_CAP_BYTES} bytes (1 MiB) applied.`,
+          receipt: await latestReceipt(ws, tool),
+        };
+      }
+      if (op === "propose-patch") {
+        if (!input.path) return fail("invalid_input", "propose-patch needs { path, baseHash, patch|patchText }.");
+        const beforeRead = await ws.read(input.path);
+        if (!beforeRead.ok) return fail(beforeRead.code, beforeRead.error);
+        // baseHash in the browser tier is the read fingerprint
+        // (fnv:…); a sha256 baseHash from a Tier 2 read cannot be
+        // verified here, so it conflict-stops rather than guessing.
+        if (typeof input.baseHash === "string" && input.baseHash
+          && input.baseHash !== beforeRead.fingerprint) {
+          return fail("conflict", `${input.path} changed since it was read (baseHash mismatch); re-read and re-propose the patch. Nothing was queued.`);
+        }
+        let resolved;
+        try {
+          resolved = resolvePatch(beforeRead.content, {
+            patch: (input as Record<string, unknown>).patch,
+            patchText: (input as Record<string, unknown>).patchText,
+          }, beforeRead.path);
+        } catch (e) {
+          if (e instanceof PatchError) return fail(e.code, e.message);
+          throw e;
+        }
+        if (resolved.after === beforeRead.content) {
+          return fail("bad_patch", "patch produces no change; nothing was queued.");
+        }
+        const r = await ws.propose(input.path, resolved.after);
+        if (!r.ok) return fail(r.code, r.error);
+        const item: QueuedProposal = {
+          id: r.proposal.id,
+          workspaceId: ws.id,
+          path: r.proposal.path,
+          before: beforeRead.content,
+          after: resolved.after,
+          summary: input.summary || `Proposed patch to ${r.proposal.path} (${resolved.patch.hunks.length} hunk(s), +${r.proposal.addedLines} −${r.proposal.removedLines})`,
+          createdAt: now(),
+          proposalId: r.proposal.id,
+          diff: r.proposal.diff,
+          addedLines: r.proposal.addedLines,
+          removedLines: r.proposal.removedLines,
+        };
+        deps.onProposal?.(item);
+        return {
+          ok: true, tool, op, workspace,
+          status: "proposed_not_applied",
+          proposalId: r.proposal.id, path: r.proposal.path,
+          patchHash: resolved.patchHash, hunkCount: resolved.patch.hunks.length,
+          diff: r.proposal.diff, addedLines: r.proposal.addedLines, removedLines: r.proposal.removedLines,
+          text:
+            `Proposed (NOT applied) a patch to ${r.proposal.path} in "${ws.name}" (${resolved.patch.hunks.length} hunk(s)). ` +
+            (imported
+              ? "This is an imported COPY, not the live folder: approval lands on the copy, export saves it."
+              : ws.mode === "read+write"
+                ? "It applies only if the user approves the diff in Settings → Local files."
+                : `This folder is ${ws.mode}, so Concord cannot write it; the user applies the diff themselves or upgrades the grant.`),
           receipt: await latestReceipt(ws, tool),
         };
       }

@@ -13,6 +13,7 @@
 // only the profiled prefix and say so), distinct counting capped at
 // 1000 per column (`distinctCapped:true` beyond).
 import { ToolError } from './grants.mjs';
+import { profileParquet, profileSqlite, sniffBinaryDataFormat } from './data-formats.mjs';
 
 export const MAX_DATA_FILE_BYTES = 8 * 1024 * 1024;
 export const MAX_DATA_ROWS = 100_000;
@@ -301,10 +302,17 @@ function profileJson(text, warnings) {
  * .csv/.json, else sniffed from the first non-whitespace character.
  * Throws ToolError (too_large / bad_input); never echoes cell values.
  */
-export function profileDataBuffer(buf, relPath = '') {
+export function profileDataBuffer(buf, relPath = '', { absPath = null } = {}) {
   if (buf.length > MAX_DATA_FILE_BYTES) {
     throw new ToolError('too_large', `${relPath || 'data file'} is ${buf.length} bytes (cap ${MAX_DATA_FILE_BYTES})`);
   }
+  // Binary formats are sniffed by magic, never by extension alone: a
+  // renamed SQLite/Parquet file still profiles as what it is, and a
+  // text file named .parquet falls through to the text path and fails
+  // honestly there. Aggregates only, same contract as CSV/JSON.
+  const binaryFormat = sniffBinaryDataFormat(buf);
+  if (binaryFormat === 'sqlite') return profileSqlite(absPath);
+  if (binaryFormat === 'parquet') return profileParquet(buf);
   let text;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(buf);

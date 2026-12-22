@@ -367,7 +367,14 @@ export async function packageFromProvider(lensId, args = {}) {
   if (!validated.ok) {
     return { ok: false, code: "invalid_package", errors: validated.errors, error: "The provider's package did not validate; nothing was proposed." };
   }
-  return { ok: true, package: { name: validated.name, files: validated.files }, manifest: validated.manifest };
+  return {
+    ok: true,
+    package: { name: validated.name, files: validated.files },
+    manifest: validated.manifest,
+    // Provider meta (skipped files, design id, revision…) rides along
+    // for honest reporting; it never affects validation/propose.
+    ...(pkg.meta && typeof pkg.meta === "object" ? { meta: pkg.meta } : {}),
+  };
 }
 
 /** Test seam: drop provider registrations. */

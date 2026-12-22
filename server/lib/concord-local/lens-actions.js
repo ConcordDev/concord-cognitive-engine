@@ -11,10 +11,14 @@
 //   <domain>.local-read     { path }           → file_read read
 //   <domain>.local-search   { query, path? }   → file_read search (code)
 //   <domain>.local-propose  { path, content }  → file_write propose (never applied here)
+//   <domain>.local-patch    { path, baseHash, patch|patchText } → propose-patch (exact context, conflict-stop)
+//   <domain>.local-binary-open  { path }       → approval-gated binary read-back session (Tier 2)
+//   <domain>.local-binary-chunk { path, readToken, offset, length? } → hash-verified chunk
+//   <domain>.local-changes  { since? }         → watch invalidations for this lens
 //   <domain>.local-exec     { command:[argv] } → code_execute, allowlist shapes only (code)
 
 import { actorId } from "../lens-authz.js";
-import { bindingFor, executorForBinding, lensWorkspaceNeed } from "./bindings.js";
+import { bindingFor, executorForBinding, lensInvalidations, lensWorkspaceNeed } from "./bindings.js";
 import { isNeverPath } from "./package.js";
 
 const authRefusal = () => ({
@@ -190,7 +194,7 @@ export function registerLocalLensActions(registerLensAction, { domain, lensId, k
   if (kind === "data" || kind === "classroom") {
     registerLensAction(domain, "local-analyze", (ctx, _a, params = {}) => {
       const path = typeof params?.path === "string" ? params.path : "";
-      if (!path) return { ok: false, error: "path_required", code: "path_required", message: "local-analyze needs a workspace-relative CSV/JSON path. Analysis runs on your device/browser; aggregates only return, raw rows never leave." };
+      if (!path) return { ok: false, error: "path_required", code: "path_required", message: "local-analyze needs a workspace-relative data path (CSV/JSON/SQLite/Parquet on Tier 2; CSV/JSON text in browser). Analysis runs on your device/browser; aggregates only return, raw rows never leave." };
       return runBound(ctx, lensId, "data_analyze", { path });
     });
   }
@@ -217,5 +221,50 @@ export function registerLocalLensActions(registerLensAction, { domain, lensId, k
       return { ok: false, error: "chapter_md_only", code: "chapter_md_only", message: "Creative Writing local-propose is for chapter .md files in the bound manuscript folder." };
     }
     return runBound(ctx, lensId, "file_write", { op: "propose", path, content: params.content });
+  });
+
+  if (kind !== "data") registerLensAction(domain, "local-patch", (ctx, _a, params = {}) => {
+    const path = typeof params?.path === "string" ? params.path : "";
+    if (!path || typeof params?.baseHash !== "string") {
+      return { ok: false, error: "path_basehash_required", code: "path_basehash_required", message: "local-patch needs { path, baseHash, patch|patchText } — baseHash is the sha256 from local-read, so a stale patch conflict-stops instead of landing wrong." };
+    }
+    if (kind === "writing" && !CHAPTER_MD.test(path)) {
+      return { ok: false, error: "chapter_md_only", code: "chapter_md_only", message: "Creative Writing local-patch is for chapter .md files in the bound manuscript folder." };
+    }
+    return runBound(ctx, lensId, "file_write", {
+      op: "propose-patch", path, baseHash: params.baseHash,
+      ...(params.patch !== undefined ? { patch: params.patch } : {}),
+      ...(typeof params.patchText === "string" ? { patchText: params.patchText } : {}),
+    });
+  });
+
+  // Binary read-back: open is approval-gated on the device; chunks
+  // are hash-verified against the approved manifest. Tier 2 only —
+  // the binding executor refuses browser tiers by name.
+  registerLensAction(domain, "local-binary-open", (ctx, _a, params = {}) => {
+    const path = typeof params?.path === "string" ? params.path : "";
+    if (!path) return { ok: false, error: "path_required", code: "path_required", message: "local-binary-open needs a workspace-relative path. Opening asks approval on the paired device for that exact file (name/size/hash)." };
+    return runBound(ctx, lensId, "file_read", { op: "read-binary-open", path });
+  });
+  registerLensAction(domain, "local-binary-chunk", (ctx, _a, params = {}) => {
+    const path = typeof params?.path === "string" ? params.path : "";
+    if (!path || typeof params?.readToken !== "string") {
+      return { ok: false, error: "path_token_required", code: "path_token_required", message: "local-binary-chunk needs { path, readToken, offset } from an approved local-binary-open." };
+    }
+    return runBound(ctx, lensId, "file_read", {
+      op: "read-binary-chunk", path, readToken: params.readToken,
+      offset: params.offset, length: params.length,
+    });
+  });
+
+  registerLensAction(domain, "local-changes", (ctx, _a, params = {}) => {
+    const userId = actorId(ctx);
+    if (!userId) return authRefusal();
+    const r = lensInvalidations({
+      userId, since: Number(params?.since) || 0, lensId,
+    });
+    if (!r.ok) return { ok: false, error: r.code, code: r.code, message: r.error };
+    const { ok: _ok, ...result } = r;
+    return { ok: true, result: { lensId, ...result } };
   });
 }

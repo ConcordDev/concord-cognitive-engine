@@ -69,7 +69,24 @@ as an OS store.
   write (approval shows a name/size/hash manifest, no fabricated diff).
   Executable extensions (`.exe .dll .so .dylib .sh .bat .cmd .ps1 .msi
   .com .scr`) are refused (`executable_refused`).
-- **Data analyze**: `data_analyze` profiles a CSV/JSON file (array of
+- **Patch ops**: `propose-patch` / `apply-patch` edit one existing text
+  file from structured hunks `{startLine, deleteCount, insertLines,
+  contextBefore?, contextAfter?}` or strict single-file unified diff
+  text (`patchText`). `baseHash` (sha256 read) is required; context and
+  deleted lines must match exactly — stale patches conflict-stop, never
+  fuzzy-apply. Apply rides the same approval/snapshot/rollback gate as
+  a full-content write, with `patchHash` bound into the approval args.
+  Create/delete/rename diffs are refused.
+- **Binary read-back**: `read-binary-open` always asks local approval
+  bound to `{path, totalBytes, sha256}` (≤32 MiB), then mints a 1-hour
+  read token (stored hashed, bound to grant+path+sha256);
+  `read-binary-chunk` serves ≤256 KiB hash-verified chunks and dies
+  with `conflict` if the file changed since approval.
+- **Data analyze**: `data_analyze` profiles CSV/JSON, SQLite
+  (read-only via `node:sqlite` when present, else honest
+  `NOT_COMPUTED`), and Parquet (footer metadata only — data pages
+  never decoded, column min/max statistics withheld as raw values)
+  on-device and returns aggregates ONLY —
   objects or `{rows:[...]}`) on-device and returns aggregates ONLY —
   per column `{name, type, nulls, distinct, distinctCapped, numeric?,
   piiWarning?}`, never a raw value or sample (`egress:
@@ -121,7 +138,8 @@ GET  /api/local/device/poll?wait=20000
 POST /api/local/device/result        {callId, result}   // result.receipt attached
 ```
 
-Tools: `file_read {op:list|read|search, path, query, workspaceId?}`,
+Tools: `file_read {op:list|read|search|read-binary-open|read-binary-chunk, path, query, workspaceId?}`,
+`file_write {op:propose-patch|apply-patch, path, baseHash, patch|patchText, workspaceId?}`,
 `data_analyze {path, workspaceId?}` → aggregates-only profile (above),
 `file_write {op:propose|write, path, content, workspaceId?}`,
 `file_write {op:propose-binary-chunk, path, transferId, chunkIndex,
@@ -135,7 +153,8 @@ sha256(realpath of grant root), nonce}` + device-signed receipt
 binding all three (root path itself never sent; server root
 spot-check).
 Results are `{ok:true, ...}` or `{ok:false, errorCode, message}` plus the
-signed `receipt`. File-watch events (`{workspaceId, path, kind, at}`,
+signed `receipt`. File-watch events (`{workspaceId, path, kind, hash, at}` — kind derived
+from disk truth, hash for ≤1 MiB contained non-symlink files,
 debounced, no content) ride the heartbeat body as `watchEvents` (also the
 poll query and result body when pending).
 

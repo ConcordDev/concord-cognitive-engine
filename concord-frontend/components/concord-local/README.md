@@ -95,3 +95,30 @@ real locale needs ICU rules; this module is the single seam.
   `npm run type-check:concord-local` — strict, incremental check of
   exactly this surface (panel, core lib, settings page, its tests).
   The full `type-check:ci` (8 GB heap) remains the whole-app gate.
+
+## Finish pass (2026-12-21, code-wise remaining closed)
+
+- Patch ops in browser relay (`propose-patch`, exact-context,
+  baseHash=fingerprint conflict-stop) + daemon (`apply-patch` behind
+  approval); chat `local_file` exposes propose-patch, never binary
+  download.
+- Watch → lens invalidation: daemon events validated server-side
+  against the device's announced grants (spoof/never-list/traversal
+  drop), per-user seq, `GET /api/local/watch/invalidations`, lens
+  `local-changes` actions, in-lens stale banner (poll, dismiss).
+  Tier 1 has no watch channel — labelled, not faked.
+- SQLite/Parquet data-in-place on Tier 2 (aggregates only; Parquet
+  footer-only, min/max stats withheld; SQLite `NOT_COMPUTED` when
+  `node:sqlite` absent). Browser tier returns the same NOT_COMPUTED
+  shape for those formats.
+- Binary read-back: approval-gated open + hash-verified chunks
+  (Tier 2 only; binding executor refuses browser tiers by name).
+- Orgs/cohorts: roles owner>admin>teacher>member, restrict-only
+  policy caps merged into binding policy, classroom org/cohort
+  scoping, org-visible packs, Settings Orgs section.
+- Code Workbench gains a Local workspace pane (same CodeLocalSection
+  as the start screen); ConKay package provider registered and
+  reachable via `POST /api/local/bindings/:lensId/package-provider`.
+- Still named, not code: merge/deploy/live walk, certs/notarization,
+  real Win/Linux, production signing keys, paid packs (fee ruling +
+  money-on), design-partner validation for classroom/orgs.

@@ -217,5 +217,26 @@ export function capGrants(grants, policy = effectivePolicy()) {
 export function approvalKindAllowed(kind, policy = effectivePolicy()) {
   if (kind === "code_execute") return policy.execAllowed;
   if (kind === "file_write") return modeRank(policy.maxGrantMode) >= modeRank("read+write");
+  // Binary read-back is read-class: a mode cap never forbids reading
+  // what the grant already exposes; the approval itself is the gate.
+  if (kind === "file_read_binary") return true;
   return false;
+}
+
+/**
+ * Merge restrict-only caps (org policy) into an effective policy.
+ * Caps can only narrow: mode takes the minimum, booleans AND.
+ * Returns a new policy object labelled with the cap source.
+ */
+export function mergePolicyCaps(policy, caps, source = "org") {
+  if (!caps || typeof caps !== "object") return policy;
+  const out = { ...policy };
+  if (GRANT_MODES.includes(caps.maxGrantMode)
+    && modeRank(caps.maxGrantMode) < modeRank(out.maxGrantMode)) {
+    out.maxGrantMode = caps.maxGrantMode;
+    out.cappedBy = source;
+  }
+  if (caps.execAllowed === false && out.execAllowed) { out.execAllowed = false; out.cappedBy = source; }
+  if (caps.pairingAllowed === false && out.pairingAllowed) { out.pairingAllowed = false; out.cappedBy = source; }
+  return out;
 }

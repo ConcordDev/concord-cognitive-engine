@@ -8,6 +8,7 @@
 // - Revoke: any 401 stops the loop and wipes the device token.
 // - Every executed/refused call gets a device-signed receipt attached to
 //   the result posted back.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isPaused, loadDevice, saveDevice, VERSION } from './config.mjs';
@@ -44,8 +45,32 @@ export function createDaemon({
     if (!filename) return;
     const rel = String(filename).split(path.sep).join('/');
     if (isNeverPath(rel)) return;
+    // Traversal-shaped watch names are spoofing, not events.
+    if (rel.startsWith('/') || rel.split('/').includes('..')) return;
+    // Kind is derived from disk truth, not the raw fs.watch verb:
+    // exists -> changed (or created), gone -> deleted. Hash rides
+    // along for files up to the text cap so lenses can tell a real
+    // content change from a touch; content itself never rides.
+    let kind = 'changed';
+    let hash = null;
+    try {
+      const abs = path.join(grant.root, rel);
+      // Symlink containment: a link inside the grant pointing out
+      // must not leak even the outside file's hash.
+      const lst = fs.lstatSync(abs);
+      const realRoot = fs.realpathSync(grant.root);
+      const realAbs = fs.realpathSync(abs);
+      const contained = realAbs === realRoot || realAbs.startsWith(realRoot + path.sep);
+      const st = fs.statSync(abs);
+      if (contained && !lst.isSymbolicLink() && st.isFile() && st.size <= 1024 * 1024) {
+        hash = crypto.createHash('sha256').update(fs.readFileSync(abs)).digest('hex');
+      }
+      kind = eventType === 'rename' ? 'created-or-moved' : 'changed';
+    } catch {
+      kind = 'deleted';
+    }
     pendingWatch.set(`${grant.id}:${rel}`, {
-      workspaceId: grant.id, path: rel, kind: eventType, at: new Date().toISOString(),
+      workspaceId: grant.id, path: rel, kind, hash, at: new Date().toISOString(),
     });
     if (watchTimer) clearTimeout(watchTimer);
     watchTimer = setTimeout(() => {

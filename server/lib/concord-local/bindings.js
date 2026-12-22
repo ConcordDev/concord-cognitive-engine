@@ -17,7 +17,9 @@
 // sanitized on the way back in; the in-memory map is authoritative
 // while running and mirrored best-effort into STATE.
 
-import { effectivePolicy, GRANT_MODES } from "./policy.js";
+import { effectivePolicy, GRANT_MODES, mergePolicyCaps } from "./policy.js";
+import { orgPolicyCapsForUser } from "./orgs.js";
+import { latestWatchSeq, watchEventsSince } from "./watch.js";
 import { executorForUserGrant, tier1GrantsForUser } from "./tier1-relay.js";
 import { executorForDeviceGrant, tier2GrantsForUser } from "./tier2-registry.js";
 
@@ -139,7 +141,9 @@ const defaultDeps = {
   tier2Grants: (userId) => tier2GrantsForUser(userId),
   tier1Executor: (userId, workspaceId) => executorForUserGrant(userId, workspaceId),
   tier2Executor: (userId, deviceId, workspaceId) => executorForDeviceGrant(userId, deviceId, workspaceId),
-  policy: () => effectivePolicy(),
+  // Per-user policy: instance caps merged with the user's org caps
+  // (most-restrictive-wins; orgs can only narrow, never loosen).
+  policy: (userId) => mergePolicyCaps(effectivePolicy(), orgPolicyCapsForUser(userId), "org"),
 };
 let deps = { ...defaultDeps };
 /** Test seam: mock grants/executors/policy. Pass null to restore. */
@@ -265,6 +269,10 @@ function enrich(binding) {
   return {
     ...binding,
     tierLabel: TIER_LABELS[binding.tier],
+    // Watch invalidation freshness: latest external-change seq for
+    // the bound workspace (0 = none seen). Lens UIs compare against
+    // the seq they last read at to label content stale.
+    watchSeq: latestWatchSeq(binding.userId, binding.workspaceId, binding.deviceId),
     need,
     grantPresent,
     stale: !grantPresent,
@@ -275,9 +283,9 @@ function enrich(binding) {
         deviceId: grant.deviceId, deviceName: grant.deviceName,
         online: grant.online, paused: grant.paused, blocked: grant.blocked,
       },
-      effectiveMode: minMode(binding.mode, grant.mode, need?.maxMode ?? "read", deps.policy().maxGrantMode),
+      effectiveMode: minMode(binding.mode, grant.mode, need?.maxMode ?? "read", deps.policy(binding.userId).maxGrantMode),
       effectiveExec: binding.exec === true && binding.tier === 2 && grant.exec === true
-        && need?.execAllowed === true && deps.policy().execAllowed === true,
+        && need?.execAllowed === true && deps.policy(binding.userId).execAllowed === true,
     } : {
       effectiveMode: null,
       effectiveExec: false,
@@ -303,7 +311,7 @@ export function listBindings({ userId } = {}) {
     needs: listLensWorkspaceNeeds(),
     bindings: [...bindings.values()].filter((b) => b.userId === uid).map(enrich),
     availableGrants: availableGrantsForUser(uid),
-    policy: deps.policy(),
+    policy: deps.policy(uid),
   };
 }
 
@@ -341,7 +349,7 @@ export function bindWorkspace({ userId, lensId, tier, workspaceId, grantId, devi
   if (!grant) {
     return fail(404, "grant_not_found", "No such workspace grant for your account at that tier/device. Grant the folder (Settings → Local files) or pair the device first.");
   }
-  const policy = deps.policy();
+  const policy = deps.policy(uid);
   const cap = minMode(grant.mode, need.maxMode, policy.maxGrantMode);
   let boundMode = cap;
   if (mode !== undefined && mode !== null) {
@@ -473,7 +481,7 @@ export function executorForBinding(userId, lensId) {
         return refuse(tool, "stale_binding",
           `The workspace bound to ${need.label} (${TIER_LABELS[snapshot.tier]}) no longer exists for your account. Nothing was read, written, or run; re-grant and re-bind — the binding will not reroute to another folder.`);
       }
-      const policy = deps.policy();
+      const policy = deps.policy(uid);
       const effectiveMode = minMode(current.mode, grant.mode, need.maxMode, policy.maxGrantMode);
       const effectiveExec = current.exec === true && snapshot.tier === 2
         && grant.exec === true && need.execAllowed && policy.execAllowed === true;
@@ -491,15 +499,19 @@ export function executorForBinding(userId, lensId) {
       if (!input || typeof input !== "object" || Array.isArray(input)) {
         return refuse(tool, "bad_input", `${tool} through a lens binding needs a structured input object.`);
       }
-      if (tool === "file_read" && !["list", "read", "search"].includes(input.op)) {
-        return refuse(tool, "bad_input", "file_read op must be list|read|search.");
+      if (tool === "file_read" && !["list", "read", "search", "read-binary-open", "read-binary-chunk"].includes(input.op)) {
+        return refuse(tool, "bad_input", "file_read op must be list|read|search|read-binary-open|read-binary-chunk.");
+      }
+      if (tool === "file_read" && input.op?.startsWith("read-binary") && snapshot.tier !== 2) {
+        return refuse(tool, "binary_requires_tier2",
+          "Binary read-back needs a paired device (Tier 2) with approval on the device; browser grants and imported copies refuse it honestly.");
       }
       if (tool === "data_analyze" && (typeof input.path !== "string" || !input.path)) {
         return refuse(tool, "bad_input", "data_analyze needs a workspace-relative path to a CSV/JSON file.");
       }
       if (tool === "file_write" && input.op !== undefined
-        &&  !["propose", "write", "propose-binary-chunk", "write-binary"].includes(input.op)) {
-        return refuse(tool, "bad_input", "file_write through a lens binding is propose-only (text propose or binary chunk staging + approved write-binary).");
+        &&  !["propose", "write", "propose-patch", "apply-patch", "propose-binary-chunk", "write-binary"].includes(input.op)) {
+        return refuse(tool, "bad_input", "file_write through a lens binding is propose-only (text/patch propose or binary chunk staging + approved write-binary).");
       }
 
       const clean = { ...input };
@@ -508,7 +520,11 @@ export function executorForBinding(userId, lensId) {
       // Text writes are propose-only, always. Binary chunk staging is
       // inert (staged outside the workspace); write-binary still needs
       // the person's approval on the device before anything applies.
-      if (tool === "file_write" && !["propose-binary-chunk", "write-binary"].includes(clean.op)) {
+      // Patch apply through a binding becomes propose-patch: the
+      // person approves the exact diff on the device/browser, the
+      // binding never applies directly.
+      if (tool === "file_write" && clean.op === "apply-patch") clean.op = "propose-patch";
+      if (tool === "file_write" && !["propose-binary-chunk", "write-binary", "propose-patch"].includes(clean.op)) {
         clean.op = "propose";
       }
 
@@ -538,6 +554,7 @@ export function executorForBinding(userId, lensId) {
         ...result,
         ...(tool === "file_write" && result.ok && clean.op !== "write-binary"
           ? { proposed: true, applied: false } : {}),
+        watchSeq: latestWatchSeq(uid, snapshot.workspaceId, snapshot.deviceId),
         binding: {
           lensId: snapshot.lensId, tier: snapshot.tier,
           tierLabel: TIER_LABELS[snapshot.tier],
@@ -547,6 +564,38 @@ export function executorForBinding(userId, lensId) {
         },
       };
     },
+  };
+}
+
+/**
+ * Watch invalidations for this user's bound lenses since `since` seq.
+ * Events map to lenses through the user's own bindings only — an
+ * event for an unbound workspace is reported unmapped, never guessed
+ * into a lens. Tier 1 bindings have no watch channel (labelled).
+ */
+export function lensInvalidations({ userId, since = 0, lensId = null } = {}) {
+  const uid = realUserId(userId);
+  if (!uid) return fail(401, "auth_required", "Sign in to see workspace change invalidations.");
+  hydrate();
+  const mine = [...bindings.values()].filter((b) => b.userId === uid);
+  const { seq, events } = watchEventsSince(uid, since);
+  const invalidations = [];
+  for (const e of events) {
+    const mapped = mine.filter((b) => b.workspaceId === e.workspaceId
+      && (!b.deviceId || !e.deviceId || b.deviceId === e.deviceId));
+    if (!mapped.length) {
+      if (!lensId) invalidations.push({ ...e, lensId: null, mapped: false });
+      continue;
+    }
+    for (const b of mapped) {
+      if (lensId && b.lensId !== lensId) continue;
+      invalidations.push({ ...e, lensId: b.lensId, mapped: true });
+    }
+  }
+  return {
+    ok: true, seq, since: Number.isInteger(since) && since > 0 ? since : 0,
+    invalidations,
+    note: "External-change hints from paired-device file watch (path/kind/hash only, no content). Re-read before trusting cached lens content. Browser folder grants (Tier 1) have no watch channel.",
   };
 }
 

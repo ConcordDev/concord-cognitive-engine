@@ -7,8 +7,16 @@
 //   data_analyze {path, workspaceId?}
 //                CSV/JSON aggregates ONLY (no raw rows/values ever);
 //                read-class, no approval, allowed in read mode
+//   file_read    {op:read-binary-open, path} -> approval-gated binary
+//                read-back session {readToken,totalBytes,sha256};
+//                {op:read-binary-chunk, path, readToken, offset, length?}
+//                hash-verified 256 KiB chunks, 32 MiB cap, token bound
+//                to grant+path+sha256, expiring; never-list applies
 //   file_write   {op:propose|write, path, content, workspaceId?}
 //                propose = diff only; write = apply, local approval always
+//                {op:propose-patch|apply-patch, path, baseHash (required),
+//                 patch:{version:1,hunks:[...]} | patchText:<unified diff>}
+//                exact-context patch, conflict-stop, same approval gate
 //                {op:propose-binary-chunk, path, transferId, chunkIndex,
 //                 chunkCount, totalBytes, sha256, chunkSha256, dataBase64}
 //                {op:write-binary, path, transferId, sha256, totalBytes}
@@ -40,6 +48,7 @@ import { requestApproval, DEFAULT_APPROVAL_TIMEOUT_MS } from './approvals.mjs';
 import { createReceipt, sha256Hex, stripApprovalFields } from './receipts.mjs';
 import { planSandbox, preflightSandbox } from './sandbox.mjs';
 import { profileDataBuffer, MAX_DATA_FILE_BYTES } from './data-profile.mjs';
+import { resolvePatch } from './patch.mjs';
 
 export const MAX_FILE_BYTES = 1024 * 1024; // 1 MiB read/write cap
 export const MAX_LIST_ENTRIES = 1000;
@@ -217,7 +226,7 @@ export function fileRead(grant, rawInput) {
   if (input.op === 'list') return listDir(grant, input);
   if (input.op === 'read') return readFile(grant, input);
   if (input.op === 'search') return searchFiles(grant, input);
-  throw new ToolError('bad_input', 'file_read op must be list|read|search');
+  throw new ToolError('bad_input', 'file_read op must be list|read|search|read-binary-open|read-binary-chunk');
 }
 
 // --- data_analyze --------------------------------------------------------------
@@ -242,13 +251,17 @@ export function dataAnalyze(grant, rawInput) {
   if (st.size > MAX_DATA_FILE_BYTES) {
     throw new ToolError('too_large', `${relPath} is ${st.size} bytes (cap ${MAX_DATA_FILE_BYTES})`);
   }
-  const profile = profileDataBuffer(fs.readFileSync(absPath), relPath);
+  const profile = profileDataBuffer(fs.readFileSync(absPath), relPath, { absPath });
   const hl = hardlinkMeta(st);
   return {
     ok: true,
     op: 'analyze',
     path: relPath,
     format: profile.format,
+    status: profile.status ?? 'computed',
+    ...(profile.reason ? { reason: profile.reason } : {}),
+    ...(profile.tables ? { tables: profile.tables } : {}),
+    ...(profile.rowGroups !== undefined ? { rowGroups: profile.rowGroups } : {}),
     rowCount: profile.rowCount,
     columnCount: profile.columnCount,
     columns: profile.columns,
@@ -425,6 +438,7 @@ export async function fileWriteApply(grant, rawInput, ctx) {
     detail: {
       path: prep.relPath, created: prep.created, beforeHash: prep.beforeHash,
       afterHash: prep.afterHash, diff,
+      ...(ctx.patchMeta ? { patch: ctx.patchMeta } : {}),
       hardlink: prep.hardlink,
       ...(prep.hardlink
         ? {
@@ -439,7 +453,9 @@ export async function fileWriteApply(grant, rawInput, ctx) {
     // hardlink fields appear only for hardlinked writes, which phone
     // tokens cannot satisfy anyway.
     args: {
-      op: 'write', path: prep.relPath, beforeHash: prep.beforeHash, afterHash: prep.afterHash,
+      op: ctx.patchMeta ? 'apply-patch' : 'write', path: prep.relPath,
+      beforeHash: prep.beforeHash, afterHash: prep.afterHash,
+      ...(ctx.patchMeta ? { patchHash: ctx.patchMeta.patchHash } : {}),
       ...(prep.hardlink ? { hardlink: true, nlink: prep.nlink } : {}),
     },
     timeoutMs: ctx.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
@@ -482,6 +498,203 @@ export async function fileWriteApply(grant, rawInput, ctx) {
     hardlink: prep.hardlink,
     ...(prep.hardlink ? { nlink: prep.nlink, warnings: [HARDLINK_WARNING] } : {}),
     approvalVia: approval.via, approvalId: approval.approvalId,
+  };
+}
+
+
+// --- file_write: patch ops ---------------------------------------------------
+//
+// A patch edits one existing text file. baseHash is REQUIRED (the
+// sha256 the caller read): a patch computed against stale content is
+// a conflict-stop before any diff is shown, and the approval binds
+// beforeHash+afterHash+patchHash. Propose shows the exact resulting
+// diff; apply rides the identical approval/snapshot/rollback path as
+// a full-content write — there is no second, weaker write gate.
+
+function preparePatch(grant, input) {
+  if (typeof input.path !== 'string' || !input.path) throw new ToolError('bad_input', 'patch op needs a path');
+  if (typeof input.baseHash !== 'string' || !/^[0-9a-f]{64}$/i.test(input.baseHash)) {
+    throw new ToolError('bad_input', 'patch op needs baseHash (sha256 of the file content the patch was computed against); re-read the file first');
+  }
+  const { absPath, relPath } = resolveInGrant(grant, input.path);
+  assertHardlinkReadable(grant, relPath, fs.statSync(absPath));
+  const file = readTextFile(absPath, relPath);
+  if (file.sha256 !== input.baseHash.toLowerCase()) {
+    throw new ToolError('conflict', `${relPath} changed since it was read (baseHash mismatch); re-read and re-propose the patch`);
+  }
+  const { after, patch, patchHash } = resolvePatch(file.content, input, relPath);
+  if (after === file.content) throw new ToolError('bad_patch', 'patch produces no change');
+  if (Buffer.byteLength(after, 'utf8') > MAX_FILE_BYTES) {
+    throw new ToolError('too_large', `patched content exceeds ${MAX_FILE_BYTES} bytes`);
+  }
+  return { relPath, after, patch, patchHash, baseHash: file.sha256 };
+}
+
+export function fileWriteProposePatch(grant, rawInput) {
+  const input = stripApprovalFields(rawInput);
+  if (grant.mode === 'read') {
+    throw new ToolError('mode_read_only', `workspace "${grant.name}" is read-only; proposals need read+propose or read+write`);
+  }
+  const prep = preparePatch(grant, input);
+  const proposed = fileWritePropose(grant, {
+    path: prep.relPath, content: prep.after, baseHash: prep.baseHash,
+  });
+  return {
+    ...proposed, op: 'propose-patch', patchHash: prep.patchHash,
+    hunkCount: prep.patch.hunks.length, applied: false,
+  };
+}
+
+export async function fileWriteApplyPatch(grant, rawInput, ctx) {
+  const input = stripApprovalFields(rawInput);
+  if (grant.mode !== 'read+write') {
+    throw new ToolError('mode_no_write', `workspace "${grant.name}" is ${grant.mode}; applying patches needs read+write (propose-patch is available)`);
+  }
+  const prep = preparePatch(grant, input);
+  const applied = await fileWriteApply(grant, {
+    path: prep.relPath, content: prep.after, baseHash: prep.baseHash,
+  }, { ...ctx, patchMeta: { patchHash: prep.patchHash, hunkCount: prep.patch.hunks.length } });
+  return {
+    ...applied, op: 'apply-patch', patchHash: prep.patchHash,
+    hunkCount: prep.patch.hunks.length, applied: true,
+  };
+}
+
+// --- file_read: chunked binary read-back -------------------------------------
+//
+// Reading binary OUT is an exfiltration-shaped act, so it is gated
+// harder than text read: read-binary-open always asks local approval
+// bound to {path,totalBytes,sha256} (manifest, no fake preview), then
+// mints a short-lived read token (stored hashed, bound to
+// grant+path+sha256) that chunk reads must present. Every chunk
+// re-verifies the whole-file hash first — if the file changed since
+// approval, the session is dead (conflict), never a silent read of
+// different bytes than the approver saw named. Caps mirror binary
+// write: 32 MiB total, 256 KiB chunks (base64 fits the result cap).
+
+export const MAX_BINARY_READ_BYTES = 32 * 1024 * 1024;
+export const MAX_BINARY_READ_CHUNK_BYTES = 256 * 1024;
+export const BINARY_READ_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+function binaryReadSessionsPath(configDir) {
+  return path.join(configDir, 'binary-read-sessions.json');
+}
+function loadBinaryReadSessions(configDir) {
+  const raw = readJson(binaryReadSessionsPath(configDir), null);
+  return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+}
+function saveBinaryReadSessions(configDir, sessions) {
+  ensureConfigDir(configDir);
+  writeJsonAtomic(binaryReadSessionsPath(configDir), sessions);
+}
+function pruneBinaryReadSessions(sessions) {
+  const now = Date.now();
+  for (const [k, v] of Object.entries(sessions)) {
+    if (!v || typeof v.expiresAt !== 'number' || v.expiresAt <= now) delete sessions[k];
+  }
+  return sessions;
+}
+
+function statBinaryTarget(grant, input) {
+  if (typeof input.path !== 'string' || !input.path) {
+    throw new ToolError('bad_input', 'binary read-back needs a path');
+  }
+  const { absPath, relPath } = resolveInGrant(grant, input.path);
+  const st = fs.statSync(absPath);
+  if (!st.isFile()) throw new ToolError('not_a_file', `${relPath} is not a file`);
+  assertHardlinkReadable(grant, relPath, st);
+  if (st.size > MAX_BINARY_READ_BYTES) {
+    throw new ToolError('too_large', `${relPath} is ${st.size} bytes; binary read-back cap is ${MAX_BINARY_READ_BYTES}`);
+  }
+  return { absPath, relPath, st };
+}
+
+export async function fileReadBinaryOpen(grant, rawInput, ctx) {
+  const input = stripApprovalFields(rawInput);
+  const { absPath, relPath, st } = statBinaryTarget(grant, input);
+  const bytes = fs.readFileSync(absPath);
+  const sha256 = sha256Hex(bytes);
+  const hl = hardlinkMeta(st);
+  const approval = await requestApproval(ctx.configDir, {
+    // Hardlinked binary: local acknowledgement only, like writes.
+    remoteApprovalToken: hl.hardlink ? null : (ctx.remoteApprovalToken ?? null),
+    remoteApprovalQueue: hl.hardlink ? null : (ctx.remoteApprovalQueue ?? null),
+    kind: 'file_read_binary',
+    grant,
+    summary: `Read back ${relPath} from ${grant.name} (binary, ${st.size} bytes)`,
+    detail: {
+      path: relPath, name: path.basename(relPath), binary: true,
+      totalBytes: st.size, sha256, hardlink: hl.hardlink,
+      ...(hl.hardlink
+        ? { nlink: hl.nlink, warning: HARDLINK_WARNING, requiresLocalAcknowledgement: true }
+        : {}),
+      note: 'Approving lets Concord download this exact file (hash-bound) in chunks for the next hour. Nothing is written.',
+    },
+    args: {
+      op: 'read-binary-open', path: relPath, totalBytes: st.size, sha256,
+      ...(hl.hardlink ? { hardlink: true, nlink: hl.nlink } : {}),
+    },
+    timeoutMs: ctx.approvalTimeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS,
+    onPending: ctx.onApprovalPending,
+  });
+  if (isPaused(ctx.configDir)) throw new ToolError('paused', 'Concord Local is paused on this device');
+  // Conflict-stop: bytes approved are bytes readable.
+  const nowBytes = fs.readFileSync(absPath);
+  if (sha256Hex(nowBytes) !== sha256) {
+    throw new ToolError('conflict', `${relPath} changed while approval was pending; nothing was read`);
+  }
+  const readToken = crypto.randomBytes(24).toString('base64url');
+  const sessions = pruneBinaryReadSessions(loadBinaryReadSessions(ctx.configDir));
+  sessions[sha256Hex(readToken)] = {
+    workspaceId: grant.id, path: relPath, sha256, totalBytes: st.size,
+    expiresAt: Date.now() + BINARY_READ_TOKEN_TTL_MS,
+  };
+  saveBinaryReadSessions(ctx.configDir, sessions);
+  return {
+    ok: true, op: 'read-binary-open', path: relPath,
+    totalBytes: st.size, sha256,
+    chunkBytes: MAX_BINARY_READ_CHUNK_BYTES,
+    chunkCount: Math.max(1, Math.ceil(st.size / MAX_BINARY_READ_CHUNK_BYTES)),
+    readToken, expiresAt: new Date(Date.now() + BINARY_READ_TOKEN_TTL_MS).toISOString(),
+    hardlink: hl.hardlink,
+    ...(hl.hardlink ? { nlink: hl.nlink, warnings: [HARDLINK_WARNING] } : {}),
+    approvalVia: approval.via, approvalId: approval.approvalId,
+  };
+}
+
+export function fileReadBinaryChunk(grant, rawInput, ctx) {
+  const input = stripApprovalFields(rawInput);
+  const { absPath, relPath, st } = statBinaryTarget(grant, input);
+  if (typeof input.readToken !== 'string' || !input.readToken) {
+    throw new ToolError('binary_read_not_approved', 'binary read-back needs a readToken from an approved read-binary-open; nothing was read');
+  }
+  const sessions = pruneBinaryReadSessions(loadBinaryReadSessions(ctx.configDir));
+  const session = sessions[sha256Hex(input.readToken)];
+  if (!session || session.workspaceId !== grant.id || session.path !== relPath) {
+    throw new ToolError('binary_read_not_approved', 'read token is unknown, expired, or bound to a different workspace/file; re-open with approval');
+  }
+  const offset = input.offset ?? 0;
+  const length = input.length ?? MAX_BINARY_READ_CHUNK_BYTES;
+  if (!Number.isInteger(offset) || offset < 0 || offset > st.size) {
+    throw new ToolError('bad_input', `offset must be an integer in [0, ${st.size}]`);
+  }
+  if (!Number.isInteger(length) || length < 1 || length > MAX_BINARY_READ_CHUNK_BYTES) {
+    throw new ToolError('bad_input', `length must be 1-${MAX_BINARY_READ_CHUNK_BYTES} bytes per chunk`);
+  }
+  const bytes = fs.readFileSync(absPath);
+  const sha256 = sha256Hex(bytes);
+  if (sha256 !== session.sha256 || bytes.length !== session.totalBytes) {
+    throw new ToolError('conflict', `${relPath} changed since the approved open; this read session is dead — re-open with approval`);
+  }
+  const chunk = bytes.subarray(offset, Math.min(bytes.length, offset + length));
+  const nextOffset = offset + chunk.length;
+  return {
+    ok: true, op: 'read-binary-chunk', path: relPath,
+    offset, length: chunk.length, nextOffset,
+    complete: nextOffset >= bytes.length,
+    totalBytes: bytes.length, sha256,
+    chunkSha256: sha256Hex(chunk),
+    dataBase64: chunk.toString('base64'),
   };
 }
 
@@ -869,9 +1082,11 @@ export async function fileWrite(grant, rawInput, ctx) {
   const input = stripApprovalFields(rawInput);
   if (input.op === 'propose') return fileWritePropose(grant, input);
   if (input.op === 'write') return fileWriteApply(grant, input, ctx);
+  if (input.op === 'propose-patch') return fileWriteProposePatch(grant, input);
+  if (input.op === 'apply-patch') return fileWriteApplyPatch(grant, input, ctx);
   if (input.op === 'propose-binary-chunk') return fileWriteProposeBinaryChunk(grant, input, ctx);
   if (input.op === 'write-binary') return fileWriteBinaryApply(grant, input, ctx);
-  throw new ToolError('bad_input', 'file_write op must be propose|write|propose-binary-chunk|write-binary');
+  throw new ToolError('bad_input', 'file_write op must be propose|write|propose-patch|apply-patch|propose-binary-chunk|write-binary');
 }
 
 // --- code_execute ------------------------------------------------------------
@@ -1190,10 +1405,10 @@ export function assertPolicyAllows(policy, grant, tool, input) {
     refuse('running commands is disabled on this instance');
   }
   if (tool === 'file_write' && cap !== undefined) {
-    if ((input.op === 'write' || input.op === 'write-binary') && cap < MODE_RANK['read+write']) {
+    if ((input.op === 'write' || input.op === 'write-binary' || input.op === 'apply-patch') && cap < MODE_RANK['read+write']) {
       refuse(`grant mode is capped at ${policy.maxGrantMode}; writes cannot apply`);
     }
-    if ((input.op === 'propose' || input.op === 'propose-binary-chunk') && cap < MODE_RANK['read+propose']) {
+    if ((input.op === 'propose' || input.op === 'propose-binary-chunk' || input.op === 'propose-patch') && cap < MODE_RANK['read+propose']) {
       refuse(`grant mode is capped at ${policy.maxGrantMode}; proposals are disabled`);
     }
   }
@@ -1221,7 +1436,9 @@ export async function executeTool({
       sandboxLookup, sandboxPlatform, sandboxPreflightRunner,
     };
     let result;
-    if (tool === 'file_read') result = fileRead(grant, clean);
+    if (tool === 'file_read' && clean.op === 'read-binary-open') result = await fileReadBinaryOpen(grant, clean, ctx);
+    else if (tool === 'file_read' && clean.op === 'read-binary-chunk') result = fileReadBinaryChunk(grant, clean, ctx);
+    else if (tool === 'file_read') result = fileRead(grant, clean);
     else if (tool === 'data_analyze') result = dataAnalyze(grant, clean);
     else if (tool === 'file_write') result = await fileWrite(grant, clean, ctx);
     else if (tool === 'code_execute') result = await codeExecute(grant, clean, ctx);

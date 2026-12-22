@@ -23,6 +23,7 @@
 import crypto from "node:crypto";
 import { canonicalJson, getPack, installPack, publishPack } from "./packs.js";
 import { validatePackagePath } from "./package.js";
+import { canTeachInOrg, cohortInOrg, isCohortMember, isOrgMember, orgRoleOf } from "./orgs.js";
 
 export const CLASSROOM_LIMITS = Object.freeze({
   maxLockedInputs: 100,
@@ -173,6 +174,8 @@ export function sanitizeAssignmentRecord(rec) {
     lockedInputs,
     requiredChecks,
     dueAt,
+    orgId: typeof rec.orgId === "string" && rec.orgId ? rec.orgId.slice(0, 80) : null,
+    cohortId: typeof rec.cohortId === "string" && rec.cohortId ? rec.cohortId.slice(0, 80) : null,
     status: "published",
     createdAt: typeof rec.createdAt === "string" ? rec.createdAt : null,
     submissions,
@@ -202,6 +205,8 @@ function assignmentView(a, uid) {
     lockedInputs: a.lockedInputs.map((l) => ({ ...l })),
     requiredChecks: a.requiredChecks.map((c) => ({ ...c })),
     dueAt: a.dueAt,
+    orgId: a.orgId ?? null,
+    cohortId: a.cohortId ?? null,
     status: a.status,
     createdAt: a.createdAt,
     ...(isTeacher ? { submissionCount: a.submissions.length } : {}),
@@ -211,6 +216,25 @@ function findAssignment(assignmentId) {
   hydrate();
   return assignments.get(String(assignmentId || "")) || null;
 }
+
+/**
+ * Who may see/install/submit an assignment. Legacy unscoped
+ * assignments stay published-to-signed-in (existing behaviour).
+ * Org-scoped: teacher, org owner/admin, and cohort members (or all
+ * org members when no cohort is named). Everyone else reads the
+ * assignment as not-found — existence is not leaked across cohorts.
+ */
+function canAccessAssignment(a, uid) {
+  if (a.teacherId === uid) return true;
+  if (!a.orgId) return true;
+  const role = orgRoleOf(a.orgId, uid);
+  if (!role) return false;
+  if (role === "owner" || role === "admin") return true;
+  if (a.cohortId) return isCohortMember(a.orgId, a.cohortId, uid);
+  return isOrgMember(a.orgId, uid);
+}
+const isAssignmentTeacher = (a, uid) => a.teacherId === uid
+  || (a.orgId && ["owner", "admin"].includes(orgRoleOf(a.orgId, uid)));
 
 /** Canonical receipt: recomputable by teacher and student alike. */
 export function submissionReceiptHash(assignmentId, studentId, filesManifest) {
@@ -296,6 +320,18 @@ export function createAssignment(input = {}) {
     dueAt = iso(t);
   }
 
+  const orgId = typeof input.orgId === "string" && input.orgId ? input.orgId.slice(0, 80) : null;
+  const cohortId = typeof input.cohortId === "string" && input.cohortId ? input.cohortId.slice(0, 80) : null;
+  if (cohortId && !orgId) {
+    return fail(400, "org_required", "cohortId needs orgId naming the cohort's org.");
+  }
+  if (orgId && !canTeachInOrg(orgId, teacherId)) {
+    return fail(403, "teacher_required", "Org-scoped assignments can only be created by a teacher/admin of that org.");
+  }
+  if (orgId && cohortId && !cohortInOrg(orgId, cohortId)) {
+    return fail(404, "cohort_not_found", "No such cohort in that org.");
+  }
+
   hydrate();
   if (assignments.size >= CLASSROOM_LIMITS.maxAssignments) {
     return fail(409, "assignment_store_full", "The classroom assignment store is full; nothing was created.");
@@ -310,6 +346,8 @@ export function createAssignment(input = {}) {
     lockedInputs,
     requiredChecks,
     dueAt,
+    orgId,
+    cohortId,
     status: "published",
     createdAt: iso(nowMs(input.now)),
     submissions: [],
@@ -326,6 +364,7 @@ export function listAssignments({ userId } = {}) {
   return {
     ok: true,
     assignments: [...assignments.values()]
+      .filter((a) => canAccessAssignment(a, uid))
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
       .map((a) => assignmentView(a, uid)),
   };
@@ -335,7 +374,9 @@ export function getAssignment({ userId, assignmentId } = {}) {
   const uid = realUserId(userId);
   if (!uid) return fail(401, "auth_required", "Sign in to see classroom assignments.");
   const assignment = findAssignment(assignmentId);
-  if (!assignment) return fail(404, "assignment_not_found", "No such classroom assignment.");
+  if (!assignment || !canAccessAssignment(assignment, uid)) {
+    return fail(404, "assignment_not_found", "No such classroom assignment.");
+  }
   return { ok: true, assignment: assignmentView(assignment, uid) };
 }
 
@@ -350,7 +391,9 @@ export async function installAssignment({ studentId, userId, assignmentId, lensI
   const uid = realUserId(studentId ?? userId);
   if (!uid) return fail(401, "auth_required", "Sign in to install a classroom assignment.", { applied: false });
   const assignment = findAssignment(assignmentId);
-  if (!assignment) return fail(404, "assignment_not_found", "No such classroom assignment.", { applied: false });
+  if (!assignment || !canAccessAssignment(assignment, uid)) {
+    return fail(404, "assignment_not_found", "No such classroom assignment.", { applied: false });
+  }
   const assignmentManifest = {
     schema: "concord-local-assignment/1",
     assignmentId: assignment.id,
@@ -385,7 +428,9 @@ export function submitAssignment({ studentId, userId, assignmentId, filesManifes
   const uid = realUserId(studentId ?? userId);
   if (!uid) return fail(401, "auth_required", "Sign in to submit a classroom assignment.");
   const assignment = findAssignment(assignmentId);
-  if (!assignment) return fail(404, "assignment_not_found", "No such classroom assignment.");
+  if (!assignment || !canAccessAssignment(assignment, uid)) {
+    return fail(404, "assignment_not_found", "No such classroom assignment.");
+  }
 
   if (!Array.isArray(filesManifest) || filesManifest.length === 0
     || filesManifest.length > CLASSROOM_LIMITS.maxManifestFiles) {
@@ -462,8 +507,10 @@ export function listSubmissions({ userId, assignmentId, scope } = {}) {
   const uid = realUserId(userId);
   if (!uid) return fail(401, "auth_required", "Sign in to see classroom submissions.");
   const assignment = findAssignment(assignmentId);
-  if (!assignment) return fail(404, "assignment_not_found", "No such classroom assignment.");
-  const isTeacher = assignment.teacherId === uid;
+  if (!assignment || !canAccessAssignment(assignment, uid)) {
+    return fail(404, "assignment_not_found", "No such classroom assignment.");
+  }
+  const isTeacher = isAssignmentTeacher(assignment, uid);
   if (scope === "all" && !isTeacher) {
     return fail(403, "submissions_forbidden",
       "Only the assignment's teacher can list every submission; students see their own.");

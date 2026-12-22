@@ -68,6 +68,7 @@ import {
 } from "../receipts/attest.js";
 import { capGrants, effectivePolicy, rootViolation } from "./policy.js";
 import { approvalPublicKeyB64, approvalPublicKeys } from "./approval-token.js";
+import { ingestWatchEvents } from "./watch.js";
 
 export const TIER2_RECEIPT_SCHEMA = "concord-local-tier2-receipt/1";
 export const PAIR_TTL_MS = 10 * 60 * 1000;
@@ -393,7 +394,16 @@ export function heartbeat({ deviceId, deviceToken, grants, paused, version, watc
   device.grants = capped.grants;
   device.paused = paused === true;
   device.version = typeof version === "string" ? version.slice(0, 60) : null;
-  if (watchEvents !== undefined) device.watchEvents = sanitizeWatchEvents(watchEvents);
+  if (watchEvents !== undefined) {
+    device.watchEvents = sanitizeWatchEvents(watchEvents);
+    // Watch -> lens invalidation: validated against THIS device's
+    // policy-capped announced grants, so a device cannot invalidate
+    // workspaces it never announced (watch spoofing drops silently).
+    ingestWatchEvents({
+      userId: device.userId, deviceId: device.id,
+      grants: device.grants, watchEvents, now: t,
+    });
+  }
   device.lastSeen = iso(t);
   // Root spot-checks: first heartbeat after pairing, new workspace, or
   // interval elapsed. Queued behind real calls with a dispatch grace;

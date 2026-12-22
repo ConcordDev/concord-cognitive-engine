@@ -22,7 +22,7 @@
  * without inventing fields.
  */
 
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { FOCUS_RING } from './HelpSection';
 import WorkspaceBindingPicker from './WorkspaceBindingPicker';
@@ -179,6 +179,54 @@ function BindingGate({ binding, children }: { binding: WorkspaceBinding | null; 
   );
 }
 
+
+/**
+ * Watch invalidation banner: polls the lens's local-changes action
+ * (paired-device file watch, path/kind/hash only) and labels content
+ * stale when files changed on disk outside Concord. Dismissing
+ * advances the seen seq; it never auto-reloads or overwrites.
+ */
+export function WatchInvalidationBanner({ domain, runFn = defaultRun }: { domain: string; runFn?: LensRunFn }) {
+  const [changes, setChanges] = useState<{ seq: number; path: string; kind: string }[]>([]);
+  const seenSeq = useRef(0);
+  const check = useCallback(async () => {
+    try {
+      const { data } = await runFn(domain, 'local-changes', { since: seenSeq.current });
+      if (!data.ok) return;
+      const r = asRecord(data.result);
+      const list = Array.isArray(r.invalidations) ? r.invalidations : [];
+      const clean = list
+        .map((e) => asRecord(e))
+        .filter((e) => typeof e.path === 'string')
+        .map((e) => ({
+          seq: typeof e.seq === 'number' ? e.seq : 0,
+          path: e.path as string,
+          kind: typeof e.kind === 'string' ? e.kind : 'changed',
+        }));
+      if (clean.length) setChanges((prev) => [...prev, ...clean].slice(-20));
+      if (typeof r.seq === 'number') seenSeq.current = Math.max(seenSeq.current, r.seq);
+    } catch { /* watch is a hint channel; silence beats noise */ }
+  }, [domain, runFn]);
+  useEffect(() => {
+    void check();
+    const t = setInterval(() => void check(), 15_000);
+    return () => clearInterval(t);
+  }, [check]);
+  if (!changes.length) return null;
+  return (
+    <div role="status" className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200" data-testid="watch-invalidation-banner">
+      <p className="break-words">
+        Changed on disk outside Concord (file watch):{' '}
+        {changes.map((c) => `${c.path} (${c.kind})`).join(', ')}.
+        Re-read before trusting what this lens shows — nothing was auto-reloaded or overwritten.
+      </p>
+      <button type="button" className={`${BTN} mt-2`} onClick={() => setChanges([])}>
+        Dismiss change notice
+      </button>
+    </div>
+  );
+}
+
 // ── Code: real-repo panel ─────────────────────────────────────────────
 
 export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) {
@@ -195,6 +243,7 @@ export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) 
   return (
     <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="code-local-section">
       <WorkspaceBindingPicker lensId="code" fetchFn={fetchFn} onBindingChange={setBinding} />
+      <WatchInvalidationBanner domain="code" runFn={runFn} />
       <section aria-labelledby={`code-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
         <h3 id={`code-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
           Your real repo
@@ -290,6 +339,7 @@ export function WritingLocalSection({ fetchFn, runFn = defaultRun }: SectionProp
   return (
     <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="writing-local-section">
       <WorkspaceBindingPicker lensId="creative-writing" fetchFn={fetchFn} onBindingChange={setBinding} />
+      <WatchInvalidationBanner domain="creative-writing" runFn={runFn} />
       <section aria-labelledby={`writing-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
         <h3 id={`writing-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
           Manuscript files
@@ -354,6 +404,7 @@ export function ConKayLocalSection({ fetchFn, runFn = defaultRun, designId }: Co
   return (
     <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="conkay-local-section">
       <WorkspaceBindingPicker lensId="conkay_design" fetchFn={fetchFn} onBindingChange={setBinding} />
+      <WatchInvalidationBanner domain="conkay_design" runFn={runFn} />
       <section aria-labelledby={`conkay-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
         <h3 id={`conkay-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
           Export to your project folder

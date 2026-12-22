@@ -31,6 +31,7 @@ import crypto from "node:crypto";
 import { executorForBinding, lensWorkspaceNeed } from "./bindings.js";
 import { GRANT_MODES } from "./policy.js";
 import { proposePackage, validatePackage } from "./package.js";
+import { isOrgMember } from "./orgs.js";
 
 export const PACK_LIMITS = Object.freeze({
   maxLensBindings: 20,
@@ -272,13 +273,20 @@ export function validatePackManifest(input, { moneyLive } = {}) {
 
   let visibility = "public";
   if (src.visibility !== undefined && src.visibility !== null) {
-    if (!["public", "private"].includes(src.visibility)) {
-      errors.push({ path: null, code: "invalid_visibility", error: "visibility must be public|private" });
+    if (!["public", "private", "org"].includes(src.visibility)) {
+      errors.push({ path: null, code: "invalid_visibility", error: "visibility must be public|private|org" });
     } else {
       visibility = src.visibility;
     }
   }
 
+  const orgId = typeof src.orgId === "string" && src.orgId ? src.orgId.slice(0, 80) : null;
+  if (visibility === "org" && !orgId) {
+    errors.push({ path: null, code: "org_required", error: "org visibility needs orgId naming the org whose members may see this pack" });
+  }
+  if (visibility !== "org" && orgId) {
+    errors.push({ path: null, code: "org_not_allowed", error: 'orgId only applies with visibility "org"' });
+  }
   let docs = "";
   if (src.docs !== undefined && src.docs !== null) {
     if (typeof src.docs !== "string") {
@@ -315,7 +323,7 @@ export function validatePackManifest(input, { moneyLive } = {}) {
   const manifestFiles = validated.manifest.files;
   const manifestCore = {
     schema: "concord-local-workspace-pack/1",
-    name, version, description, visibility, price: 0,
+    name, version, description, visibility, orgId: visibility === "org" ? orgId : null, price: 0,
     lensBindings, solverChains, docs,
     fileCount: manifestFiles.length,
     totalBytes: validated.manifest.totalBytes,
@@ -371,7 +379,7 @@ export function sanitizePackRecord(rec) {
   const m = rec.manifest && typeof rec.manifest === "object" ? rec.manifest : {};
   const validated = validatePackManifest({
     name: m.name, version: m.version, description: m.description,
-    price: rec.price ?? m.price, visibility: m.visibility,
+    price: rec.price ?? m.price, visibility: m.visibility, orgId: m.orgId ?? rec.orgId,
     lensBindings: m.lensBindings, solverChains: m.solverChains,
     docs: m.docs, files: rec.files,
   }, { moneyLive: true });
@@ -383,6 +391,7 @@ export function sanitizePackRecord(rec) {
     id,
     ownerId,
     visibility: validated.manifest.visibility,
+    orgId: validated.manifest.orgId ?? null,
     price: 0,
     dtu: { kind: "workspace-pack", price: 0, manifestHash: validated.manifest.manifestHash },
     lineage: {
@@ -414,6 +423,7 @@ function packView(pack, { withFiles = true } = {}) {
     version: pack.manifest.version,
     description: pack.manifest.description,
     visibility: pack.visibility,
+    orgId: pack.orgId ?? null,
     price: 0,
     dtu: { ...pack.dtu },
     lineage: { ...pack.lineage },
@@ -422,7 +432,8 @@ function packView(pack, { withFiles = true } = {}) {
     createdAt: pack.createdAt,
   };
 }
-const visibleTo = (pack, uid) => pack.visibility === "public" || pack.ownerId === uid;
+const visibleTo = (pack, uid) => pack.visibility === "public" || pack.ownerId === uid
+  || (pack.visibility === "org" && pack.orgId && isOrgMember(pack.orgId, uid));
 function findVisible(uid, packId) {
   hydrate();
   const pack = packs.get(String(packId || ""));
@@ -440,6 +451,9 @@ export function publishPack(input = {}) {
     const status = first.code === "money_off" || first.code === "paid_packs_not_supported" ? 403 : 400;
     return fail(status, first.code, first.error, { errors: validated.errors });
   }
+  if (validated.manifest.visibility === "org" && !isOrgMember(validated.manifest.orgId, uid)) {
+    return fail(403, "org_membership_required", "Org-visible packs can only be published by a member of that org.");
+  }
   hydrate();
   if (packs.size >= PACK_LIMITS.maxPacks) {
     return fail(409, "pack_store_full", "The workspace pack store is full; nothing was published.");
@@ -449,6 +463,7 @@ export function publishPack(input = {}) {
     id,
     ownerId: uid,
     visibility: validated.manifest.visibility,
+    orgId: validated.manifest.orgId ?? null,
     price: 0,
     dtu: { kind: "workspace-pack", price: 0, manifestHash: validated.manifest.manifestHash },
     lineage: { parentId: null, rootId: id, generation: 0 },
@@ -482,20 +497,28 @@ export function getPack({ userId, packId } = {}) {
   return { ok: true, pack: packView(pack) };
 }
 
-export function forkPack({ userId, packId, name, visibility, now } = {}) {
+export function forkPack({ userId, packId, name, visibility, orgId, now } = {}) {
   const uid = realUserId(userId);
   if (!uid) return fail(401, "auth_required", "Sign in to fork a workspace pack.");
   const source = findVisible(uid, packId);
   if (!source) return fail(404, "pack_not_found", "No such workspace pack for your account.");
-  if (visibility !== undefined && visibility !== null && !["public", "private"].includes(visibility)) {
-    return fail(400, "invalid_visibility", "visibility must be public|private");
+  if (visibility !== undefined && visibility !== null && !["public", "private", "org"].includes(visibility)) {
+    return fail(400, "invalid_visibility", "visibility must be public|private|org");
+  }
+  // Forking an org pack defaults to private: a fork must never widen
+  // an org-scoped pack to public by omission.
+  const forkVisibility = visibility ?? (source.visibility === "org" ? "private" : source.visibility);
+  const forkOrgId = forkVisibility === "org" ? (orgId ?? source.orgId ?? null) : null;
+  if (forkVisibility === "org" && (!forkOrgId || !isOrgMember(forkOrgId, uid))) {
+    return fail(403, "org_membership_required", "Org-visible forks need membership in the named org.");
   }
   const validated = validatePackManifest({
     name: typeof name === "string" && name.trim() ? name : source.manifest.name,
     version: source.manifest.version,
     description: source.manifest.description,
     price: 0,
-    visibility: visibility ?? source.visibility,
+    visibility: forkVisibility,
+    orgId: forkOrgId,
     lensBindings: source.manifest.lensBindings,
     solverChains: source.manifest.solverChains,
     docs: source.manifest.docs,
@@ -513,6 +536,7 @@ export function forkPack({ userId, packId, name, visibility, now } = {}) {
     id,
     ownerId: uid,
     visibility: validated.manifest.visibility,
+    orgId: validated.manifest.orgId ?? null,
     price: 0,
     dtu: { kind: "workspace-pack", price: 0, manifestHash: validated.manifest.manifestHash },
     lineage: {

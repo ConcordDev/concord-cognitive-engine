@@ -25,6 +25,7 @@ import DiffApprovalCard from './DiffApprovalCard';
 import DevicesSection from './DevicesSection';
 import ApprovalsSection from './ApprovalsSection';
 import PacksSection from './PacksSection';
+import OrgsSection from './OrgsSection';
 import InstitutionPolicyBanner from './InstitutionPolicyBanner';
 import HelpSection, { FOCUS_RING } from './HelpSection';
 import { t } from './i18n';
@@ -703,6 +704,8 @@ export default function ConcordLocalPanel({
       <ApprovalsSection />
 
       <PacksSection />
+
+      <OrgsSection />
 
       {/* Pending diff approvals */}
       <section aria-label="Pending changes" className="space-y-3">
