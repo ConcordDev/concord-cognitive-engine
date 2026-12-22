@@ -572,7 +572,7 @@ describe('ConKay workspace — new designs from the box', () => {
     send('design a four-seat electric car that holds 140 mph');
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/lenses/conkay?design=wb_1'));
     expect(routerPush).not.toHaveBeenCalled();
-    expect(await screen.findByLabelText('Design on the table')).toBeTruthy();
+    expect(await screen.findByLabelText('Design in Build')).toBeTruthy();
   });
 
   it('"3 m aluminum beam SF 1.5" is still a beam edit', async () => {

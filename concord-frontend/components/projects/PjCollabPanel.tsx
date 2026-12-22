@@ -389,7 +389,7 @@ export function PjCollabPanel({ projectId, onChange, onJumpToProject, onOpenTask
           </ul>
         )}
         <p className="text-[10px] text-gray-400 mt-1.5">
-          Link a PR, CI run or Slack thread to any issue from its detail view. A passing CI link auto-advances an in-review issue to done.
+          Link a PR, CI run or Slack thread to any issue from its detail view. Concord records the link. It does not post to Slack, and a CI status you type in never changes an issue.
         </p>
       </section>
 

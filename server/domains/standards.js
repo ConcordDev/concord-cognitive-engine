@@ -97,6 +97,11 @@ export default function registerStandardsActions(registerLensAction) {
         { section: "210.8", title: "Ground-fault circuit-interrupter protection", enforcement: "mandatory" },
         { section: "310.16", title: "Ampacities of insulated conductors", enforcement: "mandatory" },
         { section: "250.66", title: "Size of grounding electrode conductor", enforcement: "mandatory" },
+        // Coded in server/domains/electrical.js (boxFill: "NEC 314.16",
+        // conduitFill: "NEC Ch.9 Tables 1, 4, 5"); evaluated as
+        // domain-rule clauses by lib/conkay/standards, never retyped.
+        { section: "314.16", title: "Box fill calculations", enforcement: "mandatory" },
+        { section: "Chapter 9", title: "Conduit fill (Tables 1, 4, 5)", enforcement: "mandatory" },
       ],
     },
     {

@@ -30,6 +30,9 @@ function ledgerDb() {
 }
 
 beforeEach(() => {
+  // These tests are about paying, so real money is switched on. The switch
+  // defaults to off (economy/money-gate.js); the last test pins that.
+  process.env.CONCORD_MONEY_LIVE = "1";
   globalThis._concordSTATE = { dtus: new Map() };
   globalThis._concordSaveStateDebounced = () => {};
 });
@@ -112,4 +115,17 @@ it("does not let a seller pay their own checkout", () => {
   assert.equal(refused.error, "you cannot pay your own shop");
   assert.equal(getBalance(db, "s1").balance, before);
   assert.equal(call("orders-list", seller, {}).result.orders.find((o) => o.id === id).status, "pending");
+});
+
+it("refuses to pay, and leaves the order unpaid, while real money is switched off", () => {
+  const id = placeOrder();
+  const db = ledgerDb();
+  executePurchase(db, { userId: "b1", amount: 100 });
+  delete process.env.CONCORD_MONEY_LIVE;
+  const off = call("orders-pay", { ...buyer, db }, { id });
+  assert.equal(off.ok, false);
+  assert.equal(off.error, "money_off");
+  assert.equal(sellerOrder(id).status, "pending");
+  assert.equal(sellerOrder(id).paymentStatus, "awaiting_payment");
+  assert.equal(getBalance(db, "b1").balance > 0, true);
 });

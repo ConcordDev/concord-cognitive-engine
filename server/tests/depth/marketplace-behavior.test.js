@@ -19,6 +19,11 @@ import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun, depthCtx, macroRuntime } from "./_harness.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 describe("marketplace — calc contracts (exact computed values)", () => {
   it("listingScore: a fully-optimized listing scores 100 with an Excellent rating and no tips", async () => {
     const r = await lensRun("marketplace", "listingScore", {

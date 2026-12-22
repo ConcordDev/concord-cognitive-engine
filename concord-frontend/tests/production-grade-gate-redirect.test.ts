@@ -127,9 +127,10 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
     const law = out.find((x) => x.lensId === 'law');
     expect(law).toMatchObject({ tier: 'REDIRECT', redirectsTo: 'legal' });
     // Each retired route was folded into a rebuilt lens on purpose (Legal, Messages, Social,
-    // Home, Food, Mind, Research). A new redirect has to be added here by hand, so one can't slip in unnoticed.
+    // Home, Food, Projects, Mind, Research). A new redirect has to be added here by hand, so one can't slip in unnoticed.
     const redirects = Object.fromEntries(out.filter((x) => x.tier === 'REDIRECT').map((x) => [x.lensId, x.redirectsTo]));
     expect(redirects).toEqual({
+      consulting: 'projects',
       cooking: 'food',
       debate: 'research',
       disputes: 'legal',
@@ -147,6 +148,7 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
       paper: 'research',
       philosophy: 'research',
       reasoning: 'research',
+      services: 'projects',
       thread: 'social',
       wellness: 'mind',
     });
