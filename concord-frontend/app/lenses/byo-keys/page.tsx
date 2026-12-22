@@ -29,6 +29,8 @@ import { KeyRound, Gauge, ShieldCheck, Users, Boxes } from 'lucide-react';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { OpenRouterCatalog } from '@/components/byo-keys/OpenRouterCatalog';
 import { BrainModePanel } from '@/components/byo-keys/BrainModePanel';
+import { OwnKeyPanel, type OwnKeyMode } from '@/components/byo-keys/OwnKeyPanel';
+import { AiLeftMeter } from '@/components/ai/AiLeftMeter';
 import { McpServersPanel } from '@/components/byo-keys/McpServersPanel';
 import { UsageSpendPanel } from '@/components/byo-keys/UsageSpendPanel';
 import { BudgetPanel } from '@/components/byo-keys/BudgetPanel';
@@ -120,6 +122,7 @@ export default function ByoKeysLens() {
   const [busy, setBusy] = useState(false);
   const [modelPicker, setModelPicker] = useState<{ slot: string; provider: string; modelId: string | null } | null>(null);
   const [brainMode, setBrainMode] = useState<'private' | 'high_power'>('private');
+  const [ownKeyMode, setOwnKeyMode] = useState<OwnKeyMode | null>(null);
   const [podBrains, setPodBrains] = useState<Record<string, PodBrain> | null>(null);
   const [podStatusLoaded, setPodStatusLoaded] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -281,17 +284,18 @@ export default function ByoKeysLens() {
             )}
           </header>
 
+          <AiLeftMeter always className="mb-4" />
+          <OwnKeyPanel hasKey={overrides.some((o) => o.active)} onModeChange={setOwnKeyMode} />
           <BrainModePanel onModeChange={setBrainMode} />
 
-          {brainMode === 'private' && (
-            <p className="mb-3 text-xs text-emerald-400/90 bg-emerald-500/5 border border-emerald-500/20 rounded-lg px-3 py-2">
-              Private Mode is active — the slot cards below are inert. Concord never checks a BYO key
-              at inference time while Private Mode is on. Switch to High Power above to use one.
+          {brainMode === 'private' && ownKeyMode === 'off' && overrides.some((o) => o.active) && (
+            <p className="mb-3 text-xs text-amber-200 bg-amber-500/5 border border-amber-500/20 rounded-lg px-3 py-2">
+              Your saved keys aren&apos;t being used. Choose &ldquo;Use my key&rdquo; above to turn them on.
             </p>
           )}
 
           <ul
-            className={`space-y-3 transition-opacity ${brainMode === 'private' ? 'opacity-40 pointer-events-none select-none' : ''}`}
+            className="space-y-3"
             data-testid="byo-keys-slot-list"
           >
             {SLOTS.map(({ id: slot, label }) => {

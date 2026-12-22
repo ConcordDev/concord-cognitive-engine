@@ -14,6 +14,7 @@ describe('BrainChoice', () => {
     post.mockReset();
     post.mockImplementation(async (url: string, body: { name?: string }) => {
       if (url === '/api/lens/run' && body?.name === 'available_providers') return { data: { ok: true, result: { ok: true, providers: [{ id: 'openai' }, { id: 'anthropic' }] } } };
+      if (url === '/api/lens/run' && body?.name === 'set_own_key_mode') return { data: { ok: true, result: { ownKeyMode: 'allowance' } } };
       if (url === '/api/lens/run' && body?.name === 'set') return { data: { ok: true, result: { ok: true } } };
       return { data: { ok: true } };
     });
@@ -38,7 +39,7 @@ describe('BrainChoice', () => {
     await waitFor(() => expect(done).toHaveBeenCalled());
   });
 
-  it('BYOK saves the key through byo_keys.set and switches the mode', async () => {
+  it('BYOK saves the key and switches it on, without High Power', async () => {
     const done = vi.fn();
     render(<BrainChoice onComplete={done} />);
     fireEvent.click(screen.getByTestId('brain-choice-byok'));
@@ -49,12 +50,13 @@ describe('BrainChoice', () => {
     expect(post).toHaveBeenCalledWith('/api/lens/run', expect.objectContaining({
       domain: 'byo_keys', name: 'set', input: { slot: 'conscious', provider: 'anthropic', apiKey: 'sk-test-123' },
     }));
-    expect(post).toHaveBeenCalledWith('/api/auth/choose-brain-mode', { brainMode: 'high_power' });
+    expect(post).toHaveBeenCalledWith('/api/lens/run', expect.objectContaining({ name: 'set_own_key_mode', input: { mode: 'allowance' } }));
+    expect(post).not.toHaveBeenCalledWith('/api/auth/choose-brain-mode', { brainMode: 'high_power' });
   });
 
-  it('BYOK keeps the key and says so plainly when the account cannot switch yet', async () => {
+  it('BYOK keeps the key and says so plainly when it could not be switched on', async () => {
     post.mockImplementation(async (url: string, body: { name?: string }) => {
-      if (url === '/api/auth/choose-brain-mode') throw new Error('403');
+      if (body?.name === 'set_own_key_mode') return { data: { ok: false } };
       if (body?.name === 'set') return { data: { ok: true, result: { ok: true } } };
       return { data: {} };
     });

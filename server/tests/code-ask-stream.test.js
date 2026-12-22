@@ -128,8 +128,8 @@ describe("code.codebase-chat streams when a server route gives it ctx.stream", (
     assert.equal(r.ok, true);
     const out = { result: r.result };
     assert.equal(out.result.byoHint.provider, "anthropic");
-    assert.match(out.result.byoHint.message, /You have a Anthropic Claude key saved, but Private mode keeps every model call on Concord's brain\. Switch to High Power/);
-    assert.deepEqual(out.result.byoHint.action, { label: "Change brain mode", href: "/lenses/byo-keys" });
+    assert.match(out.result.byoHint.message, /You have a Anthropic Claude key saved, but it is switched off\. Turn on "Use my own AI key"/);
+    assert.deepEqual(out.result.byoHint.action, { label: "Use my key", href: "/lenses/byo-keys" });
 
     ctx.actor.brainMode = "high_power";
     const hp = (await lensRun("code", "codebase-chat", { params: { projectId: PID, message: "hint?" } }, ctx)).result;

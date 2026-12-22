@@ -2127,6 +2127,9 @@ import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getAc
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
+import { configureAiAllowance } from "./lib/ai-allowance.js";
+import { aiCallerMiddleware, currentAiCaller, runAsAiCaller, noteAiFeature } from "./lib/ai-caller.js";
+import { ownKeyProvider } from "./lib/own-key.js";
 // Every brain request: num_ctx pinned per model (so ollama loads each model
 // once instead of reloading on every caller's different window) and, opt-in,
 // OLLAMA_NUM_THREAD / BRAIN_<NAME>_NUM_THREAD capping llama.cpp's threads to
@@ -7079,6 +7082,11 @@ if (db && !READ_REPLICA) {
   // refusal-field persistence layer). Modules that already capture `db`
   // via closure are unaffected.
   STATE.db = db;
+  // Every shared-model call is counted here (lib/ai-allowance.js). A read
+  // replica's handle turns read-only, so it opens a small one of its own;
+  // worker threads do the same from CONCORD_ALLOWANCE_DB.
+  if (DB_PATH !== ":memory:") process.env.CONCORD_ALLOWANCE_DB = DB_PATH;
+  configureAiAllowance(READ_REPLICA ? { dbPath: DB_PATH } : { db });
 
   // Sprint 32 — load durable csk_ API keys from the api_keys table into
   // the in-memory HASH_INDEX so previously-issued tokens survive pm2
@@ -15678,6 +15686,11 @@ function _recordInvariantViolation(domain, name, result) {
 }
 
 async function runMacro(domain, name, input, ctx) {
+  // Name who any AI call below is for, when no request already has.
+  if (ctx?.actor?.userId && !currentAiCaller()) {
+    return runAsAiCaller({ userId: ctx.actor.userId, feature: typeof domain === "string" ? domain : null }, () => runMacro(domain, name, input, ctx));
+  }
+  noteAiFeature(typeof domain === "string" ? domain : null);
   // Gate A — arg-shape guard (docs/CONTRACT_ENFORCEMENT_STRATEGY.md). The
   // signature is (domain, name, input, ctx); the #1 recurring bug is calling it
   // runMacro(ctx, "dtu", "cluster", …) so an object lands as `domain` and gets
@@ -19665,11 +19678,9 @@ function makeCtx(req=null) {
           ? maxTokens
           : (slot === "conscious" ? resolveChatMaxTokens() : 1500);
         maxTokens = _resolvedMaxTokens;
-        // Private/High Power Mode (migration 397). Private is the
-        // whole-account "no exceptions" guarantee — skip BOTH the BYO
-        // override branch below AND the platform-provider attempt
-        // entirely, straight to local Ollama, even if this account has its
-        // own BYO key configured for this slot. Already on resolvedActor
+        // Private/High Power Mode (migration 397). Private skips the
+        // platform-provider attempt entirely. The account's own key is a
+        // separate choice (lib/own-key.js). Already on resolvedActor
         // for free (AuthDB.getUser reads it, makeCtx's resolvedActor
         // carries it) — no extra DB round trip here.
         const _brainMode = resolvedActor?.brainMode === "high_power" ? "high_power" : "private";
@@ -19682,7 +19693,7 @@ function makeCtx(req=null) {
         // real active override. Any failure falls through to the
         // default brain below; a BYO outage never blocks the user.
         const _byoUserId = resolvedActor?.userId;
-        if (_brainMode !== "private" && db && _byoUserId && _byoUserId !== "anon") {
+        if (db && _byoUserId && _byoUserId !== "anon" && (_brainMode !== "private" || ownKeyProvider(db, _byoUserId, slot))) {
           let _byoOverride = null;
           try { _byoOverride = byoGetOverride(db, _byoUserId, slot); } catch { _byoOverride = null; }
           if (_byoOverride?.provider && _byoOverride.provider !== "concord_default" && _byoOverride.provider !== "ollama") {
@@ -19973,7 +19984,7 @@ function makeCtx(req=null) {
               callerId: resolvedActor?.userId, latencyMs: elapsed,
               error: json?.error || `ollama_error_${res.status}`,
             });
-            return { ok: false, status: res.status, error: json?.error || "ollama_error", brain: _useBrainName, source: "ollama" };
+            return { ok: false, status: res.status, error: json?.error || "ollama_error", ...(json?.message && res.status === 429 ? { message: json.message, reason: json.message } : {}), brain: _useBrainName, source: "ollama" };
           } catch (err) {
             _brain.stats.errors++;
             const elapsed = Date.now() - startMs;
@@ -24095,6 +24106,11 @@ ${_sharedToolRules}` : "";
     brain.stats.requests++;
     brain.stats.lastCallAt = nowISO();
 
+    if (response.status === 429) {
+      // A limit of Concord's or of the user's own key (lib/ai-checkpoint.js).
+      const limit = await response.json().catch(() => null);
+      if (limit?.message) return { ok: false, error: limit.error, message: limit.message, retryAfterMs: limit.retryAfterMs, source: brainName };
+    }
     if (!response.ok) {
       brain.stats.errors++;
       throw new Error(`Brain ${brainName} error: ${response.status}`);
@@ -32063,7 +32079,7 @@ ${_operatorV6Block}` : "";
       _llmSpan.end("error", { error: r.error });
       _byoLimit = r.byoLimit;
       finalReply = r.byoLimit.message;
-    } else if (String(r?.error || "").startsWith("free_brain_")) {
+    } else if (/^(free_brain_|ai_allowance_)/.test(String(r?.error || ""))) {
       // The free conscious brain's daily budget is spent: say so plainly.
       // No direct-brain fallback here, that would bypass the budget.
       _brainFailure = { status: null, error: r.error };
@@ -41141,6 +41157,8 @@ installGlobalMetrics();
 
 // ---- Request Tracing (unified observability across all subsystems) ----
 app.use(traceMiddleware);
+// Whose request this is, for the daily AI allowance (lib/ai-allowance.js).
+app.use(aiCallerMiddleware);
 app.use((req, res, next) => {
   // Store completed traces in the ring buffer for debugging
   res.on("finish", () => {
@@ -60892,7 +60910,7 @@ function initChatSocketHandlers(io) {
     import("./lib/concord-local/tier1-relay.js")
       .then((m) => m.registerTier1Socket(socket))
       .catch(() => {});
-    socket.on("chat:message", async (data, ack) => {
+    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, async () => {
       try {
         const { sessionId, prompt, lens } = data || {};
         if (!sessionId || !prompt) {
@@ -61067,17 +61085,15 @@ function initChatSocketHandlers(io) {
             // token event + chat:complete. Honest trade: no token-by-token
             // animation on BYOK, but the user's chosen model actually runs.
             //
-            // Private/High Power Mode: Private skips this ENTIRE block
-            // (BYO override AND platform provider) — even if this account
-            // has its own BYO key configured, straight to local streaming
-            // below. Mirrors the same gate already wired into
+            // Private skips the platform provider; the account's own key is a
+            // separate choice (lib/own-key.js). Same gate as
             // byo-router.js#brainChat and ctx.llm.chat.
             let _streamByo = null;
             let _streamByoLimit = null;
             let _streamPlatform = null;
             const _streamUserId = socket.data?.userId || null;
             const _streamMode = byoGetBrainMode(db, _streamUserId);
-            if (_streamMode !== "private" && db && _streamUserId) {
+            if (db && _streamUserId && (_streamMode !== "private" || ownKeyProvider(db, _streamUserId, "conscious"))) {
               let _ov = null;
               try { _ov = byoGetOverride(db, _streamUserId, "conscious"); } catch { _ov = null; }
               if (_ov?.provider && _ov.provider !== "concord_default" && _ov.provider !== "ollama") {
@@ -61112,7 +61128,7 @@ function initChatSocketHandlers(io) {
               }
               // Platform provider (High Power Mode) — only when the BYO
               // attempt above didn't already produce a result.
-              if (!_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
+              if (_streamMode !== "private" && !_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
                 try {
                   const pg = await platformProviderChat({
                     slot: "conscious",
@@ -61410,7 +61426,7 @@ function initChatSocketHandlers(io) {
         });
         ack?.({ ok: false, error: err?.message });
       }
-    });
+    }));
   });
 }
 

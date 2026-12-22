@@ -88,6 +88,21 @@ function pickModel(provider, slot, override) {
   return table[slot] || (slot === "multimodal" ? table.vision : null) || (slot === "vision" ? table.multimodal : null) || table.conscious;
 }
 
+// A message with pictures is a list of parts in OpenAI's shape
+// (lib/own-key.js builds it); two providers spell the parts differently.
+const contentParts = (content, toPart) => (Array.isArray(content) ? content.map(toPart) : content || "");
+const dataUrl = (p) => /^data:([^;]+);base64,(.*)$/s.exec(p.image_url?.url || "") || [];
+function anthropicPart(p) {
+  if (p.type !== "image_url") return { type: "text", text: p.text || " " };
+  const [, media_type, data] = dataUrl(p);
+  return { type: "image", source: { type: "base64", media_type, data } };
+}
+function googlePart(p) {
+  if (p.type !== "image_url") return { text: p.text || "" };
+  const [, mimeType, data] = dataUrl(p);
+  return { inlineData: { mimeType, data } };
+}
+
 // ── OpenAI ───────────────────────────────────────────────────────
 
 async function openaiChat({ apiKey, modelId, messages, opts = {} }) {
@@ -138,7 +153,7 @@ async function anthropicChat({ apiKey, modelId, messages, opts = {} }) {
   const msgs = [];
   for (const m of messages) {
     if (m.role === "system") system += (system ? "\n\n" : "") + (m.content || "");
-    else msgs.push({ role: m.role === "assistant" ? "assistant" : "user", content: m.content || "" });
+    else msgs.push({ role: m.role === "assistant" ? "assistant" : "user", content: contentParts(m.content, anthropicPart) });
   }
   const body = {
     model: modelId,
@@ -264,7 +279,7 @@ async function googleChat({ apiKey, modelId, messages, opts = {} }) {
     } else {
       contents.push({
         role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: m.content || "" }],
+        parts: Array.isArray(m.content) ? contentParts(m.content, googlePart) : [{ text: m.content || "" }],
       });
     }
   }

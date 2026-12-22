@@ -10,6 +10,7 @@ import { pickFreeCloudProvider } from "./free-cloud-router.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
 import { platformProviderConfigured } from "./platform-providers.js";
 import { getOverride } from "./byo-router.js";
+import { ownKeyProvider } from "./own-key.js";
 import { isHighPowerModeAllowed } from "./high-power-allowlist.js";
 import { providerExceptionError } from "./provider-error.js";
 
@@ -18,11 +19,11 @@ const isHighPower = (actor) => actor?.brainMode === "high_power";
 /**
  * True when this account can be answered by a cloud model right now: High Power mode AND
  * (its own BYO key for the slot, an operator platform key, or a free-cloud provider with quota).
- * Always false in Private Mode (no lookups at all).
+ * In Private Mode: only when the account switched on its own key for this slot.
  */
 export function cloudChatAvailable({ db, actor, slot = "conscious" } = {}, deps = {}) {
-  if (!isHighPower(actor)) return false;
   const userId = actor?.userId;
+  if (!isHighPower(actor)) return Boolean(db && userId && ownKeyProvider(db, userId, slot));
   try {
     const ov = userId && db ? (deps.getOverride || getOverride)(db, userId, slot) : null;
     if (ov?.provider && ov.provider !== "concord_default" && ov.provider !== "ollama") return true;
