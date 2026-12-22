@@ -286,6 +286,14 @@
 .rs-start { justify-self: start; }
 .rs .rs-btn[aria-pressed='true'] { border-color: var(--lk-accent); color: var(--lk-accent); }
 
+/* Groups and upkeep */
+.rs-group { align-content: start; }
+.rs-group h3 { margin-top: 14px; }
+.rs-group-papers li, .rs-twins > li { padding: 12px 0; border-top: 1px solid var(--lk-line); display: grid; gap: 6px; justify-items: start; }
+.rs-twins .rs-meta { display: block; }
+.rs-add form:not(.rs-row) { display: grid; gap: 10px; justify-items: start; }
+.rs-add form:not(.rs-row) > .rs-area { width: 100%; }
+
 /* Boards */
 .rs-boards { display: grid; gap: 14px; max-width: 720px; margin-top: 16px; }
 .rs-boards form input { flex: 1; min-width: 0; }

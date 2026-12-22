@@ -9,7 +9,9 @@ import { cachedFetchJson } from "../lib/external-fetch.js";
 import { crossrefAuthorName } from "../lib/crossref-authors.js";
 import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, plainText, searchWorks } from "../lib/research/search.js";
 import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/research/verify.js";
+import logger from "../logger.js";
 import { registerClaimActions } from "../lib/research/claims.js";
+import { bringInPapers, registerPaperActions, storeOldPdf } from "../lib/research/papers.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
 import {
   CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
@@ -556,6 +558,7 @@ export default function registerResearchActions(registerLensAction) {
   });
 
   registerLensAction("research", "notes-list", (ctx, _artifact, _params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = researchActor(ctx);
@@ -1102,6 +1105,7 @@ export default function registerResearchActions(registerLensAction) {
 });
 
   registerLensAction("research", "reference-list", (ctx, _a, params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let refs = [...(s.references.get(rfAid(ctx)) || [])];
     if (params.type) refs = refs.filter((r) => r.type === String(params.type).toLowerCase());
@@ -1231,6 +1235,7 @@ export default function registerResearchActions(registerLensAction) {
   });
 
   registerLensAction("research", "collection-list", (ctx, _a, _params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const collections = (s.collections.get(rfAid(ctx)) || [])
       .map((c) => ({ ...c, referenceCount: c.referenceIds.length }));
@@ -1367,6 +1372,7 @@ export default function registerResearchActions(registerLensAction) {
   });
 
   registerLensAction("research", "annotation-list", (ctx, _a, params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let annotations = [...(s.annotations.get(rfAid(ctx)) || [])];
     if (params.referenceId) annotations = annotations.filter((a) => a.referenceId === params.referenceId);
@@ -1407,9 +1413,13 @@ export default function registerResearchActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
+  registerPaperActions(registerLensAction, {
+    state: getResearchStateExt, save: saveResearchState, actor: researchActor, findDuplicate: findDuplicateRef,
+    facts: checkedFacts, key: citationKey, cite: citeAs,
+  });
   registerClaimActions(registerLensAction, {
     state: getResearchStateExt, save: saveResearchState, actor: researchActor,
-    cite: (ref, style) => formatCitation(ref, CITATION_STYLE_NAMES.includes(String(style)) && !["bibtex", "ris"].includes(style) ? style : "apa"),
+    cite: (ref, style) => citeAs(ref, style === "bibtex" ? "apa" : style), bringIn: withOldPapers,
   });
 
   // ── Reference files in and out (BibTeX, RIS, CSL JSON) ──────────────
@@ -1491,6 +1501,13 @@ export default function registerResearchActions(registerLensAction) {
     }
     return s;
   }
+  // What someone kept on the old Papers screen joins the library the first
+  // time any part of it is asked for. A failure there never hides the library.
+  function withOldPapers(ctx) {
+    const s = getResearchStateExt(); if (!s) return;
+    try { bringInPapers(ctx, s, researchActor(ctx), { findDuplicate: findDuplicateRef, save: saveResearchState }); } catch (e) { logger.warn("research", "old_papers_not_brought_in", { error: String(e?.message || e) }); }
+  }
+  function citeAs(ref, style) { return formatCitation(ref, CITATION_STYLE_NAMES.includes(String(style)) && style !== "ris" ? style : "apa"); }
   // Extract [[wikilink]] targets from note body.
   function wikiLinksOf(body) {
     const out = [];
@@ -1823,8 +1840,8 @@ export default function registerResearchActions(registerLensAction) {
     const atts = (s.pdfs.get(userId) || [])
       .filter((p) => p.referenceId === ref.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    if (atts.length) {
-      const att = atts[0];
+    for (const att of atts) {
+      if (!(await storeOldPdf(ctx, userId, att, { save: saveResearchState }))) continue;
       return { ok: true, result: { ...base,
         pdfUrl: att.url, source: att.url.startsWith("/api/artifact/") ? "upload" : "attached",
         filename: att.filename, attachmentId: att.id, pages: att.pages ?? null } };

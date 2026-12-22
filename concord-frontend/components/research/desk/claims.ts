@@ -4,7 +4,7 @@ import { call } from './data';
 export type Standing = 'bare' | 'unchecked' | 'backed' | 'disputed' | 'against';
 export interface Passage {
   id: string; side: 'supports' | 'disputes'; quote: string; page: number | null; from: 'highlight' | 'abstract' | 'typed' | 'old';
-  title: string; authors: string | null; year: number | null; url: string | null; referenceId: string | null; check: string | null; gone: boolean; inMyLibrary: boolean;
+  title: string; authors: string | null; year: number | null; url: string | null; referenceId: string | null; check: string | null; gone: boolean; retracted?: boolean; inMyLibrary: boolean;
 }
 export interface Point { id: string; parentId: string | null; side: 'claim' | 'for' | 'against'; text: string; prompt: string | null; backing: Passage[]; standing: Standing }
 export interface Claim {

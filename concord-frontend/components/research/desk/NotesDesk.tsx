@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LensError, LensLoading } from '@/components/lens-kit';
 import { AutoSourceButton } from '@/components/common/AutoSourceButton';
-import { call, keys, useNotes, type Highlight, type Note, type Source, when } from './data';
+import { call, download, keys, useNotes, type Highlight, type Note, type Source, when } from './data';
+import { savedStyle } from './Margin';
 import { LinkedText } from './LinkedText';
 
 interface Version { id: string; title: string; createdAt: string; label: string | null }
@@ -86,6 +87,11 @@ function Page({ note, sources, onOpenNote, onOpenSource, onGone, onReload }: { n
     if (!r.ok) { setError(r.error || 'It wasn’t deleted.'); return; }
     onGone(); await qc.invalidateQueries({ queryKey: keys.notes });
   };
+  const save = async (format: string) => {
+    await s.flush();
+    const r = await call<{ filename: string; mime: string; content: string }>('note-export', { noteId: note.id, format, style: savedStyle() });
+    if (r.ok && r.result) { setError(null); download(r.result.filename, r.result.mime, r.result.content); } else setError(r.error || 'The file wasn’t made.');
+  };
   const restore = async (snapshotId: string) => {
     await s.flush();
     const r = await call('note-restore', { noteId: note.id, snapshotId });
@@ -111,6 +117,7 @@ function Page({ note, sources, onOpenNote, onOpenSource, onGone, onReload }: { n
             <button type="button" className="rs-link" aria-expanded={history} onClick={() => setHistory((v) => !v)}>Earlier versions</button>
             {history && versions.data ? (versions.data.length ? <ul className="rs-list">{versions.data.map((v) => <li key={v.id}><button type="button" className="rs-link" onClick={() => void restore(v.id)}>Go back to {when(v.createdAt)}, {at(v.createdAt)}</button></li>)}</ul> : <p className="rs-meta">A version is kept each time you start editing.</p>) : null}
           </section>
+          <section><h3>Save as a file</h3><div className="rs-row"><button type="button" className="rs-link" onClick={() => void save('md')}>Markdown</button><button type="button" className="rs-link" onClick={() => void save('tex')}>LaTeX with its references</button></div></section>
           <button type="button" className="rs-link" onClick={() => void remove()} onBlur={() => setSure(false)}>{sure ? 'Delete it for good' : 'Delete this note'}</button>
         </div>
       </aside>

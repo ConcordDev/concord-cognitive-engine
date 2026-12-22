@@ -11,6 +11,7 @@ import { LensLoading } from '@/components/lens-kit';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { keys, useCollections, useHighlights, useSources, type Highlight, type Source } from './data';
 import { ALL, inScope, LibraryRail, type Scope } from './LibraryRail';
+import { Group, NewGroup } from './Group';
 import { Margin } from './Margin';
 import { NotesDesk, startNote } from './NotesDesk';
 import { AddSource, bringIn } from './AddSource';
@@ -24,6 +25,8 @@ const Board = dynamic(() => import('./Board').then((m) => m.Board), { ssr: false
 const Claims = dynamic(() => import('./Claims').then((m) => m.Claims), { ssr: false, loading: () => <LensLoading /> });
 const Review = dynamic(() => import('./CompareSources').then((m) => m.CompareSources), { ssr: false, loading: () => <LensLoading /> });
 const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLibrary), { ssr: false, loading: () => <LensLoading /> });
+
+const Upkeep = dynamic(() => import('./Upkeep').then((m) => m.Upkeep), { ssr: false, loading: () => <LensLoading /> });
 
 export const TABS = [{ id: 'library', name: 'Library', keys: 'l' }, { id: 'notes', name: 'Notes', keys: 'o' }, { id: 'claims', name: 'Claims', keys: 'c' }, { id: 'maps', name: 'Maps', keys: 'm' }, { id: 'review', name: 'Review', keys: 'r' }] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -45,6 +48,7 @@ export function ResearchDesk() {
   const noteId = params.get('note');
   const claimId = params.get('claim');
   const share = params.get('share');
+  const groupId = params.get('group');
   const reading = params.get('read') === '1';
   const go = useCallback((next: Record<string, string | null>, replace = false) => {
     const p = new URLSearchParams(window.location.search);
@@ -53,13 +57,14 @@ export function ResearchDesk() {
     router[replace ? 'replace' : 'push'](`${window.location.pathname}${s ? `?${s}` : ''}`, { scroll: false });
   }, [router]);
 
-  const toTab = useCallback((id: Tab) => go({ tab: id === 'library' ? null : id, q: null, claim: null, share: null }), [go]);
+  const toTab = useCallback((id: Tab) => go({ tab: id === 'library' ? null : id, q: null, claim: null, share: null, group: null }), [go]);
 
   const [words, setWords] = useState(query);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [scope, setScope] = useState<Scope>(ALL);
   const [chosen, setChosen] = useState<Set<string> | null>(null);
   const [adding, setAdding] = useState(false);
+  const [grouping, setGrouping] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [writingId, setWritingId] = useState<string | null>(null);
@@ -75,8 +80,8 @@ export function ResearchDesk() {
   const marks = useMemo(() => (highlights.data || []).filter((h) => h.referenceId === openId).sort((a, b) => (a.anchor?.page ?? a.page ?? 0) - (b.anchor?.page ?? b.page ?? 0) || (a.anchor?.startOffset ?? 0) - (b.anchor?.startOffset ?? 0)), [highlights.data, openId]);
   const active: Highlight | null = marks.find((h) => h.id === activeId) || null;
 
-  const openSource = useCallback((id: string) => { setActiveId(null); setWritingId(null); setMarginOpen(false); go({ tab: null, source: id, q: null, read: null, note: null, claim: null, share: null }); }, [go]);
-  const openNote = useCallback((id: string | null) => go({ tab: 'notes', note: id, q: null, claim: null, share: null }), [go]);
+  const openSource = useCallback((id: string) => { setActiveId(null); setWritingId(null); setMarginOpen(false); go({ tab: null, source: id, q: null, read: null, note: null, claim: null, share: null, group: null }); }, [go]);
+  const openNote = useCallback((id: string | null) => go({ tab: 'notes', note: id, q: null, claim: null, share: null, group: null }), [go]);
   const newNote = useCallback(async (from: Parameters<typeof startNote>[0] = {}) => {
     const r = await startNote(from);
     if (!r.note) { setSaid(r.error || 'The note wasn’t made.'); return; }
@@ -100,11 +105,11 @@ export function ResearchDesk() {
   };
 
   const searching = tab === 'library' && !!query;
-  const fresh = tab === 'library' && !searching && sources.isSuccess && !all.length;
-  const showMargin = tab === 'library' && !searching && !!source;
+  const fresh = tab === 'library' && !searching && !groupId && sources.isSuccess && !all.length;
+  const showMargin = tab === 'library' && !searching && !groupId && !!source;
   const scopeName = scope.kind === 'collection' ? collections.data?.find((c) => c.id === scope.id)?.name || '' : scope.id;
   const listed = inScope(all, scope, '', collections.data?.find((c) => c.id === scope.id)?.referenceIds || []);
-  const find = (v: string) => { if (v.trim()) go({ tab: null, q: v.trim(), read: null, claim: null, share: null }); };
+  const find = (v: string) => { if (v.trim()) go({ tab: null, q: v.trim(), read: null, claim: null, share: null, group: null }); };
 
   return (
     <div className="rs-desk" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
@@ -136,7 +141,7 @@ export function ResearchDesk() {
               <div className="rs-switch" role="group" aria-label="Kind of map">{([['links', 'Links'], ['board', 'Board']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={map === id} onClick={() => setMap(id)}>{name}</button>)}</div>
               {map === 'links' ? <LinkMap onOpenNote={openNote} onOpenSource={openSource} onStart={() => void newNote()} /> : <Board sources={all} onOpenNote={openNote} onOpenSource={openSource} />}
             </div>
-          ) : tab === 'review' ? <div className="rs-wide rs-stack"><Review references={all} onOpen={openSource} /><Analyze references={all} onOpen={openSource} /></div>
+          ) : tab === 'review' ? <div className="rs-wide rs-stack"><Review references={all} onOpen={openSource} /><Upkeep references={all} onOpen={openSource} /><Analyze references={all} onOpen={openSource} /></div>
             : fresh ? (
               <div className="rs-first">
                 <h2>What are you researching?</h2>
@@ -145,12 +150,14 @@ export function ResearchDesk() {
                   <button type="submit" className="rs-btn rs-main" disabled={!words.trim()}>Find papers</button>
                 </form>
                 <p>Already have sources? <button type="button" className="rs-link" onClick={() => setAdding(true)}>Bring in PDFs or a Zotero library</button></p>
+                <p>Working with others? <button type="button" className="rs-link" onClick={() => setGrouping(true)}>Start or join a group</button></p>
               </div>
             ) : (
-              <div className="rs-cols" data-has={searching ? 'search' : source ? 'source' : undefined} data-reading={(reading && source && !searching) || undefined}>
-                <LibraryRail openId={openId} onOpen={openSource} scope={scope} onScope={setScope} chosen={chosen} onChosen={setChosen} onAdd={() => setAdding(true)} />
+              <div className="rs-cols" data-has={searching ? 'search' : groupId ? 'group' : source ? 'source' : undefined} data-reading={(reading && source && !searching && !groupId) || undefined}>
+                <LibraryRail openId={openId} onOpen={openSource} scope={scope} onScope={setScope} chosen={chosen} onChosen={setChosen} onAdd={() => setAdding(true)} onGroup={(id) => go({ group: id, source: null, read: null, q: null })} />
                 <main className="rs-centre">
                   {searching ? <SearchPane key={query} query={query} filters={filters} onFilters={setFilters} onOpen={openSource} onStartNote={(topic) => void newNote({ topic })} onClose={() => go({ q: null })} />
+                    : groupId ? <Group key={groupId} id={groupId} onOpenSource={openSource} onClose={() => go({ group: null })} />
                     : source ? (
                       <>
                         {reading ? null : <button type="button" className="rs-quiet rs-back" onClick={() => go({ source: null })}>Back to your library</button>}
@@ -177,6 +184,7 @@ export function ResearchDesk() {
             )}
       </div>
       {adding ? <AddSource open onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); openSource(id); }} /> : null}
+      {grouping ? <NewGroup onClose={() => setGrouping(false)} onOpen={(id) => go({ group: id })} /> : null}
       {exporting ? <ExportLibrary open onClose={() => setExporting(false)} scope={scope} scopeName={scopeName} chosen={chosen} /> : null}
     </div>
   );

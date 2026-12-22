@@ -25,7 +25,7 @@ export const TEMPLATES = [
 /** What the passages on one claim add up to. `check` is the source's own state right now. */
 export function standingOf(backing) {
   const yes = backing.filter((b) => b.side === "supports"); const no = backing.filter((b) => b.side === "disputes");
-  const real = (list) => list.some((b) => b.check === "verified");
+  const real = (list) => list.some((b) => b.check === "verified" && !b.retracted);
   if (yes.length && no.length) return "disputed";
   if (no.length) return "against";
   if (!yes.length) return "bare";
@@ -111,6 +111,18 @@ export function fromDebate(d) {
   return argument(nodes, { from: `debate:${d.id}`, createdAt: d.createdAt || now(), updatedAt: d.updatedAt || now() });
 }
 
+/** A hypothesis from the old Manuscript screen: its statement, with the evidence linked to it as reasons. */
+export function fromHypothesis(a, evidence) {
+  const d = a.data || {}; const root = node(clean(d.statement || a.title, LIMITS.text) || "Untitled", null, "claim"); const nodes = [root];
+  if (clean(d.rationale, LIMITS.text)) nodes.push(node(clean(d.rationale, LIMITS.text), root.id, "for"));
+  for (const e of evidence.slice(0, 100)) {
+    const n = node(clean(e.data?.summary || e.title, LIMITS.text) || "Untitled", root.id, "for");
+    if (e.data?.source) n.backing.push({ id: newId("bk"), referenceId: null, by: null, side: "supports", quote: "", page: null, from: "old", title: clean(e.data.source, 240), authors: null, year: null, url: /^https?:\/\//i.test(e.data.source) ? clean(e.data.source, 600) : null, at: now() });
+    nodes.push(n);
+  }
+  return argument(nodes, { from: `paper:${a.id}`, createdAt: a.createdAt || now(), updatedAt: a.updatedAt || a.createdAt || now() });
+}
+
 /** The claim and its reasons as an outline, with a numbered list of the sources it leans on. */
 export function toOutline(view, cite) {
   const sources = []; const seen = new Map();
@@ -151,7 +163,7 @@ export function registerClaimActions(register, h) {
   };
   const viewBacking = (s, b) => {
     const ref = refOf(s, b.by, b.referenceId);
-    return { id: b.id, side: b.side, quote: b.quote, page: b.page, from: b.from, by: b.by, gone: !!b.referenceId && !ref, title: ref?.title || b.title, authors: ref?.authors || b.authors || null, year: ref?.year ?? b.year ?? null, url: ref?.url || b.url || null, referenceId: b.referenceId, check: ref?.check?.state || null };
+    return { id: b.id, side: b.side, quote: b.quote, page: b.page, from: b.from, by: b.by, gone: !!b.referenceId && !ref, title: ref?.title || b.title, authors: ref?.authors || b.authors || null, year: ref?.year ?? b.year ?? null, url: ref?.url || b.url || null, referenceId: b.referenceId, check: ref?.check?.state || null, retracted: !!ref?.retracted };
   };
   const view = (ctx, s, me, { a, owner, can }) => ({
     id: a.id, mine: owner === me, can, owner: owner === me ? null : nameOf(ctx, owner), questions: a.questions || [], updatedAt: a.updatedAt,
@@ -179,6 +191,7 @@ export function registerClaimActions(register, h) {
   const depthOf = (a, n) => { let d = 1; for (let x = n; x?.parentId && d < 50; d += 1) x = nodeIn(a, x.parentId); return d; };
 
   act("claims-list", (s, me, _p, ctx) => {
+    h.bringIn?.(ctx);
     if (me && me !== "anon") {
       // Maps made on the old Reasoning and Debate screens come along once each.
       const done = new Set(s.claimsBroughtIn.get(me) || []); const before = done.size; const list = mine(s, me);

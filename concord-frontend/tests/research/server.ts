@@ -34,6 +34,7 @@ export function makeServer() {
     'backlinks-for': () => good({ backlinks: [] }), 'reference-related': () => good({ related: [] }),
     'cite-format': ({ style }) => good({ citation: `cited in ${style}` }),
     'literature-reviews-list': () => good({ reviews: [] }),
+    'groups-list': () => good({ groups: [] }), 'reference-twins': () => good({ groups: [] }),
     'note-graph': () => good({ nodes: [], edges: [] }),
     'reference-verify': ({ id }) => { db.sources = db.sources.map((r) => (r.id === id ? { ...r, check: { state: 'verified', at: 'now', by: 'Crossref' } } : r)); const r = db.sources.find((x) => x.id === id); return r ? good({ reference: r }) : bad('not found'); },
     'reference-add': (i) => { const r = source({ id: `r${db.sources.length + 1}`, abstract: null, doi: null, tags: [], ...i } as Partial<Source>); db.sources = [r, ...db.sources]; return good({ reference: r }); },

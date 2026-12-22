@@ -6,7 +6,7 @@ export interface SourceCheck { state: 'verified' | 'mismatch' | 'not_found' | 'u
 export interface Source {
   id: string; title: string; authors: string | null; year: number | null; type: string; journal: string | null;
   volume?: string | null; issue?: string | null; pages?: string | null; doi: string | null; url?: string | null;
-  arxivId?: string; abstract: string | null; tags: string[]; status: ReadStatus; citationCount?: number | null; check?: SourceCheck;
+  arxivId?: string; abstract: string | null; tags: string[]; status: ReadStatus; citationCount?: number | null; check?: SourceCheck; retracted?: boolean;
 }
 export type ReadStatus = 'to_read' | 'reading' | 'read';
 export const STATUS_LABEL: Record<ReadStatus, string> = { to_read: 'To read', reading: 'Reading', read: 'Read' };

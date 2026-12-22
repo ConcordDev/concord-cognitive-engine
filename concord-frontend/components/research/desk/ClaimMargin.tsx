@@ -48,7 +48,7 @@ function Passages({ point, canEdit, onOpenSource, onChange }: Pick<MarginProps, 
           <p className="rs-strong">{b.side === 'disputes' ? 'Goes against it' : 'Supports it'}</p>
           {b.quote ? <p><q>{b.quote}</q></p> : null}
           <p>{b.inMyLibrary && b.referenceId ? <button type="button" className="rs-link" onClick={() => onOpenSource(b.referenceId!)}>{b.title}</button> : b.url ? <a className="rs-link" href={b.url} target="_blank" rel="noopener noreferrer">{b.title}</a> : b.title}</p>
-          <p className="rs-meta">{[b.authors ? shortAuthors(b.authors) : '', b.year, b.page ? `page ${b.page}` : '', FROM[b.from], b.gone ? 'No longer in the library' : b.check === 'verified' ? 'Source checked' : b.check === 'mismatch' ? 'The DOI belongs to another paper' : 'Source not checked'].filter(Boolean).join(', ')}</p>
+          <p className="rs-meta">{[b.authors ? shortAuthors(b.authors) : '', b.year, b.page ? `page ${b.page}` : '', FROM[b.from], b.gone ? 'No longer in the library' : b.retracted ? 'This paper was retracted' : b.check === 'verified' ? 'Source checked' : b.check === 'mismatch' ? 'The DOI belongs to another paper' : 'Source not checked'].filter(Boolean).join(', ')}</p>
           <div className="rs-row rs-mark-tools">
             {b.inMyLibrary && b.check !== 'verified' ? <button type="button" className="rs-link" disabled={busy === b.referenceId} onClick={() => void check(b.referenceId!)}>{busy === b.referenceId ? 'Checking' : 'Check the source'}</button> : null}
             {canEdit ? <button type="button" className="rs-link" aria-label={`Remove the passage from ${b.title}`} onClick={() => void onChange('claim-unback', { nodeId: point.id, backingId: b.id }).then(setError)}>Remove</button> : null}

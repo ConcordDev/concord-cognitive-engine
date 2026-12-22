@@ -74,7 +74,7 @@ describe('adding a source', () => {
 describe('the library rail', () => {
   function Rail({ onOpen = nothing }: { onOpen?: (id: string) => void }) {
     const [scope, setScope] = useState<Scope>(ALL); const [chosen, setChosen] = useState<Set<string> | null>(null);
-    return <LibraryRail openId="r1" onOpen={onOpen} scope={scope} onScope={setScope} chosen={chosen} onChosen={setChosen} onAdd={nothing} />;
+    return <LibraryRail openId="r1" onOpen={onOpen} scope={scope} onScope={setScope} chosen={chosen} onChosen={setChosen} onGroup={vi.fn()} onAdd={nothing} />;
   }
   it('marks each source with what the server said about it', async () => {
     server.db.sources = [source({ check: { state: 'verified', at: '', by: 'Crossref' } }), source({ id: 'r2', title: 'Moss', check: { state: 'mismatch', at: '', title: 'Go' } }), source({ id: 'r3', title: 'Lore' })];

@@ -72,6 +72,7 @@ export function SourceSheet({ source, onRead, onGone, onMargin }: { source: Sour
       <h2>{source.title}</h2>
       <p className="rs-authors">{source.authors || 'Unknown author'}</p>
       <p className="rs-meta">{[source.year, where].filter(Boolean).join(' · ')}</p>
+      {source.retracted ? <p className="rs-bad rs-strong">OpenAlex lists this paper as retracted. Read the notice before you rely on it.</p> : null}
       {link ? <p className="rs-id"><a href={link} target="_blank" rel="noopener noreferrer">{source.doi || source.arxivId || link.replace(/^https?:\/\//, '')} <ExternalLink aria-hidden="true" /></a></p> : null}
       <div className="rs-row rs-actions">
         <button type="button" className="rs-btn rs-main" onClick={onRead}><BookOpen aria-hidden="true" /> Read the paper</button>
