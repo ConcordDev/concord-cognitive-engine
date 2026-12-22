@@ -937,7 +937,11 @@ export default function registerServicesActions(registerLensAction) {
         id: svcId("rm"), bookingId: booking.id, client: booking.client,
         channel: "none", target: "", sendAt, body, status: "scheduled", createdAt: new Date().toISOString(),
       };
-      if (!existing) list.push(reminder);
+      if (!existing) {
+        list.push(reminder);
+        // "reminderFromBooking" has no write word in its name, so saveAfterWrites skips it.
+        try { globalThis._concordSaveStateDebounced?.(); } catch { /* best effort */ }
+      }
       return { ok: true, result: {
         reminder, copyText: reminder.body, alreadyExisted: !!existing,
         note: "Concord does not send reminders. Copy this text and send it to your client yourself.",
@@ -1338,6 +1342,7 @@ export default function registerServicesActions(registerLensAction) {
   // one. The token is the only caller-supplied identifier. Nothing is sent: no email, no text.
 
   const LINK_DAY = 86400000;
+  // eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
   const clean = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
   function findLink(s, token) {
     const t = String(token == null ? "" : token);

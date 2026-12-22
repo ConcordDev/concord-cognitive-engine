@@ -252,9 +252,9 @@ export default function registerConsultingActions(registerLensAction) {
     const engs = csEng(s, csActor(ctx)).filter((e) => !params.engagementId || e.id === params.engagementId);
     if (params.engagementId && !engs.length) return { ok: false, error: "engagement not found" };
     const rows = [];
-    for (const e of engs) for (const t of e.timeEntries || []) {
+    for (const e of engs) {for (const t of e.timeEntries || []) {
       rows.push([e.client, e.name, t.date, t.hours, e.rate, csRound2(t.hours * e.rate), t.issueRef || "", t.note || "", t.invoiceId ? "Invoiced" : "Unbilled"]);
-    }
+    }}
     rows.sort((a, b) => String(a[2]).localeCompare(String(b[2])));
     const csv = toCsv(["Client", "Engagement", "Date", "Hours", "Rate", "Amount", "Issue", "Note", "Billing"], rows);
     return { ok: true, result: { fileName: "time-entries.csv", mime: "text/csv", text: csv, count: rows.length, hours: csRound2(rows.reduce((n, r) => n + Number(r[3]), 0)) } };

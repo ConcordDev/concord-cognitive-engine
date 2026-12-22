@@ -483,6 +483,7 @@ export default function registerProjectsActions(registerLensAction) {
       date: new Date().toISOString().slice(0, 10), issueRef: task.ref || null, taskId: task.id,
     };
     found.eng.timeEntries.push(entry);
+    savePjState();
     return { ok: true, result: { entry, engagementId: found.eng.id, engagementName: found.eng.name } };
   });
   registerLensAction("projects", "task-timer-start", (ctx, _a, params = {}) => {
@@ -497,6 +498,7 @@ export default function registerProjectsActions(registerLensAction) {
     if (c.timers.get(userId)) return { ok: false, error: "timer already running", message: "A timer is already running. Stop it first." };
     const timer = { engagementId: found.eng.id, engagementName: found.eng.name, note: task.title, startedAt: Date.now(), issueRef: task.ref || null, taskId: task.id };
     c.timers.set(userId, timer);
+    savePjState();
     return { ok: true, result: { timer } };
   });
 

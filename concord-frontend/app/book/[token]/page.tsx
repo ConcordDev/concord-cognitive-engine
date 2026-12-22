@@ -32,9 +32,9 @@ const ERRORS: Record<string, string> = {
   service_not_offered: 'That service is not offered here.',
 };
 
+/** The server opens days by its UTC date, so start there: a local date can be out of range near midnight. */
 function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return new Date().toISOString().slice(0, 10);
 }
 
 export default function BookingPage() {
