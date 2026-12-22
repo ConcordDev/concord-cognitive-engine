@@ -16,7 +16,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api, lensRun } from '@/lib/api/client';
-import { detectNewDesign, type NewDesignIntent } from '@/lib/conkay/new-design-intent';
+import { detectNewDesign, type NewDesignIntent, type ShowcaseId } from '@/lib/conkay/new-design-intent';
+import { cancelAsk, drainAsks, enqueueAsk, type QueuedAsk } from '@/lib/conkay/chat-queue';
+import { saveNameForTable, studyIsOnTable, type TableState } from '@/lib/conkay/viewport-state';
 import type { BriefClaim, TrussAnswer, WorkspaceDesign } from '../workspace/DesignPane';
 import { CONKAY_PERSONA_PROMPT } from '@/components/conkay/conkay-persona';
 import { agentFailure, artifactKey, streamConKayAgent, stripToolCallLeak } from '@/lib/conkay/agent-stream';
@@ -39,6 +41,7 @@ import { useConKayWorkspace, type StudyInputs, type SweepResult } from '../works
 import type { NavSection, WorkspaceSummary } from '../workspace/WorkspaceNav';
 import type { ParameterPanelHandle } from '../workspace/ParameterPanel';
 import type { DisplayMode, ViewPreset } from '@/lib/conkay/beam-view';
+import { appendRun, passGateForReport, type ReportGate, type RunRecord, type RunVerdict } from '@/lib/conkay/proving-ground';
 
 export type { BeamStudyResult, SweepResult };
 
@@ -58,6 +61,10 @@ export interface WsMessage {
   text: string;
   at: string;
   pending?: boolean;
+  /** Sent while Kay was busy: visible in the log, runs in order, cancellable. */
+  queued?: boolean;
+  /** A queued ask the user cancelled before it ran; never persisted as sent. */
+  cancelled?: boolean;
   error?: boolean;
   chips?: Chip[];
   tools?: Array<{ name: string; ok: boolean }>;
@@ -104,7 +111,21 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   const [workspacesError, setWorkspacesError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const [messages, setMessages] = useState<WsMessage[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  // busyRef mirrors busy synchronously: the queue drain must never read a
+  // stale `busy=true` closure (that re-queued the follow-up forever).
+  const busyRef = useRef(false);
+  const setBusy = useCallback((v: boolean | ((prev: boolean) => boolean)) => {
+    busyRef.current = typeof v === 'function' ? (v as (p: boolean) => boolean)(busyRef.current) : v;
+    setBusyState(busyRef.current);
+  }, []);
+  /** Follow-up asks waiting for the current run, in order. Never overwritten. */
+  const [queue, setQueueState] = useState<Array<QueuedAsk<Chip>>>([]);
+  const queueRef = useRef<Array<QueuedAsk<Chip>>>([]);
+  const syncQueue = useCallback((q: Array<QueuedAsk<Chip>>) => { queueRef.current = q; setQueueState(q); }, []);
+  /** New design: a blank table. No stale study/build/mesh is presented. */
+  const [blank, setBlank] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'model' | 'chat' | 'browse'>('model');
   /** A new design opened from the box (showcase or solved brief); null = the I-beam study. */
   const [design, setDesign] = useState<WorkspaceDesign | null>(null);
   /** The latest ConKay-designed 3D model (conkay_design mesh): shown in the main viewport in place of the I-beam study. */
@@ -117,8 +138,45 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   // planning → planned (part count) → shape (the model, before the solvers
   // run) → checked (each part's worst check). Cleared when the report lands.
   const [liveBuild, setLiveBuild] = useState<LiveBuild | null>(null);
+  const [buildError, setBuildError] = useState('');
+  /** What is on the table, for titles/save names (design name, not stale study). */
+  const table: TableState = {
+    designLabel: design ? (design.kind === 'showcase' ? design.label : design.domain.replace('-', ' ')) : null,
+    buildTitle: build ? (build.title ?? '') : null,
+    meshTitle: viewMesh ? (viewMesh.title ?? '') : null,
+    studyName: inputs.name,
+    blank,
+  };
+  const clearTable = useCallback(() => {
+    setDesign(null); setViewMesh(null); setBuild(null); setLiveBuild(null); setSelectedPart(null); setBuildError('');
+  }, []);
+  /** New design = blank: clear every stale surface and reset the study. */
+  const newDesign = useCallback(() => {
+    clearTable();
+    ws.resetStudy();
+    setBlank(true);
+    setMobileTab('model');
+  }, [clearTable, ws]);
+  /** Open a saved model: its name/dims, with no stale build/mesh over it. */
+  const openSavedModel = useCallback((name: string, dims: BeamDims, materialId: string | null, partId: string) => {
+    clearTable();
+    setBlank(false);
+    ws.openModel(name, dims, materialId, partId);
+    setMobileTab('model');
+  }, [clearTable, ws]);
+  const openShowcase = useCallback((id: ShowcaseId, label: string) => {
+    clearTable();
+    setBlank(false);
+    setDesign({ kind: 'showcase', id, label });
+    setMobileTab('model');
+  }, [clearTable]);
   /** An edit is being re-checked on the server. */
   const [buildBusy, setBuildBusy] = useState(false);
+  /** Proving Ground run history: numbered verdicts, the record (step 9). */
+  const [runs, setRuns] = useState<RunRecord[]>([]);
+  const recordRun = useCallback((verdict: RunVerdict, label: string, detail: string) => {
+    setRuns((prev) => appendRun(prev, verdict, label, detail));
+  }, []);
   const buildRef = useRef<ChatArtifact | null>(null);
   useEffect(() => { buildRef.current = build; }, [build]);
   /**
@@ -126,7 +184,6 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
    * server. The model and the report change only when the re-check returns.
    */
   /** Reopen a saved build (?build=<id>): its saved report and its parts in 3D. */
-  const [buildError, setBuildError] = useState('');
   const openBuild = useCallback(async (id: string) => {
     setBuildError('');
     try {
@@ -134,6 +191,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       const d = (r?.data ?? {}) as { ok?: boolean; artifact?: ChatArtifact | null; error?: string };
       if (!d.ok || !d.artifact?.report) { setBuildError(d.error === 'not_found' ? 'That build was not found in your account.' : 'That build has no report yet.'); return; }
       const art = d.artifact;
+      setBlank(false);
       setDesign(null);
       setBuild(art);
       setSelectedPart(null);
@@ -157,7 +215,8 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       if (!d.ok) return { ok: false, errors: d.errors?.length ? d.errors : [d.message || d.error || 'not sized'] };
       if (d.feasible && d.artifact) {
         setBuild(d.artifact);
-        if (d.artifact.kind === 'mesh' && Array.isArray(d.artifact.positions) && d.artifact.positions.length >= 9) setViewMesh(d.artifact);
+        // A re-check with no mesh must not keep showing the previous model.
+        setViewMesh(d.artifact.kind === 'mesh' && Array.isArray(d.artifact.positions) && d.artifact.positions.length >= 9 ? d.artifact : null);
       }
       return { ok: true, sizing: d.sizing };
     } catch (e) {
@@ -182,9 +241,23 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       setBuildBusy(false);
     }
   }, []);
+  const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const editBuild = useCallback(async (edits: Array<{ id: string; value: string }>): Promise<{ ok: boolean; errors?: string[] }> => {
     const id = buildRef.current?.buildId;
-    if (!id) return { ok: false, errors: ['This build was not saved, so it cannot be changed. Ask Kay to build it again.'] };
+    if (!id) {
+      // Direct editing must not dead-end on an unsaved build (audit step 3):
+      // route the same edit through Kay with the parameter named in plain
+      // words, so the re-check happens in the open, not "build it again".
+      const report = buildRef.current?.report;
+      const params = isBuildReport(report) ? report.parameters || [] : [];
+      const lines = edits.map((e) => {
+        const p = params.find((q) => q.id === e.id);
+        return p ? `Change ${p.nodeName} ${p.label} to ${e.value}` : null;
+      }).filter(Boolean);
+      if (!lines.length || !sendRef.current) return { ok: false, errors: ['This build has no editable values to change. Ask Kay to build it again.'] };
+      await sendRef.current(`${lines.join('; ')} on the open build and re-run every check.`);
+      return { ok: true };
+    }
     setBuildBusy(true);
     try {
       const r = await api.post(`/api/conkay/build/${encodeURIComponent(id)}/edit`, { edits }, { validateStatus: (st) => st < 500 });
@@ -192,7 +265,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       if (!d.ok || !d.artifact) return { ok: false, errors: d.errors?.length ? d.errors : [d.message || d.error || 'not changed'] };
       const art = d.artifact;
       setBuild(art);
-      if (art.kind === 'mesh' && Array.isArray(art.positions) && art.positions.length >= 9) setViewMesh(art);
+      setViewMesh(art.kind === 'mesh' && Array.isArray(art.positions) && art.positions.length >= 9 ? art : null);
       return { ok: true };
     } catch (e) {
       return { ok: false, errors: [`Could not reach ConKay to re-check: ${e instanceof Error ? e.message : String(e)}`] };
@@ -213,7 +286,6 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   const [showDims, setShowDims] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches);
   // Open on wide screens; on a phone the card would cover the viewport.
   const [paramsOpen, setParamsOpen] = useState(() => typeof window === 'undefined' || window.matchMedia('(min-width: 640px)').matches);
-  const [mobileTab, setMobileTab] = useState<'model' | 'chat' | 'browse'>('model');
   const [speak, setSpeak] = useState<{ id: string; text: string } | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
@@ -243,11 +315,11 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   }, [guest, workspaceId]);
   useEffect(() => {
     if (guest || logLoaded !== workspaceId) return;
-    const fresh = messages.filter((m) => !m.pending && !persisted.current.has(m.id));
+    const fresh = messages.filter((m) => !m.pending && !m.queued && !m.cancelled && !persisted.current.has(m.id));
     if (fresh.length === 0) return;
     for (const m of fresh) persisted.current.add(m.id);
     void lensRun('engineering', 'workspaceLog-append', {
-      messages: fresh.map(({ pending: _p, artifacts, ...m }) => {
+      messages: fresh.map(({ pending: _p, queued: _q, cancelled: _c, artifacts, ...m }) => {
         const light = (artifacts ?? []).filter((a) => typeof a.url === 'string' && a.url && !a.song && !a.positions);
         return light.length ? { ...m, artifacts: light } : m;
       }),
@@ -315,13 +387,14 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     const before = result;
     const id = push({ role: 'assistant', text: `${lead}Running FEA…`, pending: true });
     const out = await ws.solve(next);
-    if ('error' in out) { reply(id, `${lead}The solve did not run: ${out.error}`, { error: true }); return null; }
+    if ('error' in out) { recordRun('FAIL', next.name || 'beam study', out.error); reply(id, `${lead}The solve did not run: ${out.error}`, { error: true }); return null; }
+    recordRun(out.result.pass ? 'PASS' : 'FAIL', next.name || 'beam study', `${out.result.maxStressMPa.toFixed(1)} MPa · δ ${out.result.maxDeflectionMm.toFixed(3)} mm · ${out.result.material.label}`);
     // A completed-action report carries its action (F11): the reply badge
     // grounds on it instead of the blanket "Reasoned — verify".
     reply(id, `${lead}${describeStudy(out.result, before)}`, { chips: STUDY_CHIPS, tools: [{ name: 'engineering.beamStudy', ok: true }] });
     setRefreshKey((k) => k + 1);
     return out.result;
-  }, [push, reply, result, ws]);
+  }, [push, recordRun, reply, result, ws]);
 
   const persistModel = useCallback(async (name?: string, asCopy = false) => {
     const wasLinked = Boolean(ws.partId) && !asCopy;
@@ -339,14 +412,18 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   const openSave = useCallback(async () => {
     saveTouched.current = false;
     setSaveOpen(true);
-    setSaveName(inputs.name);
+    // The name comes from what is on the table (design/build/mesh), never
+    // the stale study behind it.
+    setSaveName(saveNameForTable(table));
     // The incrementing suggestion is an offer for an UNSAVED study only; a
     // linked study's save strip opens on its own name (F3).
-    if (!ws.partId) {
+    if (!ws.partId && studyIsOnTable(table)) {
       const suggestion = await ws.suggestName();
       if (!saveTouched.current) setSaveName(suggestion);
     }
-  }, [inputs.name, ws]);
+    // table is derived each render; its fields are the deps that matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table.designLabel, table.buildTitle, table.meshTitle, table.studyName, table.blank, ws]);
 
   const keep = useCallback(async (msgId?: string) => {
     setKeeping(true);
@@ -386,8 +463,15 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       const meshUrl = typeof rec.url === 'string' && /^\/api\/media\/[^/]+\/stream$/.test(rec.url);
       const meshPos = Array.isArray(rec.positions) && Array.isArray(rec.indices) && rec.positions.length >= 9;
       const isBuild = isBuildReport(rec.report);
-      if (isBuild) { setDesign(null); setBuild(rec as ChatArtifact); setSelectedPart(null); setLiveBuild(null); }
+      if (isBuild) {
+        setBlank(false);
+        setDesign(null); setBuild(rec as ChatArtifact); setSelectedPart(null); setLiveBuild(null);
+        const rep = rec.report as { verdict: string; checked: Array<{ pass: boolean }>; gaps: unknown[]; headline: string; gate?: ReportGate | null };
+        const gate = passGateForReport(rep);
+        recordRun(gate.verdict, String(rec.title || 'build'), rep.headline || gate.stamp);
+      }
       if (rec.kind === 'mesh' && (meshPos || meshUrl)) {
+        setBlank(false);
         setDesign(null);
         setViewMesh(rec as ChatArtifact);
         if (!isBuild) setBuild(null);
@@ -419,6 +503,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
           if (stage === 'planning') { setLiveBuild({ stage: 'planning' }); setMobileTab('model'); }
           else if (stage === 'planned') setLiveBuild((b) => ({ ...b, stage: 'planned', name: String(p.name || ''), parts: Number(p.parts) || 0 }));
           else if (stage === 'shape' && p.artifact && typeof p.artifact === 'object') {
+            setBlank(false);
             setDesign(null); setBuild(null); setSelectedPart(null);
             setViewMesh(p.artifact as ChatArtifact);
             setLiveBuild((b) => ({ ...b, stage: 'shape' }));
@@ -436,12 +521,15 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     }
     setLiveBuild(null);
     if (resolved) { await ws.reload(); setRefreshKey((k) => k + 1); }
-  }, [guest, inputs, materials, patch, push, reply, result, workspaceId, ws]);
+  }, [guest, inputs, materials, patch, push, recordRun, reply, result, workspaceId, ws]);
 
   // A new design from the box: a showcase result, or a brief for the workbench
   // (car -> the car pipeline and its workbench page; truss / bracket / part ->
   // the class-problem solvers, drawn here).
   const startDesign = useCallback(async (intent: NewDesignIntent, text: string) => {
+    // A new build clears yesterday's verdict in the same render (step 7).
+    setBlank(false);
+    setBuild(null); setViewMesh(null); setLiveBuild(null); setSelectedPart(null);
     if (intent.kind === 'showcase') {
       setDesign({ kind: 'showcase', id: intent.id, label: intent.label });
       setMobileTab('model');
@@ -473,7 +561,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       await askAgent(text);
       return;
     }
-    if (data?.ok === false) { reply(id, `The design did not run: ${errs.join('; ') || String(data?.error || 'no reason given')}.`, { error: true }); return; }
+    if (data?.ok === false) { recordRun('FAIL', intent.label, errs.join('; ') || String(data?.error || 'no reason given')); reply(id, `The design did not run: ${errs.join('; ') || String(data?.error || 'no reason given')}.`, { error: true }); return; }
     if (data?.stage === 'questions') {
       pendingBrief.current = text;
       const qs = (data.questions as Array<{ question: string }> | undefined) ?? [];
@@ -504,7 +592,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       return;
     }
     reply(id, data?.stage === 'infeasible' ? 'No design met the brief within the search budget; see the workbench for what bound it.' : 'The design returned nothing to show.', { error: data?.stage !== 'infeasible' });
-  }, [askAgent, onDesigned, push, reply, router]);
+  }, [askAgent, onDesigned, push, recordRun, reply, router]);
 
   // Sweep the web thickness ±3 mm through the real solver (engineering.beamSweep)
   // and offer the lightest passing section. Shared by the "Parameter sweep"
@@ -530,12 +618,14 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     setRefreshKey((k) => k + 1);
   }, [inputs.dims, push, reply, ws]);
 
-  const send = useCallback(async (text: string) => {
-    if (busy) return;
-    setBusy(true);
+  // One ask, run now. Busy/queue ownership lives in runExclusive below;
+  // a queued ask re-enters through the latest closure, so rapid edits see
+  // the state the previous run left, not the state at queue time.
+  const executeSend = useCallback(async (text: string, msgId?: string) => {
     setMobileTab((t) => (t === 'browse' ? 'chat' : t));
-    push({ role: 'user', text });
-    try {
+    if (msgId) patch(msgId, { queued: false });
+    else push({ role: 'user', text });
+    {
       const intent = detectNewDesign(text);
       if (intent) { pendingBrief.current = null; await startDesign(intent, text); return; }
       // "Yes, do it" after Kay offered something is a go-ahead for her offer, not a re-solve of the beam.
@@ -571,6 +661,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       // "Make it lighter": sweep the web through the solver and offer the
       // lightest section that still passes — never a guessed number.
       if (!design && !viewMesh && /\b(?:make (?:it|this) lighter|lighten (?:it|this)|lightest (?:section|beam))\b/i.test(text)) {
+        setBlank(false);
         await sweepWeb();
         return;
       }
@@ -586,7 +677,13 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
         if (!cmd || (cmd.changes.length === 0 && !cmd.save && !cmd.keep)) return;
       }
       if (!cmd) { await askAgent(text); return; }
+      if (cmd.unitClarification && cmd.changes.length === 0 && !cmd.run && !cmd.save && !cmd.keep) {
+        recordRun('NOT_CHECKED', inputs.name || 'beam study', cmd.unitClarification);
+        reply(push({ role: 'assistant', text: '', pending: true }), cmd.unitClarification);
+        return;
+      }
       setDesign(null);
+      setBlank(false);
       if (cmd.changes.length === 0 && !cmd.run && !cmd.save && !cmd.keep) {
         reply(push({ role: 'assistant', text: '', pending: true }), 'No change — the study already has those values. Say “run FEA” to solve it again.');
         return;
@@ -594,7 +691,10 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       let solved: BeamStudyResult | null = null;
       if (cmd.changes.length > 0 || cmd.run) {
         const next = { ...inputs, ...applyWorkspaceCommand(cmd, inputs) };
-        solved = await runStudy(next, formatWorkspaceLead(cmd));
+        const matLabel = materials.find((m) => m.id === next.materialId)?.label || next.materialId;
+        const carry = cmd.materialId ? '' : `Material unchanged: ${matLabel} (carried from the open study — name a material to change it). `;
+        const clarify = cmd.unitClarification ? `${cmd.unitClarification} ` : '';
+        solved = await runStudy(next, `${clarify}${carry}${formatWorkspaceLead(cmd)}`);
         if (!solved && (cmd.save || cmd.keep)) return;
       }
       if (cmd.save) {
@@ -602,18 +702,14 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
         if (!('error' in out)) setSaveOpen(false);
       }
       if (cmd.keep) await keep();
-    } finally {
-      setBusy(false);
     }
-  }, [askAgent, busy, design, inputs, keep, materials, persistModel, push, reply, runStudy, startDesign, studyActive, sweepWeb, viewMesh]);
+  }, [askAgent, design, inputs, keep, materials, patch, persistModel, push, recordRun, reply, runStudy, startDesign, studyActive, sweepWeb, viewMesh]);
 
   // Open a DTU in the workspace: read it, and when it is a kept beam study,
   // load the exact inputs it recorded (results stay hidden until re-solved).
   // Any other DTU is summarised from its stored text and handed to ConKay.
-  const openDtu = useCallback(async (dtuId: string, title?: string) => {
-    if (busy) return;
-    setBusy(true);
-    try {
+  const executeOpenDtu = useCallback(async (dtuId: string, title?: string) => {
+    {
       push({ role: 'user', text: `Open DTU ${title ? `“${title}”` : dtuId}` });
       const id = push({ role: 'assistant', text: `Opening ${dtuId}…`, pending: true });
       const r = await lensRun('dtu', 'get', { id: dtuId });
@@ -627,7 +723,8 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       const m = dtu.machine;
       if (m?.kind === 'conkay_beam_study' && m.dims && Number.isFinite(m.loadN)) {
         setInputs({ name: name.split(':')[0].slice(0, 80) || inputs.name, dims: m.dims, loadN: m.loadN, support: m.support, materialId: m.material });
-        setDesign(null);
+        clearTable();
+        setBlank(false);
         ws.startBeam();
         setMobileTab('model');
         reply(id, `Opened “${name}”. Its inputs are loaded. When it was kept (sim job ${m.jobId}), the solver gave ${Number(m.maxStressMPa).toFixed(1)} MPa at ${(Number(m.utilization) * 100).toFixed(1)}% utilization. Say “run FEA” to solve it again here.`);
@@ -635,13 +732,11 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       }
       const summary = String(dtu.human?.summary || dtu.summary || dtu.core?.definitions?.[0] || '').trim();
       reply(id, summary ? `Opened “${name}”:\n\n${summary.slice(0, 1200)}` : `Opened “${name}”. It has no summary text.`);
-    } finally {
-      setBusy(false);
     }
     await askAgent(`I opened DTU ${dtuId}${title ? ` (“${title}”)` : ''} in the ConKay workspace. What does it mean for the current study?`);
-  }, [askAgent, busy, inputs.name, push, reply, setInputs, ws]);
+  }, [askAgent, clearTable, inputs.name, push, reply, setInputs, ws]);
 
-  const onChip = useCallback(async (chip: Chip) => {
+  const executeChip = useCallback(async (chip: Chip) => {
     if (chip.kind === 'edit-tw') {
       setViewMesh(null);
       setParamsOpen(true);
@@ -650,32 +745,83 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       return;
     }
     if (chip.kind === 'defaults' && chip.brief) {
-      if (busy) return;
-      setBusy(true);
       pendingBrief.current = null;
-      try {
-        push({ role: 'user', text: 'Solve it now with defaults' });
-        await askAgent(chip.brief);
-      } finally { setBusy(false); }
+      push({ role: 'user', text: 'Solve it now with defaults' });
+      await askAgent(chip.brief);
       return;
     }
-    if (chip.kind === 'review') { void send('Review the stress results of this study: where is the peak, what governs it, and what would you change?'); return; }
+    if (chip.kind === 'review') { await executeSend('Review the stress results of this study: where is the peak, what governs it, and what would you change?'); return; }
     if (chip.kind === 'apply' && chip.dims) {
-      if (busy) return;
-      setBusy(true);
-      try {
-        const changes = Object.entries(chip.dims).map(([k, v]) => `${DIM_LABELS[k as keyof BeamDims].symbol} = ${v} mm`);
-        push({ role: 'user', text: changes.join(', ') });
-        await runStudy({ ...inputs, dims: { ...inputs.dims, ...chip.dims } }, `Update applied: ${changes.join(', ')}. `);
-      } finally { setBusy(false); }
+      const changes = Object.entries(chip.dims).map(([k, v]) => `${DIM_LABELS[k as keyof BeamDims].symbol} = ${v} mm`);
+      push({ role: 'user', text: changes.join(', ') });
+      setBlank(false);
+      await runStudy({ ...inputs, dims: { ...inputs.dims, ...chip.dims } }, `Update applied: ${changes.join(', ')}. `);
       return;
     }
-    if (chip.kind === 'sweep') {
-      if (busy) return;
-      setBusy(true);
-      try { await sweepWeb(); } finally { setBusy(false); }
+    if (chip.kind === 'sweep') { setBlank(false); await sweepWeb(); }
+  }, [askAgent, executeSend, inputs, push, runStudy, sweepWeb]);
+
+  // ── The queue: a follow-up ask while busy is visible, ordered, and runs
+  // after the current run (or is cancelled with a message). Nothing is
+  // overwritten and nothing drains through a stale closure.
+  const executeRef = useRef({ executeSend, executeChip, executeOpenDtu });
+  useEffect(() => { executeRef.current = { executeSend, executeChip, executeOpenDtu }; }, [executeSend, executeChip, executeOpenDtu]);
+  const runAsk = useCallback(async (ask: QueuedAsk<Chip>) => {
+    const ex = executeRef.current;
+    if (ask.kind === 'chip' && ask.chip) await ex.executeChip(ask.chip);
+    else if (ask.kind === 'dtu' && ask.dtuId) await ex.executeOpenDtu(ask.dtuId, ask.title);
+    else await ex.executeSend(ask.text ?? ask.label, ask.msgId);
+  }, []);
+  const runExclusive = useCallback(async (direct: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await direct();
+      await drainAsks(
+        () => { const [head, ...rest] = queueRef.current; if (head) syncQueue(rest); return head ?? null; },
+        runAsk,
+        (ask, e) => push({ role: 'assistant', text: `Queued ask “${ask.label}” did not run: ${e instanceof Error ? e.message : String(e)}`, error: true }),
+      );
+    } finally {
+      setBusy(false);
     }
-  }, [askAgent, busy, inputs, push, reply, runStudy, send, sweepWeb]);
+  }, [push, runAsk, setBusy, syncQueue]);
+  const enqueue = useCallback((ask: QueuedAsk<Chip>) => {
+    syncQueue(enqueueAsk(queueRef.current, ask));
+  }, [syncQueue]);
+  const cancelQueued = useCallback((id: string) => {
+    const { queue: next, cancelled } = cancelAsk(queueRef.current, id);
+    if (!cancelled) return;
+    syncQueue(next);
+    if (cancelled.msgId) patch(cancelled.msgId, { queued: false, cancelled: true });
+    push({ role: 'assistant', text: `Cancelled queued ask “${cancelled.label}” — it will not run.` });
+  }, [patch, push, syncQueue]);
+
+  const send = useCallback(async (text: string) => {
+    if (busyRef.current) {
+      const msgId = push({ role: 'user', text, queued: true });
+      enqueue({ id: uid(), label: text, kind: 'send', text, msgId });
+      return;
+    }
+    await runExclusive(() => executeRef.current.executeSend(text));
+  }, [enqueue, push, runExclusive]);
+  useEffect(() => { sendRef.current = send; }, [send]);
+
+  const openDtu = useCallback(async (dtuId: string, title?: string) => {
+    if (busyRef.current) {
+      enqueue({ id: uid(), label: `Open DTU ${title ? `“${title}”` : dtuId}`, kind: 'dtu', dtuId, title });
+      return;
+    }
+    await runExclusive(() => executeRef.current.executeOpenDtu(dtuId, title));
+  }, [enqueue, runExclusive]);
+
+  const onChip = useCallback(async (chip: Chip) => {
+    if (chip.kind === 'edit-tw') { await executeRef.current.executeChip(chip); return; }
+    if (busyRef.current) {
+      enqueue({ id: uid(), label: chip.label, kind: 'chip', chip });
+      return;
+    }
+    await runExclusive(() => executeRef.current.executeChip(chip));
+  }, [enqueue, runExclusive]);
 
   // Cross-lens handoff: /lenses/conkay?ask=… or ?dtu=<id>&title=… opens the
   // workspace and sends that request once.
@@ -708,7 +854,8 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     ws, inputs, setInputs, result, materials, status,
     section, setSection, workspaces, workspacesError, goWorkspace, createWorkspace,
     refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, buildError,
-    keeping, view, setView, display, setDisplay, showDims, setShowDims,
+    keeping, runs, recordRun, view, setView, display, setDisplay, showDims, setShowDims,
+    queue, cancelQueued, blank, setBlank, table, newDesign, openSavedModel, openShowcase,
     paramsOpen, setParamsOpen, mobileTab, setMobileTab, speak,
     saveOpen, setSaveOpen, saveName, setSaveName, saveTouched, setBusy,
     paramRef, listRef, clearArmed, setClearArmed, clearConversation,

@@ -143,7 +143,7 @@ export function RetainerManager() {
                 className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
               <input value={form.monthlyAmount} onChange={e => setForm({ ...form, monthlyAmount: e.target.value })} placeholder="Amount per period ($)"
                 className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
-              <select aria-label="Billing cadence" onChange={e => setForm({ ...form, cadence: e.target.value })}
+              <select aria-label="Billing cadence" value={form.cadence} onChange={e => setForm({ ...form, cadence: e.target.value })}
                 className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>

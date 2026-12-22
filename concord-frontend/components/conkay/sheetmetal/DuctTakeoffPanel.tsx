@@ -7,10 +7,14 @@
  *   duct-charts       → the chart picker (your saved shop charts, then the labelled reference charts);
  *   duct-shop-output  → Run (takeoff, cut list CSV, flat-pattern SVG + DXF, printable job sheet);
  *   save-duct-output  → Save (three private DTUs: cut list, flat patterns, job sheet).
- * Nothing is computed or defaulted in the browser: a blank field is left out, and the server
- * either asks for it (needs_input, shown as is) or applies its own default and says so
- * (to-confirm + assumptions, shown in full). A reference chart is never picked for you, and
- * when one is in use its label sits above every result.
+ * Required inputs are flagged up front (checklist + * fields) before anything runs.
+ * Nothing is defaulted silently: a blank field is left out and the server asks for it
+ * (needs_input, shown as is), unless the user explicitly turns on suggested defaults —
+ * then the server fills anything still blank (pressure class, seam, connector, stock,
+ * brake radius/K by gauge) in the chart's own units only
+ * because job.useDefaults was sent, labelling every default in the result
+ * (defaultsApplied + to-confirm + assumptions, shown in full). Picking a reference
+ * chart as the suggested default is labelled as such, and its label sits above every result.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,22 +29,27 @@ import {
 
 const KINDS = Object.keys(PIECE_LABELS) as PieceKind[];
 
+/** Job fields the takeoff cannot run without (duct.js needs); flagged up front. */
+const REQUIRED_JOB_KEYS = new Set(['pressureClass', 'seam.type', 'seam.pocket', 'seam.flange', 'connector.type', 'connector.endAllowance', 'stock.width', 'stock.length']);
+interface AppliedDefault { field: string; value: unknown; why: string }
+
 const inputCls = 'w-full rounded-md border border-[color:var(--ws-line)] bg-[color:var(--ws-deep)] px-2 py-1 text-[13px] text-[color:var(--ws-text)] placeholder:text-[color:var(--ws-faint)] focus:border-[color:var(--ws-arc)] focus:outline-none';
 const btnCls = 'inline-flex items-center gap-1.5 rounded-md border border-[color:var(--ws-line-strong)] px-2.5 py-1 text-[12px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)] disabled:cursor-not-allowed disabled:opacity-40';
 
 function slug(s: string) { return s.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'duct-job'; }
 
 function Field({ f, value, onChange, testid }: { f: FieldSpec; value: string; onChange: (v: string) => void; testid: string }) {
+  const missing = f.required && value.trim() === '';
   return (
     <label className="flex flex-col gap-0.5 text-[11px] text-[color:var(--ws-muted)]">
-      <span>{f.label}{f.required ? ' *' : ''}</span>
+      <span>{f.label}{f.required ? ' *' : ''}{missing ? <span className="text-[color:var(--ws-amber)]"> required</span> : ''}</span>
       {f.options ? (
-        <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid}>
+        <select className={cn(inputCls, missing && 'border-[color:var(--ws-amber)]')} value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid} aria-required={f.required || undefined}>
           <option value="">{f.hint ? `— ${f.hint}` : '— not given'}</option>
           {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       ) : (
-        <input className={inputCls} inputMode="decimal" value={value} placeholder={f.hint ?? ''} onChange={(e) => onChange(e.target.value)} data-testid={testid} />
+        <input className={cn(inputCls, missing && 'border-[color:var(--ws-amber)]')} inputMode="decimal" value={value} placeholder={f.hint ?? ''} onChange={(e) => onChange(e.target.value)} data-testid={testid} aria-required={f.required || undefined} />
       )}
     </label>
   );
@@ -60,6 +69,8 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
   const [out, setOut] = useState<ShopOutput | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
   const [forSale, setForSale] = useState(false);
+  const [useDefaults, setUseDefaults] = useState(false);
+  const [defaultsNote, setDefaultsNote] = useState<string | null>(null);
   const [saved, setSaved] = useState<SavedOutput[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const sheetFrame = useRef<HTMLIFrameElement>(null);
@@ -96,8 +107,8 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
       if (!r.ok) return { ok: false as const, error: `piece ${i + 1}: ${r.error}` };
       ps.push(r.value);
     }
-    return { ok: true as const, value: { ...chartParams(pick), ...(title.trim() ? { title: title.trim() } : {}), job: j.value, pieces: ps } };
-  }, [job, pieces, pick, title]);
+    return { ok: true as const, value: { ...chartParams(pick), ...(title.trim() ? { title: title.trim() } : {}), job: { ...j.value, ...(useDefaults ? { useDefaults: true } : {}) }, pieces: ps } };
+  }, [job, pieces, pick, title, useDefaults]);
 
   const run = useCallback(async () => {
     const b = build();
@@ -120,6 +131,40 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
     } catch (e) { setSaveError(e instanceof Error ? e.message : String(e)); } finally { setBusy(null); }
   }, [build, forSale]);
 
+  const fillSuggestedDefaults = useCallback(() => {
+    // The server fills blanks in the chart's own units (the panel does not
+    // know them), only because useDefaults is sent, labelling each default.
+    setUseDefaults(true);
+    let note = 'Suggested defaults on: anything left blank is filled by the server in the chart\'s units and labelled as a default in the result — pressure class (lowest in the chart), pittsburgh seam (pocket 1 in / 25 mm, flange 0.25 in / 6 mm), slip-and-drive connector (end allowance 1 in / 25 mm), stock 48×96 in / 1220×2440 mm, vane spacing 4 in / 100 mm, gore allowance 0.25 in / 6 mm, brake radius 1× thickness and K-factor by gauge. Anything you type overrides its default.';
+    if (!pickValue && charts && !charts.shop.some((c) => c.hasDuctConstruction) && charts.reference.charts.length > 0) {
+      setPickValue(`ref:${charts.reference.charts[0].id}`);
+      note += ' No shop chart is saved, so the reference chart was picked as the suggested default — it is not your shop\'s chart; every result from it is labelled.';
+    }
+    setDefaultsNote(note);
+    invalidate();
+  }, [charts, pickValue, invalidate]);
+
+  // Required inputs still missing, flagged before a run (not after a needs_input round-trip).
+  const missingUpFront: string[] = [];
+  if (charts && !pick && !charts.shop.some((c) => c.hasDuctConstruction)) missingUpFront.push('chart: pick a shop chart or a (labelled) reference chart');
+  for (const f of JOB_FIELDS) {
+    if (REQUIRED_JOB_KEYS.has(f.key) && !(job[f.key] ?? '').trim()) {
+      missingUpFront.push(useDefaults ? `${f.label}: will use the suggested default` : `${f.label} *`);
+    }
+  }
+  if (pieces.some((p) => p.kind === 'rect_elbow' && p.style === 'square_throat' && !(p.values.vaneSpacing ?? '').trim()) && !(job.vaneSpacing ?? '').trim()) {
+    missingUpFront.push(useDefaults ? 'vane spacing: will use the suggested default' : 'vane spacing * (square-throat elbow)');
+  }
+  if (pieces.some((p) => p.kind === 'round_elbow' || p.kind === 'round_offset') && !(job.goreAllowance ?? '').trim()) {
+    missingUpFront.push(useDefaults ? 'gore allowance: will use the suggested default' : 'gore allowance * (round elbow/offset)');
+  }
+  pieces.forEach((p, i) => {
+    for (const f of pieceFields(p.kind, p.style)) {
+      if (f.required && !(p.values[f.key] ?? '').trim()) missingUpFront.push(`piece ${i + 1} ${f.label} *`);
+    }
+  });
+  if (pieces.length === 0) missingUpFront.push('at least one piece, with its sizes *');
+
   if (guest) {
     return (
       <section aria-label="Duct takeoff" className="ws-table ws-corners min-h-0 flex-1 overflow-y-auto rounded-xl border border-[color:var(--ws-line)] p-4 sm:p-6">
@@ -139,6 +184,22 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
         <h1 className="ws-glow-text text-[22px] font-semibold tracking-[0.18em] text-[color:var(--ws-text)]">DUCT TAKEOFF</h1>
         <p className="mt-1 text-[13px] text-[color:var(--ws-muted)]">An estimating takeoff on a gauge chart: flat patterns, cut list and a job sheet. Not a check against any construction standard and not a certification.</p>
       </header>
+
+      {/* Required up front + suggested defaults */}
+      <div className="ws-glass mb-3 rounded-lg p-3" data-testid="duct-required">
+        <h2 className="ws-label mb-1">Required inputs</h2>
+        {missingUpFront.length === 0
+          ? <p className="text-[12px] text-[color:var(--ws-muted)]">Everything required is filled in. Brake radius and K-factor come from the chart, the fields below, or the suggested defaults.</p>
+          : <ul className="list-disc pl-5 text-[12px] text-[color:var(--ws-amber)]">{missingUpFront.map((m, i) => <li key={i}>{m}</li>)}</ul>}
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button type="button" className={btnCls} data-testid="duct-fill-defaults" onClick={fillSuggestedDefaults}>Use suggested defaults</button>
+          <label className="flex items-center gap-1.5 text-[12px] text-[color:var(--ws-muted)]">
+            <input type="checkbox" checked={useDefaults} data-testid="duct-use-defaults" onChange={(e) => { setUseDefaults(e.target.checked); invalidate(); }} />
+            server fills anything still blank with a labelled default (pressure class, seam, connector, stock, brake radius &amp; K-factor by gauge)
+          </label>
+        </div>
+        {defaultsNote && <p className="mt-2 rounded-md border border-[color:var(--ws-amber)] bg-[color:var(--ws-amber-soft)] p-2 text-[12px] text-[color:var(--ws-text)]" data-testid="duct-defaults-note">{defaultsNote}</p>}
+      </div>
 
       {/* Chart */}
       <div className="ws-glass mb-3 rounded-lg p-3">
@@ -183,7 +244,7 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
         </label>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
           {JOB_FIELDS.map((f) => (
-            <Field key={f.key} f={f} value={job[f.key] ?? ''} testid={`duct-job-${f.key}`} onChange={(v) => { setJob((j) => ({ ...j, [f.key]: v })); invalidate(); }} />
+            <Field key={f.key} f={REQUIRED_JOB_KEYS.has(f.key) ? { ...f, required: true } : f} value={job[f.key] ?? ''} testid={`duct-job-${f.key}`} onChange={(v) => { setJob((j) => ({ ...j, [f.key]: v })); invalidate(); }} />
           ))}
         </div>
         <p className="mt-2 text-[11px] text-[color:var(--ws-faint)]">Lengths are in the chart&rsquo;s units. Blank fields are not sent: the server asks for what it needs and lists every default it applied.</p>
@@ -247,6 +308,11 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
           <ul className="list-disc pl-5 text-[12px] text-[color:var(--ws-muted)]">
             {needs.needs.map((n, i) => <li key={i}><span className="font-mono text-[color:var(--ws-text)]">{n.field}</span>: {n.why}</li>)}
           </ul>
+          {((needs as { defaultsApplied?: AppliedDefault[] }).defaultsApplied?.length ?? 0) > 0 && (
+            <p className="mt-2 text-[12px] text-[color:var(--ws-amber)]" data-testid="duct-needs-defaults">
+              Defaults already applied (explicitly requested): {(needs as { defaultsApplied?: AppliedDefault[] }).defaultsApplied!.map((d) => `${d.field} = ${String(d.value)}`).join('; ')}
+            </p>
+          )}
         </div>
       )}
 
@@ -261,6 +327,17 @@ export function DuctTakeoffPanel({ guest = false }: { guest?: boolean }) {
             {complete.takeoff.chart.from && <p className="text-[12px] text-[color:var(--ws-muted)]">{complete.takeoff.chart.from}</p>}
             {complete.takeoff.chart.referenceNotUsed && <p className="text-[12px] text-[color:var(--ws-muted)]" data-testid="duct-reference-not-used">Your shop chart was used instead of the reference chart {complete.takeoff.chart.referenceNotUsed}.</p>}
           </div>
+
+          {((complete.takeoff as { defaultsApplied?: AppliedDefault[] }).defaultsApplied?.length ?? 0) > 0 && (
+            <div className="ws-glass rounded-lg border border-[color:var(--ws-amber)] p-3" data-testid="duct-defaults-applied">
+              <h2 className="ws-label mb-1 text-[color:var(--ws-amber)]">Defaults used — confirm before fabrication</h2>
+              <ul className="list-disc pl-5 text-[12px] text-[color:var(--ws-text)]">
+                {(complete.takeoff as { defaultsApplied?: AppliedDefault[] }).defaultsApplied!.map((d, i) => (
+                  <li key={i}><span className="font-mono">{d.field}</span> = {String(d.value)} <span className="text-[color:var(--ws-muted)]">— {d.why}</span></li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="ws-glass rounded-lg p-3" data-testid="duct-to-confirm">
             <h2 className="ws-label mb-1">To confirm before fabrication</h2>

@@ -22,21 +22,21 @@ describe('SovereignHealthRibbon', () => {
   beforeEach(() => get.mockReset());
 
   // The payload every non-operator gets: no uptime, heartbeat or substrate.
-  it('a visitor sees Online, never Starting, when the models are up', async () => {
+  it('a visitor sees the brains online, never Starting, when the models are up', async () => {
     show({ status: 'operational', brains: five });
-    expect(await screen.findByText('Online')).toBeInTheDocument();
-    expect(screen.queryByText('Starting')).toBeNull();
-    expect(screen.getByRole('status').title).toBe('5 of 5 AI models online');
+    expect(await screen.findByText('5 brains online')).toBeInTheDocument();
+    expect(screen.queryByText(/Starting/)).toBeNull();
+    expect(screen.getByRole('status').title).toContain('Heartbeat is not reported to this account');
   });
 
-  it('a visitor sees Partly online and AI offline when that is what is reported', async () => {
+  it('a visitor sees how many are online when only some are', async () => {
     show({ brains: { mode: 'partial', onlineCount: 2 } });
-    expect(await screen.findByText('Partly online')).toBeInTheDocument();
+    expect(await screen.findByText('2 brains online')).toBeInTheDocument();
   });
 
-  it('a visitor sees AI offline when no model is up', async () => {
+  it('a visitor is told when none is online', async () => {
     show({ brains: { mode: 'fallback', onlineCount: 0 } });
-    expect(await screen.findByText('AI offline')).toBeInTheDocument();
+    expect(await screen.findByText('Brains offline')).toBeInTheDocument();
   });
 
   it('claims nothing when the models are not reported', async () => {
@@ -47,11 +47,11 @@ describe('SovereignHealthRibbon', () => {
 
   it('an operator still sees Starting during a real warm-up, then the full verdict', async () => {
     show({ uptime: 20, brains: five, heartbeat: { alive: false }, substrate: { total: 1 } });
-    expect(await screen.findByText('Starting')).toBeInTheDocument();
+    expect(await screen.findByText('Starting · 5 brains online')).toBeInTheDocument();
   });
 
   it('an operator sees Degraded when the heartbeat stalls', async () => {
     show({ uptime: 5000, brains: five, heartbeat: { alive: false }, substrate: { total: 1 } });
-    expect(await screen.findByText('Degraded')).toBeInTheDocument();
+    expect(await screen.findByText('Degraded · 5 brains online · stalled')).toBeInTheDocument();
   });
 });

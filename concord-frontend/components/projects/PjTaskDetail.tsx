@@ -8,9 +8,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Loader2, X, Trash2, Link2, Paperclip, MessageSquare, History, GitBranch, Upload, FileDown,
-  Code2 as Github, MessageCircle, CheckCircle2,
+  Code2 as Github, MessageCircle, CheckCircle2, Clock,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { RelayHandoff } from '@/components/projects/relay/RelayHandoff';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
 
@@ -77,6 +78,8 @@ export function PjTaskDetail({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [rel, setRel] = useState({ toTaskId: '', kind: 'blocks' });
   const [subtaskTitle, setSubtaskTitle] = useState('');
+  const [timeForm, setTimeForm] = useState({ hours: '', note: '' });
+  const [timeMsg, setTimeMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [itgLink, setItgLink] = useState({ integrationId: '', url: '', label: '', ciStatus: 'passed' });
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -100,6 +103,26 @@ export function PjTaskDetail({
 
   useEffect(() => { void refresh(); }, [refresh]);
 
+  // Keyboard + focus: Escape closes the issue (a text field in focus is blurred first so its
+  // draft commits), and focus goes back to whatever opened the issue.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) el.blur();
+      e.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+    };
+  }, []);
+
   // Connected integrations for this project — used to attach an external
   // tracker item (GitHub PR/issue, CI run, Slack thread) to this issue.
   useEffect(() => {
@@ -114,7 +137,24 @@ export function PjTaskDetail({
 
   const [patchError, setPatchError] = useState<string | null>(null);
   const [blockedPatch, setBlockedPatch] = useState<Record<string, unknown> | null>(null);
+  const [patchWarning, setPatchWarning] = useState<string | null>(null);
+  const [newLabel, setNewLabel] = useState('');
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const addLabelInline = async () => {
+    const name = newLabel.trim();
+    if (!name) return;
+    const made = await lensRun('projects', 'label-create', { projectId, name });
+    if (made.data?.ok === false) { setLabelError(made.data?.error || 'Could not create that label.'); return; }
+    const label = (made.data?.result as { label?: { name: string } } | undefined)?.label;
+    setLabelError(null);
+    setNewLabel('');
+    onChange();
+    if (label && !t?.labels.includes(label.name)) await patch({ labels: [...(t?.labels || []), label.name] });
+  };
+  const [handoff, setHandoff] = useState<{ from: string | null; to: string | null } | null>(null);
+  const nameOf = (id: string | null | undefined) => (id ? members.find((m) => m.id === id)?.name || null : null);
   const patch = async (p: Record<string, unknown>) => {
+    const before = detail?.task.assigneeId ?? null;
     const r = await lensRun('projects', 'task-update', { id: taskId, ...p });
     if (r.data?.ok === false) {
       // S8: a refused change (WIP limit, blocked-by) names itself; a
@@ -128,6 +168,12 @@ export function PjTaskDetail({
     }
     setPatchError(null);
     setBlockedPatch(null);
+    setPatchWarning((r.data?.result as { warning?: string } | undefined)?.warning || null);
+    // The baton moves only now, on the server's ok, and only when the holder really changed.
+    if ('assigneeId' in p) {
+      const after = ((r.data?.result as { task?: { assigneeId: string | null } } | undefined)?.task?.assigneeId) ?? null;
+      setHandoff(after !== before ? { from: nameOf(before), to: nameOf(after) } : null);
+    }
     await refresh();
     onChange();
   };
@@ -174,9 +220,28 @@ export function PjTaskDetail({
     await setField(fieldId, v);
   };
 
+  const logTime = async () => {
+    setTimeMsg(null);
+    const r = await lensRun('projects', 'task-log-time', { taskId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    const body = r.data as { ok?: boolean; error?: string; message?: string; result?: { entry?: { hours: number }; engagementName?: string } } | undefined;
+    if (body?.ok) {
+      setTimeMsg({ tone: 'ok', text: `Logged ${body.result?.entry?.hours} h to ${body.result?.engagementName}.` });
+      setTimeForm({ hours: '', note: '' });
+    } else setTimeMsg({ tone: 'bad', text: body?.message || body?.error || 'Could not log the time.' });
+  };
+  const startTimer = async () => {
+    setTimeMsg(null);
+    const r = await lensRun('projects', 'task-timer-start', { taskId });
+    const body = r.data as { ok?: boolean; error?: string; message?: string } | undefined;
+    setTimeMsg(body?.ok
+      ? { tone: 'ok', text: 'Timer started. Stop it in the Timer room; the time lands on this issue.' }
+      : { tone: 'bad', text: body?.message || body?.error || 'Could not start the timer.' });
+  };
   const addSubtask = async () => {
     if (!subtaskTitle.trim()) return;
-    await lensRun('projects', 'task-create', { projectId, title: subtaskTitle.trim(), parentId: taskId });
+    const r = await lensRun('projects', 'task-create', { projectId, title: subtaskTitle.trim(), parentId: taskId });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setSubtaskTitle('');
     await refresh();
     onChange();
@@ -184,14 +249,18 @@ export function PjTaskDetail({
 
   const addRelation = async () => {
     if (!rel.toTaskId) return;
-    await lensRun('projects', 'relation-add', { fromTaskId: taskId, toTaskId: rel.toTaskId, kind: rel.kind });
+    const r = await lensRun('projects', 'relation-add', { fromTaskId: taskId, toTaskId: rel.toTaskId, kind: rel.kind });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setRel({ toTaskId: '', kind: 'blocks' });
     await refresh();
   };
 
   const addAttachment = async () => {
     if (!att.url.trim()) return;
-    await lensRun('projects', 'attachment-add', { taskId, url: att.url.trim(), name: att.name.trim() });
+    const r = await lensRun('projects', 'attachment-add', { taskId, url: att.url.trim(), name: att.name.trim() });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setAtt({ name: '', url: '' });
     await refresh();
   };
@@ -252,7 +321,9 @@ export function PjTaskDetail({
 
   const addComment = async () => {
     if (!comment.trim()) return;
-    await lensRun('projects', 'task-comment-add', { taskId, body: comment.trim(), parentCommentId: replyTo || undefined });
+    const r = await lensRun('projects', 'task-comment-add', { taskId, body: comment.trim(), parentCommentId: replyTo || undefined });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setComment('');
     setReplyTo(null);
     await refresh();
@@ -260,8 +331,8 @@ export function PjTaskDetail({
 
   if (loading || !detail) {
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 overflow-y-auto p-4">
-        <div className="w-full max-w-3xl bg-lattice-void border border-lattice-border rounded-2xl my-4 p-4 space-y-3" aria-busy="true">
+      <div className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40">
+        <div className="w-full sm:w-[560px] max-w-full bg-lattice-void border-l border-lattice-border overflow-y-auto p-4 space-y-3" aria-busy="true">
           <Skeleton width="70%" height={20} />
           <Skeleton lines={2} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -276,13 +347,14 @@ export function PjTaskDetail({
   const t = detail.task;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 overflow-y-auto p-4">
-      <div className="w-full max-w-3xl bg-lattice-void border border-lattice-border rounded-2xl my-4">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-end bg-black/40"
+      role="dialog" aria-modal="true" aria-label={`Issue ${t.ref}`}>
+      <div className="w-full sm:w-[560px] max-w-full bg-lattice-void border-l border-lattice-border overflow-y-auto">
         {/* Header */}
         <div className="flex items-center gap-2 px-4 py-3 border-b border-lattice-border">
           <span className="text-[10px] font-mono text-indigo-400">{t.ref}</span>
           <select value={t.type} onChange={(e) => patch({ type: e.target.value })}
-            className="bg-lattice-surface border border-lattice-border rounded px-1.5 py-0.5 text-[10px] text-gray-200 capitalize">
+            className="bg-lattice-surface border border-lattice-border rounded px-1.5 py-0.5 text-[10px] text-gray-200">
             {TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
           <span className="flex-1" />
@@ -310,6 +382,14 @@ export function PjTaskDetail({
                   Move anyway — recorded in Activity
                 </button>
               )}
+            </div>
+          )}
+
+          {handoff && <RelayHandoff from={handoff.from} to={handoff.to} />}
+          {patchWarning && (
+            <div role="status" className="flex items-center justify-between gap-2 text-[11px] text-amber-200 bg-amber-950/40 border border-amber-900/50 rounded-lg px-3 py-2">
+              <span>{patchWarning}</span>
+              <button type="button" onClick={() => setPatchWarning(null)} className="text-amber-300 hover:text-amber-100" aria-label="Dismiss warning">✕</button>
             </div>
           )}
 
@@ -382,7 +462,7 @@ export function PjTaskDetail({
           </Field>
 
           {/* Labels */}
-          {labels.length > 0 && (
+          {(
             <div>
               <p className="text-[10px] text-gray-400 uppercase mb-1">Labels</p>
               <div className="flex flex-wrap gap-1">
@@ -399,6 +479,15 @@ export function PjTaskDetail({
                     </button>
                   );
                 })}
+              </div>
+              <div className="mt-1.5 flex items-center gap-1">
+                <input aria-label="New label name" placeholder="New label" value={newLabel} maxLength={30}
+                  onChange={(e) => setNewLabel(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addLabelInline(); } }}
+                  className="w-32 rounded border border-lattice-border bg-lattice-void px-2 py-0.5 text-[11px] text-white" />
+                <button type="button" onClick={() => void addLabelInline()} disabled={!newLabel.trim()}
+                  className="text-[10px] px-2 py-0.5 bg-lattice-elevated hover:bg-lattice-border text-gray-200 rounded disabled:opacity-40">Add label</button>
+                {labelError && <span className="text-[10px] text-rose-300">{labelError}</span>}
               </div>
             </div>
           )}
@@ -452,12 +541,26 @@ export function PjTaskDetail({
             </ul>
             <div className="flex items-center gap-2">
               <input placeholder="New sub-issue" value={subtaskTitle} onChange={(e) => setSubtaskTitle(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void addSubtask(); } }}
                 className="flex-1 bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" />
               <button type="button" onClick={addSubtask} className="text-[11px] px-2 py-1 bg-lattice-elevated hover:bg-lattice-border rounded text-gray-200">Add</button>
             </div>
           </Section>
 
           {/* Relations */}
+          <Section icon={Clock} title="Time">
+            <div className="flex flex-wrap items-center gap-2">
+              <input aria-label="Hours" type="number" min="0.01" max="24" step="0.25" placeholder="Hours" value={timeForm.hours}
+                onChange={(e) => setTimeForm({ ...timeForm, hours: e.target.value })}
+                className="w-20 bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" />
+              <input aria-label="Time note" placeholder="What was done (optional)" value={timeForm.note}
+                onChange={(e) => setTimeForm({ ...timeForm, note: e.target.value })}
+                className="flex-1 min-w-[120px] bg-lattice-surface border border-lattice-border rounded px-2 py-1 text-[11px] text-white" />
+              <button type="button" onClick={logTime} className="text-[11px] px-2 py-1 bg-lattice-elevated hover:bg-lattice-border rounded text-gray-200">Log time</button>
+              <button type="button" onClick={startTimer} className="text-[11px] px-2 py-1 bg-lattice-elevated hover:bg-lattice-border rounded text-gray-200">Start timer</button>
+            </div>
+            {timeMsg && <p role="status" className={timeMsg.tone === 'ok' ? 'mt-1 text-[11px] text-emerald-300' : 'mt-1 text-[11px] text-amber-300'}>{timeMsg.text}</p>}
+          </Section>
           <Section icon={Link2} title="Dependencies">
             <ul className="space-y-1 mb-1.5">
               {detail.relations.map((r) => (

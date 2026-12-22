@@ -2,19 +2,21 @@
 
 /**
  * ClientPortal — share deliverables with clients via a share token and
- * record their approval decision. Wires consulting.portal-share /
- * portal-list / portal-respond / portal-delete.
+ * see the client's own answer. The client opens /portal/<token> with no
+ * account; the owner never records a decision on their behalf. Wires
+ * consulting.portal-share / portal-list / portal-revoke / portal-delete.
  */
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Share2, Loader2, Trash2, Plus, Check, X, Link2 } from 'lucide-react';
+import { Share2, Loader2, Trash2, Plus, Link2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 
 interface Share {
   id: string; title: string; engagementId: string | null; engagementName: string;
   client: string; summary: string; link: string; shareToken: string;
   approvalStatus: string; approvalNote: string; approvedBy: string; approvedAt: string | null;
+  revokedAt?: string | null; expiresAt?: string | null;
 }
 interface EngagementOption { id: string; name: string }
 
@@ -29,8 +31,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ title: '', engagementId: '', client: '', summary: '', link: '' });
   const [error, setError] = useState('');
-  const [respondFor, setRespondFor] = useState<Share | null>(null);
-  const [respForm, setRespForm] = useState({ decision: 'approved', respondedBy: '', note: '' });
+  const [copied, setCopied] = useState('');
 
   const { data, isLoading, isError, error: loadError, refetch } = useQuery({
     queryKey: ['consulting', 'portal'],
@@ -59,18 +60,20 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
     setOpen(false);
     await refetch();
   }
-  async function respond() {
-    if (!respondFor) return;
-    await lensRun('consulting', 'portal-respond', {
-      id: respondFor.id, decision: respForm.decision,
-      respondedBy: respForm.respondedBy.trim(), note: respForm.note.trim(),
-    });
-    setRespondFor(null);
-    setRespForm({ decision: 'approved', respondedBy: '', note: '' });
+  async function revoke(id: string) {
+    setError('');
+    const r = await lensRun('consulting', 'portal-revoke', { id });
+    if (!r.data?.ok) setError(`The link is still live: ${r.data?.error || 'could not revoke it'}`);
     await refetch();
   }
+  async function copyLink(sh: Share) {
+    const url = `${window.location.origin}/portal/${sh.shareToken}`;
+    try { await navigator.clipboard.writeText(url); setCopied(sh.id); } catch { setCopied(''); }
+  }
   async function del(id: string) {
-    await lensRun('consulting', 'portal-delete', { id });
+    setError('');
+    const r = await lensRun('consulting', 'portal-delete', { id });
+    if (!r.data?.ok) setError(r.data?.error || 'Could not delete that deliverable');
     await refetch();
   }
 
@@ -96,6 +99,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
         </button>
       </div>
 
+      {error && !open && <p role="alert" className="text-xs text-rose-400">{error}</p>}
       <ul className="space-y-1.5">
         {shares.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No deliverables shared yet.</li>}
         {shares.map(sh => (
@@ -107,20 +111,26 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
                 <p className="text-[10px] text-zinc-400">{sh.client}{sh.engagementName ? ` · ${sh.engagementName}` : ''}</p>
               </div>
               <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold uppercase ${STATUS_COLOR[sh.approvalStatus] || 'text-zinc-400 bg-zinc-800'}`}>{sh.approvalStatus}</span>
-              {sh.approvalStatus === 'awaiting' && (
-                <button onClick={() => { setRespondFor(sh); setRespForm({ decision: 'approved', respondedBy: '', note: '' }); }}
-                  className="inline-flex min-h-11 items-center text-[10px] px-2.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300">Record reply</button>
-              )}
               <button onClick={() => del(sh.id)} aria-label="Delete" className="opacity-0 group-hover:opacity-100 text-rose-400"><Trash2 className="w-3.5 h-3.5" /></button>
             </div>
             {sh.summary && <p className="text-[10px] text-zinc-400 mt-1">{sh.summary}</p>}
             <div className="flex items-center gap-3 mt-1">
-              <span className="text-[10px] text-zinc-400 inline-flex items-center gap-1"><Link2 className="w-2.5 h-2.5" />token: {sh.shareToken}</span>
+              {sh.revokedAt ? (
+                <span className="text-[10px] text-rose-300">Link revoked</span>
+              ) : (
+                <>
+                  <button onClick={() => copyLink(sh)} className="inline-flex min-h-11 items-center gap-1 text-[10px] text-indigo-300 hover:underline">
+                    <Link2 className="w-2.5 h-2.5" />{copied === sh.id ? 'Link copied' : 'Copy client link'}
+                  </button>
+                  <button onClick={() => revoke(sh.id)} className="inline-flex min-h-11 items-center text-[10px] text-zinc-400 hover:text-rose-300">Revoke link</button>
+                  {sh.expiresAt && <span className="text-[10px] text-zinc-400">Expires {new Date(sh.expiresAt).toLocaleDateString()}</span>}
+                </>
+              )}
               {sh.link && <a href={sh.link} target="_blank" rel="noreferrer" className="text-[10px] text-indigo-400 hover:underline truncate">{sh.link}</a>}
             </div>
             {sh.approvedAt && (
               <p className="text-[10px] text-zinc-400 mt-1">
-                {sh.approvalStatus} by {sh.approvedBy} on {new Date(sh.approvedAt).toLocaleDateString()}
+                {sh.approvalStatus} by {sh.approvedBy} (the client's own answer) on {new Date(sh.approvedAt).toLocaleDateString()}
                 {sh.approvalNote ? ` — ${sh.approvalNote}` : ''}
               </p>
             )}
@@ -135,7 +145,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
             <div className="space-y-2">
               <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Deliverable title"
                 className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
-              <select aria-label="Engagement" onChange={e => setForm({ ...form, engagementId: e.target.value })}
+              <select aria-label="Engagement" value={form.engagementId} onChange={e => setForm({ ...form, engagementId: e.target.value })}
                 className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
                 <option value="">No engagement</option>
                 {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
@@ -151,35 +161,6 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
             <div className="flex justify-end gap-2 mt-3">
               <button onClick={() => setOpen(false)} className="px-3 py-1.5 text-xs rounded bg-zinc-800 text-zinc-300">Cancel</button>
               <button onClick={share} className="px-3 py-1.5 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Share</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {respondFor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setRespondFor(null)} role="button" tabIndex={0}>
-          <div className="w-full max-w-xs bg-zinc-950 border border-zinc-800 rounded-xl p-4" onClick={e => e.stopPropagation()} role="button" tabIndex={0}>
-            <h2 className="text-sm font-bold text-zinc-100 mb-1">Client reply — {respondFor.title}</h2>
-            <p className="text-[10px] text-zinc-400 mb-3">Record the decision a client made on this shared deliverable.</p>
-            <div className="space-y-2">
-              <select aria-label="Client decision" onChange={e => setRespForm({ ...respForm, decision: e.target.value })}
-                className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
-                <option value="approved">Approved</option>
-                <option value="changes-requested">Changes requested</option>
-                <option value="rejected">Rejected</option>
-              </select>
-              <input value={respForm.respondedBy} onChange={e => setRespForm({ ...respForm, respondedBy: e.target.value })} placeholder="Responded by"
-                className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
-              <textarea value={respForm.note} onChange={e => setRespForm({ ...respForm, note: e.target.value })} placeholder="Note (optional)" rows={2}
-                className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200 resize-none" />
-            </div>
-            <div className="flex justify-end gap-2 mt-3">
-              <button onClick={() => setRespondFor(null)} className="px-3 py-1.5 text-xs rounded bg-zinc-800 text-zinc-300 inline-flex items-center gap-1">
-                <X className="w-3 h-3" />Cancel
-              </button>
-              <button onClick={respond} className="px-3 py-1.5 text-xs rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold inline-flex items-center gap-1">
-                <Check className="w-3 h-3" />Record
-              </button>
             </div>
           </div>
         </div>

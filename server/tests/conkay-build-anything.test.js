@@ -11,14 +11,18 @@ import { unitPreferences } from "../lib/conkay/build/report.js";
 import { openDesign } from "../lib/conkay/index.js";
 
 test("every catalogue example compiles and its own solver runs on it", () => {
-  const expect = { parts: "mass.part", vessel: "geometry.capacity", stability: "stability.tipping", wing: "aero.lifting-line", frame: "structure.frame", pressure: "vessel.hoop-stress", flow: "fluid.pipe-network", heat: "thermal.conduction-1d", electrical: "electrical.dc-budget", mixture: "chem.solution", combustion: "chem.equilibrium" };
+  const expect = { parts: "mass.part", vessel: "geometry.capacity", stability: "stability.tipping", wing: "aero.lifting-line", frame: "structure.frame", pressure: "vessel.hoop-stress", flow: "fluid.pipe-network", heat: "thermal.conduction-1d", electrical: "electrical.dc-budget", mixture: "chem.solution", combustion: "chem.equilibrium", "bolted-joint": "joint.bolt-shear",
+    robotics: "robotics.limb-torque", "aero-vehicle": "aero.drag-buildup", "vehicle-performance": "vehicle.top-speed", "vehicle-package": "package.seat-count",
+    "structural-members": "beam.fea", "cad-geometry": "geometry.clearance", "materials-formulation": "material.composition-check",
+    "electrical-systems": "electrical.budget", electromagnetics: "em.fdtd", "thermal-fluid-systems": "vessel.h2-permeation",
+    "durability-process": "joint.fatigue", "safety-requirements": "safety.single-failure" };
   for (const f of FAMILIES) {
     const c = checkPlan({ design: { id: f.id, name: f.id }, ...f.example });
     assert.equal(c.ok, true, `${f.id}: ${JSON.stringify(c.errors)}`);
     const r = openDesign(c.ir);
     const env = r.session.results().filter((e) => e.solver.id === expect[f.id]);
     assert.ok(env.length, `${f.id}: ${expect[f.id]} did not target the example`);
-    if (f.id !== "combustion") assert.notEqual(env[0].status, "NOT_COMPUTED", `${f.id}: ${env[0].reason}`);
+    if (!f.exceptions?.[expect[f.id]]) assert.notEqual(env[0].status, "NOT_COMPUTED", `${f.id}: ${env[0].reason}`);
   }
 });
 
@@ -273,7 +277,7 @@ test("a reply cut off mid-plan is continued, not restarted", async () => {
 test("a reply that never becomes JSON fails honestly and names a cut-off", async () => {
   const r = await planBuild({ brief: "a pine shelf", chat: async () => ({ ok: true, text: '{"summary": "a shelf", "ir": {"nodes": [' }), lookup: null });
   assert.equal(r.ok, false);
-  assert.equal(r.error, "plan_invalid");
+  assert.equal(r.error, "planner_format");
   assert.deepEqual(r.errors, ["reply was cut off before the JSON closed"]);
 });
 

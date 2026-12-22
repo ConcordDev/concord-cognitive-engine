@@ -265,15 +265,91 @@ function chartAssumptions(table) {
   ];
 }
 
-function needsResult({ needs, job, pieces, chart, assumptions = [], table = null }) {
+// ── explicitly-requested defaults ────────────────────────────────────
+//
+// Defaults are applied ONLY when the caller explicitly asks
+// (job.useDefaults === true — the panel's "use suggested defaults"
+// control, or an API/chat caller saying so). A missing input without
+// that flag is still a need, exactly as before: nothing is ever
+// defaulted silently. Every applied default is labelled in the result
+// (defaultsApplied: [{ field, value, why }], plus an assumptions line),
+// and an explicitly entered value always overrides its default.
+// The values are estimating starting points to confirm against the
+// shop's tooling and the job spec — not a standard's table.
+
+export function ductSuggestedDefaults(units = "in") {
+  return units === "mm"
+    ? { seam: { type: "pittsburgh", pocket: 25, flange: 6 }, connector: { type: "slip_drive", endAllowance: 25, driveExtra: 25 }, stock: { width: 1220, length: 2440 }, vaneSpacing: 100, goreAllowance: 6 }
+    : { seam: { type: "pittsburgh", pocket: 1, flange: 0.25 }, connector: { type: "slip_drive", endAllowance: 1, driveExtra: 1 }, stock: { width: 48, length: 96 }, vaneSpacing: 4, goreAllowance: 0.25 };
+}
+
+/** Suggested brake K-factor by gauge (heavier gauge, neutral fibre further out), for a ~1×thickness radius. */
+export function ductDefaultKFactor(gauge) {
+  const g = Number.parseInt(String(gauge), 10);
+  if (!Number.isFinite(g)) return 0.4;
+  if (g >= 26) return 0.38;
+  if (g >= 24) return 0.39;
+  if (g >= 22) return 0.4;
+  if (g >= 20) return 0.41;
+  if (g >= 18) return 0.42;
+  if (g >= 16) return 0.43;
+  return 0.44;
+}
+
+/**
+ * Fill missing job inputs from the suggested defaults. Mutates `job`
+ * (already a copy) and returns the labelled defaultsApplied list.
+ * Only undefined/null fields are filled: an entered value — even a
+ * wrong one — is never replaced, it is reported as a need instead.
+ */
+function applyDuctDefaults(job, { table, units, pieces }) {
+  const applied = [];
+  const d = ductSuggestedDefaults(units);
+  const u = units;
+  const fill = (obj, key, value, field, why) => {
+    if (obj[key] === undefined || obj[key] === null) { obj[key] = value; applied.push({ field, value, why }); }
+  };
+  const chartPressures = [...new Set((table?.ductConstruction?.rows || []).map((r) => r.pressureClass).filter(pos))].sort((a, b) => a - b);
+  fill(job, "pressureClass", chartPressures[0] ?? 1, "job.pressureClass",
+    chartPressures.length ? `lowest pressure class in the chart (${chartPressures[0]} ${table.ductConstruction.pressureUnits}); confirm against the job's duct specification` : "1 (no chart to read a class from); confirm against the job's duct specification");
+  job.seam = { ...(job.seam || {}) };
+  fill(job.seam, "type", d.seam.type, "job.seam.type", "pittsburgh longitudinal seam; confirm against the shop's seam machine");
+  fill(job.seam, "pocket", d.seam.pocket, "job.seam.pocket", `suggested pocket allowance ${d.seam.pocket} ${u}; confirm against the shop's seam machine`);
+  fill(job.seam, "flange", d.seam.flange, "job.seam.flange", `suggested flange allowance ${d.seam.flange} ${u}; confirm against the shop's seam machine`);
+  job.connector = { ...(job.connector || {}) };
+  fill(job.connector, "type", d.connector.type, "job.connector.type", "slip-and-drive transverse connector");
+  fill(job.connector, "endAllowance", d.connector.endAllowance, "job.connector.endAllowance", `suggested end allowance ${d.connector.endAllowance} ${u} at each piece end; confirm against the shop's connector practice`);
+  fill(job.connector, "driveExtra", d.connector.driveExtra, "job.connector.driveExtra", `suggested drive turn-over ${d.connector.driveExtra} ${u} per drive cleat`);
+  job.stock = { ...(job.stock || {}) };
+  fill(job.stock, "width", d.stock.width, "job.stock.width", `suggested stock sheet ${d.stock.width} × ${d.stock.length} ${u}; confirm the sheet size on hand`);
+  fill(job.stock, "length", d.stock.length, "job.stock.length", `suggested stock sheet ${d.stock.width} × ${d.stock.length} ${u}; confirm the sheet size on hand`);
+  if (pieces.some((p) => p.kind === "rect_elbow" && p.style === "square_throat" && p.vaneSpacing === null)) {
+    fill(job, "vaneSpacing", d.vaneSpacing, "job.vaneSpacing", `suggested turning-vane spacing ${d.vaneSpacing} ${u} along the elbow diagonal; confirm with the shop`);
+  }
+  if (pieces.some((p) => p.kind === "round_elbow" || p.kind === "round_offset")) {
+    fill(job, "goreAllowance", d.goreAllowance, "job.goreAllowance", `suggested gore joint allowance ${d.goreAllowance} ${u}; confirm against the shop's adjustable-elbow lock`);
+  }
+  fill(job, "sizeBasis", "inside", "job.sizeBasis", "sizes read as inside (airway) dimensions");
+  if (pieces.some((p) => p.kind === "rect_straight")) {
+    fill(job, "construction", "two_L", "job.construction", "straight rectangular duct as two L-shaped halves");
+  }
+  job.bend = { ...(job.bend || {}) };
+  fill(job.bend, "rollKFactor", 0.5, "job.bend.rollKFactor", "rolled arcs developed on mid-thickness (K = 0.5)");
+  return applied;
+}
+
+const defaultAssumptions = (applied) => applied.map((a) => `DEFAULT (explicitly requested, to confirm): ${a.field} = ${typeof a.value === "object" ? JSON.stringify(a.value) : a.value} — ${a.why}`);
+
+function needsResult({ needs, job, pieces, chart, assumptions = [], table = null, defaultsApplied = [] }) {
   return {
     status: "needs_input",
     ...(isReference(table) ? { label: table.source.label } : {}),
     needs,
     message: `The takeoff needs ${needs.length} more input${needs.length === 1 ? "" : "s"} before it can compute anything: ${needs.map((n) => n.field).join(", ")}. Nothing was estimated in their place.`,
     inputs: { job, pieces },
+    defaultsApplied,
     chart,
-    assumptions: [...(isReference(table) ? [table.source.label] : []), ...BASE_ASSUMPTIONS, ...(table ? chartAssumptions(table) : []), ...assumptions],
+    assumptions: [...(isReference(table) ? [table.source.label] : []), ...BASE_ASSUMPTIONS, ...(table ? chartAssumptions(table) : []), ...defaultAssumptions(defaultsApplied), ...assumptions],
   };
 }
 
@@ -289,6 +365,11 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   job = job && typeof job === "object" ? job : {};
   const chart = table ? { ...(chartRef || {}), name: table.name, material: table.material, source: table.source, units: table.units, role: isReference(table) ? "reference" : "shop", ...(isReference(table) ? { label: table.source.label } : {}) } : null;
   const units = table?.units?.thickness ?? null;
+  // Explicit defaults only (job.useDefaults === true), on a copy so the
+  // caller's job object is never mutated; each one labelled in the result.
+  job = { ...job };
+  const useDefaults = job.useDefaults === true;
+  const defaultsApplied = useDefaults ? applyDuctDefaults(job, { table, units: units || "in", pieces: ps }) : [];
   if (table && job.units !== undefined && job.units !== units) fail("units_mismatch", `the shop chart is in ${units}; give the duct sizes in ${units} (job.units)`);
   const sizeBasis = job.sizeBasis === undefined ? "inside" : job.sizeBasis;
   if (!["inside", "outside"].includes(sizeBasis)) fail("job_input", 'job.sizeBasis must be "inside" (airway) or "outside"');
@@ -318,7 +399,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
   if (isReference(table) && job.reinforcement !== undefined && job.reinforcement !== null && job.reinforcement !== false) {
     needs.push({ field: "chart", why: `this job asks for reinforcement; "${table.name}" covers only duct that needs none. Save your shop's own chart (gauge and reinforcement by size and pressure class) with save-table and run it on that` });
   }
-  if (needs.length) return needsResult({ needs, job, pieces: ps, chart, table });
+  if (needs.length) return needsResult({ needs, job, pieces: ps, chart, table, defaultsApplied });
 
   // Chart rows for every piece; a class or size the chart does not cover is a need.
   const pc = job.pressureClass;
@@ -344,7 +425,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     if (r.status === "size_beyond_chart") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart at ${pc} ${pu} covers ${key.shape} up to ${r.largest} ${units}` });
     if (r.status === "size_between_bands") needs.push({ field: `chart.ductConstruction.${key.shape}`, why: `${at}: the shop chart at ${pc} ${pu} has ${key.shape} bands ${r.bands.join(", ")} (${units}); this size is between them` });
   });
-  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table });
+  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table, defaultsApplied });
 
   // Gauge rows: thickness, weight, and the bend radius / K-factor (job values first, then the chart).
   const gaugeInfo = new Map();
@@ -352,13 +433,25 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     const g = r.row.gauge;
     if (gaugeInfo.has(g)) continue;
     const look = lookupGauge({ table, gauge: g });
-    const R = job.bend?.insideRadius ?? look.results.minInsideRadius;
-    const K = job.bend?.kFactor ?? look.results.kFactor;
-    gaugeInfo.set(g, { look, T: look.results.thickness, R, K, rFrom: job.bend?.insideRadius !== undefined ? "job.bend.insideRadius" : "chart minInsideRadius", kFrom: job.bend?.kFactor !== undefined ? "job.bend.kFactor" : "chart kFactor" });
+    let R = job.bend?.insideRadius ?? look.results.minInsideRadius;
+    let K = job.bend?.kFactor ?? look.results.kFactor;
+    let rFrom = job.bend?.insideRadius !== undefined ? "job.bend.insideRadius" : "chart minInsideRadius";
+    let kFrom = job.bend?.kFactor !== undefined ? "job.bend.kFactor" : "chart kFactor";
+    if (useDefaults && !nonNeg(R)) {
+      R = look.results.thickness; // 1× thickness
+      rFrom = "default (explicitly requested): 1× thickness";
+      defaultsApplied.push({ field: `job.bend.insideRadius (gauge ${g})`, value: R, why: `suggested brake inside radius 1× thickness for gauge ${g} (${R} ${units}); confirm against the brake tooling` });
+    }
+    if (useDefaults && !(pos(K) && K <= 0.5)) {
+      K = ductDefaultKFactor(g);
+      kFrom = `default (explicitly requested): K-factor for gauge ${g}`;
+      defaultsApplied.push({ field: `job.bend.kFactor (gauge ${g})`, value: K, why: `suggested K-factor ${K} for gauge ${g} at a ~1×thickness radius; calibrate-k finds the shop's from a test bend` });
+    }
+    gaugeInfo.set(g, { look, T: look.results.thickness, R, K, rFrom, kFrom });
     if (!nonNeg(R)) needs.push({ field: "job.bend.insideRadius", why: `gauge ${g}: the chart gives no minimum inside radius; enter the radius your brake forms` });
     if (!(pos(K) && K <= 0.5)) needs.push({ field: "job.bend.kFactor", why: `gauge ${g}: the chart gives no K-factor; enter your shop's (calibrate-k finds it from a test bend)` });
   }
-  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table });
+  if (needs.length) return needsResult({ needs: dedupe(needs), job, pieces: ps, chart, table, defaultsApplied });
 
   const kRoll = job.bend?.rollKFactor ?? 0.5;
   if (!(pos(kRoll) && kRoll <= 0.5)) fail("job_input", "job.bend.rollKFactor must be in (0, 0.5]");
@@ -449,6 +542,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
     status: "complete",
     ...(isReference(table) ? { label: table.source.label } : {}),
     chart,
+    defaultsApplied,
     inputs: { job: { ...job, sizeBasis, construction, bend: { ...(job.bend || {}), rollKFactor: kRoll } }, pieces: ps },
     pieces: outPieces,
     cleats: cleatSummary,
@@ -466,6 +560,7 @@ export function ductTakeoff({ table = null, chartRef = null, job = {}, pieces = 
       ...(isReference(table) ? [table.source.label] : []),
       ...BASE_ASSUMPTIONS,
       ...chartAssumptions(table),
+      ...defaultAssumptions(defaultsApplied),
       `sizes are ${sizeBasis} dimensions${sizeBasis === "outside" ? " (converted to inside by subtracting 2·T)" : " (the airway)"}`,
       `straight rectangular duct is built as ${construction === "two_L" ? "two L-shaped halves, each with a pocket edge and a flange edge" : "one piece with three bends and one seam"}`,
       `rolled arcs (round duct, elbow wrappers, gores) use K_roll = ${kRoll}${job.bend?.rollKFactor === undefined ? " (mid-thickness, for a rolled radius much larger than the thickness)" : " (entered)"}`,
