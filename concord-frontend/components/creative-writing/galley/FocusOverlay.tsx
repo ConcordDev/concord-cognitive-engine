@@ -42,7 +42,7 @@ export function useFocusMode() {
   useEffect(() => {
     if (!on) return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); setOn(false); }
+      if (e.key === 'Escape') { e.preventDefault(); set(false); }
     };
     window.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -51,7 +51,7 @@ export function useFocusMode() {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [on]);
+  }, [on, set]);
 
   return { on, enter, exit, editorRef };
 }

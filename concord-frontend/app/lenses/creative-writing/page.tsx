@@ -32,6 +32,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -445,17 +446,17 @@ export default function CreativeWritingPage() {
         </header>
 
         {homeTab === 'manuscripts' && (
-          <div role="tabpanel" id="cw-home-panel-manuscripts" aria-labelledby="cw-home-tab-manuscripts" data-testid="creative-writing-studio" className="px-4 pt-4">
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} role="tabpanel" id="cw-home-panel-manuscripts" aria-labelledby="cw-home-tab-manuscripts" data-testid="creative-writing-studio" className="px-4 pt-4">
             <CreativeWritingSection openRequest={openRequest} />
             <p className="gl-mono mt-3">
               Writing a book? Start a manuscript above — chapters, scenes, characters and compile all live there.
               For a short piece, use Quick pages.
             </p>
-          </div>
+          </motion.div>
         )}
 
         {homeTab === 'quick' && (
-        <div role="tabpanel" id="cw-home-panel-quick" aria-labelledby="cw-home-tab-quick">
+        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} role="tabpanel" id="cw-home-panel-quick" aria-labelledby="cw-home-tab-quick">
         <SaveBar
           testId="creative-writing-savebar"
           variant="galley"
@@ -587,7 +588,7 @@ export default function CreativeWritingPage() {
             {bodyField}
           </FocusOverlay>
         ) : null}
-        </div>
+        </motion.div>
         )}
 
       </div>

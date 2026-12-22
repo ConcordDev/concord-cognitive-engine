@@ -221,11 +221,13 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
   // Leaving the binder flushes whatever is still unsaved.
   useEffect(() => () => {
     const pending = pendingRef.current;
+    // Queue behind any autosave still in flight, so an older write can't land last.
     pending.forEach((d) => {
-      void lensRun('creative-writing', 'scene-update', {
+      const flush = () => lensRun('creative-writing', 'scene-update', {
         sceneId: d.id, title: d.title, synopsis: d.synopsis || '',
         status: d.status, povCharacterId: d.povCharacterId,
-      }).then(() => lensRun('creative-writing', 'scene-write', { sceneId: d.id, content: d.content }));
+      }).then(() => lensRun('creative-writing', 'scene-write', { sceneId: d.id, content: d.content })).then(() => true, () => false);
+      saveChainRef.current = saveChainRef.current.then(flush, flush);
     });
   }, []);
 
@@ -270,7 +272,8 @@ export function CwBinderPanel({ projectId, onChange, openSceneId }: { projectId:
   };
   const restoreSnapshot = async (id: string) => {
     // Keep what is on screen safe first, then let the restore replace it.
-    if (draft && dirty) await persistDraft(draft);
+    // If that save fails, stop: restoring would throw the unsaved words away.
+    if (draft && dirty) { const ok = await persistDraft(draft); if (!ok) return; }
     const r = await lensRun('creative-writing', 'snapshot-restore', { id });
     if (r.data?.ok === false) { setSceneExtrasError(r.data.error || 'Could not restore that snapshot.'); return; }
     pendingRef.current.delete(selected); syncUnsaved();
