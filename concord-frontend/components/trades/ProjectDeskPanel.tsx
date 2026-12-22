@@ -60,6 +60,8 @@ import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/common/EmptyState';
 import { showToast } from '@/components/common/Toasts';
 import { VisionAnalyzeButton } from '@/components/common/VisionAnalyzeButton';
+import { shrinkPhoto } from '@/lib/media/shrink-photo';
+import { useJobDesk } from './useJobDesk';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
 // ---------------------------------------------------------------------------
@@ -132,8 +134,28 @@ interface PhotoEntry {
   date: string;
   location: string;
   notes: string;
-  filename: string;
+  /** The stored picture, from job-photos-add. Older entries have none. */
+  photoId?: string;
 }
+
+interface DeskFields {
+  phases: JobPhase[];
+  changeOrders: ChangeOrder[];
+  timeEntries: TimeEntry[];
+  materialEntries: MaterialEntry[];
+  photos: PhotoEntry[];
+  estimateLineItems: EstimateLineItem[];
+  estimateTaxRate: number;
+}
+
+const EMPTY_DESK: DeskFields = { phases: [], changeOrders: [], timeEntries: [], materialEntries: [], photos: [], estimateLineItems: [], estimateTaxRate: 8.25 };
+
+const serverError = (res: unknown): string | null => {
+  const body = (res as { data?: { ok?: boolean; error?: string; result?: { ok?: boolean; error?: string } } } | undefined)?.data;
+  if (body?.ok === false) return String(body.error || 'The server refused that.');
+  if (body?.result?.ok === false) return String(body.result.error || 'The server refused that.');
+  return null;
+};
 
 interface TradesArtifact {
   name: string;
@@ -162,6 +184,7 @@ interface TradesArtifact {
   // Estimate-specific
   lineItems?: { description: string; qty: number; unitCost: number }[];
   estimateLineItems?: EstimateLineItem[];
+  estimateTaxRate?: number;
   // Materials-specific
   supplier?: string;
   items?: { material: string; qty: number; unit: string; cost: number }[];
@@ -226,6 +249,8 @@ const genId = () => `local-${Date.now()}-${++_idCounter}`;
 // Component
 // ---------------------------------------------------------------------------
 
+const focusOnOpen = (el: HTMLDivElement | null) => { if (el && !el.contains(document.activeElement)) el.focus(); };
+
 export default function ProjectDeskPanel() {
   // ----- Top-level navigation -----
   const [activeTab, setActiveTab] = useState<ModeTab>('jobs');
@@ -235,7 +260,10 @@ export default function ProjectDeskPanel() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<LensItem<TradesArtifact> | null>(null);
   const [showDashboard, setShowDashboard] = useState(false);
-  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  // The opened row itself, so the tools keep working on it when the tab changes.
+  const [selectedItem, setSelectedItem] = useState<LensItem<TradesArtifact> | null>(null);
+  const selectedJobId = selectedItem?.id ?? null;
+  const [converting, setConverting] = useState(false);
 
   // ── Keyboard shortcuts (ServiceTitan / Buildertrend idiom) ────────
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -273,16 +301,12 @@ export default function ProjectDeskPanel() {
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
 
   // ----- Estimate Builder state -----
-  const [estLineItems, setEstLineItems] = useState<EstimateLineItem[]>([]);
-  const [estTaxRate, setEstTaxRate] = useState(8.25);
 
   // ----- Change Order state -----
-  const [changeOrders, setChangeOrders] = useState<ChangeOrder[]>([]);
   const [coDescription, setCoDescription] = useState('');
   const [coCostImpact, setCoCostImpact] = useState('');
 
   // ----- Time Tracking state -----
-  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
   const [teWorker, setTeWorker] = useState('');
   const [teDate, setTeDate] = useState('');
   const [teClockIn, setTeClockIn] = useState('');
@@ -290,13 +314,11 @@ export default function ProjectDeskPanel() {
   const [teRate, setTeRate] = useState('45');
 
   // ----- Job Timeline / Phase state -----
-  const [phases, setPhases] = useState<JobPhase[]>([]);
   const [phaseName, setPhaseName] = useState('');
   const [phaseStart, setPhaseStart] = useState('');
   const [phaseEnd, setPhaseEnd] = useState('');
 
   // ----- Materials Tracker state -----
-  const [matEntries, setMatEntries] = useState<MaterialEntry[]>([]);
   const [matName, setMatName] = useState('');
   const [matSupplier, setMatSupplier] = useState('');
   const [matQty, setMatQty] = useState('');
@@ -304,10 +326,14 @@ export default function ProjectDeskPanel() {
   const [matUnitCost, setMatUnitCost] = useState('');
 
   // ----- Photo Documentation state -----
-  const [photoEntries, setPhotoEntries] = useState<PhotoEntry[]>([]);
   const [photoPhase, setPhotoPhase] = useState<PhotoPhase>('before');
   const [photoLocation, setPhotoLocation] = useState('');
   const [photoNotes, setPhotoNotes] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({});
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   // ----- Invoice Generator state -----
   const [invLineItems, setInvLineItems] = useState<Array<{ description: string; quantity: number; unitPrice: number }>>([{ description: '', quantity: 1, unitPrice: 0 }]);
@@ -327,10 +353,25 @@ export default function ProjectDeskPanel() {
 
   const runAction = useRunArtifact('trades');
 
+  const [domainJobs, setDomainJobs] = useState<LensItem<TradesArtifact>[]>([]);
+
+  // ----- Job tools: kept on the job, in whichever store it lives in -----
+  const isDomainJob = (id: string) => domainJobs.some((d) => d.id === id);
+  const desk = useJobDesk<DeskFields>(EMPTY_DESK, async (id, fields) => {
+    if (isDomainJob(id)) {
+      const refused = serverError(await lensRun('trades', 'job-desk-save', { id, desk: fields }));
+      if (refused) throw new Error(refused);
+      setDomainJobs((prev) => prev.map((d) => d.id === id ? { ...d, data: { ...d.data, ...fields } } : d));
+    } else {
+      const res = await update(id, { data: fields }) as { ok?: boolean; error?: string } | undefined;
+      if (res?.ok === false) throw new Error(String(res.error || 'The server refused that.'));
+    }
+  });
+  const { phases, changeOrders, timeEntries, materialEntries: matEntries, photos: photoEntries, estimateLineItems: estLineItems, estimateTaxRate: estTaxRate } = desk.fields;
+
   // Workbench jobs live in the trades domain store (job-list), not the
   // generic lens-artifact store this panel reads; merge them into the Jobs
   // tab so a Workbench job appears here (FIX-trades-002).
-  const [domainJobs, setDomainJobs] = useState<LensItem<TradesArtifact>[]>([]);
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -359,6 +400,7 @@ export default function ProjectDeskPanel() {
             client: String(j.customerName || ''),
             address: '', phone: '', value: 0,
             startDate: String(j.scheduledFor || ''), endDate: '', notes: '',
+            ...((j.desk || {}) as Partial<TradesArtifact>),
           },
         })));
       } catch { /* domain jobs are additive; artifact jobs still render */ }
@@ -389,9 +431,9 @@ export default function ProjectDeskPanel() {
   }, [displayItems, searchQuery, filterStatus]);
 
   const selectedJob = useMemo(() => {
-    if (!selectedJobId) return null;
-    return displayItems.find(i => i.id === selectedJobId) || null;
-  }, [displayItems, selectedJobId]);
+    if (!selectedItem) return null;
+    return displayItems.find(i => i.id === selectedItem.id) || selectedItem;
+  }, [displayItems, selectedItem]);
 
   // ---------------------------------------------------------------------------
   // Editor helpers
@@ -434,15 +476,40 @@ export default function ProjectDeskPanel() {
     setEditorOpen(true);
   };
 
+  const loadPhotos = async (jobId: string) => {
+    try {
+      const r = await lensRun('trades', 'job-photos-list', { jobId });
+      const list = (r.data as { result?: { photos?: { id: string; url: string }[] } })?.result?.photos || [];
+      setPhotoUrls((prev) => ({ ...prev, ...Object.fromEntries(list.map((ph) => [ph.id, ph.url])) }));
+    } catch { setPhotoError('The pictures could not be loaded.'); }
+  };
+
   const selectJobForDetail = (item: LensItem<TradesArtifact>) => {
-    setSelectedJobId(item.id);
+    setSelectedItem(item);
     const d = item.data as unknown as TradesArtifact;
-    setPhases(d.phases || []);
-    setChangeOrders(d.changeOrders || []);
-    setTimeEntries(d.timeEntries || []);
-    setMatEntries(d.materialEntries || []);
-    setPhotoEntries(d.photos || []);
-    setEstLineItems(d.estimateLineItems || []);
+    desk.open(item.id, {
+      phases: d.phases, changeOrders: d.changeOrders, timeEntries: d.timeEntries, materialEntries: d.materialEntries,
+      photos: d.photos, estimateLineItems: d.estimateLineItems, estimateTaxRate: d.estimateTaxRate,
+    });
+    setPhotoUrls({});
+    if (d.photos?.some((ph) => ph.photoId)) void loadPhotos(item.id);
+  };
+
+  // A Workbench job has its own fields and statuses; the rest is kept beside them.
+  const saveDomainJob = async (item: LensItem<TradesArtifact>) => {
+    const before = item.data as unknown as TradesArtifact;
+    const toWorkbench: Partial<Record<Status, string>> = { quoted: 'unassigned', approved: 'dispatched', in_progress: 'on-site', completed: 'completed', invoiced: 'invoiced' };
+    if (formStatus !== before.status && !toWorkbench[formStatus]) throw new Error(`Workbench jobs have no "${STATUS_CONFIG[formStatus].label}" step.`);
+    const details = {
+      description: formDescription, address: formAddress, phone: formPhone, email: formEmail, value: parseFloat(formValue) || 0,
+      startDate: formStartDate, endDate: formEndDate, trade: formTrade, notes: formNotes, foremanAssigned: formForeman,
+    };
+    const refused = serverError(await lensRun('trades', 'job-desk-save', { id: item.id, desk: details }))
+      || (formStatus !== before.status ? serverError(await lensRun('trades', 'job-update-status', { id: item.id, status: toWorkbench[formStatus] })) : null);
+    if (refused) throw new Error(refused);
+    const number = item.title.match(/^JOB-\d+/)?.[0] || '';
+    const title = `${number} ${formDescription.trim()}`.trim();
+    setDomainJobs((prev) => prev.map((d) => d.id === item.id ? { ...d, title, meta: { ...d.meta, status: formStatus }, data: { ...d.data, ...details, name: title, status: formStatus } } : d));
   };
 
   const handleSave = async () => {
@@ -471,12 +538,17 @@ export default function ProjectDeskPanel() {
       } as unknown as Partial<TradesArtifact>,
       meta: { status: formStatus, tags: [activeArtifactType, formTrade] },
     };
-    if (editingItem) {
-      await update(editingItem.id, payload);
-    } else {
-      await create(payload);
+    try {
+      if (editingItem && isDomainJob(editingItem.id)) {
+        await saveDomainJob(editingItem);
+      } else {
+        const res = await (editingItem ? update(editingItem.id, payload) : create(payload)) as { ok?: boolean; error?: string } | undefined;
+        if (res?.ok === false) throw new Error(String(res.error || 'The server refused that.'));
+      }
+      setEditorOpen(false);
+    } catch (e) {
+      setSaveError(`Not saved. ${e instanceof Error ? e.message : ''}`.trim());
     }
-    setEditorOpen(false);
   };
 
   // FIX-trades-002: domain-store jobs (merged in from job-list) do not exist
@@ -549,6 +621,10 @@ export default function ProjectDeskPanel() {
 
   const calculateEstimate = (item: LensItem<TradesArtifact>) => {
     const d = item.data as unknown as TradesArtifact;
+    if (d.estimateLineItems?.length) {
+      const subtotal = d.estimateLineItems.reduce((sum, li) => sum + li.qty * li.unitCost * (1 + li.markupPct / 100), 0);
+      return subtotal * (1 + (d.estimateTaxRate ?? EMPTY_DESK.estimateTaxRate) / 100);
+    }
     const lineItems = d.lineItems || [];
     return lineItems.reduce((sum, li) => sum + li.qty * li.unitCost, 0);
   };
@@ -601,7 +677,7 @@ export default function ProjectDeskPanel() {
   // ---------------------------------------------------------------------------
 
   const addEstLineItem = () => {
-    setEstLineItems(prev => [...prev, {
+    desk.edit('estimateLineItems', prev => [...prev, {
       id: genId(),
       description: '',
       category: 'materials',
@@ -612,11 +688,55 @@ export default function ProjectDeskPanel() {
   };
 
   const updateEstLineItem = (id: string, field: keyof EstimateLineItem, value: string | number) => {
-    setEstLineItems(prev => prev.map(li => li.id === id ? { ...li, [field]: value } : li));
+    desk.edit('estimateLineItems', prev => prev.map(li => li.id === id ? { ...li, [field]: value } : li));
   };
 
   const removeEstLineItem = (id: string) => {
-    setEstLineItems(prev => prev.filter(li => li.id !== id));
+    desk.edit('estimateLineItems', prev => prev.filter(li => li.id !== id));
+  };
+
+  const convertToJob = async () => {
+    if (!selectedJob || converting) return;
+    setConverting(true);
+    const from = selectedJob.data as unknown as TradesArtifact;
+    const title = from.name || selectedJob.title;
+    try {
+      const res = await create({
+        title,
+        type: 'Job',
+        data: {
+          ...from, name: title, type: 'Job', status: 'approved', value: Math.round(estBuilderTotals.total * 100) / 100,
+          estimateLineItems: estLineItems, estimateTaxRate: estTaxRate,
+        },
+        meta: { status: 'approved', tags: ['Job', from.trade || 'General'], fromEstimate: selectedJob.id },
+      } as Parameters<typeof create>[0]) as { ok?: boolean; error?: string; artifact?: LensItem<TradesArtifact> } | undefined;
+      if (res?.ok === false || !res?.artifact) throw new Error(res?.error || 'The server did not confirm the new job.');
+      setActiveTab('jobs');
+      selectJobForDetail(res.artifact);
+      showToast('success', `Job created: ${title}, ${fmtCurrency(estBuilderTotals.total)}`);
+    } catch (e) {
+      showToast('error', `No job was created. ${e instanceof Error ? e.message : ''}`.trim());
+    } finally { setConverting(false); }
+  };
+
+  const applyAsJobPrice = async () => {
+    if (!selectedJob || converting) return;
+    setConverting(true);
+    const value = Math.round(estBuilderTotals.total * 100) / 100;
+    try {
+      if (isDomainJob(selectedJob.id)) {
+        const refused = serverError(await lensRun('trades', 'job-desk-save', { id: selectedJob.id, desk: { value } }));
+        if (refused) throw new Error(refused);
+        setDomainJobs((prev) => prev.map((d) => d.id === selectedJob.id ? { ...d, data: { ...d.data, value } } : d));
+      } else {
+        const res = await update(selectedJob.id, { data: { value } }) as { ok?: boolean; error?: string } | undefined;
+        if (res?.ok === false) throw new Error(res.error);
+      }
+      setSelectedItem((prev) => prev && { ...prev, data: { ...prev.data, value } });
+      showToast('success', `Job price set to ${fmtCurrency(value)}`);
+    } catch (e) {
+      showToast('error', `The price was not changed. ${e instanceof Error ? e.message : ''}`.trim());
+    } finally { setConverting(false); }
   };
 
   // ---------------------------------------------------------------------------
@@ -625,7 +745,7 @@ export default function ProjectDeskPanel() {
 
   const addChangeOrder = () => {
     if (!coDescription) return;
-    setChangeOrders(prev => [...prev, {
+    desk.edit('changeOrders', prev => [...prev, {
       id: genId(),
       description: coDescription,
       costImpact: parseFloat(coCostImpact) || 0,
@@ -637,7 +757,7 @@ export default function ProjectDeskPanel() {
   };
 
   const updateChangeOrderStatus = (id: string, status: ChangeOrderStatus) => {
-    setChangeOrders(prev => prev.map(co => co.id === id ? { ...co, status, dateResolved: status !== 'pending' ? new Date().toISOString().split('T')[0] : undefined } : co));
+    desk.edit('changeOrders', prev => prev.map(co => co.id === id ? { ...co, status, dateResolved: status !== 'pending' ? new Date().toISOString().split('T')[0] : undefined } : co));
   };
 
   // ---------------------------------------------------------------------------
@@ -648,9 +768,11 @@ export default function ProjectDeskPanel() {
     if (!teWorker || !teDate || !teClockIn || !teClockOut) return;
     const [inH, inM] = teClockIn.split(':').map(Number);
     const [outH, outM] = teClockOut.split(':').map(Number);
-    const hours = Math.max(0, (outH + outM / 60) - (inH + inM / 60));
+    // A clock-out earlier than the clock-in is a shift that ran past midnight.
+    const span = (outH + outM / 60) - (inH + inM / 60);
+    const hours = span < 0 ? span + 24 : span;
     const isOvertime = hours > 8;
-    setTimeEntries(prev => [...prev, {
+    desk.edit('timeEntries', prev => [...prev, {
       id: genId(),
       worker: teWorker,
       date: teDate,
@@ -670,7 +792,7 @@ export default function ProjectDeskPanel() {
 
   const addPhase = () => {
     if (!phaseName || !phaseStart || !phaseEnd) return;
-    setPhases(prev => [...prev, {
+    desk.edit('phases', prev => [...prev, {
       id: genId(),
       name: phaseName,
       startDate: phaseStart,
@@ -683,11 +805,11 @@ export default function ProjectDeskPanel() {
   };
 
   const updatePhaseStatus = (id: string, status: PhaseStatus) => {
-    setPhases(prev => prev.map(p => p.id === id ? { ...p, status } : p));
+    desk.edit('phases', prev => prev.map(p => p.id === id ? { ...p, status } : p));
   };
 
   const toggleMilestone = (id: string) => {
-    setPhases(prev => prev.map(p => p.id === id ? { ...p, isMilestone: !p.isMilestone } : p));
+    desk.edit('phases', prev => prev.map(p => p.id === id ? { ...p, isMilestone: !p.isMilestone } : p));
   };
 
   // ---------------------------------------------------------------------------
@@ -696,7 +818,7 @@ export default function ProjectDeskPanel() {
 
   const addMaterialEntry = () => {
     if (!matName) return;
-    setMatEntries(prev => [...prev, {
+    desk.edit('materialEntries', prev => [...prev, {
       id: genId(),
       name: matName,
       supplier: matSupplier,
@@ -712,24 +834,50 @@ export default function ProjectDeskPanel() {
   };
 
   const updateMaterialStatus = (id: string, deliveryStatus: MaterialEntry['deliveryStatus']) => {
-    setMatEntries(prev => prev.map(m => m.id === id ? { ...m, deliveryStatus } : m));
+    desk.edit('materialEntries', prev => prev.map(m => m.id === id ? { ...m, deliveryStatus } : m));
   };
 
   // ---------------------------------------------------------------------------
   // Photo Documentation helpers
   // ---------------------------------------------------------------------------
 
-  const addPhotoEntry = () => {
-    setPhotoEntries(prev => [...prev, {
-      id: genId(),
-      phase: photoPhase,
-      date: new Date().toISOString().split('T')[0],
-      location: photoLocation || 'Unspecified',
-      notes: photoNotes,
-      filename: `photo_${Date.now()}.jpg`,
-    }]);
-    setPhotoNotes('');
-    setPhotoLocation('');
+  const addPhotoEntry = async () => {
+    if (!selectedJob || photoBusy) return;
+    if (!photoFile && !photoNotes.trim() && !photoLocation.trim()) { setPhotoError('Add a picture, a place or a note.'); return; }
+    setPhotoBusy(true); setPhotoError('');
+    try {
+      let photoId: string | undefined;
+      if (photoFile) {
+        const url = await shrinkPhoto(photoFile);
+        const res = await lensRun('trades', 'job-photos-add', { jobId: selectedJob.id, url, caption: photoNotes, kind: photoPhase === 'during' ? 'general' : photoPhase });
+        const refused = serverError(res);
+        const id = (res.data as { result?: { photo?: { id?: string } } })?.result?.photo?.id;
+        if (refused || !id) throw new Error(refused || 'The picture was not saved.');
+        photoId = id;
+        setPhotoUrls((prev) => ({ ...prev, [id]: url }));
+      }
+      desk.edit('photos', prev => [...prev, {
+        id: genId(),
+        phase: photoPhase,
+        date: new Date().toISOString().split('T')[0],
+        location: photoLocation || 'Unspecified',
+        notes: photoNotes,
+        ...(photoId ? { photoId } : {}),
+      }]);
+      setPhotoNotes(''); setPhotoLocation(''); setPhotoFile(null);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    } catch (e) {
+      setPhotoError(e instanceof Error ? e.message : 'The picture was not saved.');
+    } finally { setPhotoBusy(false); }
+  };
+
+  const removePhotoEntry = async (entry: PhotoEntry) => {
+    setPhotoError('');
+    if (entry.photoId) {
+      const refused = await lensRun('trades', 'job-photos-delete', { id: entry.photoId }).then(serverError, () => 'The server did not answer.');
+      if (refused && refused !== 'photo not found') { setPhotoError(`The picture was not deleted. ${refused}`); return; }
+    }
+    desk.edit('photos', prev => prev.filter(p => p.id !== entry.id));
   };
 
   // ---------------------------------------------------------------------------
@@ -906,7 +1054,7 @@ export default function ProjectDeskPanel() {
                     <button onClick={() => toggleMilestone(phase.id)} className={cn(ds.btnSmall, 'text-gray-400 hover:text-yellow-400 opacity-0 group-hover:opacity-100')} aria-label="Favorite">
                       <Star className="w-3 h-3" />
                     </button>
-                    <button onClick={() => setPhases(prev => prev.filter(p => p.id !== phase.id))} className={cn(ds.btnSmall, 'text-gray-400 hover:text-red-400 opacity-0 group-hover:opacity-100')} aria-label="Close">
+                    <button onClick={() => desk.edit('phases', prev => prev.filter(p => p.id !== phase.id))} className={cn(ds.btnSmall, 'text-gray-400 hover:text-red-400 opacity-0 group-hover:opacity-100')} aria-label="Close">
                       <X className="w-3 h-3" />
                     </button>
                   </div>
@@ -949,9 +1097,15 @@ export default function ProjectDeskPanel() {
             <button onClick={addEstLineItem} className={ds.btnPrimary}>
               <Plus className="w-4 h-4" /> Add Line Item
             </button>
-            <button onClick={() => { /* Convert to job */ }} className={ds.btnSecondary}>
-              <ArrowRight className="w-4 h-4" /> Convert to Job
-            </button>
+            {(selectedJob?.data as unknown as TradesArtifact | undefined)?.type === 'Estimate' ? (
+              <button onClick={() => { void convertToJob(); }} disabled={converting || estLineItems.length === 0} className={ds.btnSecondary}>
+                <ArrowRight className="w-4 h-4" /> {converting ? 'Creating…' : 'Convert to Job'}
+              </button>
+            ) : (
+              <button onClick={() => { void applyAsJobPrice(); }} disabled={converting || estLineItems.length === 0} className={ds.btnSecondary}>
+                <ArrowRight className="w-4 h-4" /> Use as Job Price
+              </button>
+            )}
           </div>
         </div>
 
@@ -1071,7 +1225,7 @@ export default function ProjectDeskPanel() {
                   <input
                     type="number"
                     value={estTaxRate}
-                    onChange={e => setEstTaxRate(parseFloat(e.target.value) || 0)}
+                    onChange={e => desk.edit('estimateTaxRate', () => parseFloat(e.target.value) || 0)}
                     className={cn(ds.input, 'w-20 text-xs py-1 text-right')}
                     step="0.01"
                   />
@@ -1287,7 +1441,7 @@ export default function ProjectDeskPanel() {
                       {te.isOvertime && <AlertTriangle className="w-4 h-4 text-red-400 mx-auto" />}
                     </td>
                     <td className="py-2 px-3">
-                      <button onClick={() => setTimeEntries(prev => prev.filter(t => t.id !== te.id))} className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} aria-label="Delete">
+                      <button onClick={() => desk.edit('timeEntries', prev => prev.filter(t => t.id !== te.id))} className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} aria-label="Delete">
                         <Trash2 className="w-3 h-3" />
                       </button>
                     </td>
@@ -1557,7 +1711,7 @@ export default function ProjectDeskPanel() {
                         </select>
                       </td>
                       <td className="py-2 px-3">
-                        <button onClick={() => setMatEntries(prev => prev.filter(x => x.id !== m.id))} className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} aria-label="Delete">
+                        <button onClick={() => desk.edit('materialEntries', prev => prev.filter(x => x.id !== m.id))} className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} aria-label="Delete">
                           <Trash2 className="w-3 h-3" />
                         </button>
                       </td>
@@ -1642,10 +1796,15 @@ export default function ProjectDeskPanel() {
               <label className={ds.label}>Notes</label>
               <input value={photoNotes} onChange={e => setPhotoNotes(e.target.value)} className={ds.input} placeholder="Description of what was documented..." />
             </div>
-            <button onClick={addPhotoEntry} className={ds.btnPrimary}>
-              <Camera className="w-4 h-4" /> Log Entry
+            <div className="w-full sm:w-auto">
+              <label className={ds.label} htmlFor="trades-photo-file">Picture</label>
+              <input id="trades-photo-file" ref={photoInputRef} type="file" accept="image/*" onChange={e => setPhotoFile(e.target.files?.[0] || null)} className="block text-xs text-gray-300" />
+            </div>
+            <button onClick={() => { void addPhotoEntry(); }} disabled={photoBusy} className={ds.btnPrimary}>
+              <Camera className="w-4 h-4" /> {photoBusy ? 'Saving…' : 'Log Entry'}
             </button>
           </div>
+          {photoError && <p role="alert" className="text-sm text-red-300">{photoError}</p>}
 
           {/* Photo entries by phase */}
           {photoEntries.length === 0 ? (
@@ -1672,21 +1831,20 @@ export default function ProjectDeskPanel() {
                     <div className={ds.grid3}>
                       {entries.map(entry => (
                         <div key={entry.id} className="p-3 rounded-lg bg-lattice-elevated/30 hover:bg-lattice-elevated/50 group">
-                          {/* Placeholder for actual photo */}
-                          <div className="aspect-video rounded-lg bg-lattice-surface border border-lattice-border flex items-center justify-center mb-2">
-                            <Camera className="w-8 h-8 text-gray-400" />
-                          </div>
+                          {entry.photoId && photoUrls[entry.photoId] && (
+                            // eslint-disable-next-line @next/next/no-img-element -- a stored data URL, nothing for next/image to fetch
+                            <img src={photoUrls[entry.photoId]} alt={entry.notes || `${cfg.label}: ${entry.location}`} className="aspect-video w-full object-cover rounded-lg mb-2" />
+                          )}
                           <div className="flex items-start justify-between">
                             <div>
                               <p className="text-sm text-white">{entry.location}</p>
                               <p className={ds.textMuted}>{entry.date}</p>
                               {entry.notes && <p className="text-xs text-gray-400 mt-1">{entry.notes}</p>}
                             </div>
-                            <button onClick={() => setPhotoEntries(prev => prev.filter(p => p.id !== entry.id))} className={cn(ds.btnSmall, 'text-gray-400 hover:text-red-400 opacity-0 group-hover:opacity-100')} aria-label="Delete">
+                            <button onClick={() => { void removePhotoEntry(entry); }} className={cn(ds.btnSmall, 'text-gray-400 hover:text-red-400 opacity-0 group-hover:opacity-100')} aria-label="Delete">
                               <Trash2 className="w-3 h-3" />
                             </button>
                           </div>
-                          <p className={cn(ds.textMono, 'text-[10px] text-gray-400 mt-1')}>{entry.filename}</p>
                         </div>
                       ))}
                     </div>
@@ -1801,7 +1959,7 @@ export default function ProjectDeskPanel() {
                   <span onClick={e => e.stopPropagation()}>
                     <StickyDeleteConfirm onConfirm={() => handleDelete(item)} armLabel={<><Trash2 className="w-3 h-3" /> Delete</>} armAriaLabel="Delete job" confirmLabel="Delete this job?" className={cn(ds.btnSmall, 'text-red-400 hover:text-red-300')} />
                   </span>
-                  {activeTab === 'jobs' && (
+                  {['jobs', 'estimates', 'materials'].includes(activeTab) && (
                     <button onClick={e => { e.stopPropagation(); selectJobForDetail(item); }} className={cn(ds.btnSmall, 'text-neon-cyan hover:text-white ml-auto')}>
                       <Layers className="w-3 h-3" /> Detail
                     </button>
@@ -1831,13 +1989,13 @@ export default function ProjectDeskPanel() {
     // FIRST tab stop in the dialog, so a keyboard user pressing Enter on it
     // closed the dialog silently, bypassing handleSave's 'A job needs a
     // name.' validation. Neither is a control: the backdrop keeps mouse
-    // click-to-close only, the panel keeps its click stopPropagation, and
+    // click-to-close (a click inside the panel is ignored), Escape closes it, and
     // Tab now runs Close -> Title -> ... -> Cancel -> Create, where Enter
     // on Create runs the validation.
     return (
-      <div className={ds.modalBackdrop} onClick={() => setEditorOpen(false)}>
+      <div className={ds.modalBackdrop} onClick={(e) => { if (!(e.target as Element).closest('[role="dialog"]')) setEditorOpen(false); }} onKeyDown={(e) => { if (e.key === 'Escape') setEditorOpen(false); }}>
         <div className={ds.modalContainer}>
-          <div className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto')} onClick={e => e.stopPropagation()}>
+          <div ref={focusOnOpen} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${editingItem ? 'Edit' : 'New'} ${activeArtifactType}`} className={cn(ds.modalPanel, 'max-w-2xl max-h-[85vh] overflow-y-auto focus:outline-none')}>
             <div className="flex items-center justify-between p-6 border-b border-lattice-border">
               <h2 className={ds.heading2}>
                 {editingItem ? `Edit ${activeArtifactType}` : `New ${activeArtifactType}`}
@@ -2275,6 +2433,42 @@ export default function ProjectDeskPanel() {
   const visibleSubViews = SUB_VIEW_TABS.filter(sv => !sv.forTabs || sv.forTabs.includes(activeTab));
 
   const renderSubViewContent = () => {
+    const needsJob = subView !== 'list' && subView !== 'invoiceGenerator';
+    if (needsJob && !selectedJob) return renderJobPicker();
+    return (
+      <>
+        {needsJob && (
+          <p role={desk.save === 'error' ? 'alert' : 'status'} className={cn('text-xs mb-2', desk.save === 'error' ? 'text-red-300' : 'text-gray-400')}>
+            {desk.save === 'saving' && 'Saving…'}
+            {desk.save === 'saved' && 'Saved to this job'}
+            {desk.save === 'error' && (
+              <>Not saved: {desk.error} <button onClick={() => { void desk.flush(); }} className="underline text-red-200">Try again</button></>
+            )}
+          </p>
+        )}
+        {renderTool()}
+      </>
+    );
+  };
+
+  const renderJobPicker = () => (
+    <div className={cn(ds.panel, 'space-y-3')}>
+      <h3 className={ds.heading3}>Which job is this for?</h3>
+      {displayItems.length === 0 ? (
+        <p className={ds.textMuted}>Nothing here yet. Add one from the list first, then come back.</p>
+      ) : (
+        <ul className="space-y-1">
+          {displayItems.map((item) => (
+            <li key={item.id}>
+              <button onClick={() => selectJobForDetail(item)} className="w-full text-left px-3 py-2 rounded-lg bg-lattice-elevated/30 hover:bg-lattice-elevated/50 text-sm text-white">{item.title}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+
+  const renderTool = () => {
     switch (subView) {
       case 'timeline': return renderTimeline();
       case 'estimateBuilder': return renderEstimateBuilder();
@@ -2337,7 +2531,7 @@ export default function ProjectDeskPanel() {
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-neon-cyan/10 border border-neon-cyan/30">
               <CircleDot className="w-3 h-3 text-neon-cyan" />
               <span className="text-xs text-neon-cyan truncate max-w-[160px]">{selectedJob.title}</span>
-              <button onClick={() => setSelectedJobId(null)} className="text-neon-cyan/60 hover:text-neon-cyan" aria-label="Close">
+              <button onClick={() => setSelectedItem(null)} className="text-neon-cyan/60 hover:text-neon-cyan" aria-label="Close">
                 <X className="w-3 h-3" />
               </button>
             </div>
