@@ -12,7 +12,7 @@ import { actionsFor, askModel, jsonIn } from "./act.js";
 import { findPassages, wordsOf } from "./claims.js";
 
 const LIMIT = { pages: 3000, page: 30_000, chars: 6_000_000, passage: 1100, papers: 12, perPaper: 4, question: 500 };
-const owner = (userId) => `u${crypto.createHash("sha256").update(String(userId)).digest("hex").slice(0, 32)}`;
+export const owner = (userId) => `u${crypto.createHash("sha256").update(String(userId)).digest("hex").slice(0, 32)}`;
 
 /** PDF text as sentences: words split across lines are joined, line breaks go. */
 const tidy = (t) => String(t || "").slice(0, LIMIT.page).replace(/\p{Cc}/gu, (c) => (c === "\n" ? c : " ")).replace(/(\p{Ll})[-\u00ad] *\n *(?=\p{Ll})/gu, "$1").replace(/\s+/g, " ").trim();

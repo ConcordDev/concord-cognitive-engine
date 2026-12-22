@@ -15,7 +15,6 @@ import { Group, NewGroup } from './Group';
 import { Margin } from './Margin';
 import { NotesDesk, startNote } from './NotesDesk';
 import { AddSource, bringIn } from './AddSource';
-import { SavePage, takePage } from './SavePage';
 import { ExportLibrary } from './ExportLibrary';
 import { NO_FILTERS, SearchPane } from './SearchPane';
 import { SourceSheet } from './SourceSheet';
@@ -26,6 +25,7 @@ const Board = dynamic(() => import('./Board').then((m) => m.Board), { ssr: false
 const Claims = dynamic(() => import('./Claims').then((m) => m.Claims), { ssr: false, loading: () => <LensLoading /> });
 const Ask = dynamic(() => import('./Ask').then((m) => m.Ask), { ssr: false, loading: () => <LensLoading /> });
 const Connect = dynamic(() => import('./Connect').then((m) => m.Connect), { ssr: false });
+const SaveFromAddress = dynamic(() => import('./SavePage').then((m) => m.SaveFromAddress), { ssr: false });
 const Review = dynamic(() => import('./CompareSources').then((m) => m.CompareSources), { ssr: false, loading: () => <LensLoading /> });
 const Analyze = dynamic(() => import('./AnalyzeLibrary').then((m) => m.AnalyzeLibrary), { ssr: false, loading: () => <LensLoading /> });
 
@@ -57,7 +57,6 @@ export function ResearchDesk() {
   const about = params.get('about');
   const connecting = params.get('connect') === '1';
   const saving = params.get('save') === '1';
-  const savedPage = useMemo(() => (saving ? takePage() : null), [saving]);
   const go = useCallback((next: Record<string, string | null>, replace = false) => {
     const p = new URLSearchParams(window.location.search);
     for (const [k, v] of Object.entries(next)) { if (v) p.set(k, v); else p.delete(k); }
@@ -196,7 +195,7 @@ export function ResearchDesk() {
       {adding ? <AddSource open onClose={() => setAdding(false)} onAdded={(id) => { setAdding(false); openSource(id); }} /> : null}
       {grouping ? <NewGroup onClose={() => setGrouping(false)} onOpen={(id) => go({ group: id })} /> : null}
       {connecting ? <Connect onClose={() => go({ connect: null }, true)} /> : null}
-      {savedPage ? <SavePage page={savedPage} onClose={() => go({ save: null }, true)} onSaved={(id) => go({ save: null, tab: null, source: id, read: null }, true)} /> : null}
+      {saving ? <SaveFromAddress onClose={() => go({ save: null }, true)} onSaved={(id) => go({ save: null, tab: null, source: id, read: null }, true)} /> : null}
       {exporting ? <ExportLibrary open onClose={() => setExporting(false)} scope={scope} scopeName={scopeName} chosen={chosen} /> : null}
     </div>
   );

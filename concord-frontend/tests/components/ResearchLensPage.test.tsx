@@ -50,9 +50,9 @@ describe('finding your way', () => {
     server.on['note-create'] = () => bad('Notes are full'); fireEvent.click(screen.getByRole('button', { name: 'New note' })); expect(await screen.findByText(/Notes are full/)).toBeInTheDocument();
   });
   it('ArrowRight moves between tabs, but not twice for a key something else already handled', async () => {
-    open(); await screen.findByText('Pick a source to open it'); tab('Library').focus(); fireEvent.keyDown(tab('Library'), { key: 'ArrowRight' }); expect(tab('Notes')).toHaveAttribute('aria-selected', 'true'); expect(document.activeElement).toBe(tab('Notes'));
-    const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }); e.preventDefault(); act(() => { tab('Notes').dispatchEvent(e); }); expect(tab('Notes')).toHaveAttribute('aria-selected', 'true');
-    fireEvent.keyDown(tab('Notes'), { key: 'End' }); expect(tab('Review')).toHaveAttribute('aria-selected', 'true'); expect(await screen.findByText('Compare sources')).toBeInTheDocument();
+    open(); await screen.findByText('Pick a source to open it'); tab('Library').focus(); fireEvent.keyDown(tab('Library'), { key: 'ArrowRight' }); expect(tab('Ask')).toHaveAttribute('aria-selected', 'true'); expect(document.activeElement).toBe(tab('Ask'));
+    const e = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }); e.preventDefault(); act(() => { tab('Ask').dispatchEvent(e); }); expect(tab('Ask')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(tab('Ask'), { key: 'End' }); expect(tab('Review')).toHaveAttribute('aria-selected', 'true'); expect(await screen.findByText('Compare sources')).toBeInTheDocument();
   });
   it('starts a note about a source with what you marked in it', async () => {
     server.db.highlights = [highlight({ text: 'Key' })]; server.db.notes = [note()]; open('?source=r1'); fireEvent.click(await screen.findByRole('button', { name: 'Start a note about this' }));

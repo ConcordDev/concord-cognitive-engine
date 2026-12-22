@@ -13,7 +13,7 @@ import { Ask } from '@/components/research/desk/Ask';
 import { bookmark, Connect } from '@/components/research/desk/Connect';
 import { copyRich } from '@/components/research/desk/data';
 import { readOnce, readPages } from '@/components/research/desk/read-papers';
-import { readPage, SavePage, takePage } from '@/components/research/desk/SavePage';
+import { readPage, SaveFromAddress, SavePage, takePage } from '@/components/research/desk/SavePage';
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const book = (pages: string[]) => ({ numPages: pages.length, destroy: vi.fn(), getPage: async (n: number) => ({ getTextContent: async () => ({ items: [{ str: pages[n - 1], hasEOL: true }, { type: 'beginMarkedContent' }] }) }) }) as never;
@@ -75,6 +75,7 @@ describe('saving a page', () => {
     expect(readPage(hash({ title: 'T', url: 'javascript:alert(1)', evil: 'x', year: 5 }))).toEqual({ title: 'T' });
     for (const h of ['', '#', '#%', '#null', '#[]', hash({}), hash({ url: 'data:x' })]) expect(readPage(h)).toBeNull();
     window.location.hash = hash({ title: 'Kept' }); expect(takePage()).toEqual({ title: 'Kept' }); window.location.hash = ''; expect(takePage()).toEqual({ title: 'Kept' });
+    show(<SaveFromAddress onClose={vi.fn()} onSaved={vi.fn()} />); expect(screen.getByText('Kept')).toBeInTheDocument(); press('Don’t save'); expect(takePage()).toBeNull();
   });
   it('adds nothing until asked, then looks the paper up', async () => {
     server.on['academic-resolve-import'] = () => good({ reference: source({ id: 'r9' }) }); const onSaved = vi.fn(); show(<SavePage page={{ title: 'T', doi: '10.1/x' }} onClose={vi.fn()} onSaved={onSaved} />); expect(server.calls).toHaveLength(0);

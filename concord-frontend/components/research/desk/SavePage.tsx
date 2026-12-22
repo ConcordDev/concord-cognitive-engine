@@ -32,7 +32,14 @@ export function takePage(): Page | null {
 }
 const done = () => { try { window.sessionStorage.removeItem(KEEP); } catch { /* storage is off */ } };
 
-export function SavePage({ page, onClose, onSaved }: { page: Page; onClose: () => void; onSaved: (id: string) => void }) {
+type Out = { onClose: () => void; onSaved: (id: string) => void };
+/** Reads the page from the address once, in the browser. */
+export function SaveFromAddress(props: Out) {
+  const [page] = useState(takePage);
+  return page ? <SavePage page={page} {...props} /> : null;
+}
+
+export function SavePage({ page, onClose, onSaved }: { page: Page } & Out) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
