@@ -23,6 +23,16 @@ describe('Get help now', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
+  it('focus starts in the sheet; a tap outside closes it, a tap inside does not', async () => {
+    render(<GetHelpNow />);
+    fireEvent.click(screen.getByRole('button', { name: /get help now/i }));
+    const sheet = screen.getByRole('dialog');
+    expect(sheet).toHaveFocus();
+    fireEvent.click(await screen.findByText(/not sleeping/));
+    expect(screen.getByRole('dialog')).toBe(sheet);
+    fireEvent.click(sheet);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
   it('button is at least 44px tall', () => {
     render(<GetHelpNow />);
     expect(screen.getByTestId('get-help-now').className).toMatch(/min-h-\[44px\]/);
