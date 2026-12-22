@@ -26,7 +26,7 @@ describe('SovereignHealthRibbon', () => {
     show({ status: 'operational', brains: five });
     expect(await screen.findByText('Online')).toBeInTheDocument();
     expect(screen.queryByText('Starting')).toBeNull();
-    expect(screen.getByRole('status').title).toBe('5 of 5 AI models online');
+    expect(screen.getByRole('button').title).toBe('5 of 5 AI models online');
   });
 
   it('a visitor sees Partly online and AI offline when that is what is reported', async () => {

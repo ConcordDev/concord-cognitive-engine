@@ -1530,6 +1530,40 @@ html.a11y-reduce-motion .social-reveal-items > * {
 .light .bg-black .text-zinc-300, .light .bg-black.text-zinc-300 { color: #d4d4d8; }
 [data-theme="light"] .bg-black .text-zinc-400, [data-theme="light"] .bg-black.text-zinc-400,
 .light .bg-black .text-zinc-400, .light .bg-black.text-zinc-400 { color: #a1a1aa; }
+/* The rail, the top bar and the phone bar stay dark glass in light mode, so
+   the text invert above painted dark text on them (measured 2.3:1 for the
+   search box, 2.9:1 for "Recent"). Inside .shell-dark the surfaces and the
+   text ramp keep their dark-theme values, and the glass is nearly opaque so
+   a white page behind it can't lift it to grey. */
+[data-theme="light"] .shell-dark, .light .shell-dark {
+  --lattice-void-rgb: 10 10 15;
+  --lattice-deep-rgb: 13 13 20;
+  --lattice-surface-rgb: 18 18 26;
+  --lattice-elevated-rgb: 26 26 36;
+  --lattice-border-rgb: 42 42 58;
+  --lattice-text-rgb: 228 228 231;
+  background-color: rgb(12 9 28 / 0.98);
+  color: #e4e4e7;
+}
+[data-theme="light"] .shell-dark .text-white, .light .shell-dark .text-white,
+[data-theme="light"] .shell-dark .text-zinc-50, .light .shell-dark .text-zinc-50,
+[data-theme="light"] .shell-dark .text-gray-50, .light .shell-dark .text-gray-50 { color: #fafafa; }
+[data-theme="light"] .shell-dark .text-zinc-100, .light .shell-dark .text-zinc-100,
+[data-theme="light"] .shell-dark .text-gray-100, .light .shell-dark .text-gray-100 { color: #f4f4f5; }
+[data-theme="light"] .shell-dark .text-zinc-200, .light .shell-dark .text-zinc-200,
+[data-theme="light"] .shell-dark .text-gray-200, .light .shell-dark .text-gray-200 { color: #e4e4e7; }
+[data-theme="light"] .shell-dark .text-zinc-300, .light .shell-dark .text-zinc-300,
+[data-theme="light"] .shell-dark .text-gray-300, .light .shell-dark .text-gray-300 { color: #d4d4d8; }
+[data-theme="light"] .shell-dark .text-zinc-400, .light .shell-dark .text-zinc-400,
+[data-theme="light"] .shell-dark .text-gray-400, .light .shell-dark .text-gray-400,
+[data-theme="light"] .shell-dark .text-zinc-500, .light .shell-dark .text-zinc-500,
+[data-theme="light"] .shell-dark .text-gray-500, .light .shell-dark .text-gray-500 { color: #a1a1aa; }
+[data-theme="light"] .shell-dark .text-emerald-300, .light .shell-dark .text-emerald-300 { color: #6ee7b7; }
+[data-theme="light"] .shell-dark .text-emerald-400, .light .shell-dark .text-emerald-400 { color: #34d399; }
+[data-theme="light"] .shell-dark .text-amber-400, .light .shell-dark .text-amber-400 { color: #fbbf24; }
+[data-theme="light"] .shell-dark .text-red-300, .light .shell-dark .text-red-300 { color: #fca5a5; }
+[data-theme="light"] .shell-dark .text-red-400, .light .shell-dark .text-red-400 { color: #f87171; }
+[data-theme="light"] .shell-dark .hover\:text-white:hover, .light .shell-dark .hover\:text-white:hover { color: #fafafa; }
 /* FIX-defense-008: the light zinc-600 rule above is #52525b for light
    surfaces; on a bg-black island it would read 2.9:1, so the island keeps
    the pale #a1a1aa it had before the fix (7.3:1 on #18181b). */

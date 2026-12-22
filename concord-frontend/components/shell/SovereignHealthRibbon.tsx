@@ -133,7 +133,6 @@ export function SovereignHealthRibbon() {
   return (
     <button
       type="button"
-      role="status"
       aria-label={`System health: ${overallLabel}. Show details`}
       onClick={() => window.dispatchEvent(new Event('concord:system-status-open'))}
       className="hidden sm:flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-white/[0.04]"

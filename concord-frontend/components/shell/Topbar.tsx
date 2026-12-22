@@ -88,7 +88,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
       role="banner"
       // The desktop rail is a fixed 4rem (Rail.tsx). The bar is glass over
       // the lattice, like the rail, so the two read as one piece of chrome.
-      className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-white/[0.06] bg-[rgba(12,9,28,0.86)] px-4 backdrop-blur-xl lg:ml-16"
+      className="shell-dark sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-white/[0.06] bg-[rgba(12,9,28,0.86)] px-4 backdrop-blur-xl lg:ml-16"
     >
       {/* The lens's facet: a 1 px underline in its accent, fading out. */}
       <span
