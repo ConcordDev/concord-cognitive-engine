@@ -16,6 +16,8 @@ import { FitnessStravaSection } from '@/components/fitness/FitnessStravaSection'
 import WorkoutLogger from '@/components/fitness/WorkoutLogger';
 import HeartRateZones from '@/components/fitness/HeartRateZones';
 import SleepRecovery from '@/components/fitness/SleepRecovery';
+import { BodyLog } from '@/components/fitness/BodyLog';
+import { WellnessSection } from '@/components/wellness/WellnessSection';
 import ActivityRings from '@/components/fitness/ActivityRings';
 import WorkoutPlanner from '@/components/fitness/WorkoutPlanner';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -47,7 +49,7 @@ import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type ModeTab = 'Clients' | 'Programs' | 'Workouts' | 'Classes' | 'Teams' | 'Recruiting' | 'Log' | 'HRZones' | 'Recovery' | 'Activity' | 'AIPlan' | 'Finish' | 'Routes' | 'Feed';
+type ModeTab = 'Clients' | 'Programs' | 'Workouts' | 'Classes' | 'Teams' | 'Recruiting' | 'Log' | 'HRZones' | 'Recovery' | 'Activity' | 'AIPlan' | 'Finish' | 'Routes' | 'Body' | 'Feed';
 type ArtifactType = 'Client' | 'Program' | 'Workout' | 'Class' | 'Team' | 'Athlete';
 type Status = 'active' | 'paused' | 'completed' | 'deferred' | 'graduated';
 
@@ -188,6 +190,7 @@ const MODE_TABS: { id: ModeTab; icon: React.ComponentType<{ className?: string; 
   { id: 'AIPlan', icon: Sparkles, defaultType: 'Program' },
   { id: 'Finish', icon: Award, defaultType: 'Workout' },
   { id: 'Routes', icon: MapPin, defaultType: 'Workout' },
+  { id: 'Body', icon: Activity, defaultType: 'Workout' },
   { id: 'Feed', icon: Activity, defaultType: 'Workout' },
 ];
 
@@ -350,7 +353,7 @@ function StatCard({ icon: Icon, label, value, sub, color = 'red-400' }: { icon: 
 // action — a read, idempotent, and only for the active tab. Feed has
 // no summary data — it is a list, so it gets no stat header.)
 
-const TRAINING_TABS = new Set(['Log', 'HRZones', 'Recovery', 'Activity', 'AIPlan', 'Finish', 'Routes', 'Feed']);
+const TRAINING_TABS = new Set(['Log', 'HRZones', 'Recovery', 'Activity', 'AIPlan', 'Finish', 'Routes', 'Body', 'Feed']);
 
 type CoachHeaderCard = { icon: React.ComponentType<{ className?: string; size?: number | string }>; label: string; value: string | number; sub?: string };
 
@@ -761,6 +764,7 @@ export default function FitnessApp() {
       if (result.ok === false) { setActionResult({ message: `Action failed: ${(result as Record<string, unknown>).error || 'Unknown error'}` }); } else { setActionResult(result.result as Record<string, unknown>); }
     } catch (err) {
       console.error('Action failed:', err);
+      setActionResult({ message: 'Action failed: the request did not go through. Try again.' });
     }
   };
 
@@ -1027,6 +1031,7 @@ export default function FitnessApp() {
       {activeTab === 'Log' && <div className="p-4"><WorkoutLogger /></div>}
       {activeTab === 'HRZones' && <div className="p-4"><HeartRateZones /></div>}
       {activeTab === 'Recovery' && <div className="p-4"><SleepRecovery /></div>}
+      {activeTab === 'Body' && <div className="p-4 space-y-4"><BodyLog /><WellnessSection tabs={['habits', 'goals']} title="Habits and goals" /></div>}
       {activeTab === 'Activity' && <div className="p-4"><ActivityRings /></div>}
       {activeTab === 'AIPlan' && <div className="p-4"><WorkoutPlanner onSavePlan={savePlanAsProgram} /></div>}
       {activeTab === 'Finish' && <div className="p-4"><WorkoutFinishPanel /></div>}
@@ -1421,6 +1426,10 @@ export default function FitnessApp() {
             <button onClick={() => setActionResult(null)} className={ds.btnGhost} aria-label="Close"><X className="w-4 h-4" /></button>
           </div>
           <div className="space-y-3">
+            {/* A refusal (or an action with only a message) used to render an empty panel. */}
+            {typeof actionResult.message === 'string' && actionResult.attendanceRate === undefined && (
+              <p role="status" className="text-sm text-gray-300">{actionResult.message}</p>
+            )}
             {/* progressionCalc */}
             {actionResult.recommendations !== undefined && Array.isArray(actionResult.recommendations) && (
               <div className="space-y-2">

@@ -121,15 +121,6 @@ const CASES: { name: string; render: () => void; act: () => Promise<void> }[] = 
     },
   },
   {
-    name: 'MhFactorsPanel',
-    render: () => { render(<MhFactorsPanel onChange={() => {}} />); },
-    act: async () => {
-      await screen.findByText('Tagged mood check-in');
-      const save = screen.getAllByRole('button').find((b) => /log|check|save/i.test(b.textContent || '') && !b.getAttribute('aria-label'));
-      fireEvent.click(save!);
-    },
-  },
-  {
     name: 'MhReflectPanel',
     render: () => { render(<MhReflectPanel onChange={() => {}} />); },
     act: async () => {
@@ -209,27 +200,24 @@ describe('edit paths', () => {
   });
 });
 
-describe('MhFactorsPanel — factor management and correlations', () => {
-  it('renders correlations, adds a factor, rejects an empty name, and deletes a factor', async () => {
+// Changed on purpose (Mind steps 8 and 13): the correlation list and the tagged check-in
+// left this panel (sentences live in Patterns, tagging in the one check-in); it keeps
+// factor management.
+describe('MhFactorsPanel — factor management', () => {
+  it('adds a factor, rejects an empty name, and deletes a factor', async () => {
     const calls: string[] = [];
     lensRun.mockImplementation(async (d: string, a: string, i?: Record<string, unknown>) => {
       calls.push(a);
-      if (a === 'factor-correlations') return env({ hasData: true, baseline: 3.2, entriesAnalyzed: 6, correlations: [
-        { factorId: 'f1', name: 'Exercise', group: 'activity', samples: 3, avgMood: 4, delta: 0.8, effect: 'lifts' },
-        { factorId: 'f2', name: 'Overtime', group: 'work', samples: 3, avgMood: 2, delta: -1.2, effect: 'lowers' },
-        { factorId: 'f3', name: 'Tea', group: 'food', samples: 2, avgMood: 3.2, delta: 0, effect: 'neutral' },
-      ] });
       return backend()(d, a, i);
     });
     render(<MhFactorsPanel onChange={() => {}} />);
-    expect(await screen.findByText(/Baseline mood 3.2/)).toBeTruthy();
-    expect(screen.getByText('+0.8')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
     expect(await screen.findByText('Enter a factor name.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('New factor'), { target: { value: 'Walk' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(calls).toContain('factor-create'));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete factor' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete factor' }));
     await waitFor(() => expect(calls).toContain('factor-delete'));
+    expect(calls).not.toContain('factor-correlations');
   });
 });

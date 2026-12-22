@@ -40,27 +40,51 @@ const ctxA = { actor: { userId: "user_a" } };
 const today = () => new Date().toISOString().slice(0, 10);
 const dayOffset = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
-describe("mental-health build — S-MH-3 streak semantics", () => {
-  it("a mood check-in + sleep log + gratitude entry today make the streak 1 with no practice session", () => {
+describe("mental-health build — days-you-showed-up semantics (Mind step 4: a count, never a chain)", () => {
+  it("a mood check-in + sleep log + gratitude entry today count as 1 day you showed up with no practice session", () => {
     call("mood-log", ctxA, { mood: 3, date: today() });
     call("sleep-log", ctxA, { hoursSlept: 7.5, quality: 3, date: today() });
     call("gratitude-add", ctxA, { entries: ["a quiet morning"] });
     const dash = call("wellness-dashboard", ctxA, {}).result;
-    assert.equal(dash.streak, 1);
+    assert.equal(dash.daysShowedUp, 1);
     assert.equal(dash.sessionsThisWeek, 0);
   });
 
-  it("activity yesterday + today makes the streak 2 across activity kinds", () => {
+  it("activity yesterday + today counts 2 days across activity kinds", () => {
     call("mood-log", ctxA, { mood: 4, date: dayOffset(1) });
     call("sleep-log", ctxA, { hoursSlept: 7, quality: 3, date: today() });
     const dash = call("wellness-dashboard", ctxA, {}).result;
-    assert.equal(dash.streak, 2);
+    assert.equal(dash.daysShowedUp, 2);
   });
 
-  it("a gap day breaks the streak even with older activity", () => {
+  it("a missed day resets nothing: older activity still counts", () => {
     call("mood-log", ctxA, { mood: 4, date: dayOffset(2) });
     const dash = call("wellness-dashboard", ctxA, {}).result;
-    assert.equal(dash.streak, 0);
+    assert.equal(dash.daysShowedUp, 1);
+    assert.equal("streak" in dash, false);
+  });
+});
+
+describe("mental-health build — the cairn's days (recentDays)", () => {
+  it("lists the last 30 days oldest first, marks days you showed up, and carries that day's mood only when there was a check-in", () => {
+    call("mood-log", ctxA, { mood: 4, date: dayOffset(3) });
+    call("mood-log", ctxA, { mood: 2, date: dayOffset(3) });
+    call("sleep-log", ctxA, { hoursSlept: 7, quality: 3, date: today() });
+    const days = call("wellness-dashboard", ctxA, {}).result.recentDays;
+    assert.equal(days.length, 30);
+    assert.equal(days.at(-1).date, today());
+    assert.ok(days[0].date < days.at(-1).date);
+    const d3 = days.find((d) => d.date === dayOffset(3));
+    assert.equal(d3.showedUp, true);
+    assert.equal(d3.mood, 3); // two check-ins that day average 4 and 2
+    assert.deepEqual(d3.kinds, ["checkin"]);
+    const t = days.at(-1);
+    assert.equal(t.showedUp, true);
+    assert.equal(t.mood, null); // sleep only: no mood invented
+    const quiet = days.find((d) => d.date === dayOffset(10));
+    assert.equal(quiet.showedUp, false);
+    assert.equal(quiet.mood, null);
+    assert.equal(days.filter((d) => d.showedUp).length, call("wellness-dashboard", ctxA, {}).result.daysShowedUp);
   });
 });
 

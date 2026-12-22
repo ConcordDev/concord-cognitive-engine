@@ -1,0 +1,81 @@
+/*
+ * The Cairn scene. A tarn at dusk: sky by the clock, two ridgelines, mist that
+ * drifts slowly, still water with the cairn reflected, and the cairn itself.
+ * Contrast: cream-white words (#f1f4f1) sit on the darkest part of the sky in
+ * every time of day (checked: >= 7:1 on all four gradients' top stop).
+ */
+.cs {
+  --sky-a: #1b2330; --sky-b: #3b4a5c; --sky-c: #c98f78;
+  --ridge-far: #26303a; --ridge-near: #1a2229; --water-a: #202c33; --water-b: #121a1f;
+  position: relative; overflow: hidden; border-radius: 22px; min-height: 440px; isolation: isolate;
+  background: linear-gradient(180deg, var(--sky-a) 0%, var(--sky-b) 52%, var(--sky-c) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), 0 24px 40px -28px rgba(0, 0, 0, .7);
+  color: #f1f4f1;
+}
+@media (min-width: 900px) { .cs { min-height: 520px; } }
+.cs[data-tod="dawn"] { --sky-a: #2a3447; --sky-b: #7d6f86; --sky-c: #f2b48c; --ridge-far: #3a3f55; --ridge-near: #232a38; }
+.cs[data-tod="day"] { --sky-a: #31465a; --sky-b: #6d8a98; --sky-c: #cfd8cf; --ridge-far: #4c6573; --ridge-near: #2e4350; --water-a: #36505c; --water-b: #1f323c; }
+.cs[data-tod="night"] { --sky-a: #0b1016; --sky-b: #141d28; --sky-c: #22303b; --ridge-far: #151e27; --ridge-near: #0d141a; --water-a: #111a21; --water-b: #090e12; }
+.cs-sky { position: absolute; inset: 0; z-index: -4; }
+.cs-stars { position: absolute; inset: 0 0 45% 0; z-index: -3; opacity: 0; transition: opacity 600ms;
+  background-image: radial-gradient(1.2px 1.2px at 12% 22%, #fff, transparent), radial-gradient(1px 1px at 28% 12%, #fff, transparent), radial-gradient(1.4px 1.4px at 44% 30%, #fff, transparent),
+    radial-gradient(1px 1px at 61% 16%, #fff, transparent), radial-gradient(1.2px 1.2px at 77% 26%, #fff, transparent), radial-gradient(1px 1px at 90% 10%, #fff, transparent), radial-gradient(1px 1px at 52% 6%, #fff, transparent); }
+.cs[data-tod="night"] .cs-stars { opacity: .85; }
+.cs[data-tod="dusk"] .cs-stars { opacity: .25; }
+
+.cs-mtn { position: absolute; left: 0; right: 0; bottom: 22%; width: 100%; height: 38%; z-index: -2; }
+.cs-mtn-far { fill: var(--ridge-far); opacity: .9; }
+.cs-mtn-near { fill: var(--ridge-near); }
+.cs-mist { position: absolute; left: -10%; right: -10%; height: 26%; z-index: -1; pointer-events: none;
+  background: radial-gradient(60% 100% at 50% 60%, rgba(236, 240, 236, .20), transparent 70%); filter: blur(10px); }
+.cs-mist-a { bottom: 26%; animation: cs-drift 70s ease-in-out infinite alternate; }
+.cs-mist-b { bottom: 20%; opacity: .7; animation: cs-drift 95s ease-in-out infinite alternate-reverse; }
+@keyframes cs-drift { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+
+.cs-water { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; z-index: 0; overflow: hidden;
+  background: linear-gradient(180deg, var(--water-a), var(--water-b)); }
+.cs-water::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: rgba(255, 255, 255, .22); }
+.cs-pool { position: absolute; left: 50%; bottom: 6%; width: min(300px, 70%); height: 7%; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(50% 50% at 50% 50%, rgba(242, 180, 140, .30), transparent 70%); filter: blur(4px); pointer-events: none; }
+@media (min-width: 900px) { .cs-pool { left: 62%; width: 380px; } }
+
+.cs-cairn { position: absolute; z-index: 1; left: 50%; bottom: 12%; width: min(320px, 62%); transform: translateX(-50%); }
+@media (min-width: 900px) { .cs-cairn { left: 62%; bottom: 14%; width: 340px; } }
+.cs-svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .45)); }
+.cs-stone { cursor: pointer; outline: none; transition: transform 160ms ease; transform-box: fill-box; transform-origin: center; }
+.cs-stone:hover, .cs-stone:focus-visible { filter: brightness(1.12); }
+.cs-stone:focus-visible .cs-ring { stroke-width: 2.5; }
+.cs-ring { fill: none; stroke: #f2b48c; stroke-width: 1.5; opacity: .9; }
+.cs-ring[data-today="true"] { animation: cs-breathe 4.8s ease-in-out infinite; }
+.cs-wait { fill: none; stroke: rgba(241, 244, 241, .45); stroke-width: 1.5; stroke-dasharray: 3 7; }
+.cs-stone[data-settle="true"] { animation: cs-settle 640ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes cs-settle { 0% { transform: translateY(-46px); opacity: 0; } 60% { transform: translateY(3px); opacity: 1; } 100% { transform: none; } }
+@keyframes cs-breathe { 0%, 100% { opacity: .35; } 50% { opacity: .95; } }
+
+.cs-words { position: relative; z-index: 2; padding: 26px 22px; max-width: 36rem; }
+@media (min-width: 900px) { .cs-words { padding: 40px 44px; } }
+.cs-kicker { font-family: var(--cn-font-mono, ui-monospace, monospace); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #f2b48c; margin: 0 0 8px; }
+.cs-hello { font-family: var(--cn-font-head, 'Fraunces', Georgia, serif); font-weight: 500; font-size: clamp(2.2rem, 6vw, 3.6rem); line-height: 1.02; margin: 0; color: #f6f8f5; text-shadow: 0 2px 18px rgba(0, 0, 0, .45); letter-spacing: 0; }
+.cs-sub { margin: 12px 0 0; font-size: 15px; line-height: 1.55; color: #e1e7e1; text-shadow: 0 1px 10px rgba(0, 0, 0, .6); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-mist-a, .cs-mist-b, .cs-ring[data-today="true"], .cs-stone[data-settle="true"] { animation: none; }
+}
+
+/* ── Setting today's stone (the check-in) ───────────────────────────── */
+.ck-tray { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; align-items: end; }
+.ck-stone { display: flex; flex-direction: column; align-items: center; gap: 8px; background: none; border: 0; cursor: pointer; padding: 10px 2px 6px; color: var(--cn-muted); border-radius: 16px; transition: transform 200ms ease, color 160ms; min-height: 96px; }
+.ck-stone svg { display: block; width: 100%; max-width: 72px; height: auto; filter: drop-shadow(0 5px 5px rgba(0, 0, 0, .45)); transition: transform 200ms ease, filter 200ms; }
+.ck-stone span { font-size: 13px; }
+.ck-stone:hover { color: var(--cn-text); }
+.ck-stone:hover svg { transform: translateY(-4px); }
+.ck-stone[aria-checked="true"] { color: var(--cn-text); background: rgba(242, 180, 140, .10); }
+.ck-stone[aria-checked="true"] svg { transform: translateY(-10px); filter: drop-shadow(0 12px 8px rgba(0, 0, 0, .5)) drop-shadow(0 0 12px rgba(242, 180, 140, .55)); }
+.ck-sheet { margin-top: 16px; padding: 16px; border-radius: 18px; background: var(--cn-surface); border: 1px solid var(--cn-rule); animation: ck-in 220ms ease-out; }
+@keyframes ck-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.ck-pebble { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--cn-rule) !important; background: var(--cn-surface-2); color: var(--cn-text); font-size: 14px; cursor: pointer; transition: border-color 140ms, background 140ms; }
+.ck-pebble:hover { border-color: var(--cn-sage) !important; }
+.ck-pebble[aria-pressed="true"] { background: rgba(242, 180, 140, .16); border-color: var(--cn-apricot) !important; color: var(--cn-apricot); }
+.ck-set { min-height: 48px; padding: 0 26px; border-radius: 999px; border: 0; background: linear-gradient(180deg, #f6c3a0, #e9a375); color: var(--cn-on-apricot); font-weight: 700; font-size: 15px; cursor: pointer; box-shadow: 0 3px 0 #a86a45, 0 10px 16px -8px rgba(0, 0, 0, .6); transition: transform 90ms; }
+.ck-set:active { transform: translateY(2px); box-shadow: 0 1px 0 #a86a45; }
+.ck-set:disabled { opacity: .6; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .ck-stone, .ck-stone svg, .ck-sheet { transition: none; animation: none; } }

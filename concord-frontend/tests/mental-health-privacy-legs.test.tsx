@@ -24,15 +24,17 @@ describe('FIX-mental-health-004 — privacy legs', () => {
   });
 
   it('the page states records are private', () => {
-    const s = read('app/lenses/mental-health/page.tsx');
+    // Mind step 11 (changed on purpose): the page is now Mind; the notice lives in MindApp.
+    const s = read('components/mind/MindApp.tsx');
     expect(s).toContain('Private to you');
-    expect(s).toContain('visible only to your account');
   });
 
-  it('publish requires a confirming second click', () => {
+  // Mind step 9 (changed on purpose): Publish and DM were removed from the Toolkit, so
+  // the old "publish needs a second click" pin became "nothing here can reach anyone".
+  it('the Toolkit panel cannot publish or message anyone', () => {
     const s = read('components/mental-health/MentalHealthActionPanel.tsx');
-    expect(s).toContain('publishArmed');
-    expect(s).toContain('Click Publish again to confirm');
-    expect(s).toContain('PUBLIC stats card — asks first');
+    expect(s).not.toContain('/publish');
+    expect(s).not.toContain('/api/social/dm');
+    expect(s).not.toContain("'dtu'");
   });
 });

@@ -78,25 +78,6 @@ vi.mock('framer-motion', () => ({
   motion: new Proxy({}, { get: () => (p: Record<string, unknown>) => <div>{p.children as React.ReactNode}</div> }),
   AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
-import { RemindersPanel } from '@/components/meditation/RemindersPanel';
 
-describe('FIX-meditation-004 — reminder label cap', () => {
-  beforeEach(() => {
-    lensRunMock.mockReset();
-    lensRunMock.mockImplementation(async () => ({
-      data: { ok: true, result: { reminders: [], count: 0, nextFire: null, dueToday: 0 }, error: null },
-    }));
-  });
-  afterEach(() => cleanup());
-
-  it('the label input is capped, shrinkable, and names the cap when hit', async () => {
-    render(<RemindersPanel />);
-    const input = await screen.findByPlaceholderText('Label (optional)');
-    expect(input.getAttribute('maxlength')).toBe('80');
-    expect(input.className).toContain('min-w-0');
-    await act(async () => {
-      fireEvent.change(input, { target: { value: 'x'.repeat(80) } });
-    });
-    expect(screen.getByText(/Labels are capped at 80 characters\./)).toBeTruthy();
-  });
-});
+// FIX-meditation-004 (reminder label cap) removed on purpose in Mind step 11: the Meditation
+// reminders panel was deleted; Mind has one reminder list (kind + time, no free-text label).
