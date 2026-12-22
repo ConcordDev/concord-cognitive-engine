@@ -99,7 +99,6 @@ export function CookMode({ recipe, onClose }: CookModeProps) {
       const r = await lensRun('cooking', 'recipe-log-cooked', { id: recipe.id, note: 'Cook mode' });
       if (r.data?.ok && r.data.result) {
         setFinished({ timesCooked: r.data.result.timesCooked ?? 1 });
-        window.dispatchEvent(new CustomEvent('cooking:changed'));
       } else {
         setFinishError(r.data?.error || 'Could not log this cook — try Finish again.');
       }
