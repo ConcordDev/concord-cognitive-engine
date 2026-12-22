@@ -239,6 +239,7 @@ export const AGENT_LOOP_TOOLS = Object.freeze([
   { name: "mcp_call", description: "Call a tool on a connected MCP server.", params: { serverId: { type: "string", required: true }, toolName: { type: "string", required: true } } },
   { name: "mcp_list", description: "List tools on connected MCP servers.", params: {} },
   { name: "browser_act", description: "Click, fill, or screenshot a page.", params: { url: { type: "string", required: true }, actions: { type: "array", required: true } } },
+  { name: "local_file", description: "Read, list, search or propose changes in a folder the user granted (browser session or paired Concord Local device). Proposals wait for the user's approval; nothing is written directly.", params: { op: { type: "string", required: false }, path: { type: "string", required: false }, query: { type: "string", required: false }, content: { type: "string", required: false }, workspaceName: { type: "string", required: false } } },
   { name: "run_authored_tool", description: "Run a human-approved authored tool.", params: { toolId: { type: "string", required: true } } },
   {
     name: "list_capabilities",
