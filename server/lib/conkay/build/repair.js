@@ -132,7 +132,7 @@ export async function repairBuild({ first, revise, check, onStage = () => {}, ro
   for (let round = 1; round <= rounds; round++) {
     const left = end - now();
     if (left < MIN_ROUND_MS) { stopped = "time"; break; }
-    onStage("repair", { round, of: rounds, issues: best.issues.slice(0, 4).map((i) => i.text) });
+    onStage("repair", { round, of: rounds, issues: best.issues.slice(0, 12).map((i) => i.text) });
     let next;
     try { next = await revise(best.plan.ir, findingsMessage(best.issues, note), left); } catch (e) { next = { ok: false, error: e.message }; }
     if (!next?.ok) { stopped = "planner"; log.push({ round, kept: false, why: next?.message || next?.error || "no usable revision" }); break; }

@@ -344,6 +344,27 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
         ) : onSelect && partIds.size ? (
           <p className="border-t border-[color:var(--ws-line)] px-3 py-1.5 text-[10.5px] text-[color:var(--ws-faint)]">Pick a part (in the model or under Parts) to see its checks and change it.</p>
         ) : null}
+        {report.repair && (report.repair.changes.length > 0 || !report.repair.solved) ? (
+          <div className="border-t border-[color:var(--ws-line)] px-3 py-2" data-testid="build-repair">
+            <p className="font-medium text-[color:var(--ws-text)]">{report.repair.solved ? 'Kay fixed what the solvers found' : 'What still stands in the way'}</p>
+            {!report.repair.solved && report.repair.blocker ? <p className="mt-1 text-[color:var(--ws-amber)]">{report.repair.blocker}</p> : null}
+            {!report.repair.solved ? <ul className="mt-1 list-disc space-y-0.5 pl-4">{report.repair.remaining.slice(0, 6).map((t) => <li key={t}>{t}</li>)}</ul> : null}
+            {report.repair.changes.length ? <><p className="mt-1.5 text-[color:var(--ws-faint)]">Changed</p><ul className="list-disc space-y-0.5 pl-4">{report.repair.changes.slice(0, 10).map((t, i) => <li key={i}>{t}</li>)}</ul></> : null}
+          </div>
+        ) : null}
+        {report.deepCheck ? (
+          <div className="border-t border-[color:var(--ws-line)] px-3 py-2" data-testid="build-deep-check">
+            <p className="font-medium text-[color:var(--ws-text)]">Stress in the real solids{report.deepCheck.engine && report.deepCheck.status === 'done' ? <span className="font-normal text-[color:var(--ws-faint)]"> · {report.deepCheck.engine}</span> : null}</p>
+            {report.deepCheck.status !== 'done' ? <p className="mt-0.5">Not run: {report.deepCheck.reason}</p> : null}
+            {report.deepCheck.status === 'done' ? (report.deepCheck.frames ?? []).map((f, i) => (
+              <div key={i} className="mt-0.5">
+                <p>{f.reason ? `${f.name}: not run, ${f.reason}` : `${f.name}: solved on ${(f.elements ?? 0).toLocaleString('en-US')} elements in ${f.seconds} s`}</p>
+                {(f.notes ?? []).map((t, k) => <p key={k} className="mt-0.5 flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--ws-amber)]" aria-hidden />{t}</p>)}
+              </div>
+            )) : null}
+            {report.deepCheck.status === 'done' && report.deepCheck.assumes ? <p className="mt-0.5 text-[10.5px] text-[color:var(--ws-faint)]">Assumes {report.deepCheck.assumes}.</p> : null}
+          </div>
+        ) : null}
         {report.questions.length > 0 && (
           <div className="border-t border-[color:var(--ws-line)] px-3 py-2" data-testid="build-questions">
             {report.questions.map((q) => (

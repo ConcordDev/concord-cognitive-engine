@@ -26,7 +26,7 @@ defineEngine({
   envVar: "CONKAY_ENGINE_CALCULIX_BIN",
   defaultPath: "/opt/concord-engines/calculix/bin/python",
   healthOp: "health",
-  ops: ["health", "tension", "cantilever"],
+  ops: ["health", "tension", "cantilever", "assembly"],
   kernel: KERNEL,
   installHint:
     "CalculiX not provisioned on this host: provision the calculix driver env plus ccx 2.23 at /opt/concord-engines/calculix (see docs/conkay/engines/calculix.md). Until then structural FEA tiers are NOT_COMPUTED engine_unavailable:calculix.",
@@ -53,6 +53,11 @@ defineEngine({
         e: "number", nu: "number", nx: "number",
       },
       result: { tipDeflection: "number", beamTheory: "number", relDeviation: "number" },
+    },
+    // A whole build as one welded solid; `rev` is the hash of its kernel module, so a changed kernel is a new run.
+    assembly: {
+      request: { parts: "array", joints: "array", cases: "array", rev: "string" },
+      result: { cases: "array", elements: "number", nodes: "number" },
     },
   },
 });

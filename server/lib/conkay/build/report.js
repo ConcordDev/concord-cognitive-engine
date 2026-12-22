@@ -31,7 +31,8 @@ export function partStatuses(graph, checked, gaps, mismatchParts = []) {
     const s = c.pass ? (c.status === "WARN" ? "warn" : "pass") : "fail";
     const member = /:\s*([A-Za-z0-9_.-]+)\s+(?:von Mises|panel|buckling)/.exec(c.check || "")?.[1];
     const viaMember = member ? memberPart.get(`${c.target}|${member}`) : null;
-    if (viaMember) { bump(viaMember, s); c.part = viaMember; }
+    if (c.part) bump(c.part, s);
+    else if (viaMember) { bump(viaMember, s); c.part = viaMember; }
     else if (graph.node(c.target)?.geometry) { bump(c.target, s); c.part = c.target; }
   }
   for (const g of gaps) if (graph.node(g.target)?.geometry && !status[g.target]) status[g.target] = "unchecked";
@@ -92,7 +93,23 @@ function partTree(graph) {
   return [...graph.nodes.values()].filter((n) => !contained.has(n.id) && n.kind !== "Material").map((n) => walk(n, 0));
 }
 
-export function buildReport(session, { text = "", plan = {} } = {}) {
+/** What the solid model covered and what to know about it, in plain words. */
+function deepSummary(deep, nameOf, prefs) {
+  if (deep.status !== "done") return { status: deep.status, reason: deep.reason };
+  const frames = deep.frames.map((f) => (f.reason ? { name: f.name, reason: f.reason } : {
+    name: f.name, elements: f.elements, cases: f.cases, where: f.where, seconds: f.seconds,
+    notes: [
+      ...f.movement.filter((m) => m.ratio > 1.25 || m.ratio < 0.75).slice(0, 4).map((m) => `${m.case}: joint ${m.joint} moves ${show(m.solid, "m", prefs)} as solids and ${show(m.frame, "m", prefs)} as a frame of lines; trust the solids`),
+      ...f.overYieldAtJoints.slice(0, 4).map((p) => `${p.case}: ${nameOf(p.part)} reaches ${show(p.peak, "Pa", prefs)} right at a joint, over its ${show(p.yield, "Pa", prefs)} yield. A sharp modelled corner overstates this; check the weld or add a fillet`),
+      ...(f.otherCases > 0 ? [`the ${f.cases.length} worst load cases were run as solids, ${f.otherCases} milder ones were not`] : []),
+    ],
+  }));
+  return { status: frames.some((f) => !f.reason) ? "done" : "not_run", engine: deep.engine, frames,
+    ...(frames.every((f) => f.reason) ? { reason: frames[0].reason } : {}),
+    assumes: "parts fully joined where they meet (welded or bonded), linear elastic, no contact or bolts" };
+}
+
+export function buildReport(session, { text = "", plan = {}, deep = null } = {}) {
   const prefs = unitPreferences(text);
   const graph = session.graph;
   const nameOf = (id) => graph.node(id)?.name || id;
@@ -120,6 +137,15 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
         .map(([k, o]) => ({ name: k, value: show(o.value, o.unit, prefs) }));
       computed.push({ ...base, outputs: outs, note: (e.warnings || []).join("; ") || "computed; no limit was stated to check it against" });
     }
+  }
+  // The solid-model stress check (solid-stress.js): each part against its own yield, away from the joints.
+  for (const r of deep?.rows || []) {
+    checked.push({
+      solver: "fea.assembly-solid", method: `${deep.engine}: the parts as real solids, joined and meshed with 10-node tetrahedra`, target: r.target, targetName: nameOf(r.part), part: r.part,
+      status: r.demand <= r.capacity ? "PASS" : "FAIL", pass: r.demand <= r.capacity,
+      check: `${r.case}: solid-model stress away from joints ≤ yield / ${r.fs}`, basis: "CalculiX on the joined solids",
+      demand: show(r.demand, "Pa", prefs), capacity: show(r.capacity, "Pa", prefs), utilization: Number((r.demand / r.capacity).toPrecision(3)),
+    });
   }
   // Domains a part needs that no solver covers at all.
   for (const row of session.coverage()) {
@@ -158,6 +184,7 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
     partStatus: partStatuses(graph, checked, gaps, gate.parts),
     parameters: plan.ir ? listParameters(plan.ir) : [],
     checked, computed, gaps, layout,
+    ...(deep ? { deepCheck: deepSummary(deep, nameOf, prefs) } : {}),
     questions: plan.questions || [], assumptions: plan.assumptions || [], sources: plan.sources || [],
   };
 }

@@ -72,7 +72,8 @@ function frameShift(lines, scale) {
 }
 
 /**
- * Every frame part's pose: Map(partId → { at, rows }) in metres. rows are the
+ * Every frame part's pose: Map(partId → { at, rows, shift }) in metres; shift is what the joints'
+ * own origin adds, null when the plan's positions and joints do not agree. rows are the
  * member's local axes in global coordinates (x along the part, y its section
  * height, z = x × y), exactly as the frame solver orients the section.
  */
@@ -106,7 +107,7 @@ export function framePoses(nodes) {
         const along = dot(sub(stated, centre), line.dir);
         if (Math.abs(along) <= spare / 2 + 0.001) centre = add(centre, mul(line.dir, along));
       }
-      poses.set(id, { at: centre, rows });
+      poses.set(id, { at: centre, rows, shift });
     }
   }
   return poses;

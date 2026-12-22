@@ -21,7 +21,7 @@ export interface BuildGap { target: string; targetName: string; solver?: string;
 export interface BuildComputed { solver: string; target: string; targetName: string; outputs?: Array<{ name: string; value: string }>; note?: string }
 export interface BuildPart { id: string; name: string; kind: string; material?: string; shape?: string; children: BuildPart[] }
 export interface BuildReport {
-  verdict: 'fails' | 'passes_checked' | 'unchecked';
+  verdict: 'fails' | 'passes_checked' | 'unchecked' | 'mismatch';
   headline: string;
   units: Record<string, string>;
   parts: BuildPart[];
@@ -34,6 +34,18 @@ export interface BuildReport {
   questions: Array<{ ask: string; blocking: boolean; default?: string }>;
   assumptions: string[];
   sources: Array<{ for: string; book: string; section: string; url?: string }>;
+  /** Parts that touch nothing, have no place, or sit inside each other. */
+  layout?: { loose: Array<{ ids: string[]; names: string[] }>; stacked: Array<{ id: string }>; buried: Array<{ id: string }> };
+  /** What Kay changed after the solvers found something wrong, and what still stands. */
+  repair?: BuildRepair | null;
+  /** The parts as real joined solids in CalculiX, or why that was not run. */
+  deepCheck?: BuildDeepCheck | null;
+}
+
+export interface BuildRepair { found: string[]; remaining: string[]; solved: boolean; stopped: string; changes: string[]; blocker?: string }
+export interface BuildDeepCheck {
+  status: 'done' | 'not_run'; reason?: string; engine?: string; assumes?: string;
+  frames?: Array<{ name: string; reason?: string; elements?: number; where?: string; seconds?: number; notes?: string[] }>;
 }
 
 export function isBuildReport(v: unknown): v is BuildReport {

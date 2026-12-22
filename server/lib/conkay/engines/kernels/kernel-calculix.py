@@ -28,6 +28,13 @@ Ops:
     Request {length, height, load, e, nu, nx} with
     defaults L=1, H=0.05, P=0.01, E=1e6, nu=0.3, nx=10.
 
+  assembly — a whole ConKay build: every part as an
+    OpenCascade solid, joined, meshed and solved with the
+    build's own joints, loads and supports
+    (calculix_assembly.py; needs cadquery-ocp + gmsh in
+    this env). A job that cannot be modelled as stated
+    answers {refused: reason}.
+
 No ccx on PATH is a provisioning defect: exit 3 naming it.
 CONKAY_CCX_BIN, when set, names the ccx binary exclusively
 (a set-but-missing override is the same provisioning
@@ -263,6 +270,27 @@ def cantilever(req):
             "converged": True}
 
 
+def run_assembly(request):
+    """A whole ConKay build as one welded solid (calculix_assembly.py)."""
+    ccx = find_ccx()
+    if not ccx:
+        fail(3, "ccx executable not found on PATH "
+                "(CalculiX is not provisioned for this engine env)")
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import calculix_assembly
+    # OpenCascade and gmsh print to fd 1; only the JSON result may go there.
+    out = os.dup(1)
+    os.dup2(2, 1)
+    try:
+        return calculix_assembly.assembly(request, ccx)
+    except calculix_assembly.Refused as e:
+        return {"refused": str(e), "cases": [], "elements": 0, "nodes": 0}
+    finally:
+        sys.stdout.flush()
+        os.dup2(out, 1)
+        os.close(out)
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -274,6 +302,8 @@ def main():
         result = tension()
     elif op == "cantilever":
         result = cantilever(request)
+    elif op == "assembly":
+        result = run_assembly(request)
     else:
         fail(2, "unknown op %r" % (op,))
     print(json.dumps(result))

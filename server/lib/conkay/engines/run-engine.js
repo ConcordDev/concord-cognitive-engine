@@ -27,6 +27,7 @@ import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEngine } from "./manifest.js";
+import { resolveRpcEndpoint, runRemoteEngine } from "./rpc.js";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_STDOUT_BYTES = 8 * 1024 * 1024;
@@ -237,7 +238,10 @@ export async function runEngine(engineId, op, request, opts = {}) {
   if (!opts.fresh && cache.has(key)) {
     return { ...cache.get(key), cached: true };
   }
-  const result = await runProcessKernel(entry, op, request, opts);
+  const env = opts.env ?? process.env;
+  // Not installed here, but another machine is set up to run it (engines/rpc.js).
+  const remote = !resolveEngineBinary(entry, env) && resolveRpcEndpoint(engineId, env);
+  const result = remote ? await runRemoteEngine(engineId, op, request, opts) : await runProcessKernel(entry, op, request, opts);
   if (result.status === "PASS") cache.set(key, result);
   return result;
 }
