@@ -29,7 +29,7 @@ const hasTable = (db, name) => {
   } catch { return false; }
 };
 const columnsOf = (db, table) => {
-  try { return new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name)); }
+  try { return new Set(db.prepare("SELECT name FROM pragma_table_info(?)").all(table).map((c) => c.name)); }
   catch { return new Set(); }
 };
 

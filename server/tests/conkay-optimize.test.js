@@ -234,6 +234,9 @@ test("candidate receipt: attest shape, reproducible digest, tamper-evident", () 
   assert.equal(receipt.signature.alg, "Ed25519");
   assert.equal(receipt.signature.canon, "sorted-json-v1");
   assert.match(receipt.signature.digest, /^[0-9a-f]{64}$/);
+  // no cited reference was checked, so Concord does not sign it
+  assert.equal(receipt.signature.signature, null);
+  assert.equal(receipt.signature.reason, "missing_declaration");
   // same spec + same clock → same digest; different candidate → different
   assert.equal(receipt.signature.digest, b.candidates[0].receipt.signature.digest);
   assert.notEqual(receipt.signature.digest, a.candidates[1].receipt.signature.digest);

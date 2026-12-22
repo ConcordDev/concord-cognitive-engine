@@ -14,7 +14,7 @@ import {
 } from "../lib/conkay/nextgen/research-wiring.js";
 import { recordTurn, verifyTurn, listTurns, promptHashOf } from "../lib/conkay/nextgen/turn-ledger.js";
 import { openstaxEvidenceDoc } from "../lib/conkay/knowledge/connectors/openstax.js";
-import { resetSigningKeyCache } from "../lib/receipts/attest.js";
+import { digestOnlyReceipt, resetSigningKeyCache } from "../lib/receipts/attest.js";
 
 const SHA = "a".repeat(64);
 const SOURCED = {
@@ -269,6 +269,11 @@ describe("turn ledger", () => {
     assert.equal(turn.signatureReason, null);
     assert.ok(turn.signature.signature);
     assert.ok(turn.signature.keyId);
+    // The same key never signs a sweep or solver summary: no reference was checked.
+    const digestOnly = digestOnlyReceipt({ kind: "conkay.optimize.uq", pFail: 0.1 });
+    assert.equal(digestOnly.signature.signature, null);
+    assert.equal(digestOnly.signature.reason, "missing_declaration");
+    assert.match(digestOnly.signature.digest, /^[0-9a-f]{64}$/);
 
     const row = db.prepare("SELECT * FROM conkay_turn_ledger WHERE id = ?").get(turn.id);
     const verdict = verifyTurn(row);

@@ -16,7 +16,7 @@
 //     to a hash reference before storage, so the ledger cannot leak
 //     the prompt through a side field.
 //   - Unsigned is honest, not fatal. When no signing key is
-//     configured attestReceipt returns signature: null with a reason
+//     configured signing step returns signature: null with a reason
 //     (e.g. "no_signing_key"); that block is stored verbatim, the
 //     digest is still stored and still recomputable, and verifyTurn
 //     reports signed: false with the reason preserved instead of
@@ -28,10 +28,12 @@
 //     with the stored digest and verifyTurn says digest_mismatch.
 
 import { randomUUID } from "node:crypto";
-import { attestReceipt, canonicalJson, sha256Hex, verifyAttestation } from "../../receipts/attest.js";
+import { registerAttestationDeclaration, signAttestation } from "../../receipts/declarations.js";
+import { canonicalJson, sha256Hex, verifyAttestation } from "../../receipts/attest.js";
 
 export const TURN_LEDGER_VERSION = "1.0.0";
 export const TURN_KIND = "conkay_turn";
+export const TURN_RECEIPT_SCHEMA = "conkay-turn/1";
 
 const nonEmpty = (v) => typeof v === "string" && v.trim().length > 0;
 const SHA256_HEX = /^[0-9a-f]{64}$/i;
@@ -63,6 +65,7 @@ function scrubPrompt(value, prompt, promptHash) {
  */
 function turnBody({ id, userId, designId, promptHash, brain, model, toolCalls, plugTrace, evidenceSha, receiptIds, createdAt }) {
   return {
+    receiptSchema: TURN_RECEIPT_SCHEMA,
     kind: TURN_KIND,
     version: 1,
     id,
@@ -78,6 +81,18 @@ function turnBody({ id, userId, designId, promptHash, brain, model, toolCalls, p
     issuedAt: createdAt,
   };
 }
+
+// The signature on a turn covers the log entry only. It never says a tool's numbers are right.
+registerAttestationDeclaration(TURN_RECEIPT_SCHEMA, {
+  statement: "Concord recorded this conversation turn; it did not check the results of the tools it lists.",
+  check(body) {
+    if (body.kind !== TURN_KIND) return "wrong_kind";
+    if (!SHA256_HEX.test(String(body.promptHash))) return "prompt_hash_missing";
+    if ("prompt" in body) return "prompt_text_present";
+    const claim = ["verdict", "results", "outputs", "referenceCheck"].find((k) => k in body);
+    return claim ? `result_claim_present:${claim}` : null;
+  },
+});
 
 /**
  * Record one turn. db is required (this is a ledger, not a value
@@ -113,10 +128,11 @@ export function recordTurn(db, {
     plugTrace: scrubPrompt(plugTrace, prompt, hash),
     evidenceSha, receiptIds, createdAt,
   });
-  // attestReceipt stamps issuedAt itself; pin it to createdAt so the
+  // signing stamps issuedAt itself; pin it to createdAt so the
   // stored row (created_at column) rebuilds the identical body.
-  const attested = attestReceipt(body, { now: () => createdAt });
-  const signature = attested.signature;
+  const attested = signAttestation(body, { now: () => createdAt });
+  if (!attested.receipt) throw new TypeError(`recordTurn: ${attested.reason}`);
+  const signature = attested.receipt.signature;
 
   db.prepare(`INSERT INTO conkay_turn_ledger
       (id, user_id, design_id, prompt_hash, brain, model, tool_calls_json, plug_trace_json,

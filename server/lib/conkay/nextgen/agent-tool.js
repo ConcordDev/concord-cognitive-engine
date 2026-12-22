@@ -34,7 +34,7 @@
 import { createHash } from "node:crypto";
 import { runChain, solverCatalogue } from "../compose/chain.js";
 import { solveDirect } from "../compose/direct.js";
-import { attestReceipt } from "../../receipts/attest.js";
+import { digestOnlyReceipt } from "../../receipts/attest.js";
 
 export const CONKAY_SOLVER_TOOL = Object.freeze({
   name: "conkay_solver",
@@ -91,7 +91,7 @@ function trimmedCatalogue(cat) {
 }
 
 function withReceipt(mode, params, ok, result, verdict) {
-  const receipt = attestReceipt({
+  const receipt = digestOnlyReceipt({
     tool: "conkay_solver",
     mode,
     ok,

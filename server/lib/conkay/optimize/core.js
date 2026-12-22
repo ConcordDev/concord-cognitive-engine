@@ -27,7 +27,7 @@
 
 import { CHECKS, validateChain, runChain } from "../compose/chain.js";
 import { parseAmount, siSymbol } from "../units/universal.js";
-import { attestReceipt, canonicalJson, sha256Hex } from "../../receipts/attest.js";
+import { canonicalJson, digestOnlyReceipt, sha256Hex } from "../../receipts/attest.js";
 import { paretoFront } from "./pareto.js";
 
 export const OPTIMIZE_VERSION = "1.0.0";
@@ -241,8 +241,8 @@ export function evaluateConstraints(result, metrics, constraints, requirePass) {
 // ── receipts ────────────────────────────────────────────────────────────────
 
 /**
- * Attest-compatible candidate receipt: the digest (and signature, when a
- * signing key is configured) covers the base-chain digest, the varied
+ * Attest-compatible candidate receipt, digest only: a sweep result is not
+ * checked against a cited reference, so Concord does not sign it. The digest covers the base-chain digest, the varied
  * inputs, the objectives, the verdict and feasibility. `now` is injectable
  * so a sweep can be reproduced byte-for-byte.
  */
@@ -260,7 +260,7 @@ export function candidateReceipt({ candidateId, chainDigest, inputs, objectives,
       margins: (s.margins || []).map((m) => ({ check: m.check, demand: m.demand, capacity: m.capacity, unit: m.unit })),
     })),
   };
-  return attestReceipt(body, now ? { now } : {});
+  return digestOnlyReceipt(body, now ? { now } : {});
 }
 
 /**

@@ -28,7 +28,7 @@
 
 import { runChain, validateChain } from "../compose/chain.js";
 import { siSymbol } from "../units/universal.js";
-import { attestReceipt, canonicalJson, sha256Hex } from "../../receipts/attest.js";
+import { canonicalJson, digestOnlyReceipt, sha256Hex } from "../../receipts/attest.js";
 import { parseTypedQuantity, resolveInputPort, applyOverrides, extractMetrics, OPTIMIZE_VERSION } from "./core.js";
 
 export const DEFAULT_SAMPLES = 500;
@@ -333,7 +333,7 @@ export function runUQ(spec = {}) {
   };
   return {
     ok: true, ...body,
-    receipt: attestReceipt(body, spec.now ? { now: spec.now } : {}),
+    receipt: digestOnlyReceipt(body, spec.now ? { now: spec.now } : {}),
     note: "Margin is min(capacity/demand) − 1 over the chain's checks; margin < 0 is a failed check. "
       + "P(fail) is over every sample drawn (samples are never clamped or resampled); "
       + "P(margin<0) is over samples that produced a margin. Same seed and spec reproduce the same samples."
