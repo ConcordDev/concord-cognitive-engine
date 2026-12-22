@@ -346,7 +346,7 @@ export function SearchDeskPanel() {
     } else if (sortBy === 'tier') {
       const tierOrder: Record<string, number> = { hyper: 0, mega: 1, regular: 2, shadow: 3 };
       filtered.sort(
-        (a, b) => (tierOrder[a.tier || 'regular'] || 2) - (tierOrder[b.tier || 'regular'] || 2)
+        (a, b) => (tierOrder[a.tier || 'regular'] ?? 2) - (tierOrder[b.tier || 'regular'] ?? 2)
       );
     }
 
@@ -759,7 +759,7 @@ export function SearchDeskPanel() {
                 </div>
                 {selectedDtu.creti && (
                   <div className="pt-3 border-t border-lattice-border">
-                    <p className="text-xs font-medium text-gray-400 mb-2">CRETI Scores</p>
+                    <p className="text-xs font-medium text-gray-400 mb-2">Quality scores</p>
                     <div className="space-y-1">
                       {Object.entries(selectedDtu.creti).map(([key, val]) => (
                         <div key={key} className="flex items-center gap-2">

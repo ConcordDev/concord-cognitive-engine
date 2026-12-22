@@ -68,6 +68,9 @@ export function getClientConfig() {
       artUi: b("CONCORD_ART_UI"),
       skillForge: b("CONCORD_SKILL_FORGE"),
       concordLinkSystem: b("CONCORD_LINK_SYSTEM"),
+      // Words only ("Selling opens soon"). The server refuses paid purchases by
+      // itself; same rule here, so only the exact string "1" reads as on.
+      moneyLive: process.env.CONCORD_MONEY_LIVE === "1",
     },
   };
 }

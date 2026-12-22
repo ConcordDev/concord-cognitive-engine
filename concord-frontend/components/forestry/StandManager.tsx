@@ -162,7 +162,7 @@ export function StandManager() {
         </div>
       )}
 
-      <div className="mb-3"><LensFeedButton domain="forestry" label="Wildfire feed (InciWeb)" errorText="The wildfire feed is unavailable — InciWeb didn’t respond, so nothing was ingested. Try again later." /></div>
+      <div className="mb-3"><LensFeedButton domain="forestry" label="Wildfires (InciWeb)" errorText="The wildfire feed is unavailable — InciWeb didn’t respond, so nothing was saved. Try again later." /></div>
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3 flex flex-wrap gap-1.5">
         <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Stand name"

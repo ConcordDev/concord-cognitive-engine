@@ -52,7 +52,10 @@ describe('calm hub', () => {
     const { container } = render(<LensHubPage />);
     fireEvent.click(screen.getByTestId('calm-hub-explore'));
     expect(screen.queryByTestId('calm-hub')).toBeNull();
-    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBeGreaterThan(40);
+    // Twenty main apps first; the whole list is one more click.
+    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBe(20);
+    fireEvent.click(screen.getByRole('button', { name: 'Show every app' }));
+    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBeGreaterThan(200);
     expect(screen.getByLabelText('Grid view')).toBeTruthy();
     // and back
     fireEvent.click(screen.getByRole('button', { name: /where to start/i }));

@@ -19,6 +19,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { cn } from '@/lib/utils';
+import { marginSkin } from '@/components/lens/skins/margin';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
@@ -34,8 +35,8 @@ import { requestAddPaper } from '@/components/paper/PaperLibrary';
 type PaperView = 'library' | 'editor' | 'workbench' | 'discover';
 
 const VIEWS: { id: PaperView; label: string; keys: string; hint: string; icon: typeof FileText }[] = [
-  { id: 'library', label: 'Library', keys: '1', hint: 'Zotero collections', icon: BookMarked },
-  { id: 'editor', label: 'Manuscript', keys: '2', hint: 'Overleaf editor', icon: FileText },
+  { id: 'library', label: 'Library', keys: '1', hint: 'Your papers and collections', icon: BookMarked },
+  { id: 'editor', label: 'Manuscript', keys: '2', hint: 'Write your paper', icon: FileText },
   { id: 'workbench', label: 'Workbench', keys: '3', hint: 'PDF · DOI · groups', icon: Highlighter },
   { id: 'discover', label: 'Discover', keys: '4', hint: 'arXiv · books · DOI', icon: Search },
 ];
@@ -98,9 +99,10 @@ export default function PaperLensPage() {
 
   return (
     <LensShell lensId="paper" asMain={false}>
+      <div className={marginSkin}>
 
       <DepthBadge lensId="paper" size="sm" className="ml-2" />
-      <div data-lens-theme="paper" className="relative min-h-full px-8 pb-28 pt-6">
+      <div data-lens-theme="paper" className="relative min-h-full px-4 pb-36 sm:px-8 md:pb-28 pt-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Paper</h1>
@@ -164,11 +166,12 @@ export default function PaperLensPage() {
           type="button"
           onClick={addPaper}
           title="Add a paper (N)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-11 items-center md:bottom-8 lg:right-8 gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
         >
           <Plus className="h-4 w-4" />
           Add a paper
         </button>
+      </div>
       </div>
     </LensShell>
   );

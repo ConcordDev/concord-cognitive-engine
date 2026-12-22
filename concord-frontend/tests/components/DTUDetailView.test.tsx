@@ -142,7 +142,7 @@ describe('DTUDetailView — Open in ConKay, tabs and export', () => {
     await screen.findByRole('link', { name: /Open in ConKay/ });
     fireEvent.click(screen.getByTitle('Copy public share URL'));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/dtu/dtu-42`);
-    fireEvent.click(screen.getByTitle('Download as .dtu file'));
+    fireEvent.click(screen.getByTitle('Download as a Concord file'));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/dtus/dtu-42/export.dtu'));
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x'));
     vi.unstubAllGlobals();

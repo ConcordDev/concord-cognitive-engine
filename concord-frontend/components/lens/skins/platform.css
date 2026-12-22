@@ -1,0 +1,43 @@
+/*
+ * Fitness: The Platform. A lifting platform at 6 am: black rubber mats, an oak
+ * centre board, chalk white, and the platform's turquoise border as the only
+ * action colour. From docs/lens-specs/fitness-product-sheet.md, section 3.
+ */
+
+.skin-platform {
+  --sk-ground: #17191a;
+  --sk-card: #222526;
+  --sk-card-2: #2c3031;
+  --sk-field: #121415;
+  --sk-rule: #3b4041;
+  --sk-rule-2: #5d6465;
+  --sk-text: #f4f3ee;
+  --sk-muted: #b3b8b6;
+  --sk-accent: #3fd0bd;
+  --sk-on-accent: #0c1a18;
+  --sk-accent-text: #5edccb;
+  --sk-good: #7fd6a0;
+  --sk-warn: #f0c268;
+  --sk-bad: #ff9087;
+  --lattice-void-rgb: 34 37 38; --lattice-deep-rgb: 34 37 38; --lattice-surface-rgb: 34 37 38; --lattice-elevated-rgb: 44 48 49;
+  --lattice-bg-rgb: 34 37 38; --lattice-base-rgb: 34 37 38; --lattice-border-rgb: 59 64 65; --lattice-edge-rgb: 59 64 65; --lattice-text-rgb: 244 243 238;
+  --sk-oak: #b98a55; --sk-oak-2: #a87a47;
+  --sk-display: var(--fit-display, 'Anton', Impact), sans-serif;
+  --sk-ui: var(--fit-ui, 'Rubik'), system-ui, sans-serif;
+  --sk-mono: var(--fit-mono, 'Roboto Mono'), ui-monospace, monospace;
+}
+
+/* The oak board across the top, planks and all, with the painted border under it. */
+.skin-platform::before {
+  content: ""; display: block; height: 14px; border-bottom: 4px solid var(--sk-accent);
+  background: repeating-linear-gradient(90deg, var(--sk-oak) 0 118px, var(--sk-oak-2) 118px 120px);
+}
+.skin-platform h1 { font-size: clamp(2.75rem, 7vw, 4.75rem) !important; line-height: 1; text-transform: uppercase; letter-spacing: 0.01em; }
+.skin-platform nav[aria-label="Fitness views"] { border-radius: 4px; border-width: 0; background: none !important; padding: 0; gap: 2px; border-bottom: 2px solid var(--sk-rule); }
+.skin-platform nav[aria-label="Fitness views"] > button { border-radius: 4px 4px 0 0; font-weight: 600; background: none !important; }
+.skin-platform nav[aria-label="Fitness views"] > [aria-current="page"] { background: var(--sk-accent) !important; color: var(--sk-on-accent) !important; }
+.skin-platform :is(.rounded-xl, .rounded-2xl, .rounded-lg) { border-radius: 6px; }
+/* Fitness was written in red. Red here means a refusal (rose), never an action. */
+.skin-platform :is([class^="text-red-"], [class*=" text-red-"]) { color: var(--sk-accent-text) !important; }
+.skin-platform :is([class^="border-red-"], [class*=" border-red-"]) { border-color: var(--sk-rule-2) !important; }
+.skin-platform :is([class^="bg-red-"], [class*=" bg-red-"]) { background-color: color-mix(in srgb, var(--sk-accent) 14%, var(--sk-card)) !important; }

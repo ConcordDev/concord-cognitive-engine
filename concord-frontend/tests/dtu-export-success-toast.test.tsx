@@ -29,7 +29,7 @@ describe("DTU export success feedback", () => {
   });
   it("toasts a success confirmation naming the file", async () => {
     render(<DTUExportButton domain="paper" data={{ rows: [1] }} compact />);
-    fireEvent.click(screen.getByRole("button", { name: /Export paper data as .dtu/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Download paper data/ }));
     await waitFor(() => expect(addToast).toHaveBeenCalled());
     const call = addToast.mock.calls.find((c) => c[0].type === "success");
     expect(call).toBeTruthy();

@@ -45,6 +45,7 @@ vi.mock('@/lib/api/client', () => ({
 
 vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+import { getLensManifest } from '@/lib/lenses/manifest';
 import GarageLensPage from '@/app/lenses/garage/page';
 
 function ok(result: unknown) {
@@ -102,10 +103,9 @@ describe('GarageLensPage — four UX states', () => {
     wireLensRun();
     render(React.createElement(GarageLensPage));
     await screen.findAllByText('Member');
-    // DepthBadge renders the honest garage-specific override caption, not
-    // the generic "polled live from an external source" line (which would
-    // be false — this is a persisted DB store, not an external feed).
-    expect(await screen.findByText('Live')).toBeInTheDocument();
+    // Recorded, not shown: real-data lenses carry no tier label.
+    expect(getLensManifest('garage')?.dataTier).toBe('REAL_LIVE');
+    expect(screen.queryByText('Live')).toBeNull();
   });
 
   it('F3: "My fleet" rows render the resolved display identity when the macro stamps one', async () => {

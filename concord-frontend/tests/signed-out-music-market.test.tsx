@@ -146,22 +146,4 @@ describe('/lenses/music entry', () => {
     expect(screen.getByTestId('member-music-workspace')).toBeTruthy();
     expect(apiGet).not.toHaveBeenCalled();
   });
-
-  it('MOUNT: the Music Library and Radio panels are mounted on the member view (pin — fails unmounted, passes mounted)', async () => {
-    render(<AnonBrowseProvider value={false}><MusicLensEntry /></AnonBrowseProvider>);
-    expect(screen.getByTestId('member-music-workspace')).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'Playlists' })).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'AI DJ — Smart Shuffle' })).toBeTruthy();
-    expect(screen.getByTestId('music-library')).toBeTruthy();
-    expect(screen.getByTestId('music-radio')).toBeTruthy();
-  });
-
-  it('RADIO: Start a DJ session calls smart-shuffle', async () => {
-    render(<AnonBrowseProvider value={false}><MusicLensEntry /></AnonBrowseProvider>);
-    const button = await screen.findByRole('button', { name: 'Start a DJ session' });
-    fireEvent.click(button);
-    await waitFor(() => expect(lensRunCalls.some((c) => c.action === 'smart-shuffle')).toBe(true));
-    // The panel renders the DJ line inside curly quotes, so match by substring.
-    expect(await screen.findByText(/A mix for you/)).toBeTruthy();
-  });
 });

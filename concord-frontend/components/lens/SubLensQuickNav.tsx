@@ -68,7 +68,7 @@ export function SubLensQuickNav({
       >
         <span className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-neon-purple" />
-          <span className="font-semibold">Sub-Lenses</span>
+          <span className="font-semibold">Related tools</span>
           {loaded && children && (
             <span className="text-xs text-gray-400 font-mono">({children.length})</span>
           )}
@@ -89,11 +89,11 @@ export function SubLensQuickNav({
           >
             <div className="px-4 pb-4">
               {loading && !loaded && (
-                <p className="text-xs text-gray-400 italic">Loading sub-lenses&hellip;</p>
+                <p className="text-xs text-gray-400 italic">Loading&hellip;</p>
               )}
               {loaded && children && children.length === 0 && (
                 <p className="text-xs text-gray-400 italic">
-                  No sub-lenses registered for this lens.
+                  Nothing else here yet.
                 </p>
               )}
               {loaded && children && children.length > 0 && (

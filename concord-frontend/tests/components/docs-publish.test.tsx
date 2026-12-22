@@ -142,7 +142,7 @@ describe('Docs publish', () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:docs');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     render(<DTUExportButton domain="docs" data={{}} prepare={() => loadDocsExportPayload(null)} compact />);
-    fireEvent.click(screen.getByTitle('Export as .dtu'));
+    fireEvent.click(screen.getByTitle('Download as a Concord file'));
     await waitFor(() => expect(apiPost).toHaveBeenCalled());
     const body = apiPost.mock.calls[0][1] as { data: { pages: { title: string }[] } };
     expect(body.data.pages[0].title).toBe('Field notes');

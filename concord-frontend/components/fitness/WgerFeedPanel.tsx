@@ -7,7 +7,7 @@
  * library, not the pull response. On mount the panel reads
  * fitness.feed-library (server state recorded at ingest: each exercise
  * by name with its full DTU id, the seen set included), so the listing
- * renders identically before any pull and survives reload. Pull feed
+ * renders identically before any pull and survives reload. Get latest
  * ingests the day's batch and refreshes the same stored listing.
  */
 
@@ -62,17 +62,17 @@ export function WgerFeedPanel() {
     <div className="bg-[#0d1117] border border-cyan-500/20 rounded-lg overflow-hidden">
       <header className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
         <Dumbbell className="w-4 h-4 text-cyan-400" />
-        <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Exercise library feed — wger</span>
+        <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">Exercise library from wger</span>
         <button onClick={pull} disabled={busy} className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-50">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rss className="w-3.5 h-3.5" />}
-          Pull feed
+          Get latest
         </button>
       </header>
       <div className="p-4">
-        {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
+        {error && <p role="alert" className="text-xs text-rose-300">{error}</p>}
         {receipt && (
           <p role="status" className="text-xs text-emerald-300 mb-2">
-            {receipt.ingested} new DTU{receipt.ingested === 1 ? '' : 's'} from {receipt.source}
+            {receipt.ingested} new item{receipt.ingested === 1 ? '' : 's'} from {receipt.source}
             {receipt.skipped > 0 && <span className="text-gray-400"> · {receipt.skipped} already seen</span>}
           </p>
         )}
@@ -86,7 +86,7 @@ export function WgerFeedPanel() {
                 {ex.dtuId && freshIds.has(ex.dtuId) && <span className="text-[10px] text-emerald-300 font-semibold">NEW</span>}
                 {ex.dtuId
                   ? <span className="font-mono text-[10px] text-cyan-300 break-all">{ex.dtuId}</span>
-                  : <span className="text-[10px] text-gray-500">ingested before ids were kept</span>}
+                  : <span className="text-[10px] text-gray-500">saved before links were kept</span>}
               </li>
             ))}
           </ul>

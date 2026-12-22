@@ -199,9 +199,9 @@ export default function ForgeCard({
             {presentation.sourceLenses.join(' + ')}
           </span>
         )}
-        <span>CRETI: {presentation.cretiScore}/20</span>
+        <span>Quality: {presentation.cretiScore}/20</span>
         {presentation.substrateCitationCount > 0 && (
-          <span>{presentation.substrateCitationCount} substrate citation{presentation.substrateCitationCount !== 1 ? 's' : ''}</span>
+          <span>{presentation.substrateCitationCount} source{presentation.substrateCitationCount !== 1 ? 's' : ''}</span>
         )}
       </div>
 
