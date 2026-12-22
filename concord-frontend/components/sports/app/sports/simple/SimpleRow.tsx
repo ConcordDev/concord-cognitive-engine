@@ -13,7 +13,7 @@ export function SimpleRow({ event }: { event: SportEvent }) {
       <div className="grid content-center gap-1">
         {sides.map((s) => (
           <div key={s} className="flex items-center justify-between gap-3">
-            <TeamName side={event[s]} />
+            <TeamName side={event[s]} event={event} />
             {event[s].score == null
               ? <span className="sb-muted sb-num text-sm">{event[s].record}</span>
               : <NumberPlate value={event[s].score} size="lg" win={event[s].winner} />}

@@ -16,6 +16,8 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { listSports, findLeague } from "../lib/sports/registry.js";
 import { ESPN_DOWN, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
+import { readTeamPage } from "../lib/sports/teams.js";
+import { readPlayerPage } from "../lib/sports/players.js";
 import { todayFor, todayEverywhere, safeZone, localDay } from "../lib/sports/today.js";
 
 const SPORTSDB_BASE = "https://www.thesportsdb.com/api/v1/json";
@@ -456,6 +458,28 @@ export default function registerSportsActions(registerLensAction) {
     if (!/^\d{1,20}$/.test(eventId)) return { ok: false, error: "That isn't a game id." };
     try {
       return { ok: true, result: { ...(await readEvent(found, eventId)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, teamId }
+  registerLensAction("sports", "sport-team", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const teamId = String(params.teamId || "");
+    if (!/^\d{1,20}$/.test(teamId)) return { ok: false, error: "That isn't a team id." };
+    try {
+      return { ok: true, result: { ...(await readTeamPage(found, teamId)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, playerId }. One player's season, career and last few games.
+  registerLensAction("sports", "sport-player", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const playerId = String(params.playerId || "");
+    if (!/^\d{1,20}$/.test(playerId)) return { ok: false, error: "That isn't a player id." };
+    try {
+      return { ok: true, result: { ...(await readPlayerPage(found, playerId)), source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });
 

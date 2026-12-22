@@ -41,7 +41,7 @@ export function LineScore({ event }: { event: BaseballEvent }) {
         <tbody>
           {(['away', 'home'] as const).map((side) => (
             <tr key={side}>
-              <th scope="row"><TeamName side={event[side]} /></th>
+              <th scope="row"><TeamName side={event[side]} event={event} /></th>
               {innings.map((i) => {
                 const runs = d?.[side].innings[i - 1] ?? null;
                 // The home side doesn't bat in the last inning when it's already ahead.

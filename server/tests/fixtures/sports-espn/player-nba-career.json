@@ -1,0 +1,165 @@
+{
+ "teams": {
+  "dallas-mavericks": {
+   "abbreviation": "DAL"
+  },
+  "new-york-knicks": {
+   "abbreviation": "NY"
+  }
+ },
+ "categories": [
+  {
+   "name": "averages",
+   "displayName": "Regular Season Averages",
+   "labels": [
+    "GP",
+    "GS",
+    "MIN",
+    "FG",
+    "FG%",
+    "3PT",
+    "3P%",
+    "FT",
+    "FT%",
+    "OR",
+    "DR",
+    "REB",
+    "AST",
+    "BLK",
+    "STL",
+    "PF",
+    "TO",
+    "PTS"
+   ],
+   "displayNames": [
+    "Games Played",
+    "Games Started",
+    "Minutes Per Game",
+    "Field Goals Made-Attempted Per Game",
+    "Field Goal Percentage",
+    "3-Point Field Goals Made-Attempted Per Game",
+    "3-Point Field Goal Percentage",
+    "Free Throws Made-Attempted Per Game",
+    "Free Throw Percentage",
+    "Offensive Rebounds Per Game",
+    "Defensive Rebounds Per Game",
+    "Rebounds Per Game",
+    "Assists Per Game",
+    "Blocks Per Game",
+    "Steals Per Game",
+    "Fouls Per Game",
+    "Turnovers Per Game",
+    "Points Per Game"
+   ],
+   "totals": [
+    "589",
+    "439",
+    "30.3",
+    "7.1-14.8",
+    "48.1",
+    "1.8-4.6",
+    "38.3",
+    "3.5-4.2",
+    "82.4",
+    "0.5",
+    "2.7",
+    "3.2",
+    "5.3",
+    "0.1",
+    "0.7",
+    "1.9",
+    "1.8",
+    "19.5"
+   ],
+   "statistics": [
+    {
+     "teamId": "18",
+     "teamSlug": "new-york-knicks",
+     "season": {
+      "year": 2025,
+      "displayName": "2024-25"
+     },
+     "stats": [
+      "65",
+      "65",
+      "35.4",
+      "9.0-18.5",
+      "48.8",
+      "2.3-6.1",
+      "38.3",
+      "5.7-6.9",
+      "82.1",
+      "0.4",
+      "2.5",
+      "2.9",
+      "7.3",
+      "0.1",
+      "0.9",
+      "2.1",
+      "2.5",
+      "26.0"
+     ],
+     "position": "G"
+    },
+    {
+     "teamId": "18",
+     "teamSlug": "new-york-knicks",
+     "season": {
+      "year": 2026,
+      "displayName": "2025-26"
+     },
+     "stats": [
+      "74",
+      "74",
+      "35.0",
+      "9.3-19.9",
+      "46.7",
+      "2.6-7.1",
+      "36.9",
+      "4.8-5.7",
+      "84.1",
+      "0.4",
+      "2.9",
+      "3.3",
+      "6.8",
+      "0.1",
+      "0.8",
+      "2.3",
+      "2.4",
+      "26.0"
+     ],
+     "position": "G"
+    },
+    {
+     "teamId": "18",
+     "teamSlug": "new-york-knicks",
+     "season": {
+      "year": 2027,
+      "displayName": "2026-27"
+     },
+     "stats": [
+      "28",
+      "28",
+      "35.3",
+      "9.0-21.0",
+      "42.8",
+      "2.4-6.9",
+      "35.4",
+      "4.9-6.2",
+      "79.8",
+      "0.5",
+      "2.3",
+      "2.9",
+      "6.0",
+      "0.3",
+      "0.8",
+      "2.1",
+      "2.1",
+      "25.4"
+     ],
+     "position": "G"
+    }
+   ]
+  }
+ ]
+}

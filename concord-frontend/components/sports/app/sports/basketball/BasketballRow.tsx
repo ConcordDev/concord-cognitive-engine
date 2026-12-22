@@ -15,7 +15,7 @@ export function BasketballLine({ event }: { event: BasketballEvent }) {
         <tbody>
           {(['away', 'home'] as const).map((side) => (
             <tr key={side}>
-              <th scope="row"><TeamName side={event[side]} /></th>
+              <th scope="row"><TeamName side={event[side]} event={event} /></th>
               {periods.map((p, i) => <td key={p}><NumberPlate value={d?.[side][i] ?? null} /></td>)}
               <td className="sb-total"><NumberPlate value={event[side].score} size="lg" win={event[side].winner} /></td>
             </tr>

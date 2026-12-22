@@ -12,6 +12,7 @@ import { teamColor } from './teamColor';
 import { clockTime, dayName, todayLocal } from './time';
 
 export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
+export const teamHref = (sport: string, league: string, id: string, view?: string) => `/lenses/sports/${sport}/team/${id}${view ? `/${view}` : ''}?league=${league}`;
 
 /**
  * Where to look for a logo, best first. ESPN keeps a version of each drawn for
@@ -49,17 +50,18 @@ export function Status({ event }: { event: SportEvent }) {
   return <span>{event.statusText || event.state}</span>;
 }
 
-/** Team name for a board row: the full name when there's room, letters on a phone. */
-export function TeamName({ side }: { side: Side }) {
+/** Team name for a board row, linked to the team's page: the full name when there's room, letters on a phone. */
+export function TeamName({ side, event }: { side: Side; event: Pick<SportEvent, 'sport' | 'league'> }) {
+  const Tag = side.id ? Link : 'span';
   return (
-    <span className="sb-side" style={teamStyle(side)}>
+    <Tag href={side.id ? teamHref(event.sport, event.league, side.id) : ''} className="sb-side" style={teamStyle(side)}>
       <Logo side={side} />
       <span className={`sb-team${side.winner ? ' sb-winner' : ''}`}>
         {side.rank ? <span className="sb-muted sb-rank">{side.rank}</span> : null}
         <span className="sb-wide">{side.short}</span>
         <abbr className="sb-narrow" title={side.name}>{side.abbrev || side.short}</abbr>
       </span>
-    </span>
+    </Tag>
   );
 }
 

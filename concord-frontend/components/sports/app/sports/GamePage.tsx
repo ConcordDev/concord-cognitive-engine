@@ -8,19 +8,19 @@ import { ChevronLeft } from 'lucide-react';
 import { formatValue, sourced } from '@/lib/lens-kit/sourced';
 import { BoardFrame, UpdatedAt } from '../shared/BoardFrame';
 import { FollowButton } from '../shared/FollowButton';
-import { Logo, Recap, Status, teamStyle } from '../shared/game-parts';
+import { Logo, Recap, Status, teamHref, teamStyle } from '../shared/game-parts';
 import { NumberPlate } from '../shared/NumberPlate';
 import type { EventPage, Side } from '../types';
 import { leagueLabel } from './leagues';
 import type { GamePageProps } from './registry';
 import { useSportEvent } from './useSportBoard';
 
-function Team({ side, league }: { side: Side; league: string }) {
+function Team({ side, sport, league }: { side: Side; sport: string; league: string }) {
   return (
     <div className="sb-headteam">
       <Logo side={side} size={60} />
       <div className="min-w-0 flex-1">
-        <p className={`sb-headname${side.winner ? ' sb-winner' : ''}`}>{side.rank ? <span className="sb-muted">{side.rank} </span> : null}{side.name}</p>
+        <p className={`sb-headname${side.winner ? ' sb-winner' : ''}`}>{side.rank ? <span className="sb-muted">{side.rank} </span> : null}{side.id ? <Link href={teamHref(sport, league, side.id)}>{side.name}</Link> : side.name}</p>
         <div className="flex flex-wrap items-center gap-x-3">{side.record && <span className="sb-muted text-sm">{side.record}</span>}<FollowButton league={league} team={side} /></div>
       </div>
       <NumberPlate value={side.score} size="xl" win={side.winner} />
@@ -53,7 +53,7 @@ export function GamePage<P extends EventPage>({ sport, league, eventId, children
                   {crowd?.ok && <span className="sb-muted">Attendance {formatValue(crowd.n)}</span>}
                   {e.note && <span className="sb-muted">{e.note}</span>}
                 </p>
-                <div className="grid gap-4 lg:grid-cols-2 lg:gap-10"><Team side={e.away} league={league} /><Team side={e.home} league={league} /></div>
+                <div className="grid gap-4 lg:grid-cols-2 lg:gap-10"><Team side={e.away} sport={sport.id} league={league} /><Team side={e.home} sport={sport.id} league={league} /></div>
               </header>
               {children(p)}
               <Recap recap={p.recap} />

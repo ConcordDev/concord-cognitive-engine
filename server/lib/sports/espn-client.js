@@ -10,20 +10,21 @@ import { fetchJsonWithTimeout } from "../external-fetch.js";
 import { registerSource, hasSource, getOrThrow, clearSource } from "../feed-cache.js";
 import { shapeEvent } from "./events.js";
 
-const SITE = "https://site.api.espn.com/apis/site/v2/sports";
+export const SITE = "https://site.api.espn.com/apis/site/v2/sports";
 const SOURCE = "sports-espn";
 export const ESPN_DOWN = "espn isn't answering right now. Try again in a minute.";
 
 function ensureSource() {
   if (hasSource(SOURCE)) return;
   registerSource(SOURCE, {
-    ttlMs: 30_000, maxKeys: 300, breaker: false, license: "public",
+    ttlMs: 30_000, maxKeys: 800, breaker: false, license: "public",
     fetcher: () => { throw new Error("sports-espn: per-call fetcher required"); },
   });
 }
 export function clearEspnCache() { ensureSource(); clearSource(SOURCE); }
 
-function read(key, url, ttlMs, shape) {
+/** Fetch, shape, and keep only the shaped result. Throws when ESPN fails. */
+export function read(key, url, ttlMs, shape) {
   ensureSource();
   return getOrThrow(SOURCE, key, {
     ttlMs,
@@ -83,7 +84,7 @@ export function readTeams({ league }) {
     return {
       teams: list.map(({ team: t }) => ({
         id: String(t.id), name: t.displayName, abbrev: t.abbreviation || null,
-        place: t.location || null, logo: t.logos?.[0]?.href || null,
+        place: t.location || null, logo: t.logos?.[0]?.href || null, color: t.color || null, alt: t.alternateColor || null,
       })),
     };
   });
