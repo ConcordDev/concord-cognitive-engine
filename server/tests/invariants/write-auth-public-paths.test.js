@@ -112,6 +112,14 @@ const SERVER_JS = path.join(
  *         offering. Same token shape; each link stops at 500 bookings and the
  *         route is rate-limited (write.services-booking). Covered by
  *         tests/services-booking-link.test.js.
+ *   /api/calendar/book/
+ *       — a guest, with no account, books an offered slot on one booking page,
+ *         or cancels their own booking with its separate cancel token.
+ *         Rate-limited per caller (write.calendar-book) and per page token.
+ *   /api/calendar/invite/
+ *       — an invited guest answers accepted / declined / tentative on the one
+ *         invite their token resolves to; nothing else is writable.
+ *         Rate-limited (write.calendar-rsvp).
  */
 const EXPECTED = [
   "/api/auth/login",
@@ -128,6 +136,8 @@ const EXPECTED = [
   "/api/esign/",
   "/api/consulting/portal/",
   "/api/services/booking/",
+  "/api/calendar/book/",
+  "/api/calendar/invite/",
 ];
 
 function parseAllowlist() {

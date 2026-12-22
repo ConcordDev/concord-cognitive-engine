@@ -10,9 +10,11 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import { CreditCard, Loader2, Plus, Receipt, AlertCircle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { formatMoney } from '@/lib/legal-money';
 
 interface Matter { id: string; name: string; clientName: string }
 interface Invoice { id: string; number: string; matterId: string; matterName: string; clientName: string; total: number; status: string }
@@ -40,7 +42,7 @@ export function PaymentsPanel() {
   const [invoiceId, setInvoiceId] = useState('');
   const [matterId, setMatterId] = useState('');
   const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('card');
+  const [method, setMethod] = useState('check');
   const [memo, setMemo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,7 +69,8 @@ export function PaymentsPanel() {
     finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  const dataVersion = useLegalDataVersion();
+  useEffect(() => { void refresh(); }, [refresh, dataVersion]);
 
   async function recordPayment() {
     const amt = Number(amount);
@@ -89,6 +92,7 @@ export function PaymentsPanel() {
       if (r.data?.ok === false) { setError(r.data?.error || 'Failed to record payment'); return; }
       setAmount(''); setMemo(''); setInvoiceId(''); setMatterId('');
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Payments] record failed', e); setError('Failed to record payment'); }
     finally { setBusy(false); }
   }
@@ -109,7 +113,7 @@ export function PaymentsPanel() {
           {target === 'invoice' ? (
             <select value={invoiceId} onChange={e => setInvoiceId(e.target.value)} className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
               <option value="">Pick an open invoice…</option>
-              {invoices.map(inv => <option key={inv.id} value={inv.id}>{inv.number} — {inv.matterName} · ${inv.total.toFixed(2)}</option>)}
+              {invoices.map(inv => <option key={inv.id} value={inv.id}>{inv.number} — {inv.matterName} · {formatMoney(inv.total)}</option>)}
             </select>
           ) : (
             <select value={matterId} onChange={e => setMatterId(e.target.value)} className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
@@ -125,9 +129,7 @@ export function PaymentsPanel() {
           <button onClick={recordPayment} disabled={busy} className="col-span-3 px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400 disabled:opacity-40 inline-flex items-center justify-center gap-1">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}Record
           </button>
-          {method === 'card' && (
-            <p className="col-span-12 text-[10px] text-gray-400">Card payments incur a 2.9% processing fee, deducted from the net amount received — matches Concord's token-purchase fee rate.</p>
-          )}
+          {/* Card-processing fee copy stays hidden until card payments ship (money is off). */}
           {error && <div className="col-span-12 text-xs text-rose-300 bg-rose-500/10 border border-rose-500/20 rounded px-2 py-1.5 flex items-center gap-1.5"><AlertCircle className="w-3.5 h-3.5 shrink-0" />{error}</div>}
         </div>
       </div>
@@ -148,7 +150,7 @@ export function PaymentsPanel() {
               <>
                 <div className="flex justify-between text-xs mb-2 pb-2 border-b border-white/5">
                   <span className="text-gray-400">Total due</span>
-                  <span className="font-mono text-amber-200 font-bold">${portal.totalDue.toFixed(2)}</span>
+                  <span className="font-mono text-amber-200 font-bold">{formatMoney(portal.totalDue)}</span>
                 </div>
                 <ul className="space-y-1 max-h-52 overflow-y-auto">
                   {portal.openInvoices.map(inv => (
@@ -156,7 +158,7 @@ export function PaymentsPanel() {
                       <span className="font-mono text-[10px] text-gray-400 w-16 shrink-0">{inv.number}</span>
                       <span className="flex-1 truncate text-white">{inv.clientName || inv.matterName}</span>
                       {inv.overdue && <span className="text-[9px] uppercase text-rose-300 shrink-0">Overdue</span>}
-                      <span className="font-mono text-amber-200 w-20 text-right shrink-0">${inv.balance.toFixed(2)}</span>
+                      <span className="font-mono text-amber-200 w-20 text-right shrink-0">{formatMoney(inv.balance)}</span>
                     </li>
                   ))}
                 </ul>
@@ -170,13 +172,13 @@ export function PaymentsPanel() {
           <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-amber-400" />
             <span className="text-sm font-semibold text-gray-200">Payment ledger</span>
-            <span className="ml-auto text-[10px] text-gray-400 font-mono">net ${totals.netReceived.toFixed(2)}</span>
+            <span className="ml-auto text-[10px] text-gray-400 font-mono">net {formatMoney(totals.netReceived)}</span>
           </header>
           <div className="p-3">
             {loading ? (
               <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
             ) : payments.length === 0 ? (
-              <p className="text-xs text-gray-400 italic py-4 text-center">No payments recorded yet.</p>
+              <p className="text-xs text-gray-400 italic py-4 text-center">No payments recorded yet. Record a check or transfer against a bill to see it here.</p>
             ) : (
               <ul className="space-y-1 max-h-52 overflow-y-auto">
                 {payments.map(p => (
@@ -184,7 +186,7 @@ export function PaymentsPanel() {
                     <span className="font-mono text-[10px] text-gray-400 w-20 shrink-0">{p.date}</span>
                     <span className="flex-1 truncate text-white">{p.matterName || p.clientName || p.invoiceNumber}</span>
                     <span className="text-[9px] uppercase px-1 rounded bg-white/5 text-gray-400 shrink-0">{p.method}</span>
-                    <span className="font-mono text-emerald-300 w-20 text-right shrink-0">${p.amount.toFixed(2)}</span>
+                    <span className="font-mono text-emerald-300 w-20 text-right shrink-0">{formatMoney(p.amount)}</span>
                   </li>
                 ))}
               </ul>

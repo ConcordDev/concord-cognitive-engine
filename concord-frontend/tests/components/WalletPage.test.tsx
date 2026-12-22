@@ -194,15 +194,15 @@ describe('WalletPage', () => {
   });
 
   it('transaction history renders', async () => {
-    // Full transaction rows (with descriptions) live under the "Activity"
+    // Ledger redesign: full entry rows live under the "Entries"
     // tab (WalletActivityPanel -> WalletTxRow), not the default "Home" tab.
     const { default: WalletPage } = await import('@/app/lenses/wallet/page');
     render(React.createElement(WalletPage), { wrapper: createWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /^activity$/i })).toBeDefined();
+      expect(screen.getAllByRole('button', { name: /entries/i }).length).toBeGreaterThan(0);
     });
-    fireEvent.click(screen.getByRole('button', { name: /^activity$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^entries/i })[0]);
 
     await waitFor(() => {
       // Both transaction descriptions should be visible
@@ -225,14 +225,14 @@ describe('WalletPage', () => {
 
   it('renders transaction filter tabs', async () => {
     // Same as above: the filter tabs (TRANSACTION_TABS) render inside
-    // WalletActivityPanel, under the "Activity" tab.
+    // WalletActivityPanel, under the "Entries" tab.
     const { default: WalletPage } = await import('@/app/lenses/wallet/page');
     render(React.createElement(WalletPage), { wrapper: createWrapper() });
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /^activity$/i })).toBeDefined();
+      expect(screen.getAllByRole('button', { name: /entries/i }).length).toBeGreaterThan(0);
     });
-    fireEvent.click(screen.getByRole('button', { name: /^activity$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^entries/i })[0]);
 
     await waitFor(() => {
       expect(screen.getByText('All')).toBeDefined();

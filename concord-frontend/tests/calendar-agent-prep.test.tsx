@@ -37,7 +37,7 @@ beforeEach(() => {
 
 async function clickPrep() {
   render(<EventActionRail event={EVENT} />);
-  const btn = await waitFor(() => screen.getByRole('button', { name: /Prep with agent/ }));
+  const btn = await waitFor(() => screen.getByRole('button', { name: /Prep notes/ }));
   await act(async () => { fireEvent.click(btn); });
 }
 
@@ -46,8 +46,8 @@ describe('EventActionRail prep with agent (FIX-calendar-014)', () => {
     lensRunMock.mockResolvedValue({ data: { ok: true, result: { answer: 'Bring the Q3 deck — Sam shared two prior DTUs on it.', toolCalls: [] } } });
     await clickPrep();
     await waitFor(() => expect(screen.getByText(/Bring the Q3 deck/)).toBeInTheDocument());
-    expect(screen.getByText('Agent prep')).toBeInTheDocument();
-    expect(screen.getByText('Agent finished prep.')).toBeInTheDocument();
+    expect(screen.getAllByText('Prep notes').length).toBeGreaterThan(1);
+    expect(screen.getByText('Prep notes ready.')).toBeInTheDocument();
   });
 
   it('a failed agent run says it failed, not that it returned empty', async () => {

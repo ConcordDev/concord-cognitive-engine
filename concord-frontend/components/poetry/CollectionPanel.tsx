@@ -10,6 +10,7 @@ import { motion } from 'framer-motion';
 import { BookOpen, Download, Edit2, Feather, Search, Trash2 } from 'lucide-react';
 import { api, lensRun } from '@/lib/api/client';
 import { useUIStore } from '@/store/ui';
+import { downloadBase64 } from '@/lib/writing/snapshot-label';
 import { ErrorState } from '@/components/common/EmptyState';
 import { withContentLicense } from '@/components/dtu/ContentClassLicenseFields';
 import {
@@ -32,6 +33,8 @@ export function CollectionPanel({ onOpenPoem, onNewPoem, searchInputRef }: Colle
   const [loadErrorMsg, setLoadErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [formFilter, setFormFilter] = useState<PoemForm | null>(null);
+  const [chapTitle, setChapTitle] = useState('');
+  const [chapState, setChapState] = useState<'idle' | 'busy' | string>('idle');
   const localSearchRef = useRef<HTMLInputElement>(null);
   const inputRef = searchInputRef ?? localSearchRef;
 
@@ -61,6 +64,15 @@ export function CollectionPanel({ onOpenPoem, onNewPoem, searchInputRef }: Colle
     const t = setTimeout(() => { void refetch(searchQuery); }, searchQuery ? 250 : 0);
     return () => clearTimeout(t);
   }, [searchQuery, refetch]);
+
+  const makeChapbook = async () => {
+    setChapState('busy');
+    const r = await lensRun('poetry', 'chapbook-pdf', { title: chapTitle.trim() || 'Chapbook', poemIds: filteredPoems.map((p) => p.id) });
+    const res = r.data?.result as { body: string; mime: string; fileName: string; poemCount: number; substituted?: number } | undefined;
+    if (r.data?.ok === false || !res) { setChapState(r.data?.message || r.data?.error || 'Could not make the chapbook.'); return; }
+    downloadBase64(res.body, res.mime, res.fileName);
+    setChapState(`Saved ${res.fileName} · ${res.poemCount} poem${res.poemCount === 1 ? '' : 's'}${res.substituted ? ` · ${res.substituted} character(s) the PDF font can't draw became "?"` : ''}`);
+  };
 
   const filteredPoems = useMemo(() => {
     if (!formFilter) return poems;
@@ -143,10 +155,22 @@ export function CollectionPanel({ onOpenPoem, onNewPoem, searchInputRef }: Colle
         </select>
       </div>
 
+      {filteredPoems.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs" data-testid="chapbook-export">
+          <input value={chapTitle} onChange={(e) => setChapTitle(e.target.value)} placeholder="Chapbook title"
+            aria-label="Chapbook title" className="px-2 py-1 bg-white/5 border border-white/10 rounded-lg" />
+          <button type="button" onClick={makeChapbook} disabled={chapState === 'busy'}
+            className="px-2.5 py-1 rounded-lg bg-rose-700/70 hover:bg-rose-600 disabled:opacity-40 text-white">
+            Chapbook PDF · {filteredPoems.length} poem{filteredPoems.length === 1 ? '' : 's'}
+          </button>
+          {chapState !== 'idle' && chapState !== 'busy' && <span role="status" className="text-gray-400">{chapState}</span>}
+        </div>
+      )}
+
       {filteredPoems.length === 0 ? (
         <div className="text-center py-16 text-gray-400">
           <Feather className="w-12 h-12 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">No poems yet. Begin composing.</p>
+          <p className="text-sm">{searchQuery.trim() || formFilter ? 'No poem matches that search or form.' : 'Your notebook is empty because you haven\'t saved a poem yet. Compose one and it appears here.'}</p>
           <button
             type="button"
             onClick={onNewPoem}

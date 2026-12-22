@@ -11,11 +11,12 @@ const SRC = readFileSync(join(__dirname, 'CalendarGridWorkbench.tsx'), 'utf8');
 
 describe('Calendar header at phone width (FIX-calendar-016)', () => {
   it('the header row wraps and steps its padding down', () => {
-    expect(SRC).toContain('flex flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 pt-4 pb-5 sm:px-8');
+    expect(SRC).toContain('alm-masthead px-4 pt-5 pb-4 sm:px-8');
+    expect(SRC).toContain('flex flex-wrap items-end justify-between gap-x-6 gap-y-3');
   });
 
   it('the switch clusters wrap instead of crushing the status note', () => {
-    expect(SRC).toContain('flex flex-wrap items-center gap-x-5 gap-y-2 pb-1');
-    expect(SRC).toContain('flex flex-wrap items-center gap-x-4 gap-y-1 sm:gap-x-5');
+    expect(SRC).toContain('flex flex-wrap items-center gap-x-4 gap-y-2 pb-1');
+    expect(SRC).toContain('mt-2.5 flex flex-wrap items-center gap-1');
   });
 });

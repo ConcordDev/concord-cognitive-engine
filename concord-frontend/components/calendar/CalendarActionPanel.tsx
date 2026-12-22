@@ -249,9 +249,9 @@ export function CalendarActionPanel() {
   ];
 
   return (
-    <div className="rounded-lg border border-blue-500/20 bg-lattice-deep/60 p-3 space-y-3">
-      <header className="flex items-center gap-2 border-b border-blue-500/10 pb-2">
-        <Calendar className="h-4 w-4 text-blue-400" />
+    <div className="rounded-lg border alm-border-sky/20 bg-lattice-deep/60 p-3 space-y-3">
+      <header className="flex items-center gap-2 border-b alm-border-sky/10 pb-2">
+        <Calendar className="h-4 w-4 alm-text-sky" />
         <h3 className="text-sm font-semibold text-white">Scheduler</h3>
         <span className="rounded bg-lattice-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gray-400">conflicts · availability · optimize · ICS</span>
         <span className="ml-auto text-[11px] text-gray-400 tabular-nums">{events.length} real events · {openTasks} open tasks</span>
@@ -304,8 +304,8 @@ export function CalendarActionPanel() {
           </div>
         )}
         {optResult && (
-          <div className="rounded-md border border-purple-500/30 bg-purple-500/5 p-2.5 md:col-span-2">
-            <div className="text-[10px] uppercase tracking-wider text-purple-300 font-semibold">
+          <div className="rounded-md border alm-border-sky/30 alm-btn-primary/5 p-2.5 md:col-span-2">
+            <div className="text-[10px] uppercase tracking-wider alm-text-sky font-semibold">
               Task placement · {optResult.scheduledCount} placed{optResult.unscheduledCount > 0 ? ` · ${optResult.unscheduledCount} didn't fit` : ''}
             </div>
             {optResult.proposals.length === 0 && <div className="text-[10px] text-gray-400 mt-1">No open unblocked tasks to place.</div>}
@@ -315,15 +315,15 @@ export function CalendarActionPanel() {
                 <span className="font-mono tabular-nums text-gray-400">{fmtTime(p.proposedStart)}–{fmtTime(p.proposedEnd)}</span>
                 {committed.has(p.taskId)
                   ? <span className="text-emerald-300 inline-flex items-center gap-1"><Check className="w-3 h-3" />Blocked</span>
-                  : <button type="button" onClick={() => void commitProposal(p)} className="px-2 py-0.5 rounded bg-purple-600/30 hover:bg-purple-600/50 text-purple-100">Block</button>}
+                  : <button type="button" onClick={() => void commitProposal(p)} className="px-2 py-0.5 rounded alm-btn-primary/30 hover:alm-btn-primary/50 alm-text-sky">Block</button>}
               </div>
             ))}
           </div>
         )}
         {icalResult && (
-          <div className="rounded-md border border-cyan-500/30 bg-cyan-500/5 p-2.5 md:col-span-2">
-            <div className="flex items-center justify-between"><div className="text-[10px] uppercase tracking-wider text-cyan-300 font-semibold">ICS · {icalResult.eventCount} events</div><button type="button" onClick={downloadIcs} className="text-[10px] text-cyan-200 bg-cyan-500/20 hover:bg-cyan-500/40 px-2 py-1 rounded font-mono">↓ download .ics</button></div>
-            <pre className="mt-1 text-[9px] font-mono text-cyan-100 max-h-32 overflow-y-auto bg-lattice-elevated/50 p-2 rounded">{icalResult.ics.slice(0, 600)}{icalResult.ics.length > 600 ? '…' : ''}</pre>
+          <div className="rounded-md border alm-border-sky/30 alm-btn-primary/5 p-2.5 md:col-span-2">
+            <div className="flex items-center justify-between"><div className="text-[10px] uppercase tracking-wider alm-text-sky font-semibold">ICS · {icalResult.eventCount} events</div><button type="button" onClick={downloadIcs} className="text-[10px] alm-text-sky alm-btn-primary/20 hover:alm-btn-primary/40 px-2 py-1 rounded font-mono">↓ download .ics</button></div>
+            <pre className="mt-1 text-[9px] font-mono alm-text-sky max-h-32 overflow-y-auto bg-lattice-elevated/50 p-2 rounded">{icalResult.ics.slice(0, 600)}{icalResult.ics.length > 600 ? '…' : ''}</pre>
           </div>
         )}
       </div>

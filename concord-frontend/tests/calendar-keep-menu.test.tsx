@@ -42,20 +42,20 @@ describe('CalendarKeepMenu', () => {
       return { data: { ok: false, result: null, error: 'unexpected' } };
     });
     render(<CalendarKeepMenu event={event} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save this event as DTU' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved as private DTU dtu_9. Google Calendar was not used.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Send this DTU to Timeline' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sent DTU dtu_9 to your Timeline as private post pst_9. Google Calendar was not updated.'));
-    expect(screen.getByRole('link', { name: 'Open Timeline post pst_9' })).toHaveAttribute('href', '/lenses/timeline?tab=feed');
+    fireEvent.click(screen.getByRole('button', { name: 'Save to your library' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved to your library.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Post to your Timeline' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Sent to your Timeline as a private post.'));
+    expect(screen.getByRole('link', { name: 'Open Timeline post' })).toHaveAttribute('href', '/lenses/timeline?tab=feed');
     const sendCall = lensRunMock.mock.calls.map((c) => c[0]).find((spec) => spec.domain === 'timeline');
     expect(sendCall.input.citedDtuId).toBe('dtu_9');
     expect(sendCall.input.privacy).toBe('private');
-    fireEvent.click(screen.getByRole('button', { name: 'Draft in Thread' }));
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Drafted in Thread as th_1, citing dtu_9. Not posted.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Draft a post in Thread' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Drafted in Thread. Not posted.'));
     const draftCall = lensRunMock.mock.calls.map((c) => c[0]).find((spec) => spec.domain === 'thread');
     expect(draftCall.input.citedDtuId).toBe('dtu_9');
     expect(draftCall.action || draftCall.name).toBe('thread-draft');
-    expect(screen.getByRole('link', { name: 'Open Thread draft th_1' })).toHaveAttribute('href', '/lenses/thread');
+    expect(screen.getByRole('link', { name: 'Open Thread draft' })).toHaveAttribute('href', '/lenses/thread');
   });
 
   it('does not say saved when the DTU cannot be read back', async () => {
@@ -65,9 +65,9 @@ describe('CalendarKeepMenu', () => {
       return { data: { ok: false, result: null, error: 'DTU not found' } };
     });
     render(<CalendarKeepMenu event={event} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Save this event as DTU' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save to your library' }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/could not be read back/));
     expect(screen.getByRole('status').textContent).not.toMatch(/^Saved/);
-    expect(screen.queryByRole('button', { name: 'Send this DTU to Timeline' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Post to your Timeline' })).toBeNull();
   });
 });

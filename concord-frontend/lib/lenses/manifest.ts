@@ -703,18 +703,18 @@ export const LENS_MANIFESTS: LensManifest[] = [
     artifacts: ['event', 'category', 'project', 'recurrence', 'availability'],
     macros: { list: 'lens.calendar.list', get: 'lens.calendar.get', create: 'lens.calendar.create', update: 'lens.calendar.update', delete: 'lens.calendar.delete', run: 'lens.calendar.run', export: 'lens.calendar.export' },
     exports: ['json', 'ics', 'csv', 'pdf'],
-    actions: ['schedule', 'remind', 'plan_day', 'plan_week', 'resolve_conflicts', 'availability_search', 'recurrence_expand', 'block_time'],
+    actions: ['events-list', 'events-create', 'appointment-slots', 'public-booking-page', 'invites-send', 'calendar-share', 'availability-group', 'reminders-due', 'subscribe-link'],
     category: 'productivity',
-    dataTier: 'REAL_LIVE',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: 'No events scheduled.',
-      caption: 'Block time, add reminders, plan day/week. The conflict resolver scans for overlap before commit.',
+      caption: 'Your events, invites that reach people, and a booking link clients can use without an account.',
       firstActionLabel: 'Schedule your first event',
     },
     firstRunGuide: {
       steps: [
         { caption: 'Switch view via tabs (Day / Week / Month). Recurrence expands inline.' },
-        { caption: 'The plan_week action drafts a balanced schedule from your goals + recurring blocks.' },
+        { caption: 'Make a booking page and share the link — guests book in your time zone, no account needed.' },
         { caption: 'Export to .ics for any external calendar, or keep it Concord-native to flow into the world simulator timeline.' },
       ],
     },
@@ -2868,7 +2868,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'creative',
-    dataTier: 'SIM_GRADE_A',
+    // No dataTier: the manuscript is the author's own work, not outside data (S1).
     emptyState: {
       headline: "Write a story.",
       caption: "Stories, characters, plots, drafts, revisions \u2014 generate, validate, export.",
@@ -4073,7 +4073,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'creative',
-    dataTier: 'REAL_FREE',
+    // No dataTier: poems are the author's own work, not outside data (S1).
     emptyState: {
       headline: "Write poetry.",
       caption: "Poems, collections, forms, analyses, workshops \u2014 analyze, generate, export.",

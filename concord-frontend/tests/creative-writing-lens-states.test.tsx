@@ -32,6 +32,7 @@ vi.mock('@/lib/api/client', () => ({
   lensRun: (...args: unknown[]) => lensRun(...args),
 }));
 
+vi.mock('@/components/creative-writing/CreativeWritingSection', () => ({ CreativeWritingSection: () => null }));
 import CreativeWritingPage, { buildPageCsv } from '@/app/lenses/creative-writing/page';
 
 function listed(projects: { id: string; title: string; body?: string }[]) {
@@ -48,6 +49,7 @@ describe('creative writing page', () => {
   it('EMPTY: the composer is open immediately — title and body are real, focused fields', async () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     const bodyField = await view.findByTestId('creative-writing-body-input');
     expect(view.getByRole('heading', { name: 'Creative Writing' })).toBeInTheDocument();
     expect(view.getByTestId('creative-writing-title')).toBeInTheDocument();
@@ -59,6 +61,7 @@ describe('creative writing page', () => {
   it('TRAIL: corrects the workspace tab adjacency instead of implying a feed relationship', async () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     expect(await view.findByTestId('creative-writing-trail-note')).toHaveTextContent(
       /Narrative trail.*separate.*do not appear there/,
     );
@@ -67,6 +70,7 @@ describe('creative writing page', () => {
   it('ERROR: a failed list shows role=alert and Retry reloads', async () => {
     lensRun.mockResolvedValueOnce({ data: { ok: false, result: null, error: 'STATE unavailable' } });
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     expect(await view.findByRole('alert')).toHaveTextContent(/STATE unavailable/);
     lensRun.mockResolvedValue(listed([]));
     fireEvent.click(view.getByRole('button', { name: 'Retry' }));
@@ -76,6 +80,7 @@ describe('creative writing page', () => {
   it('PAGE: a blank title does not call project-create', async () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     fireEvent.click(view.getByRole('button', { name: 'Save page' }));
     expect(await view.findByRole('alert')).toHaveTextContent(/A title is required/);
@@ -99,10 +104,15 @@ describe('creative writing page', () => {
       throw new Error(action);
     });
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     const bodyField = await view.findByTestId('creative-writing-body-input');
     fireEvent.change(bodyField, { target: { value: FIXTURE } });
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'Harbour notes' } });
     fireEvent.click(view.getByRole('button', { name: 'Save page' }));
+    // S3: the editor stays open after save; the page list is one click away.
+    await waitFor(() => expect(view.getByTestId('creative-writing-savebar-status')).toHaveTextContent(/^Saved \d{2}:\d{2}$/));
+    expect(view.getByTestId('creative-writing-body-input')).toHaveValue(FIXTURE);
+    fireEvent.click(view.getByRole('button', { name: 'Back to pages' }));
     const heading = await view.findByRole('heading', { name: 'Harbour notes' });
     expect(heading).toBeInTheDocument();
     const savedBody = await view.findByTestId('creative-writing-body-man_1');
@@ -117,6 +127,7 @@ describe('creative writing page', () => {
   it('SHORTCUT: the "n" command is disabled for the whole composing session (defense in depth)', async () => {
     lensRun.mockResolvedValue(listed([{ id: 'man_1', title: 'First page', body: 'Body one.' }]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByRole('heading', { name: 'First page' });
     const lastCallBeforeCompose = lensCommandCalls[lensCommandCalls.length - 1];
     expect(lastCallBeforeCompose.find((c) => c.id === 'creative-writing-new')?.enabled).toBe(true);
@@ -133,6 +144,7 @@ describe('creative writing page', () => {
     authUser.current = { username: 'ramaj' };
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     expect(await view.findByRole('heading', { name: 'Creative Writing' })).toBeInTheDocument();
     expect(await view.findByTestId('creative-writing-body-input')).toBeInTheDocument();
   });
@@ -143,6 +155,7 @@ describe('creative writing page', () => {
       { id: 'man_b', title: '   ' },
     ]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     expect(await view.findByRole('heading', { name: 'First page' })).toBeInTheDocument();
     expect(view.getByTestId('creative-writing-body-man_a')).toHaveTextContent('Once upon a time.');
     expect(view.queryByTestId('creative-writing-body-input')).toBeNull();
@@ -151,6 +164,7 @@ describe('creative writing page', () => {
   it('PAGE: a refused create does not show the title and keeps the composer open', async () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByTestId('creative-writing-body-input');
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'project-list') return listed([]);
@@ -175,6 +189,7 @@ describe('creative writing page', () => {
       throw new Error(action);
     });
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     expect(await view.findByRole('heading', { name: 'First page' })).toBeInTheDocument();
     fireEvent.click(view.getByRole('button', { name: '+ New page' }));
     const bodyField = await view.findByTestId('creative-writing-body-input');
@@ -182,28 +197,35 @@ describe('creative writing page', () => {
     fireEvent.change(view.getByTestId('creative-writing-title'), { target: { value: 'Second page' } });
     fireEvent.change(bodyField, { target: { value: 'Body two.' } });
     fireEvent.click(view.getByRole('button', { name: 'Save page' }));
+    await waitFor(() => expect(view.getByTestId('creative-writing-savebar-status')).toHaveTextContent(/Saved/));
+    fireEvent.click(view.getByRole('button', { name: 'Back to pages' }));
     expect(await view.findByRole('heading', { name: 'Second page' })).toBeInTheDocument();
     expect(view.getByRole('heading', { name: 'First page' })).toBeInTheDocument();
   });
 
-  it('PAGE: Cancel returns to the list without saving, once a first page exists', async () => {
+  it('PAGE: Back to pages returns to the list without saving, once a first page exists', async () => {
     lensRun.mockResolvedValue(listed([{ id: 'man_1', title: 'First page', body: 'Body one.' }]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     await view.findByRole('heading', { name: 'First page' });
     fireEvent.click(view.getByRole('button', { name: '+ New page' }));
     await view.findByTestId('creative-writing-body-input');
-    fireEvent.click(view.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(view.getByRole('button', { name: 'Back to pages' }));
     expect(view.queryByTestId('creative-writing-body-input')).toBeNull();
     expect(view.getByRole('heading', { name: 'First page' })).toBeInTheDocument();
   });
 
-  it('PAGE: the line gutter renumbers off the body\'s own line count', async () => {
+  it('PAGE: quick-page body is serif prose — no line-number gutter, no code-comment placeholder (S5)', async () => {
     lensRun.mockResolvedValue(listed([]));
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     const bodyField = await view.findByTestId('creative-writing-body-input');
     fireEvent.change(bodyField, { target: { value: 'one\ntwo\nthree' } });
-    const list = view.getAllByRole('listitem').filter((li) => /^\d+$/.test(li.textContent || ''));
-    expect(list.map((li) => li.textContent)).toEqual(['1', '2', '3']);
+    expect(view.queryAllByRole('listitem').filter((li) => /^\d+$/.test(li.textContent || ''))).toHaveLength(0);
+    expect(bodyField.getAttribute('placeholder') || '').not.toContain('//');
+    expect(bodyField.className).toContain('font-vault');
+    expect(bodyField.className).not.toContain('font-mono');
+    expect(view.queryByText('Body', { selector: 'label' })).not.toBeNull();
   });
 
   it('EXPORT JSON: downloads a real file built from project-get, not a silent no-op', async () => {
@@ -232,6 +254,7 @@ describe('creative writing page', () => {
       throw new Error(action);
     });
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     fireEvent.click(await view.findByTestId('export-json-man_1'));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     expect(capturedBlob).not.toBeNull();
@@ -269,6 +292,7 @@ describe('creative writing page', () => {
       throw new Error(action);
     });
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     fireEvent.click(await view.findByTestId('export-csv-man_1'));
     await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
     const text = await (capturedBlob as unknown as Blob).text();
@@ -287,45 +311,10 @@ describe('creative writing page', () => {
       throw new Error(action);
     });
     const view = render(<CreativeWritingPage />);
+    fireEvent.click(view.getByRole('tab', { name: 'Quick pages' }));
     fireEvent.click(await view.findByTestId('export-json-man_1'));
     expect(await view.findByTestId('creative-writing-export-error')).toHaveTextContent(/project not found/);
     expect(createObjectURL).not.toHaveBeenCalled();
-  });
-
-  it('MOUNT: the Binder is mounted when editing a page (pin — fails unmounted, passes mounted)', async () => {
-    lensRun.mockImplementation(async (_d: string, action: string) => {
-      if (action === 'project-list') return listed([{ id: 'man_1', title: 'First page', body: 'Body one.' }]);
-      if (action === 'project-get') {
-        return { data: { ok: true, result: { project: { id: 'man_1', title: 'First page' }, chapters: [], scenes: [], characters: [], threads: [] }, error: null } };
-      }
-      if (action === 'thread-list') return { data: { ok: true, result: { threads: [] }, error: null } };
-      throw new Error(action);
-    });
-    const view = render(<CreativeWritingPage />);
-    expect(await view.findByRole('heading', { name: 'First page' })).toBeInTheDocument();
-    fireEvent.click(view.getByTestId('edit-page-man_1'));
-    expect(await view.findByRole('heading', { name: 'Binder' })).toBeInTheDocument();
-    expect(view.getByTestId('creative-writing-binder')).toBeInTheDocument();
-    expect(view.getByText('Add a chapter to start your binder.')).toBeInTheDocument();
-  });
-
-  it('BINDER: adding a chapter calls chapter-add with the project id', async () => {
-    lensRun.mockImplementation(async (_d: string, action: string) => {
-      if (action === 'project-list') return listed([{ id: 'man_1', title: 'First page', body: 'Body one.' }]);
-      if (action === 'project-get') {
-        return { data: { ok: true, result: { project: { id: 'man_1', title: 'First page' }, chapters: [], scenes: [], characters: [], threads: [] }, error: null } };
-      }
-      if (action === 'thread-list') return { data: { ok: true, result: { threads: [] }, error: null } };
-      if (action === 'chapter-add') return { data: { ok: true, result: { chapter: { id: 'ch_1', title: 'Chapter 1' } }, error: null } };
-      throw new Error(action);
-    });
-    const view = render(<CreativeWritingPage />);
-    expect(await view.findByRole('heading', { name: 'First page' })).toBeInTheDocument();
-    fireEvent.click(view.getByTestId('edit-page-man_1'));
-    expect(await view.findByRole('heading', { name: 'Binder' })).toBeInTheDocument();
-    fireEvent.click(view.getByTitle('Add chapter'));
-    await waitFor(() => expect(lensRun.mock.calls.find((c) => c[1] === 'chapter-add')).toBeTruthy());
-    expect(lensRun.mock.calls.find((c) => c[1] === 'chapter-add')?.[2]).toEqual({ projectId: 'man_1' });
   });
 });
 

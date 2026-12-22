@@ -546,15 +546,15 @@ describe("calendar — fail-CLOSED on poisoned input", () => {
     assert.equal(call("status-event-create", ctxA, { kind: "focus-time", start: "garbage" }).ok, false);
   });
 
-  it("invite-rsvp rejects an unknown rsvp value", () => {
+  it("invite-rsvp rejects an unknown rsvp value", async () => {
     const ev = call("events-create", ctxA, { title: "Party", start: "2026-06-01T09:00:00Z" });
-    const inv = call("invites-send", ctxA, { eventId: ev.result.event.id, guests: ["dana@x.com"] });
+    const inv = await call("invites-send", ctxA, { eventId: ev.result.event.id, guests: ["dana@x.com"] });
     const tok = inv.result.invites[0].token;
     const bad = call("invite-rsvp", ctxA, { token: tok, rsvp: "maybe-ish" });
     assert.equal(bad.ok, false);
     assert.match(bad.error, /accepted/);
     // A valid value still works.
-    const ok = call("invite-rsvp", ctxA, { token: tok, rsvp: "accepted" });
+    const ok = call("invite-public-rsvp", { actor: null, userId: "anon" }, { token: tok, rsvp: "accepted" });
     assert.equal(ok.ok, true);
     assert.equal(ok.result.invite.rsvp, "accepted");
   });

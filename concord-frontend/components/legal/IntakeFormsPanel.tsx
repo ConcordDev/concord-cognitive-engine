@@ -74,6 +74,7 @@ export function IntakeFormsPanel() {
   const [creating, setCreating] = useState(false);
   const [selectedForm, setSelectedForm] = useState<IntakeForm | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [conflicts, setConflicts] = useState<{ subId: string; hits: Array<{ searched: string; name: string; reason: string }> } | null>(null);
 
   // Form-builder draft
   const [formName, setFormName] = useState('');
@@ -129,6 +130,22 @@ export function IntakeFormsPanel() {
     }
   }
 
+  async function startFromStarter() {
+    setError(null);
+    const r = await lensRun({ domain: 'legal', action: 'intake-starter-create', input: {} });
+    if (r.data?.ok === false) { setError(r.data.error || 'Could not make the starter form.'); return; }
+    await refresh();
+    const f = r.data?.result?.form as IntakeForm | undefined;
+    if (f) { setSelectedForm({ ...f, submissionCount: 0, newCount: 0 }); setSubAnswers({}); setSubmitting(true); }
+  }
+
+  async function publishForm(id: string) {
+    const r = await lensRun({ domain: 'legal', action: 'intake-forms-publish', input: { id } });
+    if (r.data?.ok === false) { setError(r.data.error || 'Could not publish.'); return; }
+    setSelectedForm((cur) => (cur && cur.id === id ? { ...cur, status: 'published' } : cur));
+    await refresh();
+  }
+
   async function deleteForm(id: string) {
     try {
       const r = await lensRun({ domain: 'legal', action: 'intake-forms-delete', input: { id } });
@@ -147,7 +164,7 @@ export function IntakeFormsPanel() {
     try {
       const r = await lensRun({
         domain: 'legal', action: 'intake-submit',
-        input: { formId: selectedForm.id, answers: subAnswers },
+        input: { formId: selectedForm.id, answers: subAnswers, ...(selectedForm.status === 'draft' ? { test: true } : {}) },
       });
       if (r.data?.ok === false) { setError(r.data.error || 'Submission failed.'); return; }
       setSubAnswers({});
@@ -159,10 +176,15 @@ export function IntakeFormsPanel() {
     }
   }
 
-  async function convert(sub: IntakeSubmission) {
+  async function convert(sub: IntakeSubmission, acknowledgeConflicts = false) {
     try {
-      const r = await lensRun({ domain: 'legal', action: 'intake-convert', input: { id: sub.id } });
-      if (r.data?.ok === false) { setError(r.data.error || 'Conversion failed.'); return; }
+      const r = await lensRun({ domain: 'legal', action: 'intake-convert', input: { id: sub.id, ...(acknowledgeConflicts ? { acknowledgeConflicts: true } : {}) } });
+      if (r.data?.error === 'conflicts_found') {
+        setConflicts({ subId: sub.id, hits: (r.data as unknown as { conflicts: Array<{ searched: string; name: string; reason: string }> }).conflicts || [] });
+        return;
+      }
+      if (r.data?.ok === false) { setError(r.data.message || r.data.error || 'Conversion failed.'); return; }
+      setConflicts(null);
       setConfirmingConvertId(null);
       await refresh();
     } catch (e) {
@@ -193,6 +215,12 @@ export function IntakeFormsPanel() {
             className="ml-auto px-2.5 py-1 text-xs rounded bg-amber-500 text-black font-semibold hover:bg-amber-400 inline-flex items-center gap-1"
           >
             <Plus className="w-3 h-3" />New form
+          </button>
+          <button
+            onClick={startFromStarter}
+            className="px-2.5 py-1 text-xs rounded bg-white/10 text-gray-200 hover:bg-white/20"
+          >
+            Start from a starter form
           </button>
         </header>
 
@@ -295,6 +323,7 @@ export function IntakeFormsPanel() {
                     <div className="text-sm text-white truncate flex items-center gap-2">
                       {f.name}
                       <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-white/5 text-gray-400">{f.matterType.replace(/_/g, ' ')}</span>
+                      {f.status === 'draft' && <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">draft</span>}
                     </div>
                     <div className="text-[10px] text-gray-400 truncate">
                       <span className="font-mono">{f.number}</span>
@@ -330,7 +359,10 @@ export function IntakeFormsPanel() {
         <div className="bg-lattice-surface border border-emerald-500/20 rounded-lg overflow-hidden">
           <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
             <Send className="w-4 h-4 text-emerald-400" />
-            <span className="text-sm font-semibold text-gray-200">Submit: {selectedForm.name}</span>
+            <span className="text-sm font-semibold text-gray-200">{selectedForm.status === 'draft' ? 'Preview' : 'Submit'}: {selectedForm.name}</span>
+            {selectedForm.status === 'draft' && (
+              <button onClick={() => publishForm(selectedForm.id)} className="px-2 py-0.5 text-[10px] rounded bg-amber-500 text-black font-semibold hover:bg-amber-400">Publish</button>
+            )}
             <button
               onClick={() => setSubmitting((v) => !v)}
               className="ml-auto px-2.5 py-1 text-xs rounded bg-emerald-500 text-black font-semibold hover:bg-emerald-400"
@@ -384,8 +416,11 @@ export function IntakeFormsPanel() {
                 onClick={submitIntake}
                 className="w-full px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400"
               >
-                Submit intake
+                {selectedForm.status === 'draft' ? 'Send a test submission' : 'Submit intake'}
               </button>
+              {selectedForm.status === 'draft' && (
+                <p className="text-[10px] text-gray-400">This form is a draft. Only you can see it; test submissions are marked as tests. Publish it to take real submissions.</p>
+              )}
             </div>
           )}
         </div>
@@ -404,7 +439,7 @@ export function IntakeFormsPanel() {
           ) : (
             <ul className="divide-y divide-white/5">
               {submissions.map((sub) => (
-                <li key={sub.id} className="px-4 py-2.5 flex items-center gap-3">
+                <li key={sub.id} className="px-4 py-2.5 flex flex-wrap items-center gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="text-sm text-white truncate flex items-center gap-2">
                       {sub.contactName}
@@ -434,6 +469,18 @@ export function IntakeFormsPanel() {
                     </button>
                   )) : (
                     <span className="text-[10px] text-emerald-300">Matter opened</span>
+                  )}
+                  {conflicts?.subId === sub.id && (
+                    <div role="alert" className="basis-full mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px] text-amber-100">
+                      <p className="font-semibold">Possible conflicts. Check these before you take the matter:</p>
+                      <ul className="mt-1 space-y-0.5">
+                        {conflicts.hits.map((h, i) => <li key={i}>{h.name} <span className="text-amber-300/80">({h.reason}; searched “{h.searched}”)</span></li>)}
+                      </ul>
+                      <div className="mt-1.5 flex gap-2">
+                        <button onClick={() => convert(sub, true)} className="px-2 py-0.5 rounded bg-amber-500 text-black font-semibold">Convert anyway</button>
+                        <button onClick={() => setConflicts(null)} className="px-2 py-0.5 rounded bg-white/10 text-gray-200">Not now</button>
+                      </div>
+                    </div>
                   )}
                 </li>
               ))}

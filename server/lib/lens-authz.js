@@ -115,6 +115,9 @@ const ANON_ALLOWED_ACTIONS = new Set([
   "events.public-page", "docs.share-public", "experience.share-public",
   "carpentry.portalPublicView", "nonprofit.donation-page-public",
   "animation.share-get", "chat.share-view",
+  "calendar.public-book", "calendar.public-book-cancel",
+  "calendar.invite-public-view", "calendar.invite-public-rsvp",
+  "calendar.public-subscribe-feed",
 ]);
 
 // Verbs that also name pure calculators/template builders ("compute-ratio",

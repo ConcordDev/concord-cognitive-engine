@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * CalendarParityHub — Google Calendar 2026 feature-parity surface.
+ * CalendarParityHub — the Calendar settings surface (Sync & share).
  *
  * Tabbed hub wiring the six backend backlog macros to real, purpose-built
  * UI: external account sync (ICS feed subscription), per-calendar sharing
@@ -22,6 +22,7 @@ import { browserTimeZone, calendarDateKey, fromZonedInputValue, shiftDateKey, to
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
+import { copyText, deliveryLabel, rsvpLabel } from '@/components/calendar/almanac';
 
 // ── Shared types ──────────────────────────────────────────────────────
 interface Calendar { id: string; name: string; color: string; isDefault: boolean }
@@ -45,6 +46,7 @@ interface CalEvent { id: string; title: string; start: string; conferenceLink?: 
 interface Invite {
   id: string; token: string; eventId: string; eventTitle: string;
   guest: string; rsvp: string;
+  delivery?: string; inviteUrl?: string; ics?: string; respondedAt?: string | null;
 }
 
 type Tab = 'dashboard' | 'sync' | 'sharing' | 'reminders' | 'status' | 'conference' | 'invites' | 'conflicts' | 'trash';
@@ -75,14 +77,14 @@ function fmt(iso: string): string {
   });
 }
 
-export function CalendarParityHub() {
+export function CalendarParityHub({ onUseFreeTime }: { onUseFreeTime?: () => void } = {}) {
   const [tab, setTab] = useState<Tab>('dashboard');
 
   return (
     <div className="rounded-xl border border-lattice-border bg-lattice-surface/40">
       <div className="flex items-center gap-2 border-b border-lattice-border px-3 py-2 overflow-x-auto">
         <span className="text-xs font-bold text-gray-300 mr-1 whitespace-nowrap">
-          Calendar parity
+          Calendar settings
         </span>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -91,7 +93,7 @@ export function CalendarParityHub() {
             className={cn(
               'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium whitespace-nowrap transition-colors',
               tab === id
-                ? 'bg-blue-600/20 text-blue-300 border border-blue-700/50'
+                ? 'alm-action-icon border alm-border-sky'
                 : 'text-gray-400 hover:text-white border border-transparent',
             )}
           >
@@ -108,7 +110,7 @@ export function CalendarParityHub() {
         {tab === 'status' && <StatusPanel />}
         {tab === 'conference' && <ConferencePanel />}
         {tab === 'invites' && <InvitesPanel />}
-        {tab === 'conflicts' && <ConflictsAvailabilityPanel />}
+        {tab === 'conflicts' && <ConflictsAvailabilityPanel onUseFreeTime={onUseFreeTime} />}
         {tab === 'trash' && <TrashPanel />}
       </div>
     </div>
@@ -162,8 +164,9 @@ function SyncPanel() {
   }
   async function disconnect(id: string) {
     setBusy(id);
-    await lensRun('calendar', 'accounts-disconnect', { id });
+    const r = await lensRun('calendar', 'accounts-disconnect', { id });
     setBusy(null);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not disconnect that account. It is still connected.'); return; }
     // F14: disconnect clears the panel's residual state — a stale sync
     // error or push result for a gone account must not linger.
     setErr(null);
@@ -200,6 +203,7 @@ function SyncPanel() {
 
   return (
     <div className="space-y-3">
+      <SubscribeOut />
       <p className="text-xs text-gray-400">
         Connect an external Google, Outlook or Apple calendar by its public/secret
         iCal feed URL. Sync pulls live events into a dedicated calendar.
@@ -222,7 +226,7 @@ function SyncPanel() {
             {['two-way', 'pull', 'push'].map(d => <option key={d} value={d}>{d}</option>)}
           </select>
           <button onClick={connect} disabled={busy === 'connect'}
-            className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold inline-flex items-center gap-1 disabled:opacity-50">
+            className="px-3 py-1.5 rounded alm-btn-primary text-sm font-semibold inline-flex items-center gap-1 disabled:opacity-50">
             {busy === 'connect' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
             Connect
           </button>
@@ -236,7 +240,7 @@ function SyncPanel() {
           {accounts.map(a => (
             <li key={a.id} className="bg-lattice-elevated/60 border border-lattice-border rounded-lg px-3 py-2">
               <div className="flex items-center gap-2">
-                <Link2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                <Link2 className="w-3.5 h-3.5 alm-text-sky shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold text-white truncate">{a.label}</p>
                   <p className="text-[10px] text-gray-400 tabular-nums">
@@ -252,7 +256,7 @@ function SyncPanel() {
                   </button>
                 )}
                 <button onClick={() => sync(a.id)} disabled={busy === a.id}
-                  className="px-2 py-1 rounded text-[11px] bg-blue-600/20 text-blue-300 hover:bg-blue-600/30 inline-flex items-center gap-1 disabled:opacity-50">
+                  className="px-2 py-1 rounded text-[11px] alm-action-icon inline-flex items-center gap-1 disabled:opacity-50">
                   {busy === a.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
                   Sync
                 </button>
@@ -279,7 +283,7 @@ function SyncPanel() {
                   {pushResult?.id === a.id && (
                     pushResult.ok
                       ? <p className="sm:col-span-3 text-[11px] text-emerald-400 inline-flex items-center gap-1"><Check className="w-3 h-3" />{pushResult.msg}</p>
-                      : <p className="sm:col-span-3"><ErrLine msg={pushResult.msg} /></p>
+                      : <ErrLine msg={pushResult.msg} />
                   )}
                 </div>
               )}
@@ -291,6 +295,50 @@ function SyncPanel() {
   );
 }
 
+
+// ── Subscribe out: a private URL other calendar apps can follow ──────
+function SubscribeOut() {
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const load = useCallback(async (action: 'subscribe-link' | 'subscribe-rotate') => {
+    const r = await lensRun<{ url: string }>('calendar', action, {});
+    if (r.data?.ok && r.data.result?.url) {
+      setUrl(new URL(r.data.result.url, window.location.origin).href);
+      setErr(null);
+    } else setErr(r.data?.error || 'Could not get your subscribe link.');
+  }, []);
+  useEffect(() => { void load('subscribe-link'); }, [load]);
+  return (
+    <div className="bg-lattice-elevated/70 border border-lattice-border rounded-lg p-3 space-y-2">
+      <p className="text-xs font-semibold text-gray-200">Subscribe to your calendar from another app</p>
+      <p className="text-[11px] text-gray-400">
+        Paste this private link into Google, Apple or Outlook as a subscribed calendar.
+        Anyone with the link can read your events, so treat it like a password —
+        rotate it if it leaks and the old link stops working.
+      </p>
+      {err && <ErrLine msg={err} />}
+      {url && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-[200px] truncate rounded border border-lattice-border bg-lattice-deep px-2 py-1.5 text-[11px] text-gray-300">{url}</span>
+          <button type="button" className="alm-text-sky text-[11px] hover:underline"
+            onClick={() => void copyText(url).then((done) => { if (done) setCopied(true); else setErr('Your browser blocked copying. Select the link and copy it by hand.'); })}>
+            {copied ? 'Copied' : 'Copy subscribe link'}
+          </button>
+          <button type="button" className="text-[11px] text-gray-400 hover:underline"
+            onClick={() => { setCopied(false); void load('subscribe-rotate'); }}>
+            Rotate link
+          </button>
+        </div>
+      )}
+      <p className="text-[11px] text-gray-400">
+        Plainly, what Calendar won&apos;t do: no text-message reminders, and no
+        payments for bookings.
+      </p>
+    </div>
+  );
+}
+
 // ── Item 2 — calendar sharing + permissions ───────────────────────────
 function SharingPanel() {
   const [calendars, setCalendars] = useState<Calendar[]>([]);
@@ -298,6 +346,7 @@ function SharingPanel() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [form, setForm] = useState({ calendarId: '', sharedWith: '', role: 'viewer' });
+  const [note, setNote] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const [c, s] = await Promise.all([
@@ -313,17 +362,19 @@ function SharingPanel() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function share() {
-    setErr(null);
+    setErr(null); setNote(null);
     if (!form.calendarId) { setErr('Select a calendar.'); return; }
     if (!form.sharedWith.trim()) { setErr('Recipient identifier or email required.'); return; }
     const r = await lensRun('calendar', 'calendar-share', {
       calendarId: form.calendarId, sharedWith: form.sharedWith.trim(), role: form.role,
     });
-    if (r.data?.ok) { setForm({ ...form, sharedWith: '' }); await refresh(); }
+    if (r.data?.ok) { setNote('They can see it now.'); setForm({ ...form, sharedWith: '' }); await refresh(); }
     else setErr(r.data?.error || 'Could not share calendar.');
   }
   async function unshare(id: string) {
-    await lensRun('calendar', 'calendar-unshare', { id });
+    setErr(null); setNote(null);
+    const r = await lensRun('calendar', 'calendar-unshare', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not stop sharing. They can still see it.'); return; }
     await refresh();
   }
 
@@ -347,21 +398,22 @@ function SharingPanel() {
           {['viewer', 'editor', 'manager'].map(r => <option key={r} value={r}>{r}</option>)}
         </select>
         <button onClick={share}
-          className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold">
+          className="px-3 py-1.5 rounded alm-btn-primary text-sm font-semibold">
           Share
         </button>
       </div>
       {err && <ErrLine msg={err} />}
+      {note && <p className="text-xs alm-text-sky" role="status">{note}</p>}
       {shares.length === 0 ? (
         <Empty msg="No shares yet." />
       ) : (
         <ul className="space-y-1.5">
           {shares.map(s => (
             <li key={s.id} className="flex items-center gap-2 bg-lattice-elevated/60 border border-lattice-border rounded-lg px-3 py-2">
-              <Users2 className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <Users2 className="w-3.5 h-3.5 alm-text-sky shrink-0" />
               <span className="text-xs text-white truncate flex-1">{s.sharedWith}</span>
               <span className="text-[10px] text-gray-400">{s.calendarName}</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-600/20 text-blue-300">{s.role}</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded alm-action-icon">{s.role}</span>
               <button onClick={() => unshare(s.id)} className="p-1 text-rose-400 hover:text-rose-300" aria-label="Unshare">
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -379,6 +431,7 @@ function RemindersPanel() {
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [firedNow, setFiredNow] = useState<number | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -389,23 +442,21 @@ function RemindersPanel() {
     if (r.data?.ok) {
       setPending(r.data.result?.pending || []);
       setFiredNow(r.data.result?.firedNow ?? 0);
-    }
+      setErr(null);
+    } else setErr(r.data?.error || 'Could not check reminders.');
     setLoading(false);
   }, []);
   useSmartPolling(() => { void check(); }, 60_000);
 
-  async function ack(id: string) {
-    await lensRun('calendar', 'reminders-acknowledge', { id });
+  async function acknowledge(input: { id: string; snoozeMin?: number } | { all: true }) {
+    setErr(null);
+    const r = await lensRun('calendar', 'reminders-acknowledge', input);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not update that reminder.'); return; }
     await check();
   }
-  async function snooze(id: string) {
-    await lensRun('calendar', 'reminders-acknowledge', { id, snoozeMin: 10 });
-    await check();
-  }
-  async function ackAll() {
-    await lensRun('calendar', 'reminders-acknowledge', { all: true });
-    await check();
-  }
+  const ack = (id: string) => acknowledge({ id });
+  const snooze = (id: string) => acknowledge({ id, snoozeMin: 10 });
+  const ackAll = () => acknowledge({ all: true });
 
   if (loading) return <Spin />;
 
@@ -423,11 +474,12 @@ function RemindersPanel() {
         </button>
         {pending.length > 0 && (
           <button onClick={ackAll}
-            className="px-2 py-1 rounded text-[11px] bg-blue-600/20 text-blue-300 hover:bg-blue-600/30">
+            className="px-2 py-1 rounded text-[11px] alm-action-icon">
             Clear all
           </button>
         )}
       </div>
+      {err && <ErrLine msg={err} />}
       {firedNow !== null && firedNow > 0 && (
         <p className="text-[11px] text-emerald-400">
           {firedNow} new reminder{firedNow !== 1 ? 's' : ''} fired.
@@ -491,7 +543,9 @@ function StatusPanel() {
     // leaves this list at once and sits in the Trash tab.
     if (confirmDeleteId !== id) { setConfirmDeleteId(id); return; }
     setConfirmDeleteId(null);
-    await lensRun('calendar', 'events-delete', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'events-delete', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not delete that.'); return; }
     await refresh();
   }
 
@@ -546,7 +600,7 @@ function StatusPanel() {
             <button key={k.v} onClick={() => setForm({ ...form, kind: k.v })}
               className={cn('px-2.5 py-1 rounded-lg text-xs border',
                 form.kind === k.v
-                  ? 'bg-blue-600/20 text-blue-300 border-blue-700/50'
+                  ? 'alm-action-icon border alm-border-sky'
                   : 'border-lattice-border text-gray-400 hover:border-white/20')}>
               {k.l}
             </button>
@@ -569,7 +623,7 @@ function StatusPanel() {
             All day
           </label>
           <button onClick={create}
-            className="ml-auto px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold">
+            className="ml-auto px-3 py-1 rounded alm-btn-primary font-semibold">
             Add
           </button>
         </div>
@@ -581,7 +635,7 @@ function StatusPanel() {
         <ul className="space-y-1.5">
           {events.map(e => (
             <li key={e.id} className="flex items-center gap-2 bg-lattice-elevated/60 border border-lattice-border rounded-lg px-3 py-2">
-              <MapPin className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <MapPin className="w-3.5 h-3.5 alm-text-sky shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-white truncate">{e.title}</p>
                 <p className="text-[10px] text-gray-400 tabular-nums">{e.allDay
@@ -611,6 +665,7 @@ function ConferencePanel() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [provider, setProvider] = useState('jitsi');
+  const [err, setErr] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     const now = Date.now();
@@ -631,15 +686,17 @@ function ConferencePanel() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function generate(eventId: string) {
-    setBusy(eventId);
-    await lensRun('calendar', 'conference-generate', { eventId, provider });
+    setBusy(eventId); setErr(null);
+    const r = await lensRun('calendar', 'conference-generate', { eventId, provider });
     setBusy(null);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not add a video link.'); return; }
     await refresh();
   }
   async function clear(eventId: string) {
-    setBusy(eventId);
-    await lensRun('calendar', 'conference-clear', { eventId });
+    setBusy(eventId); setErr(null);
+    const r = await lensRun('calendar', 'conference-clear', { eventId });
     setBusy(null);
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not remove that video link.'); return; }
     await refresh();
   }
 
@@ -658,18 +715,19 @@ function ConferencePanel() {
           <option value="concord">Concord Meet</option>
         </select>
       </div>
+      {err && <ErrLine msg={err} />}
       {events.length === 0 ? (
         <Empty msg="No events yet — create an event to add a video link." />
       ) : (
         <ul className="space-y-1.5">
           {events.map(e => (
             <li key={e.id} className="flex items-center gap-2 bg-lattice-elevated/60 border border-lattice-border rounded-lg px-3 py-2">
-              <Video className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+              <Video className="w-3.5 h-3.5 alm-text-sky shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-white truncate">{e.title}</p>
                 {e.conferenceLink
                   ? <a href={e.conferenceLink} target="_blank" rel="noreferrer"
-                      className="text-[10px] text-blue-400 hover:underline truncate block">{e.conferenceLink}</a>
+                      className="text-[10px] alm-text-sky hover:underline truncate block">{e.conferenceLink}</a>
                   : <p className="text-[10px] text-gray-400">no video link</p>}
               </div>
               {e.conferenceLink ? (
@@ -679,7 +737,7 @@ function ConferencePanel() {
                 </button>
               ) : (
                 <button onClick={() => generate(e.id)} disabled={busy === e.id}
-                  className="px-2 py-1 rounded text-[11px] bg-blue-600/20 text-blue-300 hover:bg-blue-600/30 inline-flex items-center gap-1 disabled:opacity-50">
+                  className="px-2 py-1 rounded text-[11px] alm-action-icon inline-flex items-center gap-1 disabled:opacity-50">
                   {busy === e.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
                   Add link
                 </button>
@@ -702,6 +760,8 @@ function InvitesPanel() {
   const [selectedEvent, setSelectedEvent] = useState('');
   const [guests, setGuests] = useState('');
   const [message, setMessage] = useState('');
+  const [sent, setSent] = useState<Invite[]>([]);
+  const [copiedGuest, setCopiedGuest] = useState<string | null>(null);
 
   const loadEvents = useCallback(async () => {
     const now = Date.now();
@@ -741,15 +801,16 @@ function InvitesPanel() {
     const r = await lensRun('calendar', 'invites-send', {
       eventId: selectedEvent, guests: list, message: message.trim(),
     });
-    if (r.data?.ok) { setGuests(''); setMessage(''); await loadInvites(selectedEvent); }
+    if (r.data?.ok) {
+      setSent(((r.data.result as { invites?: Invite[] } | undefined)?.invites) || []);
+      setGuests(''); setMessage(''); await loadInvites(selectedEvent);
+    }
     else setErr(r.data?.error || 'Could not send invites.');
   }
-  async function rsvp(token: string, value: string) {
-    await lensRun('calendar', 'invite-rsvp', { token, rsvp: value });
-    await loadInvites(selectedEvent);
-  }
   async function revoke(id: string) {
-    await lensRun('calendar', 'invite-revoke', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'invite-revoke', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not revoke that invite. The guest can still answer it.'); return; }
     await loadInvites(selectedEvent);
   }
 
@@ -758,8 +819,9 @@ function InvitesPanel() {
   return (
     <div className="space-y-3">
       <p className="text-xs text-gray-400">
-        Invite guests to an event and track their RSVPs. Invited guests are also
-        written into the event&apos;s ICS export as ATTENDEE lines.
+        Invite guests to an event. People with a Concord account get a notice;
+        others are emailed a calendar file, or you get a link to copy and send
+        yourself. Guests answer for themselves — answers show here read-only.
       </p>
       {events.length === 0 ? (
         <Empty msg="No events yet — create an event to invite guests." />
@@ -778,11 +840,37 @@ function InvitesPanel() {
               placeholder="Optional message"
               className="w-full bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-sm text-white" />
             <button onClick={send}
-              className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold inline-flex items-center gap-1">
+              className="px-3 py-1.5 rounded alm-btn-primary text-sm font-semibold inline-flex items-center gap-1">
               <MailCheck className="w-3.5 h-3.5" /> Send invites
             </button>
           </div>
           {err && <ErrLine msg={err} />}
+          {sent.length > 0 && (
+            <ul className="space-y-1" aria-label="How each guest was reached">
+              {sent.map(iv => (
+                <li key={iv.guest} className="flex flex-wrap items-center gap-2 text-[11px] text-gray-300">
+                  <span className="font-medium">{iv.guest}</span>
+                  <span className="text-gray-400">{deliveryLabel(iv.delivery)}</span>
+                  {iv.delivery === 'copy' && iv.inviteUrl && (
+                    <button type="button" className="alm-text-sky hover:underline"
+                      onClick={() => { const href = new URL(iv.inviteUrl!, window.location.origin).href; void copyText(href).then((done) => { if (done) setCopiedGuest(iv.guest); else setErr(`Your browser blocked copying. The link is ${href}`); }); }}>
+                      {copiedGuest === iv.guest ? 'Copied' : 'Copy invite link'}
+                    </button>
+                  )}
+                  {iv.delivery === 'copy' && iv.ics && (
+                    <button type="button" className="alm-text-sky hover:underline"
+                      onClick={() => {
+                        const url = URL.createObjectURL(new Blob([iv.ics!], { type: 'text/calendar;charset=utf-8' }));
+                        const a = document.createElement('a'); a.href = url; a.download = 'invite.ics'; a.click();
+                        URL.revokeObjectURL(url);
+                      }}>
+                      Download .ics
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           {invites.length > 0 && (
             <div className="flex flex-wrap gap-2 text-[11px]">
               {(['accepted', 'tentative', 'declined', 'pending'] as const).map(k => (
@@ -800,18 +888,9 @@ function InvitesPanel() {
                 <li key={iv.id} className="flex items-center gap-2 bg-lattice-elevated/60 border border-lattice-border rounded-lg px-3 py-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-xs text-white truncate">{iv.guest}</p>
-                    <p className={cn('text-[10px] capitalize', RSVP_COLOR[iv.rsvp])}>{iv.rsvp}</p>
-                  </div>
-                  <div className="flex gap-1">
-                    {(['accepted', 'tentative', 'declined'] as const).map(v => (
-                      <button key={v} onClick={() => rsvp(iv.token, v)}
-                        className={cn('px-1.5 py-0.5 rounded text-[10px] border',
-                          iv.rsvp === v
-                            ? 'border-blue-700/50 bg-blue-600/20 text-blue-300'
-                            : 'border-lattice-border text-gray-400 hover:border-white/20')}>
-                        {v[0].toUpperCase()}
-                      </button>
-                    ))}
+                    <p className={cn('text-[10px]', RSVP_COLOR[iv.rsvp])}>
+                      {rsvpLabel(iv.rsvp, iv.respondedAt)}{iv.delivery ? ` · ${deliveryLabel(iv.delivery)}` : ''}
+                    </p>
                   </div>
                   <button onClick={() => revoke(iv.id)} className="p-1 text-rose-400 hover:text-rose-300" aria-label="Revoke invite">
                     <Trash2 className="w-3.5 h-3.5" />
@@ -851,8 +930,8 @@ function DashboardPanel() {
 
   const tiles: { label: string; value: number; tone: string }[] = [
     { label: 'Calendars', value: summary.calendarCount, tone: 'text-white' },
-    { label: 'Events today', value: summary.eventsToday, tone: 'text-blue-300' },
-    { label: 'Events this week', value: summary.eventsThisWeek, tone: 'text-blue-300' },
+    { label: 'Events today', value: summary.eventsToday, tone: 'alm-text-sky' },
+    { label: 'Events this week', value: summary.eventsThisWeek, tone: 'alm-text-sky' },
     { label: 'Open tasks', value: summary.openTasks, tone: 'text-white' },
     { label: 'Overdue tasks', value: summary.overdueTasks, tone: summary.overdueTasks > 0 ? 'text-rose-400' : 'text-white' },
     { label: 'Unblocked tasks', value: summary.unblockedTasks, tone: 'text-emerald-400' },
@@ -883,7 +962,7 @@ function DashboardPanel() {
 // in ScheduleAnalyzer, which operate on ad-hoc pasted events.)
 interface ConflictRow { eventId: string; title: string; start: string; end: string }
 interface FreeSlot { start: string; end: string }
-function ConflictsAvailabilityPanel() {
+function ConflictsAvailabilityPanel({ onUseFreeTime }: { onUseFreeTime?: () => void } = {}) {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [conflicts, setConflicts] = useState<ConflictRow[] | null>(null);
@@ -895,6 +974,47 @@ function ConflictsAvailabilityPanel() {
   const [slots, setSlots] = useState<FreeSlot[] | null>(null);
   const [availErr, setAvailErr] = useState<string | null>(null);
   const [availBusy, setAvailBusy] = useState(false);
+
+
+  // Group free time: invitees + range + duration → shared free slots.
+  const [groupGuests, setGroupGuests] = useState('');
+  const [rangeStart, setRangeStart] = useState(() => calendarDateKey());
+  const [rangeEnd, setRangeEnd] = useState(() => shiftDateKey(calendarDateKey(), 7));
+  const [groupDuration, setGroupDuration] = useState(60);
+  const [workStart, setWorkStart] = useState(9);
+  const [workEnd, setWorkEnd] = useState(17);
+  const [groupSlots, setGroupSlots] = useState<FreeSlot[] | null>(null);
+  const [groupPeople, setGroupPeople] = useState<Array<{ name: string; tz?: string; busyCount?: number }>>([]);
+  const [groupUnknown, setGroupUnknown] = useState<string[]>([]);
+  const [groupErr, setGroupErr] = useState<string | null>(null);
+  const [groupBusy, setGroupBusy] = useState(false);
+
+  async function findGroupSlots() {
+    const invitees = groupGuests.split(/[,\n]/).map(g => g.trim()).filter(Boolean);
+    if (invitees.length === 0) { setGroupErr('Add at least one person (username or email).'); return; }
+    setGroupBusy(true); setGroupErr(null); setGroupSlots(null);
+    const r = await lensRun<{ slots: FreeSlot[]; people: typeof groupPeople; unknown: string[] }>(
+      'calendar', 'availability-group', {
+        invitees, rangeStart, rangeEnd, durationMin: groupDuration,
+        tz: browserTimeZone(), workStartHour: workStart, workEndHour: workEnd,
+      });
+    setGroupBusy(false);
+    if (r.data?.ok) {
+      setGroupSlots(r.data.result?.slots || []);
+      setGroupPeople(r.data.result?.people || []);
+      setGroupUnknown(r.data.result?.unknown || []);
+    } else setGroupErr(r.data?.error || 'Could not find a shared free time.');
+  }
+
+  function pickFreeTime(slot: FreeSlot) {
+    const invitees = groupGuests.split(/[,\n]/).map(g => g.trim()).filter(Boolean);
+    try {
+      sessionStorage.setItem('concord:calendar:prefill', JSON.stringify({
+        start: slot.start, end: slot.end, guests: invitees,
+      }));
+    } catch { /* the grid still opens; guests can be re-added */ }
+    onUseFreeTime?.();
+  }
 
   async function checkConflicts() {
     if (!start || !end) { setConflictErr('Start and end required.'); return; }
@@ -925,7 +1045,7 @@ function ConflictsAvailabilityPanel() {
           <input type="datetime-local" value={end} onChange={e => setEnd(e.target.value)}
             aria-label="Conflict check end" className="bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-xs text-white" />
           <button onClick={checkConflicts} disabled={conflictBusy}
-            className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1">
+            className="px-3 py-1.5 rounded alm-btn-primary text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1">
             {conflictBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CalendarSearch className="w-3.5 h-3.5" />}
             Check conflicts
           </button>
@@ -957,7 +1077,7 @@ function ConflictsAvailabilityPanel() {
             <span className="text-[11px] text-gray-400">minutes, 9am–6pm work window</span>
           </div>
           <button onClick={findSlots} disabled={availBusy}
-            className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1">
+            className="px-3 py-1.5 rounded alm-btn-primary text-xs font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-1">
             {availBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CalendarSearch className="w-3.5 h-3.5" />}
             Find slots
           </button>
@@ -976,6 +1096,65 @@ function ConflictsAvailabilityPanel() {
               </ul>
             )
         )}
+      </div>
+
+      <div className="space-y-2 md:col-span-2 border-t border-lattice-border pt-3">
+        <p className="text-xs font-semibold text-gray-200">Find a time that works for everyone</p>
+        <p className="text-[11px] text-gray-400">
+          Add people by username or email and a date range. Busy times and working
+          hours are respected in each person&apos;s own time zone ({browserTimeZone().replace(/_/g, ' ')} for you).
+        </p>
+        <textarea value={groupGuests} onChange={e => setGroupGuests(e.target.value)} rows={2}
+          placeholder="People — usernames or emails, comma or newline separated"
+          aria-label="Free-time invitees"
+          className="w-full bg-lattice-deep border border-lattice-border rounded px-2 py-1.5 text-xs text-white resize-none" />
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
+          <label>From <input type="date" value={rangeStart} onChange={e => setRangeStart(e.target.value)} aria-label="Range start"
+            className="bg-lattice-deep border border-lattice-border rounded px-2 py-1 text-xs text-white" /></label>
+          <label>To <input type="date" value={rangeEnd} onChange={e => setRangeEnd(e.target.value)} aria-label="Range end"
+            className="bg-lattice-deep border border-lattice-border rounded px-2 py-1 text-xs text-white" /></label>
+          <label>Length
+            <select value={groupDuration} onChange={e => setGroupDuration(Number(e.target.value))} aria-label="Meeting length"
+              className="ml-1 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-xs text-gray-200">
+              {[30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} min</option>)}
+            </select>
+          </label>
+          <label>Work hours
+            <input type="number" min={0} max={23} value={workStart} onChange={e => setWorkStart(Number(e.target.value) || 0)} aria-label="Work start hour"
+              className="ml-1 w-14 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-xs text-white" />
+            –
+            <input type="number" min={1} max={24} value={workEnd} onChange={e => setWorkEnd(Number(e.target.value) || 17)} aria-label="Work end hour"
+              className="w-14 bg-lattice-deep border border-lattice-border rounded px-1.5 py-1 text-xs text-white" />
+          </label>
+          <button onClick={() => void findGroupSlots()} disabled={groupBusy}
+            className="alm-btn-primary px-3 py-1.5 rounded text-xs font-semibold disabled:opacity-50 inline-flex items-center gap-1">
+            {groupBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CalendarSearch className="w-3.5 h-3.5" />}
+            Find free times
+          </button>
+        </div>
+        {groupErr && <ErrLine msg={groupErr} />}
+        {groupUnknown.length > 0 && (
+          <p className="text-[11px] text-amber-300">Not counted (no calendar we can read): {groupUnknown.join(', ')}</p>
+        )}
+        {groupPeople.length > 0 && (
+          <p className="text-[11px] text-gray-400">
+            Checked: {groupPeople.map(p => `${p.name}${p.tz ? ` (${p.tz.replace(/_/g, ' ')})` : ''}`).join(' · ')}
+          </p>
+        )}
+        {groupSlots && (groupSlots.length === 0
+          ? <Empty msg="No shared free time of that length in that range." />
+          : (
+            <ul className="space-y-1">
+              {groupSlots.map(slot => (
+                <li key={slot.start} className="flex flex-wrap items-center gap-2 text-[11px] bg-lattice-elevated/50 border border-lattice-border rounded px-2 py-1.5">
+                  <span className="tabular-nums text-gray-200">{fmt(slot.start)} – {fmt(slot.end)}</span>
+                  <button type="button" onClick={() => pickFreeTime(slot)} className="alm-text-sky ml-auto hover:underline">
+                    Use this time
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
       </div>
     </div>
   );
@@ -1003,7 +1182,7 @@ function Empty({ msg }: { msg: string }) {
 }
 function ErrLine({ msg }: { msg: string }) {
   return (
-    <p className="text-[11px] text-rose-400 inline-flex items-center gap-1">
+    <p role="alert" className="text-[11px] text-rose-400 inline-flex items-center gap-1">
       <AlertCircle className="w-3 h-3" /> {msg}
     </p>
   );
@@ -1016,22 +1195,28 @@ function TrashPanel() {
   const [items, setItems] = useState<TrashedEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmPermanentId, setConfirmPermanentId] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const r = await lensRun<{ events: TrashedEvent[]; count: number }>('calendar', 'events-trash-list', {});
-    setItems(r.data?.result?.events || []);
+    if (r.data?.ok) setItems(r.data.result?.events || []);
+    else setErr(r.data?.error || 'Could not load the trash.');
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   async function restore(id: string) {
-    await lensRun('calendar', 'events-restore', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'events-restore', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not restore that event.'); return; }
     await load();
   }
   async function destroy(id: string) {
     if (confirmPermanentId !== id) { setConfirmPermanentId(id); return; }
     setConfirmPermanentId(null);
-    await lensRun('calendar', 'events-delete-permanent', { id });
+    setErr(null);
+    const r = await lensRun('calendar', 'events-delete-permanent', { id });
+    if (!r.data?.ok) { setErr(r.data?.error || 'Could not delete that event. It is still in the trash.'); return; }
     await load();
   }
 
@@ -1042,6 +1227,7 @@ function TrashPanel() {
         Deleted events live here until you empty the trash. Restoring puts an event
         back on your calendar exactly as it was.
       </p>
+      {err && <ErrLine msg={err} />}
       {items.length === 0 ? (
         <Empty msg="Trash is empty." />
       ) : (
@@ -1056,7 +1242,7 @@ function TrashPanel() {
                 </p>
               </div>
               <button onClick={() => void restore(e.id)}
-                className="px-2 py-1 rounded text-[11px] bg-blue-600/20 text-blue-300 hover:bg-blue-600/30">
+                className="px-2 py-1 rounded text-[11px] alm-action-icon">
                 Restore
               </button>
               <button onClick={() => void destroy(e.id)}

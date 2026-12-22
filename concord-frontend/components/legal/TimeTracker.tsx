@@ -3,9 +3,11 @@
 import { showToast } from '@/components/common/Toasts';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { useEffect, useState, useRef } from 'react';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import { Timer, Loader2, Plus, Play, Square, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { formatMoney } from '@/lib/legal-money';
 
 interface Matter { id: string; name: string; number: string; hourlyRate: number }
 interface RunningTimer { id: string; matterId: string; matterName: string; description: string; startedAt: string; elapsedSec: number }
@@ -32,7 +34,12 @@ export function TimeTracker() {
   const [showManual, setShowManual] = useState(false);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => { refresh(); }, []);
+  const openMatter = useOpenMatter();
+  const dataVersion = useLegalDataVersion();
+  useEffect(() => { refresh(); }, [dataVersion]);
+  // The matter open in Matters is the one the timer and the manual entry start on.
+  const timerMatter = draft.matterId || openMatter;
+  const manualMatter = manualDraft.matterId || openMatter;
   useEffect(() => {
     // Live-tick running timers each second
     if (timers.length === 0) {
@@ -63,11 +70,12 @@ export function TimeTracker() {
   }
 
   async function startTimer() {
-    if (!draft.matterId) return;
+    if (!timerMatter) return;
     try {
-      await lensRun({ domain: 'legal', action: 'timer-start', input: draft });
+      await lensRun({ domain: 'legal', action: 'timer-start', input: { ...draft, matterId: timerMatter } });
       setDraft({ matterId: '', description: '' });
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Time] start failed', e); }
   }
 
@@ -75,19 +83,21 @@ export function TimeTracker() {
     try {
       await lensRun({ domain: 'legal', action: 'timer-stop', input: { id } });
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Time] stop failed', e); }
   }
 
   async function addManual() {
-    if (!manualDraft.matterId || !manualDraft.hours) return;
+    if (!manualMatter || !manualDraft.hours) return;
     try {
       await lensRun({
         domain: 'legal', action: 'time-entries-create',
-        input: { ...manualDraft, hours: Number(manualDraft.hours) },
+        input: { ...manualDraft, matterId: manualMatter, hours: Number(manualDraft.hours) },
       });
       setManualDraft({ matterId: '', hours: '', description: '', billable: true });
       setShowManual(false);
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Time] manual failed', e); }
   }
 
@@ -113,12 +123,12 @@ export function TimeTracker() {
           <span className="text-[10px] text-gray-400">{timers.length} running</span>
         </header>
         <div className="p-3 grid grid-cols-12 gap-2 border-b border-white/10">
-          <select value={draft.matterId} onChange={e => setDraft({ ...draft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+          <select value={timerMatter} onChange={e => setDraft({ ...draft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
             <option value="">Pick matter *</option>
             {matters.map(m => <option key={m.id} value={m.id}>{m.name} (${m.hourlyRate}/hr)</option>)}
           </select>
           <input value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="What are you working on?" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-          <button onClick={startTimer} disabled={!draft.matterId} className="col-span-2 px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40 inline-flex items-center justify-center gap-1">
+          <button onClick={startTimer} disabled={!timerMatter} className="col-span-2 px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 disabled:opacity-40 inline-flex items-center justify-center gap-1">
             <Play className="w-3 h-3" />Start
           </button>
         </div>
@@ -146,7 +156,7 @@ export function TimeTracker() {
         <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
           <Timer className="w-4 h-4 text-amber-400" />
           <span className="text-sm font-semibold text-gray-200">Time entries</span>
-          <span className="text-[10px] text-amber-300 font-mono">${totalUnbilled.toFixed(2)} / {totalUnbilledHours.toFixed(2)}h unbilled</span>
+          <span className="text-[10px] text-amber-300 font-mono">{formatMoney(totalUnbilled)} / {totalUnbilledHours.toFixed(2)}h unbilled</span>
           <button onClick={() => setShowManual(v => !v)} className="ml-auto px-2.5 py-1 text-xs rounded bg-amber-500 text-black font-semibold hover:bg-amber-400 inline-flex items-center gap-1">
             <Plus className="w-3 h-3" />Manual entry
           </button>
@@ -154,7 +164,7 @@ export function TimeTracker() {
 
         {showManual && (
           <div className="p-3 grid grid-cols-12 gap-2 border-b border-white/10">
-            <select value={manualDraft.matterId} onChange={e => setManualDraft({ ...manualDraft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+            <select value={manualMatter} onChange={e => setManualDraft({ ...manualDraft, matterId: e.target.value })} className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
               <option value="">Matter *</option>
               {matters.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
@@ -171,7 +181,7 @@ export function TimeTracker() {
           {loading ? (
             <div className="flex items-center justify-center py-10 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
           ) : entries.length === 0 ? (
-            <div className="px-3 py-10 text-center text-xs text-gray-400">No time entries.</div>
+            <div className="px-3 py-10 text-center text-xs text-gray-400">No time entries yet. Start the timer above or add hours by hand; they flow into the next bill for the matter.</div>
           ) : (
             <ul className="divide-y divide-white/5">
               {entries.slice(0, 100).map(e => (
@@ -182,11 +192,11 @@ export function TimeTracker() {
                   )}>{e.status === 'non_billable' ? 'NB' : e.status}</span>
                   <span className="text-[10px] font-mono text-gray-400 w-20">{e.date}</span>
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs text-white truncate">{e.description || <span className="text-gray-400 italic">(no description)</span>}</div>
-                    <div className="text-[10px] text-gray-400 truncate">{e.matterName}</div>
+                    <div className="text-xs text-white line-clamp-2 break-words" title={e.description}>{e.description || <span className="text-gray-400 italic">(no description)</span>}</div>
+                    <div className="text-[10px] text-gray-400 truncate" title={e.matterName}>{e.matterName}</div>
                   </div>
-                  <span className="text-xs font-mono text-gray-400">{e.hours.toFixed(2)}h × ${e.rate}</span>
-                  <span className="text-sm font-mono tabular-nums text-white w-20 text-right">${e.amount.toFixed(2)}</span>
+                  <span className="text-xs font-mono text-gray-400">{e.hours.toFixed(2)}h × {formatMoney(e.rate)}</span>
+                  <span className="text-sm font-mono tabular-nums text-white w-20 text-right">{formatMoney(e.amount)}</span>
                   {e.status !== 'billed' && (
                     <StickyDeleteConfirm onConfirm={() => deleteEntry(e.id)} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-rose-500/20 text-rose-300" armLabel={<Trash2 className="w-3 h-3" />} armAriaLabel={`Delete time entry ${e.description || e.id}`} confirmLabel="Delete this entry?" confirmAriaLabel="Confirm delete time entry" />
                   )}

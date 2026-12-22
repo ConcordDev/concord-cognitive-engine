@@ -49,6 +49,9 @@ afterEach(() => {
 const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };
 
 const KEY_MSG = "Case law search is unavailable — CourtListener now requires an account key for search, and none is configured here.";
+// Changed on purpose (Legal dossier step 4): failures also carry the plain line the screen shows
+// and a setupNeeded flag; `error` keeps the detailed text.
+const PLAIN_MSG = "Case search isn't set up yet.";
 const GENERIC_MSG = "Case law is unavailable right now — CourtListener returned an error. Try again shortly.";
 const RATE_MSG = "Case law search is busy — CourtListener's rate limit was reached. Try again shortly.";
 const REFUSED_MSG = "Case law is unavailable — the configured CourtListener access was refused.";
@@ -72,38 +75,38 @@ describe("FIX-law-001 — CourtListener message names the missing key (no token)
     stubFetch(405);
     const out = await call("courtlistener-search", ctxA, { query: "Miranda rights" });
     assert.equal(lastUrl.startsWith("https://www.courtlistener.com/api/rest/v4/search/"), true);
-    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG });
+    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG, message: PLAIN_MSG, setupNeeded: true });
   });
 
   it("500 with an HTML body and no token shows the account-key message (case-law search)", async () => {
     stubFetch(500, { html: true });
     const out = await call("courtlistener-search", ctxA, { query: "Miranda rights" });
-    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG });
+    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG, message: PLAIN_MSG, setupNeeded: true });
   });
 
   it("405 with no token shows the account-key message (RECAP docket search — same client)", async () => {
     stubFetch(405);
     const out = await call("recap-docket-search", ctxA, { query: "Miranda" });
-    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG });
+    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG, message: PLAIN_MSG, setupNeeded: true });
   });
 
   it("429 with no token still shows the rate-limit message (preserved)", async () => {
     stubFetch(429);
     const out = await call("courtlistener-search", ctxA, { query: "Miranda rights" });
-    assert.deepEqual(out, { ok: false, unavailable: true, error: RATE_MSG });
+    assert.deepEqual(out, { ok: false, unavailable: true, error: RATE_MSG, message: RATE_MSG, setupNeeded: false });
   });
 
   it("401 with a token set still shows the configured-refusal message (preserved)", async () => {
     process.env.COURTLISTENER_API_TOKEN = "test-token-123";
     stubFetch(401);
     const out = await call("courtlistener-search", ctxA, { query: "Miranda rights" });
-    assert.deepEqual(out, { ok: false, unavailable: true, error: REFUSED_MSG });
+    assert.deepEqual(out, { ok: false, unavailable: true, error: REFUSED_MSG, message: REFUSED_MSG, setupNeeded: false });
   });
 
   it("403 with no token still shows the account-key message (preserved existing behaviour)", async () => {
     stubFetch(403);
     const out = await call("courtlistener-search", ctxA, { query: "Miranda rights" });
-    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG });
+    assert.deepEqual(out, { ok: false, unavailable: true, error: KEY_MSG, message: PLAIN_MSG, setupNeeded: true });
   });
 
   it("200 success still returns results (control — the stub plumbing works)", async () => {

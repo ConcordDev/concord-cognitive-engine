@@ -26,6 +26,11 @@ import React from 'react';
 import fs from 'fs';
 import path from 'path';
 
+vi.mock('@/components/disputes/CasesPanel', () => ({ CasesPanel: () => null }));
+vi.mock('@/components/ethics/DecisionToolkit', () => ({ DecisionToolkit: () => null }));
+vi.mock('@/components/ethics/PhilosophyStack', () => ({ PhilosophyStack: () => null }));
+vi.mock('@/components/audit/ComplianceSuite', () => ({ ComplianceSuite: () => null }));
+vi.mock('@/components/privacy/DataControlsPanel', () => ({ DataControlsPanel: () => null }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
 vi.mock('@/hooks/useRealtimeLens', () => ({
@@ -123,12 +128,14 @@ describe('legal lens — Chambers room switcher', () => {
 
   it('shows the not-legal-advice disclaimer regardless of room', () => {
     const { getByText } = render(<LegalLens />);
-    expect(getByText(/does not constitute legal advice/i)).toBeInTheDocument();
+    expect(getByText(/not legal advice/i)).toBeInTheDocument();
   });
 
-  it('always mounts the legal workbench action panel (deadlines/renewals/conflicts/audit)', () => {
-    const { getByTestId } = render(<LegalLens />);
-    expect(getByTestId('legal-action-panel')).toBeInTheDocument();
+  // Changed on purpose (Legal dossier step 1): the workbench strip repeated room
+  // features behind code labels and is removed; its useful bits live in the rooms.
+  it('does not mount the legal workbench action panel', () => {
+    const { queryByTestId } = render(<LegalLens />);
+    expect(queryByTestId('legal-action-panel')).toBeNull();
   });
 
   it('rooms the live web feed panel in Research — mounted there, nowhere else', () => {

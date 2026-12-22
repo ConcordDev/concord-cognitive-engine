@@ -43,14 +43,14 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('CwBinderPanel — focus mode', () => {
-  it('Focus hides the Binder tree; Exit focus (or Escape) restores it', async () => {
+  it('Focus opens the full-screen page over the Binder; Escape returns to it', async () => {
     const onChange = vi.fn();
     let view: ReturnType<typeof render>;
     await act(async () => { view = render(<CwBinderPanel projectId="proj_1" onChange={onChange} />); });
 
     await waitFor(() => expect(view!.getByText('Opening scene')).toBeInTheDocument());
     // Binder header is visible before focus mode.
-    expect(view!.getByText('Binder')).toBeInTheDocument();
+    expect(view!.getByRole('heading', { name: 'Binder' })).toBeInTheDocument();
 
     await act(async () => { fireEvent.click(view!.getByText('Opening scene')); });
     await waitFor(() => expect(view!.getByDisplayValue('It was a dark morning.')).toBeInTheDocument());
@@ -58,13 +58,16 @@ describe('CwBinderPanel — focus mode', () => {
     const focusBtn = view!.getByRole('button', { name: /^Focus$/i });
     await act(async () => { fireEvent.click(focusBtn); });
 
-    // Binder tree is gone; the scene content is still there, fully editable.
-    expect(view!.queryByText('Binder')).toBeNull();
-    expect(view!.getByDisplayValue('It was a dark morning.')).toBeInTheDocument();
+    // The page covers the Binder as a modal, and it holds the only copy of the scene.
+    const page = view!.getByRole('dialog', { name: 'Focus mode' });
+    expect(page).toHaveAttribute('aria-modal', 'true');
+    expect(page).toContainElement(view!.getByDisplayValue('It was a dark morning.'));
 
     // Escape exits focus mode.
     await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
-    await waitFor(() => expect(view!.getByText('Binder')).toBeInTheDocument());
+    await waitFor(() => expect(view!.queryByRole('dialog', { name: 'Focus mode' })).toBeNull());
+    expect(view!.getByRole('heading', { name: 'Binder' })).toBeInTheDocument();
+    expect(view!.getByDisplayValue('It was a dark morning.')).toBeInTheDocument();
   });
 
   it('typing in the editor while in focus mode marks the scene dirty (Save enabled)', async () => {

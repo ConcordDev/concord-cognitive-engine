@@ -214,3 +214,22 @@ rather than silently left undocumented.
   tab (`conflicts-check`/`availability-find`), and push-event wiring
   (`accounts-push-event`) in the Account Sync tab
 - No backend changes — `server/domains/calendar.js` was already complete
+
+## 2026-12-18 — The Almanac build (dossier steps 1-16)
+
+Booking links work for other people: schedules store the owner's time
+zone, the public page (`/meet/<token>`, signed-out) shows only free
+slots and books with name+email, buffers/minimum notice/daily
+limit/questions/guest-cancel enforced server-side. Invites reach
+people (bell notice for accounts, emailed .ics when SMTP is
+configured, copy link + .ics otherwise) and only the guest can RSVP.
+Sharing is real: shared calendars appear under "Shared with me" with
+viewer/editor/manager enforced on every write. Group free-time reads
+busy time only from calendars shared with the caller, working hours
+per person zone. A server heartbeat fires due reminders to the bell
+with no page open. ICS import keeps RRULE series in their zone; a
+token subscribe URL serves the owner's feed out. Identity: The
+Almanac (owner-picked), tokens in `components/calendar/almanac.css`.
+Not done: other lenses' duplicate calendar panels still read their
+own stores (step 15 merge), event-timeline/sessions/timeline moves,
+two-way Google sync unchanged from before.

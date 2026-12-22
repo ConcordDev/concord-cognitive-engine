@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState, useCallback } from 'react';
+import { useLegalDataVersion, bumpLegalData } from '@/components/legal/chambers/matterContext';
 import {
   BarChart3, Loader2, Target, TrendingUp, AlertTriangle, Save,
 } from 'lucide-react';
@@ -74,7 +75,7 @@ interface BudgetReport {
 
 function money(v: number | null | undefined): string {
   if (v == null) return '—';
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
 }
 function pct(v: number | null | undefined): string {
   if (v == null) return '—';
@@ -116,7 +117,8 @@ export function ReportsPanel() {
     }
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+  const dataVersion = useLegalDataVersion();
+  useEffect(() => { refresh(); }, [refresh, dataVersion]);
 
   const loadReport = useCallback(async (matterId: string) => {
     if (!matterId) { setReport(null); return; }

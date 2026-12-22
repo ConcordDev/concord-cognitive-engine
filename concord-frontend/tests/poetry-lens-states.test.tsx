@@ -69,14 +69,17 @@ describe('poetry page', () => {
     expect(view.getByTestId('po-caret')).toBeInTheDocument();
     expect(view.getByTestId('po-dtu-export')).toBeInTheDocument();
     expect(view.container.querySelector('input, textarea')).toBeNull();
-    expect(view.queryByText('Discover')).toBeNull();
-    expect(view.queryByText('Workshop')).toBeNull();
+    // Changed on purpose (Writing step 7): Poetry now has one navigation
+    // (Write · Forms · Discover · Workshop · Collection). The old pin that
+    // Discover/Workshop were absent described the unmounted state.
+    expect(view.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Write', 'Forms', 'Discover', 'Workshop', 'Collection']);
+    expect(view.getByRole('tab', { name: 'Write' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('WARMING: a shed poem-list retries and then shows the empty page', async () => {
-    // The workshop mounts alongside the page and also calls poem-list,
-    // so the first two poem-list calls fail (page + workshop) and the
-    // page's shed retry is the third call, which succeeds.
+    // The first two poem-list calls are shed; the page's shed retry is
+    // the third call, which succeeds. (The Workshop is its own tab now,
+    // so it no longer adds a poem-list call on mount.)
     let poemListCalls = 0;
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'poem-list') {
@@ -94,15 +97,14 @@ describe('poetry page', () => {
   });
 
   it('ERROR: a failed list shows role=alert and Retry reloads', async () => {
-    // Dispatch on macro name: the workshop's mount calls share the
-    // poem-list macro, so a bare mockResolvedValueOnce would be eaten
-    // by whichever call fires first. Fail the first two poem-list
-    // calls (page + workshop); Retry is the third call and succeeds.
+    // Dispatch on macro name. The Workshop is its own tab now, so the
+    // page is the only poem-list caller on mount: fail the first call,
+    // Retry is the second call and succeeds.
     let poemListCalls = 0;
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'poem-list') {
         poemListCalls += 1;
-        if (poemListCalls <= 2) return { data: { ok: false, result: null, error: 'state_unavailable' } };
+        if (poemListCalls <= 1) return { data: { ok: false, result: null, error: 'state_unavailable' } };
         return listed([]);
       }
       if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
@@ -388,6 +390,7 @@ describe('poetry page', () => {
     });
     const view = render(<PoetryLens />);
     expect(await view.findByRole('heading', { name: 'Door poem' })).toBeInTheDocument();
+    fireEvent.click(view.getByRole('tab', { name: 'Workshop' }));
     expect(await view.findByRole('heading', { name: 'Poetry Workshop' })).toBeInTheDocument();
     expect(view.getByTestId('poetry-workshop')).toBeInTheDocument();
     expect(view.getByText('No poems in the workshop yet.')).toBeInTheDocument();
@@ -402,6 +405,7 @@ describe('poetry page', () => {
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
+    fireEvent.click(await view.findByRole('tab', { name: 'Workshop' }));
     expect(await view.findByRole('heading', { name: 'Poetry Workshop' })).toBeInTheDocument();
     const workshop = view.getByTestId('poetry-workshop');
     fireEvent.change(within(workshop).getByRole('combobox'), { target: { value: 'pm_1' } });

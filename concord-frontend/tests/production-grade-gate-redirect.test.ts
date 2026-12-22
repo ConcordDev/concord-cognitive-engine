@@ -132,7 +132,9 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
     expect(redirects).toEqual({
       consulting: 'projects',
       cooking: 'food',
+      disputes: 'legal',
       diy: 'household',
+      ethics: 'legal',
       feed: 'social',
       forum: 'social',
       'home-improvement': 'household',

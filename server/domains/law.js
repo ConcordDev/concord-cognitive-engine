@@ -8,6 +8,7 @@
 // without auth; full text + dockets require a free COURTLISTENER_API_TOKEN
 // env (courtlistener.com/help/api/rest/).
 
+import { buildContractPdf, buildContractDocx } from "../lib/legal-contract-export.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { lineDiff } from "../lib/law-line-diff.js";
 import { createHash } from "node:crypto";
@@ -66,6 +67,7 @@ async function courtlistenerGet(pathAndQuery) {
     const err = new Error(message);
     err.unavailable = true;
     err.upstreamStatus = r.status;
+    err.setupNeeded = !token && r.status !== 429;
     throw err;
   }
   return r.json();
@@ -77,6 +79,9 @@ function courtlistenerFailure(e) {
     ok: false,
     unavailable: true,
     error: e?.unavailable ? e.message : "Case law is unavailable right now. Try again shortly.",
+    // Plain line for the screen; the long `error` keeps the detail for logs and tests.
+    message: e?.setupNeeded ? "Case search isn't set up yet." : (e?.unavailable ? e.message : "Case law is unavailable right now. Try again shortly."),
+    setupNeeded: Boolean(e?.setupNeeded),
   };
 }
 // Granted-patent claim text never changes once granted — safe to cache
@@ -656,6 +661,9 @@ export default function registerLawActions(registerLensAction) {
       return {
         ok: false,
         error: "PATENTSVIEW_API_KEY env required — PatentsView's PatentSearch API has required an API key on every request since its keyless Legacy API was retired 2025-05-01 (free key: patentsview-support.atlassian.net/servicedesk/customer/portals)",
+        // What the screen shows: one plain line, no setting names.
+        message: "Patent search isn't set up yet.",
+        setupNeeded: true,
       };
     }
 
@@ -748,6 +756,9 @@ export default function registerLawActions(registerLensAction) {
       return {
         ok: false,
         error: "PATENTSVIEW_API_KEY env required — PatentsView's PatentSearch API has required an API key on every request since its keyless Legacy API was retired 2025-05-01 (free key: patentsview-support.atlassian.net/servicedesk/customer/portals)",
+        // What the screen shows: one plain line, no setting names.
+        message: "Patent search isn't set up yet.",
+        setupNeeded: true,
       };
     }
     const headers = { "X-Api-Key": apiKey, Accept: "application/json" };
@@ -908,6 +919,19 @@ export default function registerLawActions(registerLensAction) {
     }
   };
   registerLensAction("law", "courtlistener-search", courtlistenerSearchHandler);
+
+  /**
+   * research-status — which research sources are configured on this server.
+   * Lets the screen say plainly what works instead of claiming a live feed.
+   */
+  registerLensAction("law", "research-status", () => ({
+    ok: true,
+    result: {
+      caseLaw: Boolean(process.env.COURTLISTENER_API_TOKEN),
+      dockets: Boolean(process.env.COURTLISTENER_API_TOKEN),
+      patents: Boolean(process.env.PATENTSVIEW_API_KEY),
+    },
+  }));
 
   /**
    * recap-docket-search — Real federal court DOCKET search via
@@ -1268,14 +1292,23 @@ export default function registerLawActions(registerLensAction) {
   // Clauses a well-formed contract should carry — drives contract-review.
   const RECOMMENDED_CLAUSES = ["Confidentiality", "Limitation of Liability", "Governing Law", "Dispute Resolution", "Termination for Convenience"];
 
-  registerLensAction("law", "clause-library", (_ctx, _a, params = {}) => {
+  // "the stated jurisdiction" is a blank until the contract says which one.
+  const fillJurisdiction = (text, jurisdiction) =>
+    jurisdiction ? String(text).replace(/the stated jurisdiction/gi, jurisdiction) : String(text);
+
+  registerLensAction("law", "clause-library", (ctx, _a, params = {}) => {
+    // With a contractId, each clause says whether the contract already carries it.
+    const s0 = params.contractId ? getLawState() : null;
+    const owned = s0 ? lwList(s0, lwActor(ctx)).find((x) => x.id === params.contractId) : null;
+    const have = new Set((owned?.clauses || []).map((cl) => String(cl.title).toLowerCase()));
+    const mark = (list) => list.map((c) => ({ ...c, alreadyInContract: have.has(c.title.toLowerCase()) }));
     const cat = lwClean(params.category, 40).toLowerCase();
-    if (cat && CLAUSE_LIBRARY[cat]) return { ok: true, result: { category: cat, clauses: CLAUSE_LIBRARY[cat] } };
+    if (cat && CLAUSE_LIBRARY[cat]) return { ok: true, result: { category: cat, clauses: mark(CLAUSE_LIBRARY[cat]) } };
     return {
       ok: true,
       result: {
         categories: Object.keys(CLAUSE_LIBRARY).map((c) => ({ category: c, count: CLAUSE_LIBRARY[c].length })),
-        library: CLAUSE_LIBRARY,
+        library: Object.fromEntries(Object.entries(CLAUSE_LIBRARY).map(([k, v]) => [k, mark(v)])),
       },
     };
   });
@@ -1295,6 +1328,8 @@ export default function registerLawActions(registerLensAction) {
       status: "draft",
       effectiveDate: lwClean(params.effectiveDate, 30) || null,
       expiryDate: lwClean(params.expiryDate, 30) || null,
+      renewalDate: lwClean(params.renewalDate, 30) || null,
+      jurisdiction: lwClean(params.jurisdiction, 80) || null,
       clauses: [],
       signatures: [],
       createdAt: lwNow(),
@@ -1334,6 +1369,12 @@ export default function registerLawActions(registerLensAction) {
     if (params.value != null) c.value = Math.max(0, Number(params.value) || 0);
     if (params.effectiveDate != null) c.effectiveDate = lwClean(params.effectiveDate, 30) || null;
     if (params.expiryDate != null) c.expiryDate = lwClean(params.expiryDate, 30) || null;
+    if (params.renewalDate != null) c.renewalDate = lwClean(params.renewalDate, 30) || null;
+    if (params.jurisdiction != null) {
+      c.jurisdiction = lwClean(params.jurisdiction, 80) || null;
+      // Clauses still carrying the blank take the jurisdiction now.
+      for (const cl of c.clauses) if (/the stated jurisdiction/i.test(cl.text)) cl.text = fillJurisdiction(cl.text, c.jurisdiction);
+    }
     if (params.status != null && CONTRACT_STATUSES.includes(params.status)) c.status = params.status;
     c.updatedAt = lwNow();
     saveLaw();
@@ -1356,11 +1397,14 @@ export default function registerLawActions(registerLensAction) {
     if (!c) return { ok: false, error: "contract not found" };
     const title = lwClean(params.title, 120);
     if (!title) return { ok: false, error: "clause title required" };
+    if (c.clauses.some((cl) => String(cl.title).toLowerCase() === title.toLowerCase())) {
+      return { ok: false, error: "already_in_contract", message: `This contract already has a "${title}" clause.` };
+    }
     const clause = {
       id: lwId("cl"),
       category: lwClean(params.category, 40).toLowerCase() || "general",
       title,
-      text: lwClean(params.text, 4000) || "(no text)",
+      text: fillJurisdiction(lwClean(params.text, 4000) || "(no text)", c.jurisdiction),
       addedAt: lwNow(),
     };
     c.clauses.push(clause);
@@ -1391,6 +1435,7 @@ export default function registerLawActions(registerLensAction) {
     for (const m of missing) findings.push({ severity: "warning", message: `Missing recommended clause: ${m}` });
     if (c.clauses.length === 0) findings.push({ severity: "high", message: "Contract has no clauses." });
     if (!c.expiryDate) findings.push({ severity: "info", message: "No expiry date set — contract is open-ended." });
+    if (!c.jurisdiction) findings.push({ severity: "info", message: "No governing jurisdiction set." });
     if (c.value === 0) findings.push({ severity: "info", message: "Contract value is zero or unset." });
     if (c.status === "active" && c.signatures.length < 2) {
       findings.push({ severity: "high", message: "Contract is marked active but has fewer than two signatures." });
@@ -1622,6 +1667,27 @@ export default function registerLawActions(registerLensAction) {
       savedBy: lwPublicLabel(v.savedBy, ctx), savedAt: v.savedAt, charCount: v.body.length,
     }));
     return { ok: true, result: { versions, count: versions.length } };
+  });
+
+
+  // Contract export (Legal dossier step 10): PDF or Word, clean or with tracked changes since a saved version.
+  registerLensAction("law", "contract-export", async (ctx, _a, params = {}) => {
+    try {
+      const s = getLawState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const c = lwList(s, lwActor(ctx)).find((x) => x.id === params.id);
+      if (!c) return { ok: false, error: "contract not found" };
+      const format = params.format === "docx" ? "docx" : params.format === "pdf" ? "pdf" : null;
+      if (!format) return { ok: false, error: "format must be pdf or docx" };
+      let ops = null;
+      if (params.fromVersion != null && params.fromVersion !== "") {
+        const v = (c.versions || []).find((x) => x.version === Number(params.fromVersion));
+        if (!v) return { ok: false, error: "fromVersion not found" };
+        ops = lineDiff(v.body, clauseTextBlock(c));
+      }
+      const safe = String(c.title || "contract").replace(/[^A-Za-z0-9 _-]/g, "").trim().replace(/\s+/g, "-").slice(0, 60) || "contract";
+      const buf = format === "pdf" ? await buildContractPdf(c, ops) : buildContractDocx(c, ops, lwPublicActor(ctx));
+      return { ok: true, result: { encoding: "base64", body: buf.toString("base64"), mime: format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document", fileName: `${safe}${ops ? "-tracked" : ""}.${format}`, trackedChanges: !!ops } };
+    } catch (e) { return handlerFailure(e); }
   });
 
   registerLensAction("law", "contract-diff", (ctx, _a, params = {}) => {

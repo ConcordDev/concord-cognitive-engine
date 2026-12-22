@@ -27,29 +27,29 @@ function cleanId(id: string | null | undefined): string {
 }
 
 /** Sentence for a create the server already accepted. */
-export function eventSavedSentence(id: string | null | undefined): string | null {
-  const value = cleanId(id);
-  if (!value) return null;
-  return `Event saved. ${value}. Google Calendar was not used.`;
+export function eventSavedSentence(id: string | null | undefined, calendarName?: string | null): string | null {
+  if (!cleanId(id)) return null;
+  const name = String(calendarName || '').trim();
+  return name ? `Saved to ${name}.` : 'Saved to your calendar.';
 }
 
 /** Sentence for an update the server already accepted. */
-export function eventUpdatedSentence(id: string | null | undefined): string | null {
-  const value = cleanId(id);
-  if (!value) return null;
-  return `Event updated. ${value}. Google Calendar was not used.`;
+export function eventUpdatedSentence(id: string | null | undefined, calendarName?: string | null): string | null {
+  if (!cleanId(id)) return null;
+  const name = String(calendarName || '').trim();
+  return name ? `Saved to ${name}.` : 'Saved to your calendar.';
 }
 
 /** Sentence for an event the calendar list already returned. */
-export function eventOnCalendarSentence(id: string | null | undefined): string | null {
-  const value = cleanId(id);
-  if (!value) return null;
-  return `On your calendar. ${value}`;
+export function eventOnCalendarSentence(id: string | null | undefined, calendarName?: string | null): string | null {
+  if (!cleanId(id)) return null;
+  const name = String(calendarName || '').trim();
+  return name ? `On ${name}.` : 'On your calendar.';
 }
 
 export function eventNotSavedSentence(reason: string): string {
   const clean = String(reason || 'The server refused this.').replace(/_/g, ' ');
-  return `Not saved. ${clean}. Google Calendar was not used.`;
+  return `Not saved. ${clean}`;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -162,9 +162,9 @@ export function draftEventInThreadOutcome(
   const cited = String(draft?.citedDtuId || '');
   const status = String(draft?.status || '');
   if (!draftId || status !== 'draft' || cited !== dtuId) {
-    return { claimed: false, draftId, text: 'Not drafted. Thread did not return a draft citing this DTU. Nothing was posted.' };
+    return { claimed: false, draftId, text: 'Not drafted. Thread did not return the draft. Nothing was posted.' };
   }
-  return { claimed: true, draftId, text: `Drafted in Thread as ${draftId}, citing ${dtuId}. Not posted.` };
+  return { claimed: true, draftId, text: 'Drafted in Thread. Not posted.' };
 }
 
 export function sendEventDtuToTimelineCall(event: KeptEvent, dtuId: string): CalendarKeepCall | null {
@@ -189,23 +189,23 @@ export function sendEventDtuOutcome(
   data: { ok?: boolean; result?: unknown; error?: string | null },
 ): { claimed: boolean; text: string; postId: string } {
   if (data.ok === false) {
-    return { claimed: false, postId: '', text: `Not sent. ${data.error || 'The server refused this.'} Google Calendar was not updated.` };
+    return { claimed: false, postId: '', text: `Not sent. ${data.error || 'The server refused this.'}` };
   }
   const payload = payloadOf(data);
   const post = asRecord(payload?.post);
   const postId = String(post?.id || '');
   const privacy = String(post?.privacy || '');
   const cited = String(post?.citedDtuId || '');
-  if (!postId) return { claimed: false, postId: '', text: 'Not sent. Timeline returned no post id. Google Calendar was not updated.' };
+  if (!postId) return { claimed: false, postId: '', text: 'Not sent. Timeline did not confirm the post.' };
   if (privacy !== 'private') {
-    return { claimed: false, postId, text: `Timeline stored post ${postId} as ${privacy || 'unknown'}. DTU ${dtuId} was not sent as a private post. Google Calendar was not updated.` };
+    return { claimed: false, postId, text: `Timeline stored it as ${privacy || 'unknown'}, not private, so it was not sent as a private post.` };
   }
   if (cited !== dtuId) {
-    return { claimed: false, postId, text: `Timeline stored private post ${postId} without DTU ${dtuId}. Google Calendar was not updated.` };
+    return { claimed: false, postId, text: 'Timeline stored a private post without this event, so it does not count as sent.' };
   }
   return {
     claimed: true,
     postId,
-    text: `Sent DTU ${dtuId} to your Timeline as private post ${postId}. Google Calendar was not updated.`,
+    text: 'Sent to your Timeline as a private post.',
   };
 }

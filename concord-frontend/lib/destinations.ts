@@ -48,7 +48,7 @@ export const DESTINATIONS: DestinationDef[] = [
   { id: 'healthcare', name: 'Healthcare', icon: HeartPulse, group: 'work',
     absorbs: ['pharmacy', 'mental-health', 'fitness', 'wellness', 'veterinary', 'organ', 'meditation'] },
   { id: 'legal', name: 'Legal', icon: Scale, group: 'work',
-    absorbs: ['law', 'disputes', 'ethics', 'audit', 'privacy'] },
+    absorbs: [] },  // law, disputes and ethics redirect into Chambers rooms; privacy and audit stay platform-wide pages (their legal parts are mounted in the Compliance section)
   // HR is its own product (The Punch Clock), not a tab inside Projects.
   { id: 'hr', name: 'HR', icon: Users, group: 'work' },
   { id: 'projects', name: 'Projects', icon: FolderKanban, group: 'work',
@@ -78,8 +78,10 @@ export const DESTINATIONS: DestinationDef[] = [
   // resolve; the tab strip lives inside app/lenses/frontier/page.tsx
   // itself).
   { id: 'frontier', name: 'Frontier', icon: Rocket, group: 'knowledge' },
-  { id: 'calendar', name: 'Calendar', icon: CalendarDays, group: 'knowledge',
-    absorbs: ['events', 'event-timeline', 'sessions'] },
+  // Calendar absorbs nothing: event-timeline is a platform event log and
+  // sessions is the resume service (calendar dossier step 15) — neither
+  // is a calendar, so neither rides Calendar's tab strip.
+  { id: 'calendar', name: 'Calendar', icon: CalendarDays, group: 'knowledge' },
   { id: 'agents', name: 'Agents', icon: Bot, group: 'knowledge',
     absorbs: ['personas'] },
   // Comms

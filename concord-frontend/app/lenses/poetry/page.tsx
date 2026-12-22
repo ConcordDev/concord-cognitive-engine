@@ -33,12 +33,26 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { SaveBar, type SaveStatus } from '@/components/writing/SaveBar';
 import { LensShell } from '@/components/lens/LensShell';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
 import { PoetryWorkshop } from '@/components/poetry/PoetryWorkshop';
+import { CraftComposer, craftFormId } from '@/components/poetry/CraftComposer';
+import { FormsPanel } from '@/components/poetry/FormsPanel';
+import { DiscoverPanel } from '@/components/poetry/DiscoverPanel';
+import { CollectionPanel } from '@/components/poetry/CollectionPanel';
+
+type PoetryTab = 'write' | 'forms' | 'discover' | 'workshop' | 'collection';
+const TABS: { id: PoetryTab; label: string }[] = [
+  { id: 'write', label: 'Write' },
+  { id: 'forms', label: 'Forms' },
+  { id: 'discover', label: 'Discover' },
+  { id: 'workshop', label: 'Workshop' },
+  { id: 'collection', label: 'Collection' },
+];
 
 interface Poem {
   id: string;
@@ -161,7 +175,10 @@ export default function PoetryPage() {
   const [composing, setComposing] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [form, setForm] = useState('free-verse');
+  const [tab, setTab] = useState<PoetryTab>('write');
   const [busy, setBusy] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -260,12 +277,14 @@ export default function PoetryPage() {
     setEditingId(null);
     setComposing(true);
     setActionError('');
+    setSaveStatus({ kind: 'idle' });
   }, [busy, phase]);
 
   const cancelCompose = useCallback(() => {
     setComposing(false);
     setTitle('');
     setBody('');
+    setForm('free-verse');
     setActionError('');
     clearDraft();
   }, []);
@@ -276,18 +295,21 @@ export default function PoetryPage() {
     const lines = body.trim();
     if (!trimmed) {
       setActionError('A title is required.');
+      setSaveStatus({ kind: 'error', message: 'A title is required.' });
       return;
     }
     if (!lines) {
       setActionError('A line is required.');
+      setSaveStatus({ kind: 'error', message: 'A line is required.' });
       return;
     }
     setBusy(true);
     setActionError('');
+    setSaveStatus({ kind: 'saving' });
     try {
       const created = await runPoetry<{ poem?: { id?: string } }>(
         'poem-create',
-        { title: trimmed, body: lines },
+        craftFormId(form) === 'free-verse' ? { title: trimmed, body: lines } : { title: trimmed, body: lines, form: craftFormId(form) },
         'Could not save that poem.',
       );
       const id = created.poem?.id;
@@ -300,14 +322,18 @@ export default function PoetryPage() {
       setPoems(rows);
       setTitle('');
       setBody('');
+      setForm('free-verse');
       setComposing(false);
       clearDraft();
+      setSaveStatus({ kind: 'saved', at: new Date() });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not save that poem.');
+      const message = err instanceof Error ? err.message : 'Could not save that poem.';
+      setActionError(message);
+      setSaveStatus({ kind: 'error', message });
     } finally {
       setBusy(false);
     }
-  }, [body, busy, phase, title]);
+  }, [body, busy, form, phase, title]);
 
   const primaryAction = useCallback(() => {
     if (composing) { void savePoem(); } else { openPoem(); }
@@ -440,17 +466,53 @@ export default function PoetryPage() {
     }
   }, [shareBusyId]);
 
+  const composeStats = counts(body);
   const displayPoems = activeQuery !== '' && searchResults?.q === activeQuery ? searchResults.rows : poems;
   const noMatch = phase === 'ready' && !composing && activeQuery !== '' && displayPoems.length === 0;
   const empty = phase === 'ready' && poems.length === 0 && !composing && !noMatch;
 
   return (
     <LensShell lensId="poetry" asMain={false}>
-      <div data-lens-theme="poetry" className="relative min-h-full bg-black px-8 pb-28 pt-6">
+      <div data-lens-theme="poetry" className="relative min-h-full bg-black px-8 pb-12 pt-6">
         <div className="mb-5 mt-1 flex items-center justify-between gap-4">
           <h1 className="font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Poetry</h1>
           <DTUExportButton domain="poetry" data={{}} compact />
         </div>
+
+        <div role="tablist" aria-label="Poetry" className="mb-5 flex flex-wrap gap-5 border-b border-white/10">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              id={`po-tab-${t.id}`}
+              aria-selected={tab === t.id}
+              aria-controls="po-tabpanel"
+              onClick={() => setTab(t.id)}
+              className={`-mb-px border-b-2 pb-2 text-[15px] ${tab === t.id ? 'border-teal-400 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'}`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div id="po-tabpanel" role="tabpanel" aria-labelledby={`po-tab-${tab}`}>
+        {tab === 'write' && (
+        <>
+        <SaveBar
+          testId="poetry-savebar"
+          composing={phase === 'ready' && composing}
+          title={title}
+          stats={`${composeStats.lines} line${composeStats.lines === 1 ? '' : 's'} · ${composeStats.words} word${composeStats.words === 1 ? '' : 's'}`}
+          status={saveStatus}
+          saveLabel="Save poem"
+          newLabel="+ New poem"
+          busyLabel="Saving…"
+          busy={busy}
+          disabled={phase !== 'ready' || busy}
+          onPrimary={primaryAction}
+          onSave={() => { void savePoem(); }}
+        />
 
         <section
           aria-label="Poem"
@@ -619,22 +681,21 @@ export default function PoetryPage() {
                   data-testid="po-title"
                   maxLength={200}
                   value={title}
-                  onChange={(event) => setTitle(event.target.value)}
+                  onChange={(event) => { setTitle(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
                   className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
                   autoFocus
                 />
                 <span data-testid="po-title-count" className="mt-1 block text-right text-[12px] text-zinc-500">{title.length}/200</span>
               </label>
-              <label className="block text-[14px] text-zinc-400">
+              <div className="text-[14px] text-zinc-400">
                 Lines
-                <textarea
-                  data-testid="po-body"
-                  value={body}
-                  onChange={(event) => setBody(event.target.value)}
-                  rows={6}
-                  className="mt-1 w-full resize-none border-b border-white/15 bg-transparent pb-2 font-mono text-[14px] text-zinc-100 outline-none"
+                <CraftComposer
+                  body={body}
+                  form={form}
+                  onBody={(next) => { setBody(next); setSaveStatus({ kind: 'dirty' }); }}
+                  onForm={setForm}
                 />
-              </label>
+              </div>
               <button type="button" data-testid="po-cancel" onClick={cancelCompose} className="text-[13px] text-zinc-400 underline">
                 Cancel
               </button>
@@ -642,22 +703,39 @@ export default function PoetryPage() {
           )}
         </section>
 
-        <div className="mt-6" data-testid="poetry-workshop">
-          <PoetryWorkshop />
-        </div>
-
         {actionError ? (
           <p role="alert" className="mt-4 text-[14px] text-zinc-300">{actionError}</p>
         ) : null}
+        </>
+        )}
 
-        <button
-          type="button"
-          onClick={primaryAction}
-          disabled={phase !== 'ready' || busy}
-          className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
-        >
-          {composing ? (busy ? 'Saving…' : 'Save poem') : '+ New poem'}
-        </button>
+        {tab === 'forms' && (
+          <FormsPanel
+            onTryForm={(f) => {
+              setForm(craftFormId(f));
+              setTab('write');
+              openPoem();
+            }}
+          />
+        )}
+        {tab === 'discover' && <DiscoverPanel />}
+        {tab === 'workshop' && (
+          <div data-testid="poetry-workshop">
+            <PoetryWorkshop />
+          </div>
+        )}
+        {tab === 'collection' && (
+          <CollectionPanel
+            onOpenPoem={(id) => {
+              const poem = poems.find((p) => p.id === id);
+              setTab('write');
+              if (poem) startEdit(poem);
+            }}
+            onNewPoem={() => { setTab('write'); openPoem(); }}
+          />
+        )}
+        </div>
+
       </div>
     </LensShell>
   );

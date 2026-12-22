@@ -1,0 +1,203 @@
+/* The Galley — the Writing lens (Creative Writing).
+   The page is the product; the app is the desk around it. Warm paper, ink,
+   lead-grey controls, ONE action colour (proofing green). Amber appears only
+   for unsaved text. Motion is quiet: a scene fades in over 120 ms, and a thin
+   proof strip slides in from the right (180 ms) only when the server has
+   confirmed a snapshot. */
+
+.gl {
+  --gl-paper: #f4f1ea;
+  --gl-desk: #e9e5db;
+  --gl-ink: #1a1a1a;
+  --gl-lead: #6b6b6b;
+  --gl-rule: #d6d1c4;
+  --gl-rule-2: #bdb7a6;
+  --gl-green: #2f7d5b;
+  --gl-green-wash: rgba(47, 125, 91, 0.12);
+  --gl-on-green: #f4f1ea;
+  --gl-amber: #b7791f;
+  --gl-bad: #a6382c;
+  --gl-shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 14px 34px -22px rgba(40, 30, 10, 0.45);
+  --gl-fade-ms: 120ms;
+  --gl-slide-ms: 180ms;
+  background: var(--gl-desk);
+  color: var(--gl-ink);
+  font-family: var(--gl-font-sans), system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .gl {
+    --gl-paper: #1b1a17; --gl-desk: #12110f; --gl-ink: #ece8df; --gl-lead: #9a968b;
+    --gl-rule: #2e2c27; --gl-rule-2: #44413a; --gl-green: #4fae85; --gl-green-wash: rgba(79, 174, 133, 0.16);
+    --gl-on-green: #12110f; --gl-amber: #d99a36; --gl-bad: #e08a7e;
+  }
+}
+:root[data-theme='dark'] .gl {
+  --gl-paper: #1b1a17; --gl-desk: #12110f; --gl-ink: #ece8df; --gl-lead: #9a968b;
+  --gl-rule: #2e2c27; --gl-rule-2: #44413a; --gl-green: #4fae85; --gl-green-wash: rgba(79, 174, 133, 0.16);
+  --gl-on-green: #12110f; --gl-amber: #d99a36; --gl-bad: #e08a7e;
+}
+
+/* ---------- top bar ---------- */
+.gl-top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding: 10px 16px; border-bottom: 1px solid var(--gl-rule); background: var(--gl-paper);
+}
+.gl-title { font-family: var(--gl-font-prose), Georgia, serif; font-size: 1.25rem; line-height: 1.2; font-weight: 500; margin: 0; }
+.gl-tabs { display: flex; gap: 4px; }
+.gl-tab {
+  font-size: 14px; padding: 6px 12px; border-radius: 6px; color: var(--gl-lead);
+  border: 1px solid transparent; background: transparent; cursor: pointer;
+}
+.gl-tab:hover { color: var(--gl-ink); }
+.gl-tab[aria-selected='true'] { color: var(--gl-ink); border-color: var(--gl-rule-2); background: var(--gl-desk); }
+.gl :focus-visible { outline: 2px solid var(--gl-green); outline-offset: 2px; }
+.gl-search { margin-left: auto; position: relative; min-width: 0; flex: 1 1 14rem; max-width: 22rem; }
+.gl-input {
+  width: 100%; font: inherit; font-size: 14px; color: var(--gl-ink); background: var(--gl-paper);
+  border: 1px solid var(--gl-rule-2); border-radius: 6px; padding: 7px 10px;
+}
+.gl-input::placeholder { color: var(--gl-lead); }
+.gl-tip {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+  border: 1px solid var(--gl-rule-2); border-radius: 50%; font-size: 12px; color: var(--gl-lead); cursor: help;
+}
+.gl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gl-mono { font-family: var(--gl-font-mono), ui-monospace, monospace; font-size: 12px; color: var(--gl-lead); }
+
+/* ---------- buttons ---------- */
+.gl-btn {
+  font: inherit; font-size: 13.5px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+  color: var(--gl-ink); background: transparent; border: 1px solid var(--gl-rule-2);
+}
+.gl-btn:hover:not(:disabled) { border-color: var(--gl-lead); }
+.gl-btn:disabled { opacity: 0.5; cursor: default; }
+.gl-btn-primary { background: var(--gl-green); color: var(--gl-on-green); border-color: var(--gl-green); font-weight: 500; }
+.gl-btn-primary:hover:not(:disabled) { background: var(--gl-green); filter: brightness(1.06); border-color: var(--gl-green); }
+.gl-link { background: none; border: 0; padding: 0; font: inherit; color: var(--gl-lead); text-decoration: underline; text-decoration-style: dotted; cursor: pointer; }
+.gl-link:hover { color: var(--gl-ink); }
+
+/* ---------- save bar (variant of the shared SaveBar) ---------- */
+.gl-savebar {
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  padding: 8px 16px; background: var(--gl-paper); border-bottom: 1px solid var(--gl-rule);
+}
+.gl-savebar .gl-savebar-name { font-family: var(--gl-font-prose), Georgia, serif; font-size: 1rem; }
+.gl-save-state { font-family: var(--gl-font-mono), ui-monospace, monospace; font-size: 12px; color: var(--gl-lead); }
+.gl-save-state[data-kind='dirty'] { color: var(--gl-amber); }
+.gl-save-state[data-kind='error'] { color: var(--gl-bad); }
+.gl-save-state[data-kind='saved'] { color: var(--gl-green); }
+
+/* ---------- the page (paper sheet) ---------- */
+.gl-sheet {
+  background: var(--gl-paper); border: 1px solid var(--gl-rule); border-radius: 4px; box-shadow: var(--gl-shadow);
+  padding: 28px 32px; width: 100%; max-width: 46rem; margin: 0 auto; min-width: 0;
+  animation: gl-fade var(--gl-fade-ms) ease-out;
+}
+.gl .gl-prose, .gl .gl-prose-input {
+  font-family: var(--gl-font-prose), Georgia, serif; font-size: 19px; line-height: 1.65; color: var(--gl-ink);
+}
+.gl-prose-input {
+  display: block; width: 100%; max-width: 70ch; margin: 0 auto; background: transparent; border: 0; outline: 0; resize: none;
+  padding: 0; min-height: 22rem;
+}
+.gl-prose-input::placeholder { color: var(--gl-lead); }
+.gl-heading { font-family: var(--gl-font-prose), Georgia, serif; font-weight: 500; font-size: 1.5rem; line-height: 1.3; color: var(--gl-ink); }
+.gl-name-input {
+  width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--gl-rule-2); outline: 0;
+  font-family: var(--gl-font-prose), Georgia, serif; font-size: 1.6rem; line-height: 1.3; color: var(--gl-ink); padding: 0 0 8px; margin-bottom: 18px;
+}
+.gl-fade { animation: gl-fade var(--gl-fade-ms) ease-out; }
+@keyframes gl-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- page list rows ---------- */
+.gl-rows { list-style: none; margin: 0; padding: 0; }
+.gl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 4px; border-bottom: 1px solid var(--gl-rule); }
+.gl-row-title { margin: 0; }
+.gl-row-title button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.gl-row-title button:hover { text-decoration: underline; text-decoration-color: var(--gl-green); text-underline-offset: 4px; }
+.gl-row-meta { grid-column: 1; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.gl-row-first { grid-column: 1 / -1; margin: 2px 0 0; font-family: var(--gl-font-prose), Georgia, serif; font-size: 16px; color: var(--gl-lead); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-row-read { grid-column: 1 / -1; }
+.gl-row-read summary { cursor: pointer; font-size: 13px; color: var(--gl-lead); }
+.gl-row-read p { white-space: pre-wrap; max-width: 70ch; }
+.gl-menu { position: relative; grid-row: 1 / span 2; grid-column: 2; }
+.gl-menu > summary { list-style: none; cursor: pointer; padding: 2px 10px; border: 1px solid var(--gl-rule-2); border-radius: 6px; color: var(--gl-lead); font-size: 16px; line-height: 1.4; }
+.gl-menu > summary::-webkit-details-marker { display: none; }
+.gl-menu-items { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 11rem; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--gl-paper); border: 1px solid var(--gl-rule-2); border-radius: 6px; box-shadow: var(--gl-shadow); }
+.gl-menu-items button { text-align: left; padding: 6px 8px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--gl-ink); cursor: pointer; border-radius: 4px; }
+.gl-menu-items button:hover:not(:disabled) { background: var(--gl-green-wash); }
+
+/* ---------- search results ---------- */
+.gl-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30; max-height: 22rem; overflow: auto; list-style: none; margin: 0; padding: 4px; background: var(--gl-paper); border: 1px solid var(--gl-rule-2); border-radius: 6px; box-shadow: var(--gl-shadow); }
+.gl-result { display: block; width: 100%; text-align: left; padding: 8px; border: 0; background: none; font: inherit; color: var(--gl-ink); cursor: pointer; border-radius: 4px; }
+.gl-result:hover { background: var(--gl-green-wash); }
+.gl-result mark { background: var(--gl-green-wash); color: inherit; }
+
+/* ---------- studio layout: binder | manuscript | inspector ---------- */
+.gl-studio { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.gl-binder, .gl-inspector { min-width: 0; }
+.gl-sheetbar { display: flex; gap: 8px; }
+@media (min-width: 1024px) {
+  .gl-studio { grid-template-columns: 260px minmax(0, 1fr); }
+  .gl-sheetbar .gl-open-binder { display: none; }
+}
+@media (min-width: 1280px) {
+  .gl-studio { grid-template-columns: 260px minmax(0, 1fr) 320px; }
+  .gl-studio[data-collapsed='true'] { grid-template-columns: 260px minmax(0, 1fr); }
+  .gl-studio[data-collapsed='true'] .gl-inspector { display: none; }
+  .gl-sheetbar .gl-open-inspector { display: none; }
+}
+/* Below the breakpoints the binder / inspector become bottom sheets. */
+@media (max-width: 1023px) {
+  .gl-binder {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; /* above the site's floating help button (z-60) while a sheet is open */ max-height: 72vh; overflow: auto; padding: 14px 16px 24px;
+    background: var(--gl-paper); border-top: 1px solid var(--gl-rule-2); box-shadow: var(--gl-shadow);
+    transform: translateY(100%); visibility: hidden; transition: transform var(--gl-slide-ms) ease-out, visibility 0s linear var(--gl-slide-ms);
+  }
+  .gl-studio[data-binder='open'] .gl-binder { transform: translateY(0); visibility: visible; transition-delay: 0s; }
+}
+@media (max-width: 1279px) {
+  .gl-inspector {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; /* above the site's floating help button (z-60) while a sheet is open */ max-height: 72vh; overflow: auto; padding: 14px 16px 24px;
+    background: var(--gl-paper); border-top: 1px solid var(--gl-rule-2); box-shadow: var(--gl-shadow);
+    transform: translateY(100%); visibility: hidden; transition: transform var(--gl-slide-ms) ease-out, visibility 0s linear var(--gl-slide-ms);
+  }
+  .gl-studio[data-inspector='open'] .gl-inspector { transform: translateY(0); visibility: visible; transition-delay: 0s; }
+}
+.gl-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.gl-panel-head h3 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gl-lead); }
+.gl-card { border: 1px solid var(--gl-rule); border-radius: 6px; padding: 8px; background: var(--gl-paper); }
+.gl-scene { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; padding: 5px 8px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 14px; color: var(--gl-ink); cursor: pointer; }
+.gl-scene:hover { background: var(--gl-green-wash); }
+.gl-scene[aria-current='true'] { background: var(--gl-green-wash); box-shadow: inset 2px 0 0 var(--gl-green); }
+.gl-select { font: inherit; font-size: 13.5px; color: var(--gl-ink); background: var(--gl-paper); border: 1px solid var(--gl-rule-2); border-radius: 6px; padding: 6px 8px; width: 100%; }
+
+/* ---------- proof strip: slides in only on a server-confirmed snapshot ---------- */
+.gl-proof {
+  position: fixed; top: 4.5rem; right: 0; z-index: 55; display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px; background: var(--gl-green); color: var(--gl-on-green);
+  font-family: var(--gl-font-mono), ui-monospace, monospace; font-size: 12px; border-radius: 6px 0 0 6px;
+  animation: gl-slide-in var(--gl-slide-ms) ease-out;
+}
+.gl-proof button { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; }
+@keyframes gl-slide-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+
+/* ---------- focus mode: the lens owns a full-viewport overlay ---------- */
+.gl-focus {
+  position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column;
+  background: var(--gl-paper); color: var(--gl-ink); animation: gl-fade var(--gl-fade-ms) ease-out;
+}
+.gl-focus-bar { display: flex; align-items: center; gap: 16px; padding: 10px 20px; color: var(--gl-lead); font-size: 13px; }
+.gl-focus-scroll { flex: 1; min-height: 0; padding: 2vh 20px 6vh; }
+.gl-focus .gl-prose-input { height: 100%; min-height: 0; overflow: auto; }
+
+/* ---------- phone ---------- */
+@media (max-width: 639px) {
+  .gl-prose, .gl-prose-input { font-size: 18px; }
+  .gl-sheet { padding: 18px 16px; border-radius: 0; border-left: 0; border-right: 0; }
+  .gl-top { padding: 8px 12px; }
+  .gl-search { flex-basis: 100%; max-width: none; margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gl, .gl * , .gl-focus, .gl-focus * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+}
