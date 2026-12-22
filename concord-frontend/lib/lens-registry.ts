@@ -2138,7 +2138,7 @@ export const LENS_REGISTRY: LensEntry[] = [
   },
   {
     id: 'world',
-    name: 'World Lens',
+    name: 'World',
     icon: Globe,
     description:
       'Simulation sandbox — design, validate, and publish physics-bound creations in shared districts',
@@ -3239,10 +3239,10 @@ export const LENS_CATEGORIES: Record<LensCategory, { label: string; color: strin
   science: { label: 'Science', color: 'text-neon-green' },
   creative: { label: 'Creative', color: 'text-neon-pink' },
   governance: { label: 'Governance', color: 'text-neon-purple' },
-  ai: { label: 'AI & Cognition', color: 'text-yellow-400' },
+  ai: { label: 'AI', color: 'text-yellow-400' },
   system: { label: 'System', color: 'text-gray-400' },
   specialized: { label: 'Specialized', color: 'text-neon-cyan' },
-  superlens: { label: 'Industry Domains', color: 'text-orange-400' },
+  superlens: { label: 'Industries', color: 'text-orange-400' },
   progression: { label: 'Progression', color: 'text-amber-400' },
   economy: { label: 'Economy', color: 'text-green-400' },
   social: { label: 'Social', color: 'text-pink-400' },
