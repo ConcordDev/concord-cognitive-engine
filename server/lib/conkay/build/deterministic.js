@@ -263,11 +263,11 @@ function buildPlate(text, book, holes, material, assumptions) {
         return refusal("plate", [`${n} holes of diameter ${showDim(holes.dia)} do not fit the ${showDim(L)} x ${showDim(W)} plate`]);
       }
     }
-    for (let i = 0; i < positions.length; i++) for (let j = i + 1; j < positions.length; j++) {
+    for (let i = 0; i < positions.length; i++) {for (let j = i + 1; j < positions.length; j++) {
       if (Math.hypot(positions[i][0] - positions[j][0], positions[i][1] - positions[j][1]) < d - 1e-12) {
         return refusal("plate", [`${n} holes of diameter ${showDim(holes.dia)} overlap on the ${showDim(L)} x ${showDim(W)} plate`]);
       }
-    }
+    }}
     for (const [x, y] of positions) circleHoles.push({ circle: { at: [mmText(x), mmText(y)], diameter: holes.dia.text } });
   }
   const name = /\bbracket\b/i.test(text) ? "bracket" : "plate";

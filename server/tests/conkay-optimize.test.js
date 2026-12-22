@@ -111,9 +111,9 @@ test("coherent mass-vs-margin sweep: every feasible thickness is non-dominated",
   assert.ok(Math.abs(feasibleDiag[2].metrics.mass - 1.884) < 1e-9);
   assert.ok(feasibleDiag.every((c) => c.metrics.cost > 0));
   // heavier = more margin, so no diagonal candidate dominates another
-  for (const a of feasibleDiag) for (const b of feasibleDiag) {
+  for (const a of feasibleDiag) {for (const b of feasibleDiag) {
     if (a !== b) assert.equal(dominates(a, b, r.objectives), false, `${a.id} vs ${b.id}`);
-  }
+  }}
 });
 
 test("constraint filtering: maxUtilization and typed output bound", () => {

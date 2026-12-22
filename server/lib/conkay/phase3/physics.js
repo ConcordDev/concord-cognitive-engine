@@ -216,6 +216,7 @@ export function toleranceStack({ contributors, spec = null, unit = "mm" } = {}) 
   const cleanUnit = typeof unit === "string" ? unit.trim() : "";
   // Control characters are checked on the RAW string: trimming first
   // would launder a trailing CR/LF into a clean-looking unit.
+  // eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
   if (!cleanUnit || (typeof unit === "string" && /[\u0000-\u001f\u007f]/.test(unit))) {
     errors.push("unit must be a stated length unit without control characters (e.g. \"mm\")");
   } else {

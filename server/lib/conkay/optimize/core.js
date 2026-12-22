@@ -163,7 +163,7 @@ export function extractMetrics(result) {
   };
   const safetyFactors = steps.map((s) => s.outputs?.safetyFactor?.si).filter(Number.isFinite);
   let utilization = null, margin = null;
-  for (const s of steps) for (const m of s.margins || []) {
+  for (const s of steps) {for (const m of s.margins || []) {
     // Negative demand is not a free pass: it is not a margin at all.
     if (!(m.capacity > 0) || !Number.isFinite(m.demand) || m.demand < 0) continue;
     const u = m.demand / m.capacity;
@@ -172,7 +172,7 @@ export function extractMetrics(result) {
       const mg = m.capacity / m.demand - 1;
       margin = margin == null ? mg : Math.min(margin, mg);
     }
-  }
+  }}
   return {
     mass: firstOutput("mass"), cost: firstOutput("cost"),
     safetyFactor: safetyFactors.length ? Math.min(...safetyFactors) : null,

@@ -42,7 +42,8 @@ import { getMaterial } from "../lib/conkay/materials/index.js";
 import { runChain, validateChain, solverCatalogue } from "../lib/conkay/compose/chain.js";
 import { solveDirect } from "../lib/conkay/compose/direct.js";
 import * as ng from "../lib/conkay/nextgen/store.js";
-import { researchSourcedValue, requireSourcedInput } from "../lib/conkay/nextgen/research-wiring.js";
+import { researchSourcedValue, requireSourcedInput, makeConnectorRetrieve } from "../lib/conkay/nextgen/research-wiring.js";
+import { liveGetter } from "../lib/conkay/knowledge/connectors/fetcher.js";
 import { recordTurn, listTurns, getTurn, verifyTurn } from "../lib/conkay/nextgen/turn-ledger.js";
 import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from "../lib/conkay/nextgen/agent-tool.js";
 import { optimizeChain, optimizeContinuous, runUQ } from "../lib/conkay/optimize/index.js";
@@ -55,6 +56,7 @@ import {
 } from "../lib/conkay/durable/state-store.js";
 import { makeCheapPropose, defaultCheapChat, CHEAP_BRAIN_SLOT } from "../lib/conkay/nextgen/kay-turn.js";
 import { dragEdit } from "../lib/conkay/build/drag.js";
+import { defaultLookup } from "../lib/conkay/build/index.js";
 import { unifyBom, planShortages, buildRfq, buildMarketplaceCart, attemptCheckout, bomRevisionReceipt } from "../lib/conkay/bom/index.js";
 import { unifiedCatalog, listPacks, evaluatePack } from "../lib/conkay/standards/index.js";
 import { createAssignment, createStudentBranch, makeSubmission, autograde, issueCertificate, verifyCertificate, rankCohort } from "../lib/conkay/education/labs.js";
@@ -222,7 +224,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     // Researched inputs enter only through the sourced gate (locator/tier/hash).
     if (Array.isArray(steps)) {
       steps = JSON.parse(JSON.stringify(steps));
-      for (const step of steps) for (const [port, v] of Object.entries(step.inputs || {})) {
+      for (const step of steps) {for (const [port, v] of Object.entries(step.inputs || {})) {
         if (v && typeof v === "object" && v.sourcedClaimId) {
           const row = ctx?.db?.prepare("SELECT * FROM conkay_research_claims WHERE id = ? AND user_id = ?").get(String(v.sourcedClaimId), actor(ctx));
           const claim = row ? { status: row.status, value: row.value, unit: row.unit, locator: row.locator, tier: row.tier, evidence_sha: row.evidence_sha } : null;
@@ -231,7 +233,7 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
           step.inputs[port] = `${gate.input.value} ${gate.input.unit}`;
           step.sourcedInputs = { ...(step.sourcedInputs || {}), [port]: gate.input };
         }
-      }
+      }}
     }
     if (!Array.isArray(steps) || !steps.length) return refusal("send steps: [{ id, check, material?, inputs: { port: quantity-with-unit | { from: 'step.output' } } }]");
     const v = validateChain(steps);
@@ -464,7 +466,9 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     const propose = rd.propose || makeCheapPropose({ chat, subject: p?.subject, property: p?.property, unit: p?.unit });
     const r = await researchSourcedValue({ db: ctx?.db, userId, subject: p?.subject, property: p?.property,
       unit: p?.unit, materialClass: p?.materialClass, query: p?.query,
-      ...(rd.retrieve ? { retrieve: rd.retrieve } : {}), propose });
+      // The real connectors by default: without them no document is ever read,
+      // so no value could pass the gate.
+      retrieve: rd.retrieve || makeConnectorRetrieve({ lookup: defaultLookup, get: liveGetter({ maxAttempts: 2, retryDelayMs: 1000 }) }), propose });
     return { ok: true, result: { ...r,
       propose: { brainSlot: CHEAP_BRAIN_SLOT, lastError: propose.lastError ?? null,
         note: "Model proposes only; a value enters a solver only through the sourced gate (locator/tier/evidence_sha)." } } };

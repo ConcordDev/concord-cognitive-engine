@@ -281,15 +281,15 @@ export function validatePlannerIr(rawIr) {
     if (g && typeof g === "object") {
       for (const k of GEOMETRY_LENGTH_KEYS) if (g[k] != null) checkLength(errors, `${where}.geometry.${k}`, g[k], { size: true });
       for (const key of ["profile", "outline"]) {
-        if (Array.isArray(g[key])) g[key].forEach((pt, i) => {
+        if (Array.isArray(g[key])) {g[key].forEach((pt, i) => {
           if (Array.isArray(pt)) pt.forEach((c, j) => checkLength(errors, `${where}.geometry.${key}[${i}][${j}]`, c));
-        });
+        });}
       }
-      if (Array.isArray(g.holes)) g.holes.forEach((h, i) => {
+      if (Array.isArray(g.holes)) {g.holes.forEach((h, i) => {
         const circle = h?.circle || h;
         if (circle?.diameter != null) checkLength(errors, `${where}.geometry.holes[${i}].diameter`, circle.diameter, { size: true });
         if (Array.isArray(circle?.at)) circle.at.forEach((c, j) => checkLength(errors, `${where}.geometry.holes[${i}].at[${j}]`, c));
-      });
+      });}
     }
     if (n.props?.mass != null) checkQuantity(errors, `${where}.props.mass`, n.props.mass, "mass");
     const fm = n.props?.frameModel;

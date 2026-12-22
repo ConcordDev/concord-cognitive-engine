@@ -83,10 +83,10 @@ test("mock planner composes, repairs a bad plug, runs real solvers", async () =>
   let calls = 0;
   const chat = async () => {
     calls++;
-    if (calls === 1) return { ok: true, text: JSON.stringify({ summary: "bad plug", steps: [
+    if (calls === 1) {return { ok: true, text: JSON.stringify({ summary: "bad plug", steps: [
       { id: "plate", check: "geometry.plate-mass", material: "steel-a36", inputs: { length: "200 mm", width: "100 mm", thickness: "10 mm" } },
       { id: "cost", check: "cost.material", material: "steel-a36", inputs: { mass: { from: "plate.volume" } } },
-    ] }) };
+    ] }) };}
     return { ok: true, text: JSON.stringify({ summary: "plate + cost", steps: [
       { id: "plate", check: "geometry.plate-mass", material: "steel-a36", inputs: { length: "200 mm", width: "100 mm", thickness: "10 mm" } },
       { id: "cost", check: "cost.material", material: "steel-a36", inputs: { mass: { from: "plate.mass" } } },

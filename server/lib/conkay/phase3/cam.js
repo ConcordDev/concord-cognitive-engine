@@ -41,6 +41,7 @@ const MAX_SLICE_WORK = 20_000_000; // triangles x layers budget
 const MAX_NEST_PART_ENTRIES = 1_000;
 const MAX_NEST_PLACEMENTS = 5_000;
 /** Strip CR/LF/control chars from anything interpolated into G-code/DXF. */
+// eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
 const sanitizeComment = (s) => String(s ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 120);
 
 /**
@@ -104,10 +105,10 @@ function triangleGeometry(tris) {
     const a = [tris[o], tris[o + 1], tris[o + 2]];
     const b = [tris[o + 3], tris[o + 4], tris[o + 5]];
     const c = [tris[o + 6], tris[o + 7], tris[o + 8]];
-    for (const v of [a, b, c]) for (let i = 0; i < 3; i++) {
+    for (const v of [a, b, c]) {for (let i = 0; i < 3; i++) {
       if (v[i] < min[i]) min[i] = v[i];
       if (v[i] > max[i]) max[i] = v[i];
-    }
+    }}
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;

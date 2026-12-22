@@ -201,7 +201,7 @@ export function fromErpBom(input) {
 function parseCsvRows(text) {
   const rows = [];
   let cur = [], field = "", q = false;
-  const s = String(text ?? "").replace(/^﻿/, "");
+  const s = String(text ?? "").replace(/^\uFEFF/, "");
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) {
@@ -410,7 +410,7 @@ export function unifyBom(sources, opts = {}) {
   const rollup = {
     buildQty, mergeMode,
     lineCount: lines.length,
-    quantityByUom: lines.reduce((m, l) => ((m[l.spec.uom] = r4((m[l.spec.uom] || 0) + l.quantity)), m), {}),
+    quantityByUom: lines.reduce((m, l) => { m[l.spec.uom] = r4((m[l.spec.uom] || 0) + l.quantity); return m; }, {}),
     pricedLines: priced.length,
     unpricedLines: lines.length - priced.length,
     // Partial cost is a lower bound over priced lines only, labelled as such;
@@ -682,7 +682,7 @@ export function bomRevisionReceipt(lines, opts = {}) {
     parentDigest: opts.parentDigest || null,
     digest,
     lineCount: canonical.length,
-    quantityByUom: (lines || []).reduce((m, l) => ((m[l.spec?.uom || "ea"] = r4((m[l.spec?.uom || "ea"] || 0) + l.quantity)), m), {}),
+    quantityByUom: (lines || []).reduce((m, l) => { const u = l.spec?.uom || "ea"; m[u] = r4((m[u] || 0) + l.quantity); return m; }, {}),
     extendedCostUsd: priced.length ? cents(priced.reduce((a, l) => a + (l.extendedCostUsd ?? l.unitCostUsd * l.quantity), 0)) : null,
     costComplete: (lines || []).length > 0 && priced.length === (lines || []).length,
     conflictedLines: (lines || []).filter((l) => l.conflicts?.length).length,

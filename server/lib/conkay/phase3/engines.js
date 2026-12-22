@@ -265,8 +265,8 @@ export function checkEngine(id, opts = {}) {
   };
 
   for (const varName of spec.envVars) {
-    if (env[varName]) add(env[varName], `env:${varName}`,
-      spec.toolEnvVars.includes(varName) ? "tool" : "python");
+    if (env[varName]) {add(env[varName], `env:${varName}`,
+      spec.toolEnvVars.includes(varName) ? "tool" : "python");}
   }
   if (entry) add(entry.defaultPath, "manifest defaultPath", "python");
   if (spec.legacyVenv) {

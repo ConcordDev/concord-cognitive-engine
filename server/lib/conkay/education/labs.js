@@ -80,12 +80,12 @@ export function createAssignment({ id, title, brief, instructorId, lockedInputs,
   if (!isObj(lockedInputs) || !Object.keys(lockedInputs).length) errors.push("lockedInputs must be a non-empty object");
   const checks = [];
   if (!Array.isArray(requiredChecks) || !requiredChecks.length) errors.push("requiredChecks must be a non-empty array");
-  else for (const c of requiredChecks) {
+  else {for (const c of requiredChecks) {
     const cid = cleanId(isObj(c) ? c.id : c);
     if (!cid) { errors.push("every required check needs an id"); continue; }
     if (checks.some((x) => x.id === cid)) { errors.push(`duplicate required check: ${cid}`); continue; }
     checks.push({ id: cid, ...(isObj(c) && cleanId(c.label) ? { label: cleanId(c.label) } : {}) });
-  }
+  }}
   if (!isObj(criteria)) errors.push("criteria must be an object");
   const crit = {};
   if (criteria?.minMargin != null) {
@@ -102,11 +102,11 @@ export function createAssignment({ id, title, brief, instructorId, lockedInputs,
   const w = { ...DEFAULT_WEIGHTS };
   if (weights != null) {
     if (!isObj(weights)) errors.push("weights must be an object");
-    else for (const k of Object.keys(DEFAULT_WEIGHTS)) {
+    else {for (const k of Object.keys(DEFAULT_WEIGHTS)) {
       if (weights[k] == null) continue;
       const v = finite(weights[k]);
       if (v == null || v < 0) errors.push(`weights.${k} must be a finite number >= 0`); else w[k] = v;
-    }
+    }}
   }
   if (errors.length) return invalid(errors);
   const assignment = {
@@ -288,8 +288,8 @@ export function autograde(assignment, submission) {
   if (assignment.criteria.minMargin != null) {
     const need = assignment.criteria.minMargin;
     marginOk = minMarginSeen != null && minMarginSeen >= need;
-    if (!marginOk) reasons.push(minMarginSeen == null
-      ? "a required check reports no margin" : `worst margin ${round4(minMarginSeen)} below required ${need}`);
+    if (!marginOk) {reasons.push(minMarginSeen == null
+      ? "a required check reports no margin" : `worst margin ${round4(minMarginSeen)} below required ${need}`);}
     add("margin", assignment.weights.margin,
       minMarginSeen == null || minMarginSeen <= 0 ? 0 : Math.min(1, minMarginSeen / need),
       `worst required-check margin ${minMarginSeen == null ? "unknown" : round4(minMarginSeen)} vs required ${need}`);
@@ -297,8 +297,8 @@ export function autograde(assignment, submission) {
   if (assignment.criteria.maxMassKg != null) {
     const cap = assignment.criteria.maxMassKg, mass = finite(submission.massKg);
     massOk = mass != null && mass > 0 && mass <= cap;
-    if (!massOk) reasons.push(mass == null ? "mass not reported"
-      : mass <= 0 ? `mass ${mass} kg is not a physical mass` : `mass ${mass} kg above cap ${cap} kg`);
+    if (!massOk) {reasons.push(mass == null ? "mass not reported"
+      : mass <= 0 ? `mass ${mass} kg is not a physical mass` : `mass ${mass} kg above cap ${cap} kg`);}
     add("mass", assignment.weights.mass, mass == null || mass <= 0 ? 0 : Math.min(1, cap / mass),
       `mass ${mass == null ? "not reported" : `${mass} kg`} vs cap ${cap} kg`);
   }
@@ -413,14 +413,14 @@ export function createMemoryStore() {
   const key = (a, s, r) => `${a}:${s}:${r}`;
   return {
     kind: "in-memory", durable: false,
-    putAssignment: (a) => (assignments.set(a.id, clone(a)), { ok: true }),
+    putAssignment: (a) => { assignments.set(a.id, clone(a)); return { ok: true }; },
     getAssignment: (id) => clone(assignments.get(id) ?? null),
-    putSubmission: (s) => (submissions.set(key(s.assignmentId, s.studentId, s.revision), clone(s)), { ok: true }),
+    putSubmission: (s) => { submissions.set(key(s.assignmentId, s.studentId, s.revision), clone(s)); return { ok: true }; },
     getSubmission: (assignmentId, studentId, revision) =>
       clone(submissions.get(key(assignmentId, studentId, revision)) ?? null),
     listSubmissions: (assignmentId) =>
       [...submissions.values()].filter((s) => s.assignmentId === assignmentId).map(clone),
-    putCertificate: (c) => (certificates.set(c.certificateDigest, clone(c)), { ok: true }),
+    putCertificate: (c) => { certificates.set(c.certificateDigest, clone(c)); return { ok: true }; },
     getCertificate: (digest) => clone(certificates.get(digest) ?? null),
   };
 }

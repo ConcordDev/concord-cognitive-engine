@@ -279,8 +279,8 @@ export function validateChain(steps) {
 export function runChain(steps) {
   const v = validateChain(steps);
   if (!v.ok) return { ok: false, errors: v.errors, questions: v.questions, steps: [] };
-  if (v.questions.length) return { ok: false, error: "missing_inputs", questions: v.questions, steps: [],
-    message: `Missing inputs — ask, don't assume: ${v.questions.map((q) => q.ask).join(" ")}` };
+  if (v.questions.length) {return { ok: false, error: "missing_inputs", questions: v.questions, steps: [],
+    message: `Missing inputs — ask, don't assume: ${v.questions.map((q) => q.ask).join(" ")}` };}
   const byId = new Map(steps.map((s) => [s.id, s]));
   const results = new Map();
   const out = [];
@@ -439,9 +439,9 @@ export function composeCatalogueText() {
  */
 export async function planChain({ brief, chat } = {}) {
   if (!String(brief || "").trim()) return { ok: false, error: "empty_brief", message: "Tell me what to check, with sizes, loads and units." };
-  if (typeof chat !== "function") return { ok: false, error: "no_model",
+  if (typeof chat !== "function") {return { ok: false, error: "no_model",
     message: "I need my language model to compose a novel solver chain, and I can't reach it right now. State the steps directly, or use a known design phrasing.",
-    catalogue: solverCatalogue().chainable };
+    catalogue: solverCatalogue().chainable };}
   const system = [
     "You compose ConKay solver chains. Reply with ONE JSON object: { \"summary\": \"…\", \"steps\": [{ \"id\", \"check\", \"material\"?, \"inputs\": { port: \"quantity with unit\" | { \"from\": \"stepId.output\" } | { \"default\": \"…\", \"source\": \"…\" } } }], \"questions\": [{ \"ask\", \"blocking\" }], \"assumptions\": [] }.",
     "Plug an output into a downstream input only when dimensions match. Never state a result. Missing inputs are questions, not inventions.",

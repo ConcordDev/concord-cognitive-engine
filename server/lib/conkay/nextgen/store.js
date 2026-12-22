@@ -678,7 +678,7 @@ export function latestTelemetry(db, { designId, userId = null, sensorId } = {}) 
     WHERE t.design_id = ? AND (? IS NULL OR t.sensor_id = ?)
       AND t.ts = (SELECT MAX(ts) FROM conkay_telemetry
                   WHERE design_id = t.design_id AND sensor_id = t.sensor_id)
-    ORDER BY t.sensor_id, t.id
+    ORDER BY t.sensor_id, t.rowid
   `).all(access.row.id, sensorId ?? null, sensorId ?? null);
   // Ties on ts: keep the last-inserted row per sensor.
   const bySensor = new Map();
