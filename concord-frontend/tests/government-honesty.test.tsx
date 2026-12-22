@@ -5,8 +5,7 @@
 // builder's own check set. These render the REAL components with the
 // backend channels mocked in the exact shapes the hooks return:
 //
-//   S1 — the DepthBadge for government reads the lens's one true tier
-//        statement (label + the per-lens caption naming both halves).
+//   S1 — the manifest records the tier; the page shows no tier chip.
 //   S2 — the point-of-action local-record notices render on the
 //        voter-registration form (with the vote.gov link-out), the
 //        fine form, and the 311 form.
@@ -93,12 +92,9 @@ describe('S1 — one true tier statement', () => {
     expect(getLensManifest('government')?.dataTier).toBe('REAL_LIVE');
   });
 
-  it('the badge reads Live with the government caption naming both halves', () => {
-    render(<DepthBadge lensId="government" />);
-    const badge = screen.getByLabelText(/^Data tier: Live\./);
-    expect(badge.getAttribute('aria-label')).toMatch(/your own workspace records/);
-    expect(badge.getAttribute('aria-label')).toMatch(/Congress\.gov, USAspending, data\.gov and NWS/);
-    expect(badge.getAttribute('aria-label')).toMatch(/Nothing here is an official government service/);
+  it('shows no data-tier chip; the official-service disclosure is on the forms (S2)', () => {
+    const { container } = render(<DepthBadge lensId="government" />);
+    expect(container).toBeEmptyDOMElement();
   });
 });
 
