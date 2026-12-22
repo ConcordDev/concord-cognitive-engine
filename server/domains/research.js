@@ -804,9 +804,21 @@ export default function registerResearchActions(registerLensAction) {
   function parseAuthors(rawAuthors) {
     const raw = rfClean(rawAuthors, AUTHORS_MAX);
     if (!raw) return [];
+    // Semicolons part people, so a comma between them is "Family, Given" or a
+    // suffix: "Vaswani, Ashish; Shazeer, Noam" is two people, not four.
+    if (raw.includes(";")) {
+      return raw.split(";").map((p) => p.trim().replace(/^(?:and|&)\s+/i, "")).filter((p) => p && !/^et\s+al\.?$/i.test(p)).flatMap((p) => {
+        const [family, given, more, extra] = p.split(",").map((x) => x.trim());
+        const suffix = more && NAME_SUFFIXES[more.toLowerCase().replace(/\.$/, "")];
+        if (!family || !given || extra || (more && !suffix)) return parseAuthors(p);
+        if (NAME_SUFFIXES[given.toLowerCase().replace(/\.$/, "")]) return [parseNaturalAuthor(`${family} ${given}`)];
+        const a = makeInvertedAuthor(family, given.split(/\s+/));
+        return [suffix ? { ...a, suffix } : a];
+      });
+    }
     const segments = raw
       .replace(/\bet\s+al\.?\s*$/i, "")
-      .split(/\s*[;,]\s*|\s+&\s+/)
+      .split(/\s*,\s*|\s+&\s+/)
       .map((s) => s.replace(/^and\s+/i, "").trim())
       .filter((s) => s && !/^et\s+al\.?$/i.test(s));
     if (!segments.length) return [];
