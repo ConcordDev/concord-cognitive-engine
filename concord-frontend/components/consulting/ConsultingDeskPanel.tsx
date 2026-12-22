@@ -11,6 +11,7 @@ import { motion } from 'framer-motion';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { lensRun } from '@/lib/api/client';
+import { showToast } from '@/components/common/Toasts';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import {
@@ -207,19 +208,14 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
       endDate: formEndDate,
       scope: formScope,
     };
-    if (editingItem)
-      await update(editingItem.id, {
-        title: formName,
-        data,
-        meta: { tags: [], status: formStatus, visibility: 'private' },
-      });
-    else
-      await create({
-        title: formName,
-        data,
-        meta: { tags: [], status: formStatus, visibility: 'private' },
-      });
-    setEditorOpen(false);
+    const input = { title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } };
+    try {
+      const saved = (await (editingItem ? update(editingItem.id, input) : create(input))) as { ok?: boolean; error?: string } | undefined;
+      if (saved?.ok === false) throw new Error(saved.error);
+      setEditorOpen(false);
+    } catch (e) {
+      showToast('error', `Not saved. ${e instanceof Error ? e.message : ''}`.trim());
+    }
   };
 
   const renderDashboard = () => {
@@ -586,7 +582,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      remove(item.id);
+                      remove(item.id).catch((err: unknown) => showToast('error', `Not deleted. ${err instanceof Error ? err.message : ''}`.trim()));
                     }}
                     className={ds.btnGhost}
                   aria-label="Delete">

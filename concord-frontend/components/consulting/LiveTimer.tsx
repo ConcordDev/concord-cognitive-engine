@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Play, Square, X, Timer as TimerIcon, Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 
 interface RunningTimer { engagementId: string; engagementName: string; note: string; startedAt: number }
 interface EngagementOption { id: string; name: string }
@@ -55,12 +56,12 @@ export function LiveTimer({ engagements, onLogged }: { engagements: EngagementOp
     await refetch();
   }
   async function stop() {
-    const r = await lensRun('consulting', 'timer-stop', {});
-    if (r.data?.ok) { onLogged(); }
+    if (!(await act('timer-stop', {}))) return;
+    onLogged();
     await refetch();
   }
   async function cancel() {
-    await lensRun('consulting', 'timer-cancel', {});
+    if (!(await act('timer-cancel', {}))) return;
     await refetch();
   }
 
@@ -98,7 +99,7 @@ export function LiveTimer({ engagements, onLogged }: { engagements: EngagementOp
         </div>
       ) : (
         <div className="space-y-2">
-          <select aria-label="Engagement" onChange={e => setEngId(e.target.value)}
+          <select value={engId} aria-label="Engagement" onChange={e => setEngId(e.target.value)}
             className="min-h-11 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
             <option value="">Select engagement…</option>
             {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}

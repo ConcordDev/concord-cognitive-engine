@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Trash2, Loader2, Pencil, Check, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface TimeEntry { id: string; hours: number; note: string; date: string }
@@ -72,10 +73,10 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     const err = badAmount('Rate', form.rate) || badAmount('Budget hours', form.budgetHours);
     if (err) { setFormError(err); return; }
     setFormError('');
-    await lensRun('consulting', 'engagement-create', {
+    if (!(await act('engagement-create', {
       name: form.name.trim(), client: form.client.trim(),
       rate: form.rate ? Number(form.rate) : 0, budgetHours: form.budgetHours ? Number(form.budgetHours) : 0,
-    });
+    }))) return;
     setForm({ name: '', client: '', rate: '', budgetHours: '' });
     await refetch();
     onChanged?.();
@@ -86,14 +87,14 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     // engagement has hours); the native window.confirm that used to gate
     // only the hours>0 path is gone — every delete confirms the same way.
     const hours = (e.timeEntries || []).reduce((n, t) => n + (Number(t.hours) || 0), 0);
-    await lensRun('consulting', 'engagement-delete', { id: e.id, confirmDeleteTime: hours > 0 });
+    if (!(await act('engagement-delete', { id: e.id, confirmDeleteTime: hours > 0 }))) return;
     if (active === e.id) setActive(null);
     await refetch();
     onChanged?.();
   }
   async function logTime(engagementId: string) {
     if (!timeForm.hours) return;
-    await lensRun('consulting', 'time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    if (!(await act('time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() }))) return;
     setTimeForm({ hours: '', note: '' });
     await refetch();
     onChanged?.();
@@ -106,12 +107,12 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     const err = badAmount('Rate', editForm.rate) || badAmount('Budget hours', editForm.budgetHours);
     if (err) { setFormError(err); return; }
     setFormError('');
-    await lensRun('consulting', 'engagement-update', {
+    if (!(await act('engagement-update', {
       id,
       rate: editForm.rate ? Number(editForm.rate) : undefined,
       budgetHours: editForm.budgetHours ? Number(editForm.budgetHours) : undefined,
       status: editForm.status,
-    });
+    }))) return;
     setEditingId(null);
     await refetch();
     onChanged?.();
@@ -196,7 +197,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
                   <input value={editForm.budgetHours} onChange={e2 => setEditForm({ ...editForm, budgetHours: e2.target.value })}
                     className="ml-1.5 w-16 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200" />
                 </label>
-                <select aria-label="Engagement status" onChange={e2 => setEditForm({ ...editForm, status: e2.target.value })}
+                <select value={editForm.status} aria-label="Engagement status" onChange={e2 => setEditForm({ ...editForm, status: e2.target.value })}
                   className="min-h-11 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200">
                   {EDITABLE_STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
                 </select>

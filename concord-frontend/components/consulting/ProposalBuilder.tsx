@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileSignature, Loader2, Trash2, Plus, PenTool } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Section { key: string; prompt: string; content: string }
@@ -58,20 +59,20 @@ export function ProposalBuilder() {
   }
   async function create() {
     if (!title.trim()) return;
-    await lensRun('consulting', 'proposal-create', {
+    if (!(await act('proposal-create', {
       title: title.trim(), client: client.trim(),
       value: value ? Number(value) : 0,
       sections: picked,
-    });
+    }))) return;
     setOpen(false);
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'proposal-delete', { id });
+    if (!(await act('proposal-delete', { id }))) return;
     await refetch();
   }
   async function saveSection(id: string, sectionKey: string, content: string) {
-    await lensRun('consulting', 'proposal-update-section', { id, sectionKey, content });
+    if (!(await act('proposal-update-section', { id, sectionKey, content }))) return;
     await refetch();
   }
   // FIX-consulting-013: Generate used to fail silently — on any server
@@ -100,7 +101,7 @@ export function ProposalBuilder() {
   }
   async function sign() {
     if (!signFor || !signerName.trim()) return;
-    await lensRun('consulting', 'proposal-sign', { id: signFor, signerName: signerName.trim() });
+    if (!(await act('proposal-sign', { id: signFor, signerName: signerName.trim() }))) return;
     setSignFor(null); setSignerName('');
     await refetch();
   }

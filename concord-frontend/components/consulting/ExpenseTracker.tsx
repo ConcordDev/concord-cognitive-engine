@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Receipt, Loader2, Trash2, Plus, Check } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Expense {
@@ -62,15 +63,15 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
   async function cycleStatus(exp: Expense) {
     const idx = NEXT_STATUS.indexOf(exp.status);
     const next = idx >= 0 && idx < NEXT_STATUS.length - 1 ? NEXT_STATUS[idx + 1] : 'approved';
-    await lensRun('consulting', 'expense-update', { id: exp.id, status: next });
+    if (!(await act('expense-update', { id: exp.id, status: next }))) return;
     await refetch();
   }
   async function reject(exp: Expense) {
-    await lensRun('consulting', 'expense-update', { id: exp.id, status: 'rejected' });
+    if (!(await act('expense-update', { id: exp.id, status: 'rejected' }))) return;
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'expense-delete', { id });
+    if (!(await act('expense-delete', { id }))) return;
     await refetch();
   }
 
@@ -89,7 +90,7 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
       </div>
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 flex flex-wrap gap-1.5 items-center">
-        <select aria-label="Engagement" onChange={e => setForm({ ...form, engagementId: e.target.value })}
+        <select value={form.engagementId} aria-label="Engagement" onChange={e => setForm({ ...form, engagementId: e.target.value })}
           className="min-h-11 flex-1 min-w-[120px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Engagement…</option>
           {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}

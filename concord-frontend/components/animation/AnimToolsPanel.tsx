@@ -282,7 +282,7 @@ export function TweenPanel({ anim, onChange }: { anim: Anim; onChange: () => voi
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Easing" onChange={(e) => setEasing(e.target.value)}
+        <select value={easing} aria-label="Easing" onChange={(e) => setEasing(e.target.value)}
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]">
           {(easings.length ? easings : [easing]).map((e) => <option key={e} value={e}>{e}</option>)}
         </select>
@@ -550,7 +550,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
       <div className="flex flex-wrap items-center gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bone name"
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]" />
-        <select aria-label="Parent bone" onChange={(e) => setParentId(e.target.value)}
+        <select value={parentId} aria-label="Parent bone" onChange={(e) => setParentId(e.target.value)}
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]">
           <option value="">No parent (root)</option>
           {bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -559,7 +559,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
           className="flex items-center gap-1 px-3 py-1.5 text-xs bg-[var(--lt-red,#0e7490)] hover:bg-[#b42c20] text-white rounded-lg">
           <Plus className="w-3.5 h-3.5" /> Bone
         </button>
-        <select aria-label="Pose frame" onChange={(e) => setSelFrame(e.target.value)}
+        <select value={selFrame} aria-label="Pose frame" onChange={(e) => setSelFrame(e.target.value)}
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)] ml-auto">
           {anim.frames.map((f, i) => <option key={f.id} value={f.id}>Pose frame {i + 1}</option>)}
         </select>

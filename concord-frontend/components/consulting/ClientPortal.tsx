@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Share2, Loader2, Trash2, Plus, Check, X, Link2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 
 interface Share {
   id: string; title: string; engagementId: string | null; engagementName: string;
@@ -61,16 +62,16 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
   }
   async function respond() {
     if (!respondFor) return;
-    await lensRun('consulting', 'portal-respond', {
+    if (!(await act('portal-respond', {
       id: respondFor.id, decision: respForm.decision,
       respondedBy: respForm.respondedBy.trim(), note: respForm.note.trim(),
-    });
+    }))) return;
     setRespondFor(null);
     setRespForm({ decision: 'approved', respondedBy: '', note: '' });
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'portal-delete', { id });
+    if (!(await act('portal-delete', { id }))) return;
     await refetch();
   }
 
@@ -135,7 +136,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
             <div className="space-y-2">
               <input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="Deliverable title"
                 className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
-              <select aria-label="Engagement" onChange={e => setForm({ ...form, engagementId: e.target.value })}
+              <select value={form.engagementId} aria-label="Engagement" onChange={e => setForm({ ...form, engagementId: e.target.value })}
                 className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
                 <option value="">No engagement</option>
                 {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
@@ -162,7 +163,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
             <h2 className="text-sm font-bold text-zinc-100 mb-1">Client reply — {respondFor.title}</h2>
             <p className="text-[10px] text-zinc-400 mb-3">Record the decision a client made on this shared deliverable.</p>
             <div className="space-y-2">
-              <select aria-label="Client decision" onChange={e => setRespForm({ ...respForm, decision: e.target.value })}
+              <select value={respForm.decision} aria-label="Client decision" onChange={e => setRespForm({ ...respForm, decision: e.target.value })}
                 className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
                 <option value="approved">Approved</option>
                 <option value="changes-requested">Changes requested</option>

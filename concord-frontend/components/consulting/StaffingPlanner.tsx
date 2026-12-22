@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users, Loader2, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ChartKit } from '@/components/viz';
 
@@ -50,16 +51,16 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
 
   async function addConsultant() {
     if (!cForm.name.trim()) return;
-    await lensRun('consulting', 'consultant-create', {
+    if (!(await act('consultant-create', {
       name: cForm.name.trim(), role: cForm.role.trim(),
       weeklyCapacity: cForm.weeklyCapacity ? Number(cForm.weeklyCapacity) : 40,
       costRate: cForm.costRate ? Number(cForm.costRate) : 0,
-    });
+    }))) return;
     setCForm({ name: '', role: '', weeklyCapacity: '', costRate: '' });
     await refetch();
   }
   async function delConsultant(id: string) {
-    await lensRun('consulting', 'consultant-delete', { id });
+    if (!(await act('consultant-delete', { id }))) return;
     await refetch();
   }
   async function addAllocation() {
@@ -76,7 +77,7 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
     await refetch();
   }
   async function delAllocation(id: string) {
-    await lensRun('consulting', 'allocation-delete', { id });
+    if (!(await act('allocation-delete', { id }))) return;
     await refetch();
   }
 
@@ -113,12 +114,12 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
       </div>
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 flex flex-wrap gap-1.5">
-        <select aria-label="Consultant" onChange={e => setAForm({ ...aForm, consultantId: e.target.value })}
+        <select value={aForm.consultantId} aria-label="Consultant" onChange={e => setAForm({ ...aForm, consultantId: e.target.value })}
           className="min-h-11 flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Consultant…</option>
           {rows.map(r => <option key={r.consultantId} value={r.consultantId}>{r.name}</option>)}
         </select>
-        <select aria-label="Engagement" onChange={e => setAForm({ ...aForm, engagementId: e.target.value })}
+        <select value={aForm.engagementId} aria-label="Engagement" onChange={e => setAForm({ ...aForm, engagementId: e.target.value })}
           className="min-h-11 flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Engagement…</option>
           {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}

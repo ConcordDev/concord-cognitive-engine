@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Loader2, Trash2, Check, Download, Plus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface LineItem { timeEntryId: string; hours: number; date: string; note: string; rate: number; amount: number }
@@ -66,17 +67,18 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
     await refetch();
   }
   async function markPaid(id: string) {
-    await lensRun('consulting', 'invoice-mark-paid', { id });
+    if (!(await act('invoice-mark-paid', { id }))) return;
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'invoice-delete', { id });
+    if (!(await act('invoice-delete', { id }))) return;
     await refetch();
   }
   async function exportInvoice(inv: Invoice) {
     const r = await lensRun('consulting', 'invoice-export', { id: inv.id });
     const res = r.data?.result as { document?: string } | null;
     if (res?.document) setExportDoc({ number: inv.number, text: res.document });
+    else setError(r.data?.error || 'Could not export this invoice.');
   }
   function downloadDoc() {
     if (!exportDoc) return;
@@ -105,7 +107,7 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-3 flex flex-wrap items-end gap-2">
         <div className="flex-1 min-w-[160px]">
           <label className="block text-[10px] text-zinc-400 mb-1 uppercase">Engagement</label>
-          <select aria-label="Engagement" onChange={e => setEngId(e.target.value)}
+          <select value={engId} aria-label="Engagement" onChange={e => setEngId(e.target.value)}
             className="min-h-11 w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
             <option value="">Select engagement…</option>
             {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
