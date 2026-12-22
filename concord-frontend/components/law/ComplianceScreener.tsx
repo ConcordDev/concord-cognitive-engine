@@ -54,7 +54,7 @@ export function ComplianceScreener() {
       </div>
       <p className="text-[11px] text-gray-400 flex items-start gap-1.5">
         <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-        Real server-side check (<code className="text-gray-300">law.check-compliance</code>) against exactly 4
+        A real server-side check against exactly 4
         keyword rules — shown in full below. Not connected to any legal database; useful only as a quick
         illustrative screen for the phrases it explicitly checks.
       </p>

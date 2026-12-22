@@ -22,7 +22,7 @@ import Database from "better-sqlite3";
 import { registerEconomyRoutes } from "../../economy/routes.js";
 import { getBalance } from "../../economy/balances.js";
 import { executePurchase } from "../../economy/transfer.js";
-import { TEST_CREDIT_DAILY_GRANTS, TEST_CREDIT_GROSS } from "../../economy/wallet-clarity.js";
+import { TEST_CREDIT_DAILY_GRANTS, TEST_CREDIT_GROSS, resolveTransferRecipient } from "../../economy/wallet-clarity.js";
 
 const HIDDEN_EMAIL = "hidden-inbox@example.com";
 
@@ -157,7 +157,9 @@ describe("wallet clarity", { concurrency: false }, () => {
     const { status, json } = await hit(base, "/api/economy/resolve-recipient?q=%40Ada", { user: "user_sender" });
     assert.equal(status, 200);
     assert.equal(json.ok, true);
-    assert.deepEqual(Object.keys(json.user).sort(), ["displayName", "id"]);
+    assert.deepEqual(Object.keys(json.user).sort(), ["avatarUrl", "displayName", "id", "username"]);
+    assert.equal(json.user.username, "ada");
+    assert.equal(json.user.avatarUrl, null);
     assert.equal(json.user.id, "user_ada");
     assert.equal(json.user.displayName, "Ada Lovelace");
     assert.equal(JSON.stringify(json).includes(HIDDEN_EMAIL), false);
@@ -174,7 +176,9 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(json.ok, true);
     assert.equal(json.user.id, "user_ada");
     assert.equal(json.user.displayName, "Ada Lovelace");
-    assert.deepEqual(Object.keys(json.user).sort(), ["displayName", "id"]);
+    assert.deepEqual(Object.keys(json.user).sort(), ["avatarUrl", "displayName", "id", "username"]);
+    assert.equal(json.user.username, "ada");
+    assert.equal(json.user.avatarUrl, null);
     assert.equal(JSON.stringify(json).includes(HIDDEN_EMAIL), false);
   });
 
@@ -324,5 +328,119 @@ describe("wallet clarity", { concurrency: false }, () => {
     assert.equal(blocked.status, 429);
     assert.equal(blocked.json.error, "test_credit_cap");
     assert.equal(getBalance(db, "user_capped").balance, 985.4);
+  });
+
+  it("resolve returns avatarUrl when a users.avatar_url column exists", () => {
+    const mini = new Database(":memory:");
+    mini.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY, username TEXT, email TEXT,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        display_name TEXT, avatar_url TEXT
+      );
+      INSERT INTO users VALUES ('u1', 'pic', 'pic@example.com', 1, 'Pic', 'https://cdn.example.com/pic.png');
+    `);
+    const resolved = resolveTransferRecipient(mini, "@pic");
+    assert.deepEqual(resolved, {
+      ok: true,
+      user: {
+        id: "u1",
+        username: "pic",
+        displayName: "Pic",
+        avatarUrl: "https://cdn.example.com/pic.png",
+      },
+    });
+    mini.close();
+  });
+
+  it("ledger-summary requires a signed-in caller", async () => {
+    const { status, json } = await hit(base, "/api/economy/ledger-summary");
+    assert.equal(status, 401);
+    assert.deepEqual(json, { ok: false, error: "unauthorized" });
+  });
+
+  it("ledger-summary splits settled vs on-hold earnings and quotes the fee schedule", async () => {
+    db.prepare(`
+      INSERT INTO users (id, username, email, password_hash, role, is_active, display_name, is_test_account)
+      VALUES ('user_earner', 'earner', 'earner@example.com', 'x', 'member', 1, 'Earner', 0)
+    `).run();
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS economy_withdrawals (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, amount REAL NOT NULL,
+        fee REAL NOT NULL DEFAULT 0, net REAL NOT NULL, status TEXT NOT NULL,
+        created_at TEXT, updated_at TEXT
+      );
+      INSERT INTO economy_withdrawals (id, user_id, amount, net, status)
+        VALUES ('wd_claimed', 'user_earner', 20, 19.6, 'pending');
+    `);
+
+    const stamp = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600_000)
+      .toISOString().replace("T", " ").slice(0, 19);
+    const insert = db.prepare(`
+      INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)
+      VALUES (@id, @type, @from, 'user_earner', @amount, 0, @net, 'complete', @meta, @createdAt)
+    `);
+    const rows = [
+      // Settled sale (seller credit row, 72h old) and a pending sale (1h old).
+      { id: "ls_sale_settled", type: "MARKETPLACE_PURCHASE", from: null, amount: 94, net: 94, meta: '{"role":"credit"}', createdAt: stamp(72) },
+      { id: "ls_sale_pending", type: "MARKETPLACE_PURCHASE", from: null, amount: 47, net: 47, meta: '{"role":"credit"}', createdAt: stamp(1) },
+      // The buyer debit half of the settled sale: never double-counted.
+      { id: "ls_sale_debit_half", type: "MARKETPLACE_PURCHASE", from: "user_sender", amount: 100, net: 94, meta: '{"role":"debit"}', createdAt: stamp(72) },
+      // Settled royalty (100h) and pending royalty (10h, earliest on hold).
+      { id: "ls_royalty_settled", type: "ROYALTY_PAYOUT", from: null, amount: 19.6, net: 19.6, meta: '{"role":"royalty"}', createdAt: stamp(100) },
+      { id: "ls_royalty_pending", type: "ROYALTY_PAYOUT", from: null, amount: 9.8, net: 9.8, meta: '{"role":"creative_royalty_cascade"}', createdAt: stamp(10) },
+      // Unstamped royalty claim: credits the balance, never counts as earned.
+      { id: "ls_royalty_forged", type: "ROYALTY_PAYOUT", from: null, amount: 500, net: 500, meta: '{"role":"credit"}', createdAt: stamp(100) },
+    ];
+    for (const row of rows) insert.run(row);
+
+    const { status, json } = await hit(base, "/api/economy/ledger-summary", { user: "user_earner" });
+    assert.equal(status, 200);
+    assert.equal(json.ok, true);
+    // Balance counts every real credit, on-hold included: 94+47+19.6+9.8+500.
+    assert.equal(json.balance, 670.4);
+    assert.equal(json.totalCredits, 670.4);
+    assert.equal(json.totalDebits, 0);
+    assert.equal(json.available, 670.4);
+    // Settled earned = 94 + 19.6; the 20 pending withdrawal claims headroom.
+    assert.equal(json.earnedSettled, 113.6);
+    assert.equal(json.claimed, 20);
+    assert.equal(json.eligibleCashOut, 93.6);
+    // On hold = pending sale 47 + pending royalty 9.8.
+    assert.equal(json.onHold, 56.8);
+    const expectedRelease = new Date(
+      Date.parse(`${rows[4].createdAt.replace(" ", "T")}Z`) + 48 * 3600_000,
+    ).toISOString();
+    assert.equal(json.nextReleaseAt, expectedRelease);
+    assert.deepEqual(json.earnings, {
+      sales: 141,
+      royalties: 29.4,
+      tips: 0,
+      total: 170.4,
+      pending: 56.8,
+      available: 113.6,
+    });
+    assert.deepEqual(json.fees, {
+      transferRate: 0.02,
+      withdrawalRate: 0.02,
+      marketplaceRate: 0.04,
+      marketplaceTotalRate: 0.06,
+      royaltyRate: 0.02,
+      minWithdrawCoins: 15,
+      holdHours: 48,
+      pegUsd: 1,
+    });
+  });
+
+  it("ledger-summary for an account with no earnings releases nothing", async () => {
+    const { status, json } = await hit(base, "/api/economy/ledger-summary", { user: "user_gone" });
+    assert.equal(status, 200);
+    assert.equal(json.balance, 0);
+    assert.equal(json.onHold, 0);
+    assert.equal(json.nextReleaseAt, null);
+    assert.equal(json.eligibleCashOut, 0);
+    assert.deepEqual(json.earnings, {
+      sales: 0, royalties: 0, tips: 0, total: 0, pending: 0, available: 0,
+    });
   });
 });

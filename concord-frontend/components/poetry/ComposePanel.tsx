@@ -38,6 +38,7 @@ export function ComposePanel({ intent }: ComposePanelProps) {
   const [compForm, setCompForm] = useState<PoemForm>('free-verse');
   const [isSaving, setIsSaving] = useState(false);
   const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiFallback, setAiFallback] = useState(false);
   const [readingMode, setReadingMode] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(true);
   const [actionResult, setActionResult] = useState<Record<string, unknown> | null>(null);
@@ -119,11 +120,13 @@ export function ComposePanel({ intent }: ComposePanelProps) {
 
   const generatePoem = useCallback(async () => {
     setAiGenerating(true);
+    setAiFallback(false);
     try {
       const resp = await api.post('/api/lens/run', {
         domain: 'creative', action: 'generate', mode: 'structural_poetry', form: compForm,
       });
       const generated = resp.data?.result?.content;
+      setAiFallback(Boolean(resp.data?.result?.fallback));
       if (generated) {
         setCompContent((prev) => (prev ? `${prev}\n\n${generated}` : generated));
       }
@@ -153,9 +156,9 @@ export function ComposePanel({ intent }: ComposePanelProps) {
       {/* Poetry Analysis — analyzes whatever's currently in the editor */}
       <div className="bg-white/3 border border-white/10 rounded-xl p-4 space-y-3">
         <h3 className="text-sm font-semibold text-rose-300 flex items-center gap-2">
-          <Zap className="w-4 h-4" /> Poetry Analysis
+          <Zap className="w-4 h-4" /> Craft checks
         </h3>
-        <p className="text-[11px] text-gray-400 -mt-1">Analyzes the poem open in this Compose desk.</p>
+        <p className="text-[11px] text-gray-400 -mt-1">Rule-based checks on the poem open in this Compose desk.</p>
         <div className="flex flex-wrap gap-2">
           {[
             { action: 'meterAnalysis', label: 'Meter Analysis' },
@@ -295,7 +298,7 @@ export function ComposePanel({ intent }: ComposePanelProps) {
                 : 'bg-white/5 text-gray-400 border border-white/10 hover:bg-white/10',
             )}
           >
-            <Hash className="w-3 h-3" /> Analysis
+            <Hash className="w-3 h-3" /> Craft checks
           </button>
           <button
             type="button"
@@ -305,7 +308,13 @@ export function ComposePanel({ intent }: ComposePanelProps) {
           >
             <Moon className="w-3 h-3" /> Read
           </button>
-          {POEM_TEMPLATES[compForm] && (
+          {aiFallback && (
+        <p data-testid="ai-fallback-note" className="text-xs text-gray-400 px-1">
+          No model available — this is a rule-based starter, not generated text.
+        </p>
+      )}
+
+      {POEM_TEMPLATES[compForm] && (
             <button
               type="button"
               onClick={() => {

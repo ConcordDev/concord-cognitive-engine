@@ -5,9 +5,9 @@ import { GraphView, type GraphNode, type GraphEdge } from '@/components/atlas/Gr
 import { useLensData } from '@/lib/hooks/use-lens-data';
 import { lensRun } from '@/lib/api/client';
 import { BookOpen, Search, Network, ShieldCheck, FileText, Loader2, Sparkles, PenLine, Download, AlertTriangle } from 'lucide-react';
-import { EmptyState } from '@/components/common/EmptyState';
+import { useCorpus, LibraryEmptyState, CorpusError } from '@/components/literary/useCorpusStats';
 import {
-  type Hit, type SearchPayload, type GraphPayload, type Stats, type ResonanceEdge, type ResonancePayload,
+  type Hit, type SearchPayload, type GraphPayload, type ResonanceEdge, type ResonancePayload,
   type AnnotationData, type ChunkDetail,
   graphToGraphML, graphToCSV, downloadBlob,
 } from '@/components/literary/literary-shared';
@@ -21,8 +21,10 @@ export function SearchPanel() {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [statsLoading, setStatsLoading] = useState(true);
+  const corpus = useCorpus();
+  const stats = corpus.stats;
+  const statsLoading = corpus.status === 'loading';
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [resonance, setResonance] = useState<ResonanceEdge[]>([]);
   const [note, setNote] = useState('');
   const [noteStatus, setNoteStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -36,12 +38,6 @@ export function SearchPanel() {
   // store (no MOCK/SEED). Reader annotations are first-class, listable artifacts.
   const annotations = useLensData<AnnotationData>('literary', 'annotation', { limit: 100, noSeed: true });
 
-  useEffect(() => {
-    setStatsLoading(true);
-    lensRun<Stats>('literary', 'stats', {}).then((r) => {
-      if (r.data?.result) setStats(r.data.result);
-    }).catch((e) => console.warn('[literary] stats load failed:', e)).finally(() => setStatsLoading(false));
-  }, []);
 
 
 
@@ -60,6 +56,7 @@ export function SearchPanel() {
     if (!q) return;
     setLoading(true);
     setSearched(true);
+    setSearchedQuery(q);
     setSearchError(null);
     try {
       // Sequenced, not parallel: one submission must produce ONE error
@@ -163,7 +160,7 @@ export function SearchPanel() {
     else downloadBlob(JSON.stringify({ nodes: g.nodes, edges: g.edges }, null, 2), 'literary-resonance.json', 'application/json');
   }, [graph]);
 
-  const corpusEmpty = stats != null && stats.chunks === 0;
+  const corpusEmpty = corpus.status === 'empty';
   const exportable = graph.nodes.length > 0;
 
   return (
@@ -174,7 +171,7 @@ export function SearchPanel() {
             <BookOpen className="w-5 h-5 text-violet-300" />
             <h2 className="text-sm font-semibold tracking-wide text-zinc-200">Search desk</h2>
           </div>
-          {stats && (
+          {stats && !corpusEmpty && (
             <div className="text-xs text-zinc-400 flex items-center gap-3">
               <span>{stats.sources.toLocaleString()} works</span>
               <span>{stats.chunks.toLocaleString()} passages</span>
@@ -197,7 +194,11 @@ export function SearchPanel() {
           </div>
         )}
 
-        {/* Search bar */}
+        {corpusEmpty && <LibraryEmptyState />}
+        {corpus.status === 'error' && <CorpusError error={corpus.error} onRetry={corpus.reload} />}
+
+        {/* Search bar — only when the library has passages to search */}
+        {corpus.status !== 'empty' && corpus.status !== 'error' && (
         <div className="flex gap-2">
           <div className="flex-1 flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 focus-within:border-violet-500/50">
             <Search className="w-4 h-4 text-zinc-500 flex-shrink-0" aria-hidden="true" />
@@ -223,14 +224,8 @@ export function SearchPanel() {
             Search
           </button>
         </div>
-
-        {corpusEmpty && (
-          <EmptyState
-            icon={<BookOpen className="h-6 w-6" />}
-            title="No works in the library yet"
-            description="Search stays empty until works are in the library. Nothing here asks you to run a script."
-          />
         )}
+
 
         {loading && (
           <div role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-zinc-400">
@@ -250,7 +245,7 @@ export function SearchPanel() {
           </div>
         )}
 
-        {searched && !searchError && (
+        {searched && !searchError && !corpusEmpty && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <section className="lg:col-span-2 space-y-3" aria-label="Search results">
               <div className="flex items-center justify-between">
@@ -270,15 +265,8 @@ export function SearchPanel() {
                   {semantic ? 'Grounded (hybrid)' : 'Keyword only'}
                 </span>
               </div>
-              {hits.length === 0 && !loading && corpusEmpty && (
-                <p className="text-sm text-amber-200/80" role="status">
-                  No passages can match yet — the library has no works in it yet, so there is
-                  nothing to search. When works are added to the library, this search returns
-                  grounded passages with provenance.
-                </p>
-              )}
-              {hits.length === 0 && !loading && !corpusEmpty && (
-                <p className="text-sm text-zinc-500">No passages matched. Try broader terms.</p>
+              {hits.length === 0 && !loading && (
+                <p className="text-sm text-zinc-500">No passages match &ldquo;{searchedQuery}&rdquo;. Try broader terms.</p>
               )}
               {hits.map((h) => (
                 <button

@@ -1,66 +1,28 @@
+/* eslint-disable lensManifest/lens-page-uses-shell -- redirect page: it renders no lens body (router.replace to /lenses/legal); there is no shell to mount. */
 'use client';
 
 /**
- * Ethics lens: north-star chrome over the nine-tool Decision Toolkit (real
- * `ethics`-domain macros) plus the live Philosophy Q&A feed, both kept on
- * screen. See docs/lens-specs/ethics-capability-map.md for the Wave 3 rebuild.
+ * Ethics — folded into Chambers (Legal dossier step 13).
+ * Old links keep working: this route redirects to the intake room on /lenses/legal.
  */
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
-import { useCallback, useState } from 'react';
-import { Scale } from 'lucide-react';
-import { LensShell } from '@/components/lens/LensShell';
-import { SessionRail } from '@/components/lens/SessionRail';
-import { DepthBadge } from '@/components/lens/DepthBadge';
-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
-import { PhilosophyStack } from '@/components/ethics/PhilosophyStack';
-import { DecisionToolkit, TOOL_TABS, type ToolTab } from '@/components/ethics/DecisionToolkit';
-import { useLensCommand } from '@/hooks/useLensCommand';
-
-export default function EthicsLensPage() {
-  const [activeTab, setActiveTab] = useState<ToolTab>('multiframework');
-
-  const analyze = useCallback(() => {
-    setActiveTab('multiframework');
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>('[data-lens-theme="ethics"] textarea, [data-lens-theme="ethics"] input[type="text"]');
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el?.focus();
-    });
-  }, []);
-
-  useLensCommand(
-    [
-      ...TOOL_TABS.map((t) => ({
-        id: `tab-${t.id}`,
-        keys: t.key,
-        description: `Switch to ${t.label}`,
-        category: 'navigation' as const,
-        action: () => setActiveTab(t.id),
-      })),
-      { id: 'new-analysis', keys: 'n', description: 'Analyze a new decision', category: 'actions' as const, action: analyze },
-    ],
-    { lensId: 'ethics' },
-  );
+export default function EthicsLensRedirect() {
+  const router = useRouter();
+  useEffect(() => {
+    router.replace('/lenses/legal?room=intake');
+  }, [router]);
 
   return (
-    <LensShell lensId="ethics" asMain={false}>
-
-      <DepthBadge lensId="ethics" size="sm" className="ml-2" />
-      <NorthStarFrame
-        lensId="ethics"
-        crumb="Ethics"
-        subtitle="Multi-framework decision analysis, stakeholder equity, bias auditing, and a personal case library."
-        cta={{ label: 'Analyze a decision', icon: Scale, onClick: analyze, title: 'Analyze a decision (N)' }}
-      >
-        <DecisionToolkit activeTab={activeTab} onTabChange={setActiveTab} />
-
-        <section className="mt-8 rounded-2xl border border-white/10 bg-[#111] p-4">
-          <h2 className="mb-3 text-sm font-semibold text-zinc-100">Philosophy Q&amp;A (Stack Exchange)</h2>
-          <PhilosophyStack />
-        </section>
-      </NorthStarFrame>
-
-      <SessionRail lensId="ethics" hideWhenEmpty className="mt-4" />
-    </LensShell>
+    <main className="flex min-h-full items-center justify-center p-8">
+      <p className="text-sm text-zinc-400">
+        Ethics is now part of Chambers. Taking you there.{' '}
+        <Link href="/lenses/legal?room=intake" className="text-cyan-300 underline underline-offset-2">
+          Continue to Chambers
+        </Link>
+      </p>
+    </main>
   );
 }

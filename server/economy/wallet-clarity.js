@@ -4,8 +4,8 @@
 // decides who a @username or email refers to, and whether a test-credit grant
 // is allowed. It does not change fees, ledger shape, or withdrawal rules.
 //
-// Email existence: a match returns the same public card the social user
-// search already returns (id + display name, never the email). A miss is
+// Email existence: a match returns the public card (id, username, display
+// name, avatarUrl — never the email). A miss is
 // always `unknown_user`, for a handle and for an email, including inactive
 // accounts. Nothing in the payload says which kind of lookup failed.
 
@@ -13,6 +13,9 @@ import { randomUUID } from "crypto";
 import { executePurchase } from "./transfer.js";
 import { mintCoins } from "./coin-service.js";
 import { economyAudit } from "./audit.js";
+import { getBalance } from "./balances.js";
+import { earnedWithdrawableBalance, WITHDRAWAL_HOLD_HOURS } from "./withdrawals.js";
+import { FEES, UNIVERSAL_FEE_RATE, minWithdrawCoins } from "./fees.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_RECIPIENT_LEN = 254;
@@ -51,12 +54,20 @@ function userColumns(db) {
 function selectList(cols) {
   const fields = ["id", "username"];
   if (cols.has("display_name")) fields.push("display_name");
+  // users has no avatar column today (avatars live on social_profiles /
+  // oauth_connections); pick it up automatically if one is ever added.
+  if (cols.has("avatar_url")) fields.push("avatar_url");
   return fields.join(", ");
 }
 
 function toPublic(row) {
   const named = row.display_name != null ? String(row.display_name).trim() : "";
-  return { id: row.id, displayName: named || row.username };
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: named || row.username,
+    avatarUrl: row.avatar_url || null,
+  };
 }
 
 function oneActive(db, cols, whereSql, param) {
@@ -85,7 +96,7 @@ function findId(db, cols, id) {
  * @username, an email, a bare username, or an active user id.
  * Unknown handles and unknown emails share one error.
  *
- * @returns {{ ok: true, user: { id: string, displayName: string } } | { ok: false, error: 'unknown_user' }}
+ * @returns {{ ok: true, user: { id: string, username: string, displayName: string, avatarUrl: string | null } } | { ok: false, error: 'unknown_user' }}
  */
 export function resolveTransferRecipient(db, raw) {
   const parsed = parseRecipient(raw);
@@ -229,6 +240,99 @@ export function testCreditAvailability(db, { userId, nodeEnv }) {
 }
 
 /**
+ * Read-only wallet summary for The Ledger display. No money moves here:
+ * balance/available are spendable now (on-hold earnings included — the hold
+ * gates cash-out only), while eligibleCashOut is the exact figure the
+ * withdrawal gate would accept, from earnedWithdrawableBalance.
+ *
+ * Earned rows use the same predicate as withdrawals.js: marketplace seller
+ * credit rows (from_user_id IS NULL) plus royalty rows the system stamped
+ * (metadata role creative_royalty_cascade / royalty). Settled means
+ * created_at <= now - hold; anything newer is on hold until created_at + hold.
+ *
+ * Tips report 0: tipContent writes a TRANSFER whose credit row carries
+ * metadata subtype 'TIP', but the transfer route passes caller-supplied
+ * metadata through verbatim, so any peer can stamp that subtype on an
+ * ordinary transfer. The stamp is forgeable, so it is not counted as
+ * earnings until tips get a writer-only marker.
+ */
+export function ledgerSummary(db, userId) {
+  const { balance, totalCredits, totalDebits } = getBalance(db, userId);
+  const { earnedSettled, claimed, eligible } = earnedWithdrawableBalance(db, userId);
+
+  const row = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN type = 'MARKETPLACE_PURCHASE' AND pending THEN cents ELSE 0 END), 0) AS sales_pending_cents,
+      COALESCE(SUM(CASE WHEN type = 'MARKETPLACE_PURCHASE' AND NOT pending THEN cents ELSE 0 END), 0) AS sales_available_cents,
+      COALESCE(SUM(CASE WHEN type = 'ROYALTY_PAYOUT' AND pending THEN cents ELSE 0 END), 0) AS royalties_pending_cents,
+      COALESCE(SUM(CASE WHEN type = 'ROYALTY_PAYOUT' AND NOT pending THEN cents ELSE 0 END), 0) AS royalties_available_cents,
+      MIN(CASE WHEN pending THEN created_at END) AS earliest_pending_at
+    FROM (
+      SELECT type, created_at,
+             CAST(ROUND(net * 100) AS INTEGER) AS cents,
+             created_at > datetime('now', ?) AS pending
+      FROM economy_ledger
+      WHERE to_user_id = ?
+        AND status = 'complete'
+        AND (
+          (type = 'MARKETPLACE_PURCHASE' AND from_user_id IS NULL)
+          OR (type = 'ROYALTY_PAYOUT'
+              AND json_extract(metadata_json, '$.role') IN ('creative_royalty_cascade', 'royalty'))
+        )
+    )
+  `).get(`-${WITHDRAWAL_HOLD_HOURS} hours`, userId);
+
+  const salesPending = row.sales_pending_cents;
+  const salesAvailable = row.sales_available_cents;
+  const royaltiesPending = row.royalties_pending_cents;
+  const royaltiesAvailable = row.royalties_available_cents;
+  const onHoldCents = salesPending + royaltiesPending;
+  const earningsAvailableCents = salesAvailable + royaltiesAvailable;
+  const salesCents = salesPending + salesAvailable;
+  const royaltiesCents = royaltiesPending + royaltiesAvailable;
+
+  let nextReleaseAt = null;
+  if (row.earliest_pending_at) {
+    // Ledger timestamps are UTC 'YYYY-MM-DD HH:MM:SS'.
+    const createdMs = Date.parse(`${String(row.earliest_pending_at).replace(" ", "T")}Z`);
+    if (Number.isFinite(createdMs)) {
+      nextReleaseAt = new Date(createdMs + WITHDRAWAL_HOLD_HOURS * 60 * 60 * 1000).toISOString();
+    }
+  }
+
+  return {
+    ok: true,
+    balance,
+    totalCredits,
+    totalDebits,
+    available: balance,
+    earnedSettled,
+    claimed,
+    eligibleCashOut: eligible,
+    onHold: onHoldCents / 100,
+    nextReleaseAt,
+    earnings: {
+      sales: salesCents / 100,
+      royalties: royaltiesCents / 100,
+      tips: 0,
+      total: (salesCents + royaltiesCents) / 100,
+      pending: onHoldCents / 100,
+      available: earningsAvailableCents / 100,
+    },
+    fees: {
+      transferRate: FEES.TRANSFER,
+      withdrawalRate: FEES.WITHDRAWAL,
+      marketplaceRate: FEES.MARKETPLACE_PURCHASE,
+      marketplaceTotalRate: Math.round((FEES.MARKETPLACE_PURCHASE + UNIVERSAL_FEE_RATE) * 10000) / 10000,
+      royaltyRate: FEES.ROYALTY_PAYOUT,
+      minWithdrawCoins: minWithdrawCoins(),
+      holdHours: WITHDRAWAL_HOLD_HOURS,
+      pegUsd: 1,
+    },
+  };
+}
+
+/**
  * @param {import('express').Express} app
  * @param {import('better-sqlite3').Database} db
  * @param {{ log?: Function }} [opts]
@@ -246,11 +350,26 @@ export function attachWalletClarityRoutes(app, db, opts = {}) {
       if (!resolved.ok) return res.json({ ok: false, error: "unknown_user" });
       return res.json({
         ok: true,
-        user: { id: resolved.user.id, displayName: resolved.user.displayName },
+        user: {
+          id: resolved.user.id,
+          username: resolved.user.username,
+          displayName: resolved.user.displayName,
+          avatarUrl: resolved.user.avatarUrl,
+        },
       });
     } catch (err) {
       log("error", "resolve_recipient_failed", { error: err.message });
       return res.status(500).json({ ok: false, error: "resolve_failed" });
+    }
+  });
+
+  app.get("/api/economy/ledger-summary", (req, res) => {
+    try {
+      if (!req.user?.id) return res.status(401).json({ ok: false, error: "unauthorized" });
+      return res.json(ledgerSummary(db, req.user.id));
+    } catch (err) {
+      log("error", "ledger_summary_failed", { error: err.message });
+      return res.status(500).json({ ok: false, error: "ledger_summary_failed" });
     }
   });
 

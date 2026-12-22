@@ -1,6 +1,8 @@
 // server/domains/creativewriting.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLocalLensActions } from "../lib/concord-local/lens-actions.js";
+import { BINARY_FORMATS, BINARY_MIME, buildDocx, buildEpub, buildPdf, safeFileStem } from "../lib/writing-compile.js";
+import { addComment as wcAdd, listComments as wcList, deleteComment as wcDelete } from "../lib/writing-comments.js";
 export default function registerCreativeWritingActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("creative-writing", "manuscriptAnalysis", (ctx, artifact, _params) => {
@@ -71,9 +73,9 @@ export default function registerCreativeWritingActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
-  // writingLens is not in the shared snapshot key list. The title of a
-  // page is written to creative_writing_pages so a process restart can
-  // list it. Callers with no table (unit stubs) keep the in-memory path.
+  // writingLens is on the shared snapshot key list, but that snapshot is
+  // debounced. The title of a page is also written to creative_writing_pages
+  // so a process restart can list it at once. Callers with no table (unit stubs) keep the in-memory path.
   function cwDb(ctx) {
     return ctx?.db || globalThis._concordSTATE?.db || null;
   }
@@ -253,6 +255,54 @@ export default function registerCreativeWritingActions(registerLensAction) {
   });
 
   // ── Chapters (binder folders) ───────────────────────────────────────
+  // ── Full-text search over the caller's quick pages + manuscript scenes ──
+  // Owner-scoped (only the caller's own maps are read), plain-substring match
+  // (never a RegExp built from user text), case-insensitive, capped.
+  const CW_SEARCH_MAX_QUERY = 200;
+  const CW_SEARCH_MAX_RESULTS = 50;
+  // eslint-disable-next-line no-control-regex
+  const cwStripControl = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]+/g, " ");
+  const cwFlat = (v) => cwStripControl(v).replace(/\s+/g, " ");
+  function cwSnippet(flat, at, qlen) {
+    const start = Math.max(0, at - 40);
+    const end = Math.min(flat.length, at + qlen + 80);
+    return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+  }
+  registerLensAction("creative-writing", "search", (ctx, _a, params = {}) => {
+    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = cwAid(ctx);
+    const raw = cwFlat(params.query).trim().slice(0, CW_SEARCH_MAX_QUERY);
+    if (!raw) return { ok: true, result: { query: "", results: [], count: 0, total: 0, truncated: false } };
+    const q = raw.toLowerCase();
+    const results = [];
+    let total = 0;
+    const consider = (kind, id, projectId, projectTitle, title, body, extra = "") => {
+      const flatBody = cwFlat(body);
+      const flatExtra = cwFlat(extra);
+      const inTitle = cwFlat(title).toLowerCase().includes(q);
+      const bodyAt = flatBody.toLowerCase().indexOf(q);
+      const extraAt = flatExtra.toLowerCase().indexOf(q);
+      if (!inTitle && bodyAt < 0 && extraAt < 0) return;
+      total += 1;
+      if (results.length >= CW_SEARCH_MAX_RESULTS) return;
+      results.push({
+        kind, id, projectId, projectTitle, title: cwClean(cwFlat(title), 160),
+        matchIn: bodyAt >= 0 ? "text" : inTitle ? "title" : "synopsis",
+        snippet: bodyAt >= 0 ? cwSnippet(flatBody, bodyAt, q.length)
+          : inTitle ? cwSnippet(flatBody, 0, 0) : cwSnippet(flatExtra, extraAt, q.length),
+        wordCount: cwWords(body),
+      });
+    };
+    const projects = s.projects.get(userId) || [];
+    const titles = new Map(projects.map((p) => [p.id, p.title]));
+    for (const p of projects) consider("page", p.id, p.id, p.title, p.title, p.body || "");
+    for (const sc of (s.scenes.get(userId) || [])) {
+      if (!titles.has(sc.projectId)) continue;
+      consider("scene", sc.id, sc.projectId, titles.get(sc.projectId), sc.title, sc.content || "", sc.synopsis || "");
+    }
+    return { ok: true, result: { query: raw, results, count: results.length, total, truncated: total > results.length } };
+  });
+
   registerLensAction("creative-writing", "chapter-add", (ctx, _a, params = {}) => {
     const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = cwAid(ctx);
@@ -802,40 +852,44 @@ export default function registerCreativeWritingActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  // ── Scene comments / annotations ────────────────────────────────────
+  // ── Comments: one passage-anchored store (lib/writing-comments.js) ───
+  // scene-comment-* keep their names and shapes; they read/write the same
+  // store the poetry workshop uses. The acting user is always the session.
+  registerLensAction("creative-writing", "comment-add", (ctx, _a, params = {}) => {
+    try { return wcAdd(ctx, { ...params, targetKind: params.targetKind || "scene", targetId: params.targetId || params.sceneId }); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+  registerLensAction("creative-writing", "comment-list", (ctx, _a, params = {}) => {
+    try { return wcList(ctx, params.targetKind || "scene", params.targetId || params.sceneId); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+  registerLensAction("creative-writing", "comment-delete", (ctx, _a, params = {}) => {
+    try { return wcDelete(ctx, params.id, params.targetKind, params.targetId); }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
   registerLensAction("creative-writing", "scene-comment-add", (ctx, _a, params = {}) => {
-    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = cwAid(ctx);
-    const scene = (s.scenes.get(userId) || []).find((x) => x.id === params.sceneId);
-    if (!scene) return { ok: false, error: "scene not found" };
-    const body = cwClean(params.body, 1000);
-    if (!body) return { ok: false, error: "comment body required" };
-    const comment = {
-      id: cwId("cmt"), sceneId: scene.id, projectId: scene.projectId, body,
-      anchor: cwClean(params.anchor, 120) || null,
-      resolved: false, createdAt: cwNow(),
-    };
-    cwListB(s.comments, userId).push(comment);
-    saveCwState();
-    return { ok: true, result: { comment } };
+    try {
+      if (!getCwState()) return { ok: false, error: "STATE unavailable" };
+      const r = wcAdd(ctx, { ...params, targetKind: "scene", targetId: params.sceneId });
+      if (!r.ok && r.error === "target not found") return { ok: false, error: "scene not found" };
+      if (r.ok) { r.result.comment.sceneId = r.result.comment.targetId; r.result.comment.resolved = false; }
+      return r;
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
-
   registerLensAction("creative-writing", "scene-comment-list", (ctx, _a, params = {}) => {
-    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const comments = (s.comments.get(cwAid(ctx)) || [])
-      .filter((c) => c.sceneId === String(params.sceneId))
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-    return { ok: true, result: { comments, count: comments.length } };
+    try {
+      if (!getCwState()) return { ok: false, error: "STATE unavailable" };
+      const r = wcList(ctx, "scene", params.sceneId);
+      if (!r.ok && r.error === "target not found") return { ok: true, result: { comments: [], count: 0 } };
+      if (r.ok) for (const c of r.result.comments) c.sceneId = c.targetId;
+      return r;
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
-
   registerLensAction("creative-writing", "scene-comment-delete", (ctx, _a, params = {}) => {
-    const s = getCwState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const arr = s.comments.get(cwAid(ctx)) || [];
-    const i = arr.findIndex((c) => c.id === params.id);
-    if (i < 0) return { ok: false, error: "comment not found" };
-    arr.splice(i, 1);
-    saveCwState();
-    return { ok: true, result: { deleted: params.id } };
+    try {
+      if (!getCwState()) return { ok: false, error: "STATE unavailable" };
+      return wcDelete(ctx, params.id, "scene", undefined);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   // ── Character relationships ─────────────────────────────────────────
@@ -948,7 +1002,10 @@ export default function registerCreativeWritingActions(registerLensAction) {
     const userId = cwAid(ctx);
     const project = cwProject(s, userId, params.projectId);
     if (!project) return { ok: false, error: "project not found" };
-    const format = cwPick(params.format, CW_COMPILE_FORMATS, "markdown");
+    // "epub3" is the real zip; the older "epub" id stays the single XHTML page.
+    const wanted = params.format === "epub3" ? "epub" : params.format === "epub" ? null : params.format;
+    const binary = BINARY_FORMATS.includes(wanted) ? wanted : null;
+    const format = binary || cwPick(params.format, CW_COMPILE_FORMATS, "markdown");
     const presetKey = CW_COMPILE_PRESETS[params.preset] ? params.preset : "manuscript";
     const preset = CW_COMPILE_PRESETS[presetKey];
     const includeDrafts = params.includeDrafts !== false;
@@ -987,6 +1044,27 @@ export default function registerCreativeWritingActions(registerLensAction) {
       });
     }
 
+    if (binary) {
+      if (!sections.length) return { ok: false, error: "nothing_to_compile", message: "No scenes to compile yet." };
+      const meta = { title: project.title, logline: project.logline || "", sections, includeSynopsis };
+      const done = (buf, substituted = 0) => ({
+        ok: true,
+        result: {
+          format: binary, preset: presetKey, mime: BINARY_MIME[binary], extension: binary,
+          fileName: `${safeFileStem(project.title)}.${binary}`,
+          encoding: "base64", body: buf.toString("base64"), wordCount,
+          substituted,
+          chapters: sections.map((s2) => ({ heading: s2.heading, scenes: s2.scenes.length })),
+          sceneCount: scenes.length,
+        },
+      });
+      // Text, DOCX and EPUB are built synchronously; only the PDF stream is async.
+      if (binary === "docx") return done(buildDocx(meta));
+      if (binary === "epub") return done(buildEpub({ ...meta, identitySeed: project.id }));
+      return buildPdf(meta)
+        .then((r) => done(r.buffer, r.substituted))
+        .catch((e) => ({ ok: false, error: "handler_error", message: String(e?.message || e) }));
+    }
     let body = "";
     let mime = "text/plain";
     let extension = "txt";

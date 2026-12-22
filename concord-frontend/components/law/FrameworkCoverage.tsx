@@ -80,7 +80,7 @@ export function FrameworkCoverage() {
       </div>
       <p className="text-[11px] text-gray-400">
         Paste text (a policy, contract clause, or proposal) and pick frameworks — coverage, risk, and matched
-        terms are computed live by <code className="text-gray-300">law.analyze</code>, never a fixed answer.
+        terms are computed live on the server, never a fixed answer.
       </p>
 
       <div className="flex flex-wrap gap-1.5">

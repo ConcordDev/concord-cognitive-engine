@@ -227,8 +227,9 @@ describe("law — review, signatures, dashboard (shared ctx)", () => {
     const c = await lensRun("law", "contract-create", { params: { title: "Bare" } }, ctx);
     const rev = await lensRun("law", "contract-review", { params: { id: c.result.contract.id } }, ctx);
     assert.equal(rev.result.clauseCount, 0);
-    // 5 missing recommended (warning 12 each = 60) + no-clauses (high 30) + no-expiry (info 4) + zero-value (info 4) = 98.
-    assert.equal(rev.result.riskScore, 98);
+    // 5 missing recommended (warning 12 each = 60) + no-clauses (high 30) + no-expiry (info 4) + zero-value (info 4) + no-jurisdiction (info 4) = 102, capped at 100.
+    // Changed on purpose (Legal dossier step 9): a contract with no governing jurisdiction is one more finding.
+    assert.equal(rev.result.riskScore, 100);
     assert.equal(rev.result.grade, "high-risk");
     assert.ok(rev.result.findings.some((f) => f.severity === "high" && f.message.includes("no clauses")));
   });

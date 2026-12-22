@@ -131,7 +131,9 @@ describe('production-grade gate: REDIRECT exemption', { timeout: 120_000 }, () =
     const redirects = Object.fromEntries(out.filter((x) => x.tier === 'REDIRECT').map((x) => [x.lensId, x.redirectsTo]));
     expect(redirects).toEqual({
       cooking: 'food',
+      disputes: 'legal',
       diy: 'household',
+      ethics: 'legal',
       feed: 'social',
       forum: 'social',
       'home-improvement': 'household',

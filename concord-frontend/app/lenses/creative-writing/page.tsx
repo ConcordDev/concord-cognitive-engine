@@ -32,19 +32,30 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
-import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
-import { CwBinderPanel } from '@/components/creative-writing/CwBinderPanel';
 import { WritingLocalSection } from '@/components/concord-local/LensLocalSections';
+import { CreativeWritingSection, type OpenSceneRequest } from '@/components/creative-writing/CreativeWritingSection';
+import { FocusOverlay, useFocusMode } from '@/components/creative-writing/galley/FocusOverlay';
+import { galleyFontVars } from '@/components/creative-writing/galley/fonts';
+import { PageRow } from '@/components/creative-writing/galley/PageRow';
+import { countWords } from '@/components/creative-writing/galley/pageMeta';
+import { WritingSearch, type SearchHit } from '@/components/creative-writing/galley/WritingSearch';
+import '@/components/creative-writing/galley/galley.css';
+import { SaveBar, statusText as statusLabel, type SaveStatus } from '@/components/writing/SaveBar';
 
 interface PageRow {
   id: string;
   title: string;
   body: string;
+  updatedAt?: string;
 }
+
+// Where the story walk's note went (P5): a tooltip, not a line at the top of the page.
+const TRAIL_NOTE = 'Narrative trail (the sibling tab) is a separate, authored story walk — pages written here do not appear there.';
 
 function csvCell(value: unknown): string {
   const s = value == null ? '' : String(value);
@@ -112,6 +123,7 @@ interface RawPage {
   id?: string;
   title?: string;
   body?: string;
+  updatedAt?: string;
 }
 
 function pagesFrom(rows: unknown): PageRow[] {
@@ -124,7 +136,8 @@ function pagesFrom(rows: unknown): PageRow[] {
     if (typeof id !== 'string' || !id) continue;
     if (typeof title !== 'string' || !title.trim()) continue;
     const rawBody = (row as RawPage).body;
-    out.push({ id, title: title.trim(), body: typeof rawBody === 'string' ? rawBody : '' });
+    const rawUpdated = (row as RawPage).updatedAt;
+    out.push({ id, title: title.trim(), body: typeof rawBody === 'string' ? rawBody : '', updatedAt: typeof rawUpdated === 'string' && rawUpdated ? rawUpdated : undefined });
   }
   return out;
 }
@@ -135,16 +148,11 @@ async function readPages(): Promise<PageRow[]> {
   return pagesFrom(list.data.result?.projects);
 }
 
-function LineNumbers({ lines }: { lines: number }) {
-  const n = Math.max(1, lines);
-  return (
-    <ol className="w-10 shrink-0 select-none border-r border-white/10 py-4 text-right font-mono text-[13px] text-lattice-muted">
-      {Array.from({ length: n }, (_, i) => i + 1).map((num) => (
-        <li key={num} className="h-7 px-2 leading-7">{num}</li>
-      ))}
-    </ol>
-  );
-}
+type HomeTab = 'manuscripts' | 'quick';
+const HOME_TABS: { id: HomeTab; label: string }[] = [
+  { id: 'manuscripts', label: 'Manuscripts' },
+  { id: 'quick', label: 'Quick pages' },
+];
 
 export default function CreativeWritingPage() {
   useLensNav('creative-writing');
@@ -157,21 +165,18 @@ export default function CreativeWritingPage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
-  const bodyRef = useRef<HTMLTextAreaElement | null>(null);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>({ kind: 'idle' });
+  const focus = useFocusMode();
+  const bodyRef = focus.editorRef;
+  const [openRequest, setOpenRequest] = useState<OpenSceneRequest | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [exportError, setExportError] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [armedId, setArmedId] = useState<string | null>(null);
+  const [homeTab, setHomeTab] = useState<HomeTab>('manuscripts');
+  const tabRefs = useRef<Record<HomeTab, HTMLButtonElement | null>>({ manuscripts: null, quick: null });
 
   const pull = useCallback(async () => readPages(), []);
-
-  // The binder calls onChange after its own refreshes (and once on
-  // mount); re-read the cabinet so the page list stays in sync. Kept
-  // stable (pull is stable) so the binder's refresh effect does not
-  // re-run on every render.
-  const refreshPages = useCallback(() => {
-    void pull().then((rows) => setPages(rows));
-  }, [pull]);
 
   useEffect(() => {
     let cancelled = false;
@@ -208,10 +213,10 @@ export default function CreativeWritingPage() {
   // the instant composing becomes true, so no keystroke can arrive
   // before a focused field exists to receive it.
   useLayoutEffect(() => {
-    if (phase === 'ready' && composing) {
+    if (phase === 'ready' && composing && homeTab === 'quick') {
       bodyRef.current?.focus();
     }
-  }, [phase, composing]);
+  }, [phase, composing, homeTab, bodyRef]);
 
   const startCompose = useCallback(() => {
     if (busy || phase !== 'ready' || composing) return;
@@ -220,6 +225,7 @@ export default function CreativeWritingPage() {
     setBody('');
     setComposing(true);
     setActionError('');
+    setSaveStatus({ kind: 'idle' });
   }, [busy, phase, composing]);
 
   const beginEdit = useCallback((item: PageRow) => {
@@ -229,26 +235,38 @@ export default function CreativeWritingPage() {
     setBody(item.body);
     setComposing(true);
     setActionError('');
+    setSaveStatus({ kind: 'idle' });
   }, [busy, phase, composing]);
 
   const cancelCompose = useCallback(() => {
-    if (pages.length === 0) return; // nothing to go back to
+    if (pages.length === 0 && !editingId) return; // nothing to go back to
     setComposing(false);
     setEditingId(null);
     setTitle('');
     setBody('');
     setActionError('');
-  }, [pages.length]);
+  }, [pages.length, editingId]);
+
+  const startNewFromEditor = useCallback(() => {
+    if (busy) return;
+    setEditingId(null);
+    setTitle('');
+    setBody('');
+    setActionError('');
+    setSaveStatus({ kind: 'idle' });
+  }, [busy]);
 
   const savePage = useCallback(async () => {
     if (busy || phase !== 'ready') return;
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
       setActionError('A title is required.');
+      setSaveStatus({ kind: 'error', message: 'A title is required.' });
       return;
     }
     setBusy(true);
     setActionError('');
+    setSaveStatus({ kind: 'saving' });
     try {
       const created = editingId
         ? await lensRun<{ project?: { id?: string; title?: string; body?: string } }>(
@@ -270,13 +288,15 @@ export default function CreativeWritingPage() {
       if (!row || row.title !== trimmedTitle || row.body !== body) {
         throw new Error('Opened, but the page did not read it back.');
       }
+      // The editor stays open (S3): the writer keeps typing, and the
+      // next save updates this same page instead of creating another.
       setPages(rows);
-      setTitle('');
-      setBody('');
-      setEditingId(null);
-      setComposing(false);
+      setEditingId(id);
+      setSaveStatus({ kind: 'saved', at: new Date() });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Could not open that page.');
+      const message = err instanceof Error ? err.message : 'Could not open that page.';
+      setActionError(message);
+      setSaveStatus({ kind: 'error', message });
     } finally {
       setBusy(false);
     }
@@ -298,12 +318,12 @@ export default function CreativeWritingPage() {
       // on top of the form-field exemption every lens shortcut already
       // gets, closing the window a raw "n" keystroke in typed prose
       // (e.g. "went", "Nobody") could otherwise be read as this shortcut.
-      enabled: !composing,
+      enabled: !composing && homeTab === 'quick',
     }],
     { lensId: 'creative-writing' },
   );
 
-  const bodyLineCount = body.split('\n').length;
+  const wordCount = countWords(body);
 
   const exportPageJson = useCallback(async (id: string, itemTitle: string) => {
     if (exportingId) return;
@@ -337,30 +357,134 @@ export default function CreativeWritingPage() {
     ? pages.filter((item) => item.title.toLowerCase().includes(pageQuery.trim().toLowerCase()))
     : pages;
 
+  const onHomeTabKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    const idx = HOME_TABS.findIndex((t) => t.id === homeTab);
+    let next = idx;
+    if (event.key === 'ArrowRight') next = (idx + 1) % HOME_TABS.length;
+    else if (event.key === 'ArrowLeft') next = (idx - 1 + HOME_TABS.length) % HOME_TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = HOME_TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const id = HOME_TABS[next].id;
+    setHomeTab(id);
+    tabRefs.current[id]?.focus();
+  };
+
+  const openSearchHit = (hit: SearchHit) => {
+    if (hit.kind === 'scene') {
+      setHomeTab('manuscripts');
+      setOpenRequest({ projectId: hit.projectId, sceneId: hit.id, nonce: Date.now() });
+      return;
+    }
+    const page = pages.find((item) => item.id === hit.id);
+    setHomeTab('quick');
+    if (!page) return;
+    setEditingId(page.id);
+    setTitle(page.title);
+    setBody(page.body);
+    setComposing(true);
+    setActionError('');
+    setSaveStatus({ kind: 'idle' });
+  };
+
+  const focusButton = (
+    <button
+      type="button"
+      className="gl-btn"
+      data-testid="writing-focus-enter"
+      onClick={focus.enter}
+      title="Focus mode: only the page. Escape leaves."
+    >
+      Focus
+    </button>
+  );
+
+  const bodyField = (
+    <textarea
+      ref={bodyRef}
+      data-testid="creative-writing-body-input"
+      value={body}
+      onChange={(event) => { setBody(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
+      rows={focus.on ? undefined : Math.max(14, body.split('\n').length + 1)}
+      className="gl-prose-input font-vault"
+      placeholder="Start writing."
+      aria-label={focus.on ? 'Body' : undefined}
+    />
+  );
+
   return (
     <LensShell lensId="creative-writing" asMain={false}>
-      <div data-lens-theme="creative-writing" className="relative min-h-full bg-black px-8 pb-28 pt-6">
-        <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Creative Writing</h1>
-        <p data-testid="creative-writing-trail-note" className="mb-5 -mt-3 font-mono text-[12px] text-lattice-muted">
-          Narrative trail (above) is a separate, authored story walk — pages written here do not appear there.
-        </p>
+      <div data-lens-theme="creative-writing" data-testid="galley-root" className={`gl relative min-h-full pb-12 ${galleyFontVars}`}>
+        <header className="gl-top">
+          <h1 className="gl-title">Creative Writing</h1>
+          <span data-testid="creative-writing-trail-note" className="gl-tip" tabIndex={0} title={TRAIL_NOTE}>
+            i<span className="gl-sr">{TRAIL_NOTE}</span>
+          </span>
+          <div role="tablist" aria-label="Writing home" className="gl-tabs">
+            {HOME_TABS.map((t) => {
+              const active = homeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  ref={(el) => { tabRefs.current[t.id] = el; }}
+                  type="button"
+                  role="tab"
+                  id={`cw-home-tab-${t.id}`}
+                  aria-selected={active}
+                  aria-controls={`cw-home-panel-${t.id}`}
+                  tabIndex={active ? 0 : -1}
+                  onClick={() => setHomeTab(t.id)}
+                  onKeyDown={onHomeTabKey}
+                  className="gl-tab"
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <WritingSearch onOpen={openSearchHit} />
+        </header>
 
-        <section
-          aria-label="Page"
-          className="min-h-[22rem] overflow-hidden rounded-2xl border border-white/10 bg-zinc-950"
-        >
-          <div className="flex min-h-[22rem]">
-            {phase === 'ready' && composing && <LineNumbers lines={bodyLineCount} />}
-            <div className="min-w-0 flex-1 py-4 pl-4 pr-6">
+        {homeTab === 'manuscripts' && (
+          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} role="tabpanel" id="cw-home-panel-manuscripts" aria-labelledby="cw-home-tab-manuscripts" data-testid="creative-writing-studio" className="px-4 pt-4">
+            <CreativeWritingSection openRequest={openRequest} />
+            <p className="gl-mono mt-3">
+              Writing a book? Start a manuscript above — chapters, scenes, characters and compile all live there.
+              For a short piece, use Quick pages.
+            </p>
+          </motion.div>
+        )}
+
+        {homeTab === 'quick' && (
+        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18 }} role="tabpanel" id="cw-home-panel-quick" aria-labelledby="cw-home-tab-quick">
+        <SaveBar
+          testId="creative-writing-savebar"
+          variant="galley"
+          composing={phase === 'ready' && composing}
+          title={title}
+          stats={`${wordCount} word${wordCount === 1 ? '' : 's'}`}
+          status={saveStatus}
+          saveLabel="Save page"
+          newLabel="+ New page"
+          busy={busy}
+          disabled={phase !== 'ready' || busy}
+          onPrimary={() => { void primaryAction(); }}
+          onSave={() => { void savePage(); }}
+          extra={phase === 'ready' && composing ? focusButton : undefined}
+        />
+
+        <section aria-label="Page" className="px-4 pt-6">
+          <div className="gl-sheet">
               {phase === 'loading' && (
-                <p data-testid="creative-writing-loading" role="status" aria-busy="true" className="font-mono text-[14px] leading-7 text-lattice-muted">
+                <p data-testid="creative-writing-loading" role="status" aria-busy="true" className="gl-mono">
                   Opening the page.
                 </p>
               )}
               {phase === 'error' && (
                 <div data-testid="creative-writing-error" role="alert">
-                  <p className="font-mono text-[14px] leading-7 text-zinc-300">{loadError || 'Could not load the page.'}</p>
-                  <button type="button" onClick={load} className="mt-4 text-[14px] text-zinc-100 underline">
+                  <p className="gl-prose">{loadError || 'Could not load the page.'}</p>
+                  <button type="button" onClick={load} className="gl-btn mt-4">
                     Retry
                   </button>
                 </div>
@@ -372,81 +496,40 @@ export default function CreativeWritingPage() {
                   onChange={(e) => setPageQuery(e.target.value)}
                   placeholder="Filter pages by title…"
                   aria-label="Filter pages by title"
-                  className="mb-4 w-full rounded border border-white/10 bg-zinc-900 px-3 py-2 font-mono text-[13px] text-zinc-200"
+                  className="gl-input mb-2"
                 />
                 {visiblePages.length === 0 ? (
-                  <p className="font-mono text-[13px] text-lattice-muted">No pages match &ldquo;{pageQuery.trim()}&rdquo;.</p>
+                  <p className="gl-mono">No pages match &ldquo;{pageQuery.trim()}&rdquo;.</p>
                 ) : (
-                <ul data-testid="creative-writing-pages" className="space-y-6">
+                <ul data-testid="creative-writing-pages" className="gl-rows">
                   {visiblePages.map((item) => (
-                    <li key={item.id} className="flex items-baseline justify-between gap-4">
-                      <h2 className="font-vault text-[1.5rem] leading-8 text-zinc-100">{item.title}</h2>
-                      {item.body ? (
-                        <div className="mt-2 flex">
-                          <LineNumbers lines={item.body.split('\n').length} />
-                          <pre
-                            data-testid={`creative-writing-body-${item.id}`}
-                            className="min-w-0 flex-1 whitespace-pre-wrap pl-4 font-mono text-[14px] leading-7 text-zinc-300"
-                          >
-                            {item.body}
-                          </pre>
-                        </div>
-                      ) : (
-                        <p className="mt-1 font-mono text-[13px] text-lattice-muted">{'// no body yet.'}</p>
-                      )}
-                      <span className="flex shrink-0 gap-3 font-mono text-[12px] text-lattice-muted">
-                        <button
-                          type="button"
-                          data-testid={`export-json-${item.id}`}
-                          disabled={exportingId === item.id}
-                          onClick={() => { void exportPageJson(item.id, item.title); }}
-                          className="underline decoration-dotted hover:text-zinc-200 disabled:opacity-50"
-                        >
-                          Export JSON
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`export-csv-${item.id}`}
-                          disabled={exportingId === item.id}
-                          onClick={() => { void exportPageCsv(item.id, item.title); }}
-                          className="underline decoration-dotted hover:text-zinc-200 disabled:opacity-50"
-                        >
-                          Export CSV
-                        </button>
-                        <button
-                          type="button"
-                          data-testid={`edit-page-${item.id}`}
-                          onClick={() => beginEdit(item)}
-                          className="underline decoration-dotted hover:text-zinc-200"
-                        >
-                          Edit
-                        </button>
-                        <StickyDeleteConfirm
-                          armed={armedId === item.id}
-                          onArm={() => setArmedId(item.id)}
-                          onCancel={() => setArmedId(null)}
-                          onConfirm={async () => {
-                            const res = await lensRun('creative-writing', 'project-delete', { id: item.id });
-                            if (!res.data?.ok) {
-                              setActionError(res.data?.error || 'Could not delete that page.');
-                              return;
-                            }
-                            const rows = await readPages();
-                            setPages(rows);
-                            setArmedId(null);
-                            if (rows.length === 0) {
-                              setEditingId(null);
-                              setTitle('');
-                              setBody('');
-                              setComposing(true);
-                            }
-                          }}
-                          armLabel="Delete"
-                          confirmLabel={`Delete “${item.title}”?`}
-                          className="underline decoration-dotted hover:text-zinc-200"
-                        />
-                      </span>
-                    </li>
+                    <PageRow
+                      key={item.id}
+                      item={item}
+                      exporting={exportingId === item.id}
+                      armed={armedId === item.id}
+                      onOpen={() => beginEdit(item)}
+                      onExportJson={() => { void exportPageJson(item.id, item.title); }}
+                      onExportCsv={() => { void exportPageCsv(item.id, item.title); }}
+                      onArm={() => setArmedId(item.id)}
+                      onCancelArm={() => setArmedId(null)}
+                      onDelete={async () => {
+                        const res = await lensRun('creative-writing', 'project-delete', { id: item.id });
+                        if (!res.data?.ok) {
+                          setActionError(res.data?.error || 'Could not delete that page.');
+                          return;
+                        }
+                        const rows = await readPages();
+                        setPages(rows);
+                        setArmedId(null);
+                        if (rows.length === 0) {
+                          setEditingId(null);
+                          setTitle('');
+                          setBody('');
+                          setComposing(true);
+                        }
+                      }}
+                    />
                   ))}
                 </ul>
                 )}
@@ -454,71 +537,65 @@ export default function CreativeWritingPage() {
               )}
               {phase === 'ready' && composing && (
                 <div className="flex flex-col gap-3">
-                  <label className="block font-mono text-[13px] text-zinc-400">
+                  <label className="gl-mono block">
                     Title
                     <input
                       data-testid="creative-writing-title"
                       value={title}
-                      onChange={(event) => setTitle(event.target.value)}
+                      onChange={(event) => { setTitle(event.target.value); setSaveStatus({ kind: 'dirty' }); }}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') { event.preventDefault(); bodyRef.current?.focus(); }
                       }}
-                      className="mt-1 w-full border-b border-white/15 bg-transparent pb-2 font-vault text-[1.25rem] text-zinc-100 outline-none"
+                      className="gl-name-input mt-1"
                     />
                   </label>
-                  <label className="block font-mono text-[13px] text-zinc-400">
-                    Body
-                    <textarea
-                      ref={bodyRef}
-                      data-testid="creative-writing-body-input"
-                      value={body}
-                      onChange={(event) => setBody(event.target.value)}
-                      onKeyDown={(event) => {
-                        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                          event.preventDefault();
-                          void savePage();
-                        }
-                      }}
-                      rows={Math.max(6, bodyLineCount + 1)}
-                      className="mt-1 w-full resize-y border border-white/10 bg-transparent p-2 font-mono text-[14px] leading-7 text-zinc-100 outline-none"
-                      placeholder="// write here."
-                    />
-                  </label>
-                  {pages.length > 0 && (
-                    <button type="button" onClick={cancelCompose} className="self-start text-[13px] text-lattice-muted underline">
-                      Cancel
-                    </button>
+                  {focus.on ? (
+                    <p className="gl-mono">The page is open in focus mode. Press Escape to come back.</p>
+                  ) : (
+                    <label className="gl-mono block">
+                      Body
+                      {bodyField}
+                    </label>
+                  )}
+                  {(pages.length > 0 || editingId) && (
+                    <div className="flex gap-4 self-start text-[13px]">
+                      <button type="button" onClick={cancelCompose} className="gl-link">
+                        Back to pages
+                      </button>
+                      {editingId && (
+                        <button type="button" onClick={startNewFromEditor} className="gl-link">
+                          Start another page
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
-              {phase === 'ready' && composing && editingId && (
-                <div className="mt-6" data-testid="creative-writing-binder">
-                  <CwBinderPanel projectId={editingId} onChange={refreshPages} />
-                </div>
-              )}
               {actionError ? (
-                <p role="alert" className="mt-4 font-mono text-[14px] text-zinc-300">{actionError}</p>
+                <p role="alert" className="gl-prose mt-4" style={{ fontSize: 15 }}>{actionError}</p>
               ) : null}
               {exportError ? (
-                <p role="alert" data-testid="creative-writing-export-error" className="mt-4 font-mono text-[14px] text-zinc-300">{exportError}</p>
+                <p role="alert" data-testid="creative-writing-export-error" className="gl-prose mt-4" style={{ fontSize: 15 }}>{exportError}</p>
               ) : null}
-            </div>
           </div>
         </section>
+        {focus.on && phase === 'ready' && composing ? (
+          <FocusOverlay
+            title={title}
+            words={`${wordCount} word${wordCount === 1 ? '' : 's'}`}
+            status={statusLabel(saveStatus)}
+            onExit={focus.exit}
+          >
+            {bodyField}
+          </FocusOverlay>
+        ) : null}
+        </motion.div>
+        )}
 
         {/* Concord Local: manuscript files in a granted folder, in place. */}
         <div className="mt-6 min-w-0">
           <WritingLocalSection />
         </div>
-
-        <button
-          type="button"
-          onClick={() => { void primaryAction(); }}
-          disabled={phase !== 'ready' || busy}
-          className="fixed bottom-8 right-8 z-30 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
-        >
-          {composing ? 'Save page' : '+ New page'}
-        </button>
       </div>
     </LensShell>
   );

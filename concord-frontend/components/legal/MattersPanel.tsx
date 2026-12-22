@@ -2,6 +2,8 @@
 
 import { showToast } from '@/components/common/Toasts';
 import { useEffect, useState } from 'react';
+import { DisputePanel, type DisputeState } from '@/components/legal/DisputePanel';
+import { useOpenMatter, useLegalDataVersion, bumpLegalData, setOpenMatter } from '@/components/legal/chambers/matterContext';
 import { Briefcase, Loader2, Plus, X, Archive, ChevronRight, Pencil, Sparkles } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
@@ -17,7 +19,8 @@ interface Matter {
   jurisdiction: string; court: string; caseNumber: string;
   hourlyRate: number; billingType: string;
   openedAt: string; closedAt: string | null;
-  description: string; partyIds: string[];
+  description: string; partyIds: string[]; sample?: boolean;
+  adverseParties?: string[]; dispute?: DisputeState;
 }
 interface Detail {
   matter: Matter;
@@ -29,7 +32,7 @@ interface Detail {
   events: Array<{ id: string; title: string; date: string; kind: string }>;
 }
 
-const TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','other'];
+const TYPES = ['litigation','transactional','family','probate','criminal','employment','ip','real_estate','corporate','immigration','tax','bankruptcy','dispute','other'];
 const BILLING = ['hourly','flat','contingency','pro_bono'];
 const STATUSES = ['intake','open','pending','closed','archived'];
 
@@ -39,7 +42,7 @@ export function MattersPanel() {
   const [filter, setFilter] = useState<string>('open');
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [] as string[] });
+  const [draft, setDraft] = useState({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [] as string[], adverseParties: '', responsibleLawyer: '', statuteOfLimitations: '', openedAt: '' });
   const [activeId, setActiveId] = useState<string | null>(null);
   const [confirmingCloseId, setConfirmingCloseId] = useState<string | null>(null);
   const [armedDeleteId, setArmedDeleteId] = useState<string | null>(null);
@@ -68,13 +71,15 @@ export function MattersPanel() {
   async function create() {
     if (!draft.name.trim()) return;
     try {
-      await lensRun({
+      const r = await lensRun({
         domain: 'legal', action: 'matters-create',
         input: { ...draft, hourlyRate: Number(draft.hourlyRate) || 0 },
       });
-      setDraft({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [] });
+      if (r.data?.result?.clientContactCreated) showToast('success', `${draft.clientName.trim()} was added to your contacts.`);
+      setDraft({ name: '', clientName: '', matterType: 'litigation', hourlyRate: '', jurisdiction: '', court: '', caseNumber: '', billingType: 'hourly', description: '', partyIds: [], adverseParties: '', responsibleLawyer: '', statuteOfLimitations: '', openedAt: '' });
       setCreating(false);
       await refresh();
+      bumpLegalData();
     } catch (e) { console.error('[Matters] create failed', e); }
   }
 
@@ -85,12 +90,24 @@ export function MattersPanel() {
       setConfirmingCloseId(null);
       showToast('success', 'Matter closed.');
       await refresh();
+      bumpLegalData();
       if (activeId === id) await openDetail(id);
     } catch (e) { console.error('[Matters] close failed', e); }
   }
 
+  async function sampleAction(action: 'sample-matter-add' | 'sample-matter-remove') {
+    try {
+      const r = await lensRun({ domain: 'legal', action, input: {} });
+      if (r.data?.ok === false) { showToast('error', r.data?.message || r.data?.error || 'Could not do that.'); return; }
+      if (action === 'sample-matter-remove') { setActiveId(null); setDetail(null); setOpenMatter(''); }
+      await refresh();
+      bumpLegalData();
+    } catch (e) { console.error('[Matters] sample failed', e); }
+  }
+
   async function openDetail(id: string) {
     setActiveId(id);
+    setOpenMatter(id);
     setEditing(false);
     setAiUpdate(null);
     try {
@@ -192,6 +209,10 @@ export function MattersPanel() {
               <select multiple value={draft.partyIds} onChange={e => setDraft({ ...draft, partyIds: Array.from(e.target.selectedOptions).map(o => o.value) })} className="col-span-9 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" size={3}>
                 {contacts.map(c => <option key={c.id} value={c.id}>{c.name} ({c.kind})</option>)}
               </select>
+              <input aria-label="Adverse parties (separate with commas)" value={draft.adverseParties} onChange={e => setDraft({ ...draft, adverseParties: e.target.value })} placeholder="Adverse parties (commas)" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded" />
+              <input aria-label="Responsible lawyer" value={draft.responsibleLawyer} onChange={e => setDraft({ ...draft, responsibleLawyer: e.target.value })} placeholder="Responsible lawyer" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded" />
+              <label className="col-span-6 text-[10px] text-gray-400 flex items-center gap-2">Opened <input type="date" aria-label="Date opened" value={draft.openedAt} onChange={e => setDraft({ ...draft, openedAt: e.target.value })} className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded" /></label>
+              <label className="col-span-6 text-[10px] text-gray-400 flex items-center gap-2">Statute of limitations <input type="date" aria-label="Statute of limitations date" value={draft.statuteOfLimitations} onChange={e => setDraft({ ...draft, statuteOfLimitations: e.target.value })} className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded" /></label>
               <textarea value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} placeholder="Description" rows={2} className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
               <button onClick={create} className="col-span-12 px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400">Open matter</button>
             </div>
@@ -201,10 +222,23 @@ export function MattersPanel() {
             {loading ? (
               <div className="flex items-center justify-center py-10 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
             ) : list.length === 0 ? (
+              <>
               <EmptyStateCTA lensId="legal" accent="amber" headline="No matters yet"
                 caption="Open your first matter to track work, time, and billing."
                 buttonLabel="Open a matter" onAction={() => setCreating(true)} className="py-8" />
+              <div className="px-3 pb-4 text-center">
+                <button onClick={() => sampleAction('sample-matter-add')} className="text-xs underline text-amber-300 hover:text-amber-200">Or try a sample matter first</button>
+                <p className="mt-1 text-[10px] text-gray-400">A made-up matter with a time entry, a trust deposit and a deadline. Remove it any time.</p>
+              </div>
+              </>
             ) : (
+              <>
+              {list.some(m => m.sample) && (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 text-[11px] bg-amber-500/10 text-amber-200">
+                  <span>The sample matter is made up so you can try things.</span>
+                  <button onClick={() => sampleAction('sample-matter-remove')} className="underline hover:text-amber-100 shrink-0">Remove sample</button>
+                </div>
+              )}
               <ul className="divide-y divide-white/5">
                 {list.map(m => (
                   <li key={m.id} onClick={() => openDetail(m.id)} className={cn('px-3 py-2.5 cursor-pointer flex items-center gap-2 hover:bg-white/[0.03]', activeId === m.id && 'bg-amber-500/[0.06]')}>
@@ -244,6 +278,7 @@ export function MattersPanel() {
                           setArmedDeleteId(null);
                           if (activeId === m.id) { setActiveId(null); setDetail(null); }
                           await refresh();
+                          bumpLegalData();
                         }}
                         armLabel="Delete"
                         confirmLabel={`Delete “${m.name}”?`}
@@ -254,6 +289,7 @@ export function MattersPanel() {
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </div>
         </div>
@@ -303,6 +339,11 @@ export function MattersPanel() {
                   <Tile label="Trust" value={`$${detail.totals.trustBalance.toLocaleString()}`} tone="cyan" />
                   <Tile label="Docs" value={String(detail.documents.length)} sub={`${detail.events.length} events`} tone="gray" />
                 </div>
+
+                {detail.matter.matterType === 'dispute' && (
+                  <DisputePanel matterId={detail.matter.id} adverseParties={detail.matter.adverseParties || []} dispute={detail.matter.dispute}
+                    onChanged={() => openDetail(detail.matter.id)} />
+                )}
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div><span className="text-gray-400">Type:</span> <span className="text-white">{detail.matter.matterType.replace(/_/g, ' ')}</span></div>

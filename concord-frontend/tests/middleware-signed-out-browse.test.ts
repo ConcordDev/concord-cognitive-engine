@@ -78,6 +78,26 @@ describe('middleware: guest entry (GB-1536)', () => {
     expect(r.search).toBe(`?from=${encodeURIComponent(p)}`);
   });
 
+  it.each(['/meet/book_abc123', '/invite/inv_abc123'])(
+    'signed-out %s (Calendar token page) renders without /login and without the guest flag',
+    (p) => {
+      const r = middleware(req(p));
+      expect(mockRedirect).not.toHaveBeenCalled();
+      expect(r.type).toBe('next');
+      expect(r.forwarded?.get(GUEST_HEADER)).toBeNull();
+      expect(r.forwarded?.get(ANON_BROWSE_HEADER)).toBeNull();
+    },
+  );
+
+  it.each(['/meet', '/invite', '/meeting', '/invites'])(
+    'bare/lookalike %s (no token) still redirects a guest to /login — the allowlist is only the token prefixes',
+    (p) => {
+      const r = middleware(req(p));
+      expect(r.type).toBe('redirect');
+      expect(r.pathname).toBe('/login');
+    },
+  );
+
   it.each(['/profile', '/messages'])('non-lens app route %s still redirects a guest to /login', (p) => {
     const r = middleware(req(p));
     expect(r.type).toBe('redirect');

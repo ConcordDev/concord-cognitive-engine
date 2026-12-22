@@ -101,7 +101,7 @@ interface CitationGraphResult {
   source: string;
 }
 
-interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string }
+interface MacroEnvelope<T> { ok: boolean; result?: T; error?: string; message?: string | null; setupNeeded?: boolean }
 
 async function callMacro<T>(action: string, input: Record<string, unknown>): Promise<MacroEnvelope<T>> {
   const r = await apiHelpers.lens.runDomain('law', action, { input });
@@ -142,7 +142,7 @@ export function LegalCaseSearch() {
       callMacro<SearchResult>('courtlistener-search', params),
     onSuccess: (env) => {
       if (env.ok && env.result) { setResult(env.result); setErrorMsg(null); }
-      else { setResult(null); setErrorMsg(env.error || 'No results'); }
+      else { setResult(null); setErrorMsg((env.setupNeeded && env.message) || env.error || 'No results'); }
     },
     onError: (e: Error) => setErrorMsg(e.message),
   });

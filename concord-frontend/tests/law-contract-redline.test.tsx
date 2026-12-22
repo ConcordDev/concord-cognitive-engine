@@ -157,3 +157,29 @@ describe('ContractRedline — reuses the Yjs + collab layers, never a parallel t
     await waitFor(() => expect(within(document.body).getByText(/0 accepted · 2 rejected · 0 pending/)).toBeInTheDocument());
   });
 });
+
+describe('ContractRedline — works without the live connection, exports (Legal dossier step 10)', () => {
+  it('when the live bootstrap fails, says so and still diffs', async () => {
+    lensRunMock.mockImplementation((domain: string, action: string, params: Record<string, unknown> = {}) => {
+      if (`${domain}.${action}` === 'law.contract-redline-init') return Promise.resolve({ data: { ok: false, error: 'offline' } });
+      return defaultImpl()(domain, action, params);
+    });
+    const { findByText, getByText, findByRole } = render(<ContractRedline contractId="ctr_1" contractTitle="MSA" />);
+    expect((await findByRole('status')).textContent).toMatch(/isn.t connected/);
+    fireEvent.click(await findByText('Diff'));
+    await waitFor(() => expect(getByText('Keep it strictly confidential.')).toBeInTheDocument());
+  });
+
+  it('Word with changes asks the server for a tracked-changes export from the chosen version', async () => {
+    lensRunMock.mockImplementation(defaultImpl({
+      'law.contract-export': () => ({ body: 'AAAA', mime: 'application/octet-stream', fileName: 'x.docx', trackedChanges: true }),
+    }));
+    (URL as unknown as { createObjectURL: () => string }).createObjectURL = () => 'blob:x';
+    (URL as unknown as { revokeObjectURL: () => void }).revokeObjectURL = () => {};
+    const { findByText } = render(<ContractRedline contractId="ctr_1" contractTitle="MSA" />);
+    fireEvent.click(await findByText('Word with changes'));
+    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('law', 'contract-export', { id: 'ctr_1', format: 'docx', fromVersion: 1 }));
+    fireEvent.click(await findByText('PDF'));
+    await waitFor(() => expect(lensRunMock).toHaveBeenCalledWith('law', 'contract-export', { id: 'ctr_1', format: 'pdf' }));
+  });
+});

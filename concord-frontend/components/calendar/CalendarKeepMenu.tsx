@@ -27,7 +27,7 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
     if (busy) return;
     const call = calendarDtuCall(event);
     if (!call) {
-      setNote('Not saved. This event has no id. Google Calendar was not used.');
+      setNote('Not saved. This event has not been saved yet.');
       return;
     }
     setBusy('save');
@@ -41,22 +41,22 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
       const id = dtuRecordId(response.data);
       if (!response.data?.ok || !id) {
         setSavedDtuId(null);
-        const reason = String(response.data?.error || 'No DTU id returned.').replace(/_/g, ' ');
-        setNote(`Not saved. ${reason}. Google Calendar was not used.`);
+        const reason = String(response.data?.error || 'The library did not confirm the save.').replace(/_/g, ' ');
+        setNote(`Not saved. ${reason}.`);
         return;
       }
       const read = await lensRun(dtuReadBackCall(id));
       if (!dtuReadBackMatches(id, read.data)) {
         setSavedDtuId(null);
-        setNote(`Not saved. DTU ${id} could not be read back. Google Calendar was not used.`);
+        setNote('Not saved. The library copy could not be read back.');
         return;
       }
       setSavedDtuId(id);
       onSaved?.(id);
-      setNote(`Saved as private DTU ${id}. Google Calendar was not used.`);
+      setNote('Saved to your library.');
     } catch (err) {
       setSavedDtuId(null);
-      setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'} Google Calendar was not used.`);
+      setNote(`Not saved. ${err instanceof Error ? err.message : 'Request failed.'}`);
     } finally {
       setBusy(null);
     }
@@ -66,7 +66,7 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
     if (busy || !savedDtuId) return;
     const call = sendEventDtuToTimelineCall(event, savedDtuId);
     if (!call) {
-      setNote('Not sent. This DTU is not a saved calendar event. Google Calendar was not updated.');
+      setNote('Not sent. Save the event to your library first.');
       return;
     }
     setBusy('send');
@@ -77,7 +77,7 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
       if (outcome.claimed) setPostId(outcome.postId);
       setNote(outcome.text);
     } catch (err) {
-      setNote(`Not sent. ${err instanceof Error ? err.message : 'Request failed.'} Google Calendar was not updated.`);
+      setNote(`Not sent. ${err instanceof Error ? err.message : 'Request failed.'}`);
     } finally {
       setBusy(null);
     }
@@ -87,7 +87,7 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
     if (busy || !savedDtuId) return;
     const call = draftEventInThreadCall(event, savedDtuId);
     if (!call) {
-      setNote('Not drafted. This DTU is not a saved calendar event. Nothing was posted.');
+      setNote('Not drafted. Save the event to your library first. Nothing was posted.');
       return;
     }
     setBusy('draft');
@@ -111,18 +111,18 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
           type="button"
           onClick={() => { void save(); }}
           disabled={busy !== null}
-          className="text-[11px] text-teal-300 hover:underline disabled:opacity-40"
+          className="text-[11px] alm-text-sky hover:underline disabled:opacity-40"
         >
-          {busy === 'save' ? 'Saving event…' : 'Save this event as DTU'}
+          {busy === 'save' ? 'Saving…' : 'Save to your library'}
         </button>
         {savedDtuId && (
           <button
             type="button"
             onClick={() => { void send(); }}
             disabled={busy !== null}
-            className="text-[11px] text-teal-300 hover:underline disabled:opacity-40"
+            className="text-[11px] alm-text-sky hover:underline disabled:opacity-40"
           >
-            {busy === 'send' ? 'Sending…' : 'Send this DTU to Timeline'}
+            {busy === 'send' ? 'Sending…' : 'Post to your Timeline'}
           </button>
         )}
         {savedDtuId && (
@@ -130,19 +130,19 @@ export function CalendarKeepMenu({ event, onSaved }: { event: KeptEvent; onSaved
             type="button"
             onClick={() => { void draft(); }}
             disabled={busy !== null}
-            className="text-[11px] text-teal-300 hover:underline disabled:opacity-40"
+            className="text-[11px] alm-text-sky hover:underline disabled:opacity-40"
           >
-            {busy === 'draft' ? 'Drafting…' : 'Draft in Thread'}
+            {busy === 'draft' ? 'Drafting…' : 'Draft a post in Thread'}
           </button>
         )}
         {draftId && (
           <Link href="/lenses/thread" className="text-[11px] text-zinc-300 hover:underline">
-            Open Thread draft {draftId}
+            Open Thread draft
           </Link>
         )}
         {postId && (
           <Link href="/lenses/timeline?tab=feed" className="text-[11px] text-zinc-300 hover:underline">
-            Open Timeline post {postId}
+            Open Timeline post
           </Link>
         )}
       </div>

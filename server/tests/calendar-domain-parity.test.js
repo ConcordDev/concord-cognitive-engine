@@ -445,7 +445,9 @@ describe("calendar — external account sync (item 1)", () => {
 
 describe("calendar — sharing + permissions (item 2)", () => {
   beforeEach(() => {
-    globalThis._concordSTATE = { dtus: new Map() };
+    // Almanac step 2: sharing resolves a real account server-side, so
+    // the teammate exists in STATE.users (a made-up address is refused).
+    globalThis._concordSTATE = { dtus: new Map(), users: new Map([["user_teammate", { id: "user_teammate", username: "teammate", email: "teammate@x.com" }]]) };
     globalThis._concordSaveStateDebounced = () => {};
   });
 
@@ -565,40 +567,40 @@ describe("calendar — guest RSVP + invites (item 6)", () => {
     globalThis._concordSaveStateDebounced = () => {};
   });
 
-  it("invites-send creates per-guest invites and mirrors attendees onto the event", () => {
+  it("invites-send creates per-guest invites and mirrors attendees onto the event", async () => {
     call("calendars-list", ctxBL);
     const ev = call("events-create", ctxBL, { title: "Launch party", start: "2099-04-01T18:00:00Z" }).result.event;
-    const r = call("invites-send", ctxBL, { eventId: ev.id, guests: ["a@x.com", "b@x.com"], message: "Please join" });
+    const r = await call("invites-send", ctxBL, { eventId: ev.id, guests: ["a@x.com", "b@x.com"], message: "Please join" });
     assert.equal(r.ok, true);
     assert.equal(r.result.sent, 2);
     assert.deepEqual(r.result.attendees.sort(), ["a@x.com", "b@x.com"]);
     // resending the same guest does not duplicate
-    assert.equal(call("invites-send", ctxBL, { eventId: ev.id, guests: ["a@x.com"] }).result.sent, 0);
+    assert.equal((await call("invites-send", ctxBL, { eventId: ev.id, guests: ["a@x.com"] })).result.sent, 0);
   });
 
-  it("invite-rsvp records the guest response and counts update", () => {
+  it("invite-rsvp records the guest response and counts update", async () => {
     call("calendars-list", ctxBL);
     const ev = call("events-create", ctxBL, { title: "Demo", start: "2099-04-02T10:00:00Z" }).result.event;
-    const inv = call("invites-send", ctxBL, { eventId: ev.id, guests: ["c@x.com"] }).result.invites[0];
-    const r = call("invite-rsvp", ctxBL, { token: inv.token, rsvp: "accepted" });
+    const inv = (await call("invites-send", ctxBL, { eventId: ev.id, guests: ["c@x.com"] })).result.invites[0];
+    const r = call("invite-public-rsvp", { actor: null, userId: "anon" }, { token: inv.token, rsvp: "accepted" });
     assert.equal(r.ok, true);
     assert.equal(r.result.invite.rsvp, "accepted");
     assert.equal(call("invites-list", ctxBL, { eventId: ev.id }).result.rsvpCounts.accepted, 1);
     assert.equal(call("invite-rsvp", ctxBL, { id: inv.id, rsvp: "bogus" }).ok, false);
   });
 
-  it("invite-revoke removes an invite", () => {
+  it("invite-revoke removes an invite", async () => {
     call("calendars-list", ctxBL);
     const ev = call("events-create", ctxBL, { title: "E", start: "2099-04-03T10:00:00Z" }).result.event;
-    const inv = call("invites-send", ctxBL, { eventId: ev.id, guests: ["d@x.com"] }).result.invites[0];
+    const inv = (await call("invites-send", ctxBL, { eventId: ev.id, guests: ["d@x.com"] })).result.invites[0];
     assert.equal(call("invite-revoke", ctxBL, { id: inv.id }).ok, true);
     assert.equal(call("invites-list", ctxBL, { eventId: ev.id }).result.count, 0);
   });
 
-  it("INVARIANT: invites are scoped per-user", () => {
+  it("INVARIANT: invites are scoped per-user", async () => {
     call("calendars-list", ctxBL);
     const ev = call("events-create", ctxBL, { title: "Private", start: "2099-05-01T10:00:00Z" }).result.event;
-    call("invites-send", ctxBL, { eventId: ev.id, guests: ["e@x.com"] });
+    await call("invites-send", ctxBL, { eventId: ev.id, guests: ["e@x.com"] });
     assert.equal(call("invites-list", ctxBL2).result.count, 0);
   });
 });

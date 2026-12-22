@@ -325,7 +325,7 @@ export function getListing(db, listingId) {
 /**
  * Search/browse marketplace listings.
  */
-export function searchListings(db, { contentType, sellerId, status = "active", minPrice, maxPrice, limit = 50, offset = 0 } = {}) {
+export function searchListings(db, { contentType, sellerId, status = "active", minPrice, maxPrice, q, limit = 50, offset = 0 } = {}) {
   let sql = "SELECT * FROM marketplace_economy_listings WHERE 1=1";
   const params = [];
 
@@ -348,6 +348,12 @@ export function searchListings(db, { contentType, sellerId, status = "active", m
   if (maxPrice != null) {
     sql += " AND price <= ?";
     params.push(maxPrice);
+  }
+  // Title search for pickers (e.g. tagging a product in a feed post).
+  const term = typeof q === "string" ? q.trim().slice(0, 100) : "";
+  if (term) {
+    sql += " AND title LIKE ? ESCAPE '\\'";
+    params.push(`%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
   }
 
   const countSql = sql.replace("SELECT *", "SELECT COUNT(*) as c");

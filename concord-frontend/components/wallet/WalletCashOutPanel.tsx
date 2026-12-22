@@ -1,10 +1,13 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { api } from '@/lib/api/client';
+import { FeeTable } from './LedgerBits';
+import { FundingNotes } from './WalletParityHub';
 import { Clock, Gift, Info, Target, TrendingUp, DollarSign } from 'lucide-react';
 import { StripeConnectPanel } from '@/components/wallet/StripeConnectPanel';
 import { WithdrawFlow } from '@/components/wallet/WithdrawFlow';
-import { BountiesAndFutures } from '@/components/economy/BountiesAndFutures';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
@@ -15,6 +18,7 @@ import {
   useWalletConnectStatus,
   useWalletHistory,
   useWalletInvalidate,
+  useWalletLedgerSummary,
 } from './useWalletQueries';
 import type { WalletPanelProps } from './wallet-model';
 
@@ -31,10 +35,20 @@ export function WalletCashOutPanel(_props: WalletPanelProps) {
     [transactions, totalCredits],
   );
   const onboarded = connectStatus?.onboardingComplete === true;
+  const { data: summary } = useWalletLedgerSummary();
+  const [twoFactorOn, setTwoFactorOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .get('/api/auth/2fa/status')
+      .then((r) => { if (live) setTwoFactorOn(!!r.data?.enabled); })
+      .catch(() => { if (live) setTwoFactorOn(null); });
+    return () => { live = false; };
+  }, []);
 
   return (
     <div className="space-y-5">
-      <section className={cn(ds.panel, 'space-y-2')}>
+      <section className="ledger-panel px-5 py-5 space-y-2">
         <div className="flex items-start gap-2">
           <Info className="w-4 h-4 text-gray-400 mt-0.5 shrink-0" />
           <div className="space-y-1">
@@ -47,23 +61,58 @@ export function WalletCashOutPanel(_props: WalletPanelProps) {
             </p>
             <p className="text-xs text-gray-400 flex items-center gap-1">
               <Clock className="w-3 h-3" />
-              Platform fee 2% (display of the server fee, not a second rate). Min 15 CC on the
-              cash-out flow.
+              Platform fee 2%. Minimum 15 CC. Eligible now:{' '}
+              {(summary?.eligibleCashOut ?? 0).toLocaleString()} CC
+              {summary && summary.onHold > 0
+                ? ` · ${summary.onHold.toLocaleString()} CC still settling`
+                : ''}
+              .
             </p>
           </div>
         </div>
       </section>
 
+      <section className="ledger-panel px-5 py-5" aria-label="Account security">
+        <h3 className={ds.heading3}>Before you connect a bank</h3>
+        {twoFactorOn === false ? (
+          <p className="mt-2 text-sm ledger-secondary">
+            Two-factor authentication is <span className="ledger-brass">off</span> on this
+            account. Turn it on before cash-out setup — it is the lock on the door your
+            earnings leave through.{' '}
+            <Link href="/lenses/settings" className="ledger-brass underline">
+              Open Settings to enable two-factor
+            </Link>
+          </p>
+        ) : twoFactorOn === true ? (
+          <p className="mt-2 text-sm ledger-secondary">
+            Two-factor authentication is on. Keep your recovery codes somewhere safe — they are
+            how you get back in if you lose your phone.
+          </p>
+        ) : (
+          <p className="mt-2 text-sm ledger-secondary">
+            Make sure two-factor authentication is on before cash-out setup.{' '}
+            <Link href="/lenses/settings" className="ledger-brass underline">
+              Check in Settings
+            </Link>
+          </p>
+        )}
+        <p className="mt-2 text-xs ledger-muted">
+          Concord will never ask for your password, a two-factor code, or a CC payment to
+          &ldquo;release&rdquo; a cash-out. Anyone who does is scamming you — stop and report
+          them.
+        </p>
+      </section>
+
       {connectLoading && <Skeleton variant="block" height={220} />}
       {!connectLoading && !onboarded && <StripeConnectPanel />}
       {!connectLoading && onboarded && (
-        <div className={ds.panel}>
+        <div className="ledger-panel px-5 py-5">
           <WithdrawFlow mode="inline" balance={balance} onSuccess={invalidate} />
         </div>
       )}
 
       {(earnings.totalEarned > 0 || totalCredits > 0) && (
-        <section className={ds.panel}>
+        <section className="ledger-panel px-5 py-5">
           <div className="flex items-center gap-2 mb-4">
             <TrendingUp className="w-5 h-5" style={{ color: 'var(--lens-secondary)' }} />
             <h3 className={ds.heading3}>Earnings</h3>
@@ -107,8 +156,12 @@ export function WalletCashOutPanel(_props: WalletPanelProps) {
         </section>
       )}
 
-      <section className={ds.panel}>
-        <BountiesAndFutures />
+      <section className="ledger-panel px-5 py-5" aria-label="Fees">
+        <FeeTable fees={summary?.fees} />
+      </section>
+
+      <section className="ledger-panel px-5 py-5" aria-label="Funding notes">
+        <FundingNotes />
       </section>
     </div>
   );
