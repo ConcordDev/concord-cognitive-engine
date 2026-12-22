@@ -270,7 +270,7 @@ export function ledgerSummary(db, userId) {
     FROM (
       SELECT type, created_at,
              CAST(ROUND(net * 100) AS INTEGER) AS cents,
-             created_at > datetime('now', '-${WITHDRAWAL_HOLD_HOURS} hours') AS pending
+             created_at > datetime('now', ?) AS pending
       FROM economy_ledger
       WHERE to_user_id = ?
         AND status = 'complete'
@@ -280,7 +280,7 @@ export function ledgerSummary(db, userId) {
               AND json_extract(metadata_json, '$.role') IN ('creative_royalty_cascade', 'royalty'))
         )
     )
-  `).get(userId);
+  `).get(`-${WITHDRAWAL_HOLD_HOURS} hours`, userId);
 
   const salesPending = row.sales_pending_cents;
   const salesAvailable = row.sales_available_cents;
