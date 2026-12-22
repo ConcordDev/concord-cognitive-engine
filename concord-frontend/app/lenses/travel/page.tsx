@@ -175,7 +175,7 @@ export default function TravelLensPage() {
               </div>
               <ZippopotamPanel domain="travel" />
               <ParksPanel />
-              <LensFeedButton domain="travel" label="Import real country travel guides (REST Countries → DTUs)" />
+              <LensFeedButton domain="travel" label="Country travel guides" />
             </div>
           )}
 

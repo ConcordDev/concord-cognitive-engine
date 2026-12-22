@@ -128,7 +128,7 @@ export function MarketplaceApp() {
         Balance: <span className="font-mono font-semibold text-white">{ccBalance.toLocaleString()} CC</span>
       </span>
       <div className="lens-marketplace relative min-h-full space-y-5 px-4 pb-28 pt-6 sm:px-6 lg:px-8" data-lens-theme="marketplace">
-        <header className="flex items-start justify-between gap-4">
+        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <div className="min-w-0">
             <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Marketplace</h1>
           </div>
@@ -197,7 +197,7 @@ export function MarketplaceApp() {
           type="button"
           onClick={() => { m.setTab('sell'); m.setShowNewListing(true); }}
           title="New listing (N)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="fixed bottom-40 right-4 z-30 inline-flex md:bottom-8 md:right-8 items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
         >
           <Plus className="h-4 w-4" />
           New listing

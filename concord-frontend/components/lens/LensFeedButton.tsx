@@ -34,8 +34,8 @@ export function LensFeedButton({ domain, label, compact = false, errorText }: { 
     const status = err
       ? err
       : result
-        ? `Ingested ${result.ingested} new DTU${result.ingested === 1 ? '' : 's'} from ${result.source}${result.skipped > 0 ? ` · ${result.skipped} already seen` : ''} — saved to My Vault`
-        : 'Ingest real items from a free public source as DTUs — saved to My Vault';
+        ? `Saved ${result.ingested} new item${result.ingested === 1 ? '' : 's'} from ${result.source} to My Vault${result.skipped > 0 ? ` · ${result.skipped} already there` : ''}`
+        : 'Get real items from a free public source and save them to My Vault';
     return (
       <span className="inline-flex items-center gap-1.5">
         <button
@@ -45,7 +45,7 @@ export function LensFeedButton({ domain, label, compact = false, errorText }: { 
           className="inline-flex items-center gap-1.5 rounded-md border border-white/10 px-2.5 py-1 text-[12px] text-zinc-300 hover:border-white/20 hover:text-white disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Rss className="h-3.5 w-3.5 text-emerald-400" />}
-          {label || 'Pull feed'}
+          {label || 'Get latest'}
         </button>
         {(result || err) && (
           <span className={`text-[11px] ${err ? 'text-rose-400' : 'text-emerald-300'}`} role="status">
@@ -61,20 +61,20 @@ export function LensFeedButton({ domain, label, compact = false, errorText }: { 
       <div className="flex items-center gap-2">
         <Rss className="w-4 h-4 text-emerald-400" />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold text-zinc-100">{label || 'Live data feed'}</p>
-          <p className="text-[10px] text-zinc-400">Ingests real items from a free public source as DTUs — saved to My Vault.</p>
+          <p className="text-xs font-bold text-zinc-100">{label || 'Latest from public sources'}</p>
+          <p className="text-[10px] text-zinc-400">Gets real items from a free public source and saves them to My Vault.</p>
         </div>
         <button onClick={pull} disabled={busy}
           className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-50 inline-flex items-center gap-1">
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Rss className="w-3.5 h-3.5" />}
-          Pull feed
+          Get latest
         </button>
       </div>
       {result && (
         <p className="mt-2 text-[11px] text-emerald-300 inline-flex items-center gap-1">
           <Check className="w-3 h-3" />
-          Ingested {result.ingested} new DTU{result.ingested === 1 ? '' : 's'} from {result.source} — saved to My Vault
-          {result.skipped > 0 && <span className="text-zinc-400"> · {result.skipped} already seen</span>}
+          Saved {result.ingested} new item{result.ingested === 1 ? '' : 's'} from {result.source} to My Vault
+          {result.skipped > 0 && <span className="text-zinc-400"> · {result.skipped} already there</span>}
         </p>
       )}
       {err && <p className="mt-2 text-[11px] text-rose-400">{errorText || err}</p>}

@@ -38,43 +38,44 @@ const DOMAIN_TABS = [
   { id: 'reasoning', label: 'Reasoning', path: '/lenses/reasoning' },
 ];
 
-// WorkspaceTabs omits the active lens from the strip (FIX-staking-001: the
-// page heading names it once), so no tab is active and the FIRST visible tab
-// is the single Tab stop (roving-tabs: first when none is active).
-describe('FIX-answers-005 (b) — WorkspaceTabs domain strip roves', () => {
-  it('only the first visible tab is a Tab stop; the active lens is not in the strip', () => {
-    render(<WorkspaceTabs tabs={DOMAIN_TABS} activePath="/lenses/answers" label="Research workspace navigation" />);
-    expect(screen.queryByRole('link', { name: 'The Answers' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Research' }).tabIndex).toBe(0);
-    expect(screen.getByRole('link', { name: 'Paper' }).tabIndex).toBe(-1);
-    expect(screen.getByRole('link', { name: 'Reasoning' }).tabIndex).toBe(-1);
-  });
-
-  it('ArrowRight wraps focus to the first tab and follows it; ArrowLeft wraps back', () => {
-    const followed: string[] = [];
+// The strip is now a "More in <workspace>" button whose panel lists the related
+// lenses. Arrow keys still move between them; in a panel they must not follow
+// the link landed on, or a visitor could never reach the second one.
+describe('FIX-answers-005 (b) — the related-lens panel is arrow-navigable', () => {
+  function open(activePath: string, followed: string[] = []) {
     render(
-      <div onClick={(e) => { e.preventDefault(); followed.push((e.target as HTMLElement).textContent ?? ''); }}>
-        <WorkspaceTabs tabs={DOMAIN_TABS} activePath="/lenses/answers" label="Research workspace navigation" />
+      <div onClick={(e) => { e.preventDefault(); if ((e.target as HTMLElement).closest('a')) followed.push((e.target as HTMLElement).textContent ?? ''); }}>
+        <WorkspaceTabs tabs={DOMAIN_TABS} activePath={activePath} label="Research workspace navigation" />
       </div>,
     );
-    const last = screen.getByRole('link', { name: 'Reasoning' });
-    last.focus();
-    fireEvent.keyDown(last, { key: 'ArrowRight' });
+    fireEvent.click(screen.getByRole('button', { name: 'More in Research' }));
+  }
+
+  it('opening focuses the first related lens; the current lens is not listed', () => {
+    open('/lenses/answers');
+    expect(screen.queryByRole('link', { name: 'The Answers' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Research' }));
-    expect(followed).toEqual(['Research']);
-    const first = screen.getByRole('link', { name: 'Research' });
-    fireEvent.keyDown(first, { key: 'ArrowLeft' });
+  });
+
+  it('arrows wrap and move focus without following a link', () => {
+    const followed: string[] = [];
+    open('/lenses/answers', followed);
+    const nav = screen.getByRole('navigation');
+    fireEvent.keyDown(nav, { key: 'ArrowUp' });
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Reasoning' }));
-    expect(followed).toEqual(['Research', 'Reasoning']);
+    fireEvent.keyDown(nav, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Research' }));
+    fireEvent.keyDown(nav, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Paper' }));
+    expect(followed).toEqual([]);
   });
 
   it('Home and End jump to the ends', () => {
-    render(<WorkspaceTabs tabs={DOMAIN_TABS} activePath="/lenses/paper" label="Research workspace navigation" />);
-    const mid = screen.getByRole('link', { name: 'The Answers' });
-    mid.focus();
-    fireEvent.keyDown(mid, { key: 'End' });
+    open('/lenses/paper');
+    const nav = screen.getByRole('navigation');
+    fireEvent.keyDown(nav, { key: 'End' });
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Reasoning' }));
-    fireEvent.keyDown(mid, { key: 'Home' });
+    fireEvent.keyDown(nav, { key: 'Home' });
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Research' }));
   });
 });

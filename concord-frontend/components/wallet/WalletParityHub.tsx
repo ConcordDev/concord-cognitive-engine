@@ -141,7 +141,8 @@ async function resolvePerson(raw: string): Promise<string | null> {
   if (!q) return null;
   try {
     const r = await api.get('/api/economy/resolve-recipient', { params: { q } });
-    return r.data?.ok && r.data?.user?.id ? String(r.data.user.id) : null;
+    const id = r.data?.ok ? r.data?.user?.id : null;
+    return id ? String(id) : null;
   } catch {
     return null;
   }

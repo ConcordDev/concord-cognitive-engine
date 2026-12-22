@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { WorkspaceTabs } from '@/components/common/WorkspaceTabs';
 
 describe('FIX-staking-012 return — workspace tab height', () => {
@@ -23,7 +23,10 @@ describe('FIX-staking-012 return — workspace tab height', () => {
         ]}
       />,
     );
-    // FIX-staking-001: the active tab (Staking) is omitted from the strip; the
+    const button = screen.getByRole('button', { name: 'More in Staking' });
+    expect(button.className).toContain('h-11');
+    fireEvent.click(button);
+    // FIX-staking-001: the current lens (Staking) is omitted from the list; the
     // visible sibling tab is the one whose target height is pinned.
     expect(screen.queryByRole('link', { name: 'Staking' })).toBeNull();
     const link = screen.getByRole('link', { name: 'Markets' });

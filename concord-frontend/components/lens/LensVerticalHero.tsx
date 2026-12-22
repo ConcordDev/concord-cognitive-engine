@@ -226,11 +226,6 @@ export function LensVerticalHero({
           <span className="text-[10px] uppercase tracking-wider text-emerald-400 font-mono px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/10">
             workspace
           </span>
-          {manifest?.dataTier && (
-            <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-mono">
-              {manifest.dataTier}
-            </span>
-          )}
         </div>
       </header>
 

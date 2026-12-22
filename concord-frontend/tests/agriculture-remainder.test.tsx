@@ -114,8 +114,8 @@ describe('AgricultureFeedPanel — F3 the section lists what Pull ingests', () =
     });
     wrap(<AgricultureFeedPanel />);
     expect(await screen.findByText('No live feed items yet')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Pull feed/ }));
-    expect(await screen.findByText(/Ingested 1 new DTU from worldbank-crop-yields · 12 already seen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Get latest/ }));
+    expect(await screen.findByText(/Saved 1 new item from worldbank-crop-yields · 12 already seen/)).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Cereal yield: France (2022)')).toBeTruthy());
   });
 });

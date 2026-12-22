@@ -38,6 +38,8 @@ export interface ClientConfig {
     artUi?: boolean;
     skillForge?: boolean;
     concordLinkSystem?: boolean;
+    /** false: paid sales are off. undefined: not known yet, so say nothing about it. */
+    moneyLive?: boolean;
   };
 }
 
@@ -81,17 +83,15 @@ function deepMerge(base: ClientConfig, over: Partial<ClientConfig> | null | unde
 async function fetchConfig(): Promise<ClientConfig> {
   if (_cached) return _cached;
   if (_inflight) return _inflight;
+  const path = typeof window !== 'undefined' ? window.location.pathname : '';
+  const guestPublic =
+    path === '/' || path === '/explore' || path.startsWith('/explore/') ||
+    path === '/login' || path === '/register' || path === '/signup' || path === '/conkay/demo' || path.startsWith('/legal/');
+  // Not cached: the visitor may sign in without a reload, and the next
+  // component to ask must then get the real settings.
+  if (guestPublic) return CLIENT_CONFIG_DEFAULTS;
   _inflight = (async () => {
     try {
-      const path = typeof window !== 'undefined' ? window.location.pathname : '';
-      const guestPublic =
-        path === '/' || path === '/explore' || path.startsWith('/explore/') ||
-        path === '/login' || path === '/register' || path === '/signup' || path === '/conkay/demo' || path.startsWith('/legal/');
-      if (guestPublic) {
-        _cached = CLIENT_CONFIG_DEFAULTS;
-        for (const cb of _subscribers) cb(_cached);
-        return _cached;
-      }
       const j = await fetch('/api/config/client', { credentials: 'include' }).then((r) => r.json());
       _cached = j?.ok ? deepMerge(CLIENT_CONFIG_DEFAULTS, j.config) : CLIENT_CONFIG_DEFAULTS;
     } catch {

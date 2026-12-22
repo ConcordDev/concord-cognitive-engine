@@ -40,7 +40,7 @@ export function FeedItemsPanel() {
     <section className="mt-3 rounded-xl border border-white/10 bg-lattice-deep/40 p-4" aria-label="Feed-ingested products">
       <div className="flex items-center gap-2">
         <PackageSearch className="w-4 h-4 text-emerald-400" />
-        <h3 className="text-sm font-semibold text-gray-100">Ingested by the feed</h3>
+        <h3 className="text-sm font-semibold text-gray-100">Products from the feed</h3>
         <span className="text-[11px] text-gray-500">{items.length} item{items.length === 1 ? '' : 's'}</span>
         <button type="button" onClick={() => void load()} disabled={loading}
           className="ml-auto inline-flex items-center gap-1 text-[11px] text-gray-400 hover:text-emerald-300 disabled:opacity-50">
@@ -49,7 +49,7 @@ export function FeedItemsPanel() {
       </div>
       {items.length === 0 ? (
         <p className="mt-2 text-[11px] text-gray-500">
-          Nothing ingested yet. Pull the live product feed above and the items it creates — each one a DTU in your library — will be listed here.
+          Nothing here yet. Get the live product feed above and what it brings in will be listed here.
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-white/5">

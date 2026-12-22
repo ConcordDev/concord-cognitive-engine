@@ -8,6 +8,7 @@ import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { WgerFeedPanel } from '@/components/fitness/WgerFeedPanel';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
+import { platformSkin } from '@/components/lens/skins/platform';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { FitnessFeed } from '@/components/fitness/FitnessFeed';
 import { CommunityRedditSlot } from '@/lib/community/CommunityRedditSlot';
@@ -936,21 +937,22 @@ export default function FitnessApp() {
 
   return (
     <LensShell lensId="fitness" asMain={false}>
+    <div className={platformSkin}>
 
       <DepthBadge lensId="fitness" size="sm" className="ml-2" />
     <NorthStarFrame
       lensId="fitness"
       crumb="Fitness"
-      subtitle="A personal training log and a coach's client app in one place: workouts, heart-rate zones, recovery, rings, AI plans, routes, and the full coaching book."
+      subtitle="Log your training, or run your coaching clients."
       actions={(
         <>
           <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
           {runAction.isPending && <span className="text-xs text-red-400 animate-pulse">Running...</span>}
           <button onClick={() => { setSurface('coaching'); setActiveTab('Activity'); }}
-            className={cn(ds.btnSecondary, surface === 'coaching' && activeTab === 'Activity' && 'bg-orange-500/20 border-orange-500/40 text-orange-400')}>
+            className={cn(ds.btnSecondary, 'inline-flex items-center gap-2', surface === 'coaching' && activeTab === 'Activity' && 'bg-orange-500/20 border-orange-500/40 text-orange-400')}>
             <Flame className="w-4 h-4" /> Daily Tracker
           </button>
-          <button onClick={() => setShowBodyComp(true)} className={ds.btnSecondary}>
+          <button onClick={() => setShowBodyComp(true)} className={cn(ds.btnSecondary, 'inline-flex items-center gap-2')}>
             <Calculator className="w-4 h-4" /> Body Comp Tools
           </button>
         </>
@@ -2433,6 +2435,7 @@ export default function FitnessApp() {
     </div>
       <section className="mt-4"><LensFeedButton domain="fitness" label="Live exercise feed" /></section>
     </NorthStarFrame>
+    </div>
     </LensShell>
   );
 }
