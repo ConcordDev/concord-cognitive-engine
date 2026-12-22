@@ -14,6 +14,11 @@ function sportsDbKey() {
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
+import { listSports, findLeague } from "../lib/sports/registry.js";
+import { ESPN_DOWN, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
+import { readTeamPage } from "../lib/sports/teams.js";
+import { readPlayerPage } from "../lib/sports/players.js";
+import { todayFor, todayEverywhere, safeZone, localDay } from "../lib/sports/today.js";
 
 const SPORTSDB_BASE = "https://www.thesportsdb.com/api/v1/json";
 const ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports";
@@ -22,21 +27,15 @@ const ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports";
 // conference groups with standings.entries.
 const ESPN_V2 = "https://site.api.espn.com/apis/v2/sports";
 
-// ESPN sport-slug → API path. Shared by scoreboard, schedule, news,
-// game-summary, standings, roster macros.
-const ESPN_SPORT_PATH = {
-  nba:   "basketball/nba",
-  wnba:  "basketball/wnba",
-  ncaab: "basketball/mens-college-basketball",
-  ncaaf: "football/college-football",
-  nfl:   "football/nfl",
-  mlb:   "baseball/mlb",
-  nhl:   "hockey/nhl",
-};
+// The older actions name a league in `sport` ("nba"), except soccer, which
+// names it in `league`. Both go through the registry, so a code that isn't a
+// known league never reaches an ESPN address.
+const ESPN_CODES = ["nba", "wnba", "ncaab", "ncaaf", "nfl", "mlb", "nhl"];
 function espnPathFor(sport, league) {
   const k = String(sport || "").toLowerCase().trim();
-  if (k === "soccer") return `soccer/${league || "eng.1"}`;
-  return ESPN_SPORT_PATH[k] || null;
+  if (k !== "soccer") return ESPN_CODES.includes(k) ? findLeague(k).league.path : null;
+  const found = findLeague(String(league || "eng.1"));
+  return found?.sport.id === "soccer" ? found.league.path : null;
 }
 
 // YYYYMMDD is a calendar day in local time. `new Date("YYYY-MM-DD")` is UTC
@@ -272,22 +271,11 @@ export default function registerSportsActions(registerLensAction) {
   registerLensAction("sports", "scoreboard", async (_ctx, _artifact, params = {}) => {
     const sport = String(params.sport || "").toLowerCase().trim();
     if (!sport) return { ok: false, error: "sport required (e.g. 'nba', 'nfl', 'mlb', 'nhl', 'soccer')" };
-    const SPORT_TO_PATH = {
-      nba:   "basketball/nba",
-      wnba:  "basketball/wnba",
-      ncaab: "basketball/mens-college-basketball",
-      nfl:   "football/nfl",
-      mlb:   "baseball/mlb",
-      nhl:   "hockey/nhl",
-      soccer: params.league ? `soccer/${params.league}` : "soccer/eng.1",
-    };
-    const path = SPORT_TO_PATH[sport];
-    if (!path) return { ok: false, error: `unsupported sport: ${sport} (try: ${Object.keys(SPORT_TO_PATH).join(", ")})` };
+    const path = espnPathFor(sport, params.league);
+    if (!path) return { ok: false, error: `unsupported sport: ${sport} (try: ${ESPN_CODES.join(", ")}, soccer)` };
     const date = params.date && /^\d{8}$/.test(String(params.date)) ? `?dates=${params.date}` : "";
     try {
-      const r = await fetch(`${ESPN_SCOREBOARD}/${path}/scoreboard${date}`);
-      if (!r.ok) throw new Error(`espn ${r.status}`);
-      const data = await r.json();
+      const data = await cachedFetchJson(`${ESPN_SCOREBOARD}/${path}/scoreboard${date}`, { ttlMs: 30_000 });
       const events = (data.events || []).map((ev) => {
         const competition = ev.competitions?.[0] || {};
         const teams = (competition.competitors || []).map((c) => ({
@@ -315,10 +303,10 @@ export default function registerSportsActions(registerLensAction) {
       });
       return {
         ok: true,
-        result: { events, eventCount: events.length, sport, path, date: params.date || "today", source: "espn-scoreboard" },
+        result: { events, eventCount: events.length, sport, path, date: params.date || "today", source: "espn-scoreboard", fetchedAt: new Date().toISOString() },
       };
     } catch (e) {
-      return { ok: false, error: `espn unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, error: ESPN_DOWN };
     }
   });
 
@@ -362,7 +350,42 @@ export default function registerSportsActions(registerLensAction) {
   }
 
   // ── Followed teams ──────────────────────────────────────────────────
+  // With a teamId: a real ESPN team, set by `following` (so a double tap can't
+  // undo itself), named by ESPN rather than the caller. `replaces` drops the
+  // old typed-in follow it was matched from.
+  // With only a name: the original toggle, kept for existing callers.
+  const FOLLOW_LIMIT = 60;
+  async function followTeam(ctx, params) {
+    const s = getSportsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "Pick a league first." };
+    const league = found.league.id, teamId = String(params.teamId);
+    const teams = spListB(s.teams, spAid(ctx));
+    const at = () => teams.findIndex((t) => t.teamId === teamId && t.league === league);
+    if (params.following === false) {
+      const i = at();
+      if (i >= 0) { teams.splice(i, 1); saveSportsState(); }
+      return { ok: true, result: { league, teamId, following: false } };
+    }
+    let team;
+    try { team = (await readTeams(found)).teams.find((t) => t.id === teamId); }
+    catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+    if (!team) return { ok: false, error: `That team isn't in ${found.league.name}.` };
+    if (at() < 0) {
+      if (teams.length >= FOLLOW_LIMIT) return { ok: false, error: `You can follow up to ${FOLLOW_LIMIT} teams.` };
+      teams.push({
+        id: spId("tm"), kind: "team", sport: found.sport.id, league, teamId,
+        name: team.name, abbrev: team.abbrev, logo: team.logo, createdAt: spNow(),
+      });
+    }
+    const old = params.replaces ? teams.findIndex((t) => t.id === params.replaces && !t.teamId) : -1;
+    if (old >= 0) teams.splice(old, 1);
+    saveSportsState();
+    return { ok: true, result: { league, teamId, name: team.name, following: true } };
+  }
+
   registerLensAction("sports", "team-follow", (ctx, _a, params = {}) => {
+    if (params.teamId != null) return followTeam(ctx, params);
     const s = getSportsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const name = spClean(params.name, 80);
     if (!name) return { ok: false, error: "team name required" };
@@ -383,6 +406,123 @@ export default function registerSportsActions(registerLensAction) {
   registerLensAction("sports", "team-list", (ctx, _a, _params = {}) => {
     const s = getSportsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     return { ok: true, result: { teams: s.teams.get(spAid(ctx)) || [] } };
+  });
+
+  // ── One lens, many sports ───────────────────────────────────────────
+  // These never name a sport. lib/sports/registry.js says which exist, and
+  // each sport's own module shapes its board and its game page. The ones
+  // marked guestRead are public scores with nobody's data in them, so signed-out
+  // visitors can read them (mirrored in the frontend's lib/guest-constants.ts).
+
+  // params: { counts?: boolean, tz } — counts adds games live now, games on the
+  // viewer's today, and the next start (a sport out of season has one months
+  // away). null counts mean ESPN didn't answer, which isn't the same as none.
+  registerLensAction("sports", "sport-catalog", async (_ctx, _a, params = {}) => {
+    const sports = await Promise.all(listSports().map(async (sport) => {
+      const out = {
+        id: sport.id, name: sport.name, experience: sport.experience, follows: sport.follows, nav: sport.nav,
+        leagues: sport.leagues.map((l) => ({ id: l.id, name: l.name })),
+      };
+      if (params.counts !== true) return out;
+      const boards = await Promise.allSettled(sport.leagues.map((league) => readBoard({ sport, league })));
+      const answered = boards.filter((b) => b.status === "fulfilled").map((b) => b.value.events);
+      const events = answered.flat();
+      const tz = safeZone(params.tz), day = localDay(Date.now(), tz);
+      const ahead = events.filter((e) => e.state === "scheduled" && Date.parse(e.start) > Date.now()).map((e) => e.start).sort();
+      return {
+        ...out,
+        live: answered.length ? events.filter((e) => e.state === "live").length : null,
+        today: answered.length ? events.filter((e) => localDay(Date.parse(e.start), tz) === day).length : null,
+        nextStart: ahead[0] || null,
+      };
+    }));
+    return { ok: true, result: { sports, fetchedAt: spNow() } };
+  }, { guestRead: true });
+
+  // params: { league, date?: YYYYMMDD }
+  registerLensAction("sports", "sport-board", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const date = /^\d{8}$/.test(String(params.date || "")) ? String(params.date) : null;
+    try {
+      const board = await readBoard(found, date);
+      return { ok: true, result: { sport: found.sport.id, league: found.league.id, leagueName: found.league.name, nav: found.sport.nav, ...board, source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, eventId }
+  registerLensAction("sports", "sport-event", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const eventId = String(params.eventId || "");
+    if (!/^\d{1,20}$/.test(eventId)) return { ok: false, error: "That isn't a game id." };
+    try {
+      return { ok: true, result: { ...(await readEvent(found, eventId)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, teamId }
+  registerLensAction("sports", "sport-team", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const teamId = String(params.teamId || "");
+    if (!/^\d{1,20}$/.test(teamId)) return { ok: false, error: "That isn't a team id." };
+    try {
+      return { ok: true, result: { ...(await readTeamPage(found, teamId)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, athleteId }, not playerId, which the site reserves for the signed-in person. One player's season, career and last few games.
+  registerLensAction("sports", "sport-player", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const athleteId = String(params.athleteId || "");
+    if (!/^\d{1,20}$/.test(athleteId)) return { ok: false, error: "That isn't a player id." };
+    try {
+      return { ok: true, result: { ...(await readPlayerPage(found, athleteId)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, q? }, or { q } alone to search every league
+  registerLensAction("sports", "espn-teams", async (_ctx, _a, params = {}) => {
+    const everywhere = spClean(params.q, 60).toLowerCase();
+    if (!params.league && everywhere.length >= 2) {
+      const failed = [];
+      const lists = await Promise.all(listSports().flatMap((sport) => sport.leagues.map(async (league) => {
+        try {
+          const { teams } = await readTeams({ sport, league });
+          return teams.filter((t) => `${t.name} ${t.abbrev || ""}`.toLowerCase().includes(everywhere))
+            .map((t) => ({ ...t, sport: sport.id, league: league.id, leagueName: league.name }));
+        } catch { failed.push(league.name); return null; }
+      })));
+      if (lists.every((l) => l === null)) return { ok: false, reason: "source_down", error: ESPN_DOWN };
+      return { ok: true, result: { teams: lists.flatMap((l) => l || []).slice(0, 60), failed } };
+    }
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    try {
+      const { teams, fetchedAt } = await readTeams(found);
+      const q = spClean(params.q, 60).toLowerCase();
+      const hits = q ? teams.filter((t) => `${t.name} ${t.abbrev || ""}`.toLowerCase().includes(q)) : teams;
+      const tagged = hits.map((t) => ({ ...t, sport: found.sport.id, league: found.league.id, leagueName: found.league.name }));
+      return { ok: true, result: { league: found.league.id, sport: found.sport.id, teams: tagged, failed: [], fetchedAt } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { tz }
+  registerLensAction("sports", "all-scores", async (_ctx, _a, params = {}) => {
+    const { allFailed, ...day } = await todayEverywhere(params.tz);
+    if (allFailed) return { ok: false, reason: "source_down", error: ESPN_DOWN };
+    return { ok: true, result: day };
+  }, { guestRead: true });
+
+  // params: { tz: IANA zone } — today is the viewer's day, not the server's.
+  registerLensAction("sports", "today", async (ctx, _a, params = {}) => {
+    const s = getSportsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const teams = s.teams.get(spAid(ctx)) || [];
+    const { allFailed, ...day } = await todayFor(teams.filter((t) => t.teamId), params.tz);
+    if (allFailed) return { ok: false, reason: "source_down", error: ESPN_DOWN };
+    return { ok: true, result: { ...day, follows: teams.filter((t) => t.teamId), unmatched: teams.filter((t) => !t.teamId) } };
   });
 
   registerLensAction("sports", "team-news-add", (ctx, _a, params = {}) => {
@@ -830,7 +970,7 @@ export default function registerSportsActions(registerLensAction) {
   // last-play. params: { sport, league?, eventId }
   registerLensAction("sports", "espn-game-summary", async (_ctx, _a, params = {}) => {
     const path = espnPathFor(params.sport, params.league);
-    if (!path) return { ok: false, error: `unsupported sport (try: ${Object.keys(ESPN_SPORT_PATH).join(", ")}, soccer)` };
+    if (!path) return { ok: false, error: `unsupported sport (try: ${ESPN_CODES.join(", ")}, soccer)` };
     const eventId = String(params.eventId || "").trim();
     if (!eventId) return { ok: false, error: "eventId required" };
     try {
@@ -876,7 +1016,7 @@ export default function registerSportsActions(registerLensAction) {
         },
       };
     } catch (e) {
-      return { ok: false, error: `espn unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, error: ESPN_DOWN };
     }
   });
 
@@ -888,7 +1028,7 @@ export default function registerSportsActions(registerLensAction) {
   // and a completed copy wins. params: { sport, league?, days? (1-14), date? }
   registerLensAction("sports", "espn-schedule", async (_ctx, _a, params = {}) => {
     const path = espnPathFor(params.sport, params.league);
-    if (!path) return { ok: false, error: `unsupported sport (try: ${Object.keys(ESPN_SPORT_PATH).join(", ")}, soccer)` };
+    if (!path) return { ok: false, error: `unsupported sport (try: ${ESPN_CODES.join(", ")}, soccer)` };
     const days = Math.max(1, Math.min(14, Math.round(spNum(params.days, 7))));
     const start = params.date && /^\d{8}$/.test(String(params.date))
       ? calendarDay(params.date)
@@ -896,14 +1036,17 @@ export default function registerSportsActions(registerLensAction) {
     const fromDay = formatDay(shiftCalendarDays(start, -(days - 1)));
     const toDay = formatDay(shiftCalendarDays(start, days - 1));
     try {
-      const fixtures = [];
-      for (let i = -(days - 1); i <= (days - 1); i++) {
-        const d = shiftCalendarDays(start, i);
-        const day = formatDay(d);
-        let data;
+      const wanted = [];
+      for (let i = -(days - 1); i <= (days - 1); i++) wanted.push(formatDay(shiftCalendarDays(start, i)));
+      const boards = await Promise.all(wanted.map(async (day) => {
         try {
-          data = await cachedFetchJson(`${ESPN_SCOREBOARD}/${path}/scoreboard?dates=${day}`, { ttlMs: 300_000 });
-        } catch { continue; }
+          return { day, data: await cachedFetchJson(`${ESPN_SCOREBOARD}/${path}/scoreboard?dates=${day}`, { ttlMs: 300_000 }) };
+        } catch { return { day, data: null }; }
+      }));
+      const missingDays = boards.filter((b) => !b.data).map((b) => b.day);
+      if (missingDays.length === wanted.length) return { ok: false, reason: "source_down", error: ESPN_DOWN };
+      const fixtures = [];
+      for (const { day, data } of boards) {
         for (const ev of data?.events || []) {
           const comp = ev.competitions?.[0] || {};
           const cs = (comp.competitors || []);
@@ -930,11 +1073,11 @@ export default function registerSportsActions(registerLensAction) {
         result: {
           fixtures: unique, count: unique.length,
           upcoming: unique.filter((f) => !f.completed && f.state !== "post").length,
-          sport: String(params.sport).toLowerCase(), days, fromDay, toDay, source: "espn-scoreboard",
+          sport: String(params.sport).toLowerCase(), days, fromDay, toDay, missingDays, source: "espn-scoreboard",
         },
       };
     } catch (e) {
-      return { ok: false, error: `espn unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, error: ESPN_DOWN };
     }
   });
 
@@ -942,7 +1085,7 @@ export default function registerSportsActions(registerLensAction) {
   // params: { sport, league? }
   registerLensAction("sports", "espn-standings", async (_ctx, _a, params = {}) => {
     const path = espnPathFor(params.sport, params.league);
-    if (!path) return { ok: false, error: `unsupported sport (try: ${Object.keys(ESPN_SPORT_PATH).join(", ")}, soccer)` };
+    if (!path) return { ok: false, error: `unsupported sport (try: ${ESPN_CODES.join(", ")}, soccer)` };
     try {
       const data = await cachedFetchJson(
         `${ESPN_V2}/${path}/standings`, { ttlMs: 600_000 },
@@ -976,6 +1119,7 @@ export default function registerSportsActions(registerLensAction) {
         for (const c of node.children || []) walk(c);
       };
       for (const c of data?.children || [data]) walk(c);
+      if (groups.length === 0) return { ok: false, reason: "no_table", error: "espn has no standings for this league right now." };
       return {
         ok: true,
         result: { groups, groupCount: groups.length, sport: String(params.sport).toLowerCase(), source: "espn-standings" },
@@ -989,7 +1133,7 @@ export default function registerSportsActions(registerLensAction) {
   // params: { sport, league?, limit? }
   registerLensAction("sports", "espn-news", async (_ctx, _a, params = {}) => {
     const path = espnPathFor(params.sport, params.league);
-    if (!path) return { ok: false, error: `unsupported sport (try: ${Object.keys(ESPN_SPORT_PATH).join(", ")}, soccer)` };
+    if (!path) return { ok: false, error: `unsupported sport (try: ${ESPN_CODES.join(", ")}, soccer)` };
     const limit = Math.max(1, Math.min(30, Math.round(spNum(params.limit, 12))));
     try {
       const data = await cachedFetchJson(
@@ -1008,7 +1152,7 @@ export default function registerSportsActions(registerLensAction) {
         result: { articles, count: articles.length, sport: String(params.sport).toLowerCase(), source: "espn-news" },
       };
     } catch (e) {
-      return { ok: false, error: `espn unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      return { ok: false, error: ESPN_DOWN };
     }
   });
 

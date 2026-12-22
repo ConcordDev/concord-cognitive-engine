@@ -1,0 +1,462 @@
+{
+ "sports": [
+  {
+   "leagues": [
+    {
+     "teams": [
+      {
+       "team": {
+        "abbreviation": "ATL",
+        "displayName": "Atlanta Hawks",
+        "id": "1",
+        "location": "Atlanta",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/atl.png"
+         }
+        ],
+        "name": "Hawks",
+        "shortDisplayName": "Hawks"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "BOS",
+        "displayName": "Boston Celtics",
+        "id": "2",
+        "location": "Boston",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/bos.png"
+         }
+        ],
+        "name": "Celtics",
+        "shortDisplayName": "Celtics"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "BKN",
+        "displayName": "Brooklyn Nets",
+        "id": "17",
+        "location": "Brooklyn",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png"
+         }
+        ],
+        "name": "Nets",
+        "shortDisplayName": "Nets"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "CHA",
+        "displayName": "Charlotte Hornets",
+        "id": "30",
+        "location": "Charlotte",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/cha.png"
+         }
+        ],
+        "name": "Hornets",
+        "shortDisplayName": "Hornets"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "CHI",
+        "displayName": "Chicago Bulls",
+        "id": "4",
+        "location": "Chicago",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/chi.png"
+         }
+        ],
+        "name": "Bulls",
+        "shortDisplayName": "Bulls"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "CLE",
+        "displayName": "Cleveland Cavaliers",
+        "id": "5",
+        "location": "Cleveland",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/cle.png"
+         }
+        ],
+        "name": "Cavaliers",
+        "shortDisplayName": "Cavaliers"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "DAL",
+        "displayName": "Dallas Mavericks",
+        "id": "6",
+        "location": "Dallas",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/dal.png"
+         }
+        ],
+        "name": "Mavericks",
+        "shortDisplayName": "Mavericks"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "DEN",
+        "displayName": "Denver Nuggets",
+        "id": "7",
+        "location": "Denver",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/den.png"
+         }
+        ],
+        "name": "Nuggets",
+        "shortDisplayName": "Nuggets"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "DET",
+        "displayName": "Detroit Pistons",
+        "id": "8",
+        "location": "Detroit",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/det.png"
+         }
+        ],
+        "name": "Pistons",
+        "shortDisplayName": "Pistons"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "GS",
+        "displayName": "Golden State Warriors",
+        "id": "9",
+        "location": "Golden State",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/gs.png"
+         }
+        ],
+        "name": "Warriors",
+        "shortDisplayName": "Warriors"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "HOU",
+        "displayName": "Houston Rockets",
+        "id": "10",
+        "location": "Houston",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/hou.png"
+         }
+        ],
+        "name": "Rockets",
+        "shortDisplayName": "Rockets"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "IND",
+        "displayName": "Indiana Pacers",
+        "id": "11",
+        "location": "Indiana",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/ind.png"
+         }
+        ],
+        "name": "Pacers",
+        "shortDisplayName": "Pacers"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "LAC",
+        "displayName": "LA Clippers",
+        "id": "12",
+        "location": "LA",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/lac.png"
+         }
+        ],
+        "name": "Clippers",
+        "shortDisplayName": "Clippers"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "LAL",
+        "displayName": "Los Angeles Lakers",
+        "id": "13",
+        "location": "Los Angeles",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/lal.png"
+         }
+        ],
+        "name": "Lakers",
+        "shortDisplayName": "Lakers"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "MEM",
+        "displayName": "Memphis Grizzlies",
+        "id": "29",
+        "location": "Memphis",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/mem.png"
+         }
+        ],
+        "name": "Grizzlies",
+        "shortDisplayName": "Grizzlies"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "MIA",
+        "displayName": "Miami Heat",
+        "id": "14",
+        "location": "Miami",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/mia.png"
+         }
+        ],
+        "name": "Heat",
+        "shortDisplayName": "Heat"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "MIL",
+        "displayName": "Milwaukee Bucks",
+        "id": "15",
+        "location": "Milwaukee",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/mil.png"
+         }
+        ],
+        "name": "Bucks",
+        "shortDisplayName": "Bucks"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "MIN",
+        "displayName": "Minnesota Timberwolves",
+        "id": "16",
+        "location": "Minnesota",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/min.png"
+         }
+        ],
+        "name": "Timberwolves",
+        "shortDisplayName": "Timberwolves"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "NO",
+        "displayName": "New Orleans Pelicans",
+        "id": "3",
+        "location": "New Orleans",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/no.png"
+         }
+        ],
+        "name": "Pelicans",
+        "shortDisplayName": "Pelicans"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "NY",
+        "displayName": "New York Knicks",
+        "id": "18",
+        "location": "New York",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png"
+         }
+        ],
+        "name": "Knicks",
+        "shortDisplayName": "Knicks"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "OKC",
+        "displayName": "Oklahoma City Thunder",
+        "id": "25",
+        "location": "Oklahoma City",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/okc.png"
+         }
+        ],
+        "name": "Thunder",
+        "shortDisplayName": "Thunder"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "ORL",
+        "displayName": "Orlando Magic",
+        "id": "19",
+        "location": "Orlando",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/orl.png"
+         }
+        ],
+        "name": "Magic",
+        "shortDisplayName": "Magic"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "PHI",
+        "displayName": "Philadelphia 76ers",
+        "id": "20",
+        "location": "Philadelphia",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/phi.png"
+         }
+        ],
+        "name": "76ers",
+        "shortDisplayName": "76ers"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "PHX",
+        "displayName": "Phoenix Suns",
+        "id": "21",
+        "location": "Phoenix",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/phx.png"
+         }
+        ],
+        "name": "Suns",
+        "shortDisplayName": "Suns"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "POR",
+        "displayName": "Portland Trail Blazers",
+        "id": "22",
+        "location": "Portland",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/por.png"
+         }
+        ],
+        "name": "Trail Blazers",
+        "shortDisplayName": "Trail Blazers"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "SAC",
+        "displayName": "Sacramento Kings",
+        "id": "23",
+        "location": "Sacramento",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/sac.png"
+         }
+        ],
+        "name": "Kings",
+        "shortDisplayName": "Kings"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "SA",
+        "displayName": "San Antonio Spurs",
+        "id": "24",
+        "location": "San Antonio",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/sa.png"
+         }
+        ],
+        "name": "Spurs",
+        "shortDisplayName": "Spurs"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "TOR",
+        "displayName": "Toronto Raptors",
+        "id": "28",
+        "location": "Toronto",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/tor.png"
+         }
+        ],
+        "name": "Raptors",
+        "shortDisplayName": "Raptors"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "UTAH",
+        "displayName": "Utah Jazz",
+        "id": "26",
+        "location": "Utah",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/utah.png"
+         }
+        ],
+        "name": "Jazz",
+        "shortDisplayName": "Jazz"
+       }
+      },
+      {
+       "team": {
+        "abbreviation": "WSH",
+        "displayName": "Washington Wizards",
+        "id": "27",
+        "location": "Washington",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/wsh.png"
+         }
+        ],
+        "name": "Wizards",
+        "shortDisplayName": "Wizards"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

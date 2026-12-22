@@ -6,6 +6,12 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerSportsActions from "../domains/sports.js";
 import registerSpaceActions from "../domains/space.js";
+import { clearExternalFetchCache } from "../lib/external-fetch.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
+
+// sports.scoreboard goes through the shared cached fetch, whose guard looks up
+// DNS first; hand it whatever globalThis.fetch each test installs.
+__setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -23,6 +29,7 @@ before(() => {
 });
 
 beforeEach(() => {
+  clearExternalFetchCache();
   globalThis.fetch = async () => { throw new Error("network disabled in tests"); };
 });
 

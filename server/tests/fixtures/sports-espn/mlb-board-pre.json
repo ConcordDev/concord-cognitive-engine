@@ -1,0 +1,106 @@
+{
+ "day": {
+  "date": "2027-02-19"
+ },
+ "events": [
+  {
+   "id": "401917876",
+   "date": "2027-02-19T05:00Z",
+   "name": "Cleveland Guardians at Cincinnati Reds",
+   "shortName": "CLE @ CIN",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 1,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Scheduled",
+     "shortDetail": "TBD"
+    }
+   },
+   "season": {
+    "year": 2027,
+    "type": 1,
+    "slug": "preseason"
+   },
+   "competitions": [
+    {
+     "id": "401917876",
+     "date": "2027-02-19T05:00Z",
+     "venue": {
+      "id": "206",
+      "fullName": "Goodyear Ballpark",
+      "address": {
+       "city": "Goodyear",
+       "state": "Arizona"
+      },
+      "indoor": false
+     },
+     "competitors": [
+      {
+       "id": "17",
+       "homeAway": "home",
+       "team": {
+        "id": "17",
+        "location": "Cincinnati",
+        "name": "Reds",
+        "abbreviation": "CIN",
+        "displayName": "Cincinnati Reds",
+        "shortDisplayName": "Reds",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/cin.png"
+       },
+       "score": "0",
+       "hits": 0,
+       "errors": 0
+      },
+      {
+       "id": "5",
+       "homeAway": "away",
+       "team": {
+        "id": "5",
+        "location": "Cleveland",
+        "name": "Guardians",
+        "abbreviation": "CLE",
+        "displayName": "Cleveland Guardians",
+        "shortDisplayName": "Guardians",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/cle.png"
+       },
+       "score": "0",
+       "hits": 0,
+       "errors": 0
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 1,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Scheduled",
+       "shortDetail": "TBD"
+      }
+     },
+     "broadcast": "",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
