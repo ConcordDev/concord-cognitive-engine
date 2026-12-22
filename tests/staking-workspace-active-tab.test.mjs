@@ -41,5 +41,5 @@ test("no active-tab styling remains", () => {
 
 test("the page heading still names the lens once", () => {
   assert.match(frame, /<h1 className=\{cn\('font-vault mt-1 text-\[1\.75rem\] leading-tight text-zinc-100 sm:text-5xl', subtitle \? 'mb-1' : 'mb-5'\)\}>\s*\{crumb\}\s*<\/h1>/);
-  assert.match(layout, /the page heading already names the\s*current lens, so the standalone label would duplicate it/);
+  assert.match(layout, /No lens name here: the shell's lens bar carries it/);
 });
