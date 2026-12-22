@@ -759,7 +759,7 @@ export function SearchDeskPanel() {
                 </div>
                 {selectedDtu.creti && (
                   <div className="pt-3 border-t border-lattice-border">
-                    <p className="text-xs font-medium text-gray-400 mb-2">CRETI Scores</p>
+                    <p className="text-xs font-medium text-gray-400 mb-2">Quality scores</p>
                     <div className="space-y-1">
                       {Object.entries(selectedDtu.creti).map(([key, val]) => (
                         <div key={key} className="flex items-center gap-2">

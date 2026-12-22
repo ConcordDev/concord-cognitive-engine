@@ -91,7 +91,7 @@ export function DTUExportButton({
       // failure in words, never a download.
       const received = response.data as Blob;
       if (!received || typeof received.size !== 'number' || received.size === 0 || /json/i.test(received.type || '')) {
-        addToast({ type: 'error', message: 'Export failed — the server did not return a DTU file.' });
+        addToast({ type: 'error', message: 'Export failed — the server did not return a file.' });
         return;
       }
 
@@ -120,7 +120,7 @@ export function DTUExportButton({
       // status line ("Request failed with status code 413").
       const status = (e as { response?: { status?: number } })?.response?.status;
       const message =
-        status === 413 ? 'Export too large — this lens’s data is bigger than a single .dtu file can hold. The JSON export (Export menu) has no such limit.'
+        status === 413 ? 'Export too large — this lens’s data is bigger than one Concord file can hold. The JSON export (Export menu) has no such limit.'
         : status === 401 || status === 403 ? 'Export needs you signed in — sign in and try again.'
         : status !== undefined ? `Export failed — the server answered with an error (${status}). Nothing was downloaded.`
         : 'Export failed — could not reach the server. Nothing was downloaded.';
@@ -137,11 +137,11 @@ export function DTUExportButton({
       <button
         onClick={handleExport}
         disabled={exporting}
-        className={`inline-flex min-h-11 items-center justify-center text-xs px-2 py-1 rounded bg-zinc-700 hover:bg-zinc-600 transition-colors disabled:opacity-50 ${className}`}
-        title="Export as .dtu"
-        aria-label={`Export ${domain} data as .dtu`}
+        className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-white/10 px-3.5 text-xs text-zinc-300 hover:border-white/25 hover:text-white transition-colors disabled:opacity-50 ${className}`}
+        title="Download as a Concord file"
+        aria-label={`Download ${domain} data`}
       >
-        {exported ? '✓' : exporting ? '...' : '↓ .dtu'}
+        {exported ? '✓' : exporting ? '...' : '↓ Download'}
       </button>
     );
   }
@@ -157,15 +157,15 @@ export function DTUExportButton({
         disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
     >
       {exported ? (
-        <span className="text-green-400">Exported</span>
+        <span className="text-green-400">Downloaded</span>
       ) : exporting ? (
-        <span>Exporting...</span>
+        <span>Downloading...</span>
       ) : (
         <>
           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-          Export .dtu
+          Download
         </>
       )}
     </button>
