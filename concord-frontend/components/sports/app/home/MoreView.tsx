@@ -28,7 +28,7 @@ export function MoreView() {
     <div className="space-y-4">
       <SectionBar label="More tools" items={TOOLS.map((t) => ({ id: t.id, label: t.label, href: `/lenses/sports?view=more&tool=${t.id}`, on: t.id === tool.id }))} />
       <header><h1 className="sb-title">{tool.label}</h1><p className="sb-muted">{tool.about}</p></header>
-      <tool.Panel key={tool.id} />
+      <div className="sb-tool"><tool.Panel key={tool.id} /></div>
     </div>
   );
 }

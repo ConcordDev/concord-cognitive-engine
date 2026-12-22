@@ -9,6 +9,7 @@ import { useLensNav } from '@/hooks/useLensNav';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { FollowsProvider } from '../shared/follows';
 import { SPORT_INFO } from '../sports/leagues';
+import { FieldLines } from './FieldLines';
 import { SportBar } from './SportBar';
 import { scoreboardFontVars } from './scoreboardFonts';
 import './scoreboard.css';
@@ -27,9 +28,9 @@ export function SportsFrame({ children }: { children: ReactNode }) {
   ], { lensId: 'sports' });
   return (
     <LensShell lensId="sports" asMain={false} className="h-full">
-      <div className={`scoreboard ${scoreboardFontVars}`} data-lens-theme="sports">
+      <div className={`scoreboard ${scoreboardFontVars}`} data-lens-theme="sports" data-sport={current}>
         <SportBar current={current} />
-        <div className="sb-page"><FollowsProvider>{children}</FollowsProvider></div>
+        <div className="sb-page"><FieldLines sport={current} /><FollowsProvider>{children}</FollowsProvider></div>
       </div>
     </LensShell>
   );

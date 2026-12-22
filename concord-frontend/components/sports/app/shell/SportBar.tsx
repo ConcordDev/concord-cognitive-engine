@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { SPORT_INFO } from '../sports/leagues';
+import { SportIcon } from './SportIcon';
 
 export function SportBar({ current }: { current: string }) {
   const nav = useRef<HTMLElement>(null);
@@ -14,8 +15,8 @@ export function SportBar({ current }: { current: string }) {
   }, [current]);
   return (
     <nav ref={nav} aria-label="Sports" className="sb-bar">
-      <Link href="/lenses/sports" aria-current={current === 'home' ? 'page' : undefined}>Home</Link>
-      {SPORT_INFO.map((s) => <Link key={s.id} href={`/lenses/sports/${s.id}`} aria-current={current === s.id ? 'page' : undefined}>{s.name}</Link>)}
+      <Link href="/lenses/sports" aria-current={current === 'home' ? 'page' : undefined}><SportIcon sport="home" size={18} />Home</Link>
+      {SPORT_INFO.map((s) => <Link key={s.id} href={`/lenses/sports/${s.id}`} aria-current={current === s.id ? 'page' : undefined}><SportIcon sport={s.id} size={18} />{s.name}</Link>)}
     </nav>
   );
 }

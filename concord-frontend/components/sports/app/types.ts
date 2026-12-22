@@ -5,6 +5,8 @@ export type EventState = 'scheduled' | 'live' | 'final' | 'delayed' | 'postponed
 export interface Side {
   id: string | null; name: string; short: string; abbrev: string | null; logo: string | null;
   score: number | null; winner: boolean; record: string | null; rank: number | null;
+  /** The team's own colour, six hex digits, when ESPN gives one. */
+  color?: string | null;
 }
 
 export interface SportEvent<D = unknown> {

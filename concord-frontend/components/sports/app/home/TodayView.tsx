@@ -5,7 +5,7 @@ import { lensCall } from '@/lib/lens-kit/api';
 import { LensLoading } from '@/components/lens-kit/LensStates';
 import { BoardFrame, MissingLeagues, UpdatedAt } from '../shared/BoardFrame';
 import { useFollows } from '../shared/follows';
-import { startLabel } from '../shared/game-parts';
+import { Logo, startLabel } from '../shared/game-parts';
 import { boardDay, viewerZone } from '../shared/time';
 import { useLiveBoard } from '../shared/useLiveBoard';
 import { sportById } from '../sports/registry';
@@ -42,13 +42,13 @@ function Mine() {
               ? <div className="sb-games">{d.events.map((e) => <EventRow key={`${e.league}-${e.id}`} event={e} />)}</div>
               : d.failed.length === 0 && <p>None of your teams play today.</p>}
             {d.next.length > 0 && (
-              <section>
+              <section className="space-y-1">
                 <h2 className="sb-h2">Coming up</h2>
                 <ul className="sb-teams">
                   {d.next.map((n) => {
                     const home = n.event.home.id === n.teamId;
                     const [team, other] = home ? [n.event.home, n.event.away] : [n.event.away, n.event.home];
-                    return <li key={`${n.league}-${n.teamId}`}><span className="min-w-0 flex-1">{team.name} {home ? 'vs' : 'at'} {other.name}<br /><span className="sb-muted text-sm">{startLabel(n.event)}</span></span></li>;
+                    return <li key={`${n.league}-${n.teamId}`}><span className="sb-pair" aria-hidden><Logo side={team} size={30} /><Logo side={other} size={30} /></span><span className="min-w-0 flex-1">{team.name} <span className="sb-muted">{home ? 'vs' : 'at'}</span> {other.name}<br /><span className="sb-muted text-sm">{startLabel(n.event)}</span></span></li>;
                   })}
                 </ul>
               </section>

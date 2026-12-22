@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { lensCall } from '@/lib/lens-kit/api';
 import { SectionBar } from '../shell/SportBar';
+import { SportIcon } from '../shell/SportIcon';
 import { SPORT_INFO } from '../sports/leagues';
 import { useLiveBoard } from '../shared/useLiveBoard';
 import { dayName, viewerZone } from '../shared/time';
@@ -30,7 +31,8 @@ function SportBoard() {
       {SPORT_INFO.map((s) => {
         const now = by.get(s.id);
         return (
-          <Link key={s.id} href={`/lenses/sports/${s.id}`}>
+          <Link key={s.id} href={`/lenses/sports/${s.id}`} data-sport={s.id}>
+            <SportIcon sport={s.id} size={92} stroke={0.8} className="sb-tilemark" />
             <strong>{s.name}</strong>
             <span className="sb-muted flex min-h-[1.5em] items-center gap-2 text-sm">
               {now?.live ? <span className="sb-lamp" aria-hidden /> : null}{board.error && !board.data ? 'Scores unavailable' : nowLine(now)}

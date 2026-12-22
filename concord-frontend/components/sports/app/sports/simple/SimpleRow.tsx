@@ -10,7 +10,7 @@ export function SimpleRow({ event }: { event: SportEvent }) {
   return (
     <article className={`sb-panel sb-game${event.state === 'live' ? ' sb-is-live' : ''}`} aria-label={`${event.away.name} at ${event.home.name}`}>
       <div className="text-sm"><Status event={event} /></div>
-      <div className="space-y-1">
+      <div className="grid content-center gap-1">
         {sides.map((s) => (
           <div key={s} className="flex items-center justify-between gap-3">
             <TeamName side={event[s]} />

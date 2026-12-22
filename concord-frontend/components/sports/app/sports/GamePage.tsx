@@ -8,7 +8,7 @@ import { ChevronLeft } from 'lucide-react';
 import { formatValue, sourced } from '@/lib/lens-kit/sourced';
 import { BoardFrame, UpdatedAt } from '../shared/BoardFrame';
 import { FollowButton } from '../shared/FollowButton';
-import { Logo, Recap, Status } from '../shared/game-parts';
+import { Logo, Recap, Status, teamStyle } from '../shared/game-parts';
 import { NumberPlate } from '../shared/NumberPlate';
 import type { EventPage, Side } from '../types';
 import { leagueLabel } from './leagues';
@@ -18,7 +18,7 @@ import { useSportEvent } from './useSportBoard';
 function Team({ side, league }: { side: Side; league: string }) {
   return (
     <div className="sb-headteam">
-      <Logo side={side} size={48} />
+      <Logo side={side} size={60} />
       <div className="min-w-0 flex-1">
         <p className={`sb-headname${side.winner ? ' sb-winner' : ''}`}>{side.rank ? <span className="sb-muted">{side.rank} </span> : null}{side.name}</p>
         <div className="flex flex-wrap items-center gap-x-3">{side.record && <span className="sb-muted text-sm">{side.record}</span>}<FollowButton league={league} team={side} /></div>
@@ -45,7 +45,7 @@ export function GamePage<P extends EventPage>({ sport, league, eventId, children
             : null;
           return (
             <>
-              <header className="sb-panel space-y-4">
+              <header className={`sb-panel sb-head space-y-4${e.state === 'live' ? ' sb-is-live' : ''}`} style={{ ...teamStyle(e.away, '--away'), ...teamStyle(e.home, '--home') }}>
                 <h1 className="sr-only">{e.away.name} at {e.home.name}</h1>
                 <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <Status event={e} />

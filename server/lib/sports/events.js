@@ -33,6 +33,7 @@ function shapeSide(c, showScore) {
     name: t.displayName || t.name || "To be decided",
     short: t.shortDisplayName || t.name || t.abbreviation || "TBD",
     abbrev: t.abbreviation || null,
+    color: /^[0-9a-f]{6}$/i.test(t.color || "") ? t.color.toLowerCase() : null,
     logo: t.logo || t.logos?.[0]?.href || null,
     // Before a game, and when one is postponed, ESPN sends "0". That isn't a score.
     score: showScore ? num(typeof c?.score === "object" ? c.score?.value : c?.score) : null,

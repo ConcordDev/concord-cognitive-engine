@@ -5,17 +5,34 @@
 /** Pieces more than one sport's board and game page use. */
 
 import Link from 'next/link';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
 import type { Side, SportEvent, Table } from '../types';
+import { teamColor } from './teamColor';
 import { clockTime, dayName, todayLocal } from './time';
 
 export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
 
-export function Logo({ side, size = 24 }: { side: Pick<Side, 'logo'>; size?: number }) {
-  const [broken, setBroken] = useState<string | null>(null);
-  return side.logo && broken !== side.logo
-    ? <img src={side.logo} alt="" width={size} height={size} loading="lazy" className="sb-logo" style={{ width: size, height: size }} onError={() => setBroken(side.logo)} />
-    : <span aria-hidden className="sb-logo" style={{ width: size, height: size }} />;
+/**
+ * Where to look for a logo, best first. ESPN keeps a version of each drawn for
+ * dark backgrounds, and its resizer sends about 5 KB instead of 100 KB.
+ */
+export function logoSources(url: string | null, px: number): string[] {
+  if (!url) return [];
+  const path = /^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/.+)$/.exec(url)?.[1];
+  if (!path) return [url];
+  const at = (p: string) => `https://a.espncdn.com/combiner/i?img=${p}&w=${px * 2}&h=${px * 2}`;
+  return [...new Set([at(path.replace('/500/', '/500-dark/')), at(path)])];
+}
+/** Sets --team, which the rows and headers tint themselves with. */
+export const teamStyle = (side: Pick<Side, 'color'>, name = '--team') => ({ [name]: teamColor(side.color) }) as CSSProperties;
+
+export function Logo({ side, size = 24 }: { side: Pick<Side, 'logo'> & Partial<Pick<Side, 'abbrev' | 'color'>>; size?: number }) {
+  const [broken, setBroken] = useState<string[]>([]);
+  const src = logoSources(side.logo, size).find((s) => !broken.includes(s));
+  return src
+    ? <img src={src} alt="" width={size} height={size} loading="lazy" className="sb-logo" style={{ width: size, height: size }} onError={() => setBroken((b) => [...b, src])} />
+    : <span aria-hidden className="sb-logo sb-crest" style={{ width: size, height: size, fontSize: size * 0.4, ...teamStyle(side) }}>{side.abbrev?.slice(0, 3)}</span>;
 }
 
 /** "7:30 PM", or "Sat, Dec 26, 7:30 PM" when it isn't today. */
@@ -35,7 +52,7 @@ export function Status({ event }: { event: SportEvent }) {
 /** Team name for a board row: the full name when there's room, letters on a phone. */
 export function TeamName({ side }: { side: Side }) {
   return (
-    <span className="flex min-w-0 items-center gap-2">
+    <span className="sb-side" style={teamStyle(side)}>
       <Logo side={side} />
       <span className={`sb-team${side.winner ? ' sb-winner' : ''}`}>
         {side.rank ? <span className="sb-muted sb-rank">{side.rank}</span> : null}
@@ -52,7 +69,7 @@ export function GamePanel({ event, children, foot }: { event: SportEvent; childr
     <article className={`sb-panel sb-game${event.state === 'live' ? ' sb-is-live' : ''}`}>
       <div className="flex items-center justify-between gap-3 text-sm">
         <Status event={event} />
-        <Link href={gameHref(event)} className="sb-open" aria-label={`${event.away.name} at ${event.home.name}, game page`}>Game page</Link>
+        <Link href={gameHref(event)} className="sb-open" aria-label={`${event.away.name} at ${event.home.name}, game page`}>Game page<ChevronRight size={16} aria-hidden /></Link>
       </div>
       {children}
       {(foot || event.note) && <div className="sb-muted flex flex-wrap gap-x-4 gap-y-1 text-sm">{foot}{event.note && <span>{event.note}</span>}</div>}

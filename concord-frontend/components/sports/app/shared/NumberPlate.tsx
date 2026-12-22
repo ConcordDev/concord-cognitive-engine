@@ -18,6 +18,6 @@ export function NumberPlate({ value, size = 'sm', win = false }: { value: number
   }, [value]);
   if (value == null) return <span className={`sb-hook sb-${size}`} aria-hidden />;
   return (
-    <span key={drops} className={`sb-plate sb-${size}${win ? ' sb-win' : ''}${drops ? ' sb-drop' : ''}`} data-drops={drops}>{value}</span>
+    <span key={drops} className={`sb-plate sb-${size}${win ? ' sb-win' : ''}${value === 0 ? ' sb-nil' : ''}${drops ? ' sb-drop' : ''}`} data-drops={drops}>{value}</span>
   );
 }
