@@ -842,13 +842,14 @@ jobs:
     # addressed by the shared mockAuthSuccess() helper (tests/e2e/_helpers.ts),
     # now adopted across the auth/navigation/wallet/social specs.
     #
-    # Budget: 11.5-min prod build + playwright's 20-min globalTimeout cap
-    # = ~32 min worst case, so the job timeout is 35 min (was 25, which
-    # cancelled the run before it could finish + report). Stays
+    # Budget: 11.5-min prod build + playwright's 28-min globalTimeout cap
+    # = ~40 min worst case, so the job timeout is 45 min (was 35 with a
+    # 20-min cap; the suite outgrew that on 2026-12-22, see
+    # playwright.config.ts). Stays
     # `continue-on-error: true` — the PR-comment failure digest below
     # surfaces any remaining failure without blocking; flip to blocking
     # once the trimmed suite spends a full week green across commits.
-    timeout-minutes: 35
+    timeout-minutes: 45
     continue-on-error: true
 
     steps:
