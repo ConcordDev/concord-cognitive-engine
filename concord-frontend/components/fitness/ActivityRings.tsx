@@ -87,7 +87,7 @@ export function ActivityRings() {
         </button>
         <span className="text-[10px] text-gray-500">Stored as a manual entry — never shown as a device reading.</span>
       </div>
-      {logError && <p role="alert" className="text-xs text-red-300 mt-2">{logError}</p>}
+      {logError && <p role="alert" className="text-xs text-rose-300 mt-2">{logError}</p>}
       {logNote && <p role="status" className="text-xs text-emerald-300 mt-2">{logNote}</p>}
     </div>
   );
@@ -118,8 +118,8 @@ export function ActivityRings() {
   }
   if (error) {
     return (
-      <div role="alert" className="bg-[#0d1117] border border-red-500/20 rounded-lg p-6 text-xs text-gray-300 space-y-2">
-        <p className="text-red-300">{error}</p>
+      <div role="alert" className="bg-[#0d1117] border border-rose-500/20 rounded-lg p-6 text-xs text-gray-300 space-y-2">
+        <p className="text-rose-300">{error}</p>
         <button onClick={() => void refresh()} className="px-3 py-1 rounded bg-cyan-500/20 text-cyan-200 border border-cyan-500/30 hover:bg-cyan-500/30">Retry</button>
       </div>
     );
