@@ -2285,7 +2285,7 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
                   ? weekRangeLabel(selectedDate)
                   : `${MONTH_NAMES[currentDate.getMonth()]} ${currentDate.getFullYear()}`}
             </h1>
-            <div className="mt-2.5 flex items-center gap-1 text-[14px]">
+            <div className="mt-2.5 flex flex-wrap items-center gap-1 text-[14px]">
               <button type="button" onClick={() => { if (viewMode === 'month') navigateMonth(-1); else if (viewMode === 'week') navigateWeek(-1); else navigateDay(-1); }}
                 className="rounded-sm border p-1 hover:bg-[var(--alm-hover)]" style={{ borderColor: 'var(--alm-lines)' }} aria-label="Previous">
                 <ChevronLeft className="h-4 w-4" />

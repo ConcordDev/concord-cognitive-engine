@@ -113,7 +113,7 @@ export function AppointmentSchedules() {
   }
   function bookingLink(schedule: Schedule) {
     if (!baseUrl) return '';
-    const path = schedule.bookingUrl || (schedule.publicToken ? `/book/${schedule.publicToken}` : '');
+    const path = schedule.bookingUrl || (schedule.publicToken ? `/meet/${schedule.publicToken}` : '');
     return path ? `${baseUrl}${path}` : '';
   }
   async function copyLink(schedule: Schedule) {

@@ -5,7 +5,7 @@
  *
  * The guest answers their own invite here (the owner cannot answer for
  * them). Plain unauthenticated fetch, same shape as app/share/chat/[token]
- * and app/book/[token]; the token is the only access control.
+ * and app/meet/[token]; the token is the only access control.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';

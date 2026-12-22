@@ -25,7 +25,7 @@ import { weekRangeLabel, savedToSentence, deliveryLabel, slotLabelInZone } from 
 import { eventSavedSentence } from '@/components/calendar/calendarKeep';
 import { EventActionRail } from '@/components/calendar/EventActionRail';
 import { CalendarGridWorkbench } from '@/components/calendar/CalendarGridWorkbench';
-import PublicBookPage from '@/app/book/[token]/page';
+import PublicBookPage from '@/app/meet/[token]/page';
 
 const CAL = { id: 'cal_1', number: 'CAL-001', name: 'Family', color: '#5E7F4A', visible: true, isDefault: true };
 function backendEvent() {

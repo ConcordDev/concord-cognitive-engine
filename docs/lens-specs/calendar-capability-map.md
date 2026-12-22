@@ -218,7 +218,7 @@ rather than silently left undocumented.
 ## 2026-12-18 — The Almanac build (dossier steps 1-16)
 
 Booking links work for other people: schedules store the owner's time
-zone, the public page (`/book/<token>`, signed-out) shows only free
+zone, the public page (`/meet/<token>`, signed-out) shows only free
 slots and books with name+email, buffers/minimum notice/daily
 limit/questions/guest-cancel enforced server-side. Invites reach
 people (bell notice for accounts, emailed .ics when SMTP is

@@ -333,14 +333,14 @@ const PUBLIC_PREFIXES = [
   // share fix above — this is the #1 organic loop for a chat product.
   '/share/chat/',
   // Calendar public booking + invite pages — a guest with no Concord
-  // account opens the `/book/:token` link a host shared (or the
+  // account opens the `/meet/:token` link a host shared (or the
   // `/invite/:token` link from an event invite), backed by the public
   // token-scoped `/api/calendar/book/*` routes. Without these prefixes
   // the middleware would 307 them to /login before they could book or
   // RSVP, defeating the whole point of a no-account booking link. The
-  // trailing slash keeps the bare `/book` and `/invite` (no token)
+  // trailing slash keeps the bare `/meet` and `/invite` (no token)
   // behind sign-in.
-  '/book/',
+  '/meet/',
   '/invite/',
   // Public share pages for creative proof links (`/proof/:token`), published
   // event pages (`/e/:slug`), shared docs (`/shared/docs/:token`) and

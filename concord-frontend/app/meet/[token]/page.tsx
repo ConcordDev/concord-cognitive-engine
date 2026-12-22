@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * Public booking page — /book/[token]
+ * Public booking page — /meet/[token]
  *
  * A signed-out guest books from an owner's booking page. Plain
  * unauthenticated fetch against the public routes (same shape as
@@ -18,23 +18,28 @@ import '@/components/calendar/almanac.css';
 import { almanacFontVars } from '@/components/calendar/almanacFonts';
 import { slotLabelInZone } from '@/components/calendar/almanac';
 
-interface Schedule { title: string; description?: string; durationMin: number; tz: string; questions?: string[]; weekdays?: number[] }
+interface Schedule { title: string; description?: string; durationMin: number; tz: string | null; questions?: string[]; weekdays?: number[] }
 interface Slot { startUtc: string; endUtc: string; available: boolean }
-interface Booking { id: string; title: string; startUtc: string; endUtc: string; tz: string }
+interface Booking { id: string; title: string; startUtc: string; endUtc: string; tz: string | null }
 
-function dateKey(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Fourteen calendar days from today in `timeZone`. The host works in their own days, so the picker does too. */
+function nextDays(timeZone: string): { key: string; at: Date }[] {
+  const p: Record<string, string> = {};
+  for (const x of new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())) p[x.type] = x.value;
+  return Array.from({ length: 14 }, (_, i) => {
+    const at = new Date(Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day) + i));
+    return { key: at.toISOString().slice(0, 10), at };
+  });
 }
 
 export default function PublicBookPage() {
   const params = useParams<{ token: string }>();
   const token = (params?.token as string) || '';
   const guestTz = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
-  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => {
-    const d = new Date(); d.setDate(d.getDate() + i); return d;
-  }), []);
-  const [date, setDate] = useState(() => dateKey(days[0]));
   const [schedule, setSchedule] = useState<Schedule | null>(null);
+  const hostTz = schedule?.tz || null;
+  const days = useMemo(() => nextDays(hostTz || guestTz), [hostTz, guestTz]);
+  const [date, setDate] = useState(() => days[0].key);
   const [slots, setSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,11 +73,11 @@ export default function PublicBookPage() {
   // Mon–Fri page): jump to the first offered day.
   const weekdays = schedule?.weekdays;
   useEffect(() => {
-    if (!weekdays || weekdays.length === 0) return;
-    const selected = days.find((d) => dateKey(d) === date);
-    if (selected && !weekdays.includes(selected.getDay())) {
-      const first = days.find((d) => weekdays.includes(d.getDay()));
-      if (first) setDate(dateKey(first));
+    const works = (d: { at: Date }) => !weekdays || weekdays.length === 0 || weekdays.includes(d.at.getUTCDay());
+    const selected = days.find((d) => d.key === date);
+    if (!selected || !works(selected)) {
+      const first = days.find(works);
+      if (first) setDate(first.key);
     }
   }, [weekdays, days, date]);
 
@@ -156,7 +161,7 @@ export default function PublicBookPage() {
         {schedule && (
           <p className="mt-2 text-[13px]" style={{ color: 'var(--alm-secondary)' }}>
             {schedule.durationMin} minutes · times below are in your time zone ({guestTz.replace(/_/g, ' ')});
-            the host keeps {schedule.tz.replace(/_/g, ' ')} hours.
+            {hostTz ? ` the host keeps ${hostTz.replace(/_/g, ' ')} hours.` : ' the host has not set a time zone.'}
           </p>
         )}
       </header>
@@ -165,9 +170,9 @@ export default function PublicBookPage() {
         <p className="mb-2 text-[13px] font-semibold">Pick a day</p>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Day">
           {days.map((d) => {
-            const key = dateKey(d);
+            const key = d.key;
             // Days the host never works are shown but not offered.
-            const offered = !weekdays || weekdays.length === 0 || weekdays.includes(d.getDay());
+            const offered = !weekdays || weekdays.length === 0 || weekdays.includes(d.at.getUTCDay());
             return (
               <button key={key} type="button" aria-pressed={date === key} disabled={!offered}
                 title={offered ? undefined : 'Not offered this day'}
@@ -176,7 +181,7 @@ export default function PublicBookPage() {
                 style={date === key && offered
                   ? { background: 'var(--alm-sky)', color: 'var(--alm-on-sky)', borderColor: 'var(--alm-sky)' }
                   : { borderColor: 'var(--alm-lines)' }}>
-                {d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                {d.at.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}
               </button>
             );
           })}
@@ -207,8 +212,8 @@ export default function PublicBookPage() {
 
       {picked && schedule && (
         <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--alm-lines)' }}>
-          <p className="text-[14px]">Booking {slotLabelInZone(picked, guestTz)} your time
-            {schedule.tz !== guestTz && <> · {slotLabelInZone(picked, schedule.tz)} host time</>}.</p>
+          <p className="text-[14px]">Booking {new Date(picked).toLocaleDateString('en-US', { timeZone: guestTz, weekday: 'long', month: 'long', day: 'numeric' })}, {slotLabelInZone(picked, guestTz)} your time
+            {hostTz && hostTz !== guestTz && <> · {slotLabelInZone(picked, hostTz)} host time</>}.</p>
           <label className="block text-[13px] font-medium">Your name
             <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name"
               className="mt-1 w-full rounded-lg border bg-transparent px-3 py-2 text-[15px]" style={{ borderColor: 'var(--alm-lines)' }} />

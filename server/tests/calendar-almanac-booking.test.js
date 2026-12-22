@@ -63,7 +63,7 @@ describe("step 7: booking in the owner's zone", () => {
 describe("step 8: public booking page", () => {
   it("signed-out guest books; owner gets the event; double booking refused", () => {
     const sc = makeSchedule();
-    assert.match(sc.bookingUrl, /^\/book\/book_/);
+    assert.match(sc.bookingUrl, /^\/meet\/book_/);
     const page = call("public-booking-page", { token: sc.publicToken, date: DAY }, anon);
     assert.equal(page.ok, true);
     assert.equal(page.result.schedule.tz, "America/New_York");
@@ -326,6 +326,11 @@ describe("step 14: ICS in/out keeps recurrence", () => {
     assert.equal(feed.ok, true);
     assert.match(feed.result.ics, /RRULE:FREQ=WEEKLY;COUNT=10;BYDAY=TU/);
     assert.equal(call("public-subscribe-feed", { token: "sub_aaaaaaaaaaaaaaaaaaaaaaaa" }, anon).ok, false);
+    // The series is written in its own zone, so 5 PM stays 5 PM after the clocks change.
+    assert.match(feed.result.ics, /DTSTART;TZID=America\/New_York:20270105T170000\r\n/);
+    assert.match(feed.result.ics, /DTEND;TZID=America\/New_York:20270105T183000\r\n/);
+    // 2027-03-14 02:00 EST -> EDT is in the zone block.
+    assert.match(feed.result.ics, /BEGIN:DAYLIGHT\r\nDTSTART:20270314T020000\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\n/);
     // Rotating kills the old URL.
     const rotated = call("subscribe-rotate", {}).result;
     assert.notEqual(rotated.token, link.token);

@@ -1671,7 +1671,7 @@ export default function registerCalendarActions(registerLensAction) {
   }
 
   function scheduleView(schedule) {
-    return { ...schedule, bookingUrl: `/book/${schedule.publicToken}`, bookingCount: schedule.bookings.length };
+    return { ...schedule, bookingUrl: `/meet/${schedule.publicToken}`, bookingCount: schedule.bookings.length };
   }
 
   function findScheduleByPublicToken(s, token) {
@@ -2964,18 +2964,37 @@ export default function registerCalendarActions(registerLensAction) {
       `X-WR-CALNAME:${icsEscape(`${calUserLabel(ownerId)} — Concord Calendar`)}`,
     ];
     let count = 0;
-    for (const e of listCal(s.events, ownerId)) {
-      if (e.deletedAt) continue;
+    const events = listCal(s.events, ownerId).filter((e) => !e.deletedAt);
+    // A repeating event keeps its wall-clock time across a clock change, so
+    // it is written in its own zone; a UTC start would drift by an hour.
+    const zoneOf = (rec) => (rec?.tz && isValidZoneName(rec.tz) && rec.tz !== "UTC" ? rec.tz : null);
+    const stamp = (tz, iso) => (tz ? `;TZID=${tz}:${icsWall(zonePartsAt(tz, new Date(iso).getTime()))}` : `:${icsUtc(new Date(iso))}`);
+    const zones = new Map();
+    for (const e of events) {
+      const tz = zoneOf(normalizeRecurrence(e.recurrence));
+      const ms = new Date(e.start).getTime();
+      if (tz && Number.isFinite(ms)) zones.set(tz, Math.min(ms, zones.get(tz) ?? Infinity));
+    }
+    for (const [tz, fromMs] of zones) lines.push(...icsTimezone(tz, fromMs, (ms) => zoneOffsetMsAt(tz, ms)));
+    for (const e of events) {
+      const rec = normalizeRecurrence(e.recurrence);
+      const tz = zoneOf(rec);
       lines.push("BEGIN:VEVENT");
       lines.push(`UID:${e.id}@concord-os`);
       lines.push(`DTSTAMP:${icsUtc(new Date())}`);
-      lines.push(`DTSTART:${icsUtc(new Date(e.start))}`);
-      lines.push(`DTEND:${icsUtc(new Date(e.end || e.start))}`);
+      lines.push(`DTSTART${stamp(tz, e.start)}`);
+      lines.push(`DTEND${stamp(tz, e.end || e.start)}`);
       lines.push(`SUMMARY:${icsEscape(e.title || "Untitled event")}`);
       if (e.description) lines.push(`DESCRIPTION:${icsEscape(e.description)}`);
       if (e.location) lines.push(`LOCATION:${icsEscape(e.location)}`);
-      const rrule = recurrenceToRrule(normalizeRecurrence(e.recurrence));
+      let untilUtc = null;
+      if (tz && rec.until && rec.until.length <= 10) {
+        const [y, m, d] = rec.until.split("-").map(Number);
+        untilUtc = icsUtc(new Date(wallTimeInZoneToUtcMs(tz, y, m, d, 23, 59, 59)));
+      }
+      const rrule = recurrenceToRrule(rec, untilUtc);
       if (rrule) lines.push(`RRULE:${rrule}`);
+      for (const x of rec?.exdates || []) if (Number.isFinite(new Date(x).getTime())) lines.push(`EXDATE${stamp(tz, x)}`);
       lines.push("END:VEVENT");
       count++;
     }
@@ -3046,6 +3065,44 @@ function icsUtc(d) {
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 }
 
+/** Wall-clock parts as an RFC 5545 local date-time: YYYYMMDDTHHMMSS. */
+function icsWall(p) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${p.year}${pad(p.month)}${pad(p.day)}T${pad(p.hour)}${pad(p.minute)}${pad(p.second)}`;
+}
+
+/** VTIMEZONE for `tz`: each clock change from the first event to five years ahead. */
+function icsTimezone(tz, fromMs, offsetAt) {
+  const DAY = 86_400_000;
+  const wall = (ms) => {
+    const d = new Date(ms);
+    return icsWall({ year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() });
+  };
+  const off = (ms) => {
+    const min = Math.round(Math.abs(ms) / 60_000);
+    return `${ms < 0 ? "-" : "+"}${String(Math.floor(min / 60)).padStart(2, "0")}${String(min % 60).padStart(2, "0")}`;
+  };
+  const out = ["BEGIN:VTIMEZONE", `TZID:${tz}`];
+  const rule = (ms, before, after) => {
+    const kind = after > before ? "DAYLIGHT" : "STANDARD";
+    out.push(`BEGIN:${kind}`, `DTSTART:${wall(ms + before)}`, `TZOFFSETFROM:${off(before)}`, `TZOFFSETTO:${off(after)}`, `END:${kind}`);
+  };
+  // Never look back more than ten years: a very old start date must not make this scan long.
+  let t = Math.floor((Math.max(fromMs, Date.now() - 3650 * DAY) - DAY) / DAY) * DAY;
+  let prev = offsetAt(t);
+  rule(t, prev, prev);
+  for (const end = Math.max(t, Date.now()) + 5 * 365 * DAY; t < end; t += 7 * DAY) {
+    const next = offsetAt(t + 7 * DAY);
+    if (next === prev) continue;
+    let lo = t, hi = t + 7 * DAY;
+    while (hi - lo > 60_000) { const mid = Math.floor((lo + hi) / 120_000) * 60_000; if (offsetAt(mid) === prev) lo = mid; else hi = mid; }
+    rule(hi, prev, next);
+    prev = next;
+  }
+  out.push("END:VTIMEZONE");
+  return out;
+}
+
 function foldIcsLine(line) {
   // RFC 5545 §3.1: lines MUST NOT exceed 75 octets; fold by inserting
   // CRLF + single space.
@@ -3095,12 +3152,13 @@ function parseRrule(raw, tz) {
   };
 }
 
-function recurrenceToRrule(rec) {
+function recurrenceToRrule(rec, untilUtc = null) {
   if (!rec || !rec.freq) return null;
   const parts = [`FREQ=${String(rec.freq).toUpperCase()}`];
   if (rec.interval && rec.interval > 1) parts.push(`INTERVAL=${rec.interval}`);
   if (rec.count) parts.push(`COUNT=${rec.count}`);
-  if (rec.until) parts.push(`UNTIL=${String(rec.until).replace(/-/g, "").slice(0, 8)}`);
+  if (untilUtc) parts.push(`UNTIL=${untilUtc}`);
+  else if (rec.until) parts.push(`UNTIL=${String(rec.until).replace(/-/g, "").slice(0, 8)}`);
   if (Array.isArray(rec.byDay) && rec.byDay.length) parts.push(`BYDAY=${rec.byDay.join(",")}`);
   return parts.join(";");
 }
