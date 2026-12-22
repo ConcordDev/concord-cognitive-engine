@@ -48,6 +48,7 @@
 // pairing code / device token is the access control, checked here.
 
 import {
+  authenticateDevice,
   challengeDevice,
   claimPairing,
   heartbeat,
@@ -108,6 +109,12 @@ function deviceAuthOf(req) {
   const header = String(req.headers?.authorization || "");
   const deviceToken = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
   return { deviceId: String(req.headers?.["x-device-id"] || ""), deviceToken };
+}
+
+/** A device-channel call carrying a valid device token. Used by the anonymous rate limiter: a
+ *  paired computer polls and answers all day, so it must not share the 30/min signed-out budget. */
+export function isPairedDeviceRequest(req) {
+  return req.path.startsWith("/api/local/device/") && !!authenticateDevice(deviceAuthOf(req));
 }
 
 export function mountConcordLocal(app, { requireAuth } = {}) {
