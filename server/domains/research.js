@@ -2383,8 +2383,8 @@ export default function registerResearchActions(registerLensAction) {
   // Builds an Elicit-style finding-extraction matrix. Without an LLM it
   // falls back to a deterministic heuristic extraction (no fake data —
   // every value is derived from the real paper input).
+  const NOT_REPORTED = "Not reported in abstract";
   function heuristicExtract(paper, dimension) {
-    const text = `${paper.abstract || ""} ${paper.title || ""}`.toLowerCase();
     const sentences = String(paper.abstract || "").split(/(?<=[.!?])\s+/).filter(Boolean);
     const dim = String(dimension).toLowerCase();
     const cueMap = {
@@ -2396,7 +2396,8 @@ export default function registerResearchActions(registerLensAction) {
     };
     const cues = cueMap[dim] || dim.split(/\s+/);
     const hit = sentences.find((sn) => cues.some((c) => sn.toLowerCase().includes(c)));
-    return hit ? hit.trim().slice(0, 280) : (sentences[0]?.slice(0, 200) || "Not reported in abstract");
+    // Never fall back to some other sentence: it would sit under a heading it says nothing about.
+    return hit ? hit.trim().slice(0, 280) : NOT_REPORTED;
   }
 
   registerLensAction("research", "literature-review", async (ctx, _a, params = {}) => {
@@ -2413,7 +2414,7 @@ export default function registerResearchActions(registerLensAction) {
     if (!papers || papers.length === 0) {
       return { ok: false, error: "papers or referenceIds required" };
     }
-    if (papers.length > 30) papers = papers.slice(0, 30);
+    if (papers.length > 30) return { ok: false, error: "Compare up to 30 sources at a time.", reason: "too_many_papers" };
     const rawDims = Array.isArray(params.dimensions) && params.dimensions.length
       ? params.dimensions : ["method", "finding", "sample", "limitation"];
     const dimensions = rawDims.map((d) => String(d).trim().slice(0, 60)).filter(Boolean).slice(0, 8);
@@ -2439,11 +2440,14 @@ ${corpus}`;
         if (jsonMatch) {
           const parsed = JSON.parse(jsonMatch[0]);
           if (Array.isArray(parsed.rows)) {
-            matrix = parsed.rows.map((r) => {
-              const idx = Math.max(0, Math.min(papers.length - 1, (Number(r.paper) || 1) - 1));
+            const byPaper = new Map(parsed.rows.map((r) => [Number(r?.paper) - 1, r]));
+            // One row for every paper asked about. A paper with no abstract gave
+            // the model nothing to read, so whatever it wrote there is not used.
+            matrix = papers.map((p, idx) => {
+              const row = p.abstract ? byPaper.get(idx) : null;
               const cells = {};
-              for (const d of dimensions) cells[d] = String(r[d] || "Not reported").slice(0, 280);
-              return { paperIndex: idx, title: papers[idx]?.title || "Untitled", year: papers[idx]?.year || null, cells };
+              for (const d of dimensions) cells[d] = row ? String(row[d] || NOT_REPORTED).slice(0, 280) : heuristicExtract(p, d);
+              return { paperIndex: idx, referenceId: p.id || null, title: p.title || "Untitled", year: p.year || null, hasAbstract: !!p.abstract, cells };
             });
             summary = String(parsed.synthesis || "").slice(0, 800) || null;
             mode = "llm";
@@ -2455,11 +2459,11 @@ ${corpus}`;
       matrix = papers.map((p, idx) => {
         const cells = {};
         for (const d of dimensions) cells[d] = heuristicExtract(p, d);
-        return { paperIndex: idx, title: p.title || "Untitled", year: p.year || null, cells };
+        return { paperIndex: idx, referenceId: p.id || null, title: p.title || "Untitled", year: p.year || null, hasAbstract: !!p.abstract, cells };
       });
       const yearsKnown = papers.map((p) => p.year).filter((y) => Number.isFinite(Number(y)));
       const span = yearsKnown.length ? `${Math.min(...yearsKnown)}–${Math.max(...yearsKnown)}` : "unknown period";
-      summary = `Compared ${papers.length} paper(s) spanning ${span} across ${dimensions.length} dimension(s). Heuristic extraction — open an LLM-enabled session for deeper synthesis.`;
+      summary = `Compared ${papers.length} paper(s) spanning ${span} across ${dimensions.length} dimension(s). Each box is a sentence from that paper's abstract.`;
     }
     const review = {
       id: nextResId("review"),

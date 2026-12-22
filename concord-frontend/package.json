@@ -96,6 +96,7 @@
     "mp4-muxer": "5.2.2",
     "nanoid": "^6.0.2",
     "next": "^16.4.5",
+    "pdfjs-dist": "4.10.38",
     "postprocessing": "^6.39.6",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
