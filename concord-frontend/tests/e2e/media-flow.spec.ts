@@ -28,11 +28,12 @@ test.describe('Media Section', () => {
 
     expect(response?.status()).toBeLessThan(500);
 
+    // Feed is a room of Social now, so /lenses/feed lands on /lenses/social.
     // Either the lens renders or the middleware/client sends the fake session
     // to /login. Settle first: reading page.url() mid-hydration and then
     // asserting "not /login" raced the client-side redirect.
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
-    await expect(page).toHaveURL(/\/(lenses\/feed|login)/);
+    await expect(page).toHaveURL(/\/(lenses\/social|login)/);
   });
 
   test('studio lens page loads without server errors', async ({ page }) => {
