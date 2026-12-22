@@ -15,6 +15,10 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
+// Settlement-math subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 
 import * as mig002 from "../../migrations/002_economy_tables.js";
 import * as mig005 from "../../migrations/005_purchases_table.js";

@@ -21,6 +21,7 @@ export function registerEconomyEndpoints(app, db, opts = {}) {
 export { getBalance, getBalancePreferSidecar, hasSufficientBalance, getSystemBalanceSummary } from "./balances.js";
 export { calculateFee, FEES, PLATFORM_ACCOUNT_ID, FEE_SPLIT, UNIVERSAL_FEE_RATE } from "./fees.js";
 export { executeTransfer, executePurchase, executeMarketplacePurchase, executeReversal } from "./transfer.js";
+export { moneyLive, assertPaidPurchaseAllowed, FEE_RAIL_BRIEF } from "./money-gate.js";
 export { recordTransaction, recordTransactionBatch, getTransactions, generateTxId, checkRefIdProcessed } from "./ledger.js";
 export { requestWithdrawal, processWithdrawal } from "./withdrawals.js";
 export { adminOnly, authRequired, requireAdmin, requireUser } from "./guards.js";

@@ -88,7 +88,7 @@ describe('Workshop — wall and under the hood', () => {
     render(<Workshop guest initialView="hood" />);
     expect(await screen.findByText('UNDER THE HOOD')).toBeTruthy();
     expect(screen.getByText(/Nothing solved yet/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Build' }));
     await waitFor(() => expect(screen.queryByText('UNDER THE HOOD')).toBeNull());
   });
 

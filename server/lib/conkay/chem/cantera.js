@@ -6,8 +6,9 @@
 //
 // Python is resolved the way the CAD kernels resolve theirs (cad/body-kernel.js,
 // occ-bridge.js): CONKAY_CANTERA_PYTHON, else CONKAY_OCC_PYTHON, else the
-// ConKay sidecar venv (~/.zuko/venvs/cad-occ/bin/python) where Cantera 3.2.0 is
-// installed alongside OCP. No Python found -> { ok:false, unavailable } — the
+// ConKay sidecar venv (~/.zuko/venvs/cad-occ/bin/python) where Cantera 3.2.0 must be
+// installed alongside OCP (verified absent on the 2026-12-20 sandbox host;
+// see docs/conkay/engines-provisioning.md). No Python found -> { ok:false, unavailable } — the
 // honest reason the solvers report as NOT_COMPUTED; a Python without cantera
 // reports the cantera import failure the same way.
 
