@@ -5,6 +5,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerForumActions from "../domains/forum.js";
+import { upsertProfile } from "../emergent/social-layer.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -201,6 +202,8 @@ describe("forum subforums", () => {
   it("updates rules and adds moderators", () => {
     const sf = call("subforum-create", ctxA, { name: "Mods" }).result.subforum;
     call("subforum-update-rules", ctxA, { id: sf.id, rules: ["A", "B"] });
+    // A moderator is a real person now (dossier step 7), not a typed label.
+    upsertProfile(globalThis._concordSTATE, "user_alice", { displayName: "Alice", username: "Alice" });
     const upd = call("subforum-add-mod", ctxA, { id: sf.id, moderator: "Alice" });
     assert.equal(upd.result.moderators.includes("Alice"), true);
     const list = call("subforum-list", ctxA, {});

@@ -70,10 +70,10 @@ export function PgGrowthChartPanel({ childId, refreshTick = 0 }: { childId: stri
   }, [refreshTick, refresh]);
 
   if (loading) {
-    return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+    return <div className="flex items-center justify-center py-10 text-[#4F5A54]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   }
   if (error || !data) {
-    return <p className="text-[11px] text-zinc-400 italic py-6 text-center">{error || 'No chart data.'}</p>;
+    return <p className="text-[11px] text-[#4F5A54] italic py-6 text-center">{error || 'No chart data.'}</p>;
   }
 
   // Merge curve + measurements into one keyed dataset for the composed chart.
@@ -92,13 +92,13 @@ export function PgGrowthChartPanel({ childId, refreshTick = 0 }: { childId: stri
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A]">
           <LineChartIcon className="w-3.5 h-3.5 text-rose-400" /> WHO percentile chart
         </h3>
         <div className="flex gap-1">
           {METRICS.map((m) => (
             <button key={m.id} type="button" onClick={() => setMetric(m.id)}
-              className={`px-2 py-1 text-[11px] rounded-lg ${metric === m.id ? 'bg-rose-600 text-white' : 'bg-zinc-800 text-zinc-300'}`}>
+              className={`px-2 py-1 text-[11px] rounded-lg ${metric === m.id ? 'bg-rose-600 text-white' : 'bg-[#E6EFE6] text-[#1C1C1A]'}`}>
               {m.label}
             </button>
           ))}
@@ -106,10 +106,10 @@ export function PgGrowthChartPanel({ childId, refreshTick = 0 }: { childId: stri
       </div>
 
       {data.measurements.length === 0 && (
-        <p className="text-[11px] text-zinc-400 italic">No measurements logged yet — the bands below are the WHO reference curves.</p>
+        <p className="text-[11px] text-[#4F5A54] italic">No measurements logged yet — the bands below are the WHO reference curves.</p>
       )}
 
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+      <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3">
         <ResponsiveContainer width="100%" height={220}>
           <ComposedChart data={merged}>
             <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
@@ -132,14 +132,14 @@ export function PgGrowthChartPanel({ childId, refreshTick = 0 }: { childId: stri
       {data.measurements.length > 0 && (
         <ul className="space-y-1">
           {data.measurements.slice(-5).reverse().map((m) => (
-            <li key={m.date} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-1.5">
-              <span className="text-[11px] text-zinc-400">{m.date} · {m.ageMonths}mo</span>
-              <span className="text-xs text-zinc-200">{m.value} {data.unit} · <span className="text-rose-300">{m.percentileLabel || percentileLabel(m.percentile)} pct</span></span>
+            <li key={m.date} className="flex items-center justify-between bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-3 py-1.5">
+              <span className="text-[11px] text-[#4F5A54]">{m.date} · {m.ageMonths}mo</span>
+              <span className="text-xs text-[#1C1C1A]">{m.value} {data.unit} · <span className="text-rose-300">{m.percentileLabel || percentileLabel(m.percentile)} pct</span></span>
             </li>
           ))}
         </ul>
       )}
-      <p className="text-[10px] text-zinc-400">{data.note}</p>
+      <p className="text-[10px] text-[#4F5A54]">{data.note}</p>
     </div>
   );
 }

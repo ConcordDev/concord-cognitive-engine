@@ -283,9 +283,17 @@ describe("supplychain work-order workflow", () => {
     const adv = call("workOrderAdvance", ctxA, {}, { workOrderId: id });
     assert.equal(adv.result.workOrder.stage, "approved");
 
+    // Marking it received without counting would add nothing to stock, so it is
+    // refused; Receive records the quantity and moves the order itself.
     const jump = call("workOrderAdvance", ctxA, {}, { workOrderId: id, stage: "received", receivedQty: 100 });
-    assert.equal(jump.result.workOrder.stage, "received");
-    assert.equal(jump.result.workOrder.receivedQty, 100);
+    assert.equal(jump.ok, false);
+    assert.match(jump.error, /Use Receive/);
+    const shipped = call("workOrderAdvance", ctxA, {}, { workOrderId: id, stage: "shipped" });
+    assert.equal(shipped.result.workOrder.stage, "shipped");
+    const got = call("poReceive", ctxA, {}, { workOrderId: id, quantity: 100, sku: "STEEL-ROD" });
+    assert.equal(got.ok, true, JSON.stringify(got));
+    assert.equal(got.result.workOrder.stage, "received");
+    assert.equal(got.result.workOrder.receivedQty, 100);
 
     const list = call("workOrderList", ctxA, {}, {});
     assert.equal(list.ok, true);

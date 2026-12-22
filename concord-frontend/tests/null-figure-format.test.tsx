@@ -17,6 +17,9 @@ import { lensRun } from '@/lib/api/client';
 import { EnergyBillingPanel } from '@/components/energy/EnergyBillingPanel';
 import { ChoreBoard } from '@/components/household/ChoreBoard';
 
+vi.mock('@/lib/hooks/use-lens-data', () => ({
+  useLensData: () => ({ items: [], isLoading: false, isError: false, error: null, refetch: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn() }),
+}));
 vi.mock('@/lib/api/client', () => ({
   lensRun: vi.fn(),
   apiHelpers: {},
@@ -100,20 +103,10 @@ describe('exhibit renders — the unset states', () => {
     expect(container.textContent).not.toContain('NaN');
   });
 
-  it('Household board at zero chores renders a dash for Clean, never "null%"', async () => {
-    mockLensRun.mockImplementation(async (domain: string, action: string) => {
-      if (action === 'household-dashboard') {
-        return { data: { ok: true, result: { rooms: 0, tasks: 0, cleanlinessPct: null, needsAttention: 0, paused: false } } } as never;
-      }
-      if (action === 'room-list') return { data: { ok: true, result: { rooms: [] } } } as never;
-      if (action === 'chore-board') return { data: { ok: true, result: { board: [] } } } as never;
-      if (action === 'assignee-leaderboard') return { data: { ok: true, result: { leaderboard: [] } } } as never;
-      return { data: { ok: true, result: {} } } as never;
-    });
+  it('Household board at zero chores shows no null, undefined or NaN (board is now a view of the chore records)', async () => {
     const { container } = render(<ChoreBoard />);
-    await waitFor(() => expect(container.textContent).toContain('Clean'));
-    expect(container.textContent).toContain('—');
-    expect(container.textContent).not.toContain('null%');
     expect(container.textContent).not.toContain('null');
+    expect(container.textContent).not.toContain('undefined');
+    expect(container.textContent).not.toContain('NaN');
   });
 });

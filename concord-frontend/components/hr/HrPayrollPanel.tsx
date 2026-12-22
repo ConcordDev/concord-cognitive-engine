@@ -107,7 +107,7 @@ export function HrPayrollPanel() {
   }
 
   const table = (run: PayRun, onStub?: (s: Stub) => void) => (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto pc-stub pc-stub-body">
       <table className="w-full text-[11px]">
         <thead>
           <tr className="text-zinc-400 text-left border-b border-zinc-800">
@@ -147,13 +147,14 @@ export function HrPayrollPanel() {
   );
 
   const header = (run: PayRun) => (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
+    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 pc-stub pc-stub-head">
+      <span className="pc-calc-stamp" aria-hidden="true">Calculated<br />not paid</span>
       <h3 className="text-sm font-bold text-zinc-100">
         Period {fmtDay(run.periodStart)}–{fmtDay(run.periodEnd)} · Pay date {fmtDay(run.payDate)}
         {run.status === 'voided' && <span className="ml-2 text-xs text-rose-300">Voided</span>}
       </h3>
       <p className="text-[11px] text-zinc-400">{run.frequency} · {plural(run.headcount, 'person', 'people')}</p>
-      <div className="grid grid-cols-3 gap-2 mt-2">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
         <Metric label="Gross" value={usd(run.totalGross)} />
         <Metric label="Deductions" value={usd(run.totalDeductions)} tone="rose" />
         <Metric label="Net (calculated)" value={usd(run.totalNet)} tone="emerald" />
@@ -259,7 +260,7 @@ export function HrPayrollPanel() {
                       <p className="text-[10px] text-zinc-400">{run.frequency} · {plural(run.headcount, 'person', 'people')}{run.status === 'voided' ? ' · voided' : ''}</p>
                     </div>
                   </div>
-                  <span className={cn('text-xs font-semibold', run.status === 'voided' ? 'text-zinc-500 line-through' : 'text-emerald-300')}>{usd(run.totalNet)}</span>
+                  <span className={cn('text-xs font-semibold', run.status === 'voided' ? 'text-zinc-400 line-through' : 'text-emerald-300')}>{usd(run.totalNet)}</span>
                 </button>
               </li>
             ))}

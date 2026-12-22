@@ -1,0 +1,23 @@
+{
+  "id": "CS-food-loads-clean",
+  "lens": "food",
+  "why": "Food opens signed in on Tonight with no console errors",
+  "path": "/lenses/food",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Tonight",
+          "nth": 0
+        }
+      }
+    },
+    {
+      "noConsoleErrors": {}
+    }
+  ]
+}

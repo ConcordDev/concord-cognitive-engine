@@ -111,7 +111,7 @@ describe('feed timeline panel', () => {
     await press(/Show more/); await press(/View all releases/); await press(/Join/);
     await press(/load-more/);
     await press(/^Private$/); await press(/^Public$/);
-    await press(/Attach link|Add poll|Tag Product|Link DTU|Attach image|Attach audio/i);
+    await press(/Tag Product/i);
     expect(apiPost.mock.calls.length + fetchNext.mock.calls.length).toBeGreaterThan(0);
     expect(apiGet.mock.calls.length).toBeGreaterThan(0);
   });

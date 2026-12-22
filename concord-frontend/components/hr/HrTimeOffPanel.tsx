@@ -76,7 +76,8 @@ export function HrTimeOffPanel({ onChange = () => {} }: { onChange?: () => void 
   };
   const exportCsv = async () => {
     const r = await lensRun('hr', 'timeoff-export', {});
-    if (r.data?.ok) downloadFile(r.data.result.fileName, r.data.result.mime, r.data.result.csv);
+    const out = r.data?.ok ? r.data.result : null;
+    if (out?.csv != null) downloadFile(out.fileName, out.mime, out.csv);
   };
 
   if (loading) {

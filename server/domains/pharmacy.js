@@ -398,7 +398,16 @@ export default function registerPharmacyActions(registerLensAction) {
       quantity: Math.max(0, Math.round(rnum(params.quantity))),
       refillsRemaining: Math.max(0, Math.round(rnum(params.refillsRemaining))),
       archived: false, createdAt: rnow(),
+      personId: null,
     };
+    // personId ties the medicine to someone on the household list (owned by
+    // healthcare.js). A person who isn't the caller's is refused, never
+    // silently dropped.
+    if (params.personId) {
+      const ok = typeof globalThis._concordHouseholdPersonExists === "function" && globalThis._concordHouseholdPersonExists(raid(ctx), params.personId);
+      if (!ok) return { ok: false, error: "invalid_input", message: "That person isn't on your list." };
+      med.personId = String(params.personId);
+    }
     rlistB(s.medications, raid(ctx)).push(med);
     saveRxState();
     return { ok: true, result: { medication: med } };
@@ -408,6 +417,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let meds = (s.medications.get(raid(ctx)) || []);
     if (!params.includeArchived) meds = meds.filter((m) => !m.archived);
+    if (params.personId) meds = meds.filter((m) => m.personId === String(params.personId));
     return {
       ok: true,
       result: {
@@ -454,6 +464,10 @@ export default function registerPharmacyActions(registerLensAction) {
     if (!schedule) return 0;
     return (schedule.times || []).length;
   }
+  // Only days the schedule has existed count as "scheduled". A schedule set up
+  // today with one dose taken is 1 of 1, not 1 of 30. A schedule saved before
+  // createdAt existed starts at its first logged dose; with neither there is
+  // nothing to measure against, so pct is null rather than a made-up number.
   function adherenceFor(s, medId, days) {
     const schedule = s.schedules.get(medId);
     if (!schedule) return { scheduled: 0, taken: 0, pct: null };
@@ -462,8 +476,15 @@ export default function registerPharmacyActions(registerLensAction) {
     const cutoff = Date.now() - days * RX_DAY;
     const recent = logs.filter((d) => new Date(d.createdAt).getTime() >= cutoff);
     const taken = recent.filter((d) => d.status === "taken").length;
-    const scheduled = perDay * days;
-    return { scheduled, taken, pct: scheduled > 0 ? Math.round((taken / scheduled) * 100) : null };
+    const firstLog = logs.map((d) => rday(d.date || d.createdAt)).filter(Boolean).sort()[0] || null;
+    const startDay = [schedule.createdAt && rday(schedule.createdAt), firstLog].filter(Boolean).sort()[0] || null;
+    let daysActive = 0;
+    if (startDay) {
+      const elapsed = Math.floor((Date.parse(`${rday(rnow())}T00:00:00Z`) - Date.parse(`${startDay}T00:00:00Z`)) / RX_DAY) + 1;
+      daysActive = Math.max(1, Math.min(days, elapsed));
+    }
+    const scheduled = perDay * daysActive;
+    return { scheduled, taken, pct: scheduled > 0 ? Math.min(100, Math.round((taken / scheduled) * 100)) : null, daysActive };
   }
 
   // ── Adherence RISK score ────────────────────────────────────────────
@@ -584,6 +605,7 @@ export default function registerPharmacyActions(registerLensAction) {
       daysOfWeek: Array.isArray(params.daysOfWeek) && params.daysOfWeek.length
         ? params.daysOfWeek.map((d) => Math.max(0, Math.min(6, Math.round(rnum(d)))))
         : [0, 1, 2, 3, 4, 5, 6],
+      createdAt: s.schedules.get(med.id)?.createdAt || rnow(),
       updatedAt: rnow(),
     };
     s.schedules.set(med.id, schedule);
@@ -662,14 +684,14 @@ export default function registerPharmacyActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  registerLensAction("pharmacy", "today-doses", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "today-doses", (ctx, _a, params = {}) => {
   try {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
     const today = rday(rnow());
     const dow = new Date().getDay();
     const doses = [];
-    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived)) {
+    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)))) {
       const schedule = s.schedules.get(med.id);
       if (!schedule || !schedule.daysOfWeek.includes(dow)) continue;
       const logs = (s.doses.get(med.id) || []).filter((d) => d.date === today);
@@ -701,7 +723,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const med = findMed(s, raid(ctx), params.medId);
     if (!med) return { ok: false, error: "medication not found" };
     const refill = {
-      id: rid("rf"), medId: med.id, medName: med.name,
+      id: rid("rf"), medId: med.id, medName: med.name, personId: med.personId || null,
       pharmacy: rclean(params.pharmacy, 120) || null,
       status: "requested",
       requestedAt: rnow(),
@@ -711,9 +733,10 @@ export default function registerPharmacyActions(registerLensAction) {
     return { ok: true, result: { refill } };
   });
 
-  registerLensAction("pharmacy", "refill-list", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "refill-list", (ctx, _a, params = {}) => {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const refills = [...(s.refills.get(raid(ctx)) || [])]
+      .filter((r) => !params.personId || (findMed(s, raid(ctx), r.medId)?.personId === String(params.personId)))
       .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
     return { ok: true, result: { refills, count: refills.length } };
   });
@@ -723,9 +746,10 @@ export default function registerPharmacyActions(registerLensAction) {
     const userId = raid(ctx);
     const refill = (s.refills.get(userId) || []).find((r) => r.id === params.id);
     if (!refill) return { ok: false, error: "refill not found" };
-    const status = ["requested", "processing", "ready", "picked_up", "cancelled"].includes(String(params.status).toLowerCase())
+    const status = ["requested", "processing", "ready", "picked_up", "cancelled", "denied"].includes(String(params.status).toLowerCase())
       ? String(params.status).toLowerCase() : refill.status;
     refill.status = status;
+    if (params.responseNote != null) refill.responseNote = rclean(params.responseNote, 300);
     if (status === "picked_up") {
       const med = findMed(s, userId, refill.medId);
       if (med) {
@@ -737,11 +761,11 @@ export default function registerPharmacyActions(registerLensAction) {
     return { ok: true, result: { refill } };
   });
 
-  registerLensAction("pharmacy", "refills-due", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "refills-due", (ctx, _a, params = {}) => {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
     const due = [];
-    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived)) {
+    for (const med of (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)))) {
       const perDay = scheduledPerDay(s.schedules.get(med.id));
       const daysOfSupply = perDay > 0 ? Math.floor(med.quantity / perDay) : null;
       if (daysOfSupply != null && daysOfSupply <= 7) {
@@ -1702,82 +1726,6 @@ export default function registerPharmacyActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  // ── Graded drug interaction with clinical sources ───────────────────
-  // Uses the NLM RxNav interaction API which returns graded severities
-  // (high / N/A) with ONCHigh / DrugBank sources — clinical-grade data,
-  // free, no key. RxNorm normalises each drug to an rxcui first.
-  registerLensAction("pharmacy", "interaction-grade", async (_ctx, _a, params = {}) => {
-    const raw = Array.isArray(params.medications) ? params.medications : [];
-    const names = raw
-      .map((m) => rclean(typeof m === "string" ? m : (m && m.name) || "", 120))
-      .filter(Boolean);
-    if (names.length < 2) return { ok: false, error: "at least 2 medications required" };
-
-    async function toRxcui(name) {
-      try {
-        const r = await fetch(`https://rxnav.nlm.nih.gov/REST/rxcui.json?name=${encodeURIComponent(name)}&search=2`);
-        if (!r.ok) return null;
-        const d = await r.json();
-        return d?.idGroup?.rxnormId?.[0] || null;
-      } catch { return null; }
-    }
-    try {
-      const resolved = [];
-      for (const n of names) resolved.push({ name: n, rxcui: await toRxcui(n) });
-      const withCui = resolved.filter((x) => x.rxcui);
-      if (withCui.length < 2) {
-        return {
-          ok: true,
-          result: {
-            medications: names, resolved, interactions: [], graded: 0,
-            note: "Fewer than 2 drugs could be resolved to an RxNorm concept — interaction grading needs at least 2.",
-            source: "rxnav-interaction",
-          },
-        };
-      }
-      const list = withCui.map((x) => x.rxcui).join("+");
-      const r = await fetch(`https://rxnav.nlm.nih.gov/REST/interaction/list.json?rxcuis=${encodeURIComponent(list)}`);
-      if (!r.ok) throw new Error(`rxnav ${r.status}`);
-      const d = await r.json();
-      const groups = d?.fullInteractionTypeGroup || [];
-      const interactions = [];
-      const SEV_RANK = { high: 3, moderate: 2, low: 1, "n/a": 0, unknown: 0 };
-      for (const g of groups) {
-        const sourceName = g.sourceName || "unknown";
-        for (const t of g.fullInteractionType || []) {
-          for (const pair of t.interactionPair || []) {
-            const sev = String(pair.severity || "unknown").toLowerCase();
-            const drugs = (pair.interactionConcept || []).map(
-              (c) => c?.minConceptItem?.name || c?.sourceConceptItem?.name || "?",
-            );
-            interactions.push({
-              drug1: drugs[0] || "?", drug2: drugs[1] || "?",
-              severity: sev,
-              severityRank: SEV_RANK[sev] != null ? SEV_RANK[sev] : 0,
-              description: String(pair.description || "").slice(0, 1200),
-              source: sourceName,
-            });
-          }
-        }
-      }
-      interactions.sort((a, b) => b.severityRank - a.severityRank);
-      const highest = interactions.length ? interactions[0].severity : "none";
-      return {
-        ok: true,
-        result: {
-          medications: names, resolved,
-          interactions, graded: interactions.length,
-          highestSeverity: highest,
-          sources: [...new Set(interactions.map((i) => i.source))],
-          source: "rxnav-interaction",
-          disclaimer: "RxNav interaction data (ONCHigh / DrugBank). Clinical-grade but not a substitute for a pharmacist's review.",
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `rxnav unreachable: ${e instanceof Error ? e.message : String(e)}` };
-    }
-  });
-
   // ── Adherence gamification ──────────────────────────────────────────
   // adherence-calendar — per-day taken/scheduled grid for a heatmap.
   registerLensAction("pharmacy", "adherence-calendar", (ctx, _a, params = {}) => {
@@ -1785,7 +1733,7 @@ export default function registerPharmacyActions(registerLensAction) {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
     const days = Math.max(7, Math.min(180, Math.round(rnum(params.days, 30))));
-    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived);
+    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)));
     // Build a day → {scheduled, taken} map.
     const grid = new Map();
     for (let i = 0; i < days; i++) {
@@ -1796,8 +1744,9 @@ export default function registerPharmacyActions(registerLensAction) {
       const sched = s.schedules.get(med.id);
       if (!sched) continue;
       const perDay = scheduledPerDay(sched);
+      const since = rday(sched.createdAt); // days before the schedule existed are not misses
       for (const [, cell] of grid) {
-        if (sched.daysOfWeek.includes(cell.dow)) cell.scheduled += perDay;
+        if (sched.daysOfWeek.includes(cell.dow) && (!since || cell.date >= since)) cell.scheduled += perDay;
       }
       for (const log of s.doses.get(med.id) || []) {
         const cell = grid.get(log.date);
@@ -1829,11 +1778,11 @@ export default function registerPharmacyActions(registerLensAction) {
 
   // adherence-streak — current + best consecutive perfect-adherence
   // run, plus earned badges. All computed from real dose logs.
-  registerLensAction("pharmacy", "adherence-streak", (ctx, _a, _params = {}) => {
+  registerLensAction("pharmacy", "adherence-streak", (ctx, _a, params = {}) => {
   try {
     const s = getRxState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = raid(ctx);
-    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived);
+    const meds = (s.medications.get(userId) || []).filter((m) => !m.archived && (!params.personId || m.personId === String(params.personId)));
     // Per-day perfect flag over the last 180 days.
     const dayPct = new Map();
     for (let i = 0; i < 180; i++) {
@@ -1844,8 +1793,9 @@ export default function registerPharmacyActions(registerLensAction) {
       const sched = s.schedules.get(med.id);
       if (!sched) continue;
       const perDay = scheduledPerDay(sched);
-      for (const [, cell] of dayPct) {
-        if (sched.daysOfWeek.includes(cell.dow)) cell.scheduled += perDay;
+      const since = rday(sched.createdAt); // days before the schedule existed are not misses
+      for (const [date, cell] of dayPct) {
+        if (sched.daysOfWeek.includes(cell.dow) && (!since || date >= since)) cell.scheduled += perDay;
       }
       for (const log of s.doses.get(med.id) || []) {
         const cell = dayPct.get(log.date);

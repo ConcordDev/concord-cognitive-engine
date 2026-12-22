@@ -17,6 +17,16 @@ import { initReactions, _resetReactions } from "../../lib/runtime/reactions.js";
 import { _reset as _resetBus } from "../../lib/runtime/event-bus.js";
 import { getNotifications } from "../../emergent/social-layer.js";
 
+// Since Social step 6a (Dec 18) the Social inbox hides achievement notices
+// ("they belong to the world, not the social inbox"), so getNotifications no
+// longer lists them. The reactor still stores the durable notification; read
+// the stored list directly to pin that.
+function storedAchievementNotices(STATE, userId) {
+  getNotifications(STATE, userId); // materialises the social store
+  const notifications = (STATE._social?.notifications?.get(userId) || []).filter((n) => n.type === "achievement_unlocked");
+  return { notifications, total: notifications.length };
+}
+
 function seedUser(db, id) {
   db.prepare(`INSERT INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, 'x', unixepoch())`)
     .run(id, `u_${id}`, `${id}@example.test`);
@@ -48,7 +58,7 @@ describe("achievement.unlocked -> durable notification, off a REAL unlockAchieve
     const r = unlockAchievement(db, "u1", "first_blood");
     assert.equal(r.unlocked, true, "sanity: the real unlock actually happened");
 
-    const { notifications, total } = getNotifications(globalThis.STATE, "u1");
+    const { notifications, total } = storedAchievementNotices(globalThis.STATE, "u1");
     assert.equal(total, 1);
     assert.equal(notifications[0].type, "achievement_unlocked");
     assert.match(notifications[0].content, /first_blood|Achievement unlocked/i);
@@ -60,7 +70,7 @@ describe("achievement.unlocked -> durable notification, off a REAL unlockAchieve
     const r = unlockAchievement(db, "u1", "first_blood");
     assert.equal(r.rewardSparks, 5, "sanity: first_blood really does grant 5 sparks");
 
-    const { notifications } = getNotifications(globalThis.STATE, "u1");
+    const { notifications } = storedAchievementNotices(globalThis.STATE, "u1");
     assert.match(notifications[0].content, /5 sparks/);
   });
 
@@ -71,7 +81,7 @@ describe("achievement.unlocked -> durable notification, off a REAL unlockAchieve
     const r2 = unlockAchievement(db, "u1", "first_blood");
     assert.equal(r2.alreadyEarned, true, "sanity: the second call really was a no-op");
 
-    assert.equal(getNotifications(globalThis.STATE, "u1").total, 1, "still exactly one — the reactor never fires for an already-earned achievement");
+    assert.equal(storedAchievementNotices(globalThis.STATE, "u1").total, 1, "still exactly one — the reactor never fires for an already-earned achievement");
   });
 
   it("no STATE yet -> the real unlock still succeeds; reactor honestly no-ops", () => {

@@ -35,6 +35,7 @@ export function RichComposer({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [showTools, setShowTools] = useState(false);
 
   function applyFormat(before: string, after: string) {
     const el = ref.current;
@@ -69,54 +70,30 @@ export function RichComposer({
   ];
 
   return (
-    <div className="border border-white/10 rounded bg-lattice-deep">
-      <div className="flex items-center gap-0.5 px-1.5 py-1 border-b border-white/5 relative">
-        {tools.map((t) => {
+    <div className="tube-rich">
+      <div className="tube-rich-bar" role="toolbar" aria-label="Formatting">
+        <button type="button" className="tube-chip" aria-pressed={showTools} onClick={() => setShowTools((v) => !v)} title="Formatting">Aa</button>
+        {showTools && tools.map((t) => {
           const Icon = t.icon;
           return (
-            <button
-              key={t.label}
-              type="button"
-              onClick={t.run}
-              title={t.label}
-              className="p-1 rounded text-gray-400 hover:text-white hover:bg-white/[0.06]"
-            >
-              <Icon className="w-3.5 h-3.5" />
+            <button key={t.label} type="button" onClick={t.run} title={t.label} aria-label={t.label} className="tube-chip">
+              <Icon size={14} aria-hidden />
             </button>
           );
         })}
-        <button
-          type="button"
-          onClick={() => insertAtCursor('\n```\ncode\n```\n')}
-          title="Code block"
-          className="px-1.5 py-0.5 rounded text-[10px] font-mono text-gray-400 hover:text-white hover:bg-white/[0.06]"
-        >
-          {'{ }'}
-        </button>
-        <div className="ml-auto relative">
-          <button
-            type="button"
-            onClick={() => setShowEmoji((v) => !v)}
-            title="Emoji"
-            className="p-1 rounded text-gray-400 hover:text-amber-300 hover:bg-white/[0.06]"
-          >
-            <Smile className="w-3.5 h-3.5" />
-          </button>
+        {showTools && (
+          <button type="button" onClick={() => insertAtCursor('\n```\ncode\n```\n')} title="Code block" aria-label="Code block" className="tube-chip">{'{ }'}</button>
+        )}
+        <span className="tube-rich-emoji">
+          <button type="button" onClick={() => setShowEmoji((v) => !v)} title="Emoji" aria-label="Emoji" className="tube-chip"><Smile size={14} aria-hidden /></button>
           {showEmoji && (
-            <div className="absolute right-0 bottom-full mb-1 z-20 w-56 grid grid-cols-8 gap-0.5 bg-[#0a0c10] border border-white/10 rounded p-1.5 shadow-lg">
+            <div className="tube-emoji-pop">
               {EMOJIS.map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  onClick={() => { insertAtCursor(e); setShowEmoji(false); }}
-                  className="text-base hover:bg-white/10 rounded"
-                >
-                  {e}
-                </button>
+                <button key={e} type="button" onClick={() => { insertAtCursor(e); setShowEmoji(false); }} aria-label={`Insert ${e}`}>{e}</button>
               ))}
             </div>
           )}
-        </div>
+        </span>
       </div>
       <textarea
         ref={ref}
@@ -125,9 +102,9 @@ export function RichComposer({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSubmit(); } }}
         placeholder={placeholder}
-        rows={2}
+        rows={1}
         disabled={disabled}
-        className="w-full px-2 py-1.5 text-xs bg-transparent text-white resize-none focus:outline-none"
+        className="tube-input"
       />
     </div>
   );

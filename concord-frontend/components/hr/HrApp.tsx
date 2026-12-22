@@ -29,6 +29,9 @@ import { HrBenefitsPanel } from './HrBenefitsPanel';
 import { HrRecruitingPanel } from './HrRecruitingPanel';
 import { HrCompliancePanel } from './HrCompliancePanel';
 import { HrLearningPanel } from './HrLearningPanel';
+import { BlsWageLookup } from './BlsWageLookup';
+import { OrgDesigner } from '@/components/organ/OrgDesigner';
+import { OrgAnalysisPanel } from '@/components/organ/OrgAnalysisPanel';
 import { HrAnalyticsPanel } from './HrAnalyticsPanel';
 import { HrActionPanel } from './HrActionPanel';
 import { BlsSeriesExplorer } from './BlsSeriesExplorer';
@@ -57,14 +60,16 @@ const ROOMS: Room[] = [
     ] },
   { id: 'hiring', label: 'Hiring Board', key: '4', icon: Briefcase, title: 'The Hiring Board', blurb: 'Jobs, applicants and who is next.',
     subs: [{ id: 'board', label: 'Board', render: (refresh) => <HrRecruitingPanel onChange={refresh} /> }] },
-  { id: 'office', label: 'Back Office', key: '5', icon: Archive, title: 'The Back Office', blurb: 'Paperwork, training, numbers and labour data.',
+  { id: 'office', label: 'Back Office', key: '5', icon: Archive, title: 'The Back Office', blurb: 'Paperwork, training, org design, numbers and labour data.',
     subs: [
       { id: 'paperwork', label: 'Paperwork', render: () => <HrCompliancePanel /> },
       { id: 'training', label: 'Training', render: () => <HrLearningPanel /> },
+      { id: 'org', label: 'Org design', render: () => <OrgDesigner /> },
+      { id: 'orgcheck', label: 'Org analysis', render: () => <OrgAnalysisPanel /> },
       { id: 'numbers', label: 'Numbers', render: () => <HrAnalyticsPanel /> },
       { id: 'calc', label: 'Calculators', render: () => (<PipingProvider><HrActionPanel /></PipingProvider>) },
       { id: 'labour', label: 'Labour data', render: () => (
-        <section className="space-y-4"><BlsSeriesExplorer /><div className="border-t border-[color:var(--pc-rule)] pt-4"><BlsWageForecast /></div></section>
+        <section className="space-y-4"><BlsWageLookup /><div className="border-t border-[color:var(--pc-rule)] pt-4"><BlsSeriesExplorer /></div><div className="border-t border-[color:var(--pc-rule)] pt-4"><BlsWageForecast /></div></section>
       ) },
     ] },
 ];
@@ -83,6 +88,17 @@ export function HrApp() {
   const goRoom = (r: RoomId) => { setRoom(r); visit(r, subs[r]); };
   const goSub = (r: RoomId, s: string) => { setSubs((cur) => ({ ...cur, [r]: s })); visit(r, s); };
   const refresh = useCallback(() => setRackKey((k) => k + 1), []);
+
+  // Deep link: /lenses/hr?room=office&sub=org (the old organ page sends people here).
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const r = ROOMS.find((x) => x.id === q.get('room'));
+    if (!r) return;
+    const sub = r.subs.find((x) => x.id === q.get('sub')) || r.subs[0];
+    setRoom(r.id);
+    setSubs((cur) => ({ ...cur, [r.id]: sub.id }));
+    setSeen((cur) => new Set(cur).add(`${r.id}:${sub.id}`));
+  }, []);
 
   useLensCommand(
     [

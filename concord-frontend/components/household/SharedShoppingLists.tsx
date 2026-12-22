@@ -71,32 +71,32 @@ export function SharedShoppingLists() {
     await refresh();
   }
 
-  if (loading) return <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>;
+  if (loading) return <div className="flex items-center justify-center py-6 text-[#4F5A54]"><Loader2 className="w-4 h-4 animate-spin" /></div>;
 
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
         <ShoppingCart className="w-4 h-4 text-emerald-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Shared Shopping Lists</h3>
+        <h3 className="text-sm font-bold text-[#1C1C1A]">Shared Shopping Lists</h3>
       </div>
 
       <div className="flex gap-1.5 mb-3">
         <input value={newList} onChange={e => setNewList(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void addList(); }}
-          placeholder="New list (e.g. Groceries)" className="flex-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          placeholder="New list (e.g. Groceries)" className="flex-1 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
         <button aria-label="Add" onClick={addList} className="px-2 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white"><Plus className="w-3.5 h-3.5" /></button>
       </div>
 
       {lists.length === 0 ? (
-        <p className="text-xs text-zinc-400 italic">No data yet — create a shopping list above.</p>
+        <p className="text-xs text-[#4F5A54] italic">No data yet — create a shopping list above.</p>
       ) : (
         <>
           <div className="flex gap-1.5 flex-wrap mb-3">
             {lists.map(l => (
               <button key={l.id} onClick={() => setActiveId(l.id)}
                 className={cn('group px-2.5 py-1 text-xs rounded-lg inline-flex items-center gap-1.5',
-                  l.id === activeId ? 'bg-emerald-700 text-white' : 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800')}>
+                  l.id === activeId ? 'bg-emerald-700 text-white' : 'border border-[#A9C9BA] text-[#1C1C1A] hover:bg-[#E6EFE6]')}>
                 {l.name}
-                <span className={cn('text-[10px]', l.id === activeId ? 'text-emerald-200' : 'text-zinc-400')}>
+                <span className={cn('text-[10px]', l.id === activeId ? 'text-emerald-200' : 'text-[#4F5A54]')}>
                   {l.checkedCount}/{l.itemCount}
                 </span>
                 <Trash2 className="w-3 h-3 opacity-0 group-hover:opacity-100 text-rose-300"
@@ -106,33 +106,33 @@ export function SharedShoppingLists() {
           </div>
 
           {active && (
-            <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5">
+            <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg p-2.5">
               <div className="flex gap-1.5 mb-2 flex-wrap">
                 <input value={itemForm.name} onChange={e => setItemForm({ ...itemForm, name: e.target.value })}
                   onKeyDown={e => { if (e.key === 'Enter') void addItem(); }} placeholder="Item"
-                  className="flex-1 min-w-[100px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+                  className="flex-1 min-w-[100px] bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
                 <input value={itemForm.quantity} onChange={e => setItemForm({ ...itemForm, quantity: e.target.value })} placeholder="Qty"
-                  className="w-16 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+                  className="w-16 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
                 <input value={itemForm.addedBy} onChange={e => setItemForm({ ...itemForm, addedBy: e.target.value })} placeholder="Who"
-                  className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+                  className="w-20 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
                 <button onClick={addItem} disabled={busy || !itemForm.name.trim()}
                   className="px-2.5 py-1 text-xs rounded bg-emerald-700 hover:bg-emerald-600 text-white font-semibold disabled:opacity-40">Add</button>
               </div>
               {active.items.length === 0 ? (
-                <p className="text-[11px] text-zinc-400 italic">No items yet.</p>
+                <p className="text-[11px] text-[#4F5A54] italic">No items yet.</p>
               ) : (
                 <ul className="space-y-1">
                   {active.items.map(it => (
                     <li key={it.id} className="group flex items-center gap-2">
                       <button onClick={() => toggle(it)}
                         className={cn('w-4 h-4 rounded border flex items-center justify-center shrink-0',
-                          it.checked ? 'bg-emerald-600 border-emerald-600' : 'border-zinc-600 hover:border-emerald-500')}>
+                          it.checked ? 'bg-emerald-600 border-emerald-600' : 'border-[#A9C9BA] hover:border-emerald-500')}>
                         {it.checked && <Check className="w-3 h-3 text-white" />}
                       </button>
-                      <span className={cn('text-xs flex-1 truncate', it.checked ? 'text-zinc-600 line-through' : 'text-zinc-200')}>
+                      <span className={cn('text-xs flex-1 truncate', it.checked ? 'text-[#4F5A54] line-through' : 'text-[#1C1C1A]')}>
                         {it.name}{it.quantity ? ` · ${it.quantity}` : ''}
                       </span>
-                      {it.addedBy && <span className="text-[10px] text-zinc-400">{it.addedBy}</span>}
+                      {it.addedBy && <span className="text-[10px] text-[#4F5A54]">{it.addedBy}</span>}
                       <button onClick={() => removeItem(it.id)} className="opacity-0 group-hover:opacity-100 text-rose-400" aria-label="Remove">
                         <Trash2 className="w-3 h-3" />
                       </button>

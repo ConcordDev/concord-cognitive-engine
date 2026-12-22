@@ -8,6 +8,8 @@
  * action calls a social-domain macro — no fake data.
  */
 
+import { Tack } from '../commons/Tack';
+import { Avatar } from '../commons/Avatar';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Heart, Repeat2, MessageSquare, Share2, MoreHorizontal, Quote,
@@ -17,6 +19,7 @@ import { api, lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { deleteOwnPost } from '../deleteOwnPost';
 import { BookmarkButton } from '../BookmarkButton';
+import { PostMediaCard } from '../PostMediaCard';
 import type { SocialPost, PollOption } from './types';
 import { authorLabel } from './authorLabel';
 import { ReplyTree } from './ReplyTree';
@@ -72,6 +75,26 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
   const media = Array.isArray(post?.media) ? post.media : [];
 
   const permalink = `/lenses/social/post/${post.id}`;
+  const isPrivate = post.privacy === 'private';
+
+  // Escape closes only the top layer: an open reaction picker, share menu,
+  // report list or post menu goes first, so the open post stays put. The
+  // capture-phase listener runs before the one that closes the whole post.
+  const layerOpen = showMenu || showShare || showReactions || showReports;
+  useEffect(() => {
+    if (!layerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      if (showReports) setShowReports(false);
+      else if (showMenu) setShowMenu(false);
+      else if (showShare) setShowShare(false);
+      else setShowReactions(false);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [layerOpen, showMenu, showShare, showReactions, showReports]);
 
   // Fetch the authoritative reaction catalog once (cached module-wide) so
   // the picker never drifts from what `social.react` actually accepts.
@@ -215,11 +238,20 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
   }, [post.id, onChanged]);
 
   return (
-    <article className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 hover:border-indigo-500/20 transition-colors">
-      <div className="flex items-baseline gap-2">
-        <span className="text-sm font-medium text-zinc-100">{author.name}</span>
-        {author.handle && author.handle !== author.name && <span className="text-xs text-zinc-400">@{author.handle}</span>}
-        <span className="text-[10px] text-zinc-400">{relTime(post.createdAt)}</span>
+    <article className="cm-post">
+      <Tack mine={mine} createdAt={post.createdAt} />
+      <div className="cm-post-head">
+        <Avatar name={author.name} seed={post.userId} size={44} />
+        <div className="cm-post-who">
+          <span className="cm-post-name">{author.name}</span>
+          <span className="cm-post-sub">
+            {author.handle && author.handle !== author.name && <span>@{author.handle}</span>}
+            <time dateTime={post.createdAt}>{relTime(post.createdAt)}</time>
+            {post.privacy === 'private' && <span className="cm-chip">Private</span>}
+            {post.privacy === 'followers' && <span className="cm-chip">Followers only</span>}
+            {post.isPinned && <span className="cm-chip cm-chip-accent">Pinned</span>}
+          </span>
+        </div>
         <div className="relative ml-auto">
           <button
             type="button"
@@ -254,6 +286,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
                   <Trash2 className="w-3.5 h-3.5" /> {confirmDelete ? 'Confirm delete' : 'Delete post'}
                 </button>
               )}
+              {!mine && (<>
               <button type="button" onClick={() => void moderate('mute')} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
                 <VolumeX className="w-3.5 h-3.5" /> Mute {author.handle ? `@${author.handle}` : author.name}
               </button>
@@ -277,20 +310,20 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
                   ))}
                 </div>
               )}
+              </>)}
             </div>
           )}
         </div>
       </div>
 
       {post.editedAt && <p className="text-[10px] text-zinc-400">edited</p>}
-      {post.isPinned && <p className="text-[10px] text-amber-300/80">pinned</p>}
       {editing ? (
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
           <textarea aria-label="Edit post" value={editText} onChange={(e) => setEditText(e.target.value)} className="flex-1 rounded bg-zinc-900 p-2 text-sm text-zinc-100" rows={3} />
           <button type="submit" className="rounded bg-indigo-600 px-2 text-xs text-white">Save</button>
         </form>
       ) : post.body && (
-        <p className="mt-1 text-sm text-zinc-200 leading-snug whitespace-pre-wrap">{post.body}</p>
+        <p className="cm-post-body">{post.body}</p>
       )}
 
       {hashtags.length > 0 && (
@@ -312,23 +345,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         <p className="mt-2 text-xs text-zinc-400">Sensitive media hidden</p>
       )}
 
-      {media.length > 0 && (
-        <div className={cn('mt-2 grid gap-1.5', media.length === 1 ? 'grid-cols-1' : 'grid-cols-2')}>
-          {media.map((m, i) => (
-            <div key={`${m.url.slice(0, 24)}-${i}`} className="overflow-hidden rounded border border-zinc-800">
-              {m.kind === 'image' ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={m.url} alt={m.alt || 'attachment'} className="w-full max-h-72 object-cover" />
-              ) : m.kind === 'audio' ? (
-                <audio controls src={m.url} className="w-full" />
-              ) : (
-                <video src={m.url} controls className="w-full max-h-72 motion-reduce:transition-none" />
-              )}
-              {m.caption && <p className="px-1 py-0.5 text-[11px] text-zinc-400">{m.caption}</p>}
-            </div>
-          ))}
-        </div>
-      )}
+      {media.length > 0 && <PostMediaCard media={media} contentWarning={post.contentWarning} />}
 
       {poll && (
         <div className="mt-2 space-y-1.5 rounded border border-zinc-800 bg-zinc-900/40 p-2">
@@ -372,7 +389,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-3 text-zinc-400">
+      <div className="cm-actions">
         <div className="relative">
           <button
             type="button"
@@ -421,8 +438,9 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
           className="flex items-center gap-1 text-xs hover:text-indigo-300"
         >
           <MessageSquare className="w-4 h-4" />
-          {post.replyCount > 0 && post.replyCount}
+          <span aria-label={`${post.replyCount ?? 0} replies`}>{post.replyCount ?? 0}</span>
         </button>
+        {!isPrivate && (<>
         <button
           type="button"
           aria-label={post.viewerReposted ? 'Reposted' : 'Repost post'}
@@ -441,6 +459,7 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
         >
           <Quote className="w-4 h-4" />
         </button>
+        </>)}
         {/* The bookmark control the Saved tab's empty state describes —
             the standing platform button over /api/social/bookmarks. */}
         <BookmarkButton postId={post.id} />
@@ -462,9 +481,9 @@ export function PostCard({ post, username, currentUserId, onChanged, onQuote, on
               <button type="button" onClick={() => { setShowShare(false); onOpenDetail(post.id); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
                 <MessageSquare className="w-3.5 h-3.5" /> Open detail view
               </button>
-              <button type="button" onClick={() => { setShowShare(false); onQuote(post); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
+              {!isPrivate && <button type="button" onClick={() => { setShowShare(false); onQuote(post); }} className="flex w-full items-center gap-2 px-3 py-1.5 text-zinc-300 hover:bg-zinc-900">
                 <Quote className="w-3.5 h-3.5" /> Quote this post
-              </button>
+              </button>}
             </div>
           )}
         </div>

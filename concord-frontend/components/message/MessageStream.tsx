@@ -1,13 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, Loader2, MessageSquare, Sparkles, Calendar, Smile, Edit3, Trash2, Pin, ListChecks, Mic, Square, Clock } from 'lucide-react';
+import { Paperclip, Package, ArrowLeft, PanelRight, Send, Loader2, MessageSquare, Sparkles, Calendar, Smile, Edit3, Trash2, Flag, Pin, ListChecks, Mic, Square, Clock } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { useSmartPolling } from '@/hooks/useSmartPolling';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/hooks/useAuth';
 import { ChannelIcon } from './SlackShell';
 import { ChannelExtrasBar } from './ChannelExtrasBar';
 import { RichComposer } from './RichComposer';
+import { Runs, TypingDots } from './tube/shared';
+import { AttachmentCard, type Attachment } from './tube/Attachments';
+import { DTUPickerModal } from '@/components/dtu/DTUPickerModal';
 import { mediaRecorderSupported } from '@/lib/voice/mediarecorder-stt';
 
 export interface Message {
@@ -21,6 +25,7 @@ export interface Message {
   edited: boolean;
   threadCount: number;
   mentions?: string[];
+  attachments?: Attachment[];
 }
 
 interface Channel { id: string; name: string; kind: 'channel' | 'dm' | 'group_dm'; topic?: string; isPrivate?: boolean }
@@ -29,14 +34,27 @@ export function MessageStream({
   channel,
   onOpenThread,
   onMessageActivity,
+  onBack,
+  onDetails,
+  detailsOpen,
 }: {
   channel: Channel | null;
   onOpenThread: (rootId: string) => void;
   onMessageActivity?: () => void;
+  onBack?: () => void;
+  onDetails?: () => void;
+  detailsOpen?: boolean;
 }) {
+  const { user } = useAuth();
+  const myId = user?.id;
   const [msgs, setMsgs] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [body, setBody] = useState('');
+  const [outgoing, setOutgoing] = useState<Attachment[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pickDtu, setPickDtu] = useState(false);
+  const [schedNote, setSchedNote] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [sending, setSending] = useState(false);
   const [summary, setSummary] = useState<{ summary: string; source: string; messageCount: number } | null>(null);
   const [summarizing, setSummarizing] = useState(false);
@@ -149,15 +167,36 @@ export function MessageStream({
   }
 
   async function send() {
-    if (!channel || !body.trim() || sending) return;
+    if (!channel || (!body.trim() && outgoing.length === 0) || sending) return;
     setSending(true);
     try {
-      await lensRun({ domain: 'message', action: 'messages-send', input: { channelId: channel.id, body: body.trim() } });
-      setBody('');
+      await lensRun({ domain: 'message', action: 'messages-send', input: { channelId: channel.id, body: body.trim(), attachments: outgoing.map((a) => ({ kind: a.kind, id: a.id, title: a.title })) } });
+      setBody(''); setOutgoing([]);
       await refresh();
       onMessageActivity?.();
     } catch (e) { console.error('[Stream] send', e); }
     finally { setSending(false); }
+  }
+
+  async function attachFiles(list: FileList | null) {
+    if (!channel || !list || list.length === 0) return;
+    setUploadError(null);
+    for (const f of Array.from(list)) {
+      if (f.size > 25 * 1024 * 1024) { setUploadError(`${f.name} is over 25 MB.`); continue; }
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result));
+          fr.onerror = () => reject(new Error('read failed'));
+          fr.readAsDataURL(f);
+        });
+        const r = await lensRun('message', 'file-upload', { channelId: channel.id, name: f.name, sizeBytes: f.size, mimeType: f.type, dataUrl });
+        if (!r.data?.ok) { setUploadError(`${f.name} did not upload.`); continue; }
+        const e = r.data.result.file;
+        setOutgoing((prev) => [...prev, { kind: 'file', id: e.id, name: e.name, fileKind: e.fileKind, sizeBytes: e.sizeBytes }]);
+      } catch { setUploadError(`${f.name} did not upload.`); }
+    }
+    if (fileRef.current) fileRef.current.value = '';
   }
 
   async function loadVoiceDurations() {
@@ -211,9 +250,23 @@ export function MessageStream({
           if (json?.ok) transcript = String(json.transcript || '').trim();
         } catch { /* transcription unavailable — honest fallback below */ }
       }
+      // Keep the recording itself, so the note can be played back, not just read.
+      let voiceFile: { id: string } | null = null;
+      if (blob.size > 0 && blob.size <= 4 * 1024 * 1024) {
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(String(fr.result));
+            fr.onerror = () => reject(new Error('read failed'));
+            fr.readAsDataURL(blob);
+          });
+          const up = await lensRun('message', 'file-upload', { channelId: channel.id, name: 'Voice note.webm', sizeBytes: blob.size, mimeType: blob.type || 'audio/webm', dataUrl });
+          if (up.data?.ok && up.data.result?.file) voiceFile = up.data.result.file;
+        } catch { /* the transcript still sends */ }
+      }
       const sendResult = await lensRun({
         domain: 'message', action: 'messages-send',
-        input: { channelId: channel.id, body: transcript || '🎤 Voice message (transcription unavailable)' },
+        input: { channelId: channel.id, body: transcript || '🎤 Voice message (transcription unavailable)', attachments: voiceFile ? [{ kind: 'file', id: voiceFile.id }] : [] },
       });
       const messageId = sendResult.data?.result?.message?.id;
       if (messageId) {
@@ -230,11 +283,11 @@ export function MessageStream({
     if (!channel || !body.trim() || !scheduleAt) return;
     try {
       const r = await lensRun({ domain: 'message', action: 'schedule-send', input: { channelId: channel.id, body: body.trim(), sendAt: new Date(scheduleAt).toISOString() } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setUploadError(String(r.data?.error || 'That could not be scheduled.').replace(/_/g, ' ')); return; }
       setBody('');
       setShowSchedule(false);
+      setSchedNote(`Scheduled for ${new Date(scheduleAt).toLocaleString()}. You can cancel it under More › Scheduled.`);
       setScheduleAt('');
-      alert(`Scheduled for ${new Date(scheduleAt).toLocaleString()}.`);
       onMessageActivity?.();
     } catch (e) { console.error('[Stream] schedule', e); }
   }
@@ -282,6 +335,16 @@ export function MessageStream({
     } catch (e) { console.error('[Stream] delete', e); }
   }
 
+  async function reportMsg(m: Message) {
+    if (!channel) return;
+    if (!confirm('Report this message to the moderators?')) return;
+    try {
+      const r = await lensRun({ domain: 'message', action: 'message-report', input: { channelId: channel.id, messageId: m.id, reason: 'harassment' } });
+      const failed = (r as { data?: { ok?: boolean } })?.data?.ok === false;
+      window.alert(failed ? 'That did not send. Try again.' : 'Thanks. Your report was sent to the moderators.');
+    } catch { window.alert('That did not send. Try again.'); }
+  }
+
   async function saveMessage(m: Message) {
     try {
       await lensRun({ domain: 'message', action: 'save-message', input: { messageId: m.id, threadId: m.channelId, sender: m.senderName, body: m.body } });
@@ -318,218 +381,203 @@ export function MessageStream({
     return d.toISOString();
   }
 
+  const [go, setGo] = useState(false);
+
   if (!channel) {
-    return <div className="flex-1 flex items-center justify-center text-xs text-gray-400">Pick a channel or DM from the list.</div>;
+    return <div className="tube-empty"><strong>Pick a conversation</strong>Choose one from the list, or start a new one.</div>;
   }
+
+  const bubbles = msgs.map((m) => ({
+    id: m.id, fromId: m.senderId, fromName: m.senderName, body: m.body, ts: new Date(m.ts).getTime(), state: 'sent' as const, bare: !m.body && (m.attachments?.length ?? 0) > 0,
+  }));
+  const byId = new Map(msgs.map((m) => [m.id, m] as const));
 
   return (
     <>
-      <header className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
-        <ChannelIcon kind={channel.kind} isPrivate={channel.isPrivate} className="w-4 h-4 text-violet-400" />
-        <span className="text-sm font-semibold text-gray-200">{channel.name}</span>
-        {channel.topic && <span className="text-[10px] text-gray-400">· {channel.topic}</span>}
-        <button onClick={extractActionItems} disabled={extractingActions || msgs.length === 0} className="ml-auto px-2 py-1 text-xs rounded border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-40 inline-flex items-center gap-1">
-          {extractingActions ? <Loader2 className="w-3 h-3 animate-spin" /> : <ListChecks className="w-3 h-3" />}Action items
-        </button>
-        <button onClick={summarize} disabled={summarizing} className="px-2 py-1 text-xs rounded border border-violet-500/30 text-violet-300 hover:bg-violet-500/10 disabled:opacity-40 inline-flex items-center gap-1">
-          {summarizing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />}Summarize
-        </button>
+      <header className="tube-head">
+        {onBack && <button type="button" className="tube-back" onClick={onBack} aria-label="Back to conversations"><ArrowLeft size={20} aria-hidden /></button>}
+        <ChannelIcon kind={channel.kind} isPrivate={channel.isPrivate} className="w-4 h-4" />
+        <h2>{channel.name}</h2>
+        {channel.topic && <small>{channel.topic}</small>}
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6 }}>
+          <button type="button" onClick={extractActionItems} disabled={extractingActions || msgs.length === 0} className="tube-btn">
+            {extractingActions ? 'Reading…' : 'Action items'}
+          </button>
+          <button type="button" onClick={summarize} disabled={summarizing} className="tube-btn">
+            {summarizing ? 'Reading…' : 'Summarize'}
+          </button>
+          {onDetails && <button type="button" className="tube-icon-btn" aria-pressed={detailsOpen} aria-label="Details" onClick={onDetails}><PanelRight size={18} aria-hidden /></button>}
+        </span>
       </header>
 
       <ChannelExtrasBar channelId={channel.id} pinNonce={pinNonce} />
 
       {summary && (
-        <div className="px-4 py-2 bg-violet-500/[0.06] border-b border-violet-500/20 text-xs text-violet-100 flex items-start gap-2">
-          <Sparkles className="w-3 h-3 text-violet-300 mt-0.5" />
-          <div className="flex-1">
+        <div className="tube-note">
+          <div>
             <div>{summary.summary}</div>
-            <div className="text-[10px] text-violet-400/70 mt-0.5">{summary.messageCount} messages · {summary.source}</div>
+            <div className="tube-time" style={{ padding: 0 }}>{summary.messageCount} messages · {summary.source}</div>
           </div>
-          <button onClick={() => setSummary(null)} className="text-violet-300 text-lg">×</button>
+          <button type="button" aria-label="Close summary" onClick={() => setSummary(null)}>×</button>
         </div>
       )}
 
       {actionItems && (
-        <div className="px-4 py-2 bg-emerald-500/[0.06] border-b border-emerald-500/20 text-xs text-emerald-100">
-          <div className="flex items-start gap-2">
-            <ListChecks className="w-3 h-3 text-emerald-300 mt-0.5 flex-shrink-0" />
-            <div className="flex-1">
-              {actionItems.length === 0 ? (
-                <div className="text-emerald-300/70 italic">No action items found in the recent conversation.</div>
-              ) : (
-                <ul className="space-y-1">
-                  {actionItems.map((item) => (
-                    <li key={item.id} className="flex items-start gap-1.5">
-                      <span className="flex-1">{item.text}</span>
-                      {item.owner && <span className="text-emerald-300 whitespace-nowrap">@{item.owner}</span>}
-                      {item.due && <span className="text-[10px] text-emerald-400/70 whitespace-nowrap">due {item.due}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <button onClick={() => setActionItems(null)} className="text-emerald-300 text-lg">×</button>
+        <div className="tube-note">
+          <div>
+            {actionItems.length === 0 ? (
+              <em>No action items found in the recent conversation.</em>
+            ) : (
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {actionItems.map((item) => (
+                  <li key={item.id}>{item.text}{item.owner ? ` — @${item.owner}` : ''}{item.due ? ` (due ${item.due})` : ''}</li>
+                ))}
+              </ul>
+            )}
           </div>
+          <button type="button" aria-label="Close action items" onClick={() => setActionItems(null)}>×</button>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2">
+      <div className="tube-scroll" aria-live="polite">
+        <div className="tube-spacer" />
         {loading ? (
-          <div className="flex items-center justify-center py-8 text-xs text-gray-400"><Loader2 className="w-3 h-3 animate-spin mr-1" />Loading…</div>
+          <p className="tube-empty">Loading…</p>
         ) : msgs.length === 0 ? (
-          <div className="text-center text-xs text-gray-400 py-8">No messages yet. Be the first to say hi.</div>
-        ) : msgs.map(m => (
-          <div key={m.id} className="group flex items-start gap-2 hover:bg-white/[0.02] -mx-2 px-2 py-1 rounded">
-            <div className={cn(
-              'w-8 h-8 rounded flex items-center justify-center text-xs font-bold flex-shrink-0',
-              hashColour(m.senderName),
-            )}>
-              {m.senderName.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 text-[11px]">
-                <span className="font-semibold text-white">{m.senderName}</span>
-                <span className="text-gray-400 font-mono">{new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                {m.edited && <span className="text-gray-400 italic">(edited)</span>}
-                {voiceDurations[m.id] != null && (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/10 border border-rose-500/25 text-rose-300 inline-flex items-center gap-1" title="Voice message">
-                    <Mic className="w-2.5 h-2.5" />{(voiceDurations[m.id] / 1000).toFixed(1)}s
+          <p className="tube-empty"><strong>No messages yet</strong>Be the first to say something.</p>
+        ) : (
+          <Runs
+            items={bubbles.map((b) => ({
+              ...b,
+              body: editingId === b.id ? '' : b.body,
+            }))}
+            myId={myId}
+            renderBody={(b) => {
+              const m = byId.get(b.id);
+              if (!m) return b.body;
+              if (editingId === m.id) {
+                return (
+                  <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input aria-label="Edit message" value={editBody} onChange={e => setEditBody(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveEdit(m); if (e.key === 'Escape') setEditingId(null); }} autoFocus className="tube-input" style={{ minHeight: 36, padding: '4px 10px' }} />
+                    <button type="button" onClick={() => saveEdit(m)} className="tube-btn" data-primary="true">Save</button>
+                    <button type="button" onClick={() => setEditingId(null)} className="tube-btn">Cancel</button>
                   </span>
-                )}
-                <div className="ml-auto opacity-0 group-hover:opacity-100 flex items-center gap-1 relative">
-                  <button onClick={() => onOpenThread(m.id)} className="p-1 text-gray-400 hover:text-white" title="Reply in thread"><MessageSquare className="w-3 h-3" /></button>
-                  <button onClick={() => pinMsg(m)} className="p-1 text-gray-400 hover:text-amber-300" title="Pin to channel"><Pin className="w-3 h-3" /></button>
-                  <button onClick={() => saveMessage(m)} className="p-1 text-gray-400 hover:text-white" title="Save"><Smile className="w-3 h-3" /></button>
-                  <button
-                    onClick={() => { setSnoozeError(null); setSnoozeTargetId(snoozeTargetId === m.id ? null : m.id); }}
-                    className={cn('p-1', snoozeTargetId === m.id ? 'text-amber-300' : 'text-gray-400 hover:text-amber-300')}
-                    title="Snooze"
-                  ><Clock className="w-3 h-3" /></button>
-                  <button onClick={() => { setEditingId(m.id); setEditBody(m.body); }} className="p-1 text-gray-400 hover:text-white" title="Edit"><Edit3 className="w-3 h-3" /></button>
-                  <button onClick={() => deleteMsg(m)} className="p-1 text-gray-400 hover:text-rose-300" title="Delete"><Trash2 className="w-3 h-3" /></button>
-
+                );
+              }
+              return <>{renderMentions(m.body)}{m.edited ? <small style={{ opacity: 0.7 }}> (edited)</small> : null}{voiceDurations[m.id] != null ? <small> · voice {(voiceDurations[m.id] / 1000).toFixed(1)}s</small> : null}</>;
+            }}
+            renderExtra={(b) => {
+              const m = byId.get(b.id);
+              if (!m) return null;
+              const mine = m.senderId === myId;
+              return (
+                <>
+                  <div className="tube-msg-tools" role="toolbar" aria-label="Message actions">
+                    <button type="button" className="tube-chip" onClick={() => onOpenThread(m.id)} title="Reply in thread" aria-label="Reply in thread"><MessageSquare size={14} aria-hidden /></button>
+                    <button type="button" className="tube-chip" onClick={() => pinMsg(m)} title="Pin to channel" aria-label="Pin to channel"><Pin size={14} aria-hidden /></button>
+                    <button type="button" className="tube-chip" onClick={() => saveMessage(m)} title="Save" aria-label="Save message"><Smile size={14} aria-hidden /></button>
+                    <button type="button" className="tube-chip" onClick={() => { setSnoozeError(null); setSnoozeTargetId(snoozeTargetId === m.id ? null : m.id); }} title="Snooze" aria-label="Snooze message"><Clock size={14} aria-hidden /></button>
+                    {mine && <button type="button" className="tube-chip" onClick={() => { setEditingId(m.id); setEditBody(m.body); }} title="Edit" aria-label="Edit message"><Edit3 size={14} aria-hidden /></button>}
+                    {!mine && <button type="button" className="tube-chip" onClick={() => reportMsg(m)} title="Report" aria-label="Report this message"><Flag size={14} aria-hidden /></button>}
+                    {mine && <button type="button" className="tube-chip" onClick={() => deleteMsg(m)} title="Delete" aria-label="Delete message"><Trash2 size={14} aria-hidden /></button>}
+                  </div>
                   {snoozeTargetId === m.id && (
-                    <div className="absolute right-0 top-6 z-20 w-56 rounded-md border border-amber-500/30 bg-zinc-900 shadow-xl p-2 space-y-1.5" role="menu" aria-label="Snooze options">
-                      <p className="text-[10px] text-gray-400 px-1">Snooze until…</p>
-                      <button role="menuitem" onClick={() => snoozeMsg(m, snoozePreset(1))} className="w-full text-left px-2 py-1 text-xs rounded text-gray-200 hover:bg-white/10">In 1 hour</button>
-                      <button role="menuitem" onClick={() => snoozeMsg(m, snoozeTomorrowMorning())} className="w-full text-left px-2 py-1 text-xs rounded text-gray-200 hover:bg-white/10">Tomorrow, 9am</button>
-                      <button role="menuitem" onClick={() => snoozeMsg(m, snoozePreset(24 * 7))} className="w-full text-left px-2 py-1 text-xs rounded text-gray-200 hover:bg-white/10">Next week</button>
-                      <div className="flex items-center gap-1 pt-1 border-t border-white/10">
-                        <input
-                          aria-label="Snooze until"
-                          type="datetime-local"
-                          value={snoozeCustom}
-                          onChange={(e) => setSnoozeCustom(e.target.value)}
-                          className="flex-1 px-1.5 py-1 text-[10px] bg-black/40 border border-white/10 rounded text-gray-100 font-mono"
-                        />
-                        <button
-                          onClick={() => snoozeCustom && snoozeMsg(m, new Date(snoozeCustom).toISOString())}
-                          disabled={!snoozeCustom}
-                          className="px-2 py-1 text-[10px] rounded bg-amber-500 text-black font-bold hover:bg-amber-400 disabled:opacity-40"
-                        >Set</button>
-                      </div>
-                      {snoozeError && <p className="text-[10px] text-rose-300 px-1">{snoozeError}</p>}
+                    <div className="tube-snooze" role="menu" aria-label="Snooze options">
+                      <button type="button" role="menuitem" onClick={() => snoozeMsg(m, snoozePreset(1))}>In 1 hour</button>
+                      <button type="button" role="menuitem" onClick={() => snoozeMsg(m, snoozeTomorrowMorning())}>Tomorrow, 9am</button>
+                      <button type="button" role="menuitem" onClick={() => snoozeMsg(m, snoozePreset(24 * 7))}>Next week</button>
+                      <span style={{ display: 'flex', gap: 4 }}>
+                        <input aria-label="Snooze until" type="datetime-local" value={snoozeCustom} onChange={(e) => setSnoozeCustom(e.target.value)} className="tube-input" style={{ minHeight: 32, padding: '2px 8px', fontSize: 12 }} />
+                        <button type="button" className="tube-btn" data-primary="true" disabled={!snoozeCustom} onClick={() => snoozeCustom && snoozeMsg(m, new Date(snoozeCustom).toISOString())}>Set</button>
+                      </span>
+                      {snoozeError && <span className="tube-error" style={{ margin: 0 }}>{snoozeError}</span>}
                     </div>
                   )}
-                </div>
-              </div>
-              {editingId === m.id ? (
-                <div className="flex items-center gap-1 mt-1">
-                  <input aria-label="Edit message" value={editBody} onChange={e => setEditBody(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') saveEdit(m); if (e.key === 'Escape') setEditingId(null); }} autoFocus className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-violet-500/30 rounded text-white" />
-                  <button onClick={() => saveEdit(m)} className="px-2 py-1 text-[10px] rounded bg-violet-500 text-white">save</button>
-                  <button onClick={() => setEditingId(null)} className="text-gray-400 text-[10px]">esc</button>
-                </div>
-              ) : (
-                <div className="text-sm text-white whitespace-pre-wrap">{renderMentions(m.body)}</div>
-              )}
-              {m.threadCount > 0 && (
-                <button onClick={() => onOpenThread(m.id)} className="mt-1 text-[10px] text-violet-300 hover:text-violet-200 inline-flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3" />{m.threadCount} {m.threadCount === 1 ? 'reply' : 'replies'}
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
+                  {(m.attachments ?? []).map((a) => <AttachmentCard key={`${a.kind}:${a.id}`} a={a} channelId={m.channelId} />)}
+                  {m.threadCount > 0 && (
+                    <button type="button" className="tube-thread-link" onClick={() => onOpenThread(m.id)}>
+                      {m.threadCount} {m.threadCount === 1 ? 'reply' : 'replies'}
+                    </button>
+                  )}
+                </>
+              );
+            }}
+          />
+        )}
+        {typers.length > 0 && <TypingDots who={typers.length === 1 ? typers[0] : `${typers.length} people`} />}
         <div ref={endRef} />
       </div>
 
-      {/* Typing indicator — live realtime cue from channel-live-state poll */}
-      {typers.length > 0 && (
-        <div className="px-4 py-1 text-[10px] text-violet-300 italic flex items-center gap-1">
-          <span className="flex gap-0.5">
-            <span className="w-1 h-1 rounded-full bg-violet-400 animate-bounce" />
-            <span className="w-1 h-1 rounded-full bg-violet-400 animate-bounce [animation-delay:0.15s]" />
-            <span className="w-1 h-1 rounded-full bg-violet-400 animate-bounce [animation-delay:0.3s]" />
-          </span>
-          {typers.length === 1 ? `${typers[0]} is typing…` : `${typers.length} people are typing…`}
-        </div>
-      )}
-
-      {/* Smart replies */}
       {smartReplies.length > 0 && (
-        <div className="px-4 py-1.5 border-t border-white/5 flex items-center gap-1 overflow-x-auto bg-violet-500/[0.03]">
-          <Sparkles className="w-3 h-3 text-violet-400 flex-shrink-0" />
-          <span className="text-[10px] text-gray-400 mr-1">Smart reply:</span>
+        <div className="tube-smart" aria-label="Suggested replies">
           {smartReplies.map((s, i) => (
-            <button key={i} onClick={() => setBody(s)} className="px-2 py-0.5 text-[11px] rounded border border-white/10 text-gray-300 hover:text-white hover:border-violet-500/30 whitespace-nowrap">{s}</button>
+            <button key={i} type="button" onClick={() => setBody(s)}>{s}</button>
           ))}
         </div>
       )}
 
-      {/* Composer */}
-      <div className="border-t border-white/10 p-2">
+      <div className="tube-composer" data-sending={go}>
+        <span className="tube-line" aria-hidden />
+        <span className="tube-capsule" data-go={go} aria-hidden />
         {showSchedule && (
-          <div className="mb-2 flex items-center gap-2 bg-amber-500/[0.06] border border-amber-500/30 rounded px-2 py-1.5">
-            <Calendar className="w-3 h-3 text-amber-400" />
-            <input aria-label="Schedule send time" type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} className="flex-1 px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-            <button onClick={scheduleSend} disabled={!body.trim() || !scheduleAt} className="px-2 py-1 text-[10px] rounded bg-amber-500 text-black font-bold hover:bg-amber-400 disabled:opacity-40">Schedule</button>
-            <button onClick={() => setShowSchedule(false)} className="text-amber-300 text-[10px]">cancel</button>
+          <div className="tube-sched">
+            <input aria-label="Schedule send time" type="datetime-local" value={scheduleAt} onChange={e => setScheduleAt(e.target.value)} />
+            <button type="button" className="tube-btn" data-primary="true" onClick={scheduleSend} disabled={!body.trim() || !scheduleAt}>Schedule</button>
+            <button type="button" className="tube-btn" onClick={() => setShowSchedule(false)}>Cancel</button>
           </div>
         )}
-        <div className="flex items-end gap-2">
-          <div className="flex-1">
-            <RichComposer
-              value={body}
-              onChange={(v) => { setBody(v); signalTyping(); }}
-              onSubmit={send}
-              placeholder={`Message #${channel.name}`}
-              disabled={sending}
-            />
+        {outgoing.length > 0 && (
+          <div className="tube-pending" aria-label="Attached">
+            {outgoing.map((a) => (
+              <span key={`${a.kind}:${a.id}`}>{a.kind === 'dtu' ? a.title : a.name}
+                <button type="button" aria-label={`Remove ${a.kind === 'dtu' ? a.title : a.name}`} onClick={() => setOutgoing(outgoing.filter((x) => x !== a))}>×</button>
+              </span>
+            ))}
           </div>
+        )}
+        {schedNote && <p role="status" className="tube-fine" style={{ margin: '0 0 6px' }}>{schedNote} <button type="button" className="tube-thread-link" onClick={() => setSchedNote(null)}>Dismiss</button></p>}
+        {uploadError && <p role="alert" className="tube-error" style={{ margin: '0 0 6px' }}>{uploadError}</p>}
+        <input ref={fileRef} type="file" multiple hidden aria-label="Attach files" onChange={(e) => void attachFiles(e.target.files)} />
+        <div className="tube-composer-row">
+          <RichComposer
+            value={body}
+            onChange={(v) => { setBody(v); signalTyping(); }}
+            onSubmit={() => { setGo(true); window.setTimeout(() => setGo(false), 200); void send(); }}
+            placeholder={`Message ${channel.kind === 'channel' ? '#' : ''}${channel.name}`}
+            disabled={sending}
+          />
           {mediaRecorderSupported() && (
-            <button
-              onClick={recording ? stopRecording : startRecording}
-              disabled={transcribing}
-              className={cn('p-2 rounded inline-flex items-center gap-1', recording ? 'bg-rose-600/20 text-rose-300 border border-rose-500/40 animate-pulse' : 'text-gray-400 hover:text-white')}
-              title={recording ? 'Stop recording' : 'Record a voice message'}
-            >
-              {transcribing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : recording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+            <button type="button" onClick={recording ? stopRecording : startRecording} disabled={transcribing} className="tube-icon-btn" aria-pressed={recording} aria-label={recording ? 'Stop recording' : 'Record a voice message'} title={recording ? 'Stop recording' : 'Record a voice message'}>
+              {transcribing ? <Loader2 size={16} className="animate-spin" aria-hidden /> : recording ? <Square size={16} aria-hidden /> : <Mic size={16} aria-hidden />}
             </button>
           )}
-          <button onClick={() => setShowSchedule(v => !v)} className={cn('p-2 rounded', showSchedule ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30' : 'text-gray-400 hover:text-white')} title="Schedule send">
-            <Calendar className="w-3.5 h-3.5" />
+          <button type="button" onClick={() => fileRef.current?.click()} className="tube-icon-btn" aria-label="Attach a file" title="Attach a file"><Paperclip size={16} aria-hidden /></button>
+          <button type="button" onClick={() => setPickDtu(true)} className="tube-icon-btn" aria-label="Share a DTU" title="Share a DTU"><Package size={16} aria-hidden /></button>
+          <button type="button" onClick={() => setShowSchedule(v => !v)} className="tube-icon-btn" aria-pressed={showSchedule} aria-label="Schedule send" title="Schedule send">
+            <Calendar size={16} aria-hidden />
           </button>
-          <button onClick={send} disabled={!body.trim() || sending} className="px-3 py-1.5 text-xs rounded bg-violet-500 text-white font-bold hover:bg-violet-400 disabled:opacity-40 inline-flex items-center gap-1">
-            {sending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}Send
+          <button type="button" className="tube-send" aria-label="Send" disabled={(!body.trim() && outgoing.length === 0) || sending} onClick={() => { setGo(true); window.setTimeout(() => setGo(false), 200); void send(); }}>
+            <Send size={18} aria-hidden />
           </button>
         </div>
       </div>
+      {pickDtu && (
+        <DTUPickerModal
+          scope="mine"
+          title="Share a DTU"
+          onClose={() => setPickDtu(false)}
+          onSelect={(d) => { setOutgoing((prev) => [...prev, { kind: 'dtu', id: String(d.id), title: String((d as { title?: string }).title || 'A DTU') }]); setPickDtu(false); }}
+        />
+      )}
     </>
   );
-}
-
-function hashColour(name: string) {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  const palette = ['bg-rose-500/20 text-rose-300', 'bg-amber-500/20 text-amber-300', 'bg-emerald-500/20 text-emerald-300', 'bg-cyan-500/20 text-cyan-300', 'bg-violet-500/20 text-violet-300', 'bg-pink-500/20 text-pink-300'];
-  return palette[Math.abs(h) % palette.length];
 }
 
 function renderMentions(text: string) {
   const parts = text.split(/(@[\w-]+)/g);
   return parts.map((p, i) =>
     p.startsWith('@')
-      ? <span key={i} className="bg-violet-500/15 text-violet-200 px-1 rounded font-semibold">{p}</span>
+      ? <span key={i} style={{ fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 3 }}>{p}</span>
       : <span key={i}>{p}</span>
   );
 }

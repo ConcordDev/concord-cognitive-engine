@@ -246,11 +246,17 @@ describe("supplychain — work-order workflow round-trip (shared ctx)", () => {
     assert.equal(adv.ok, true);
     assert.equal(adv.result.workOrder.stage, "approved");
 
-    // jump to received clamps receivedQty to quantity
-    const recv = await lensRun("supplychain", "workOrderAdvance", { params: { workOrderId: id, stage: "received", receivedQty: 500 } }, ctx);
+    // jumping to received without counting is refused (it would add nothing to
+    // stock); Receive records the quantity, and over-receipt is refused.
+    const jump = await lensRun("supplychain", "workOrderAdvance", { params: { workOrderId: id, stage: "received", receivedQty: 500 } }, ctx);
+    assert.equal(jump.ok, false);
+    await lensRun("supplychain", "workOrderAdvance", { params: { workOrderId: id, stage: "shipped" } }, ctx);
+    const over = await lensRun("supplychain", "poReceive", { params: { workOrderId: id, quantity: 500, sku: "BRG-1" } }, ctx);
+    assert.equal(over.ok, false);
+    const recv = await lensRun("supplychain", "poReceive", { params: { workOrderId: id, quantity: 100, sku: "BRG-1" } }, ctx);
     assert.equal(recv.ok, true);
     assert.equal(recv.result.workOrder.stage, "received");
-    assert.equal(recv.result.workOrder.receivedQty, 100); // clamped to quantity
+    assert.equal(recv.result.workOrder.receivedQty, 100);
 
     const list = await lensRun("supplychain", "workOrderList", {}, ctx);
     assert.equal(list.ok, true);

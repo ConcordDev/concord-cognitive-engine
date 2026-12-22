@@ -20,7 +20,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const laborCost = Math.round(sqft * rate * 0.4);
     const permits = sqft > 200 || projectType === "addition" ? Math.round(sqft * 2) : 0;
     const total = materialsCost + laborCost + permits;
-    return { ok: true, result: { projectType, squareFootage: sqft, materialsCost, laborCost, permits, total, diyEstimate: Math.round(total * 0.55), contractorEstimate: total, savings: Math.round(total * 0.45), timeline: sqft > 500 ? "4-8 weeks" : sqft > 200 ? "2-4 weeks" : "1-2 weeks" } };
+    return { ok: true, result: { projectType, squareFootage: sqft, materialsCost, laborCost, permits, total, diyEstimate: Math.round(total * 0.55), contractorEstimate: total, savings: Math.round(total * 0.45), rough: true, note: "A rough guide from fixed rates per square foot, not a quote. Get two or three real quotes.", timeline: sqft > 500 ? "4-8 weeks" : sqft > 200 ? "2-4 weeks" : "1-2 weeks" } };
   });
   registerLensAction("home-improvement", "roiCalculator", (ctx, artifact, _params) => {
     const projects = artifact.data?.projects || [];
@@ -33,7 +33,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const projectType = (data.projectType || "").toLowerCase();
     const requiresPermit = ["addition", "electrical", "plumbing", "structural", "roofing", "hvac", "deck", "fence-over-6ft", "demolition", "foundation"].some(t => projectType.includes(t));
     const noPermit = ["painting", "flooring", "cabinet", "countertop", "landscaping", "minor-repair"].some(t => projectType.includes(t));
-    return { ok: true, result: { projectType, requiresPermit: requiresPermit && !noPermit, permitType: requiresPermit ? "building-permit" : "none", estimatedCost: requiresPermit ? "$100-$500" : "$0", processingTime: requiresPermit ? "2-6 weeks" : "N/A", inspectionsRequired: requiresPermit ? ["rough inspection", "final inspection"] : [], tip: requiresPermit ? "Apply for permit before starting work — unpermitted work can affect resale" : "No permit needed for this type of work" } };
+    return { ok: true, result: { projectType, requiresPermit: requiresPermit && !noPermit, permitType: requiresPermit ? "building-permit" : "none", estimatedCost: requiresPermit ? "$100\u2013$500" : "$0", rough: true, note: "Rules and fees vary by city and county. Ask your local building department before you start.", processingTime: requiresPermit ? "2-6 weeks" : "N/A", inspectionsRequired: requiresPermit ? ["rough inspection", "final inspection"] : [], tip: requiresPermit ? "Apply for permit before starting work — unpermitted work can affect resale" : "No permit needed for this type of work" } };
   });
   registerLensAction("home-improvement", "colorPalette", (ctx, artifact, _params) => {
     const data = artifact.data || {};
@@ -87,6 +87,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
       id: hiId("proj"), name,
       room: ROOMS.includes(params.room) ? params.room : "other",
       budget: hiNum(params.budget),
+      kind: ["project", "diy", "contractor"].includes(params.kind) ? params.kind : "project",
       status: "planning",
       notes: hiClean(params.notes, 5000) || "",
       tasks: [], expenses: [],
@@ -125,6 +126,31 @@ export default function registerHomeImprovementActions(registerLensAction) {
       };
     });
     return { ok: true, result: { projects, count: projects.length, unassignedShoppingSpent } };
+  });
+
+  // project-import — bring DIY projects into this one projects list as kind "diy".
+  // Idempotent: a project with the same name (case-insensitive) is skipped.
+  registerLensAction("home-improvement", "project-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = hiProjects(s, hiActor(ctx));
+    const seen = new Set(list.map((p) => String(p.name).trim().toLowerCase()));
+    let imported = 0; let skipped = 0;
+    for (const it of (Array.isArray(params.items) ? params.items.slice(0, 500) : [])) {
+      const name = hiClean(it?.name ?? it?.title, 200);
+      if (!name || seen.has(name.toLowerCase())) { skipped += 1; continue; }
+      seen.add(name.toLowerCase());
+      list.push({
+        id: hiId("proj"), name, room: ROOMS.includes(it.room) ? it.room : "other",
+        budget: Math.max(0, hiNum(it.budget)), kind: "diy", status: "planning",
+        notes: hiClean(it.notes, 5000) || "", tasks: [], expenses: [],
+        createdAt: new Date().toISOString(), importedFrom: "diy",
+      });
+      imported += 1;
+    }
+    if (imported) saveHi();
+    return { ok: true, result: { imported, skipped, total: list.length } };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
   registerLensAction("home-improvement", "project-status", (ctx, _a, params = {}) => {
@@ -445,6 +471,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const quote = {
       id: hiId("quote"),
       project: hiClean(params.project, 160) || "quote",
+      projectId: hiClean(params.projectId, 60) || "",
       amount: Math.max(0, hiNum(params.amount)),
       scope: hiClean(params.scope, 800) || "",
       validUntil: hiClean(params.validUntil, 30) || "",
@@ -454,6 +481,62 @@ export default function registerHomeImprovementActions(registerLensAction) {
     pro.quotes.push(quote);
     saveHi();
     return { ok: true, result: { quote, proId: pro.id } };
+  });
+
+  // project-quotes — every quote tied to one project, side by side, cheapest first.
+  registerLensAction("home-improvement", "project-quotes", (ctx, _a, params = {}) => {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const project = hiProjects(s, hiActor(ctx)).find((p) => p.id === params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    const quotes = [];
+    for (const pro of hiList(s, "pros", hiActor(ctx))) {
+      for (const q of pro.quotes || []) {
+        if (q.projectId === project.id) quotes.push({ ...q, proId: pro.id, proName: pro.name, trade: pro.trade });
+      }
+    }
+    quotes.sort((a, b) => a.amount - b.amount);
+    return { ok: true, result: { project: { id: project.id, name: project.name, budget: project.budget }, quotes, count: quotes.length } };
+  });
+
+  // quote-pick — choose one quote: it becomes the project's budget; the others are marked declined.
+  registerLensAction("home-improvement", "quote-pick", (ctx, _a, params = {}) => {
+  try {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const project = hiProjects(s, hiActor(ctx)).find((p) => p.id === params.projectId);
+    if (!project) return { ok: false, error: "project not found" };
+    let picked = null;
+    const pros = hiList(s, "pros", hiActor(ctx));
+    for (const pro of pros) {
+      for (const q of pro.quotes || []) {
+        if (q.projectId === project.id && q.id === params.quoteId) picked = { q, pro };
+      }
+    }
+    if (!picked) return { ok: false, error: "quote not found for this project" };
+    for (const pro of pros) {
+      for (const q of pro.quotes || []) {
+        if (q.projectId === project.id) q.status = q.id === picked.q.id ? "accepted" : "declined";
+      }
+    }
+    project.budget = picked.q.amount;
+    project.kind = "contractor";
+    project.chosenQuoteId = picked.q.id;
+    saveHi();
+    return { ok: true, result: { projectId: project.id, budget: project.budget, quoteId: picked.q.id, proName: picked.pro.name } };
+  } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  // recalls-match — recalls that name something you own come first.
+  registerLensAction("home-improvement", "recalls-match", (ctx, _a, _params = {}) => {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const owned = hiList(s, "inventory", hiActor(ctx));
+    const words = (t) => String(t || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+    const recalls = (Array.isArray(s.recalls) ? s.recalls : []).map((r) => {
+      const rw = new Set(words(r.product));
+      const hit = owned.find((a) => words(a.name).some((w) => rw.has(w)) || words(a.model).some((w) => rw.has(w)));
+      return { ...r, ownedItem: hit ? { id: hit.id, name: hit.name } : null };
+    });
+    recalls.sort((a, b) => (b.ownedItem ? 1 : 0) - (a.ownedItem ? 1 : 0));
+    return { ok: true, result: { recalls, matchedCount: recalls.filter((r) => r.ownedItem).length } };
   });
 
   registerLensAction("home-improvement", "pro-review-add", (ctx, _a, params = {}) => {
@@ -497,6 +580,8 @@ export default function registerHomeImprovementActions(registerLensAction) {
       vendor: hiClean(params.vendor, 100) || "",
       vendorUrl: hiClean(params.vendorUrl, 600) || "",
       projectId: hiClean(params.projectId, 60) || "",
+      // One list, three sections: groceries, house, project (an item tied to a project is always "project").
+      section: hiClean(params.projectId, 60) ? "project" : (["groceries", "house"].includes(params.section) ? params.section : "house"),
       price,
       priceHistory: price > 0 ? [{ price, at: new Date().toISOString() }] : [],
       purchased: false,
@@ -511,6 +596,7 @@ export default function registerHomeImprovementActions(registerLensAction) {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const items = hiList(s, "shopping", hiActor(ctx)).map((it) => ({
       ...it,
+      section: it.section || (it.projectId ? "project" : "house"),
       lineTotal: Math.round(it.price * it.qty * 100) / 100,
     }));
     const total = items.reduce((n, it) => n + it.lineTotal, 0);
@@ -522,6 +608,10 @@ export default function registerHomeImprovementActions(registerLensAction) {
         totalCost: Math.round(total * 100) / 100,
         remainingCost: Math.round(remaining * 100) / 100,
         purchasedCount: items.filter((it) => it.purchased).length,
+        sections: ["groceries", "house", "project"].map((key) => {
+          const inSec = items.filter((it) => (it.section || (it.projectId ? "project" : "house")) === key);
+          return { key, count: inSec.length, remainingCost: Math.round(inSec.filter((it) => !it.purchased).reduce((n, it) => n + it.lineTotal, 0) * 100) / 100 };
+        }),
       },
     };
   });
@@ -614,18 +704,22 @@ export default function registerHomeImprovementActions(registerLensAction) {
     return { ok: true, result: { asset } };
   });
 
-  registerLensAction("home-improvement", "inventory-list", (ctx, _a, _params = {}) => {
+  registerLensAction("home-improvement", "inventory-list", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const now = Date.now();
-    const SOON = 90 * 24 * 60 * 60 * 1000;
+    // Whole calendar days, so "2027-01-10" from 2026-12-17 is 24 days whatever the hour.
+    // `params.today` is the viewer's own date (YYYY-MM-DD); the server's UTC date is the fallback.
+    const DAY = 24 * 60 * 60 * 1000;
+    const todayStr = typeof params.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.today) ? params.today : new Date().toISOString().slice(0, 10);
+    const todayDay = Math.floor(Date.parse(todayStr) / DAY);
+    const SOON_DAYS = 90;
     const assets = hiList(s, "inventory", hiActor(ctx)).map((a) => {
       let warrantyStatus = "none";
       let daysToExpiry = null;
       if (a.warrantyExpires) {
-        const exp = Date.parse(a.warrantyExpires);
+        const exp = Date.parse(String(a.warrantyExpires).slice(0, 10));
         if (Number.isFinite(exp)) {
-          daysToExpiry = Math.round((exp - now) / (24 * 60 * 60 * 1000));
-          warrantyStatus = exp < now ? "expired" : (exp - now) < SOON ? "expiring" : "active";
+          daysToExpiry = Math.floor(exp / DAY) - todayDay;
+          warrantyStatus = daysToExpiry < 0 ? "expired" : daysToExpiry < SOON_DAYS ? "expiring" : "active";
         }
       }
       return { ...a, warrantyStatus, daysToExpiry };
@@ -788,7 +882,9 @@ export default function registerHomeImprovementActions(registerLensAction) {
       season: ["spring", "summer", "fall", "winter", "any"].includes(params.season) ? params.season : "any",
       intervalDays: Math.max(1, Math.round(hiNum(params.intervalDays)) || 365),
       dueDate: hiClean(params.dueDate, 30) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-      lastDone: "",
+      lastDone: hiClean(params.lastDone, 30) || "",
+      area: hiClean(params.area, 80),
+      notes: hiClean(params.notes, 400),
       done: false,
       createdAt: new Date().toISOString(),
     };
@@ -814,12 +910,16 @@ export default function registerHomeImprovementActions(registerLensAction) {
     return { ok: true, result: { reminder } };
   });
 
-  registerLensAction("home-improvement", "maintenance-list", (ctx, _a, _params = {}) => {
+  registerLensAction("home-improvement", "maintenance-list", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const now = Date.now();
+    // Whole calendar days against the viewer's own date (params.today), UTC date as fallback:
+    // due in 3 days is "in 3d", never overdue; 2 days past is "overdue 2d".
+    const DAY = 24 * 60 * 60 * 1000;
+    const todayStr = typeof params.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.today) ? params.today : new Date().toISOString().slice(0, 10);
+    const todayDay = Math.floor(Date.parse(todayStr) / DAY);
     const reminders = hiList(s, "maintenance", hiActor(ctx)).map((r) => {
-      const due = Date.parse(r.dueDate);
-      const daysUntil = Number.isFinite(due) ? Math.round((due - now) / (24 * 60 * 60 * 1000)) : null;
+      const due = Date.parse(String(r.dueDate || "").slice(0, 10));
+      const daysUntil = Number.isFinite(due) ? Math.floor(due / DAY) - todayDay : null;
       return { ...r, daysUntil, overdue: !r.done && daysUntil != null && daysUntil < 0 };
     }).sort((a, b) => (a.daysUntil ?? 9999) - (b.daysUntil ?? 9999));
     return {
@@ -832,11 +932,41 @@ export default function registerHomeImprovementActions(registerLensAction) {
     };
   });
 
+  // maintenance-import — bring older Household house jobs into this one maintenance list.
+  // Idempotent: a job whose text already exists (case-insensitive) is skipped.
+  registerLensAction("home-improvement", "maintenance-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const incoming = Array.isArray(params.items) ? params.items.slice(0, 500) : [];
+    const list = hiList(s, "maintenance", hiActor(ctx));
+    const seen = new Set(list.map((r) => String(r.task).trim().toLowerCase()));
+    let imported = 0; let skipped = 0;
+    for (const it of incoming) {
+      const task = hiClean(it?.name ?? it?.task, 200);
+      if (!task) { skipped += 1; continue; }
+      if (seen.has(task.toLowerCase())) { skipped += 1; continue; }
+      seen.add(task.toLowerCase());
+      const season = ["spring", "summer", "fall", "winter"].includes(String(it.season || "").toLowerCase()) ? String(it.season).toLowerCase() : "any";
+      list.push({
+        id: hiId("maint"), task, season,
+        intervalDays: Math.max(1, Math.round(hiNum(it.intervalDays)) || 365),
+        dueDate: hiClean(it.nextDue ?? it.dueDate, 30) || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+        lastDone: hiClean(it.lastDone, 30) || "",
+        area: hiClean(it.area, 80), notes: hiClean(it.notes, 400),
+        done: false, createdAt: new Date().toISOString(), importedFrom: "household",
+      });
+      imported += 1;
+    }
+    if (imported) saveHi();
+    return { ok: true, result: { imported, skipped, total: list.length } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
   registerLensAction("home-improvement", "maintenance-complete", (ctx, _a, params = {}) => {
     const s = getHiState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const reminder = hiList(s, "maintenance", hiActor(ctx)).find((r) => r.id === params.id);
     if (!reminder) return { ok: false, error: "reminder not found" };
-    const today = new Date();
+    const today = typeof params.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.today) ? new Date(params.today + "T12:00:00Z") : new Date();
     reminder.lastDone = today.toISOString().slice(0, 10);
     // Reschedule by interval.
     reminder.dueDate = new Date(today.getTime() + reminder.intervalDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);

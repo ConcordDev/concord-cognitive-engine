@@ -1,0 +1,15 @@
+/* The record book — the cabinet's ledger drawer: due soon, vaccines, appointments. Dark walnut in both themes. */
+.cbr { position: relative; border-radius: 20px; padding: 18px 18px 16px; color: #f1e6d3; background: linear-gradient(180deg, #2b1e15, #20160e); border: 1px solid rgba(201,154,69,.35); box-shadow: 0 16px 26px -18px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05); }
+.cbr::before { content: ''; position: absolute; left: 16px; right: 16px; top: 0; height: 3px; border-radius: 0 0 3px 3px; background: linear-gradient(90deg, #c99a45, #f0cd87, #c99a45); }
+.cbr h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 3px 12px; border-radius: 3px; font-family: var(--cb-font-mono, ui-monospace, monospace); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: #3a2514; background: linear-gradient(180deg, #f0cd87, #c99a45); box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 2px 4px rgba(0,0,0,.4); }
+.cbr .text-white, .cbr .text-gray-100, .cbr .text-gray-200 { color: #f6ecda !important; }
+.cbr .text-gray-300, .cbr .text-gray-400 { color: #cdbda4 !important; }
+.cbr ul { font-family: var(--cb-font-serif, 'IBM Plex Serif', Georgia, serif); }
+.cbr li { border-color: rgba(201,154,69,.18) !important; }
+.cbr-due li { padding: 8px 0; border-bottom: 1px dotted rgba(201,154,69,.3); }
+.cbr-due li:last-child { border-bottom: 0; }
+.cbr-seal { display: inline-grid; place-items: center; flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #c99a45; color: #e9c077; font: 600 11px var(--cb-font-mono, ui-monospace, monospace); background: radial-gradient(circle at 35% 30%, rgba(240,205,135,.22), transparent 70%); transform: rotate(-8deg); }
+.cbr-vax li { display: flex; align-items: center; gap: 12px; }
+.cbr-vax-row { display: flex; align-items: center; gap: 12px; flex: 1; flex-wrap: wrap; }
+.cbr input { background: rgba(0,0,0,.28) !important; border-color: rgba(201,154,69,.35) !important; color: #f6ecda !important; }
+.cbr button { cursor: pointer; }

@@ -1,9 +1,12 @@
 // server/domains/logistics.js
 // Domain actions for logistics: route optimization, HOS compliance, vehicle maintenance, inventory audit.
 
+import { createShipment as createShipmentRecord, setStatus as setShipmentStatus, findShipment as findShipmentRecord, carrierStatus } from "../lib/ops-shipments.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { stockList, findSku, ensureSku, requestSave, qtyOrNull } from "../lib/ops-stock.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { buildPackingSlipPdf } from "../lib/ops-documents.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import { nominatimSearch } from "../lib/geo-feed-sources.js";
 
@@ -567,8 +570,10 @@ export default function registerLogisticsActions(registerLensAction) {
   registerLensAction("logistics", "shipment-track", async (ctx, _artifact, params = {}) => {
     const state = getLogState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const trackingNumber = String(params.trackingNumber || "").trim();
-    const carrier = ["UPS", "FedEx", "USPS", "DHL", "Other"].includes(params.carrier) ? params.carrier : "UPS";
+    const saved = params.shipmentId ? findShipmentRecord(userId, params.shipmentId) : null;
+    if (params.shipmentId && !saved) return { ok: false, error: "shipment not found" };
+    const trackingNumber = String(params.trackingNumber || saved?.trackingNumber || "").trim();
+    const carrier = ["UPS", "FedEx", "USPS", "DHL", "Other"].includes(params.carrier) ? params.carrier : (["UPS", "FedEx", "USPS", "DHL", "Other"].includes(saved?.carrier) ? saved.carrier : "UPS");
     if (!trackingNumber) return { ok: false, error: "trackingNumber required" };
 
     const apiKey = process.env.SHIPENGINE_API_KEY || process.env.EASYPOST_API_KEY;
@@ -582,7 +587,8 @@ export default function registerLogisticsActions(registerLensAction) {
         meta: { trackingNumber, carrier },
       };
     }
-    // ShipEngine has the broadest free dev tier; try it first.
+    // Ask the carrier broker. ShipEngine has the broadest free dev tier; try it first.
+    let seen;
     if (process.env.SHIPENGINE_API_KEY) {
       try {
         const url = `https://api.shipengine.com/v1/tracking?carrier_code=${encodeURIComponent(carrier.toLowerCase())}&tracking_number=${encodeURIComponent(trackingNumber)}`;
@@ -594,57 +600,56 @@ export default function registerLogisticsActions(registerLensAction) {
           location: [e.city_locality, e.state_province, e.country_code].filter(Boolean).join(", "),
           description: e.description,
         }));
-        const ship = {
-          id: `ship_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          trackingNumber, carrier,
-          status: data.status_code,
-          currentLocation: events[events.length - 1]?.location,
-          etaDate: data.estimated_delivery_date,
-          events,
-          source: "shipengine",
-        };
-        if (!state.shipments.has(userId)) state.shipments.set(userId, []);
-        state.shipments.get(userId).push(ship);
-        saveLogState();
-        return { ok: true, result: { shipment: ship } };
+        seen = { rawStatus: data.status_code, events, etaDate: data.estimated_delivery_date, source: "shipengine" };
       } catch (e) {
         return { ok: false, error: `shipengine unreachable: ${e instanceof Error ? e.message : String(e)}` };
       }
+    } else {
+      try {
+        const r = await fetch(`https://api.easypost.com/v2/trackers`, {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ tracker: { tracking_code: trackingNumber, carrier } }),
+        });
+        if (!r.ok) throw new Error(`easypost ${r.status}`);
+        const data = await r.json();
+        const events = (data.tracking_details || []).map((e) => ({
+          at: e.datetime,
+          location: [e.tracking_location?.city, e.tracking_location?.state, e.tracking_location?.country].filter(Boolean).join(", "),
+          description: e.message,
+        }));
+        seen = { rawStatus: data.status, events, etaDate: data.est_delivery_date, source: "easypost" };
+      } catch (e) {
+        return { ok: false, error: `easypost unreachable: ${e instanceof Error ? e.message : String(e)}` };
+      }
     }
-    // EasyPost path
-    try {
-      const url = `https://api.easypost.com/v2/trackers`;
-      const r = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ tracker: { tracking_code: trackingNumber, carrier } }),
-      });
-      if (!r.ok) throw new Error(`easypost ${r.status}`);
-      const data = await r.json();
-      const events = (data.tracking_details || []).map((e) => ({
-        at: e.datetime,
-        location: [e.tracking_location?.city, e.tracking_location?.state, e.tracking_location?.country].filter(Boolean).join(", "),
-        description: e.message,
-      }));
-      const ship = {
-        id: `ship_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        trackingNumber, carrier,
-        status: data.status,
-        currentLocation: events[events.length - 1]?.location,
-        etaDate: data.est_delivery_date,
-        events,
-        source: "easypost",
-      };
-      if (!state.shipments.has(userId)) state.shipments.set(userId, []);
-      state.shipments.get(userId).push(ship);
-      saveLogState();
-      return { ok: true, result: { shipment: ship } };
-    } catch (e) {
-      return { ok: false, error: `easypost unreachable: ${e instanceof Error ? e.message : String(e)}` };
+    // The carrier's word updates the saved shipment (the one matching this
+    // tracking number, or the one named); a number we have not saved becomes one.
+    let ship = saved || findShipmentRecord(userId, trackingNumber);
+    if (!ship) {
+      const made = createShipmentRecord(userId, { trackingNumber, carrier }, "logistics");
+      if (!made.ok) return made;
+      ship = made.shipment;
     }
+    if (saved && !saved.trackingNumber) saved.trackingNumber = trackingNumber;
+    const mapped = carrierStatus(seen.rawStatus);
+    let warning = null;
+    if (mapped && mapped !== ship.status) {
+      const r = setShipmentStatus(userId, ship, mapped, { location: seen.events[seen.events.length - 1]?.location || "", byHand: false });
+      if (r.warning) warning = r.warning;
+    } else if (mapped) {
+      ship.statusByHand = false;
+    }
+    Object.assign(ship, {
+      carrier, events: seen.events, source: seen.source,
+      currentLocation: seen.events[seen.events.length - 1]?.location || ship.currentLocation,
+      etaDate: seen.etaDate || ship.etaDate,
+    });
+    saveLogState();
+    return { ok: true, result: { shipment: ship, ...(warning ? { warning } : {}) } };
   });
 
   /**
@@ -760,20 +765,74 @@ export default function registerLogisticsActions(registerLensAction) {
     };
   });
 
-  registerLensAction("logistics", "inventory-list", (_ctx, _artifact, _params = {}) => {
-    // Per "everything must be real" directive: inventory comes from the
-    // user's real catalog (managed via retail.product-* or warehouse
-    // intake macros). No SAMPLE_SKUS seed. Returns empty + setup hint
-    // until a real inventory feed is wired (warehouse WMS export,
-    // Shopify catalog sync, or per-user warehouse macros).
+  // The Warehouse tab reads and writes the one stock store the shop floor uses
+  // (lib/ops-stock.js), so a SKU added in Manufacturing shows here and back.
+  function warehouseRow(x) {
+    const available = x.onHand - x.allocated;
+    return {
+      id: x.id, sku: x.sku, name: x.name,
+      quantity: x.onHand, allocated: x.allocated, available,
+      reorderPoint: x.reorderPoint, bin: x.location, category: x.kind,
+      unitCost: x.unitCost,
+      // No sales history is recorded, so no velocity or days-of-stock is shown.
+      weeklyVelocity: null, daysOfStock: null,
+    };
+  }
+
+  registerLensAction("logistics", "inventory-list", (ctx, _artifact, _params = {}) => {
+    const list = stockList(logActor(ctx)) || [];
     return {
       ok: true,
       result: {
-        items: [],
-        source: "empty",
-        notes: "No inventory loaded. Wire a real warehouse feed (WMS export, Shopify catalog sync, or per-user logistics.warehouse-* macros) to populate.",
+        items: list.map(warehouseRow),
+        source: list.length === 0 ? "empty" : "entered-by-hand",
+        notes: list.length === 0 ? "Add the first SKU to start your stock list." : null,
       },
     };
+  });
+
+  registerLensAction("logistics", "inventory-add", (ctx, _artifact, params = {}) => {
+    const userId = logActor(ctx);
+    const sku = String(params.sku ?? "").trim();
+    if (!sku) return { ok: false, error: "SKU is required" };
+    if (!stockList(userId)) return { ok: false, error: "STATE unavailable" };
+    if (findSku(userId, sku)) return { ok: false, error: `${sku} is already in stock; use Count to change the quantity` };
+    const qty = params.quantity == null || params.quantity === "" ? 0 : qtyOrNull(params.quantity);
+    if (qty == null) return { ok: false, error: "Quantity must be zero or more" };
+    const reorder = params.reorderPoint == null || params.reorderPoint === "" ? 0 : qtyOrNull(params.reorderPoint);
+    if (reorder == null) return { ok: false, error: "Reorder point must be zero or more" };
+    const item = ensureSku(userId, sku, { name: String(params.name || "").trim() || sku, location: String(params.bin || "").trim() || "Stockroom", kind: params.category || "raw_material" });
+    item.onHand = qty; item.reorderPoint = reorder;
+    if (params.unitCost != null && params.unitCost !== "") {
+      const c = qtyOrNull(params.unitCost);
+      if (c == null) return { ok: false, error: "Unit cost must be zero or more" };
+      item.unitCost = c;
+    }
+    requestSave();
+    return { ok: true, result: { item: warehouseRow(item) } };
+  });
+
+  registerLensAction("logistics", "inventory-count", (ctx, _artifact, params = {}) => {
+    const item = findSku(logActor(ctx), params.sku);
+    if (!item) return { ok: false, error: "SKU not found" };
+    const counted = qtyOrNull(params.counted);
+    if (counted == null) return { ok: false, error: "Counted quantity must be zero or more" };
+    if (counted < item.allocated) return { ok: false, error: `${item.allocated} are allocated to work orders; the count cannot be lower` };
+    const before = item.onHand;
+    item.onHand = counted;
+    requestSave();
+    return { ok: true, result: { item: warehouseRow(item), before, after: counted, difference: counted - before } };
+  });
+
+  registerLensAction("logistics", "inventory-move", (ctx, _artifact, params = {}) => {
+    const item = findSku(logActor(ctx), params.sku);
+    if (!item) return { ok: false, error: "SKU not found" };
+    const bin = String(params.bin ?? "").trim();
+    if (!bin) return { ok: false, error: "Bin is required" };
+    const from = item.location;
+    item.location = bin;
+    requestSave();
+    return { ok: true, result: { item: warehouseRow(item), from, to: bin } };
   });
 
   // ─── Full-app parity: FedEx + Project44 + SAP TMS 2026 ─────────────
@@ -826,56 +885,27 @@ export default function registerLogisticsActions(registerLensAction) {
     const userId = logActor(ctx);
     const origin = String(params.origin || "").trim();
     const destination = String(params.destination || "").trim();
-    if (!origin || !destination) return { ok: false, error: "origin and destination required" };
-    const carrierId = String(params.carrierId || "");
-    const mode = ["parcel", "ltl", "ftl", "ocean", "air", "intermodal", "drayage"].includes(params.mode) ? params.mode : "parcel";
-    const weightLbs = Math.max(0, Number(params.weightLbs) || 0);
-    // FIX-logistics-006: the estimated delivery date was stored
-    // verbatim — '275760-01-01' saved without a murmur. A supplied
-    // date must be a real calendar date in a sane year range.
-    let estimatedDelivery = null;
-    if (params.estimatedDelivery != null && String(params.estimatedDelivery).trim() !== "") {
-      const raw = String(params.estimatedDelivery).trim();
-      const parsed = new Date(raw);
-      const year = parsed.getUTCFullYear();
-      if (Number.isNaN(parsed.getTime()) || year < 2000 || year > new Date().getFullYear() + 10) {
-        return { ok: false, error: "invalid_input", message: "Estimated delivery must be a valid date." };
-      }
-      estimatedDelivery = raw;
-    }
-    // FIX-logistics-008: a shipment had no line items anywhere — the
-    // create form offered no items field and the record stored none,
-    // so what was IN the shipment could not be recorded. Items are
-    // {description, quantity} rows, sanitized the way the rest of the
-    // record is: descriptions trimmed and capped, quantity a positive
-    // number, blank rows dropped, at most 50 rows.
-    const items = (Array.isArray(params.items) ? params.items : [])
-      .map((it) => ({
-        description: String(it?.description || "").trim().slice(0, 120),
-        quantity: Math.max(0, Number(it?.quantity) || 0),
-      }))
-      .filter((it) => it.description && it.quantity > 0)
-      .slice(0, 50);
-    // Concord does not buy labels from carriers, so it never invents a carrier
-    // tracking number: the user records the one their carrier issued.
-    const id = uidLog("shp");
-    const shipment = {
-      id,
-      trackingNumber: String(params.trackingNumber || "").trim().slice(0, 40) || null,
-      reference: `SHP-${id.slice(-6).toUpperCase()}`,
-      origin, destination, carrierId, mode, weightLbs, items,
-      dimensions: params.dimensions || null,
-      serviceLevel: String(params.serviceLevel || "standard"),
-      status: "label_created",
-      createdAt: new Date().toISOString(),
-      estimatedDelivery,
-      actualDelivery: null,
-      poNumber: String(params.poNumber || ""),
-      consignee: String(params.consignee || ""),
-    };
-    ensureLogBucket(s, "shipments", userId).push(shipment);
+    const fromPo = params.direction === "inbound" && String(params.poNumber || "").trim();
+    // An inbound shipment made from a purchase order takes its origin from the supplier.
+    if ((!origin && !fromPo) || !destination) return { ok: false, error: "origin and destination required" };
+    // One store with Supply Chain (lib/ops-shipments.js): validates the date and
+    // stock lines, numbers it SH-<n>, and records inbound/outbound.
+    const r = createShipmentRecord(userId, params, "logistics");
+    if (!r.ok) return r;
     saveLogState();
-    return { ok: true, result: { shipment } };
+    return { ok: true, result: { shipment: r.shipment } };
+  });
+
+  // Outbound: take the shipment's stock lines off the shelf and send it.
+  registerLensAction("logistics", "shipments-dispatch", (ctx, _a, params = {}) => {
+    const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = logActor(ctx);
+    const shp = findShipmentRecord(userId, params.id);
+    if (!shp) return { ok: false, error: "shipment not found" };
+    const r = setShipmentStatus(userId, shp, "picked_up", { location: String(params.location || ""), byHand: true });
+    if (!r.ok) return r;
+    saveLogState();
+    return { ok: true, result: { shipment: shp, stockMoved: r.moved } };
   });
 
   registerLensAction("logistics", "shipments-get", (ctx, _a, params = {}) => {
@@ -953,19 +983,15 @@ export default function registerLogisticsActions(registerLensAction) {
     const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = logActor(ctx);
     const id = String(params.id || "");
-    const status = ["label_created", "picked_up", "in_transit", "out_for_delivery", "delivered", "exception", "returned"].includes(params.status) ? params.status : null;
+    const status = ["label_created", "picked_up", "in_transit", "out_for_delivery", "delivered", "exception", "returned", "booked", "customs"].includes(params.status) ? params.status : null;
     if (!status) return { ok: false, error: "invalid status" };
     const shp = ensureLogBucket(s, "shipments", userId).find(x => x.id === id);
     if (!shp) return { ok: false, error: "shipment not found" };
-    shp.status = status;
-    if (status === "delivered") shp.actualDelivery = new Date().toISOString();
-    // Log event
-    ensureLogBucket(s, "shipmentEvents", userId).push({
-      id: uidLog("evt"), shipmentId: id, kind: status,
-      timestamp: new Date().toISOString(), location: String(params.location || ""),
-    });
+    // Going out moves outbound stock first; a refusal leaves everything as it was.
+    const r = setShipmentStatus(userId, shp, status, { location: String(params.location || ""), byHand: true });
+    if (!r.ok) return r;
     saveLogState();
-    return { ok: true, result: { shipment: shp } };
+    return { ok: true, result: { shipment: shp, stockMoved: r.moved } };
   });
 
   // ── Carriers ──────────────────────────────────────────────────
@@ -1384,6 +1410,16 @@ export default function registerLogisticsActions(registerLensAction) {
     return { ok: true, result: { pod, shipment: shp } };
   });
 
+  // Packing slip PDF for one saved shipment. A printout, not a carrier label.
+  registerLensAction("logistics", "packing-slip-pdf", async (ctx, _a, params = {}) => {
+    try {
+      const shp = findShipmentRecord(logActor(ctx), params.shipmentId);
+      if (!shp) return { ok: false, error: "shipment not found" };
+      const buf = await buildPackingSlipPdf({ shipment: shp });
+      return { ok: true, result: { fileName: `packing-slip-${String(shp.reference).replace(/[^A-Za-z0-9]+/g, "-")}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
   registerLensAction("logistics", "pods-list", (ctx, _a, params = {}) => {
     const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = logActor(ctx);
@@ -1700,7 +1736,7 @@ export default function registerLogisticsActions(registerLensAction) {
   // distance. Each ping recomputes remaining distance + a live ETA from
   // the average speed measured between the last two real pings.
 
-  registerLensAction("logistics", "gps-track-init", (ctx, _a, params = {}) => {
+  function initGpsTrack(ctx, _a, params = {}) {
   try {
     const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = logActor(ctx);
@@ -1731,7 +1767,25 @@ export default function registerLogisticsActions(registerLensAction) {
     saveLogState();
     return { ok: true, result: { track } };
     } catch (e) { return handlerFailure(e); }
-});
+}
+  registerLensAction("logistics", "gps-track-init", initGpsTrack);
+
+  // Start a track for a saved shipment: its two cities are looked up (OpenStreetMap
+  // Nominatim, the same lookup route-optimize uses), so nobody types coordinates.
+  registerLensAction("logistics", "gps-track-from-shipment", async (ctx, _a, params = {}) => {
+    const s = ensureLogState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = logActor(ctx);
+    const shp = findOwnedShipment(s, userId, params.shipmentId);
+    if (!shp) return { ok: false, error: "shipment not found" };
+    if (!shp.origin || !shp.destination) return { ok: false, error: "This shipment needs an origin and a destination first." };
+    try {
+      const from = await geocodeAddress(shp.origin);
+      const to = await geocodeAddress(shp.destination);
+      return initGpsTrack(ctx, _a, { shipmentId: shp.id, originLat: from.lat, originLng: from.lng, destLat: to.lat, destLng: to.lng });
+    } catch (e) {
+      return { ok: false, error: `Could not look up the cities: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  });
 
   registerLensAction("logistics", "gps-ping", (ctx, _a, params = {}) => {
   try {

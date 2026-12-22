@@ -81,11 +81,9 @@ export function runAffectTraceCycle({ db, state } = {}) {
           const drive = m._dominantDrive || null;
           const driveVal = drive && m._drives ? (Number(m._drives[drive]) || 0) : null;
           // mint an affect_memory DTU for the top-K strongest (best-effort)
+          // Affect memories are kept in creature_affect_trace (the row below);
+          // the templated affect_memory DTU copy is no longer minted. dtu_id stays NULL.
           let dtuId = null;
-          if (idx < MINT_TOP_K) {
-            dtuId = mintAffectMemory(db, worldId, c, drive);
-            if (dtuId) minted++;
-          }
           // Wave 7 / A6 plasticity — a strong felt peak drifts the creature's
           // temperament (a frightened deer becomes warier over its life). The same
           // peaks that become memory also edit personality. Bounded + guarded.

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { X, Loader2, Bookmark, Search, Mic, Smile, Trash2 } from 'lucide-react';
+import { Loader2, Bookmark, Search, Mic, Smile, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
@@ -50,10 +50,6 @@ export function MessageWorkbench({ open, onClose }: Props) {
           <Bookmark className="w-4 h-4 text-sky-400" />
           <span className="text-sm font-semibold text-gray-200">Message Workbench</span>
         </div>
-        <button type="button" onClick={onClose}
-          className="p-1 rounded-md hover:bg-white/5 text-gray-400" aria-label="Close">
-          <X className="w-4 h-4" />
-        </button>
       </header>
 
       <nav className="px-3 py-2 border-b border-white/10 flex items-center gap-1">
@@ -124,7 +120,7 @@ function SavedTab() {
 
   return (
     <div className="p-3 space-y-2">
-      <p className="text-[10px] text-gray-400">Starred messages. Star any message via /api/lens/run domain=message action=save-message.</p>
+      <p className="text-[10px] text-gray-400">Messages you starred stay here.</p>
       {error && <p className="text-[11px] text-rose-300">{error}</p>}
       {loading ? <div className="text-center py-8 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Loading…</div> :
         saved.length === 0 ? <p className="text-center text-xs text-gray-400 py-8">No saved messages.</p> :
@@ -217,7 +213,7 @@ function SearchTab() {
             {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Search'}
           </button>
         </div>
-        <p className="text-[10px] text-gray-400">{totalIndexed} messages indexed in your local search corpus.</p>
+        <p className="text-[10px] text-gray-400">{totalIndexed} messages you can search.</p>
         {searched && totalIndexed === 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-[11px] text-gray-300">Nothing is indexed yet, so search has nothing to look through. New messages are indexed as they are sent — and your existing channel history can be indexed now:</p>
@@ -262,7 +258,7 @@ function VoiceTab() {
 
   return (
     <div className="p-3 space-y-2">
-      <p className="text-[10px] text-gray-400">Voice message metadata + transcripts. Audio files persisted separately via DM substrate.</p>
+      <p className="text-[10px] text-gray-400">Your voice messages and their written transcripts.</p>
       {voices.length === 0 ? <p className="text-center text-xs text-gray-400 py-8">No voice messages yet.</p> :
         voices.map((v) => (
           <div key={v.messageId} className="rounded border border-white/10 bg-black/20 p-3">

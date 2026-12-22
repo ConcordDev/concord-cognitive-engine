@@ -30,6 +30,10 @@ interface Props {
   visitId: string;
   initiator?: boolean;  // true for the provider, false for the patient
   onEnd: () => void;
+  /** Mic only, no camera (Messages huddles). */
+  audioOnly?: boolean;
+  /** Heading above the tiles. */
+  title?: string;
 }
 
 interface RemoteTile {
@@ -38,7 +42,7 @@ interface RemoteTile {
   state: 'connecting' | 'live' | 'closed' | 'error';
 }
 
-export function TelehealthVideoCall({ visitId, initiator = false, onEnd }: Props) {
+export function TelehealthVideoCall({ visitId, initiator = false, onEnd, audioOnly = false, title = 'Video visit' }: Props) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   // Map keyed by peerId so re-renders see new tiles arrive/leave.
   const [remotes, setRemotes] = useState<Map<string, RemoteTile>>(new Map());
@@ -61,10 +65,10 @@ export function TelehealthVideoCall({ visitId, initiator = false, onEnd }: Props
 
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ video: !audioOnly, audio: true });
     } catch {
       setStatus('error');
-      setError('Camera + microphone permission required for video visits.');
+      setError(audioOnly ? 'Microphone permission is needed to join.' : 'Camera + microphone permission required for video visits.');
       return;
     }
     setLocalStream(stream);
@@ -186,6 +190,10 @@ export function TelehealthVideoCall({ visitId, initiator = false, onEnd }: Props
     socket.on('connect', () => {
       socket.emit('webrtc:join', { visitId });
     });
+    socket.on('webrtc:denied', () => {
+      setStatus('error');
+      setError('You are not allowed in this call.');
+    });
 
     socket.on('webrtc:peer-list', ({ peers }: { peers: string[] }) => {
       // Open offers to every existing peer in the room. Whichever side
@@ -293,7 +301,7 @@ export function TelehealthVideoCall({ visitId, initiator = false, onEnd }: Props
     <div className="rounded-lg border border-lattice-border bg-black p-3 space-y-3">
       <div className="flex items-center gap-2">
         <Video className="w-4 h-4 text-emerald-400" />
-        <h3 className="text-sm font-medium text-gray-200">Video visit</h3>
+        <h3 className="text-sm font-medium text-gray-200">{title}</h3>
         <span className={`ml-auto text-[10px] px-2 py-0.5 rounded-full ${
           status === 'live' ? 'bg-emerald-500/20 text-emerald-300' :
           status === 'connecting' ? 'bg-amber-500/20 text-amber-300' :

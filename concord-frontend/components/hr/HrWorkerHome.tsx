@@ -144,7 +144,7 @@ export function HrWorkerHome({ initial }: { initial?: Summary | null }) {
 
       {tab === 'timeoff' && (
         <section className="space-y-3">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
             {sum.balances.map((b) => (
               <div key={b.kind} className="rounded-lg border border-zinc-800 bg-zinc-900/70 p-2 text-center">
                 <p className="text-lg font-bold text-zinc-100">{b.remaining}</p>

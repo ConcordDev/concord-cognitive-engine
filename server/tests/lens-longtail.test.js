@@ -19,9 +19,12 @@ const run = (k, data = {}, params = {}) => H.get(k)(ctx, { data }, params);
 const NC = (r) => assert.equal(r.result.status, "NOT_COMPUTED");
 
 test("hr payroll: SSA wage base by pay year, overridable, declared; no invented state tax", async () => {
-  const add = await H.get("hr.employee-add")(ctx, {}, { name: "A", salary: 300000, status: "active" });
+  const add = await H.get("hr.employee-add")(ctx, {}, { name: "A", salary: 300000, status: "active", hireDate: "2024-01-01" });
+  // Payroll pays only people hired on or before the pay period, so the start
+  // date sits before both pay dates used below (2024-06-01 and 2026-03-01).
+  // Each run is confirmed: an unconfirmed run only returns a preview.
   assert.equal(add.ok, true, JSON.stringify(add));
-  const r = (await H.get("hr.payroll-run")(ctx, {}, { payDate: "2026-03-01" })).result.run;
+  const r = (await H.get("hr.payroll-run")(ctx, {}, { payDate: "2026-03-01", confirm: true })).result.run;
   assert.equal(r.assumptions.ssWageBase.value, 184500);
   assert.equal(r.assumptions.federalTax.taxYear, 2026);
   assert.equal(r.assumptions.federalTax.standardDeduction, 16100);
@@ -30,12 +33,12 @@ test("hr payroll: SSA wage base by pay year, overridable, declared; no invented 
   const t = 283900, b = [0, 12400, 50400, 105700, 201775, 256225, 640600], rt = [0.10, 0.12, 0.22, 0.24, 0.32, 0.35];
   let tax = 0; for (let i = 0; i < 6; i++) if (t > b[i]) tax += (Math.min(t, b[i + 1]) - b[i]) * rt[i];
   assert.equal(r.stubs[0].federalTax, Math.round(tax / 26 * 100) / 100);
-  const y24 = (await H.get("hr.payroll-run")(ctx, {}, { payDate: "2024-06-01" })).result.run;
+  const y24 = (await H.get("hr.payroll-run")(ctx, {}, { payDate: "2024-06-01", confirm: true })).result.run;
   assert.equal(y24.assumptions.federalTax.standardDeduction, 14600);
   assert.match(r.assumptions.ssWageBase.source, /ssa\.gov.*|SSA/);
   assert.equal(r.stubs[0].socialSecurity, Math.round(184500 / 26 * 0.062 * 100) / 100);
   assert.equal(r.stubs[0].stateTax, null); assert.deepEqual(r.missingInputs, ["stateTaxRate"]);
-  const o = (await H.get("hr.payroll-run")(ctx, {}, { payDate: "2026-03-01", ssWageBase: 100000, stateTaxRate: 0.05 })).result.run;
+  const o = (await H.get("hr.payroll-run")(ctx, {}, { payDate: "2026-03-01", ssWageBase: 100000, stateTaxRate: 0.05, confirm: true })).result.run;
   assert.equal(o.assumptions.ssWageBase.value, 100000); assert.ok(o.stubs[0].stateTax > 0);
 });
 

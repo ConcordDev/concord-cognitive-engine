@@ -199,6 +199,11 @@ import { initAll as initLoaf } from "./loaf/index.js";
 import { init as initEmergent } from "./emergent/index.js";
 import { tickAllRegistered, registerHeartbeat, getRegistryScheduleSummary, getRegistrySkipStats, runEssentialLivenessIfDue } from "./emergent/heartbeat-registry.js";
 import * as presenceIdle from "./lib/presence-idle.js";
+import { checkSystemDuplicate, isSystemGenerated, hasEvidence, shouldBlockByQuality, evaluateAutogenCandidate } from "./lib/dtu-write-guard.js";
+import { metaTickDecision, metaDtuIdFor } from "./lib/meta-lattice-policy.js";
+// Background DTU generators skipped by the idle path of the heartbeat registry.
+// The embodied dream cycle is deliberately not listed: it composes while players are offline.
+const IDLE_SKIPPED_GENERATORS = ["affect-trace-cycle", "news-compose-cycle", "detectors-sweep"];
 import * as loopJobs from "./lib/loop-job-tracker.js";
 import { createLoopBlockSampler } from "./lib/loop-block-attribution.js";
 import { HUB_WORLD_ID, canonicalWorldId } from "./lib/world-ids.js";
@@ -2342,7 +2347,7 @@ import {
   rememberCompletedChatTurn,
 } from "./lib/chat/turn-pipeline.js";
 import { initializeManifests, getManifestStats, registerUserLens, registerEmergentLens } from "./lib/lens-manifest.js";
-import { DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
+import { numericBoundErrors, stripForbiddenKeys, findForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema } from "./lib/domain-logic.js";
 import { resolveMeshSendDtu } from "./lib/mesh-send-dtu.js";
 import { EXTENDED_DOMAIN_RULES } from "./lib/domain-logic-extended.js";
 import { reconcileArtifactTypes } from "./lib/lens-artifact-types.js";
@@ -2506,7 +2511,9 @@ import { createAtlasDtu, getAtlasDtu, searchAtlasDtus, promoteAtlasDtu, addAtlas
 import { runAntiGamingScan, getAntiGamingMetrics } from "./emergent/atlas-antigaming.js";
 import { runAutogenV2, getAutogenRun, acceptAutogenOutput, mergeAutogenOutput, propagateConfidence, getAutogenV2Metrics } from "./emergent/atlas-autogen-v2.js";
 import { councilResolve, getCouncilQueue, councilRequestSources, councilMerge, getCouncilActions, getCouncilMetrics } from "./emergent/atlas-council.js";
-import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getFollowers, getFollowing, publishDtu, unpublishDtu, recordCitation, getCitedBy, getFeed, computeTrending, discoverUsers, getSocialMetrics, createPost as socialCreatePost, getPost as socialGetPost, deletePost as socialDeletePost, getUserPosts as socialGetUserPosts, addReaction as socialAddReaction, getReactions as socialGetReactions, addComment as socialAddComment, deleteComment as socialDeleteComment, getComments as socialGetComments, sharePost as socialSharePost, getShares as socialGetShares, bookmarkPost as socialBookmarkPost, getUserBookmarks as socialGetUserBookmarks, getForYouFeed, getFollowingFeed, getExploreFeed, sendMessage as socialSendMessage, recallMessage as socialRecallMessage, getConversations as socialGetConversations, getMessages as socialGetMessages, markMessagesRead as socialMarkMessagesRead, getActiveStories, viewStory as socialViewStory, votePoll as socialVotePoll, getPollResults as socialGetPollResults, getNotifications as socialGetNotifications, markNotificationRead as socialMarkNotificationRead, markAllNotificationsRead as socialMarkAllNotificationsRead, getUnreadCount as socialGetUnreadCount, deleteNotification as socialDeleteNotification, setSocialEmitter, searchUsersByPrefix as socialSearchUsersByPrefix, setFederationDispatcher } from "./emergent/social-layer.js";
+import { upsertProfile, getProfile, listProfiles, followUser, unfollowUser, getFollowers, getFollowing, publishDtu, unpublishDtu, recordCitation, getCitedBy, getFeed, computeTrending, discoverUsers, getSocialMetrics, createPost as socialCreatePost, getPost as socialGetPost, deletePost as socialDeletePost, getUserPosts as socialGetUserPosts, addReaction as socialAddReaction, getReactions as socialGetReactions, addComment as socialAddComment, deleteComment as socialDeleteComment, getComments as socialGetComments, sharePost as socialSharePost, getShares as socialGetShares, bookmarkPost as socialBookmarkPost, getUserBookmarks as socialGetUserBookmarks, getExploreFeed, sendMessage as socialSendMessage, recallMessage as socialRecallMessage, getConversations as socialGetConversations, getMessages as socialGetMessages, markMessagesRead as socialMarkMessagesRead, getActiveStories, viewStory as socialViewStory, votePoll as socialVotePoll, getPollResults as socialGetPollResults, getNotifications as socialGetNotifications, markNotificationRead as socialMarkNotificationRead, markAllNotificationsRead as socialMarkAllNotificationsRead, getUnreadCount as socialGetUnreadCount, deleteNotification as socialDeleteNotification, setSocialEmitter, searchUsersByPrefix as socialSearchUsersByPrefix, setFederationDispatcher } from "./emergent/social-layer.js";
+// One ranker for For You and Following: the inline routes below and /api/social/feed/for-you share lib/social-feeds.js, so hide, show-less, muted authors and muted words apply on every path.
+import { forYouFeed as socialForYouFeed, followingFeed as socialFollowingFeed } from "./lib/social-feeds.js";
 import { createWorkspace as collabCreateWorkspace, getWorkspace as collabGetWorkspace, listWorkspaces as collabListWorkspaces, addWorkspaceMember as collabAddWorkspaceMember, removeWorkspaceMember as collabRemoveWorkspaceMember, addDtuToWorkspace as collabAddDtuToWorkspace, addComment as collabAddComment, getComments as collabGetComments, editComment as collabEditComment, resolveComment as collabResolveComment, proposeRevision, getRevisionProposals, voteOnRevision, applyRevision, startEditSession, recordEdit, endEditSession, getCollabMetrics } from "./emergent/collaboration.js";
 import { createOrgWorkspace, getOrgWorkspace, assignRole, revokeRole, getUserRole, getOrgMembers, checkPermission, getUserPermissions, assignOrgLens, getOrgLenses, exportAuditLog, getRbacMetrics } from "./emergent/rbac.js";
 import { takeSnapshot as takeAnalyticsSnapshot, getPersonalAnalytics, getDtuGrowthTrends, getCitationAnalytics, getMarketplaceAnalytics as getMarketAnalytics, getKnowledgeDensity, getAtlasDomainAnalytics, getDashboardSummary } from "./emergent/analytics-dashboard.js";
@@ -12658,10 +12665,10 @@ async function tryInitWebSockets(server) {
               // NPC nemesis check: did this NPC just get killed and is it someone's nemesis?
             }).catch(() => {});
 
-            const materials = db.prepare(`
-              SELECT id, title FROM dtus
-              WHERE creator_id = ? AND type = 'material' LIMIT 20
-            `).all(targetUserId);
+            const { materialCounts } = await import("./lib/starter-inventory.js");
+            const materials = Object.entries(materialCounts(db, targetUserId))
+              .flatMap(([itemId, q]) => Array.from({ length: Math.max(0, Math.min(20, q)) }, () => ({ id: `inv_${targetUserId}_${itemId}`, title: itemId })))
+              .slice(0, 20);
             if (materials.length > 0) {
               const dropCount = Math.max(1, Math.floor(materials.length * 0.2));
               const dropped = materials.slice(0, dropCount);
@@ -16678,8 +16685,12 @@ council.reviewAndCommitQuiet = function reviewAndCommitQuiet(ctx, input={}){
   if (!prop) prop = (ctx.state.queues.metaProposals || [])[0] || null;
   if (!prop) return { ok:false, error:"no proposals" };
 
+  // One META row per organ: a stable id updates the row in place instead
+  // of adding another templated "META — LATTICE" DTU on every commit.
+  const metaId = metaDtuIdFor(prop.proposerOrganId);
+  const prevMeta = STATE.dtus.get(metaId) || null;
   const dtu = {
-    id: uid("dtu"),
+    id: metaId,
     title: cleanTitle(prop.content).slice(0, 80) || "Meta DTU",
     tier: "regular",
     tags: ["meta","chicken3","shadow-safe"],
@@ -16690,7 +16701,7 @@ council.reviewAndCommitQuiet = function reviewAndCommitQuiet(ctx, input={}){
     cretiHuman: "",
     source: "autonomous",
     meta: { quiet: true },
-    createdAt: nowISO(),
+    createdAt: prevMeta?.createdAt || nowISO(),
     updatedAt: nowISO(),
     authority: { model: "meta", score: 0 },
     hash: ""
@@ -20505,6 +20516,14 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
         return dtu;
       }
     }
+    // The in-memory scan misses rows archived out of memory; also check the
+    // persisted store and its archive, and compare normalized content.
+    const dup = checkSystemDuplicate(dtu, { memory: STATE.dtus, db });
+    if (dup.block) {
+      structuredLog("debug", "dedup_blocked_persisted_duplicate", { title: dtu.title?.slice(0, 60), reason: dup.reason, duplicateOf: dup.duplicateOf });
+      dtu.meta = { ...(dtu.meta || {}), writeBlocked: dup.reason };
+      return dtu;
+    }
   }
 
   // Fire plugin before-hooks
@@ -20526,7 +20545,17 @@ function upsertDTU(dtu, { broadcast = true, federate = false } = {}) {
   try { if (typeof applyAutoTagging === "function") applyAutoTagging(dtu); } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
 
   // Auto-sort on write: kind, origin, domain and a quality score with reasons (additive meta; never blocks the write).
-  try { if (_dtuQualityMode() === "on") getDtuQuality().annotateInPlace(dtu); } catch (_e) { logger.debug("server", "dtu-quality annotate", { error: _e?.message }); }
+  try {
+    if (_dtuQualityMode() === "on") {
+      const qrec = getDtuQuality().annotateInPlace(dtu);
+      const qBlock = isNew ? shouldBlockByQuality(dtu, qrec) : { block: false };
+      if (qBlock.block) {
+        structuredLog("debug", "quality_blocked_write", { id: dtu.id, reason: qBlock.reason, duplicateOf: qBlock.duplicateOf, score: qBlock.score });
+        dtu.meta = { ...(dtu.meta || {}), writeBlocked: qBlock.reason };
+        return dtu;
+      }
+    }
+  } catch (_e) { logger.debug("server", "dtu-quality annotate", { error: _e?.message }); }
 
   STATE.dtus.set(dtu.id, dtu);
   // CB-1507 item 7: tell the other server copy (best-effort pub/sub).
@@ -27523,6 +27552,13 @@ async function pipelineCommitDTU(ctx, dtu, opts={}) {
         if (viewerForms && privateDtuHiddenFrom(existing, viewerForms)) continue;
         structuredLog("debug", "dedup_blocked_duplicate_pipeline", { title: dtu.title?.slice(0, 60) });
         return { ok: false, error: "duplicate_blocked" };
+      }
+    }
+    if (internalCaller) {
+      const dup = checkSystemDuplicate(dtu, { memory: STATE.dtus, db });
+      if (dup.block) {
+        structuredLog("debug", "dedup_blocked_persisted_pipeline", { title: dtu.title?.slice(0, 60), reason: dup.reason, duplicateOf: dup.duplicateOf });
+        return { ok: false, error: "duplicate_blocked", reason: dup.reason };
       }
     }
   }
@@ -35910,24 +35946,21 @@ register("system", "autogen", async (ctx, _input) => {
     return { ok: false, error: result?.error || "Pipeline produced no candidate", trace: result?.trace };
   }
 
-  // Queue proposal instead of direct commit (preserves old queue behavior)
-  ensureQueues();
-  const proposal = {
-    id: uid("q_autogen"),
-    type: "dtu_proposal",
-    payload: { ...result.candidate, source: "system.autogen", scope: "local" },
-    why: `pipeline:${result.candidate.meta?.autogenIntent || "auto"}`,
-    createdAt: nowISO(),
-    status: "queued",
-    writePolicy: result.writePolicy,
-    trace: result.trace,
-  };
-  enqueueNotification(proposal);
+  // Save only novel, evidence-backed results that answer a real gap signal.
+  {
+    const sel = result.trace?.stages?.targetSelection;
+    const cand = { ...result.candidate, source: "system.autogen" };
+    // Evidence must already be on the candidate (parents, sources, or a
+    // lens/engine result the pipeline actually used). A successful lens
+    // summary call is not evidence that this candidate used that result.
+    const gate = evaluateAutogenCandidate(result, cand);
+    if (!gate.ok) return { ok: false, error: gate.error, trace: result.trace };
+    if (!cand.id) cand.id = uid("dtu");
+    upsertDTU(cand, { federate: false });
+    if (cand.meta?.writeBlocked) return { ok: false, error: cand.meta.writeBlocked, trace: result.trace };
+    return { ok: true, dtus: [dtuForClient(cand)], saved: true, trace: result.trace, writePolicy: result.writePolicy };
+  }
 
-  // Qualia hook: autogen pipeline completed
-  try { globalThis.qualiaHooks?.hookAutogen("system", { gapsFound: result.trace?.gaps, dtusGenerated: 1, novelty: result.candidate?.meta?.novelty }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
-
-  return { ok: true, dtus: [], queued: true, proposal, trace: result.trace, writePolicy: result.writePolicy };
 });
 
 register("system", "evolution", async (ctx, input) => {
@@ -42140,20 +42173,16 @@ async function mergeCognitiveResults(results) {
 
     try {
       if (entry.task === "autogen") {
-        // Autogen: queue proposal (matches original autogen macro behavior)
-        ensureQueues();
-        const proposal = {
-          id: uid("q_autogen"),
-          type: "dtu_proposal",
-          payload: { ...entry.candidate, source: "system.autogen", scope: "local" },
-          why: `pipeline:${entry.candidate.meta?.autogenIntent || "auto"}`,
-          createdAt: nowISO(),
-          status: "queued",
-          writePolicy: entry.writePolicy,
-          trace: entry.trace,
-        };
-        enqueueNotification(proposal);
-        try { globalThis.qualiaHooks?.hookAutogen("system", { gapsFound: entry.trace?.gaps, dtusGenerated: 1, novelty: entry.candidate?.meta?.novelty }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+        // Save only novel, evidence-backed candidates answering a real gap signal.
+        const cand = { ...entry.candidate, source: "system.autogen" };
+        const gate = evaluateAutogenCandidate(entry, cand);
+        if (gate.ok) {
+          if (!cand.id) cand.id = uid("dtu");
+          upsertDTU(cand, { federate: false });
+          if (!cand.meta?.writeBlocked) {
+            try { globalThis.qualiaHooks?.hookAutogen("system", { gapsFound: entry.trace?.gaps, dtusGenerated: 1, novelty: cand.meta?.novelty }); } catch (_e) { logger.debug('server', 'silent', { error: _e?.message }); }
+          }
+        }
 
       } else if (entry.task === "dream") {
         // Dream: commit DTU directly
@@ -45583,6 +45612,24 @@ async function latticeAutonomousTick() {
 
     if (!STATE.__chicken3?.metaEnabled) { saveStateDebounced(); return; }
 
+    // Idle gate + at most daily, and only when the lattice observation changed.
+    {
+      const c2m = STATE.__chicken2?.metrics || {};
+      const obsNow = ["homeostasis=" + Number(c2m.homeostasis ?? 1).toFixed(2), "contradictionLoad=" + Number(c2m.contradictionLoad ?? 0).toFixed(2),
+        "suffering=" + Number(c2m.suffering ?? 0).toFixed(2), "continuityAvg=" + Number(c2m.continuityAvg ?? 0).toFixed(2),
+        "organs=" + STATE.organs.size, "dtus=" + STATE.dtus.size, "shadow=" + STATE.shadowDtus.size].join(" | ");
+      const decision = metaTickDecision({
+        now: Date.now(),
+        idle: presenceIdle.isIdle(),
+        lastRunAt: Number(STATE.__chicken3.lastMetaRunAtMs || 0),
+        signature: obsNow,
+        lastSignature: STATE.__chicken3.lastMetaSignature ?? null,
+      });
+      if (!decision.run) return;
+      STATE.__chicken3.lastMetaRunAtMs = Date.now();
+      STATE.__chicken3.lastMetaSignature = obsNow;
+    }
+
     const ctx = _c3internalCtx();
     const minM = Number(STATE.__chicken3.metaMinMaturity ?? 0.75);
     const prob = Number(STATE.__chicken3.metaSampleProb ?? 0.10);
@@ -45616,6 +45663,7 @@ function startChicken3Cron() {
   if (skipOnSecondary("chicken3_cron", structuredLog)) return { ok:false, reason:"secondary_instance" };
   try {
     if (!STATE.__chicken3?.enabled || !STATE.__chicken3?.cronEnabled) return { ok:false, reason:"disabled" };
+    try { presenceIdle.registerIdleGate("chicken3_cron", () => !presenceIdle.isIdle()); } catch { /* diagnostics optional */ }
     const ms = clamp(Number(STATE.__chicken3?.cronIntervalMs ?? 900000), 300000, 3600000);
     _unrefInTest(setInterval(() => { latticeAutonomousTick(); }, ms));
     structuredLog("info", "chicken3_cron_active", { intervalMin: (ms/60000).toFixed(2) });
@@ -46116,7 +46164,7 @@ async function _governorTickBody(reason) {
       if (g.mode === "killed" || g.breaker.state === "open") {
         registry = g.mode === "killed" ? "governor_killed" : "governor_open";
       } else {
-        await _dispatchHeartbeatRegistry("idle", { skipCosts: ["cpu"] });
+        await _dispatchHeartbeatRegistry("idle", { skipCosts: ["cpu"], skipIds: IDLE_SKIPPED_GENERATORS });
         registry = "ran";
       }
     }
@@ -51420,6 +51468,11 @@ function _presentDtuPublic(dtu, ctx) {
 // this only shapes the wire copy. Other domains keep the legacy shape.
 function _presentLensArtifact(artifact, ctx) {
   if (!artifact || typeof artifact !== "object") return artifact;
+  // Home never shows account/blood-type/medication fields, even on old records.
+  if (artifact.domain === "household" && artifact.data) {
+    const cleaned = stripForbiddenKeys("household", artifact.type, artifact.data);
+    if (cleaned !== artifact.data) artifact = { ...artifact, data: cleaned };
+  }
   // INC-SWEEP lab F9 — scrub ownerId on lab experiment artifacts (debate keeps
   // its richer presenter below).
   if (artifact.domain === "lab") {
@@ -51807,7 +51860,11 @@ register("lens", "update", async (ctx, input={}) => {
     artifact.title = title;
   }
   if (data !== undefined) {
-    const merged = { ...artifact.data, ...data };
+    const _forbidden = findForbiddenKeys(artifact.domain, artifact.type, data);
+    if (_forbidden.length) return { ok: false, error: "validation_failed", errors: [`Home does not store ${_forbidden.join(", ")}. Remove these fields.`] };
+    const _rangeErrs = numericBoundErrors(artifact.domain, data);
+    if (_rangeErrs.length) return { ok: false, error: "validation_failed", errors: _rangeErrs };
+    const merged = stripForbiddenKeys(artifact.domain, artifact.type, { ...artifact.data, ...data });
     artifact.data = computeFields(artifact.domain, artifact.type, merged);
   }
   if (meta !== undefined) {
@@ -62920,19 +62977,12 @@ app.post("/api/world/gather", requireAuth(), async (req, res) => {
   const baseQty = Math.floor(1 + Math.random() * 2);
   const quantity = Math.max(1, Math.round(baseQty * Math.max(1, Math.min(3, toolBonus))));
 
-  // Insert material DTU(s) into the player's inventory.
+  // Add the gathered materials to the player's stacked player_inventory row.
   const inserted = [];
   try {
-    for (let i = 0; i < quantity; i++) {
-      const id = `mat_${userId.slice(0, 8)}_${chosen.type}_${now}_${i}`;
-      try {
-        db.prepare(`INSERT INTO dtus (id, type, title, creator_id, data, created_at)
-                    VALUES (?, 'material', ?, ?, ?, ?)`)
-          .run(id, chosen.name, userId, JSON.stringify({ type: chosen.type, quantity: 1, gatheredFrom: { x, z, biome } }),
-               Math.floor(now / 1000));
-        inserted.push(id);
-      } catch { /* per-row insert silent */ }
-    }
+    const { addInventoryItem } = await import("./lib/starter-inventory.js");
+    addInventoryItem(db, userId, chosen.type, chosen.name, quantity);
+    inserted.push(`inv_${userId}_${chosen.type}`);
   } catch (e) {
     return res.status(500).json({ ok: false, error: "gather_insert_failed" });
   }
@@ -62975,7 +63025,7 @@ app.post("/api/starter/craft", requireAuth(), async (req, res) => {
 });
 // Inventory listing — simple count of material / item / weapon / armor DTUs
 // owned by the user so the crafting panel can show what they have.
-app.get("/api/starter/inventory", requireAuth(), (req, res) => {
+app.get("/api/starter/inventory", requireAuth(), async (req, res) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ ok: false, error: "unauthorized" });
   try {
@@ -62983,10 +63033,17 @@ app.get("/api/starter/inventory", requireAuth(), (req, res) => {
       SELECT type, title, COUNT(*) as quantity
       FROM dtus
       WHERE creator_id = ?
-        AND type IN ('material', 'item', 'weapon', 'armor', 'consumable', 'tool', 'structure')
+        AND type IN ('item', 'weapon', 'armor', 'consumable', 'tool', 'structure')
       GROUP BY type, title
       ORDER BY type, title
     `).all(userId);
+    // Materials live in player_inventory; legacy material DTUs not yet copied count too.
+    const { materialCounts, materialNames } = await import("./lib/starter-inventory.js");
+    const names = materialNames(db, userId);
+    const mats = Object.entries(materialCounts(db, userId))
+      .filter(([, q]) => q > 0)
+      .map(([itemId, q]) => ({ type: "material", title: names[itemId] || itemId, quantity: q }));
+    rows.unshift(...mats);
     res.json({ ok: true, items: rows });
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e.message || e), items: [] });
@@ -72499,7 +72556,7 @@ app.get("/api/social/feed/foryou", (req, res) => {
     // self-scoped (personalized recommendations); the frontend
     // (app/lenses/feed/page.tsx) never passes an explicit userId.
     const userId = req.user?.id || "anon";
-    res.json(getForYouFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
+    res.json(socialForYouFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -72510,7 +72567,7 @@ app.get("/api/social/feed/following", (req, res) => {
     // caller's private follow-graph if spoofed to another userId — the
     // frontend (app/lenses/feed/page.tsx) never passes an explicit userId.
     const userId = req.user?.id || "anon";
-    res.json(getFollowingFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
+    res.json(socialFollowingFeed(STATE, userId, { limit: Number(req.query.limit || 30), offset: Number(req.query.offset || 0) }));
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 
@@ -72539,7 +72596,15 @@ app.get("/api/social/dm/conversations", requireAuth(), (req, res) => {
     // requireAuth() is a pass-through in public mode, so the handler gates.
     if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     const userId = req.user?.id || req.actor?.userId || "anon";
-    res.json(socialGetConversations(STATE, userId));
+    const out = socialGetConversations(STATE, userId);
+    // Show people by name, never by id: a missing name stays blank and the page says "Someone".
+    if (out && Array.isArray(out.conversations)) {
+      out.conversations = out.conversations.map((c) => {
+        const ident = lookupUserIdentity(db, c.otherUserId);
+        return { ...c, otherDisplayName: ident.displayName || null, otherHandle: ident.username || null };
+      });
+    }
+    res.json(out);
   } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 

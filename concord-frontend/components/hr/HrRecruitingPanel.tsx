@@ -78,11 +78,13 @@ export function HrRecruitingPanel({ onChange = () => {} }: { onChange?: () => vo
     await loadApplicants(selected);
     await refresh();
   };
+  const [stamped, setStamped] = useState<string | null>(null);
   const move = async (a: Applicant, stage: string) => {
     if (!selected || a.stage === stage) return;
     const r = await lensRun('hr', 'applicant-advance', { id: a.id, stage });
     if (r.data?.ok === false) { setError(r.data?.error || 'Could not move them.'); return; }
     setError(null);
+    setStamped(stage === 'hired' || stage === 'offer' ? a.id : null);
     await loadApplicants(selected);
     if (stage === 'hired' && r.data?.result?.prefill) { setHiring({ ...a, stage }); setHire({ payType: 'hourly', rate: '', startDate: '' }); }
   };
@@ -134,7 +136,7 @@ export function HrRecruitingPanel({ onChange = () => {} }: { onChange?: () => vo
         {hiring && (
           <div className="bg-zinc-900 border border-emerald-800 rounded-xl p-3 space-y-2">
             <p className="text-xs text-zinc-100">Add {hiring.name} to the team as {selected.title}. They are not on the team until you confirm.</p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
               <select aria-label="Pay type" value={hire.payType} onChange={(e) => setHire({ ...hire, payType: e.target.value })} className={field}>
                 <option value="hourly">Paid by the hour</option><option value="salary">Salary</option>
               </select>
@@ -155,18 +157,19 @@ export function HrRecruitingPanel({ onChange = () => {} }: { onChange?: () => vo
             {STAGES.map((st) => {
               const inStage = applicants.filter((a) => a.stage === st);
               return (
-                <section key={st} role="listitem" aria-label={`${STAGE_LABEL[st]} column`} className="min-w-[11.5rem] flex-1 bg-zinc-900/40 border border-zinc-800 rounded-xl p-2">
-                  <h4 className="text-[11px] font-semibold text-zinc-300 mb-2">{STAGE_LABEL[st]} <span className="text-zinc-500">{inStage.length}</span></h4>
-                  <ul className="space-y-2">
+                <section key={st} role="listitem" aria-label={`${STAGE_LABEL[st]} column`} className="min-w-[11.5rem] flex-1 bg-zinc-900/40 border border-zinc-800 rounded-xl p-2 pc-slotcol" data-stage={st}>
+                  <h4 className="text-[11px] font-semibold text-zinc-300 mb-2 pc-slotcol-h">{STAGE_LABEL[st]} <span className="text-zinc-400">{inStage.length}</span></h4>
+                  <ul className="space-y-2 pc-tickets">
                     {inStage.map((a) => {
                       const i = STAGES.indexOf(a.stage);
                       return (
-                        <li key={a.id} className="bg-zinc-900 border border-zinc-800 rounded-lg p-2">
+                        <li key={a.id} className="bg-zinc-900 border border-zinc-800 rounded-lg p-2 pc-ticket">
                           <p className="text-xs font-semibold text-zinc-100">{a.name}</p>
                           {a.email && <p className="text-[10px] text-zinc-400 break-all">{a.email}</p>}
                           {a.interviewDate && <p className="text-[10px] text-amber-300">Interview {fmtDay(a.interviewDate)}</p>}
                           {a.notes && <p className="text-[10px] text-zinc-300 mt-1 break-words">{a.notes}</p>}
                           {a.employeeId && <p className="text-[10px] text-emerald-300 mt-1">On the team</p>}
+                          {stamped === a.id && (a.stage === 'hired' || a.stage === 'offer') && <div className="mt-1"><span className="pc-stamp pc-stamp-in text-xs" data-testid="stage-stamp">{a.stage === 'hired' ? 'Hired' : 'Offer out'}</span></div>}
                           <div className="mt-2 flex items-center gap-1">
                             <button type="button" disabled={i <= 0} onClick={() => move(a, STAGES[i - 1])} aria-label={`Move ${a.name} back to ${STAGE_LABEL[STAGES[i - 1] || st]}`} className="p-1 rounded border border-zinc-700 text-zinc-300 disabled:opacity-30"><ArrowLeft className="w-3 h-3" /></button>
                             <button type="button" disabled={i >= STAGES.length - 2} onClick={() => move(a, STAGES[i + 1])} aria-label={`Move ${a.name} forward to ${STAGE_LABEL[STAGES[i + 1] || st]}`} className="p-1 rounded border border-zinc-700 text-zinc-300 disabled:opacity-30"><ChevronRight className="w-3 h-3" /></button>

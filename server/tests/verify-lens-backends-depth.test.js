@@ -2,7 +2,9 @@
 // follow a lens's component tree transitively and resolve same-file domain
 // constants:
 //   - lenses whose backend calls sit two+ levels below page.tsx are WIRED
-//     (code → CodeApp → panels, healthcare, sim, mail → client/*, …)
+//     (code → CodeApp → panels, healthcare, sim, message, …)
+//   - mail is now a redirect into the Messages Gmail tab (Messages step 10,
+//     Dec 18), so it is checked as message instead.
 //   - `lensRun(DOMAIN, …)` with `const DOMAIN = '…'` counts (inheritance)
 //   - a page with no backend anywhere in its tree stays NO-BACKEND-CALL
 //     (narrative-walk), and the shared API client reached by a relative
@@ -21,7 +23,7 @@ it("verify-lens-backends: deep wiring found, true negatives kept, no client leak
   execFileSync(process.execPath, [path.join(ROOT, "scripts/verify-lens-backends.mjs")], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
   const rows = JSON.parse(fs.readFileSync("/tmp/lens-verify.json", "utf8"));
   const v = Object.fromEntries(rows.map((r) => [r.lens, r]));
-  for (const lens of ["code", "healthcare", "sim", "mail", "inheritance", "calendar", "world"]) {
+  for (const lens of ["code", "healthcare", "sim", "message", "inheritance", "calendar", "world"]) {
     assert.equal(v[lens]?.verdict, "WIRED", `${lens} should be WIRED (${v[lens]?.verdict} ${v[lens]?.detail || ""})`);
   }
   assert.equal(v["narrative-walk"]?.verdict, "NO-BACKEND-CALL");

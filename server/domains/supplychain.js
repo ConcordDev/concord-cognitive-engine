@@ -1,6 +1,9 @@
 // server/domains/supplychain.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { randomBytes } from "crypto";
+import { findSku, ensureSku, stockList, qtyOrNull } from "../lib/ops-stock.js";
+import { buildPurchaseOrderPdf } from "../lib/ops-documents.js";
+import { createShipment, setStatus, adoptLegacy, findShipment, createdMs, SHIPMENT_STATUSES } from "../lib/ops-shipments.js";
 import { up as ensureScOrgAuthSchema } from "../migrations/475_supplychain_org_access.js";
 import {
   createOrganization, getOrganization, joinOrganization, leaveOrganization,
@@ -15,7 +18,7 @@ export default function registerSupplychainActions(registerLensAction) {
   registerLensAction("supplychain", "leadTimeAnalysis", (ctx, artifact, _params) => { const orders = artifact.data?.orders || []; if (orders.length === 0) return { ok: true, result: { message: "Add orders with dates to analyze lead times." } }; const leadTimes = orders.map(o => { const ordered = new Date(o.orderDate || o.created); const received = o.receivedDate ? new Date(o.receivedDate) : null; const days = received ? Math.ceil((received.getTime() - ordered.getTime()) / 86400000) : null; return { order: o.id || o.name, supplier: o.supplier, leadTimeDays: days, status: received ? "delivered" : "pending" }; }).filter(o => o.leadTimeDays !== null); const avg = leadTimes.length > 0 ? Math.round(leadTimes.reduce((s,o) => s + o.leadTimeDays, 0) / leadTimes.length) : 0; return { ok: true, result: { ordersAnalyzed: leadTimes.length, avgLeadTimeDays: avg, minDays: Math.min(...leadTimes.map(o => o.leadTimeDays)), maxDays: Math.max(...leadTimes.map(o => o.leadTimeDays)), reliability: avg <= 7 ? "excellent" : avg <= 14 ? "good" : avg <= 30 ? "acceptable" : "poor" } }; });
   registerLensAction("supplychain", "inventoryOptimize", (ctx, artifact, _params) => { const items = artifact.data?.items || []; if (items.length === 0) return { ok: true, result: { message: "Add inventory items to optimize." } }; const analyzed = items.map(i => { const _r = needNums(i, ["dailyDemand>0", "leadTimeDays>=0", "currentStock>=0", "orderCost>0", "holdingCost>0"]); if (_r.missing.length) return { item: i?.name, status: "NOT_COMPUTED", missingInputs: _r.missing }; const demand = _r.values.dailyDemand; const leadTime = Math.trunc(_r.values.leadTimeDays); const current = Math.trunc(_r.values.currentStock); const safetyStock = Math.ceil(demand * leadTime * 0.5); const reorderPoint = Math.ceil(demand * leadTime + safetyStock); const eoq = Math.round(Math.sqrt(2 * demand * 365 * (parseFloat(i.orderCost) || 50) / (parseFloat(i.holdingCost) || 5))); return { item: i.name, currentStock: current, reorderPoint, safetyStock, eoq, daysOfStock: demand > 0 ? Math.round(current / demand) : 999, needsReorder: current <= reorderPoint }; }); return { ok: true, result: { items: analyzed, needsReorder: analyzed.filter(i => i.needsReorder).length, totalItems: analyzed.length, notComputed: analyzed.filter(i => i.status === "NOT_COMPUTED").length, method: "EOQ = √(2·D·S/H) (Harris 1913); safety stock = 0.5·d·L (rule of thumb, not service-level based)" } }; });
   registerLensAction("supplychain", "supplierScore", (ctx, artifact, _params) => { const suppliers = artifact.data?.suppliers || []; if (suppliers.length === 0) return { ok: true, result: { message: "Add suppliers to score." } }; const WEIGHTS = { qualityScore: 0.3, onTimePercent: 0.3, priceCompetitiveness: 0.2, responsiveness: 0.2 }; const scored = suppliers.map(s => { const present = {}; let wsum = 0; for (const [k, w] of Object.entries(WEIGHTS)) { const v = optNum(s?.[k]); if (v !== null) { present[k] = v; wsum += w; } } const missingInputs = Object.keys(WEIGHTS).filter(k => !(k in present)); if (wsum === 0) return { supplier: s?.name, status: "NOT_COMPUTED", missingInputs, scoredOn: [], totalScore: null, tier: null }; let acc = 0; for (const [k, v] of Object.entries(present)) acc += v * WEIGHTS[k]; const total = Math.round(acc / wsum); return { supplier: s.name, quality: present.qualityScore ?? null, delivery: present.onTimePercent ?? null, price: present.priceCompetitiveness ?? null, responsiveness: present.responsiveness ?? null, scoredOn: Object.keys(present), missingInputs, totalScore: total, tier: total >= 85 ? "preferred" : total >= 70 ? "approved" : total >= 50 ? "conditional" : "at-risk" }; }).sort((a,b) => (b.totalScore ?? -Infinity) - (a.totalScore ?? -Infinity)); return { ok: true, result: { suppliers: scored, topSupplier: scored.find(x => x.totalScore !== null)?.supplier ?? null, atRisk: scored.filter(s => s.tier === "at-risk").length, method: "Weighted score over the metrics supplied for each supplier (quality 30 · on-time 30 · price 20 · responsiveness 20); when a metric is absent the weights renormalize over the metrics present, and scoredOn names them." } }; });
-  registerLensAction("supplychain", "demandForecast", (ctx, artifact, params) => { const history = artifact.data?.history || []; if (history.length < 3) return { ok: true, result: { message: "Need 3+ data points to forecast." } }; const alphaRaw = params?.alpha ?? artifact.data?.alpha; if (alphaRaw !== undefined && alphaRaw !== null && alphaRaw !== "") { const aTry = Number(alphaRaw); if (!Number.isFinite(aTry) || aTry < 0.05) return { ok: true, result: { message: "Alpha must be a number from 0.05 to 0.95." } }; } const values = history.map(h => parseFloat(h.demand || h.value) || 0); const n = values.length; const avg = values.reduce((s,v)=>s+v,0)/n; const alpha = Math.min(0.95, Math.max(0.05, optNum(params?.alpha) ?? optNum(artifact.data?.alpha) ?? 0.3)); let level = values[0]; let errSum = 0, errCnt = 0; for (let i = 1; i < n; i++) { if (values[i] !== 0) { errSum += Math.abs((values[i] - level) / values[i]); errCnt++; } level = alpha * values[i] + (1 - alpha) * level; } const mape = errCnt > 0 ? Math.round((errSum / errCnt) * 1000) / 10 : 0; const trendSlope = (values[n-1] - values[0]) / n; const predicted = Math.max(0, Math.round(level)); const forecast = [1,2,3].map(p => ({ period: `+${p}`, predicted, confidence: p === 1 ? "high" : p === 2 ? "medium" : "low" })); return { ok: true, result: { historicalPeriods: n, avgDemand: Math.round(avg), trend: trendSlope > 0.5 ? "increasing" : trendSlope < -0.5 ? "decreasing" : "stable", method: "simple-exponential-smoothing", alpha, mapePct: mape, accuracy: mape <= 10 ? "excellent" : mape <= 20 ? "good" : mape <= 35 ? "fair" : "poor", forecast } }; });
+  registerLensAction("supplychain", "demandForecast", (ctx, artifact, params) => { const history = artifact.data?.history || []; if (history.length < 3) return { ok: true, result: { message: "Need 3+ data points to forecast." } }; const alphaRaw = params?.alpha ?? artifact.data?.alpha; if (alphaRaw !== undefined && alphaRaw !== null && alphaRaw !== "") { const aTry = Number(alphaRaw); if (!Number.isFinite(aTry) || aTry < 0.05) return { ok: true, result: { message: "Alpha must be a number from 0.05 to 0.95." } }; } const values = history.map(h => parseFloat(h.demand || h.value) || 0); const n = values.length; const avg = values.reduce((s,v)=>s+v,0)/n; const alpha = Math.min(0.95, Math.max(0.05, optNum(params?.alpha) ?? optNum(artifact.data?.alpha) ?? 0.3)); let level = values[0]; let errSum = 0, errCnt = 0; for (let i = 1; i < n; i++) { if (values[i] !== 0) { errSum += Math.abs((values[i] - level) / values[i]); errCnt++; } level = alpha * values[i] + (1 - alpha) * level; } const mape = errCnt > 0 ? Math.round((errSum / errCnt) * 1000) / 10 : 0; const trendSlope = (values[n-1] - values[0]) / n; const predicted = Math.max(0, Math.round(level)); const forecast = [1,2,3].map(p => ({ period: `+${p}`, predicted, confidence: p === 1 ? "high" : p === 2 ? "medium" : "low" })); return { ok: true, result: { historicalPeriods: n, avgDemand: Math.round(avg), trend: trendSlope > 0.5 ? "increasing" : trendSlope < -0.5 ? "decreasing" : "stable", method: "simple-exponential-smoothing", alpha, mapePct: mape, accuracy: mape <= 10 ? "excellent" : mape <= 20 ? "good" : mape <= 35 ? "fair" : "poor", flat: true, note: "Every period shows the same number: simple smoothing estimates a level, with no trend or season. Use the seasonal forecast for a shape that varies by period.", forecast } }; });
 
   // ─── Supply-chain planning substrate (per-user, STATE-backed) ────────
   // Powers the SAP-IBP-parity workbench: live shipment tracking, supply
@@ -27,7 +30,20 @@ export default function registerSupplychainActions(registerLensAction) {
     if (!STATE) return null;
     if (!STATE.supplychainLens) STATE.supplychainLens = {};
     const s = STATE.supplychainLens;
-    if (!(s.shipments instanceof Map)) s.shipments = new Map();   // userId -> Array<shipment>
+    // Shipments live in the one store shared with Logistics (lib/ops-shipments.js).
+    // `shipments` is a non-enumerable view onto it, so state saves keep one copy.
+    if (!Object.getOwnPropertyDescriptor(s, "shipments")?.get) {
+      const legacy = s.shipments;
+      Object.defineProperty(s, "shipments", {
+        configurable: true, enumerable: false,
+        get() {
+          const ls = STATE.logisticsLens && typeof STATE.logisticsLens === "object" ? STATE.logisticsLens : (STATE.logisticsLens = {});
+          if (!(ls.shipments instanceof Map)) ls.shipments = new Map();
+          return ls.shipments;
+        },
+      });
+      adoptLegacy(legacy);
+    }
     if (!(s.network instanceof Map)) s.network = new Map();       // userId -> { nodes:[], edges:[] }
     if (!(s.scenarios instanceof Map)) s.scenarios = new Map();   // userId -> Array<scenario>
     if (!(s.workOrders instanceof Map)) s.workOrders = new Map(); // userId -> Array<workOrder>
@@ -255,20 +271,9 @@ export default function registerSupplychainActions(registerLensAction) {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
       const scope = scScope(ctx, params, PLANNER_OR_BUYER_WRITE);
       if (!scope.ok) return scope;
-      const arr = scArr(s, s.shipments, scope.key);
-      const now = Date.now();
-      const sh = {
-        id: scId("ship"), reference: scClean(params?.reference) || `SHP-${arr.length + 1}`,
-        carrier: scClean(params?.carrier) || "Unassigned",
-        trackingNumber: scClean(params?.trackingNumber),
-        origin: scClean(params?.origin), destination: scClean(params?.destination),
-        status: "booked", value: scNum(params?.value),
-        plannedEtaDays: Math.max(1, scNum(params?.plannedEtaDays, 14)),
-        createdAt: now, etaAt: now + Math.max(1, scNum(params?.plannedEtaDays, 14)) * 86400000,
-        checkpoints: [{ at: now, status: "booked", location: scClean(params?.origin) || "origin" }],
-      };
-      arr.unshift(sh); scSave();
-      return { ok: true, result: { shipment: sh } };
+      const r = createShipment(scope.key, params || {}, "control-tower");
+      if (!r.ok) return r;
+      return { ok: true, result: { shipment: r.shipment } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -277,17 +282,12 @@ export default function registerSupplychainActions(registerLensAction) {
       const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
       const scope = scScope(ctx, params, PLANNER_OR_BUYER_WRITE);
       if (!scope.ok) return scope;
-      const arr = scArr(s, s.shipments, scope.key);
-      const sh = arr.find(x => x.id === params?.shipmentId);
+      const sh = findShipment(scope.key, params?.shipmentId);
       if (!sh) return { ok: false, error: "shipment not found" };
-      const STATUSES = ["booked", "picked_up", "in_transit", "customs", "out_for_delivery", "delivered", "exception"];
-      const status = STATUSES.includes(params?.status) ? params.status : "in_transit";
-      const now = Date.now();
-      sh.checkpoints.push({ at: now, status, location: scClean(params?.location) || "in transit" });
-      sh.status = status;
-      if (status === "delivered") sh.deliveredAt = now;
-      scSave();
-      return { ok: true, result: { shipment: sh } };
+      const status = SHIPMENT_STATUSES.includes(params?.status) ? params.status : "in_transit";
+      const r = setStatus(scope.key, sh, status, { location: scClean(params?.location) || "in transit", byHand: true });
+      if (!r.ok) return r;
+      return { ok: true, result: { shipment: sh, stockMoved: r.moved } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -301,7 +301,7 @@ export default function registerSupplychainActions(registerLensAction) {
       const shipments = arr.map(sh => {
         const delivered = sh.status === "delivered";
         const etaDriftDays = delivered
-          ? Math.round(((sh.deliveredAt - sh.createdAt) / 86400000) - sh.plannedEtaDays)
+          ? Math.round(((sh.deliveredAt - createdMs(sh)) / 86400000) - (sh.plannedEtaDays || 14))
           : Math.round((now - sh.etaAt) / 86400000);
         const late = !delivered && now > sh.etaAt;
         return {
@@ -858,13 +858,25 @@ export default function registerSupplychainActions(registerLensAction) {
       const scope = scScope(ctx, params, PLANNER_ONLY_WRITE);
       if (!scope.ok) return scope;
       const arr = scArr(s, s.workOrders, scope.key);
-      const qty = Math.max(1, scNum(params?.quantity, 1));
-      const unitCost = Math.max(0, scNum(params?.unitCost));
+      // Junk or negative numbers are refused, not quietly turned into 1 or 0.
+      let qty = 1;
+      if (params?.quantity !== undefined && params.quantity !== "") {
+        qty = Number(params.quantity);
+        if (typeof params.quantity === "boolean" || !Number.isFinite(qty) || qty <= 0) return { ok: false, error: "Quantity must be a number above 0" };
+      }
+      let unitCost = 0;
+      if (params?.unitCost !== undefined && params.unitCost !== "") {
+        unitCost = Number(params.unitCost);
+        if (typeof params.unitCost === "boolean" || !Number.isFinite(unitCost) || unitCost < 0) return { ok: false, error: "Unit cost must be zero or more" };
+      }
+      const skuIn = scClean(params?.sku);
+      const stockItem = skuIn ? findSku(scActor(ctx), skuIn) : null;
       const now = Date.now();
       const wo = {
         id: scId("wo"),
         poNumber: scClean(params?.poNumber) || nextPoNumber(s),
-        item: scClean(params?.item) || "Item",
+        item: scClean(params?.item) || (stockItem ? stockItem.name : "") || "Item",
+        sku: skuIn || null,
         supplier: scClean(params?.supplier),
         category: scClean(params?.category),
         quantity: qty, unitCost, totalCost: Math.round(qty * unitCost * 100) / 100,
@@ -872,7 +884,8 @@ export default function registerSupplychainActions(registerLensAction) {
         createdAt: now,
         dueAt: now + Math.max(1, scNum(params?.leadTimeDays, 14)) * 86400000,
         receivedQty: 0,
-        history: [{ at: now, stage: "requisition" }],
+        receipts: [],
+        history: [{ at: now, stage: "requisition", by: scActor(ctx) }],
       };
       arr.unshift(wo); scSave();
       return { ok: true, result: { workOrder: wo } };
@@ -893,11 +906,93 @@ export default function registerSupplychainActions(registerLensAction) {
       const curIdx = WO_STAGES.indexOf(wo.stage);
       const tgtIdx = WO_STAGES.indexOf(target);
       if (tgtIdx < curIdx) return { ok: false, error: "cannot move work order backward" };
+      // "received" and "closed" follow what actually arrived: Receive records
+      // the quantity and adds it to stock, then the order moves itself.
+      if (target === "received" && (wo.receivedQty || 0) < wo.quantity) return { ok: false, error: `Use Receive to record what arrived (${wo.quantity - (wo.receivedQty || 0)} still to come). Marking it received without counting would add nothing to stock.` };
+      if (target === "closed" && (wo.receivedQty || 0) < wo.quantity && wo.stage !== "closed") return { ok: false, error: "Receive the rest of this order before closing it" };
       wo.stage = target;
-      if (target === "received") wo.receivedQty = Math.min(wo.quantity, scNum(params?.receivedQty, wo.quantity));
-      wo.history.push({ at: Date.now(), stage: target });
+      wo.history.push({ at: Date.now(), stage: target, by: scActor(ctx) });
+      if (target === "approved") { wo.approvedBy = scActor(ctx); wo.approvedAt = Date.now(); }
       scSave();
       return { ok: true, result: { workOrder: wo } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Receiving adds what arrived to the one stock store and registers a lot.
+  // Partial receipts leave the order open at its current stage.
+  registerLensAction("supplychain", "poReceive", (ctx, _artifact, params) => {
+    try {
+      const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
+      const scope = scScope(ctx, params, PLANNER_ONLY_WRITE);
+      if (!scope.ok) return scope;
+      const arr = scArr(s, s.workOrders, scope.key);
+      const wo = arr.find(x => x.id === params?.workOrderId);
+      if (!wo) return { ok: false, error: "purchase order not found" };
+      if (wo.stage === "requisition" || wo.stage === "approved") return { ok: false, error: `${wo.poNumber} has not been ordered yet; mark it ordered first` };
+      const remaining = wo.quantity - (wo.receivedQty || 0);
+      if (remaining <= 0) return { ok: false, error: `${wo.poNumber} is fully received` };
+      const qty = qtyOrNull(params?.quantity);
+      if (qty == null || qty <= 0) return { ok: false, error: "Quantity received must be a number above 0" };
+      if (qty > remaining) return { ok: false, error: `Only ${remaining} are still to come on ${wo.poNumber}` };
+      const sku = scClean(params?.sku) || wo.sku;
+      if (!sku) return { ok: false, error: "Choose which stock item this adds to (SKU)" };
+      const userId = scActor(ctx);
+      if (!stockList(userId)) return { ok: false, error: "state unavailable" };
+      const lotNumber = scClean(params?.lot, 80) || `${wo.poNumber}-${(wo.receipts?.length || 0) + 1}`;
+      const mfg = globalThis._concordSTATE.manufacturingLens;
+      if (!(mfg.lots instanceof Map)) mfg.lots = new Map();
+      if (!mfg.lots.has(userId)) mfg.lots.set(userId, []);
+      const lots = mfg.lots.get(userId);
+      if (lots.some((l) => l.lotNumber === lotNumber)) return { ok: false, error: `Lot ${lotNumber} already exists; use another lot number` };
+      const item = ensureSku(userId, sku, { name: wo.item, kind: "raw_material" });
+      const before = item.onHand;
+      // Weighted-average cost, so the BOM roll-up follows what was really paid.
+      if (wo.unitCost > 0) item.unitCost = Math.round(((before * (item.unitCost || 0) + qty * wo.unitCost) / (before + qty)) * 10000) / 10000;
+      item.onHand = before + qty;
+      lots.push({ id: scId("lot"), lotNumber, material: item.name, sku, kind: "raw_material", quantity: qty, supplier: wo.supplier || null, workOrderId: null, poNumber: wo.poNumber, parentLots: [], createdAt: new Date().toISOString() });
+      wo.sku = wo.sku || sku;
+      wo.receivedQty = (wo.receivedQty || 0) + qty;
+      (wo.receipts = wo.receipts || []).push({ at: Date.now(), quantity: qty, lot: lotNumber, sku, by: userId });
+      if (wo.receivedQty >= wo.quantity) { wo.stage = "received"; wo.history.push({ at: Date.now(), stage: "received", by: userId }); }
+      scSave();
+      return { ok: true, result: { workOrder: wo, stock: { sku, before, after: item.onHand }, lot: lotNumber, open: wo.receivedQty < wo.quantity } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Items at or under their reorder point, with a quantity that would bring
+  // them back to it, and the supplier they were last received from.
+  registerLensAction("supplychain", "reorderSuggestions", (ctx, _artifact, params) => {
+    try {
+      const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
+      const userId = scActor(ctx);
+      const list = stockList(userId) || [];
+      const scope = scScope(ctx, params, null);
+      if (!scope.ok) return scope;
+      const pos = scArr(s, s.workOrders, scope.key);
+      const suggestions = [];
+      for (const it of list) {
+        if (!(it.reorderPoint > 0)) continue;
+        const available = it.onHand - it.allocated;
+        if (available > it.reorderPoint) continue;
+        const open = pos.filter((w) => w.sku === it.sku && w.stage !== "received" && w.stage !== "closed").reduce((t, w) => t + (w.quantity - (w.receivedQty || 0)), 0);
+        const need = Math.round((it.reorderPoint - available - open) * 10000) / 10000;
+        const last = pos.find((w) => w.sku === it.sku && w.supplier);
+        suggestions.push({ sku: it.sku, name: it.name, available, reorderPoint: it.reorderPoint, onOrder: open, quantity: need > 0 ? need : 0, supplier: last?.supplier || null, unitCost: it.unitCost || 0 });
+      }
+      return { ok: true, result: { suggestions: suggestions.filter((x) => x.quantity > 0) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // Purchase order PDF for one saved order. A printout, not a signed contract.
+  registerLensAction("supplychain", "poPdf", async (ctx, _artifact, params) => {
+    try {
+      const s = scState(); if (!s) return { ok: false, error: "state unavailable" };
+      const scope = scScope(ctx, params, null);
+      if (!scope.ok) return scope;
+      const wo = scArr(s, s.workOrders, scope.key).find((x) => x.id === params?.workOrderId || x.poNumber === params?.workOrderId);
+      if (!wo) return { ok: false, error: "purchase order not found" };
+      const buf = await buildPurchaseOrderPdf({ po: wo });
+      return { ok: true, result: { fileName: `purchase-order-${String(wo.poNumber).replace(/[^A-Za-z0-9]+/g, "-")}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 

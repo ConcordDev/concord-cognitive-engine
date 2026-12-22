@@ -848,7 +848,8 @@ export default function registerParentingActions(registerLensAction) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) return { ok: false, error: "birthDate must be YYYY-MM-DD" };
     const child = {
       id: pgId("kid"), name, birthDate,
-      sex: ["boy", "girl"].includes(String(params.sex).toLowerCase()) ? String(params.sex).toLowerCase() : "boy",
+      // Not set unless the parent says so; percentile bands need it and say so when it is missing.
+      sex: ["boy", "girl"].includes(String(params.sex).toLowerCase()) ? String(params.sex).toLowerCase() : "",
       createdAt: pgNow(),
     };
     pgListB(s.children, pgAid(ctx)).push(child);
@@ -892,8 +893,8 @@ export default function registerParentingActions(registerLensAction) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(bd)) return { ok: false, error: "birthDate must be YYYY-MM-DD" };
       child.birthDate = bd;
     }
-    if (params.sex != null && ["boy", "girl"].includes(String(params.sex).toLowerCase())) {
-      child.sex = String(params.sex).toLowerCase();
+    if (params.sex != null) {
+      child.sex = ["boy", "girl"].includes(String(params.sex).toLowerCase()) ? String(params.sex).toLowerCase() : "";
     }
     savePgState();
     return { ok: true, result: { child: { ...child, ageMonths: Math.round(pgAgeMonths(child.birthDate) * 10) / 10, ageDisplay: pgAgeDisplay(child.birthDate) } } };
@@ -1179,6 +1180,7 @@ export default function registerParentingActions(registerLensAction) {
     // its no-data state from it exactly as it did from the error.
     if (!latest) return { ok: true, result: { empty: true, ageMonths: Math.round(pgAgeMonths(child.birthDate) * 10) / 10, sex: child.sex, measuredOn: null, note: "No growth measurements logged yet." } };
     const ageMonths = pgAgeMonths(child.birthDate);
+    if (!child.sex) return { ok: true, result: { ageMonths: Math.round(ageMonths * 10) / 10, sex: "", measuredOn: latest.date, needsSex: true, note: "Choose boy or girl for this child to see percentiles." } };
     const who = PG_WHO[child.sex] || PG_WHO.boy;
     const result = { ageMonths: Math.round(ageMonths * 10) / 10, sex: child.sex, measuredOn: latest.date };
     if (latest.weightKg) {
@@ -1503,6 +1505,10 @@ export default function registerParentingActions(registerLensAction) {
     if (!child) return { ok: false, error: "child not found" };
     const metric = ["weight", "height", "head"].includes(String(params.metric))
       ? String(params.metric) : "weight";
+    if (!child.sex) {
+      const unit = metric === "weight" ? "kg" : "cm";
+      return { ok: true, result: { metric, sex: "", unit, curve: [], measurements: [], needsSex: true, note: "Choose boy or girl for this child to see percentile bands." } };
+    }
     const who = PG_WHO[child.sex] || PG_WHO.boy;
     const table = who[metric];
     const cv = PG_CV[metric];
