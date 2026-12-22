@@ -1,20 +1,4 @@
-import { lensRun } from '@/lib/api/client';
-import { showToast } from '@/components/common/Toasts';
+import { lensAct } from '@/lib/lens-act';
 
-/**
- * Run a consulting action that changes something. Returns true when it went
- * through; otherwise shows the server's reason and returns false, so the
- * caller keeps what was typed.
- */
-export async function act(action: string, params: Record<string, unknown>): Promise<boolean> {
-  let reason: string;
-  try {
-    const { data } = await lensRun('consulting', action, params);
-    if (data?.ok) return true;
-    reason = data?.message || data?.error || 'The server gave no reason.';
-  } catch (e) {
-    reason = e instanceof Error && e.message ? e.message : 'The server did not answer.';
-  }
-  showToast('error', `That didn't go through. ${reason}`);
-  return false;
-}
+/** A Consulting change: says why when it is refused, so the caller keeps what was typed. */
+export const act = (action: string, params: Record<string, unknown>) => lensAct('consulting', action, params);
