@@ -134,9 +134,11 @@ function readPlayerStats({ sport, league }, id, season) {
   return read(`playerstats:${league.id}:${id}:${q}`, `${SITE}/${league.path}/teams/${id}/athletes/statistics${q}`, 30 * MIN, (raw) => {
     if (!Array.isArray(raw?.results)) throw new Error("espn player stats: no results");
     const players = {};
-    for (const group of raw.results) for (const l of group.leaders || []) {
-      const pid = String(l.athlete?.id || "");
-      if (pid) players[pid] = { ...players[pid], [group.name]: flatStats(l.statistics) };
+    for (const group of raw.results) {
+      for (const l of group.leaders || []) {
+        const pid = String(l.athlete?.id || "");
+        if (pid) players[pid] = { ...players[pid], [group.name]: flatStats(l.statistics) };
+      }
     }
     return { players };
   });
