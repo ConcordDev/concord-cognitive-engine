@@ -105,3 +105,8 @@ import "./pvlib.js";
 import "./openfast.js";
 import "./energyplus.js";
 import "./pysam.js";
+// Nextgen Lane D (2026-12-20): occ + cantera — the two kernels the
+// CAD/chemistry solvers already drive outside the manifest; ids match
+// the engineId tiers select.js declares for them.
+import "./opencascade.js";
+import "./cantera.js";

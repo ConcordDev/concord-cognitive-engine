@@ -102,7 +102,7 @@ export function PjTeamPanel({ projectId, onChange }: { projectId: string; onChan
                   <User className="w-3 h-3 text-gray-400" />{m.name}
                   {m.username && <span className="text-lattice-muted font-normal">@{m.username}</span>}
                 </p>
-                <p className="text-[10px] text-gray-400 capitalize">{m.level === 'owner' ? 'Owner' : m.level === 'edit' ? 'Can edit' : 'Can view'}</p>
+                <p className="text-[10px] text-gray-400">{m.level === 'owner' ? 'Owner' : m.level === 'edit' ? 'Can edit' : 'Can view'}</p>
               </div>
               <span className="text-[11px] text-gray-400 tabular-nums">{m.assigned} active</span>
               {m.level !== 'owner' && (

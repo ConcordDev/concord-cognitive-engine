@@ -7,7 +7,7 @@
  * allocation-delete / staffing-plan.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users, Loader2, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
@@ -35,6 +35,23 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
   const [cForm, setCForm] = useState({ name: '', role: '', weeklyCapacity: '', costRate: '' });
   const [aForm, setAForm] = useState(() => ({ consultantId: '', engagementId: '', week: currentIsoWeek(), hours: '' }));
   const [error, setError] = useState('');
+  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [pickProject, setPickProject] = useState('');
+  const [memberMsg, setMemberMsg] = useState('');
+  useEffect(() => {
+    void lensRun('projects', 'project-list', {}).then((r) => {
+      const list = (r.data?.result as { projects?: { id: string; name: string }[] } | null)?.projects || [];
+      setProjects(list);
+    });
+  }, []);
+  async function addProjectMembers() {
+    if (!pickProject) return;
+    const r = await lensRun('consulting', 'staffing-from-project', { projectId: pickProject });
+    if (r.data?.ok === false) { setMemberMsg(r.data?.message || r.data?.error || 'Could not read that project.'); return; }
+    const res = r.data?.result as { added: unknown[]; alreadyOnRoster: number };
+    setMemberMsg(`${res.added.length} added to the roster; ${res.alreadyOnRoster} already there.`);
+    await refetch();
+  }
 
   const { data, isLoading, isError, error: loadError, refetch } = useQuery({
     queryKey: ['consulting', 'staffing'],
@@ -112,13 +129,26 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
           className="px-2.5 py-1 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:opacity-40">Add Consultant</button>
       </div>
 
+      {projects.length > 0 && (
+        <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 flex flex-wrap items-center gap-1.5">
+          <select aria-label="Project to take people from" value={pickProject} onChange={e => setPickProject(e.target.value)}
+            className="min-h-11 flex-1 min-w-[140px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
+            <option value="">Add the people on a project…</option>
+            {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <button onClick={() => { void addProjectMembers(); }} disabled={!pickProject}
+            className="px-2.5 py-1 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold disabled:opacity-40">Add project members</button>
+          {memberMsg && <span role="status" className="text-[11px] text-zinc-300">{memberMsg}</span>}
+        </div>
+      )}
+
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 flex flex-wrap gap-1.5">
-        <select aria-label="Consultant" onChange={e => setAForm({ ...aForm, consultantId: e.target.value })}
+        <select aria-label="Consultant" value={aForm.consultantId} onChange={e => setAForm({ ...aForm, consultantId: e.target.value })}
           className="min-h-11 flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Consultant…</option>
           {rows.map(r => <option key={r.consultantId} value={r.consultantId}>{r.name}</option>)}
         </select>
-        <select aria-label="Engagement" onChange={e => setAForm({ ...aForm, engagementId: e.target.value })}
+        <select aria-label="Engagement" value={aForm.engagementId} onChange={e => setAForm({ ...aForm, engagementId: e.target.value })}
           className="min-h-11 flex-1 min-w-[110px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Engagement…</option>
           {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
@@ -159,6 +189,7 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
                 {row.byWeek.map(w => (
                   <span key={w.week}
                     className={`text-[10px] px-1.5 py-0.5 rounded font-mono ${w.overbooked ? 'bg-rose-500/15 text-rose-400' : 'bg-zinc-800 text-zinc-300'}`}>
+                    <span className="rl-lamp mr-1" data-on={w.utilizationPct > 100 ? 'stop' : w.utilizationPct >= 85 ? 'warn' : 'go'} aria-hidden="true" />
                     {w.overbooked && <AlertTriangle className="w-2.5 h-2.5 inline mr-0.5" />}
                     {w.week}: {w.hours}/{w.capacity}h ({w.utilizationPct}%)
                   </span>

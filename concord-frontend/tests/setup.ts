@@ -106,6 +106,9 @@ vi.mock('next/font/google', () => {
     Geist_Mono: face('Geist Mono'),
     // News — The Situation Room (components/news/room/roomFonts.ts)
     Barlow: face('Barlow'),
+    Saira_Condensed: face('Saira Condensed'),
+    Albert_Sans: face('Albert Sans'),
+    Spline_Sans_Mono: face('Spline Sans Mono'),
     Barlow_Condensed: face('Barlow Condensed'),
     Azeret_Mono: face('Azeret Mono'),
     // Market — The Auction House (components/market/house/houseFonts.ts)

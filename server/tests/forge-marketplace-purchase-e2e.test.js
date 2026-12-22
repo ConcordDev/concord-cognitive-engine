@@ -34,6 +34,11 @@ import crypto from "node:crypto";
 import { macroRuntime, load } from "./depth/_harness.js";
 import { mintForgeAppAsDtu, listForgeAppOnMarketplace } from "../lib/forge-marketplace.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 function bal(STATE, userId) {
   return getBalance(STATE.db, userId).balance;
 }

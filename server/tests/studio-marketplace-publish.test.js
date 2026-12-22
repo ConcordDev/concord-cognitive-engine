@@ -17,6 +17,11 @@ import { executePurchase } from "../economy/transfer.js";
 import { getBalance } from "../economy/balances.js";
 import { validateMimeType } from "../lib/upload-mime.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 let db;
 
 beforeEach(() => {
