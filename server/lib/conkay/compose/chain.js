@@ -184,7 +184,7 @@ const isBare = (v) => typeof v === "number" ||
 /** Parse a literal input into SI for a port; bare nonzero refused. */
 function literalSI(spec, p, where, errors) {
   const raw = spec && typeof spec === "object" && "value" in spec ? spec : { value: spec };
-  if (isBare(raw.value) && Number(raw.value) !== 0 && p.dim !== "ratio") {
+  if (!raw.unit && isBare(raw.value) && Number(raw.value) !== 0 && p.dim !== "ratio") {
     errors.push(`${where}: bare number ${raw.value} for ${p.name} has no unit — write "${raw.value} ${p.unit}" or plug an output`);
     return null;
   }

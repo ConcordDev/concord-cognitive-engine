@@ -104,7 +104,8 @@ export async function buildFromBrief({ brief, answers = [], previous = null, db 
       stage("planned", { name: det.ir?.design?.name || "", parts: (det.ir?.nodes || []).length });
       const ran = await checkBuild(det.ir, { text, plan: det, settle, onStage });
       if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
-      return { ok: true, summary: det.summary, ir: det.ir, plan: det, report: ran.report, artifact: ran.artifact, session: ran.session };
+      return { ok: true, summary: det.summary, ir: det.ir, plan: det, report: ran.report, artifact: ran.artifact, session: ran.session,
+        route: { kind: "deterministic", brain: null, note: "known family read from the brief; no model call" } };
     }
   }
   const plan = await planBuild({
@@ -116,7 +117,8 @@ export async function buildFromBrief({ brief, answers = [], previous = null, db 
   stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
   const ran = await checkBuild(plan.ir, { text, plan, settle, onStage });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
-  return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session };
+  return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session,
+    route: { kind: "planner", brain: "conscious", note: "Kay planner (conscious brain slot) proposed the graph; solvers checked it" } };
 }
 
 // ── persistence ──────────────────────────────────────────────────────────────

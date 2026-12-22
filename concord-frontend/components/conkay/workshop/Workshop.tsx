@@ -27,7 +27,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
-  ArrowLeft, Boxes, PanelLeftClose, PanelLeftOpen, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen, Workflow,
+  ArrowLeft, Boxes, PanelLeftClose, PanelLeftOpen, Ruler, Eye, EyeOff, Loader2, MessageSquare, PanelLeft, Save, SlidersHorizontal, LayoutGrid, Cpu, Box, ChevronUp, ChevronDown, PanelRightOpen, Workflow, FlaskConical,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DISPLAY_LABELS, VIEW_LABELS, utilizationColor, type DisplayMode, type ViewPreset } from '@/lib/conkay/beam-view';
@@ -47,6 +47,7 @@ import { useWorkshopController, type LiveBuild as LiveBuildState, type WorkshopC
 import { BuildReportCard } from './BuildReportCard';
 import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
 import { ChainEditor } from './ChainEditor';
+import { Phase2Panel } from './Phase2Panel';
 import { isBuildReport } from '@/lib/conkay/build-report';
 import { studyIsOnTable, viewportTitle } from '@/lib/conkay/viewport-state';
 import './workshop.css';
@@ -66,7 +67,7 @@ function TableLoading({ label }: { label: string }) {
   return <div className="flex h-full items-center justify-center text-sm text-[color:var(--ws-muted)]"><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> {label}</div>;
 }
 
-export type WorkshopView = 'table' | 'wall' | 'hood' | 'duct' | 'chain';
+export type WorkshopView = 'table' | 'wall' | 'hood' | 'duct' | 'chain' | 'phase2';
 
 const VIEWS: Array<{ id: WorkshopView; label: string; icon: typeof Box; key: string }> = [
   { id: 'table', label: 'Build', icon: Box, key: 'g t' },
@@ -74,6 +75,7 @@ const VIEWS: Array<{ id: WorkshopView; label: string; icon: typeof Box; key: str
   { id: 'hood', label: 'Under the hood', icon: Cpu, key: 'g h' },
   { id: 'duct', label: 'Duct takeoff', icon: Ruler, key: 'g d' },
   { id: 'chain', label: 'Solver chain', icon: Workflow, key: 'g c' },
+  { id: 'phase2', label: 'Phase 2 bench', icon: FlaskConical, key: 'g p' },
 ];
 
 export interface WorkshopProps {
@@ -120,7 +122,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
   useEffect(() => {
     const qv = params.get('view');
     const qd = params.get('design');
-    if (qv === 'table' || qv === 'wall' || qv === 'hood' || qv === 'duct' || qv === 'chain') setViewState(qv);
+    if (qv === 'table' || qv === 'wall' || qv === 'hood' || qv === 'duct' || qv === 'chain' || qv === 'phase2') setViewState(qv);
     if (qd) setDesignId(qd);
     const qb = params.get('build');
     if (qb) void c.openBuild(qb);
@@ -256,6 +258,7 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
           {view === 'wall' && <Wall c={c} onOpenDesign={openDesign} />}
           {view === 'duct' && <DuctTakeoffPanel guest={guest} />}
           {view === 'chain' && <ChainEditor guest={guest} />}
+          {view === 'phase2' && <Phase2Panel guest={guest} />}
           {view === 'hood' && (designId ? <HoodDesign id={designId} onBack={() => go('table', designId)} /> : <HoodStudy c={c} onTable={() => go('table', null)} />)}
           {(view !== 'table' || !designId) && (
             <VoiceComposer variant="workshop" busy={false} placeholder={c.busy || c.status === 'solving' ? 'Kay is working — send anyway and it queues, visibly, in order' : c.build ? 'Ask Kay about this build, or describe something new to build' : undefined} hint={c.queue.length ? `${c.queue.length} queued — runs next, in order. Cancel in Kay's log.` : undefined} onSend={(t) => { if (view !== 'table' || designId) go('table', null); void c.send(t); }} speakText={c.speak} lastLine={logOpen ? null : lastKayLine(c)} />

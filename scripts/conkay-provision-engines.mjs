@@ -17,6 +17,12 @@
 //   node scripts/conkay-provision-engines.mjs --priority occ,cantera,calculix,gmsh,prusaslicer
 //   node scripts/conkay-provision-engines.mjs --json [--priority ...]
 //   node scripts/conkay-provision-engines.mjs --strict   (exit 1 if a priority engine is missing/unhealthy)
+//   node scripts/conkay-provision-engines.mjs --phase3 [--priority occ,slicer,...] [--json] [--strict]
+//     Phase 3 lane A check (server/lib/conkay/phase3/engines.js):
+//     present = candidate found AND version probe answered within a
+//     timeout; unverified = candidate found but probe failed/timed
+//     out; absent = nothing found. Prints the provisioning plan for
+//     anything not present. Still check-only: installs nothing.
 //
 // Host install steps: docs/conkay/engines-provisioning.md.
 
@@ -25,15 +31,46 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { listEngines, resolveEngineBinary } from "../server/lib/conkay/engines/index.js";
+import { checkEngines, checkManifestEngines, PHASE3_ENGINE_IDS } from "../server/lib/conkay/phase3/engines.js";
 
 const args = process.argv.slice(2);
 const json = args.includes("--json");
 const strict = args.includes("--strict");
+const phase3 = args.includes("--phase3");
 const priorityArg = args.find((a) => a.startsWith("--priority"));
 const priority = priorityArg
   ? (priorityArg.includes("=") ? priorityArg.split("=")[1] : args[args.indexOf(priorityArg) + 1] || "")
       .split(",").map((s) => s.trim()).filter(Boolean)
   : ["occ", "cantera", "calculix", "gmsh", "prusaslicer"];
+
+if (phase3) {
+  const ids = priorityArg ? priority : [...PHASE3_ENGINE_IDS];
+  const report = { phase3: checkEngines(ids), manifest: checkManifestEngines() };
+  if (json) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log("ConKay Phase 3 engines (present = probe-verified; check-only, installs nothing):");
+    for (const row of report.phase3.engines) {
+      console.log(`  ${row.engine}: ${row.status.toUpperCase()}${row.pinnedVersion ? ` (pin ${row.pinnedVersion})` : ""}${row.binary ? ` — ${row.binary}` : ""}${row.version ? `, version ${row.version}` : ""}`);
+      console.log(`    ${row.detail}`);
+      for (const probe of row.probes || []) {
+        console.log(`    probe ${probe.via} ${probe.candidate}: ${probe.ok === null ? "found" : probe.ok ? "ok" : "NO"} — ${probe.detail}`);
+      }
+      if (row.status !== "present" && row.plan) {
+        console.log("    provisioning plan (documented commands; never auto-installed):");
+        for (const step of row.plan.steps) {
+          console.log(`      - ${step.step}`);
+          for (const cmd of step.commands) console.log(`          ${cmd}`);
+        }
+      }
+    }
+    console.log(`\nManifest sweep: ${report.manifest.total} entries, ${report.manifest.unverified} binary-present-but-unprobed (unverified), ${report.manifest.absent} absent.`);
+    console.log(report.phase3.note);
+    console.log("Host steps: docs/conkay/engines-provisioning.md (Phase 3 section)");
+  }
+  if (strict && report.phase3.engines.some((r) => r.status !== "present")) process.exit(1);
+  process.exit(0);
+}
 
 // Priority names that are not manifest ids: what to probe and how a
 // host gets them. gmsh has no manifest entry (it is named only in

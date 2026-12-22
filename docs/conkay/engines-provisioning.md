@@ -128,3 +128,57 @@ notes live in `docs/conkay/engines/<id>.md` and the manifest
 Provision in priority order, re-run the check after each, and never
 mark an engine present by hand — presence is the binary existing,
 health is its health op passing.
+
+## Phase 3 (lane A: engines + CAM)
+
+`server/lib/conkay/phase3/engines.js` is the probe-verified check for
+the five priority engines — occ, calculix, cantera, gmsh, slicer
+(PrusaSlicer manifest entry, CuraEngine alternate on PATH) — plus a
+manifest-wide sweep. It detects via env vars
+(`CONKAY_ENGINE_<ID>_BIN`, `CONKAY_OCC_PYTHON`, `CONKAY_CANTERA_PYTHON`,
+`CONKAY_CCX_BIN`, `CONKAY_GMSH_BIN`, `CONKAY_SLICER_BIN`), the manifest
+`defaultPath`, the legacy `~/.zuko/venvs/cad-occ` venv (occ/cantera),
+and PATH, then runs a version probe with a timeout (Python
+import+version for occ/cantera; `ccx -v`, `gmsh --version`,
+`prusa-slicer --version` for tools). Status vocabulary:
+
+- **present** — candidate found AND probe answered;
+- **unverified** — candidate found but probe failed/timed out/not run
+  (a driver Python without its library lands here, never present);
+- **absent** — no candidate found.
+
+Absent/unverified engines return the standing `NOT_COMPUTED
+engine_unavailable:<id>` envelope with the provisioning plan
+(`notComputedEnvelope`). Plans are documented commands only —
+`autoInstall: false`, nothing is ever auto-installed, and no fake or
+placeholder binary is created. gmsh stays UNMANIFESTED: even a found
+gmsh binary authorizes no solver result until a manifest entry +
+kernel land.
+
+```sh
+node scripts/conkay-provision-engines.mjs --phase3
+node scripts/conkay-provision-engines.mjs --phase3 --priority occ,slicer --json
+node scripts/conkay-provision-engines.mjs --phase3 --priority occ --strict
+```
+
+State on the dev sandbox at writing (2026-12-21, `--phase3` run):
+**occ present** — verified through `~/.zuko/venvs/cad-occ/bin/python`,
+`cadquery-ocp 8.0.1.1.0`, matching the manifest pin (the manifest
+binary itself is still unset there; `CONKAY_ENGINE_OCC_BIN` pointing
+at that python is the one-env-var provisioning above). **cantera
+unverified** — the cad-occ venv Python exists but `import cantera`
+fails there. **calculix, gmsh, slicer absent** (no `ccx`/`gmsh`/
+`prusa-slicer` on PATH, no driver envs). Manifest sweep: 81 entries,
+0 binary-present, 81 absent.
+
+CAM (`server/lib/conkay/phase3/cam.js`) needs no engine binary and
+claims none: STL parse (ASCII+binary, declared units required,
+degenerate/truncated refusal), layer slicing with per-layer
+contour area/perimeter and **screening G-code** (perimeter-only,
+temperatures labelled defaults-to-confirm, moves bounded to the
+stated build volume, oversize part refused — explicitly not
+printer-certified and not a slicer result), and 2.5D CNC shelf
+nesting with kerf/spacing/margin, utilization, overlap-free check,
+and R12 DXF (SHEET/CUT/TEXT, the shop-output convention). Every
+dimensional input is unit-explicit; bare numbers refuse. Pins:
+`server/tests/conkay-phase3-engines-cam.test.js`.

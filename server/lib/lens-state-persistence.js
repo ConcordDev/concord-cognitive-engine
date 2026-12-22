@@ -256,6 +256,11 @@ export const LENS_STATE_KEYS = Object.freeze([
   // domains were written for the snapshot but never registered here, so a
   // restart dropped them.
   "frontierLens", "mailLens",
+  // ConKay durable stores (labs/BOM/twin/tool-authoring/inhabit+GLB):
+  // lib/conkay/durable/state-store.js validates every record on
+  // hydrate (hashes/governance/manifest/GLB content address) and
+  // quarantines tampered records by name.
+  "conkayLens",
   // Sparks prediction positions, inheritance pacts, agency AMS records,
   // and service-market listings/orders. See MONEY_SNAPSHOT_KEYS.
   ...MONEY_SNAPSHOT_KEYS,
