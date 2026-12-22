@@ -60,7 +60,10 @@ vi.mock('@/lib/api/client', () => {
       },
       lens: { runDomain: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })) },
     },
-    lensRun: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })),
+    // One thing for sale: an empty shop shows its own single message instead of the strip.
+    lensRun: vi.fn((_domain: string, action: string) => Promise.resolve({
+      data: { ok: true, result: action === 'storefront-browse' ? { listings: [{ id: 'l1', title: 'Field recording', price: 3, sellerId: 'u2' }] } : {} },
+    })),
   };
 });
 
