@@ -60,7 +60,7 @@ export function TransferFlow({
     const pay = q.get('pay');
     if (pay) setRecipientId(pay);
     const amt = q.get('amount');
-    if (amt && Number(amt) > 0) setAmount(String(Math.floor(Number(amt))));
+    if (amt && Number(amt) > 0) setAmount(String(Math.round(Number(amt) * 100) / 100));
     const n = q.get('note');
     if (n) setNote(n.slice(0, 140));
   }, []);
@@ -90,7 +90,8 @@ export function TransferFlow({
     return () => clearTimeout(t);
   }, [recipientId, picked]);
 
-  const parsedAmount = parseInt(amount, 10) || 0;
+  // Whole coins or cents: a receive link for 12.75 CC must send 12.75, not 12.
+  const parsedAmount = Math.round((parseFloat(amount) || 0) * 100) / 100;
   const fee = coinFee(parsedAmount, TRANSFER_FEE_RATE);
   const netAmount = Math.round((parsedAmount - fee) * 100) / 100;
   const overBalance = parsedAmount > balance;
@@ -244,9 +245,12 @@ export function TransferFlow({
               <input
                 id="wallet-transfer-amount"
                 type="text"
-                inputMode="numeric"
+                inputMode="decimal"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^\d.]/g, '');
+                  if (/^\d*(\.\d{0,2})?$/.test(v)) setAmount(v);
+                }}
                 placeholder="0"
                 className={cn(ds.input, 'pl-10 font-mono')}
               />
