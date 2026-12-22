@@ -482,7 +482,13 @@ export default function registerResearchActions(registerLensAction) {
     const s = getResearchState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = researchActor(ctx);
-    const title = String(params.title || "").trim();
+    const mine = [...(s.notes.get(userId)?.values() || [])];
+    let title = String(params.title || "").trim();
+    if (!title && params.untitled === true) {
+      // Links go by title, so two notes can't both be "Untitled".
+      const taken = new Set(mine.map((n) => n.title));
+      for (let i = 1; !title || taken.has(title); i += 1) title = i === 1 ? "Untitled" : `Untitled ${i}`;
+    }
     if (!title) return { ok: false, error: "title required" };
     if (title.length > 200) return { ok: false, error: "title too long (max 200)" };
     const body = String(params.body || "");
@@ -510,7 +516,14 @@ export default function registerResearchActions(registerLensAction) {
     const map = s.notes.get(userId);
     if (!map || !map.has(id)) return { ok: false, error: "not found" };
     const n = map.get(id);
-    if (typeof params.title === "string") n.title = params.title.trim().slice(0, 200);
+    if (typeof params.title === "string" && params.title.trim()) {
+      const was = n.title;
+      n.title = params.title.trim().slice(0, 200);
+      // A renamed note keeps the links that point at it, unless another note has the old name.
+      if (n.title !== was && ![...map.values()].some((o) => o !== n && o.title === was)) {
+        for (const o of map.values()) o.body = o.body.split(`[[${was}]]`).join(`[[${n.title}]]`);
+      }
+    }
     if (typeof params.body === "string") n.body = params.body.slice(0, 100_000);
     if (Array.isArray(params.tags)) n.tags = params.tags.slice(0, 20).map(String);
     n.updatedAt = nowIsoRes();
@@ -686,6 +699,7 @@ export default function registerResearchActions(registerLensAction) {
   const findRef = (s, userId, id) => (s.references.get(userId) || []).find((r) => r.id === id) || null;
   const REF_TYPES = ["article", "book", "chapter", "conference", "thesis", "report", "webpage", "preprint", "dataset"];
   const READ_STATUS = ["to_read", "reading", "read"];
+  const ANNOTATION_COLORS = ["yellow", "green", "blue", "pink", "purple"];
 
   function normTags(raw) {
     if (!Array.isArray(raw)) return [];
@@ -1142,6 +1156,9 @@ export default function registerResearchActions(registerLensAction) {
     const i = arr.findIndex((r) => r.id === params.id);
     if (i < 0) return { ok: false, error: "reference not found" };
     arr.splice(i, 1);
+    for (const k of ["annotations", "pdfs"]) {
+      if (s[k]?.has?.(userId)) s[k].set(userId, s[k].get(userId).filter((x) => x.referenceId !== params.id));
+    }
     for (const c of s.collections.get(userId) || []) c.referenceIds = c.referenceIds.filter((x) => x !== params.id);
     for (const r of arr) r.relatedIds = r.relatedIds.filter((x) => x !== params.id);
     saveResearchState();
@@ -1300,13 +1317,37 @@ export default function registerResearchActions(registerLensAction) {
       page: (Math.max(0, Math.round(rfNum(params.page))) || null) ?? anchor?.page ?? null,
       quote: quote || null, text: text || null,
       ...(anchor ? { anchor } : {}),
-      color: ["yellow", "green", "blue", "pink", "purple"].includes(String(params.color).toLowerCase())
+      color: ANNOTATION_COLORS.includes(String(params.color).toLowerCase())
         ? String(params.color).toLowerCase() : "yellow",
       createdAt: rfNow(),
     };
     rfListB(s.annotations, userId).push(annotation);
     saveResearchState();
     return { ok: true, result: { annotation } };
+  });
+
+  registerLensAction("research", "annotation-update", (ctx, _a, params = {}) => {
+    const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ann = (s.annotations.get(rfAid(ctx)) || []).find((x) => x.id === params.id);
+    if (!ann) return { ok: false, error: "That highlight isn't in your library." };
+    if (params.text != null) {
+      const text = rfClean(params.text, 2000) || null;
+      if (!text && !ann.quote) return { ok: false, error: "A note with no highlight needs some words. Delete it instead." };
+      ann.text = text;
+    }
+    if (ANNOTATION_COLORS.includes(params.color)) ann.color = params.color;
+    saveResearchState();
+    return { ok: true, result: { annotation: ann } };
+  });
+
+  registerLensAction("research", "annotation-delete", (ctx, _a, params = {}) => {
+    const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.annotations.get(rfAid(ctx)) || [];
+    const i = list.findIndex((x) => x.id === params.id);
+    if (i < 0) return { ok: false, error: "That highlight isn't in your library." };
+    list.splice(i, 1);
+    saveResearchState();
+    return { ok: true, result: { deleted: params.id } };
   });
 
   registerLensAction("research", "annotation-list", (ctx, _a, params = {}) => {
@@ -1442,18 +1483,21 @@ export default function registerResearchActions(registerLensAction) {
   }
 
   // ── Note graph — backlink network for Obsidian-style graph view ─────
-  registerLensAction("research", "note-graph", (ctx, _a, _params = {}) => {
+  registerLensAction("research", "note-graph", (ctx, _a, params = {}) => {
   try {
     const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = researchActor(ctx);
     const map = s.notes.get(userId);
-    if (!map || map.size === 0) return { ok: true, result: { nodes: [], edges: [], orphans: [] } };
-    const notes = [...map.values()];
+    const refs = params.includeReferences === true ? s.references.get(userId) || [] : [];
+    if ((!map || map.size === 0) && !refs.length) return { ok: true, result: { nodes: [], edges: [], orphans: [] } };
+    const notes = [...(map?.values() || [])];
     const byTitle = new Map();
-    for (const n of notes) byTitle.set(n.title, n);
-    const nodes = notes.map((n) => ({
+    for (const r of refs) byTitle.set(r.title, r);
+    for (const n of notes) byTitle.set(n.title, n); // a note wins a shared title
+    const nodes = [...notes, ...refs].map((n) => ({
       id: n.id,
       title: n.title,
+      ...(refs.length ? { kind: refs.includes(n) ? "source" : "note" } : {}),
       tags: n.tags || [],
       degree: 0,
       updatedAt: n.updatedAt,
@@ -1481,7 +1525,7 @@ export default function registerResearchActions(registerLensAction) {
         nodes: nodes.sort((a, b) => b.degree - a.degree),
         edges,
         orphans,
-        stats: { noteCount: nodes.length, linkCount: edges.length, orphanCount: orphans.length },
+        stats: { noteCount: notes.length, linkCount: edges.length, orphanCount: orphans.length },
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
