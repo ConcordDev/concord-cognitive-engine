@@ -472,14 +472,14 @@ export default function registerSportsActions(registerLensAction) {
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });
 
-  // params: { league, playerId }. One player's season, career and last few games.
+  // params: { league, athleteId }, not playerId, which the site reserves for the signed-in person. One player's season, career and last few games.
   registerLensAction("sports", "sport-player", async (_ctx, _a, params = {}) => {
     const found = findLeague(params.league);
     if (!found) return { ok: false, error: "That league isn't in the lens." };
-    const playerId = String(params.playerId || "");
-    if (!/^\d{1,20}$/.test(playerId)) return { ok: false, error: "That isn't a player id." };
+    const athleteId = String(params.athleteId || "");
+    if (!/^\d{1,20}$/.test(athleteId)) return { ok: false, error: "That isn't a player id." };
     try {
-      return { ok: true, result: { ...(await readPlayerPage(found, playerId)), source: "ESPN" } };
+      return { ok: true, result: { ...(await readPlayerPage(found, athleteId)), source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });
 

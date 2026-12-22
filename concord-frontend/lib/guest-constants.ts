@@ -25,7 +25,8 @@ export const GUEST_READ_ACTIONS: ReadonlySet<string> = new Set([
   'sports.sport-catalog',
   'sports.sport-board',
   'sports.sport-event',
-  'sports.sport-player', 'sports.sport-team',
+  'sports.sport-player',
+  'sports.sport-team',
   'sports.espn-teams',
   'sports.all-scores',
 ]);

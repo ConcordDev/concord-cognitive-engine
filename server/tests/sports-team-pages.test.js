@@ -127,7 +127,7 @@ describe("sport-team", () => {
 describe("sport-player", () => {
   it("has the player, every season, recent games and awards", async () => {
     espn(BRUNSON());
-    const { ok, result: r } = await call("sport-player", { league: "nba", playerId: "3934672" });
+    const { ok, result: r } = await call("sport-player", { league: "nba", athleteId: "3934672" });
     assert.equal(ok, true);
     assert.deepEqual(r.missing, []);
     assert.equal(r.player.name, "Jalen Brunson");
@@ -144,7 +144,7 @@ describe("sport-player", () => {
 
   it("carries no projections, fantasy or betting", async () => {
     espn(BRUNSON());
-    const sent = JSON.stringify(await call("sport-player", { league: "nba", playerId: "3934672" }));
+    const sent = JSON.stringify(await call("sport-player", { league: "nba", athleteId: "3934672" }));
     assert.doesNotMatch(sent, /projected|fantasy|rotowire|\bbet\b|\bodds\b/i);
   });
 
@@ -152,14 +152,30 @@ describe("sport-player", () => {
     const career = fx("player-nba-career");
     career.categories.push({ name: "defensive", displayName: "Defense", labels: ["GP", "TOT", "AVG"], statistics: [{ season: { displayName: "2026" }, stats: ["14", "0", "0.0"] }] });
     espn([[/3934672\/stats/, career], ...BRUNSON()]);
-    const { result: r } = await call("sport-player", { league: "nba", playerId: "3934672" });
+    const { result: r } = await call("sport-player", { league: "nba", athleteId: "3934672" });
     assert.ok(!r.career.some((c) => c.id === "defensive"));
+  });
+
+  it("puts the player's own team first in a score, and renames what a fan would misread", async () => {
+    const team = { id: "9", displayName: "Away", abbreviation: "AWY" };
+    const game = (id, gameResult, score) => ({ [id]: { id, gameDate: "2026-12-20T00:00Z", atVs: "@", gameResult, score, opponent: team } });
+    const overview = { gameLog: { displayName: "Recent Games", events: { ...game("1", "L", "5-4 OT"), ...game("2", "W", "8-2") }, statistics: [{ labels: ["G"], events: [{ eventId: "1", stats: ["1"] }, { eventId: "2", stats: ["2"] }] }] } };
+    const career = { categories: [{ name: "center", displayName: "Regular Season", labels: ["G", "SOG", "40-49\t"], displayNames: ["Goals", "Shootout Goals", "From 40"], statistics: [{ season: { displayName: "26-27" }, stats: ["13", "1", "2"] }] }] };
+    espn([[/overview/, overview], [/\/stats/, career], [/athletes\/7$/, { athlete: { id: "7", displayName: "Matty B" } }]]);
+    const { result: r } = await call("sport-player", { league: "nhl", athleteId: "7" });
+    assert.deepEqual(r.recent.rows.map((g) => g.score), ["4–5 OT", "8–2"]);
+    assert.deepEqual(r.career[0].columns.map((c) => c.label), ["G", "SHO", "40-49"]);
+    assert.equal(r.career[0].name, "Regular Season");
+  });
+
+  it("refuses the field the site keeps for the signed-in person", async () => {
+    assert.equal((await call("sport-player", { league: "nba", playerId: "3934672" })).ok, false);
   });
 
   it("soccer has no career page, so a season is split by competition", async () => {
     const overview = { statistics: { labels: ["STRT", "G"], displayNames: ["Starts", "Total Goals"], splits: [{ displayName: "2026-27 Premier League", stats: ["7", "3"] }] } };
     espn([[/overview/, overview], [/athletes\/280555$/, { athlete: { id: "280555", displayName: "Bukayo Saka" } }]]);
-    const { result: r } = await call("sport-player", { league: "eng.1", playerId: "280555" });
+    const { result: r } = await call("sport-player", { league: "eng.1", athleteId: "280555" });
     assert.deepEqual(r.missing, []);
     assert.deepEqual(r.career[0].rows, [{ season: "2026-27 Premier League", team: null, cells: ["7", "3"] }]);
     assert.ok(!asked.some((u) => /\/stats$/.test(u)));
@@ -167,11 +183,11 @@ describe("sport-player", () => {
 
   it("opens without a career when ESPN doesn't answer for it, and fails plainly without the player", async () => {
     espn(failing(BRUNSON(), /3934672\/stats/));
-    const r = await call("sport-player", { league: "nba", playerId: "3934672" });
+    const r = await call("sport-player", { league: "nba", athleteId: "3934672" });
     assert.deepEqual([r.ok, r.result.missing], [true, ["career"]]);
     clearExternalFetchCache(); clearEspnCache();
     espn(failing(BRUNSON(), /3934672$/));
-    assert.equal((await call("sport-player", { league: "nba", playerId: "3934672" })).ok, false);
-    assert.equal((await call("sport-player", { league: "nba", playerId: "../x" })).ok, false);
+    assert.equal((await call("sport-player", { league: "nba", athleteId: "3934672" })).ok, false);
+    assert.equal((await call("sport-player", { league: "nba", athleteId: "../x" })).ok, false);
   });
 });

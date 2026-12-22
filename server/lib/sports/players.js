@@ -18,6 +18,17 @@ const bornOn = (v) => {
 };
 const zero = (v) => v == null || v === "" || v === "-" || v === "--" || Number(String(v).replace(/[,%:.+-]/g, "")) === 0;
 
+/** ESPN's own names that a fan would misread. */
+const RENAMED = { "Shootout Goals": ["SHO", "Shootout Goals"], "OBP Pct + SLG Pct": ["OPS", "On-base Plus Slugging"], "Starts-Substitute Appearances": ["APP", "Starts (and as a Sub)"] };
+const named = (label, name) => { const [l, n] = RENAMED[name] || [String(label).trim(), name || String(label).trim()]; return { label: l, name: n }; };
+/** ESPN writes the winner's score first; this puts the player's own team first, as on team pages. */
+const ownFirst = (score, result) => {
+  const m = /^(\d+)-(\d+)(.*)$/.exec(score || "");
+  if (!m) return text(score);
+  const [hi, lo] = [Number(m[1]), Number(m[2])].sort((a, b) => b - a);
+  return `${result === "L" ? `${lo}–${hi}` : `${hi}–${lo}`}${m[3]}`;
+};
+
 function readBio({ league }, id) {
   return read(`player:${league.id}:${id}`, `${WEB}/${league.path}/athletes/${id}`, 30 * MIN, (raw) => {
     const a = raw?.athlete;
@@ -35,14 +46,14 @@ function readBio({ league }, id) {
       season: a.statsSummary?.statistics?.length ? {
         name: text(a.statsSummary.displayName),
         stats: a.statsSummary.statistics.filter((s) => s.displayValue != null).map((s) => ({
-          label: s.abbreviation || s.shortDisplayName || s.name, name: s.displayName || s.name, value: String(s.displayValue), rank: text(s.rankDisplayValue),
+          ...named(s.abbreviation || s.shortDisplayName || s.name, s.displayName), value: String(s.displayValue), rank: text(s.rankDisplayValue),
         })),
       } : null,
     };
   });
 }
 
-const columnsOf = (c) => c.labels.map((label, i) => ({ label, name: c.displayNames?.[i] || label }));
+const columnsOf = (c) => c.labels.map((label, i) => named(label, c.displayNames?.[i]));
 
 /** Every season, one table per kind of number. ESPN has no such page for soccer. */
 function readCareer({ sport, league }, id) {
@@ -51,7 +62,7 @@ function readCareer({ sport, league }, id) {
     if (!Array.isArray(raw?.categories)) throw new Error("espn career: no categories");
     return {
       career: raw.categories.filter((c) => Array.isArray(c.labels) && c.statistics?.length).map((c) => ({
-        id: c.name, name: text(c.displayName) || "Seasons", columns: columnsOf(c),
+        id: c.name, name: text(String(c.displayName || "").replace(/^(Regular Season|Season|Career) (?=\S)/, "")) || "Seasons", columns: columnsOf(c),
         rows: c.statistics.map((s) => ({
           season: text(s.season?.displayName) || String(s.season?.year ?? ""), team: text(raw.teams?.[s.teamSlug]?.abbreviation), cells: s.stats || [],
         })),
@@ -71,9 +82,9 @@ function readRecent({ sport, league }, id) {
         name: text(log.displayName) || "Recent games", columns: columnsOf(lines),
         rows: (lines.events || []).flatMap((l) => {
           const e = log.events[l.eventId];
+          const result = /^[WLDT]$/.test(e?.gameResult || "") ? (e.gameResult === "T" ? "D" : e.gameResult) : null;
           return e?.opponent ? [{
-            id: String(e.id), start: e.gameDate, at: e.atVs === "@" ? "away" : "home", result: /^[WLDT]$/.test(e.gameResult || "") ? (e.gameResult === "T" ? "D" : e.gameResult) : null,
-            score: text(e.score), opponent: { id: text(e.opponent.id), name: e.opponent.displayName, abbrev: text(e.opponent.abbreviation), logo: text(e.opponent.logo) }, cells: l.stats || [],
+            id: String(e.id), start: e.gameDate, at: e.atVs === "@" ? "away" : "home", result, score: ownFirst(e.score, result), opponent: { id: text(e.opponent.id), name: e.opponent.displayName, abbrev: text(e.opponent.abbreviation), logo: text(e.opponent.logo) }, cells: l.stats || [],
           }] : [];
         }),
       } : null,

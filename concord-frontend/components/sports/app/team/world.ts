@@ -23,6 +23,8 @@ export interface World {
   vars: CSSProperties;
   /** The team's home ground, when ESPN has a picture of it. */
   photo?: string | null;
+  /** For the entrance. */
+  crest?: { logo: string | null; abbrev: string | null; color: string | null };
 }
 
 const names = (scene: Scene, voice: Voice, list: string, stage?: Stage) => list.split(',').map((n) => [n.trim().toLowerCase(), { scene, voice, stage }] as const);

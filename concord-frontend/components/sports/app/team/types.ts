@@ -28,3 +28,19 @@ export interface TeamPageData {
   table: { name: string | null; columns: string[]; rows: { id: string; name: string; abbrev: string | null; logo: string | null; note: string | null; cells: (string | null)[] }[] } | null;
   ranks: Rank[];
 }
+
+/** What sports.sport-player returns (server/lib/sports/players.js). */
+export interface Column { label: string; name: string }
+export interface CareerTable { id: string; name: string; columns: Column[]; rows: { season: string; team: string | null; cells: string[] }[]; total: string[] | null }
+export interface PlayerPageData {
+  player: {
+    id: string; name: string; number: string | null; position: string | null; positionName: string | null; photo: string | null;
+    height: string | null; weight: string | null; age: number | null; born: string | null; from: string | null; college: string | null;
+    draft: string | null; experience: string | null; hand: string | null; debut: number | null;
+    injury: { status: string; since: string | null } | null; team: { id: string; name: string; abbrev: string | null } | null;
+  };
+  season: { name: string | null; stats: { label: string; name: string; value: string; rank: string | null }[] } | null;
+  fetchedAt: string; missing: string[]; career: CareerTable[];
+  recent: { name: string; columns: Column[]; rows: { id: string; start: string; at: 'home' | 'away'; result: 'W' | 'L' | 'D' | null; score: string | null; opponent: { id: string | null; name: string; abbrev: string | null; logo: string | null }; cells: string[] }[] } | null;
+  awards: { name: string; times: string | null; seasons: string[] }[];
+}

@@ -47,8 +47,8 @@ function BoxScore({ page }: { page: BasketballPage }) {
       </div>
       {table ? (
         <>
-          <StatTable caption="Starters" table={table} limit={(p) => p.starter && !!p.played} />
-          <StatTable caption="Bench" table={table} limit={(p) => !p.starter && !!p.played} />
+          <StatTable caption="Starters" table={table} event={page.event} side={side} limit={(p) => p.starter && !!p.played} />
+          <StatTable caption="Bench" table={table} event={page.event} side={side} limit={(p) => !p.starter && !!p.played} />
           {table.players.some((p) => !p.played) && <p className="sb-muted text-sm">Did not play: {table.players.filter((p) => !p.played).map((p) => p.name).join(', ')}</p>}
         </>
       ) : <p className="sb-muted">ESPN has no box score for {page.event[side].name} yet.</p>}

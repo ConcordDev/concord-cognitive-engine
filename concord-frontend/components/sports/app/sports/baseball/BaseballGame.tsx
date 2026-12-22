@@ -54,8 +54,8 @@ export function BaseballGame(props: GamePageProps) {
                     {(['away', 'home'] as const).map((s) => <button key={s} type="button" className="sb-button" aria-pressed={side === s} onClick={() => setSide(s)}>{event[s].short}</button>)}
                   </div>
                 </div>
-                {team?.batting && <StatTable caption="Batting" table={team.batting} />}
-                {team?.pitching && <StatTable caption="Pitching" table={team.pitching} />}
+                {team?.batting && <StatTable caption="Batting" table={team.batting} event={event} side={side} />}
+                {team?.pitching && <StatTable caption="Pitching" table={team.pitching} event={event} side={side} />}
               </section>
             )}
             <Innings page={page} />

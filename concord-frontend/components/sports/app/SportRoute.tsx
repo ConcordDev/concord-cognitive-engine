@@ -1,6 +1,6 @@
 'use client';
 
-/** /lenses/sports/<sport>, …/game/<id>, and …/team/<id> with its roster, stats and schedule. */
+/** /lenses/sports/<sport>, …/game/<id>, …/team/<id> with its roster, stats and schedule, and …/team/<id>/player/<id>. */
 
 import { useParams, useSearchParams } from 'next/navigation';
 import { SectionBar } from './shell/SportBar';
@@ -31,9 +31,10 @@ export function SportRoute() {
 
   const asked = query?.get('league');
   const league = sport.leagues.some((l) => l.id === asked) ? asked! : sport.leagues[0].id;
-  const [view, id, sub] = params?.view || [];
+  const [view, id, sub, who] = params?.view || [];
 
   if (view === 'game' && id && /^\d+$/.test(id) && sport.Game) return <sport.Game key={`${league}-${id}`} sport={sport} league={league} eventId={id} />;
+  if (view === 'team' && id && /^\d+$/.test(id) && sub === 'player' && /^\d+$/.test(who || '')) return <TeamPage key={`${league}-${id}`} sport={sport} league={league} teamId={id} view="roster" playerId={who} />;
   if (view === 'team' && id && /^\d+$/.test(id) && TEAM_VIEWS[sub || '']) return <TeamPage key={`${league}-${id}`} sport={sport} league={league} teamId={id} view={TEAM_VIEWS[sub || '']} />;
   if (view) return <NotHere what="There’s no page at that address" />;
 

@@ -11,13 +11,13 @@ import { clockTime } from './time';
 const espnDown = (error: string) => /^espn/i.test(error);
 
 /** When the scores are from, or that ESPN has stopped answering. */
-export function UpdatedAt({ at, error, onRefresh }: { at: string; error: string | null; onRefresh: () => void }) {
+export function UpdatedAt({ at, error, onRefresh, what = 'scores' }: { at: string; error: string | null; onRefresh: () => void; what?: string }) {
   return (
     <p className="flex min-w-0 items-center gap-1 text-sm" role="status">
       <span className={error ? 'sb-warn' : 'sb-muted'}>
-        {error ? `${espnDown(error) ? 'ESPN isn’t answering' : 'Couldn’t refresh'}. Last scores from ${clockTime(at)}.` : `ESPN, ${clockTime(at)}`}
+        {error ? `${espnDown(error) ? 'ESPN isn’t answering' : 'Couldn’t refresh'}. Last ${what} from ${clockTime(at)}.` : `ESPN, ${clockTime(at)}`}
       </span>
-      <button type="button" className="sb-icon" onClick={onRefresh} aria-label="Refresh scores"><RefreshCw size={16} aria-hidden /></button>
+      <button type="button" className="sb-icon" onClick={onRefresh} aria-label={`Refresh ${what}`}><RefreshCw size={16} aria-hidden /></button>
     </p>
   );
 }
@@ -29,13 +29,13 @@ export function MissingLeagues({ failed }: { failed: FailedLeague[] }) {
 }
 
 /** Loading, failed with nothing to show, empty, or the board. */
-export function BoardFrame<T>({ board, isEmpty, empty, children }: {
+export function BoardFrame<T>({ board, isEmpty, empty, children, loading = 'Loading scores', failed = 'No scores right now' }: {
   board: LiveBoard<T>; isEmpty: (d: T) => boolean;
   empty: { title: string; why: string; action?: { label: string; onClick: () => void } };
-  children: (d: T) => ReactNode;
+  children: (d: T) => ReactNode; loading?: string; failed?: string;
 }) {
-  if (board.loading) return <LensLoading label="Loading scores" rows={6} />;
-  if (!board.data) return <LensError title="No scores right now" error={board.error?.replace(/^espn/, 'ESPN')} onRetry={board.refresh} />;
+  if (board.loading) return <LensLoading label={loading} rows={6} />;
+  if (!board.data) return <LensError title={failed} error={board.error?.replace(/^espn/, 'ESPN')} onRetry={board.refresh} />;
   if (isEmpty(board.data)) return <LensEmpty {...empty} />;
   return <>{children(board.data)}</>;
 }

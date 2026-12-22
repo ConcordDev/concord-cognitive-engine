@@ -8,7 +8,7 @@ import { Logo, startLabel, teamHref } from '../shared/game-parts';
 import { dayName } from '../shared/time';
 import type { Player, Rank, Team, TeamGame, TeamPageData } from './types';
 
-const sized = (url: string, w: number, h: number) => url.replace(/^https:\/\/a\.espncdn\.com(\/i\/headshots\/.+)$/, `https://a.espncdn.com/combiner/i?img=$1&w=${w}&h=${h}`);
+export const sized = (url: string, w: number, h: number) => url.replace(/^https:\/\/a\.espncdn\.com(\/i\/headshots\/.+)$/, `https://a.espncdn.com/combiner/i?img=$1&w=${w}&h=${h}`);
 
 /** A player's photo in front of their number; the number alone when there's no photo. */
 export function Portrait({ player, big = false }: { player: Player; big?: boolean }) {

@@ -14,6 +14,8 @@ import { clockTime, dayName, todayLocal } from './time';
 export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
 export const teamHref = (sport: string, league: string, id: string, view?: string) => `/lenses/sports/${sport}/team/${id}${view ? `/${view}` : ''}?league=${league}`;
 
+export const playerHref = (sport: string, league: string, team: string, id: string) => teamHref(sport, league, team, `player/${id}`);
+
 /**
  * Where to look for a logo, best first. ESPN keeps a version of each drawn for
  * dark backgrounds, and its resizer sends about 5 KB instead of 100 KB.
@@ -79,9 +81,11 @@ export function GamePanel({ event, children, foot }: { event: SportEvent; childr
   );
 }
 
-export function StatTable({ caption, table, limit }: { caption: string; table: Table; limit?: (p: Table['players'][number]) => boolean }) {
+/** `event` and `side` link each name to that player's page. */
+export function StatTable({ caption, table, limit, event, side }: { caption: string; table: Table; limit?: (p: Table['players'][number]) => boolean; event?: SportEvent; side?: 'away' | 'home' }) {
   const rows = limit ? table.players.filter(limit) : table.players;
   if (!rows.length) return null;
+  const team = event && side ? event[side].id : null;
   return (
     <div className="sb-scroll" tabIndex={0} role="region" aria-label={caption}>
       <table className="sb-stats">
@@ -90,7 +94,7 @@ export function StatTable({ caption, table, limit }: { caption: string; table: T
         <tbody>
           {rows.map((p, i) => (
             <tr key={p.id || i}>
-              <th scope="row">{p.name} {p.position && <span className="sb-muted">{p.position}</span>}</th>
+              <th scope="row">{team && p.id ? <Link href={playerHref(event!.sport, event!.league, team, p.id)} className="sb-name">{p.name}</Link> : p.name} {p.position && <span className="sb-muted">{p.position}</span>}</th>
               {p.stats.map((s, j) => <td key={j}>{s}</td>)}
             </tr>
           ))}

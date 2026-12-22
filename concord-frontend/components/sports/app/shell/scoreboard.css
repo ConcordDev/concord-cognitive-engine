@@ -187,6 +187,7 @@ a.sb-side { position: relative; z-index: 1; } a.sb-side:hover .sb-team { text-de
 .sb-stats thead th { color: var(--lk-text-muted); font-size: .875rem; border-color: var(--lk-line); }
 .sb-stats tr > :first-child { position: sticky; left: 0; text-align: left; background: var(--lk-surface); font-family: var(--sb-font-text), sans-serif; font-weight: 500; padding-left: .25rem; }
 .sb-stats tbody tr:hover > * { background: var(--lk-surface-raised); }
+.sb-name:hover { text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
 .sb-stats tfoot > tr > * { border-bottom: 0; font-weight: 700; }
 .sb-compare { width: 100%; border-collapse: collapse; }
 .sb-compare caption { padding-block: .4rem; }
