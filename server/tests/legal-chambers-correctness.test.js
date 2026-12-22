@@ -277,6 +277,16 @@ describe("Sample matter (dossier step 15)", () => {
     assert.equal(call("time-entries-list", ctx, {}).result.entries.length, 0);
     assert.equal(call("trust-accounts-list", ctx, {}).result.accounts.length, 0);
   });
+
+  it("removing the sample keeps a real client that shares the sample's name", () => {
+    const ctx = { actor: { userId: "sample_reuse" }, userId: "sample_reuse" };
+    const own = call("matters-create", ctx, { name: "Real lease", clientName: "Harbour Bakery LLC" });
+    assert.equal(own.result.clientContactCreated, true);
+    assert.ok(call("sample-matter-add", ctx, {}).ok);
+    assert.ok(call("sample-matter-remove", ctx, {}).ok);
+    const contacts = globalThis._concordSTATE.legalLens.contacts.get("sample_reuse");
+    assert.deepEqual(contacts.map((c) => c.id), [own.result.matter.clientId]);
+  });
 });
 
 describe("Intake to matter and Q&A save (dossier step 14)", () => {

@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 
 const money = (n) => `$${(Math.round(Number(n || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // Standard PDF fonts are Latin-1: swap what they can't draw instead of printing garbage.
+// eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
 const latin = (t) => String(t ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/[^\x00-\xff]/g, "?");
 
 /**

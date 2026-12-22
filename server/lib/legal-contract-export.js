@@ -9,6 +9,7 @@
 import PDFDocument from "pdfkit";
 import AdmZip from "adm-zip";
 
+// eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
 const latin = (t) => String(t ?? "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/[^\x00-\xff]/g, "?");
 const xml = (t) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

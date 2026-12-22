@@ -2290,7 +2290,8 @@ Rules: cite real statutes/cases/regs; ALWAYS include not-legal-advice caveat; if
       const matter = m.result.matter;
       const mark = (list, id) => { const row = ensureBucket(list, userId).find((x) => x.id === id); if (row) row.sample = true; };
       matter.sample = true;
-      mark(s.contacts, matter.clientId);
+      // Only a contact this call created is sample data; a reused real client must survive removal.
+      if (m.result.clientContactCreated) mark(s.contacts, matter.clientId);
       const te = h("time-entries-create")(ctx, null, { matterId: matter.id, hours: 1.5, description: "Sample: review lease and draft demand letter" });
       if (te.ok) mark(s.timeEntries, te.result.entry.id);
       const acct = h("trust-account-create")(ctx, null, { name: "Sample trust account", accountNumber: "0000" });
