@@ -67,6 +67,9 @@ function seedPair(STATE) {
   upsertProfile(STATE, A, { displayName: "A" });
   upsertProfile(STATE, B, { displayName: "B" });
   upsertProfile(STATE, C, { displayName: "C" });
+  // The default is People I follow (dossier B7); this matrix covers who can READ,
+  // so B takes messages from everyone.
+  setSocialPreferences(STATE, B, { dmPolicy: "everyone" });
   const sent = sendMessage(STATE, { fromUserId: A, toUserId: B, content: BODY });
   assert.equal(sent.ok, true, "seed send A->B");
   return sent.message;
@@ -434,6 +437,7 @@ describe("SB-11 router: social-core /dm routes", () => {
     const { app, STATE } = mount("secured");
     upsertProfile(STATE, A, { displayName: "A" });
     upsertProfile(STATE, B, { displayName: "B" });
+    setSocialPreferences(STATE, B, { dmPolicy: "everyone" });
     await withServer(app, async (base) => {
       const sent = await call(base, "POST", "/api/social/dm", A, { toUserId: B, content: BODY });
       assert.equal(sent.status, 200);

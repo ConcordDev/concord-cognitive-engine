@@ -157,10 +157,11 @@ export function consumeMaterial(db, userId, itemId, quantity) {
   }
   if (need > 0) {
     const rows = db.prepare("SELECT rowid AS rid, quantity FROM player_inventory WHERE user_id = ? AND item_id = ? AND quantity > 0").all(userId, itemId);
+    const takeFrom = db.prepare("UPDATE player_inventory SET quantity = quantity - ? WHERE rowid = ?");
     for (const row of rows) {
       if (need <= 0) break;
       const take = Math.min(need, Number(row.quantity) || 0);
-      db.prepare("UPDATE player_inventory SET quantity = quantity - ? WHERE rowid = ?").run(take, row.rid);
+      takeFrom.run(take, row.rid);
       need -= take;
       removed += take;
     }

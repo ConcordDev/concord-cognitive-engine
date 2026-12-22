@@ -81,7 +81,8 @@ export function HrClockPanel() {
   };
   const csv = async () => {
     const r = await lensRun('hr', 'timeclock-export', {});
-    if (r.data?.ok) downloadFile(r.data.result.fileName, r.data.result.mime, r.data.result.csv);
+    const out = r.data?.ok ? r.data.result : null;
+    if (out?.csv != null) downloadFile(out.fileName, out.mime, out.csv);
   };
   const addFix = async () => {
     const { employeeId, day, from, to, reason, breakMinutes } = fix;

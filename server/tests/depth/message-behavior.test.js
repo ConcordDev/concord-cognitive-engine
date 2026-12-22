@@ -48,8 +48,9 @@ describe("message — channel + message CRUD round-trips (shared ctx)", () => {
   });
 
   it("messages-send extracts @mentions into a fanout count", async () => {
-    const ch = await lensRun("message", "channels-create", { params: { name: `mn-${randomUUID().slice(0, 8)}` } }, ctx);
+    // Mentions go to people in the conversation (messages step 8), so the mentioned user is added to the channel.
     const handle = `dev-${randomUUID().slice(0, 8)}`;
+    const ch = await lensRun("message", "channels-create", { params: { name: `mn-${randomUUID().slice(0, 8)}`, participants: [handle] } }, ctx);
     const sent = await lensRun("message", "messages-send", { params: { channelId: ch.result.channel.id, body: `ping @${handle} please` } }, ctx);
     assert.equal(sent.ok, true);
     assert.equal(sent.result.mentionsFanout, 1);
@@ -499,8 +500,9 @@ describe("message — files, huddles, ai-search (wave 13 top-up)", () => {
     assert.equal(start.result.huddle.mode, "video");
     const huddleId = start.result.huddle.id;
 
-    const join = await lensRun("message", "huddle-join", { params: { huddleId, handle: "bob" } }, ctx);
-    assert.ok(join.result.huddle.participants.some((p) => p.handle === "bob"));
+    assert.equal(start.result.huddle.participants.length, 1); // the starter is already in the call
+    const again = await lensRun("message", "huddle-join", { params: { huddleId } }, ctx);
+    assert.equal(again.result.ok, false);
 
     const list = await lensRun("message", "huddle-list", { params: { channelId, liveOnly: true } }, ctx);
     assert.equal(list.result.liveCount, 1);

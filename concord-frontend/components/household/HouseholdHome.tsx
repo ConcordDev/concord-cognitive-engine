@@ -1,15 +1,24 @@
 'use client';
 
+import '@/components/household/door/door.css';
+import { doorFontVars } from '@/components/household/door/doorFonts';
+import { RoomBar } from '@/components/household/door/RoomBar';
+import { WhoLivesHere, MoveChecklistCard, ExportBox, starterJobsFor } from '@/components/household/door/DoorPanels';
+import { HomeImprovementWorkbench } from '@/components/home-improvement/HomeImprovementWorkbench';
+import { DiyWorkbench } from '@/components/diy/DiyWorkbench';
+import { ChildBriefPanel } from '@/components/parenting/ChildBriefPanel';
+import { type ExportType } from '@/components/household/door/householdExport';
 import { motion } from 'framer-motion';
 import { DraftedTextarea } from '@/components/lens/DraftedTextarea';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { BarcodeLookup } from '@/components/household/BarcodeLookup';
-import { HouseholdActionPanel } from '@/components/household/HouseholdActionPanel';
-import { PipingProvider } from '@/components/panel-polish';
+import { MaintenanceReminders } from '@/components/home-improvement/MaintenanceReminders';
+import { useHouseJobs } from '@/components/home-improvement/useHouseJobs';
 import { ChoreRotation } from '@/components/household/ChoreRotation';
 import { ChoreBoard } from '@/components/household/ChoreBoard';
-import { FamilyCalendar } from '@/components/household/FamilyCalendar';
+import { ParentingSection } from '@/components/parenting/ParentingSection';
+import { FamilyCalendar, type CalendarOverlayEntry } from '@/components/household/FamilyCalendar';
 import { MealPlanner } from '@/components/household/MealPlanner';
 import { AllowanceTracker } from '@/components/household/AllowanceTracker';
 import { MemberNotifications } from '@/components/household/MemberNotifications';
@@ -20,22 +29,25 @@ import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useLensNav } from '@/hooks/useLensNav';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { daysUntil, formatMoney, billsDueWithin, localDateString, remainingLabel, nextDueDate } from '@/components/household/household-math';
+import { lensRun } from '@/lib/api/client';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
-import {
+import { Hammer,
   Home, Users, UtensilsCrossed, CheckSquare, Wrench, PawPrint,
   Plus, Search, Filter, X, Edit3, Trash2,
   ShoppingCart, RotateCcw, AlertTriangle, Clock,
   Calendar, Heart,
   DollarSign, Shield, Phone,
   Star, Award, ChevronLeft, ChevronRight,
-  CreditCard, PiggyBank, FileText, Stethoscope, Siren,
-  Dog, Pill, MapPin, Zap,
+  CreditCard, PiggyBank, FileText, Siren,
+  MapPin, Zap,
   Sun, Snowflake, Leaf, CloudRain, ClipboardList,
   CheckCircle2, Coffee,
   Salad, Soup, Cake,
+  Baby,
 } from 'lucide-react';
 import { ErrorState } from '@/components/common/EmptyState';
 import {
@@ -52,7 +64,7 @@ import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 /*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
-type ModeTab = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Pets';
+type ModeTab = 'Dashboard' | 'Meals' | 'Chores' | 'Home' | 'Calendar' | 'Budget' | 'Emergency' | 'Family' | 'Kids' | 'Pets' | 'Projects' | 'Workshop';
 
 type ArtifactType =
   | 'FamilyMember' | 'MealPlan' | 'Chore' | 'MaintenanceItem'
@@ -62,7 +74,7 @@ type Status = 'planned' | 'active' | 'overdue' | 'completed';
 
 interface FamilyMember {
   name: string; role: string; birthday: string; allergies: string[];
-  bloodType: string; medications: string[]; dietaryPrefs: string[];
+  dietaryPrefs: string[];
   color: string; notes: string;
 }
 interface MealPlan {
@@ -78,6 +90,7 @@ interface Chore {
 }
 interface MaintenanceItem {
   name: string; area: string; priority: string; dueDate: string;
+  intervalDays?: number; lastDone?: string;
   cost: number; vendor: string; vendorPhone: string; warrantyExpiry: string;
   season: string; serviceHistory: string[]; notes: string;
 }
@@ -93,18 +106,32 @@ interface CalendarEvent {
 }
 interface BudgetEntry {
   name: string; category: string; amount: number; dueDate: string;
-  isRecurring: boolean; splitAmong: string[]; isPaid: boolean;
+  isRecurring: boolean; nextMade?: boolean; frequency?: string; paidBy?: string; splitAmong: string[]; isPaid: boolean;
   entryType: string; notes: string;
 }
 interface EmergencyContact {
   name: string; relationship: string; phone: string; email: string;
-  contactType: string; policyNumber: string; accountNumber: string;
+  contactType: string;
   notes: string;
 }
 
 type ArtifactData =
   | FamilyMember | MealPlan | Chore | MaintenanceItem
   | Pet | CalendarEvent | BudgetEntry | EmergencyContact;
+
+/** Plain words for each kind of record, so forms and empty states never show type names. */
+const TYPE_NAMES: Record<ArtifactType, { one: string; none: string }> = {
+  FamilyMember: { one: 'person', none: 'No one added yet' },
+  MealPlan: { one: 'meal', none: 'No meals planned yet' },
+  Chore: { one: 'chore', none: 'No chores yet' },
+  MaintenanceItem: { one: 'house job', none: 'No house jobs yet' },
+  Pet: { one: 'pet', none: 'No pets yet' },
+  CalendarEvent: { one: 'event', none: 'No events yet' },
+  BudgetEntry: { one: 'bill', none: 'No bills yet' },
+  EmergencyContact: { one: 'contact', none: 'No contacts yet' },
+};
+/** Status (planned / active / overdue / done) only means something on these. */
+const STATUS_TYPES: ReadonlySet<ArtifactType> = new Set<ArtifactType>(['Chore', 'MaintenanceItem', 'BudgetEntry']);
 
 const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Dashboard', icon: Home, types: ['FamilyMember'] },
@@ -115,16 +142,19 @@ const MODE_TABS: { id: ModeTab; icon: typeof Home; types: ArtifactType[] }[] = [
   { id: 'Calendar', icon: Calendar, types: ['CalendarEvent'] },
   { id: 'Budget', icon: DollarSign, types: ['BudgetEntry'] },
   { id: 'Emergency', icon: Shield, types: ['EmergencyContact'] },
+  { id: 'Kids', icon: Baby, types: ['FamilyMember'] },
   { id: 'Pets', icon: PawPrint, types: ['Pet'] },
+  { id: 'Projects', icon: Hammer, types: ['FamilyMember'] },
+  { id: 'Workshop', icon: Wrench, types: ['FamilyMember'] },
 ];
 
 const MODE_KEYS: Record<ModeTab, string> = {
-  Dashboard: 'd', Meals: 'm', Chores: 'c', Home: 'h', Calendar: 'a', Budget: 'b', Emergency: 'e', Family: 'f', Pets: 'p',
+  Dashboard: 'd', Meals: 'm', Chores: 'c', Home: 'h', Calendar: 'a', Budget: 'b', Emergency: 'e', Family: 'f', Kids: 'k', Pets: 'p', Projects: 'j', Workshop: 'w',
 };
 
 const MODE_CTA: Record<ModeTab, string> = {
-  Dashboard: 'Add family member', Meals: 'Plan a meal', Chores: 'Add a chore', Home: 'Add maintenance item',
-  Calendar: 'Add an event', Budget: 'Add budget entry', Emergency: 'Add a contact', Family: 'Add family member', Pets: 'Add a pet',
+  Dashboard: 'Add a person', Meals: 'Plan a meal', Chores: 'Add a chore', Home: 'Add a house job',
+  Calendar: 'Add an event', Budget: 'Add a bill', Emergency: 'Add a contact', Family: 'Add a person', Kids: 'Add a person', Pets: 'Add a pet', Projects: 'New project', Workshop: 'Start a DIY project',
 };
 
 const STATUS_COLORS: Record<Status, string> = {
@@ -153,16 +183,9 @@ const seedData: Record<ArtifactType, { title: string; data: Record<string, unkno
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
-function getDaysUntil(dateStr: string): number {
-  if (!dateStr) return 999;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr); target.setHours(0, 0, 0, 0);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
+const getDaysUntil = (dateStr: string): number => daysUntil(dateStr);
 
-function formatCurrency(n: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
-}
+const formatCurrency = formatMoney;
 
 function getSeasonIcon(season: string) {
   switch (season) {
@@ -182,12 +205,12 @@ function getCurrentWeekDates(offset = 0): { day: string; date: string }[] {
 /*  Component                                                          */
 /* ------------------------------------------------------------------ */
 
-export function HouseholdHome() {
+export function HouseholdHome({ initialRoom }: { initialRoom?: string } = {}) {
   useLensNav('household');
   useLensIdentity('household');
   const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('household');
 
-  const [mode, setMode] = useState<ModeTab>('Dashboard');
+  const [mode, setMode] = useState<ModeTab>(() => (MODE_TABS.some((t) => t.id === initialRoom) ? (initialRoom as ModeTab) : 'Dashboard'));
 
   // Lens-scoped keyboard commands (auto-wired by codemod).
 
@@ -231,15 +254,26 @@ export function HouseholdHome() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [showEditor]);
+  // Number keys 1-9 jump to a room (not while typing); Escape closes an open result.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/^[1-9]$/.test(e.key)) {
+        const room = MODE_TABS[Number(e.key) - 1];
+        if (room) { e.preventDefault(); setMode(room.id); setStatusFilter('all'); setSearchQuery(''); }
+      } else if (e.key === 'Escape') { setActionResult(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [calendarView, setCalendarView] = useState<'week' | 'month'>('week');
-  const [calendarOffset, setCalendarOffset] = useState(0);
   const [mealWeekOffset, setMealWeekOffset] = useState(0);
   const [selectedBudgetMonth, setSelectedBudgetMonth] = useState(() => {
     const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [emergencySubTab, setEmergencySubTab] = useState<'contacts' | 'insurance' | 'utilities' | 'medical'>('contacts');
-  const [maintenanceSeason, setMaintenanceSeason] = useState<string>('all');
+  const [emergencySubTab, setEmergencySubTab] = useState<'contacts' | 'insurance' | 'utilities'>('contacts');
 
   // Editor form state
   const [formTitle, setFormTitle] = useState('');
@@ -256,14 +290,14 @@ export function HouseholdHome() {
   });
 
   // Load all types for dashboard
-  const { items: familyItems } = useLensData<FamilyMember>('household', 'FamilyMember', { noSeed: true });
-  const { items: mealItems } = useLensData<MealPlan>('household', 'MealPlan', { noSeed: true });
-  const { items: choreItems } = useLensData<Chore>('household', 'Chore', { noSeed: true });
-  const { items: maintenanceItems } = useLensData<MaintenanceItem>('household', 'MaintenanceItem', { noSeed: true });
-  const { items: calendarItems } = useLensData<CalendarEvent>('household', 'CalendarEvent', { noSeed: true });
-  const { items: budgetItems } = useLensData<BudgetEntry>('household', 'BudgetEntry', { noSeed: true });
-  const { items: emergencyItems } = useLensData<EmergencyContact>('household', 'EmergencyContact', { noSeed: true });
-  const { items: petItems } = useLensData<Pet>('household', 'Pet', { noSeed: true });
+  const { items: familyItems, create: createFamilyMember } = useLensData<FamilyMember>('household', 'FamilyMember', { noSeed: true });
+  const { items: mealItems, create: createMealPlan } = useLensData<MealPlan>('household', 'MealPlan', { noSeed: true });
+  const { items: choreItems, create: createChore } = useLensData<Chore>('household', 'Chore', { noSeed: true });
+  const { items: maintenanceItems, create: createMaintenanceItem } = useLensData<MaintenanceItem>('household', 'MaintenanceItem', { noSeed: true });
+  const { items: calendarItems, create: createCalendarEvent } = useLensData<CalendarEvent>('household', 'CalendarEvent', { noSeed: true });
+  const { items: budgetItems, create: createBudgetEntry } = useLensData<BudgetEntry>('household', 'BudgetEntry', { noSeed: true });
+  const { items: emergencyItems, create: createEmergencyContact } = useLensData<EmergencyContact>('household', 'EmergencyContact', { noSeed: true });
+  const { items: petItems, create: createPet } = useLensData<Pet>('household', 'Pet', { noSeed: true });
 
   const runAction = useRunArtifact('household');
 
@@ -295,11 +329,28 @@ export function HouseholdHome() {
   const overdueChores = useMemo(() =>
     choreItems.filter(i => i.meta.status === 'overdue'), [choreItems]);
 
-  const upcomingMaintenance = useMemo(() =>
-    maintenanceItems.filter(i => {
-      const d = i.data as unknown as MaintenanceItem;
-      return getDaysUntil(d.dueDate) <= 30 && getDaysUntil(d.dueDate) >= 0;
-    }), [maintenanceItems]);
+  const houseJobs = useHouseJobs();
+  // The one calendar also shows everything else with a date: unpaid bills, house jobs, pet vet dates and older events.
+  const calendarOverlay = useMemo<CalendarOverlayEntry[]>(() => {
+    const out: CalendarOverlayEntry[] = [];
+    for (const i of budgetItems) {
+      const d = i.data as unknown as BudgetEntry;
+      if (d.entryType !== 'income' && !d.isPaid && d.dueDate) out.push({ id: `bill:${i.id}`, date: d.dueDate.slice(0, 10), label: `${i.title} due`, kind: 'bill' });
+    }
+    for (const j of houseJobs.jobs) if (!j.done && j.dueDate) out.push({ id: `job:${j.id}`, date: j.dueDate.slice(0, 10), label: j.task, kind: 'job' });
+    for (const i of petItems) {
+      const d = i.data as unknown as Pet;
+      if (d.vetDate) out.push({ id: `pet:${i.id}`, date: d.vetDate.slice(0, 10), label: `${i.title}: vet`, kind: 'pet' });
+    }
+    for (const i of calendarItems) {
+      const d = i.data as unknown as CalendarEvent;
+      if (d.date) out.push({ id: `ev:${i.id}`, date: d.date.slice(0, 10), label: i.title, kind: 'event' });
+    }
+    return out;
+  }, [budgetItems, houseJobs.jobs, petItems, calendarItems]);
+  const upcomingMaintenance = useMemo(
+    () => houseJobs.jobs.filter(j => !j.done && j.daysUntil !== null && j.daysUntil >= 0 && j.daysUntil <= 30),
+    [houseJobs.jobs]);
 
   const chorePointsByPerson = useMemo(() => {
     const points: Record<string, { points: number; hours: number; completed: number }> = {};
@@ -331,13 +382,12 @@ export function HouseholdHome() {
     return { byCategory, totalBudgeted, totalSpent };
   }, [budgetItems]);
 
-  const billsDueThisWeek = useMemo(() => {
-    return budgetItems.filter(i => {
-      const d = i.data as unknown as BudgetEntry;
-      const days = getDaysUntil(d.dueDate);
-      return days >= 0 && days <= 7 && !d.isPaid;
-    });
-  }, [budgetItems]);
+  const billsDueThisWeek = useMemo(
+    () => billsDueWithin(budgetItems.map(i => ({ item: i, ...(i.data as unknown as BudgetEntry) })), 7).map(x => x.item),
+    [budgetItems]);
+  const billsDueIn30 = useMemo(
+    () => billsDueWithin(budgetItems.map(i => i.data as unknown as BudgetEntry), 30),
+    [budgetItems]);
 
   const birthdaysThisMonth = useMemo(() => {
     const now = new Date();
@@ -377,14 +427,18 @@ export function HouseholdHome() {
     // FIX-household-005: the numeric fields below are counts, durations,
     // money and weights — a negative is never a real value, and the form
     // used to store it silently. Refuse the save and name the field.
-    const NON_NEGATIVE: Record<string, string> = {
-      servings: 'Servings', prepTime: 'Prep Time', estimatedMinutes: 'Est. Minutes',
-      points: 'Points', cost: 'Est. Cost', amount: 'Amount', weight: 'Weight',
+    const NON_NEGATIVE: Record<string, { label: string; max: number }> = {
+      servings: { label: 'Servings', max: 1000 }, prepTime: { label: 'Prep Time', max: 1440 }, estimatedMinutes: { label: 'Est. Minutes', max: 1440 },
+      points: { label: 'Points', max: 100_000 }, cost: { label: 'Est. Cost', max: 10_000_000 }, amount: { label: 'Amount', max: 10_000_000 }, weight: { label: 'Weight', max: 2000 },
     };
-    for (const [key, label] of Object.entries(NON_NEGATIVE)) {
+    for (const [key, { label, max }] of Object.entries(NON_NEGATIVE)) {
       const v = formData[key];
       if (typeof v === 'number' && (!Number.isFinite(v) || v < 0)) {
         setFormError(`${label} can't be negative — enter 0 or more.`);
+        return;
+      }
+      if (typeof v === 'number' && v > max) {
+        setFormError(`${label} is too large — the most Home accepts is ${max.toLocaleString('en-US')}.`);
         return;
       }
     }
@@ -406,13 +460,30 @@ export function HouseholdHome() {
         name: (formData.name as string) || formTitle,
       };
     }
-    const payload = { title: formTitle, data: dataToSave, meta: { status: formStatus } };
+    const payload = { title: formTitle, data: { ...dataToSave, name: formTitle }, meta: { status: formStatus } };
     if (editingId) { await update(editingId, payload); }
     else { await create(payload); }
     setShowEditor(false);
   };
 
-  const handleDelete = async (id: string) => { await remove(id); };
+  // Deleting is undoable for a few seconds: the record is removed, and Undo puts the same record back.
+  const [undo, setUndo] = useState<{ title: string; data: Record<string, unknown>; meta: Record<string, unknown> } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleDelete = async (id: string) => {
+    const gone = items.find(i => i.id === id);
+    await remove(id);
+    if (!gone) return;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndo({ title: gone.title, data: gone.data as unknown as Record<string, unknown>, meta: { status: gone.meta?.status } });
+    undoTimer.current = setTimeout(() => setUndo(null), 10000);
+  };
+  const handleUndo = async () => {
+    if (!undo) return;
+    const back = undo;
+    setUndo(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    await create({ title: back.title, data: back.data as unknown as ArtifactData, meta: back.meta });
+  };
 
   // Derive the board-wide arrays each calculator reads from the LIVE artifacts.
   // The persisted artifact's .data is a single record (family member / chore /
@@ -436,24 +507,20 @@ export function HouseholdHome() {
     }
     if (action === 'maintenanceCheck' || action === 'maintenanceDue') {
       return {
-        maintenanceItems: maintenanceItems.map(i => {
-          const d = i.data as unknown as MaintenanceItem;
-          // dueDate is the page's field; the handler computes from lastCompleted
-          // + intervalDays, so pass dueDate as an explicit nextDue anchor via a
-          // synthetic lastCompleted is wrong — instead surface name + dueDate so
-          // the handler flags never-completed items as overdue honestly.
-          return { name: i.title, category: d.area, priority: d.priority };
-        }),
+        today: localDateString(),
+        maintenanceItems: houseJobs.jobs.map(j => ({ name: j.task, category: j.area, nextDue: j.dueDate || undefined, intervalDays: j.intervalDays, lastDone: j.lastDone || undefined })),
       };
     }
     if (action === 'weeklySummary') {
       return {
+        today: localDateString(),
+        maintenanceItems: houseJobs.jobs.map(j => ({ name: j.task, nextDue: j.dueDate || undefined, intervalDays: j.intervalDays, lastDone: j.lastDone || undefined })),
         chores: choreItems.map(i => ({ name: i.title, completedDate: i.meta.status === 'completed' ? (i.data as unknown as Chore).lastCompleted : undefined })),
         mealPlan: mealProjection.projected.map(m => ({ recipe: m.recipe })),
       };
     }
     return {};
-  }, [mealProjection, choreItems, familyItems, maintenanceItems]);
+  }, [mealProjection, choreItems, familyItems, houseJobs.jobs]);
 
   const handleAction = async (action: string, artifactId?: string) => {
     const targetId = artifactId || editingId || familyItems[0]?.id || filtered[0]?.id;
@@ -475,10 +542,21 @@ export function HouseholdHome() {
 
   const toggleBillPaid = async (item: LensItem<ArtifactData>) => {
     const d = item.data as unknown as BudgetEntry;
+    const becomingPaid = !d.isPaid;
     await update(item.id, {
-      data: { ...d as unknown as Record<string, unknown>, isPaid: !d.isPaid },
+      data: { ...d as unknown as Record<string, unknown>, isPaid: becomingPaid },
       meta: { status: d.isPaid ? 'active' : 'completed' },
     });
+    if (!becomingPaid) return;
+    // A split bill joins the one balance (once; the server skips repeats), so settling up shows it.
+    if (Array.isArray(d.splitAmong) && d.splitAmong.length > 1 && d.paidBy && d.amount > 0) {
+      await lensRun('household', 'expense-add', { description: item.title, amount: d.amount, category: d.category || 'Other', paidBy: d.paidBy, splitAmong: d.splitAmong, sourceId: `bill:${item.id}` });
+    }
+    // A repeating bill makes the next one when this one is paid.
+    if (d.isRecurring && d.dueDate && !(d as { nextMade?: boolean }).nextMade) {
+      await create({ title: item.title, data: { ...d as unknown as Record<string, unknown>, isPaid: false, dueDate: nextDueDate(d.dueDate, d.frequency || 'monthly'), nextMade: false }, meta: { status: 'active' } });
+      await update(item.id, { data: { ...d as unknown as Record<string, unknown>, isPaid: true, nextMade: true }, meta: { status: 'completed' } });
+    }
   };
 
   /* ---- render: status badge ---- */
@@ -500,8 +578,29 @@ export function HouseholdHome() {
   /* ================================================================ */
   /*  DASHBOARD TAB                                                    */
   /* ================================================================ */
+  const [firstRunDone, setFirstRunDone] = useState(() => { try { return typeof window !== 'undefined' && window.localStorage.getItem('household:first-run-done') === '1'; } catch { return false; } });
+  const finishFirstRun = () => { try { window.localStorage.setItem('household:first-run-done', '1'); } catch { /* private mode */ } setFirstRunDone(true); };
+  const exportByType: Partial<Record<ExportType, { title: string; data: unknown; meta?: { status?: string } }[]>> = {
+    FamilyMember: familyItems, Pet: petItems, Chore: choreItems, MealPlan: mealItems, CalendarEvent: calendarItems,
+    BudgetEntry: budgetItems, EmergencyContact: emergencyItems, MaintenanceItem: maintenanceItems,
+  };
+  const creators = {
+    FamilyMember: createFamilyMember, Pet: createPet, Chore: createChore, MealPlan: createMealPlan, CalendarEvent: createCalendarEvent,
+    BudgetEntry: createBudgetEntry, EmergencyContact: createEmergencyContact, MaintenanceItem: createMaintenanceItem,
+  } as unknown as Parameters<typeof ExportBox>[0]['creators'];
+  const importJobs = async (jobs: Parameters<typeof ExportBox>[0]['houseJobs']) => {
+    await lensRun('home-improvement', 'maintenance-import', { items: jobs.map((j) => ({ name: j.task, area: j.area, dueDate: j.dueDate, intervalDays: j.intervalDays, season: j.season, notes: j.notes, lastDone: j.lastDone })) });
+    await houseJobs.reload();
+  };
   const renderDashboard = () => (
     <div className="space-y-6">
+      {!firstRunDone && familyItems.length === 0 && (
+        <WhoLivesHere
+          onCreatePerson={(name) => createFamilyMember({ title: name, data: { name, role: '', birthday: '', allergies: [], dietaryPrefs: [], color: FAMILY_COLORS[familyItems.length % FAMILY_COLORS.length], notes: '' } as never })}
+          onStarterJobs={async (tenure) => { await importJobs(starterJobsFor(tenure, localDateString())); }}
+          onDone={finishFirstRun}
+        />
+      )}
       {/* Top Metrics */}
       <div className={ds.grid4}>
         <div className={cn(ds.panel, 'border-l-4 border-l-neon-cyan')}>
@@ -521,8 +620,8 @@ export function HouseholdHome() {
         </div>
         <div className={cn(ds.panel, 'border-l-4 border-l-green-400')}>
           <div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-400" /><span className={ds.textMuted}>Bills Due</span></div>
-          <p className={ds.heading2}>{billsDueThisWeek.length}</p>
-          <p className={ds.textMuted}>this week</p>
+          <p className={ds.heading2}>{billsDueIn30.length}</p>
+          <p className={ds.textMuted}>next 30 days</p>
         </div>
       </div>
 
@@ -639,13 +738,12 @@ export function HouseholdHome() {
           ) : (
             <div className="space-y-2">
               {upcomingMaintenance.slice(0, 5).map(m => {
-                const d = m.data as unknown as MaintenanceItem;
-                const daysLeft = getDaysUntil(d.dueDate);
+                const daysLeft = m.daysUntil ?? 0;
                 return (
                   <div key={m.id} className="flex items-center justify-between p-2 rounded-lg bg-orange-500/10 border border-orange-500/20">
-                    <div><p className="text-sm text-white">{m.title}</p><p className={ds.textMuted}>{d.area}</p></div>
+                    <div><p className="text-sm text-white">{m.task}</p><p className={ds.textMuted}>{m.area}</p></div>
                     <span className={cn('text-xs font-medium', daysLeft <= 7 ? 'text-red-400' : 'text-orange-400')}>
-                      {daysLeft}d left
+                      {daysLeft === 0 ? 'today' : `${daysLeft}d left`}
                     </span>
                   </div>
                 );
@@ -754,11 +852,11 @@ export function HouseholdHome() {
 
         {mealProjection.unprojected.length > 0 && (
           <div className={ds.panel}>
-            <h3 className={cn(ds.heading3, 'mb-2 flex items-center gap-2')}><AlertTriangle className="w-4 h-4 text-amber-400" /> Meal plans not shown in the planner</h3>
+            <h3 className={cn(ds.heading3, 'mb-2 flex items-center gap-2')}><AlertTriangle className="w-4 h-4 text-[#8A5A00]" /> Meal plans not shown in the planner</h3>
             <p className={ds.textMuted}>These MealPlan records need a date or weekday and a breakfast/lunch/dinner/snack slot before they can project:</p>
             <div className="mt-2 space-y-1">
               {mealProjection.unprojected.map(u => (
-                <p key={u.id} className="text-xs text-amber-200">{u.title} — {u.reason.replace(/_/g, ' ')}</p>
+                <p key={u.id} className="text-xs text-[#8A5A00]">{u.title} — {u.reason.replace(/_/g, ' ')}</p>
               ))}
             </div>
           </div>
@@ -873,7 +971,7 @@ export function HouseholdHome() {
               const d = item.data as unknown as Chore;
               const isComplete = item.meta.status === 'completed';
               return (
-                <motion.div key={item.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className={cn(ds.panelHover, isComplete && 'opacity-60')}>
+                <motion.div key={item.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className={cn(ds.panelHover, isComplete && 'opacity-60 fd-magnet-done')} data-testid="chore-magnet" data-done={isComplete ? 'true' : 'false'}>
                   <div className="flex items-start justify-between mb-2">
                     <div className="flex items-center gap-2">
                       <button onClick={() => toggleChoreComplete(item)} className={cn(
@@ -914,269 +1012,17 @@ export function HouseholdHome() {
   };
 
   /* ================================================================ */
-  /*  HOME MAINTENANCE TAB                                             */
+  /*  HOUSE ROOM: the one list of house jobs                          */
   /* ================================================================ */
-  const renderHomeMaintenance = () => {
-    const seasonFiltered = maintenanceSeason === 'all'
-      ? filtered
-      : filtered.filter(i => (i.data as unknown as MaintenanceItem).season === maintenanceSeason);
+  const renderHomeMaintenance = () => (
+    <MaintenanceReminders
+      importFrom={maintenanceItems.map(i => {
+        const d = i.data as unknown as MaintenanceItem;
+        return { name: i.title, area: d.area, dueDate: d.dueDate, season: d.season ? d.season.toLowerCase() : undefined, notes: d.notes };
+      })}
+    />
+  );
 
-    const roomGroups: Record<string, LensItem<ArtifactData>[]> = {};
-    seasonFiltered.forEach(item => {
-      const d = item.data as unknown as MaintenanceItem;
-      const room = d.area || 'General';
-      if (!roomGroups[room]) roomGroups[room] = [];
-      roomGroups[room].push(item);
-    });
-
-    return (
-      <div className="space-y-6">
-        <div className={ds.sectionHeader}>
-          <h3 className={ds.heading3}>Home Maintenance</h3>
-          <div className="flex items-center gap-2">
-            <select className={cn(ds.select, 'w-auto')} value={maintenanceSeason} onChange={e => setMaintenanceSeason(e.target.value)}>
-              <option value="all">All Seasons</option>
-              {SEASONS.map(s => <option key={s} value={s}>{s}</option>)}
-            </select>
-            <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> Add Item</button>
-          </div>
-        </div>
-
-        {/* Seasonal Calendar */}
-        <div className={ds.panel}>
-          <h3 className={cn(ds.heading3, 'mb-3')}>Seasonal Calendar</h3>
-          <div className={ds.grid4}>
-            {SEASONS.filter(s => s !== 'Year-Round').map(season => {
-              const SeasonIcon = getSeasonIcon(season);
-              const count = (items as LensItem<ArtifactData>[]).filter(i =>
-                (i.data as unknown as MaintenanceItem).season === season
-              ).length;
-              const overdueCount = (items as LensItem<ArtifactData>[]).filter(i => {
-                const d = i.data as unknown as MaintenanceItem;
-                return d.season === season && i.meta.status === 'overdue';
-              }).length;
-              return (
-                <div key={season} className={cn(ds.panelHover, 'text-center')} onClick={() => setMaintenanceSeason(season)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                  <SeasonIcon className={cn('w-8 h-8 mx-auto mb-2', season === maintenanceSeason ? 'text-neon-cyan' : 'text-gray-400')} />
-                  <p className="text-sm font-medium text-white">{season}</p>
-                  <p className={ds.textMuted}>{count} task{count !== 1 ? 's' : ''}</p>
-                  {overdueCount > 0 && <span className={ds.badge('red-400')}>{overdueCount} overdue</span>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Room-by-room checklist */}
-        {Object.keys(roomGroups).length === 0 ? (
-          <div className="text-center py-12">
-            <Wrench className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-            <p className={ds.heading3}>No maintenance items</p>
-            <p className={ds.textMuted}>Track HVAC filters, gutter cleaning, appliance warranties, and more.</p>
-          </div>
-        ) : (
-          Object.entries(roomGroups).map(([room, roomItems]) => (
-            <div key={room} className={ds.panel}>
-              <h3 className={cn(ds.heading3, 'mb-3 flex items-center gap-2')}>
-                <MapPin className="w-4 h-4 text-neon-cyan" /> {room}
-                <span className={ds.badge('gray-400')}>{roomItems.length}</span>
-              </h3>
-              <div className="space-y-2">
-                {roomItems.map(item => {
-                  const d = item.data as unknown as MaintenanceItem;
-                  const daysLeft = getDaysUntil(d.dueDate);
-                  const warrantyDays = getDaysUntil(d.warrantyExpiry);
-                  return (
-                    <div key={item.id} className="flex items-center justify-between p-3 rounded-lg bg-lattice-elevated/50 hover:bg-lattice-elevated transition-colors">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-white">{item.title}</p>
-                          {renderStatusBadge(item.meta.status as string)}
-                          {d.priority === 'urgent' && <span className={ds.badge('red-400')}>Urgent</span>}
-                          {d.priority === 'high' && <span className={ds.badge('yellow-400')}>High</span>}
-                        </div>
-                        <div className="flex items-center gap-3 mt-1">
-                          {Boolean(d.dueDate) && <span className={cn('text-xs', daysLeft <= 7 ? 'text-red-400' : 'text-gray-400')}>Due: {d.dueDate} ({daysLeft}d)</span>}
-                          {Boolean(d.vendor) && <span className="text-xs text-gray-400">Vendor: {d.vendor}</span>}
-                          {d.cost > 0 && <span className="text-xs text-gray-400">Est: {formatCurrency(d.cost)}</span>}
-                        </div>
-                        {Boolean(d.warrantyExpiry) && (
-                          <div className="mt-1">
-                            <span className={cn('text-xs', warrantyDays <= 30 ? 'text-yellow-400' : 'text-gray-400')}>
-                              Warranty: {d.warrantyExpiry} {warrantyDays <= 30 && warrantyDays > 0 ? '(expiring soon!)' : warrantyDays <= 0 ? '(expired)' : ''}
-                            </span>
-                          </div>
-                        )}
-                        {Boolean(d.serviceHistory) && d.serviceHistory.length > 0 && (
-                          <p className="text-xs text-gray-400 mt-1">Last service: {d.serviceHistory[d.serviceHistory.length - 1]}</p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1 ml-2">
-                        <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => openEdit(item)} aria-label="Edit"><Edit3 className="w-3.5 h-3.5" /></button>
-                        <button className={cn(ds.btnDanger, ds.btnSmall)} onClick={() => handleDelete(item.id)} aria-label="Delete"><Trash2 className="w-3.5 h-3.5" /></button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    );
-  };
-
-  /* ================================================================ */
-  /*  FAMILY CALENDAR TAB                                              */
-  /* ================================================================ */
-  const renderCalendar = () => {
-    const weekDates = getCurrentWeekDates();
-
-    const getMonthDays = () => {
-      const now = new Date();
-      now.setMonth(now.getMonth() + calendarOffset);
-      const year = now.getFullYear();
-      const month = now.getMonth();
-      const firstDay = new Date(year, month, 1);
-      const lastDay = new Date(year, month + 1, 0);
-      const startPad = (firstDay.getDay() + 6) % 7;
-      const days: { date: string; day: number; isCurrentMonth: boolean }[] = [];
-      for (let i = startPad - 1; i >= 0; i--) {
-        const d = new Date(year, month, -i);
-        days.push({ date: d.toISOString().split('T')[0], day: d.getDate(), isCurrentMonth: false });
-      }
-      for (let d = 1; d <= lastDay.getDate(); d++) {
-        const dt = new Date(year, month, d);
-        days.push({ date: dt.toISOString().split('T')[0], day: d, isCurrentMonth: true });
-      }
-      const remaining = 42 - days.length;
-      for (let d = 1; d <= remaining; d++) {
-        const dt = new Date(year, month + 1, d);
-        days.push({ date: dt.toISOString().split('T')[0], day: d, isCurrentMonth: false });
-      }
-      return { days, monthName: now.toLocaleString('default', { month: 'long', year: 'numeric' }) };
-    };
-
-    const eventsByDate: Record<string, LensItem<ArtifactData>[]> = {};
-    (items as LensItem<ArtifactData>[]).forEach(ev => {
-      const d = ev.data as unknown as CalendarEvent;
-      if (d.date) {
-        if (!eventsByDate[d.date]) eventsByDate[d.date] = [];
-        eventsByDate[d.date].push(ev);
-      }
-    });
-
-    return (
-      <div className="space-y-6">
-        <div className={ds.sectionHeader}>
-          <div className="flex items-center gap-2">
-            <button className={cn(calendarView === 'week' ? ds.btnPrimary : ds.btnSecondary, ds.btnSmall)} onClick={() => setCalendarView('week')}>Week</button>
-            <button className={cn(calendarView === 'month' ? ds.btnPrimary : ds.btnSecondary, ds.btnSmall)} onClick={() => setCalendarView('month')}>Month</button>
-          </div>
-          <div className="flex items-center gap-2">
-            <button className={ds.btnGhost} onClick={() => setCalendarOffset(p => p - 1)} aria-label="Previous"><ChevronLeft className="w-4 h-4" /></button>
-            <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => setCalendarOffset(0)}>Today</button>
-            <button className={ds.btnGhost} onClick={() => setCalendarOffset(p => p + 1)} aria-label="Next"><ChevronRight className="w-4 h-4" /></button>
-          </div>
-          <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> Add Event</button>
-        </div>
-
-        {/* Color Legend for family members */}
-        {familyItems.length > 0 && (
-          <div className="flex items-center gap-3 flex-wrap">
-            {familyItems.map(m => {
-              const d = m.data as unknown as FamilyMember;
-              return (
-                <div key={m.id} className="flex items-center gap-1.5">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: d.color || '#3B82F6' }} />
-                  <span className="text-xs text-gray-400">{d.name}</span>
-                </div>
-              );
-            })}
-            <div className="flex items-center gap-1.5">
-              <div className="w-3 h-3 rounded-full bg-gray-400" />
-              <span className="text-xs text-gray-400">Shared</span>
-            </div>
-          </div>
-        )}
-
-        {calendarView === 'month' ? (() => {
-          const { days, monthName } = getMonthDays();
-          return (
-            <div>
-              <h3 className={cn(ds.heading3, 'mb-3 text-center')}>{monthName}</h3>
-              <div className="grid grid-cols-7 gap-1">
-                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => (
-                  <div key={d} className="p-2 text-center text-xs text-gray-400 font-medium">{d}</div>
-                ))}
-                {days.map((day, idx) => {
-                  const dayEvents = eventsByDate[day.date] || [];
-                  const isToday = day.date === new Date().toISOString().split('T')[0];
-                  return (
-                    <div key={idx} className={cn(
-                      'p-1 min-h-[80px] rounded-lg border border-lattice-border bg-lattice-surface',
-                      !day.isCurrentMonth && 'opacity-40',
-                      isToday && 'border-neon-cyan/50 bg-neon-cyan/5',
-                      'hover:border-neon-cyan/30 transition-colors cursor-pointer'
-                    )} onClick={() => { setFormData({ date: day.date }); openNew(); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                      <p className={cn('text-xs font-medium mb-1', isToday ? 'text-neon-cyan' : 'text-gray-400')}>{day.day}</p>
-                      {dayEvents.slice(0, 3).map(ev => {
-                        const evd = ev.data as unknown as CalendarEvent;
-                        return (
-                          <div key={ev.id} className="text-xs p-0.5 rounded mb-0.5 truncate cursor-pointer"
-                            style={{ backgroundColor: `${evd.color || '#3B82F6'}20`, color: evd.color || '#3B82F6' }}
-                            onClick={e => { e.stopPropagation(); openEdit(ev); }} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                            {ev.title}
-                          </div>
-                        );
-                      })}
-                      {dayEvents.length > 3 && <p className="text-xs text-gray-400">+{dayEvents.length - 3}</p>}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })() : (
-          <div>
-            <div className="grid grid-cols-7 gap-2">
-              {weekDates.map(({ day, date }) => {
-                const dayEvents = eventsByDate[date] || [];
-                const isToday = date === new Date().toISOString().split('T')[0];
-                return (
-                  <div key={day} className={cn(
-                    'rounded-lg border border-lattice-border bg-lattice-surface p-3 min-h-[200px]',
-                    isToday && 'border-neon-cyan/50 bg-neon-cyan/5'
-                  )}>
-                    <p className={cn('text-sm font-medium mb-2', isToday ? 'text-neon-cyan' : 'text-white')}>{day.slice(0, 3)}</p>
-                    <p className="text-xs text-gray-400 mb-3">{date.slice(5)}</p>
-                    <div className="space-y-1.5">
-                      {dayEvents.map(ev => {
-                        const evd = ev.data as unknown as CalendarEvent;
-                        return (
-                          <div key={ev.id} className="p-1.5 rounded text-xs cursor-pointer hover:opacity-80 transition-opacity"
-                            style={{ backgroundColor: `${evd.color || '#3B82F6'}20`, color: evd.color || '#3B82F6', borderLeft: `3px solid ${evd.color || '#3B82F6'}` }}
-                            onClick={() => openEdit(ev)} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
-                            <p className="font-medium truncate">{ev.title}</p>
-                            {evd.time && <p className="opacity-70">{evd.time}</p>}
-                            {evd.isShared && <span className="opacity-60">Shared</span>}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <button className="mt-2 w-full p-1 rounded text-xs text-gray-400 hover:text-neon-cyan hover:bg-lattice-elevated transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500"
-                      onClick={() => { setFormData({ date }); openNew(); }} aria-label="Add">
-                      <Plus className="w-3 h-3 mx-auto" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
 
   /* ================================================================ */
   /*  BUDGET / EXPENSE TAB                                             */
@@ -1210,9 +1056,13 @@ export function HouseholdHome() {
           </div>
           <div className={cn(ds.panel, 'border-l-4 border-l-neon-cyan')}>
             <p className={ds.textMuted}>Remaining</p>
-            <p className={cn(ds.heading2, totalIncome - totalBudgeted >= 0 ? 'text-neon-cyan' : 'text-red-400')}>
-              {formatCurrency(totalIncome - totalBudgeted)}
-            </p>
+            {remainingLabel(totalIncome, totalBudgeted).show ? (
+              <p className={cn(ds.heading2, totalIncome - totalBudgeted >= 0 ? 'text-neon-cyan' : 'text-red-400')}>
+                {formatCurrency(totalIncome - totalBudgeted)}
+              </p>
+            ) : (
+              <p className={ds.textMuted}>Add income to see what&apos;s left</p>
+            )}
           </div>
         </div>
 
@@ -1265,7 +1115,7 @@ export function HouseholdHome() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-medium text-white">{formatCurrency(d.amount)}</span>
-                    <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => toggleBillPaid(item)} aria-label="Check circle2">
+                    <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => toggleBillPaid(item)} aria-label={d.isPaid ? `Mark ${item.title} unpaid` : `Mark ${item.title} paid`}>
                       <CheckCircle2 className="w-4 h-4 text-green-400" />
                     </button>
                     <button className={cn(ds.btnGhost, ds.btnSmall)} onClick={() => openEdit(item)} aria-label="Edit"><Edit3 className="w-3.5 h-3.5" /></button>
@@ -1310,7 +1160,6 @@ export function HouseholdHome() {
       { id: 'contacts' as const, label: 'Emergency Contacts', icon: Phone, count: contacts.length },
       { id: 'insurance' as const, label: 'Insurance', icon: Shield, count: insurance.length },
       { id: 'utilities' as const, label: 'Utilities', icon: Zap, count: utilities.length },
-      { id: 'medical' as const, label: 'Medical Info', icon: Stethoscope, count: familyItems.length },
     ];
 
     const renderContactList = (contactList: LensItem<ArtifactData>[]) => (
@@ -1326,8 +1175,6 @@ export function HouseholdHome() {
                 <p className={ds.textMuted}>{d.relationship}</p>
                 {Boolean(d.phone) && <p className="text-sm text-neon-cyan">{d.phone}</p>}
                 {Boolean(d.email) && <p className="text-xs text-gray-400">{d.email}</p>}
-                {Boolean(d.policyNumber) && <p className={cn(ds.textMono, 'text-gray-400')}>Policy: {d.policyNumber}</p>}
-                {Boolean(d.accountNumber) && <p className={cn(ds.textMono, 'text-gray-400')}>Account: {d.accountNumber}</p>}
                 {Boolean(d.notes) && <p className="text-xs text-gray-400 mt-1">{d.notes}</p>}
               </div>
               <div className="flex items-center gap-1">
@@ -1347,8 +1194,8 @@ export function HouseholdHome() {
           <div className="flex items-center gap-3">
             <Siren className="w-8 h-8 text-red-400" />
             <div>
-              <h3 className={ds.heading3}>Emergency Information</h3>
-              <p className={ds.textMuted}>Critical contacts, medical info, and account numbers for your household.</p>
+              <h3 className={ds.heading3}>Who to call and where things are</h3>
+              <p className={ds.textMuted}>Names, phone numbers and a note on where to find each thing. Home never stores account, policy or medical numbers.</p>
             </div>
           </div>
         </div>
@@ -1374,88 +1221,6 @@ export function HouseholdHome() {
         {emergencySubTab === 'contacts' && renderContactList(contacts)}
         {emergencySubTab === 'insurance' && renderContactList(insurance)}
         {emergencySubTab === 'utilities' && renderContactList(utilities)}
-        {emergencySubTab === 'medical' && (
-          <div className="space-y-4">
-            {familyItems.length === 0 ? (
-              <p className={ds.textMuted}>Add family members to track medical information.</p>
-            ) : familyItems.map(m => {
-              const d = m.data as unknown as FamilyMember;
-              return (
-                <div key={m.id} className={ds.panel}>
-                  <div className="flex items-center gap-3 mb-3">
-                    <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: `${d.color || '#3B82F6'}30` }}>
-                      <Users className="w-5 h-5" style={{ color: d.color || '#3B82F6' }} />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-white">{d.name}</p>
-                      <p className={ds.textMuted}>{d.role}</p>
-                    </div>
-                  </div>
-                  <div className={ds.grid3}>
-                    <div>
-                      <p className="text-xs text-gray-400 mb-1">Blood Type</p>
-                      <p className="text-sm text-white">{d.bloodType || 'Not set'}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-400 mb-1">Allergies</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(d.allergies || []).length > 0 ? d.allergies.map(a => (
-                          <span key={a} className={ds.badge('red-400')}>{a}</span>
-                        )) : <span className="text-sm text-gray-400">None</span>}
-                      </div>
-                    </div>
-                    <div>
-                      <p className="text-xs text-gray-400 mb-1">Medications</p>
-                      <div className="flex flex-wrap gap-1">
-                        {(d.medications || []).length > 0 ? d.medications.map(m => (
-                          <span key={m} className={ds.badge('neon-blue')}><Pill className="w-3 h-3" /> {m}</span>
-                        )) : <span className="text-sm text-gray-400">None</span>}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* Pet medical info */}
-            {petItems.length > 0 ? (
-              <>
-                <h3 className={cn(ds.heading3, 'flex items-center gap-2 mt-6')}><Dog className="w-5 h-5 text-orange-400" /> Pet Info</h3>
-                {petItems.map(p => {
-                  const d = p.data as unknown as Pet;
-                  return (
-                    <div key={p.id} className={ds.panel}>
-                      <div className="flex items-center gap-3 mb-2">
-                        <PawPrint className="w-5 h-5 text-orange-400" />
-                        <div>
-                          <p className="text-sm font-medium text-white">{d.name} ({d.species})</p>
-                          <p className={ds.textMuted}>{d.breed} - {d.weight ? `${d.weight} lbs` : 'Weight not set'}</p>
-                        </div>
-                      </div>
-                      <div className={ds.grid2}>
-                        <div>
-                          <p className="text-xs text-gray-400">Vet: {d.vetName || 'Not set'}</p>
-                          {Boolean(d.vetPhone) && <p className="text-xs text-neon-cyan">{d.vetPhone}</p>}
-                          <p className="text-xs text-gray-400">Next visit: {d.vetDate || 'Not scheduled'}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs text-gray-400">Medications</p>
-                          {(d.medications || []).length > 0 ? d.medications.map(m => (
-                            <span key={m} className={cn(ds.badge('orange-400'), 'mr-1')}>{m}</span>
-                          )) : <p className="text-xs text-gray-400">None</p>}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </>
-            ) : (
-              <div className="text-center py-6 text-gray-400 text-sm border border-dashed border-white/10 rounded-lg">
-                <p>No pets registered yet. Add your pets to track care schedules.</p>
-              </div>
-            )}
-          </div>
-        )}
       </div>
     );
   };
@@ -1472,23 +1237,22 @@ export function HouseholdHome() {
         </div>
         <div className="flex items-center gap-1">
           <Filter className="w-4 h-4 text-gray-400" />
-          <select className={cn(ds.select, 'w-auto')} value={statusFilter} onChange={e => setStatusFilter(e.target.value as Status | 'all')}>
+          {STATUS_TYPES.has(currentType as ArtifactType) && <select className={cn(ds.select, 'w-auto')} aria-label="Filter by status" value={statusFilter} onChange={e => setStatusFilter(e.target.value as Status | 'all')}>
             <option value="all">All Statuses</option>
             <option value="planned">Planned</option>
             <option value="active">Active</option>
             <option value="overdue">Overdue</option>
             <option value="completed">Completed</option>
-          </select>
+          </select>}
         </div>
-        <button className={ds.btnPrimary} onClick={() => openNew()}><Plus className="w-4 h-4" /> New {currentType}</button>
       </div>
       {isLoading ? (
         <div className="flex items-center justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-t-2 border-neon-cyan" /></div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-20">
           <Heart className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-          <p className={ds.heading3}>No {currentType}s found</p>
-          <p className={ds.textMuted}>Create one to get started.</p>
+          <p className={ds.heading3}>{TYPE_NAMES[currentType as ArtifactType]?.none ?? 'Nothing here yet'}</p>
+          <p className={ds.textMuted}>Use the New button above to add the first one.</p>
           {/* FIX-household-006: no third create button in the empty state — the header New button and the shell CTA already offer create here. */}
         </div>
       ) : (
@@ -1516,19 +1280,18 @@ export function HouseholdHome() {
                         <p className={cn(ds.textMuted, 'truncate')}>{d.role as string}</p>
                       </div>
                     </div>
-                    {renderStatusBadge(item.meta.status as string)}
+                    {STATUS_TYPES.has(currentType as ArtifactType) && renderStatusBadge(item.meta.status as string)}
                   </div>
                 ) : (
                   <div className={ds.sectionHeader}>
                     <h3 className={ds.heading3}>{item.title}</h3>
-                    {renderStatusBadge(item.meta.status as string)}
+                    {STATUS_TYPES.has(currentType as ArtifactType) && renderStatusBadge(item.meta.status as string)}
                   </div>
                 )}
                 <div className="mt-2 space-y-1">
                   {currentType === 'FamilyMember' && (
                     <>
-                      <p className={ds.textMuted}>Birthday: {d.birthday as string}</p>
-                      {Boolean(d.bloodType) && <p className={ds.textMuted}>Blood type: {d.bloodType as string}</p>}
+                      {Boolean(d.birthday) && <p className={ds.textMuted}>Birthday: {d.birthday as string}</p>}
                       {(d.allergies as string[])?.length > 0 && (
                         <div className="flex flex-wrap gap-1">{(d.allergies as string[]).map(a => <span key={a} className={ds.badge('red-400')}>{a}</span>)}</div>
                       )}
@@ -1567,17 +1330,14 @@ export function HouseholdHome() {
       case 'FamilyMember':
         return (
           <>
-            <div><label className={ds.label}>Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Role</label><select className={ds.select} value={(formData.role as string) || ''} onChange={e => setFormData({ ...formData, role: e.target.value })}><option value="">Select...</option><option value="Parent">Parent</option><option value="Child">Child</option><option value="Grandparent">Grandparent</option><option value="Other">Other</option></select></div>
               <div><label className={ds.label}>Birthday</label><input type="date" className={ds.input} value={(formData.birthday as string) || ''} onChange={e => setFormData({ ...formData, birthday: e.target.value })} /></div>
             </div>
             <div className={ds.grid2}>
-              <div><label className={ds.label}>Blood Type</label><select className={ds.select} value={(formData.bloodType as string) || ''} onChange={e => setFormData({ ...formData, bloodType: e.target.value })}><option value="">Select...</option>{['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(bt => <option key={bt} value={bt}>{bt}</option>)}</select></div>
               <div><label className={ds.label}>Color</label><div className="flex gap-2 mt-1">{FAMILY_COLORS.map(c => <button key={c} className={cn('w-6 h-6 rounded-full border-2 transition-all', formData.color === c ? 'border-white scale-110' : 'border-transparent')} style={{ backgroundColor: c }} onClick={() => setFormData({ ...formData, color: c })} />)}</div></div>
             </div>
             <div><label className={ds.label}>Allergies (comma-separated)</label><input className={ds.input} value={((formData.allergies as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, allergies: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} /></div>
-            <div><label className={ds.label}>Medications (comma-separated)</label><input className={ds.input} value={((formData.medications as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, medications: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} /></div>
             <div><label className={ds.label}>Dietary Preferences (comma-separated)</label><input className={ds.input} value={((formData.dietaryPrefs as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, dietaryPrefs: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} placeholder="Vegetarian, Gluten-free, etc." /></div>
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="household" draftKey="family_member_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={3} /></div>
           </>
@@ -1652,7 +1412,6 @@ export function HouseholdHome() {
       case 'CalendarEvent':
         return (
           <>
-            <div><label className={ds.label}>Event Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Date</label><input type="date" className={ds.input} value={(formData.date as string) || ''} onChange={e => setFormData({ ...formData, date: e.target.value })} /></div>
               <div><label className={ds.label}>End Date</label><input type="date" className={ds.input} value={(formData.endDate as string) || ''} onChange={e => setFormData({ ...formData, endDate: e.target.value })} /></div>
@@ -1684,8 +1443,16 @@ export function HouseholdHome() {
               <div><label className={ds.label}>Due Date</label><input type="date" className={ds.input} value={(formData.dueDate as string) || ''} onChange={e => setFormData({ ...formData, dueDate: e.target.value })} /></div>
             </div>
             <div><label className={ds.label}>Split Among (comma-separated)</label><input className={ds.input} value={((formData.splitAmong as string[]) || []).join(', ')} onChange={e => setFormData({ ...formData, splitAmong: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} placeholder="Alice, Bob" /></div>
+            {((formData.splitAmong as string[]) || []).length > 1 && (
+              <div><label className={ds.label}>Paid by</label><input className={ds.input} value={(formData.paidBy as string) || ''} onChange={e => setFormData({ ...formData, paidBy: e.target.value })} placeholder="Who paid it?" /></div>
+            )}
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-2"><input type="checkbox" id="isRecurringBudget" checked={(formData.isRecurring as boolean) || false} onChange={e => setFormData({ ...formData, isRecurring: e.target.checked })} /><label htmlFor="isRecurringBudget" className={ds.label}>Recurring</label></div>
+              {Boolean(formData.isRecurring) && (
+                <select aria-label="How often" className={ds.select} value={(formData.frequency as string) || 'monthly'} onChange={e => setFormData({ ...formData, frequency: e.target.value })}>
+                  <option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option>
+                </select>
+              )}
               <div className="flex items-center gap-2"><input type="checkbox" id="isPaid" checked={(formData.isPaid as boolean) || false} onChange={e => setFormData({ ...formData, isPaid: e.target.checked })} /><label htmlFor="isPaid" className={ds.label}>Paid</label></div>
             </div>
             <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="household" draftKey="budget_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={2} /></div>
@@ -1694,7 +1461,6 @@ export function HouseholdHome() {
       case 'EmergencyContact':
         return (
           <>
-            <div><label className={ds.label}>Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Contact Type</label><select className={ds.select} value={(formData.contactType as string) || 'emergency'} onChange={e => setFormData({ ...formData, contactType: e.target.value })}><option value="emergency">Emergency Contact</option><option value="insurance">Insurance</option><option value="utility">Utility Account</option></select></div>
               <div><label className={ds.label}>Relationship</label><input className={ds.input} value={(formData.relationship as string) || ''} onChange={e => setFormData({ ...formData, relationship: e.target.value })} /></div>
@@ -1703,17 +1469,12 @@ export function HouseholdHome() {
               <div><label className={ds.label}>Phone</label><input className={ds.input} value={(formData.phone as string) || ''} onChange={e => setFormData({ ...formData, phone: e.target.value })} /></div>
               <div><label className={ds.label}>Email</label><input className={ds.input} value={(formData.email as string) || ''} onChange={e => setFormData({ ...formData, email: e.target.value })} /></div>
             </div>
-            <div className={ds.grid2}>
-              <div><label className={ds.label}>Policy / Account Number</label><input className={ds.input} value={(formData.policyNumber as string) || ''} onChange={e => setFormData({ ...formData, policyNumber: e.target.value })} /></div>
-              <div><label className={ds.label}>Account Number</label><input className={ds.input} value={(formData.accountNumber as string) || ''} onChange={e => setFormData({ ...formData, accountNumber: e.target.value })} /></div>
-            </div>
-            <div><label className={ds.label}>Notes</label><DraftedTextarea lensId="household" draftKey="emergency_contact_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={2} /></div>
+            <div><label className={ds.label}>Where to find it</label><DraftedTextarea lensId="household" draftKey="emergency_contact_notes" initial={(formData.notes as string) || ''} onValueChange={(v) => setFormData({ ...formData, notes: v })} className={ds.textarea} rows={2} /></div>
           </>
         );
       case 'Pet':
         return (
           <>
-            <div><label className={ds.label}>Pet Name</label><input className={ds.input} value={(formData.name as string) || ''} onChange={e => setFormData({ ...formData, name: e.target.value })} /></div>
             <div className={ds.grid2}>
               <div><label className={ds.label}>Species</label><select className={ds.select} value={(formData.species as string) || ''} onChange={e => setFormData({ ...formData, species: e.target.value })}><option value="">Select...</option><option value="Dog">Dog</option><option value="Cat">Cat</option><option value="Bird">Bird</option><option value="Fish">Fish</option><option value="Other">Other</option></select></div>
               <div><label className={ds.label}>Breed</label><input className={ds.input} value={(formData.breed as string) || ''} onChange={e => setFormData({ ...formData, breed: e.target.value })} /></div>
@@ -1777,16 +1538,17 @@ export function HouseholdHome() {
       activeTab={mode}
       onTab={(id) => { setMode(id as ModeTab); setStatusFilter('all'); setSearchQuery(''); }}
       tabsLabel="Household sections"
-      cta={{ label: MODE_CTA[mode], icon: Plus, onClick: () => openNew(), title: MODE_CTA[mode] }}
+      cta={mode === 'Projects' || mode === 'Workshop' ? undefined : { label: MODE_CTA[mode], icon: Plus, onClick: () => openNew(), title: MODE_CTA[mode] }}
     >
-    <div data-lens-theme="household" className="space-y-6">
+    <div data-lens-theme="household" className={`fridge-door ${doorFontVars} space-y-6`}>
+      <RoomBar room={mode} onRoom={(r) => { setMode(r); setStatusFilter('all'); setSearchQuery(''); }} />
 
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { label: 'Rooms', value: maintenanceItems.length, icon: Home },
+          { label: 'House jobs', value: houseJobs.jobs.length, icon: Home },
           { label: 'Chores Pending', value: choreItems.filter(c => c.meta?.status !== 'completed').length, icon: CheckSquare },
-          { label: 'Bills Due', value: items.filter(i => (i.data as unknown as Record<string, unknown>).type === 'BudgetEntry' && i.meta?.status === 'planned').length, icon: CreditCard },
+          { label: 'Bills Due', value: billsDueIn30.length, icon: CreditCard },
           { label: 'Family', value: familyItems.length, icon: Users },
         ].map((stat) => (
           <div key={stat.label} className={ds.panel + ' flex items-center gap-3 p-3'}>
@@ -1859,17 +1621,20 @@ export function HouseholdHome() {
                   <p className="text-[10px] text-gray-400">Overdue</p>
                 </div>
                 <div className="p-2 bg-lattice-surface rounded text-center">
-                  <p className="text-sm font-bold text-amber-400">{String(actionResult.upcomingCount)}</p>
-                  <p className="text-[10px] text-gray-400">Upcoming</p>
+                  <p className="text-sm font-bold text-[#8A5A00]">{String(actionResult.upcomingCount)}</p>
+                  <p className="text-[10px] text-gray-400">Due soon</p>
                 </div>
                 <div className="p-2 bg-lattice-surface rounded text-center">
                   <p className="text-sm font-bold text-green-400">{String(actionResult.currentCount)}</p>
-                  <p className="text-[10px] text-gray-400">Current</p>
+                  <p className="text-[10px] text-gray-400">On track</p>
                 </div>
+                {Number(actionResult.noDateCount) > 0 && (
+                  <p className="col-span-3 text-xs text-gray-400">{String(actionResult.noDateCount)} job{Number(actionResult.noDateCount) === 1 ? ' has' : 's have'} no date set, so {Number(actionResult.noDateCount) === 1 ? 'it is' : 'they are'} not counted as overdue.</p>
+                )}
                 {Array.isArray(actionResult.overdue) && (actionResult.overdue as {name:string;daysOverdue:number}[]).slice(0,3).map((item, i) => (
                   <div key={i} className="col-span-3 flex items-center justify-between p-2 bg-red-500/10 rounded">
                     <span className="text-xs text-white">{item.name}</span>
-                    <span className="text-xs text-red-400">{item.daysOverdue}d overdue</span>
+                    <span className="text-xs text-red-400">{item.daysOverdue === 1 ? '1 day overdue' : `${item.daysOverdue} days overdue`}</span>
                   </div>
                 ))}
               </div>
@@ -1895,10 +1660,16 @@ export function HouseholdHome() {
       {mode === 'Meals' && renderMealPlanner()}
       {mode === 'Chores' && renderChoreSystem()}
       {mode === 'Home' && renderHomeMaintenance()}
-      {mode === 'Calendar' && renderCalendar()}
       {mode === 'Budget' && renderBudget()}
       {mode === 'Emergency' && renderEmergency()}
       {(mode === 'Family' || mode === 'Pets') && renderLibrary()}
+
+      {undo && (
+        <div role="status" className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 flex items-center gap-3 rounded-lg border border-lattice-border bg-lattice-deep px-4 py-2 text-sm text-white shadow-lg">
+          <span>Deleted &ldquo;{undo.title}&rdquo;</span>
+          <button type="button" className={cn(ds.btnSecondary, ds.btnSmall)} onClick={() => void handleUndo()}>Undo</button>
+        </div>
+      )}
 
       {/* Editor modal */}
       {showEditor && (
@@ -1907,16 +1678,16 @@ export function HouseholdHome() {
             <div className={cn(ds.modalPanel, 'max-w-2xl')} onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
               <div className="p-6 border-b border-lattice-border">
                 <div className={ds.sectionHeader}>
-                  <h2 className={ds.heading2}>{editingId ? 'Edit' : 'New'} {currentType}</h2>
+                  <h2 className={ds.heading2}>{editingId ? 'Edit' : 'New'} {TYPE_NAMES[currentType as ArtifactType]?.one ?? 'record'}</h2>
                   <button className={ds.btnGhost} onClick={() => setShowEditor(false)} aria-label="Close"><X className="w-5 h-5" /></button>
                 </div>
               </div>
               <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
                 <div>
-                  <label className={ds.label}>Title</label>
-                  <input className={ds.input} value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder="Title..." />
+                  <label className={ds.label}>Name</label>
+                  <input className={ds.input} value={formTitle} onChange={e => setFormTitle(e.target.value)} placeholder="Name..." />
                 </div>
-                <div>
+                {STATUS_TYPES.has(currentType as ArtifactType) && <div>
                   <label className={ds.label}>Status</label>
                   <select className={ds.select} value={formStatus} onChange={e => setFormStatus(e.target.value as Status)}>
                     <option value="planned">Planned</option>
@@ -1924,7 +1695,7 @@ export function HouseholdHome() {
                     <option value="overdue">Overdue</option>
                     <option value="completed">Completed</option>
                   </select>
-                </div>
+                </div>}
                 {renderFormFields()}
               </div>
               {formError && <p className="px-6 pt-3 text-[12px] text-rose-300" role="alert">{formError}</p>}
@@ -1967,9 +1738,27 @@ export function HouseholdHome() {
           </section>
         </div>
       )}
+      {mode === 'Kids' && (
+        <section className="mt-6 space-y-6" aria-label="Kids">
+          <ParentingSection />
+          <ChildBriefPanel />
+        </section>
+      )}
+      {mode === 'Dashboard' && (
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          <MoveChecklistCard onCreateEvents={async (items) => {
+            for (const it of items) await createCalendarEvent({ title: it.title, data: { name: it.title, date: it.date, endDate: '', time: '', assignee: '', color: '#C8321F', isRecurring: false, recurrenceRule: '', location: '', isShared: true, notes: it.note } as never });
+            return items.length;
+          }} />
+          <ExportBox byType={exportByType} houseJobs={houseJobs.jobs.map((j) => ({ task: j.task, area: j.area, dueDate: j.dueDate, intervalDays: j.intervalDays, season: j.season, notes: j.notes, lastDone: j.lastDone }))}
+            creators={creators} onImportJobs={importJobs} />
+        </div>
+      )}
+      {mode === 'Projects' && <section className="mt-6" aria-label="Projects"><HomeImprovementWorkbench /></section>}
+      {mode === 'Workshop' && <section className="mt-6" aria-label="Workshop"><DiyWorkbench /></section>}
       {mode === 'Calendar' && (
         <section className="mt-6 rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
-          <FamilyCalendar />
+          <FamilyCalendar overlay={calendarOverlay} />
         </section>
       )}
       {mode === 'Budget' && (
@@ -1986,14 +1775,6 @@ export function HouseholdHome() {
         <section className="mt-6 rounded-xl border border-[color:var(--lens-accent)]/20 bg-lattice-deep/40 p-4">
           <MemberNotifications />
         </section>
-      )}
-      {mode === 'Dashboard' && (
-        <PipingProvider>
-          <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
-            <h2 className="mb-3 text-sm font-semibold text-white">Household workbench: grocery, chores, maintenance, summary</h2>
-            <HouseholdActionPanel />
-          </section>
-        </PipingProvider>
       )}
     </div>
     </NorthStarFrame>

@@ -18,7 +18,7 @@ interface Notif {
 
 const KINDS = ['task', 'event', 'bill', 'general'] as const;
 const KIND_COLOR: Record<string, string> = {
-  task: 'text-sky-400', event: 'text-violet-400', bill: 'text-amber-400', general: 'text-zinc-400',
+  task: 'text-sky-400', event: 'text-violet-400', bill: 'text-[#8A5A00]', general: 'text-[#4F5A54]',
 };
 
 export function MemberNotifications() {
@@ -57,29 +57,29 @@ export function MemberNotifications() {
     await refresh(filterRecipient, unreadOnly);
   }
 
-  if (loading) return <div className="flex items-center justify-center py-6 text-zinc-400"><Loader2 className="w-4 h-4 animate-spin" /></div>;
+  if (loading) return <div className="flex items-center justify-center py-6 text-[#4F5A54]"><Loader2 className="w-4 h-4 animate-spin" /></div>;
 
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
         <Bell className="w-4 h-4 text-violet-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Member Notifications</h3>
+        <h3 className="text-sm font-bold text-[#1C1C1A]">Member Notifications</h3>
         {unread > 0 && <span className="text-[10px] bg-rose-600 text-white rounded-full px-1.5 py-0.5 font-bold">{unread}</span>}
         {unread > 0 && (
-          <button onClick={markAll} className="ml-auto px-2 py-1 text-[11px] rounded-lg border border-zinc-700 text-zinc-300 hover:bg-zinc-800 inline-flex items-center gap-1">
+          <button onClick={markAll} className="ml-auto px-2 py-1 text-[11px] rounded-lg border border-[#A9C9BA] text-[#1C1C1A] hover:bg-[#E6EFE6] inline-flex items-center gap-1">
             <BellOff className="w-3 h-3" />Mark all read
           </button>
         )}
       </div>
 
-      <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3 flex gap-1.5 flex-wrap">
+      <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg p-2.5 mb-3 flex gap-1.5 flex-wrap">
         <input value={form.recipient} onChange={e => setForm({ ...form, recipient: e.target.value })} placeholder="To (member)"
-          className="w-28 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="w-28 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
         <input value={form.message} onChange={e => setForm({ ...form, message: e.target.value })}
           onKeyDown={e => { if (e.key === 'Enter') void send(); }} placeholder="Notification message"
-          className="flex-1 min-w-[140px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
+          className="flex-1 min-w-[140px] bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-xs text-[#1C1C1A]" />
         <select value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })}
-          className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
+          className="bg-[#FBF6EA] border border-[#A9C9BA] rounded px-1.5 py-1 text-xs text-[#1C1C1A]">
           {KINDS.map(k => <option key={k} value={k}>{k}</option>)}
         </select>
         <button onClick={send} disabled={busy || !form.recipient.trim() || !form.message.trim()}
@@ -90,24 +90,24 @@ export function MemberNotifications() {
 
       <div className="flex items-center gap-2 mb-2">
         <input value={filterRecipient} onChange={e => setFilterRecipient(e.target.value)} placeholder="Filter by member"
-          className="w-36 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200" />
-        <label className="flex items-center gap-1 text-[11px] text-zinc-400">
+          className="w-36 bg-[#FBF6EA] border border-[#A9C9BA] rounded px-2 py-1 text-[11px] text-[#1C1C1A]" />
+        <label className="flex items-center gap-1 text-[11px] text-[#4F5A54]">
           <input type="checkbox" checked={unreadOnly} onChange={e => setUnreadOnly(e.target.checked)} />
           Unread only
         </label>
       </div>
 
       {notifs.length === 0 ? (
-        <p className="text-xs text-zinc-400 italic">No data yet — send a notification to a household member above.</p>
+        <p className="text-xs text-[#4F5A54] italic">No data yet — send a notification to a household member above.</p>
       ) : (
         <ul className="space-y-1">
           {notifs.map(n => (
             <li key={n.id} className={cn('flex items-center gap-2 border rounded-lg px-3 py-1.5',
-              n.read ? 'border-zinc-800 bg-zinc-900/40' : 'border-violet-800/50 bg-violet-950/30')}>
+              n.read ? 'border-[#A9C9BA] bg-[#FBF6EA]' : 'border-violet-800/50 bg-violet-950/30')}>
               <span className={cn('text-[9px] uppercase font-bold w-12 shrink-0', KIND_COLOR[n.kind])}>{n.kind}</span>
               <div className="min-w-0 flex-1">
-                <p className="text-xs text-zinc-100 truncate">{n.message}</p>
-                <p className="text-[10px] text-zinc-400">to {n.recipient} · {new Date(n.createdAt).toLocaleString()}</p>
+                <p className="text-xs text-[#1C1C1A] truncate">{n.message}</p>
+                <p className="text-[10px] text-[#4F5A54]">to {n.recipient} · {new Date(n.createdAt).toLocaleString()}</p>
               </div>
               {!n.read && (
                 <button onClick={() => markRead(n.id)} title="Mark read"

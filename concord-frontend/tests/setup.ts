@@ -41,6 +41,17 @@ vi.mock('next/font/google', () => {
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
     Public_Sans: face('Public Sans'),
+    // Food — the Counter (components/food/counter/counterFonts.ts)
+    Shrikhand: face('Shrikhand'),
+    Plus_Jakarta_Sans: face('Plus Jakarta Sans'),
+    Martian_Mono: face('Martian Mono'),
+    // Home — the Fridge Door (components/household/door/doorFonts.ts)
+    Gabarito: face('Gabarito'),
+    Lexend: face('Lexend'),
+    // Social — the Commons (components/social/commons/commonsFonts.ts)
+    Gloock: face('Gloock'),
+    Onest: face('Onest'),
+    Geist_Mono: face('Geist Mono'),
     // Board — the Cork Wall (components/board/wall/wallFonts.ts)
     Reenie_Beanie: face('Reenie Beanie'),
     Nunito_Sans: face('Nunito Sans'),
@@ -78,6 +89,8 @@ vi.mock('next/font/google', () => {
     Recursive: face('Recursive'),
     Inter_Tight: face('Inter Tight'),
     IBM_Plex_Mono: face('IBM Plex Mono'),
+    // Healthcare — the Medicine Cabinet (components/healthcare/cabinet/cabinetFonts.ts)
+    IBM_Plex_Serif: face('IBM Plex Serif'),
     // Code — Proof (components/code/proof/proofFonts.ts)
     Geist: face('Geist'),
     Geist_Mono: face('Geist Mono'),
@@ -99,6 +112,12 @@ vi.mock('next/font/google', () => {
     Crimson_Pro: face('Crimson Pro'),
     Schibsted_Grotesk: face('Schibsted Grotesk'),
     Anonymous_Pro: face('Anonymous Pro'),
+    // HR — the Punch Clock (components/hr/app/punchclockFonts.ts)
+    Big_Shoulders: face('Big Shoulders'),
+    Mulish: face('Mulish'),
+    Sometype_Mono: face('Sometype Mono'),
+    // Operations — the Departure Board (components/operations/app/departureFonts.ts)
+    Archivo_Narrow: face('Archivo Narrow'),
   };
 });
 

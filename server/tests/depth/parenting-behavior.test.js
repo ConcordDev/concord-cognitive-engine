@@ -178,10 +178,12 @@ describe("parenting — child CRUD + validation (shared ctx)", () => {
     assert.ok(bad.result.error.includes("child name required"));
   });
 
-  it("child-add: an unknown sex is refused; omitted sex defaults to boy", async () => {
+  it("child-add: an unknown sex is refused; omitted sex stays unset", async () => {
     assert.equal((await lensRun("parenting", "child-add", { params: { name: "Neutral", birthDate: "2024-01-01", sex: "alien" } }, ctx)).error, "invalid_input"); // no silent clamp (validation wave 2)
+    // Since Home step 12 (Dec 18) an omitted sex stays unset instead of
+    // defaulting to boy; growth percentiles ask for it rather than assume.
     const add = await lensRun("parenting", "child-add", { params: { name: "Neutral", birthDate: "2024-01-01" } }, ctx);
-    assert.equal(add.result.child.sex, "boy");
+    assert.equal(add.result.child.sex, "");
   });
 
   it("child-delete removes the child; a missing id is rejected", async () => {

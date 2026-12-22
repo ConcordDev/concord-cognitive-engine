@@ -4,6 +4,8 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerSocialActions from "../domains/social.js";
+import { upsertProfile } from "../emergent/social-layer.js";
+import { setSocialPreferences } from "../lib/social-loop.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -17,6 +19,11 @@ before(() => { registerSocialActions(register); });
 beforeEach(() => {
   globalThis._concordSTATE = { dtus: new Map() };
   globalThis._concordSaveStateDebounced = () => {};
+  // The DM default is People I follow (dossier B7); these tests cover plain delivery.
+  for (const id of ["user_a", "user_b"]) {
+    upsertProfile(globalThis._concordSTATE, id, { displayName: id });
+    setSocialPreferences(globalThis._concordSTATE, id, { dmPolicy: "everyone" });
+  }
 });
 
 const ctxA = { actor: { userId: "user_a" }, userId: "user_a" };

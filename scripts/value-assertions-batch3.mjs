@@ -136,10 +136,12 @@ const BATCHES = {
     { dom: "hr", act: "turnoverAnalysis", data: { headcount: 100, leaversLast12Months: 10 },
       assert: r => near(r.ratePct, 9.5, 0.1) && r.band === "healthy",
       show: r => `rate=${r.ratePct}% band=${r.band}` },
-    // compensationBenchmark takes { role, location }. senior → base 165;
-    // /engineer/ → ×1.15 = 189.75; remote → ×0.92 = 174.57; round → 175.
+    // compensationBenchmark takes { role, location }. Since Dec 17 it has no
+    // wage data source wired, so it must say so honestly instead of inventing a
+    // market wage: available=false, reason=no_data_source, and no market50.
     { dom: "hr", act: "compensationBenchmark", data: { role: "senior software engineer", location: "remote" },
-      assert: r => near(r.market50, 175, 1), show: r => `market50=${r.market50}` },
+      assert: r => r.available === false && r.reason === "no_data_source" && r.market50 === undefined,
+      show: r => `available=${r.available} reason=${r.reason} market50=${r.market50}` },
   ],
   supplychain: [
     { dom: "supplychain", act: "inventoryOptimize", data: { items: [{ dailyDemand: 10, leadTimeDays: 5, currentStock: 100, orderCost: 50, holdingCost: 2 }] },

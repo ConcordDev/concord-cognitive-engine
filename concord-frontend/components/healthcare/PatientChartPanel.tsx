@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
-import { Stethoscope, AlertTriangle, Activity, FlaskConical, Syringe, ClipboardList, Loader2, Plus, Search, Pencil, X, Check, Camera, Trash2, AlertCircle, Download } from 'lucide-react';
+import { Stethoscope, AlertTriangle, Activity, FlaskConical, Syringe, ClipboardList, Loader2, Plus, Search, Pencil, X, Check, Camera, Trash2, AlertCircle, Download, Pill } from 'lucide-react';
+import { ageLabel, sexLabel, chartName } from './age';
+import { ChartMedications } from './ChartMedications';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
 import { HealthcareKeepMenu } from './HealthcareKeepMenu';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface Patient { id: string; mrn: string; firstName: string; lastName: string; dob: string; sex: string; phone: string; email: string; insurancePlan: string; insuranceMemberId?: string; address: string; emergencyContact?: string; preferredPharmacy?: string }
 interface Problem { id: string; name: string; icd10: string; status: 'active' | 'resolved' | 'inactive'; onsetDate: string; resolvedDate: string | null }
@@ -20,6 +23,8 @@ interface ChartDetail {
   patient: Patient;
   problems: Problem[];
   allergies: Allergy[];
+  /** Someone stated "no known allergies". An empty list alone never means that. */
+  nkda?: { at: string; by: string } | null;
   vitals: Vital[];
   labs: Lab[];
   immunizations: Immun[];
@@ -100,7 +105,8 @@ export function patientChartExport(data: ChartDetail): { filename: string; json:
   };
 }
 
-export function PatientChartPanel({ patientId }: { patientId: string }) {
+export function PatientChartPanel({ patientId, role = 'clinic' }: { patientId: string; role?: 'my' | 'clinic' }) {
+  const [notice, setNotice] = useState<Notice>(null);
   const [data, setData] = useState<ChartDetail | null>(null);
   const [tab, setTab] = useState<'problems' | 'allergies' | 'meds' | 'vitals' | 'labs' | 'immunizations' | 'encounters' | 'photos'>('problems');
   const [loading, setLoading] = useState(true);
@@ -170,7 +176,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
     setSavingPatient(true);
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'patients-update', input: { id: data.patient.id, ...patientDraft } });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setEditingPatient(false);
       await refresh(true);
     } catch (e) { console.error('[Chart] patients-update', e); }
@@ -186,6 +192,13 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
     } catch (e) { console.error('[Chart] resolve', e); }
   }
 
+
+  async function setNkda(on: boolean) {
+    try {
+      await lensRun({ domain: 'healthcare', action: on ? 'allergies-nkda-set' : 'allergies-nkda-clear', input: { patientId } });
+      await refresh(true);
+    } catch (e) { console.error('[Chart] nkda', e); }
+  }
 
   async function deleteAllergy(id: string) {
     if (!confirm('Remove this allergy?')) return;
@@ -270,6 +283,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
   if (loading) {
     return (
       <div className="space-y-3">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
         <div className="bg-lattice-deep border border-cyan-500/15 rounded-lg p-3">
           <div className="grid grid-cols-12 gap-3 items-center">
             <div className="col-span-3 flex items-center gap-3">
@@ -311,14 +325,14 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
             <div className={cn(
               'w-12 h-12 rounded-full flex items-center justify-center text-base font-bold',
               p.sex === 'F' ? 'bg-rose-500/20 text-rose-200' : p.sex === 'M' ? 'bg-cyan-500/20 text-cyan-200' : 'bg-amber-500/20 text-amber-200',
-            )}>{p.firstName.slice(0, 1)}{p.lastName.slice(0, 1)}</div>
+            )}>{p.firstName.slice(0, 1)}{(p.lastName || '').slice(0, 1)}</div>
             <div>
-              <div className="text-base font-semibold text-white">{p.lastName}, {p.firstName}</div>
+              <div className="text-base font-semibold text-white">{chartName(p)}</div>
               <div className="text-[10px] text-gray-400 font-mono">{p.mrn}</div>
             </div>
           </div>
-          <div className="col-span-2"><div className="text-[10px] text-gray-400">DOB / Age</div><div className="text-xs text-white">{p.dob || '—'}</div></div>
-          <div className="col-span-1"><div className="text-[10px] text-gray-400">Sex</div><div className="text-xs text-white">{p.sex}</div></div>
+          <div className="col-span-2"><div className="text-[10px] text-gray-400">DOB / Age</div><div className="text-xs text-white">{p.dob || '—'}{ageLabel(p.dob) ? ` · ${ageLabel(p.dob)}` : ''}</div></div>
+          <div className="col-span-1"><div className="text-[10px] text-gray-400">Sex</div><div className="text-xs text-white">{sexLabel(p.sex)}</div></div>
           <div className="col-span-2"><div className="text-[10px] text-gray-400">Phone / Email</div><div className="text-xs text-white truncate">{p.phone || '—'} {p.email && `· ${p.email}`}</div></div>
           <div className="col-span-3"><div className="text-[10px] text-gray-400">Insurance</div><div className="text-xs text-white truncate">{p.insurancePlan || '—'}</div></div>
           <div className="col-span-1 flex justify-end">
@@ -372,6 +386,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
           {([
             { id: 'problems',      label: 'Problem List', count: activeProblems.length, icon: ClipboardList },
             { id: 'allergies',     label: 'Allergies',    count: data.allergies.length, icon: AlertTriangle },
+            { id: 'meds',          label: 'Medications',  count: null, icon: Pill },
             { id: 'vitals',        label: 'Vitals',       count: data.vitals.length,    icon: Activity },
             { id: 'labs',          label: 'Labs',         count: data.labs.length,      icon: FlaskConical },
             { id: 'immunizations', label: 'Immunizations',count: data.immunizations.length, icon: Syringe },
@@ -387,7 +402,7 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
               )}>
                 <Icon className="w-3 h-3" />
                 {t.label}
-                <span className="text-[10px] text-gray-400 font-mono">({t.count})</span>
+                {t.count != null && <span className="text-[10px] text-gray-400 font-mono">({t.count})</span>}
               </button>
             );
           })}
@@ -437,7 +452,17 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
                 <AllergyDraftForm patientId={patientId} onSaved={() => void refresh(true)} onClose={() => setShowAllergyForm(false)} />
               )}
               {data.allergies.length === 0 ? (
-                <div className="py-6 text-center text-xs text-emerald-300/70">No known allergies (NKDA)</div>
+                data.nkda ? (
+                  <div className="py-6 text-center text-xs text-gray-300 space-y-2">
+                    <span className="inline-block px-2 py-1 rounded bg-white/10">No known allergies · stated {new Date(data.nkda.at).toLocaleDateString()}</span>
+                    <div><button onClick={() => void setNkda(false)} className="text-[11px] underline text-gray-400">Undo</button></div>
+                  </div>
+                ) : (
+                  <div className="py-6 text-center text-xs text-gray-400 space-y-2">
+                    <div className="italic">No allergies recorded yet</div>
+                    <button onClick={() => void setNkda(true)} className="px-2.5 py-1 rounded border border-white/20 text-gray-200 hover:bg-white/10">Mark no known allergies</button>
+                  </div>
+                )
               ) : (
                 <ul className="divide-y divide-white/5">
                   {data.allergies.map(a => (
@@ -456,6 +481,8 @@ export function PatientChartPanel({ patientId }: { patientId: string }) {
           )}
 
           {/* VITALS */}
+          {tab === 'meds' && <ChartMedications patientId={patientId} role={role} />}
+
           {tab === 'vitals' && (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -724,10 +751,13 @@ function ProblemDraftForm({ patientId, onSaved, onClose }: { patientId: string; 
 }
 
 function AllergyDraftForm({ patientId, onSaved, onClose }: { patientId: string; onSaved: () => void; onClose: () => void }) {
-  const [allergyDraft, setAllergyDraft] = useState({ allergen: '', kind: 'drug', severity: 'moderate' as Allergy['severity'], reaction: '' });
+  const [formError, setFormError] = useState<string | null>(null);
+  const [allergyDraft, setAllergyDraft] = useState({ allergen: '', kind: '', severity: 'moderate' as Allergy['severity'], reaction: '' });
 
   async function addAllergy() {
-    if (!allergyDraft.allergen.trim()) return;
+    if (!allergyDraft.allergen.trim()) { setFormError('Enter what they are allergic to.'); return; }
+    if (!allergyDraft.kind) { setFormError('Pick a type: food, drug, environment or other.'); return; }
+    setFormError(null);
     try {
       await lensRun({ domain: 'healthcare', action: 'allergies-add', input: { ...allergyDraft, patientId } });
       onSaved();
@@ -738,14 +768,15 @@ function AllergyDraftForm({ patientId, onSaved, onClose }: { patientId: string; 
   return (
     <div className="border border-white/10 rounded p-3 grid grid-cols-12 gap-2 bg-black/30">
       <input value={allergyDraft.allergen} onChange={e => setAllergyDraft({ ...allergyDraft, allergen: e.target.value })} placeholder="Allergen *" className="col-span-4 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-      <select value={allergyDraft.kind} onChange={e => setAllergyDraft({ ...allergyDraft, kind: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
-        <option value="drug">Drug</option><option value="food">Food</option><option value="environmental">Environmental</option><option value="other">Other</option>
+      <select aria-label="Allergy type" required value={allergyDraft.kind} onChange={e => setAllergyDraft({ ...allergyDraft, kind: e.target.value })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
+        <option value="" disabled>Type *</option><option value="food">Food</option><option value="drug">Drug</option><option value="environmental">Environment</option><option value="other">Other</option>
       </select>
       <select value={allergyDraft.severity} onChange={e => setAllergyDraft({ ...allergyDraft, severity: e.target.value as Allergy['severity'] })} className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white">
         <option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option><option value="life_threatening">Life-threatening</option>
       </select>
       <button onClick={addAllergy} className="col-span-2 px-2 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400">Save</button>
       <input value={allergyDraft.reaction} onChange={e => setAllergyDraft({ ...allergyDraft, reaction: e.target.value })} placeholder="Reaction (e.g. hives, anaphylaxis)" className="col-span-12 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+      {formError && <p role="alert" className="col-span-12 text-xs text-rose-300">{formError}</p>}
     </div>
   );
 }

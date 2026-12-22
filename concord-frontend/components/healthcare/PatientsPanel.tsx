@@ -5,6 +5,7 @@ import { Users, Plus, Search } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows } from '@/components/ui';
+import { InlineNotice, type Notice } from './InlineNotice';
 
 interface Patient {
   id: string; mrn: string; firstName: string; lastName: string;
@@ -13,6 +14,7 @@ interface Patient {
 }
 
 export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => void }) {
+  const [notice, setNotice] = useState<Notice>(null);
   const [list, setList] = useState<Patient[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -62,7 +64,7 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
     setFormError('');
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'patients-create', input: draft });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'That did not work.'), tone: 'error' }); return; }
       setDraft({ firstName: '', lastName: '', dob: '', sex: 'U', phone: '', email: '', insurancePlan: '', insuranceMemberId: '', address: '' });
       setCreating(false);
       await refresh();
@@ -73,7 +75,7 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
   async function removePatient(id: string) {
     try {
       const r = await lensRun({ domain: 'healthcare', action: 'patients-delete', input: { id } });
-      if (r.data?.ok === false) { alert(r.data?.error || 'Could not remove the patient'); return; }
+      if (r.data?.ok === false) { setNotice({ text: String(r.data?.error || 'Could not remove the patient'), tone: 'error' }); return; }
       setConfirmId(null);
       await refresh(q);
     } catch (e) { console.error('[Patients] delete failed', e); }
@@ -91,6 +93,7 @@ export function PatientsPanel({ onSelect }: { onSelect: (patientId: string) => v
 
   return (
     <div className="bg-lattice-deep border border-cyan-500/15 rounded-lg overflow-hidden">
+      <InlineNotice notice={notice} onClose={() => setNotice(null)} />
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <Users className="w-4 h-4 text-cyan-400" />
         <span className="text-sm font-semibold text-gray-200">Patients</span>

@@ -17,9 +17,12 @@ export const SAFE_ID = /^[A-Za-z0-9_-]{1,96}$/;
 export const AUDIO_MAX_BYTES = 1024 * 1024 * 1024; // 1 GB per file
 export const AUDIO_USER_QUOTA = 20 * 1024 * 1024 * 1024; // 20 GB per user
 
+// Checked once at load: whether this box keeps data on the /workspace volume.
+const HAS_WORKSPACE_VOLUME = fs.existsSync("/workspace");
+
 export function defaultAudioRoot() {
   return path.join(
-    process.env.DATA_DIR || (fs.existsSync("/workspace") ? "/workspace/concord-data" : path.join(process.cwd(), "data")),
+    process.env.DATA_DIR || (HAS_WORKSPACE_VOLUME ? "/workspace/concord-data" : path.join(process.cwd(), "data")),
     "studio-audio",
   );
 }
@@ -52,15 +55,16 @@ export function createAudioStore(root = defaultAudioRoot()) {
   return { root: resolvedRoot, under, userDir, projectDir, assetPath };
 }
 
-export function dirBytes(dir) {
+/** Total bytes under a folder. Async so a big audio folder never blocks the server. */
+export async function dirBytes(dir) {
   let total = 0;
-  try {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, ent.name);
-      if (ent.isDirectory()) total += dirBytes(p);
-      else { try { total += fs.statSync(p).size; } catch { /* gone */ } }
-    }
-  } catch { /* missing */ }
+  let entries;
+  try { entries = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return 0; /* missing */ }
+  for (const ent of entries) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) total += await dirBytes(p);
+    else { try { total += (await fs.promises.stat(p)).size; } catch { /* gone */ } }
+  }
   return total;
 }
 

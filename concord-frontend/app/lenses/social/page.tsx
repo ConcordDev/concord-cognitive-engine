@@ -29,9 +29,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { PostRow } from '@/components/social/PostRow';
 import { useReducedMotion } from 'framer-motion';
 import {
-  Activity, Loader2, Plus, Home, Compass, Inbox, User,
+  Activity, Loader2, Plus, Home, Compass, Inbox, User, Users, PenLine,
 } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -43,26 +44,26 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { api } from '@/lib/api/client';
+import '@/components/social/commons/commons.css';
+import { commonsFontVars } from '@/components/social/commons/commonsFonts';
 import { cn } from '@/lib/utils';
 
 import { StoriesBar } from '@/components/social/StoriesBar';
 import { QuickPostComposer } from '@/components/social/QuickPostComposer';
-import { OwnPostDelete } from '@/components/social/OwnPostDelete';
 import { invalidatePostSurfaces } from '@/components/social/invalidate-post-surfaces';
 import { Discovery } from '@/components/social/Discovery';
 import { NotificationBell } from '@/components/social/NotificationBell';
 import { NotificationCenter } from '@/components/social/NotificationCenter';
 import { UserProfile } from '@/components/social/UserProfile';
 import { SuggestedFollows } from '@/components/social/SuggestedFollows';
-import { TrendingTopics } from '@/components/social/TrendingTopics';
-import { FindPeople } from '@/components/social/FindPeople';
+import { ForumSection } from '@/components/forum/ForumSection';
+import { ThreadsRoom } from '@/components/social/ThreadsRoom';
 import { SocialPreferencesForm } from '@/components/social/SocialPreferencesForm';
 import { PushEnableButton } from '@/components/social/PushEnableButton';
+import { TrendingTopics } from '@/components/social/TrendingTopics';
 import { PresenceIndicator } from '@/components/social/PresenceIndicator';
 import { DMIndicator } from '@/components/social/DMIndicator';
-import { StreakIndicator } from '@/components/social/StreakIndicator';
 import { CreatorAnalytics } from '@/components/social/CreatorAnalytics';
-import { UserLink } from '@/components/social/UserLink';
 import { BookmarksList } from '@/components/social/BookmarksList';
 import { ModerationPanel } from '@/components/social/ModerationPanel';
 import { ReelsFeed } from '@/components/reels/ReelsFeed';
@@ -71,11 +72,9 @@ import RoomStage from '@/components/audio-rooms/RoomStage';
 import { DMInbox } from '@/components/social/feed/DMInbox';
 import { RankedFeed } from '@/components/social/RankedFeed';
 import { SocialLists } from '@/components/social/SocialLists';
-import { SocialGroups } from '@/components/social/SocialGroups';
 import { AdminModerationQueue } from '@/components/social/AdminModerationQueue';
-import { PeopleToFollow } from '@/components/social/PeopleToFollow';
+import { FirstTenMinutes } from '@/components/social/FirstTenMinutes';
 import { WelcomeChecklist } from '@/components/social/WelcomeChecklist';
-import { PostMediaCard } from '@/components/social/PostMediaCard';
 import { PublicFallbackFeed } from '@/components/social/PublicFallbackFeed';
 
 import { parseSocialPlace, type SocialPlaceId } from '@/lib/social-places';
@@ -97,6 +96,8 @@ interface FollowingActivityItem {
   dtuId?: string;
   mediaType?: string;
   mediaUrl?: string | null;
+  media?: Array<{ kind: string; url: string; alt?: string }> | null;
+  contentWarning?: string | null;
   sensitiveHidden?: boolean;
   privacy?: string;
   listing?: {
@@ -260,6 +261,8 @@ export default function SocialHubPage() {
   const PLACES: { id: PlaceId | 'create'; label: string; keys: string; icon: typeof Home; badge?: number }[] = [
     { id: 'home', label: 'Home', keys: '1', icon: Home },
     { id: 'explore', label: 'Explore', keys: '2', icon: Compass },
+    { id: 'communities', label: 'Communities', keys: '5', icon: Users },
+    { id: 'threads', label: 'Threads', keys: '6', icon: PenLine },
     { id: 'create', label: 'Create', keys: 'n', icon: Plus },
     { id: 'inbox', label: 'Inbox', keys: '3', icon: Inbox, badge: unreadCount },
     { id: 'you', label: 'You', keys: '4', icon: User },
@@ -317,9 +320,9 @@ export default function SocialHubPage() {
     <LensShell lensId="social" asMain={false}>
       <DepthBadge lensId="social" size="sm" className="ml-2" />
 
-      <div data-lens-theme="social" className="relative min-h-full px-4 overflow-x-clip lg:px-8 pb-28 pt-6">
-        <div className="mx-auto flex max-w-[1120px] gap-5">
-          <nav className="hidden lg:flex w-44 shrink-0 flex-col gap-1 sticky top-6 self-start" aria-label="Social places">
+      <div data-lens-theme="social" className={cn('commons relative min-h-full px-4 overflow-x-clip lg:px-8 pb-40 lg:pb-28 pt-6', commonsFontVars)}>
+        <div className="mx-auto flex max-w-[1180px] gap-5">
+          <nav className="hidden lg:flex w-[220px] shrink-0 flex-col gap-1 sticky top-6 self-start" aria-label="Social places">
             {PLACES.map((t) => {
               const Icon = t.icon;
               const on = t.id === 'create' ? false : view === t.id;
@@ -350,52 +353,57 @@ export default function SocialHubPage() {
           </nav>
 
           <div className="min-w-0 flex-1">
-            {/* Phone nav for the five places. The old fixed-bottom bar sat
-                under the global bottom bar (both fixed bottom-0) — Explore/
-                Create/Inbox/You were unreachable on phones. This top bar
-                reuses the desktop nav's PLACES + onPlace, so it reads and
-                writes the same ?view= URL state. */}
-            <nav
-              data-testid="social-mobile-places"
-              aria-label="Social places"
-              className="mb-3 grid grid-cols-5 gap-1 rounded-2xl border border-white/10 bg-white/[0.03] p-1 lg:hidden"
-            >
-              {PLACES.map((t) => {
+            {/* Phone: four places in a bottom bar, one round compose button.
+                Explore and Inbox sit beside the title so every place stays one tap away. */}
+            <div className="mb-2 flex items-center justify-end gap-2 lg:hidden" data-testid="social-mobile-places">
+              {PLACES.filter((t) => t.id === 'explore' || t.id === 'inbox').map((t) => {
                 const Icon = t.icon;
-                const on = t.id === 'create' ? false : view === t.id;
                 return (
                   <button
                     key={t.id}
                     type="button"
                     onClick={() => onPlace(t.id)}
                     aria-label={t.label}
-                    aria-current={on ? 'page' : undefined}
-                    className={cn(
-                      'relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] transition-colors',
-                      t.id === 'create'
-                        ? 'border border-teal-400/40 font-medium text-teal-300'
-                        : on ? 'bg-white/10 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100',
-                    )}
+                    aria-current={view === t.id ? 'page' : undefined}
+                    className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/10 text-zinc-300"
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {t.label}
-                    {!!t.badge && t.id !== 'create' && (
-                      <span className="absolute right-2 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                    {!!t.badge && (
+                      <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-bold text-white">
                         {t.badge > 99 ? '99+' : t.badge}
                       </span>
                     )}
                   </button>
                 );
               })}
+            </div>
+            <nav aria-label="Social bar" className="commons-bar">
+              {PLACES.filter((t) => ['home', 'communities', 'threads', 'you'].includes(t.id)).map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => onPlace(t.id)}
+                    aria-label={t.label}
+                    aria-current={view === t.id ? 'page' : undefined}
+                  >
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                    {t.label}
+                  </button>
+                );
+              })}
             </nav>
+            <button type="button" className="commons-compose" aria-label="Write a post" onClick={() => onPlace('create')}>
+              <Plus className="h-6 w-6" aria-hidden="true" />
+            </button>
 
             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
               <div className="min-w-0">
-                <h1 className="mb-3 mt-1 font-vault text-3xl leading-tight text-zinc-100 sm:mb-5 sm:text-5xl">Social</h1>
+                <h1 className="commons-title mb-3 mt-1 text-3xl leading-tight sm:mb-5 sm:text-5xl">Social</h1>
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2 sm:gap-3">
                 <PushEnableButton />
-                {currentUserId ? <StreakIndicator userId={currentUserId} /> : null}
                 {currentUserId ? <DMIndicator userId={currentUserId} /> : null}
                 {currentUserId ? (
                   /* Mobile (FIX-social-010): the Inbox place in the phone nav
@@ -413,8 +421,8 @@ export default function SocialHubPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,640px)_320px]">
-              <main id="social-main" className="min-w-0 max-w-[640px] space-y-4">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,600px)_320px]">
+              <main id="social-main" className="min-w-0 max-w-[600px] space-y-4">
                 {/* JOB 7: the tapped post's detail view, opened IN PLACE.
                     The feed below stays mounted but hidden — Back/Escape/
                     close returns to the exact scroll position without a
@@ -438,7 +446,7 @@ export default function SocialHubPage() {
                       <button type="button" role="tab" aria-selected={homeFeed === 'following'} className={subTabClass(homeFeed === 'following')} onClick={() => setHomeFeed('following')}>Following</button>
                       <button type="button" role="tab" aria-selected={homeFeed === 'forYou'} className={subTabClass(homeFeed === 'forYou')} onClick={() => setHomeFeed('forYou')}>For You</button>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-[#111] px-4 py-2.5">
+                    <div className="rounded-2xl border border-white/10 bg-[#111] px-2 py-2">
                       <StoriesBar
                         currentUserId={currentUserId || 'anon'}
                         onCreateStory={() => {
@@ -447,25 +455,12 @@ export default function SocialHubPage() {
                         }}
                       />
                     </div>
-                    <p className="text-sm text-zinc-400">Share something you made...</p>
-                    {currentUserId ? (
+                    {currentUserId ? <FirstTenMinutes currentUserId={currentUserId} /> : null}
+                                        {currentUserId ? (
                       <QuickPostComposer
                         currentUserId={currentUserId}
                         username={me?.user?.username || me?.user?.displayName || null}
                         storyRequest={storyRequest}
-                      />
-                    ) : null}
-                    {currentUserId ? (
-                      <WelcomeChecklist
-                        currentUserId={currentUserId}
-                        fallbackDisplayName={me?.user?.username || me?.user?.displayName || null}
-                        onStartPost={startPost}
-                      />
-                    ) : null}
-                    {currentUserId ? (
-                      <PeopleToFollow
-                        currentUserId={currentUserId}
-                        onOpenProfile={(userId) => router.push(`/lenses/social/u/${encodeURIComponent(userId)}`)}
                       />
                     ) : null}
                     {homeFeed === 'following' ? (
@@ -482,10 +477,10 @@ export default function SocialHubPage() {
 
                 {view === 'explore' && (
                   <>
-                    {currentUserId ? <FindPeople /> : null}
                     <Discovery currentUserId={currentUserId || ''} onOpenPost={openPost} />
-                    <SocialLists />
-                    <SocialGroups currentUserId={currentUserId} />
+                    <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
+                      <TrendingTopics onTopicClick={() => setView('explore')} />
+                    </div>
                     <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
                       <h2 className="mb-2 font-vault text-lg text-zinc-100">Clips</h2>
                       <ReelsFeed />
@@ -499,6 +494,12 @@ export default function SocialHubPage() {
                     </div>
                   </>
                 )}
+
+                {view === 'communities' && (
+                  <ForumSection />
+                )}
+
+                {view === 'threads' && <ThreadsRoom />}
 
                 {view === 'inbox' && (
                   <>
@@ -522,6 +523,13 @@ export default function SocialHubPage() {
 
                 {view === 'you' && (
                   <>
+                    {currentUserId ? (
+                      <WelcomeChecklist
+                        currentUserId={currentUserId}
+                        fallbackDisplayName={me?.user?.username || me?.user?.displayName || null}
+                        onStartPost={startPost}
+                      />
+                    ) : null}
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="inline-flex flex-wrap rounded-full border border-white/10 bg-white/[0.03] p-1" role="tablist" aria-label="You">
                         {([
@@ -567,22 +575,12 @@ export default function SocialHubPage() {
               </main>
 
               <aside className="hidden lg:block space-y-4 lg:sticky lg:top-6 lg:self-start">
-                <div className="rounded-2xl border border-white/10 bg-[#111] p-3">
-                  <h2 className="mb-2 text-sm font-medium text-zinc-200">Live Rooms now</h2>
-                  <RoomList
-                    currentUserId={me?.user?.id || null}
-                    onJoin={(roomId) => setActiveRoomId(roomId)}
-                  />
-                </div>
                 <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Who to follow</h2>
+                  <h2 className="cm-rail-h">Who to follow</h2>
                   <SuggestedFollows currentUserId={currentUserId} />
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <TrendingTopics onTopicClick={() => setView('explore')} />
-                </div>
-                <div className="rounded-2xl border border-white/10 bg-[#111] overflow-hidden">
-                  <h2 className="px-3 pt-3 text-sm font-medium text-zinc-200">Follow packs</h2>
+                  <h2 className="cm-rail-h">Search, lists and packs</h2>
                   <SocialLists />
                 </div>
               </aside>
@@ -699,59 +697,13 @@ function FollowingTimeline({ currentUserId, onFindPeople, onOpenPost }: { curren
       )}
     <ul className="social-reveal-items space-y-2">
       {visible.map(item => (
-        <li
+        <PostRow
           key={item.id}
-          className="relative rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 hover:border-indigo-500/30 transition-colors"
-          style={{ viewTransitionName: socialPostViewTransitionName(item.id) }}
-        >
-          {onOpenPost && (
-            <button
-              type="button"
-              className="absolute inset-0 rounded-lg"
-              aria-label={`Open post${item.content ? ` — ${item.content.slice(0, 80)}` : ''}`}
-              onClick={() => onOpenPost(item.id)}
-            />
-          )}
-          <div className="relative flex items-baseline gap-2 mb-1">
-            <UserLink
-              username={item.username}
-              userId={item.userId}
-              className="text-sm"
-              showFollow
-              currentUserId={currentUserId}
-            />
-            <span className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
-              {item.kind}
-            </span>
-            {item.kind === 'post' && item.privacy === 'private' && (
-              <span className="text-[10px] font-medium text-zinc-300 border border-zinc-700 rounded px-1 py-px">Private</span>
-            )}
-            {item.kind === 'post' && item.privacy === 'followers' && (
-              <span className="text-[10px] font-medium text-zinc-300 border border-zinc-700 rounded px-1 py-px">Followers</span>
-            )}
-            <span className="text-[10px] text-zinc-400 ml-auto">
-              {new Date(item.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
-            </span>
-            {item.kind === 'post' && item.userId === currentUserId && (
-              <OwnPostDelete
-                postId={item.id}
-                onDeleted={() => {
-                  setRemoved((prev) => new Set(prev).add(item.id));
-                  // The row is gone here; reconcile every other surface —
-                  // You > Posts, the profile post count, For You — with the
-                  // server, so no place keeps the deleted post.
-                  void invalidatePostSurfaces(queryClient);
-                }}
-              />
-            )}
-          </div>
-          <p className="text-sm text-zinc-300 leading-snug">{item.content}</p>
-          {item.sensitiveHidden && <p className="mt-1 text-xs text-zinc-400">Sensitive media hidden</p>}
-          {/* Attached Studio track or Marketplace item → real media card
-              (play button, never autoplay) instead of a bare text line.
-              `relative` keeps its controls above the open-post overlay. */}
-          <PostMediaCard className="relative" mediaType={item.mediaType} mediaUrl={item.mediaUrl} listing={item.listing} />
-        </li>
+          raw={item as unknown as Record<string, unknown> & { id: string; userId: string }}
+          currentUserId={currentUserId}
+          onOpenPost={onOpenPost}
+          onChanged={() => { if (item.userId === currentUserId) setRemoved((prev) => new Set(prev).add(item.id)); void invalidatePostSurfaces(queryClient); }}
+        />
       ))}
     </ul>
     </div>
@@ -776,6 +728,8 @@ function SocialPresenceRail() {
     refetchInterval: 30_000,
   });
   const presenceUsers = data?.users || [];
+  // Nobody online is not worth a panel (dossier P3): show nothing, not "(0)".
+  if (presenceUsers.length === 0) return null;
   const PALETTE = ['#06b6d4', '#8b5cf6', '#22c55e', '#f59e0b', '#ec4899'];
   return (
     <div className="p-3">

@@ -15,6 +15,8 @@ import {
   deleteNotification,
   addComment,
   followUser,
+  listFollowRequests,
+  resolveFollowRequest,
   sharePost,
   sendMessage,
   getMessages,
@@ -43,6 +45,7 @@ import {
   listDrafts,
   deleteDraft,
   setSocialPreferences,
+  getSocialPreferences,
   findUserByUsername,
   acceptMessageRequest,
   declineMessageRequest,
@@ -87,9 +90,11 @@ function asAuth(requireAuth) {
   return requireAuth();
 }
 
-function presentNotification(note) {
+function presentNotification(note, db) {
+  const ident = note.fromUserId ? lookupUserIdentity(db, note.fromUserId) : null;
   return {
     ...note,
+    actorName: note.actorName || ident?.displayName || ident?.username || null,
     title: note.title || note.type || "Notification",
     message: note.message || note.content || "",
     actorId: note.actorId || note.fromUserId || null,
@@ -105,9 +110,29 @@ function sendLayer(res, result, okStatus = 200) {
   return res.status(okStatus).json(result);
 }
 
+import { lookupUserIdentity } from "../lib/user-identity.js";
+import { setTestAccount } from "../lib/social-fixtures.js";
+import { resolveAttachments, sendPostMedia } from "../lib/social-media.js";
+import { canonicalSocial } from "../emergent/social-layer.js";
+
 export default function createSocialCoreRoutes({ db, requireAuth }) {
   const router = Router();
   const auth = asAuth(requireAuth);
+
+  // Admin only: mark an account as a test account so its posts leave
+  // the public feeds (For You, Explore, Trending). Dossier step 2.
+  router.post("/admin/test-account", auth, (req, res) => {
+    const role = req.user?.role;
+    const scopes = req.user?.scopes;
+    const isAdmin = role === "admin" || role === "sovereign" || role === "owner" || (Array.isArray(scopes) && scopes.includes("*"));
+    if (!isAdmin) return res.status(403).json({ ok: false, error: "admin only" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    // eslint-disable-next-line no-restricted-syntax -- safe: admin-only (the admin names the account to mark; isAdmin checked above)
+    const userId = String(req.body?.userId || "");
+    if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
+    return sendLayer(res, setTestAccount(canonicalSocial(STATE), userId, req.body?.isTestAccount !== false));
+  });
 
   // Override POST /api/social/post (server.js always 200s {ok:false} and
   // may stamp userId "anon"). Posting never consults brains or an LLM.
@@ -119,6 +144,8 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     const STATE = stateOf();
     if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
     const body = req.body && typeof req.body === "object" ? req.body : {};
+    const att = resolveAttachments(STATE, userId, body.media);
+    if (att.error) return res.status(400).json({ ok: false, error: att.error });
     const result = createPost(STATE, {
       userId,
       content: body.content ?? body.body,
@@ -137,8 +164,20 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
       visibility: body.visibility,
       replyAudience: body.replyAudience,
       sensitive: body.sensitive,
+      contentWarning: body.contentWarning,
+      attachments: att.attachments,
     });
     return sendLayer(res, result);
+  });
+
+  // The file behind a post's image, audio or video. Served only to people
+  // who can see the post, so a followers-only or private post's media is
+  // as private as the post. Dossier step 3.
+  router.get("/post/:postId/media/:mediaId", (req, res) => {
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    const viewerId = req.user?.id || req.actor?.userId || null;
+    return sendPostMedia(STATE, res, { postId: req.params.postId, mediaId: req.params.mediaId, viewerId, range: req.headers.range });
   });
 
   // Owner delete. Mounted ahead of any inline handler so a missing route
@@ -226,7 +265,7 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     const result = getNotifications(STATE, userId, { limit, unreadOnly });
     res.json({
       ok: true,
-      notifications: (result.notifications || []).map(presentNotification),
+      notifications: (result.notifications || []).map((n) => presentNotification(n, db)),
       grouped: groupNotifications(result.notifications),
       total: result.total,
     });
@@ -321,6 +360,24 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
       count: row.count,
     }));
     res.json({ ok: true, topics });
+  });
+
+  router.get("/follow-requests", auth, (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    res.json(listFollowRequests(STATE, userId));
+  });
+
+  router.post("/follow-requests/:requesterId/:action", auth, (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
+    const action = req.params.action;
+    if (action !== "approve" && action !== "deny") return res.status(400).json({ ok: false, error: "action must be approve or deny" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    sendLayer(res, resolveFollowRequest(STATE, userId, req.params.requesterId, action === "approve"));
   });
 
   router.post("/follow", auth, (req, res) => {
@@ -432,6 +489,14 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     sendLayer(res, deleteDraft(STATE, { userId, draftId: req.params.id }));
   });
 
+  router.get("/preferences", auth, (req, res) => {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
+    const STATE = stateOf();
+    if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
+    res.json(getSocialPreferences(STATE, userId));
+  });
+
   router.post("/preferences", auth, (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
@@ -444,6 +509,8 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
       notificationTypes: req.body?.notificationTypes,
       keywordMutes: req.body?.keywordMutes,
       showSensitive: req.body?.showSensitive,
+      privateAccount: req.body?.privateAccount,
+      onboardingDone: req.body?.onboardingDone,
     }));
   });
 
@@ -458,7 +525,15 @@ export default function createSocialCoreRoutes({ db, requireAuth }) {
     if (!userId) return res.status(401).json({ ok: false, error: "auth required" });
     const STATE = stateOf();
     if (!STATE) return res.status(503).json({ ok: false, error: "state unavailable" });
-    res.json(listMessageRequests(STATE, userId));
+    const out = listMessageRequests(STATE, userId);
+    // Name the sender; the request text itself stays unread until it is accepted.
+    if (Array.isArray(out.requests)) {
+      out.requests = out.requests.map((r) => {
+        const ident = lookupUserIdentity(db, r.fromUserId);
+        return { ...r, fromName: ident.displayName || null, fromHandle: ident.username || null };
+      });
+    }
+    res.json(out);
   });
 
   router.post("/dm/requests/accept", auth, (req, res) => {

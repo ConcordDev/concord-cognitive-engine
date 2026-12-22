@@ -73,6 +73,8 @@ if (typeof window !== 'undefined') {
 declare module 'axios' {
   interface AxiosRequestConfig {
     concordBackground?: boolean;
+    /** The caller shows this request's refusal next to the control; no global toast. */
+    inlineError?: boolean;
   }
 }
 
@@ -514,10 +516,17 @@ api.interceptors.request.use(
     // Handler refusals on /api/lens/run are HTTP 4xx with {ok:false, error}.
     // Resolve them so existing callers can read data.ok instead of throwing
     // before the check. 5xx still rejects (and stays in the retry set).
+    // axios merges its defaults into the config before request interceptors run,
+    // so `validateStatus` is always set here: axios's own default (2xx only) is
+    // what arrives unless the caller chose one. Testing `!config.validateStatus`
+    // never fired, every refusal rejected, and the error path dropped the
+    // server's message on the way (fromAxiosError keeps no body).
     if (
       typeof config.url === 'string' &&
       config.url.includes('/api/lens/run') &&
-      !config.validateStatus
+      (!config.validateStatus
+        || config.validateStatus === axios.defaults.validateStatus
+        || config.validateStatus === api.defaults.validateStatus)
     ) {
       config.validateStatus = (status) => status < 500;
     }
@@ -867,7 +876,7 @@ api.interceptors.response.use(
         } else if (toastStatus && toastStatus >= 500 && !isBackgroundFetch && !isGeocoderUnavailableResponse(error)) {
           store.addToast({ type: 'error', message: 'Something went wrong on our end. Please try again.' });
         } else if (toastStatus === 400 && !isBackgroundFetch) {
-          const rejected = rejectedWriteMessage(toastStatus, data, error.config?.method);
+          const rejected = error.config?.inlineError ? null : rejectedWriteMessage(toastStatus, data, error.config?.method);
           if (rejected) store.addToast({ type: 'error', message: rejected });
         } else if (!error.response && !isBackgroundFetch) {
           store.addToast({ type: 'error', message: unreachableApiMessage() });
@@ -1004,14 +1013,20 @@ export async function lensRun<T = any>(
     );
     let node: unknown = res?.data;
     let err: string | null = null;
+    let errMsg: string | null = null;
     // Unwrap while the node is an { ok, result } envelope (tolerates single OR double wrap).
     while (
       node && typeof node === 'object'
       && 'ok' in (node as Record<string, unknown>)
       && 'result' in (node as Record<string, unknown>)
     ) {
-      const n = node as { ok: boolean; result: unknown; error?: string };
-      if (n.ok === false) err = n.error || err;
+      const n = node as { ok: boolean; result: unknown; error?: string; message?: unknown };
+      if (n.ok === false) {
+        err = n.error || err;
+        // Keep the refusal's human words: an { ok:false, result, message }
+        // envelope used to arrive at the caller as the bare code only.
+        if (typeof n.message === 'string' && n.message) errMsg = n.message;
+      }
       node = n.result;
     }
     // Terminal { ok:false, error } (handler error path — no result key).
@@ -1027,7 +1042,7 @@ export async function lensRun<T = any>(
           // The handler's human `message`, carried alongside the machine
           // `error` code (additive — `error` keeps the code for callers
           // that branch on it; `message` is the display text).
-          message: typeof n.message === 'string' ? n.message : null,
+          message: typeof n.message === 'string' ? n.message : errMsg,
           // FIX-wellness-004 (layer 1): a Council rejection's reason /
           // score / minScore reach the panel through lensRun, so the panel
           // can name the rejection (councilRejectSentence) instead of
@@ -1041,7 +1056,7 @@ export async function lensRun<T = any>(
         },
       };
     }
-    return { data: { ok: !err, result: node as T, error: err } };
+    return { data: err ? { ok: false, result: node as T, error: err, message: errMsg } : { ok: true, result: node as T, error: null } };
   } catch (e) {
     const body = (e as { response?: { data?: unknown } })?.response?.data;
     const bodyErr = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;

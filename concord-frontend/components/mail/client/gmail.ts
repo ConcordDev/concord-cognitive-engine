@@ -116,7 +116,7 @@ export const gmail = {
   sendDraft: (draftId: string) => call<{ sent: boolean }>('draft-send', { draftId }),
   deleteDraft: (draftId: string) => call<{ deleted: string }>('draft-delete', { draftId }),
   send: (m: Outgoing) => call<{ sent: boolean; threadId: string | null }>('send', toWire(m)),
-  connect: () => call<{ authorizeUrl: string }>('connect', { redirect: typeof window !== 'undefined' ? window.location.pathname : '/lenses/mail' }),
+  connect: () => call<{ authorizeUrl: string }>('connect', { redirect: typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/lenses/message?view=gmail' }),
 };
 
 function toWire(m: Outgoing): Record<string, unknown> {

@@ -18,6 +18,8 @@
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun, depthCtx } from "./_harness.js";
+import { setSocialPreferences } from "../../lib/social-loop.js";
+import { upsertProfile } from "../../emergent/social-layer.js";
 
 describe("social — posts, replies, reactions, reposts (CRUD round-trips)", () => {
   let ctx;
@@ -97,6 +99,12 @@ describe("social — DM inbox (delivery + unread math)", () => {
     const bob = await depthCtx("social-dm-bob");
     const aliceId = alice.actor.userId;
     const bobId = bob.actor.userId;
+
+    // Since Social step 6a (Dec 18) DMs default to people the recipient
+    // follows; a stranger's message lands as a request instead. Bob accepts
+    // messages from everyone here, so Alice's reach his inbox as unread.
+    upsertProfile(globalThis._concordSTATE, bobId, { displayName: "Bob", isPublic: true });
+    assert.equal(setSocialPreferences(globalThis._concordSTATE, bobId, { dmPolicy: "everyone" }).ok, true);
 
     const sent = await lensRun("social", "sendMessage", { params: { to: bobId, body: "hey bob" } }, alice);
     assert.equal(sent.ok, true);
