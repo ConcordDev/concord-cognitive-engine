@@ -464,11 +464,110 @@ export function parseCsl(text) {
   return { works, skipped };
 }
 
+// ── Zotero RDF in ─────────────────────────────────────────────────────
+
+const TYPE_FROM_ZOTERO = {
+  journalArticle: "article", magazineArticle: "article", newspaperArticle: "article", book: "book", bookSection: "chapter",
+  encyclopediaArticle: "chapter", dictionaryEntry: "chapter", conferencePaper: "conference", thesis: "thesis", report: "report",
+  webpage: "webpage", blogPost: "webpage", forumPost: "webpage", preprint: "preprint", manuscript: "preprint", dataset: "dataset",
+};
+const NOT_A_WORK = new Set(["Attachment", "Memo", "Collection", "Journal", "Series", "UserItem"]);
+const XML_ENTITY = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+const MAX_XML_DEPTH = 60;
+
+const xmlText = (v) => v.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(lt|gt|amp|quot|apos));/gi, (whole, hex, dec, name) => {
+  if (name) return XML_ENTITY[name.toLowerCase()];
+  const code = hex ? parseInt(hex, 16) : Number(dec);
+  return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+});
+
+/** Just enough XML for a reference file: elements, attributes, text. A DOCTYPE's own entities are never expanded. */
+function readXml(text) {
+  const root = { name: "", attrs: {}, kids: [], text: "" };
+  const open = [root];
+  let i = 0;
+  while (i < text.length) {
+    const top = open[open.length - 1];
+    const lt = text.indexOf("<", i);
+    if (lt < 0) break;
+    if (lt > i) top.text += xmlText(text.slice(i, lt));
+    const skipTo = (mark, from) => { const at = text.indexOf(mark, from); return at < 0 ? text.length : at + mark.length; };
+    if (text.startsWith("<!--", lt)) { i = skipTo("-->", lt + 4); continue; }
+    if (text.startsWith("<![CDATA[", lt)) { i = skipTo("]]>", lt + 9); top.text += text.slice(lt + 9, i - 3); continue; }
+    if (text[lt + 1] === "?" || text[lt + 1] === "!") { i = skipTo(">", lt); continue; }
+    const end = text.indexOf(">", lt);
+    if (end < 0) break;
+    i = end + 1;
+    if (text[lt + 1] === "/") {
+      const name = text.slice(lt + 2, end).trim();
+      if (open.length > 1 && top.name === name) open.pop();
+      else return null; // not well formed
+      continue;
+    }
+    const closed = text[end - 1] === "/";
+    const inner = text.slice(lt + 1, closed ? end - 1 : end);
+    const name = inner.match(/^[^\s]+/)?.[0];
+    if (!name) return null;
+    const attrs = {};
+    for (const m of inner.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) if (m[1] === "rdf:about" || m[1] === "rdf:resource") attrs[m[1].slice(4)] = xmlText(m[2] ?? m[3]);
+    const node = { name, attrs, kids: [], text: "" };
+    top.kids.push(node);
+    if (!closed) { if (open.length > MAX_XML_DEPTH) return null; open.push(node); }
+  }
+  return open.length === 1 ? root : null;
+}
+
+const local = (n) => n.name.slice(n.name.indexOf(":") + 1);
+const kidsOf = (n, name) => (n ? n.kids.filter((k) => local(k) === name) : []);
+const textIn = (n, name) => oneLine(kidsOf(n, name)[0]?.text);
+/** A value written straight in the element, or wrapped as <X><rdf:value>. */
+const valueIn = (n) => oneLine(n.text) || oneLine(kidsOf(n.kids[0], "value")[0]?.text);
+
+export function parseZoteroRdf(text) {
+  const root = readXml(String(text).replace(/^\uFEFF/, ""));
+  const rdf = root?.kids.find((k) => local(k) === "RDF");
+  if (!rdf) return { works: [], skipped: [{ key: null, reason: "This isn't a complete RDF file." }] };
+  const byId = new Map(rdf.kids.filter((k) => k.attrs.about).map((k) => [k.attrs.about, k]));
+  const works = []; const skipped = [];
+  for (const it of rdf.kids) {
+    const kind = textIn(it, "itemType");
+    if (NOT_A_WORK.has(local(it)) || kind === "attachment" || kind === "note") continue;
+    if (works.length + skipped.length > MAX_IMPORT_ENTRIES) break;
+    const title = textIn(it, "title");
+    if (!title) { skipped.push({ key: it.attrs.about || null, reason: "No title." }); continue; }
+    const holders = kidsOf(it, "isPartOf").map((p) => p.kids[0] || byId.get(p.attrs.resource)).filter(Boolean);
+    const venue = holders.find((h) => local(h) !== "Series"); // a book's series is not where it was published
+    const ids = [it, ...(venue ? [venue] : [])].flatMap((n) => kidsOf(n, "identifier")).map(valueIn);
+    const from = (name) => textIn(it, name) || textIn(venue, name);
+    const org = kidsOf(it, "publisher")[0];
+    const number = from("number");
+    const work = {
+      title,
+      authorList: (kidsOf(it, "authors")[0]?.kids[0]?.kids || []).map((li) => {
+        const person = li.kids[0]; const family = textIn(person, "surname") || textIn(person, "name"); const given = textIn(person, "givenName") || textIn(person, "givenname");
+        return family ? (given ? { family, given } : { family, given: "", literal: true }) : null;
+      }).filter(Boolean),
+      year: yearOf(textIn(it, "date")),
+      venue: textIn(venue, "title") || textIn(it, "publicationTitle") || textIn(org?.kids[0], "name"),
+      volume: from("volume"), issue: /^arxiv:/i.test(number) ? "" : number, pages: textIn(it, "pages"),
+      doi: (ids.find((v) => /^doi\b/i.test(v)) || "").replace(/^doi:?\s*/i, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, ""),
+      url: ids.find((v) => /^https?:\/\//i.test(v)) || "",
+      arxivId: /^arxiv:/i.test(number) ? number.replace(/^arxiv:\s*/i, "").replace(/\s*\[.*$/, "") : "",
+      abstract: textIn(it, "abstract"), tags: kidsOf(it, "subject").map(valueIn).filter(Boolean),
+      type: TYPE_FROM_ZOTERO[kind] || (local(it) === "Book" ? "book" : "article"),
+    };
+    if (isArxivPreprint({ ...work, journal: work.venue })) work.type = "preprint";
+    works.push(work);
+  }
+  return { works, skipped };
+}
+
 // ── Entry point ───────────────────────────────────────────────────────
 
 export function detectCitationFormat(text) {
   const head = String(text).slice(0, 20_000).replace(/^\uFEFF/, "").trimStart();
   if (/^[[{]/.test(head)) return "csljson";
+  if (/^<(?:\?xml|rdf:RDF|!--)/i.test(head)) return /<rdf:RDF\b/i.test(head) ? "rdf" : null;
   if (/^TY {1,2}- /m.test(head)) return "ris";
   if (/@\s*[a-z]+\s*[{(]/i.test(head)) return "bibtex";
   return null;
@@ -478,8 +577,8 @@ export function detectCitationFormat(text) {
 export function parseCitationFile(text, format) {
   if (String(text).length > MAX_IMPORT_CHARS) return { ok: false, error: "This file is too big. The limit is 5 MB." };
   const fmt = Object.hasOwn(CITATION_FILE_FORMATS, String(format)) ? String(format) : detectCitationFormat(text);
-  if (!fmt) return { ok: false, error: "This doesn't look like a BibTeX, RIS or CSL JSON file." };
-  const { works, skipped } = (fmt === "bibtex" ? parseBibtex : fmt === "ris" ? parseRis : parseCsl)(text);
+  if (!fmt) return { ok: false, error: "This doesn't look like a BibTeX, RIS, CSL JSON or Zotero RDF file." };
+  const { works, skipped } = { bibtex: parseBibtex, ris: parseRis, csljson: parseCsl, rdf: parseZoteroRdf }[fmt](text);
   if (works.length > MAX_IMPORT_ENTRIES) return { ok: false, error: `This file has more than ${MAX_IMPORT_ENTRIES} references. Split it and import the parts.` };
   return { ok: true, format: fmt, works, skipped };
 }

@@ -5,7 +5,7 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerResearchActions from "../domains/research.js";
 import {
-  arxivIdOf, detectCitationFormat, latexToText, parseBibtex, parseCitationFile, parseCsl, parseRis, uniqueKeys,
+  arxivIdOf, detectCitationFormat, latexToText, parseBibtex, parseCitationFile, parseCsl, parseRis, parseZoteroRdf, uniqueKeys,
   MAX_IMPORT_CHARS, MAX_IMPORT_ENTRIES,
 } from "../lib/research/citation-files.js";
 
@@ -185,6 +185,53 @@ describe("files from other apps", () => {
   });
   it("turns LaTeX into plain text without inventing anything", () => {
     assert.equal(latexToText("Erd\\H{o}s, \\L ukasz, stra\\ss e, \\c{c}a, \\unknown{kept}"), "Erdős, Łukasz, straße, ça, kept");
+  });
+});
+
+const rdf = (body) => `<?xml version="1.0"?>\n<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:z="http://www.zotero.org/namespaces/export#" xmlns:bib="http://purl.org/net/biblio#">${body}</rdf:RDF>`;
+const people = (...p) => `<bib:authors><rdf:Seq>${p.map(([a, b]) => `<rdf:li><foaf:Person><foaf:surname>${a}</foaf:surname>${b ? `<foaf:givenName>${b}</foaf:givenName>` : ""}</foaf:Person></rdf:li>`).join("")}</rdf:Seq></bib:authors>`;
+// Laid out the way Zotero's own export writes it: the journal is a separate node, and carries the DOI.
+const ZOTERO = rdf(`
+  <bib:Article rdf:about="https://www.nature.com/articles/nature16961"><z:itemType>journalArticle</z:itemType>
+    <dcterms:isPartOf rdf:resource="urn:issn:0028-0836"/>${people(["Silver", "David"], ["Huang", "Aja"], ["van den Driessche", "George"])}
+    <link:link rdf:resource="#item_3"/><dc:subject>games</dc:subject><dc:subject><z:AutomaticTag><rdf:value>Computer science</rdf:value></z:AutomaticTag></dc:subject>
+    <dc:title>Mastering the game of Go &amp; tree search</dc:title><dcterms:abstract>Line one.\nLine two &#8212; done.</dcterms:abstract><dc:date>2016-01</dc:date>
+    <dc:identifier><dcterms:URI><rdf:value>https://www.nature.com/articles/nature16961</rdf:value></dcterms:URI></dc:identifier><bib:pages>484-489</bib:pages></bib:Article>
+  <bib:Journal rdf:about="urn:issn:0028-0836"><prism:volume>529</prism:volume><dc:title>Nature</dc:title><dc:identifier>DOI 10.1038/nature16961</dc:identifier><prism:number>7587</prism:number><dc:identifier>ISSN 0028-0836</dc:identifier></bib:Journal>
+  <z:Attachment rdf:about="#item_3"><z:itemType>attachment</z:itemType><dc:title>Full Text PDF</dc:title></z:Attachment>
+  <bib:Memo rdf:about="#item_9"><rdf:value>&lt;p&gt;my note&lt;/p&gt;</rdf:value></bib:Memo>
+  <bib:Document rdf:about="http://arxiv.org/abs/1706.03762"><z:itemType>preprint</z:itemType>${people(["Vaswani", "Ashish"], ["Google Brain"])}<dc:title>Attention Is All You Need</dc:title><dc:date>June 12, 2017</dc:date><prism:number>arXiv:1706.03762 [cs.CL]</prism:number></bib:Document>
+  <bib:Book rdf:about="urn:isbn:1"><z:itemType>book</z:itemType><dcterms:isPartOf><bib:Series><dc:title>A series</dc:title></bib:Series></dcterms:isPartOf><dc:publisher><foaf:Organization><foaf:name>MIT Press</foaf:name></foaf:Organization></dc:publisher><dc:title>Deep Learning</dc:title></bib:Book>
+  <bib:Article rdf:about="#item_12"><z:itemType>journalArticle</z:itemType></bib:Article>
+  <z:Collection rdf:about="#collection_1"><dc:title>Thesis</dc:title><dcterms:hasPart rdf:resource="urn:isbn:1"/></z:Collection>`);
+
+describe("Zotero RDF in", () => {
+  it("brings every creator and detail, and leaves out attachments, notes and folders", () => {
+    const { works, skipped } = parseZoteroRdf(ZOTERO);
+    assert.deepEqual(works.map((w) => [w.title, w.type, w.venue, w.year]), [["Mastering the game of Go & tree search", "article", "Nature", 2016], ["Attention Is All You Need", "preprint", "", 2017], ["Deep Learning", "book", "MIT Press", null]]);
+    assert.deepEqual(works[0].authorList.map((a) => [a.family, a.given]), [["Silver", "David"], ["Huang", "Aja"], ["van den Driessche", "George"]]);
+    const { volume, issue, pages, doi, url, abstract, tags } = works[0];
+    assert.deepEqual({ volume, issue, pages, doi, url, abstract, tags }, { volume: "529", issue: "7587", pages: "484-489", doi: "10.1038/nature16961", url: "https://www.nature.com/articles/nature16961", abstract: "Line one. Line two — done.", tags: ["games", "Computer science"] });
+    assert.equal(works[1].arxivId, "1706.03762"); assert.equal(works[1].authorList[1].literal, true);
+    assert.deepEqual(skipped, [{ key: "#item_12", reason: "No title." }]);
+  });
+  it("adds them to the library once, and matches a paper already there", () => {
+    add(ann, GO);
+    const first = call("library-import", ann, { content: ZOTERO }).result; assert.equal(first.format, "rdf"); assert.equal(first.added, 2); assert.equal(first.duplicates, 1);
+    const again = call("library-import", ann, { content: ZOTERO }).result; assert.equal(again.added, 0); assert.equal(again.duplicates, 3);
+    const book = call("reference-list", ann).result.references.find((r) => r.title === "Deep Learning"); assert.equal(book.year, null); assert.equal(book.citationCount, null);
+    const page = (who) => call("library-import", ann, { content: `@misc{a, title={Home page}, author={${who}, A}}` }).result.added;
+    const hand = call("reference-add", ann, { title: "By hand", year: null }).result.reference; assert.equal(hand.year, null);
+    assert.equal(call("reference-update", ann, { id: hand.id, year: "" }).result.reference.year, null); assert.equal(call("reference-update", ann, { id: hand.id, year: "1999" }).result.reference.year, 1999);
+    assert.deepEqual([page("Ng"), page("Ng"), page("Ito")], [1, 0, 1]);
+  });
+  it("does not trust the file: no entity tricks, no broken files half read, no stall", () => {
+    const bomb = `<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "boom">]>${rdf("<bib:Book><dc:title>&a;&#xD800;</dc:title></bib:Book>").slice(21)}`;
+    assert.equal(parseZoteroRdf(bomb).works[0].title, "&a;&#xD800;");
+    for (const bad of [ZOTERO.slice(0, 900), rdf("<a></b>"), rdf("<a>".repeat(5000) + "</a>".repeat(5000))]) { assert.equal(parseZoteroRdf(bad).works.length, 0); assert.match(parseZoteroRdf(bad).skipped[0].reason, /isn't a complete RDF/); }
+    assert.match(parseCitationFile("<?xml version='1.0'?><html/>").error, /doesn't look like/);
+    const started = Date.now(); parseZoteroRdf(rdf("<".repeat(400_000))); parseZoteroRdf(rdf(`<a ${"x=".repeat(200_000)}>`)); parseZoteroRdf(rdf("<!--".repeat(100_000)));
+    assert.ok(Date.now() - started < 3000, `took ${Date.now() - started}ms`);
   });
 });
 

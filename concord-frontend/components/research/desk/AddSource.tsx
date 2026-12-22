@@ -9,8 +9,8 @@ import { call, checkSource, looksLikeIdentifier, lookupError, putSource, uploadP
 import { firstPageText, identifiersIn, titleIsOnPage } from './pdf';
 import { refreshLibrary } from './SearchPane';
 
-const FILES = '.pdf,.bib,.bibtex,.ris,.nbib,.json,application/pdf';
-const MAX_TEXT = 8 * 1024 * 1024;
+const FILES = '.pdf,.bib,.bibtex,.ris,.nbib,.rdf,.json,application/pdf';
+const MAX_TEXT = 5 * 1024 * 1024;
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
 /** Which paper a PDF is, from the DOI or arXiv number on its first page. */
@@ -39,14 +39,15 @@ export async function bringIn(files: File[], qc: ReturnType<typeof useQueryClien
       last = reference.id;
       if (known) void checkSource(qc, reference.id);
       onSay(known ? `${file.name} is “${known.title}”. It’s in your library.` : `${file.name} is in your library. Concord couldn’t tell which paper it is, so add its DOI with Edit.`);
-    } else if (file.size > MAX_TEXT) onSay(`${file.name} is too big. Split it into files under 8 MB.`);
+    } else if (file.size > MAX_TEXT) onSay(`${file.name} is too big. Split it into files under 5 MB.`);
     else {
       onSay(`Reading ${file.name}`);
-      const r = await call<{ added: number; duplicates: number; skipped: number; references: Source[] }>('library-import', { content: await file.text() });
+      const r = await call<{ added: number; duplicates: number; skipped: { reason: string }[]; references: Source[] }>('library-import', { content: await file.text() });
       if (!r.ok || !r.result) { onSay(`${file.name}: ${r.error || 'couldn’t be read'}`); continue; }
       const { added, duplicates, skipped, references } = r.result;
       last = references?.[0]?.id || last;
-      onSay([`${file.name}: ${many(added, 'source')} added`, duplicates ? `${many(duplicates, 'was', 'were')} already here` : '', skipped ? `${many(skipped, 'entry', 'entries')} had no title and ${skipped === 1 ? 'was' : 'were'} left out` : ''].filter(Boolean).join(', '));
+      if (!added && !duplicates && skipped.length === 1 && skipped[0].reason !== 'No title.') { onSay(`${file.name}: ${skipped[0].reason}`); continue; }
+      onSay([`${file.name}: ${many(added, 'source')} added`, duplicates ? `${many(duplicates, 'was', 'were')} already here` : '', skipped.length ? `${many(skipped.length, 'entry', 'entries')} had no title and ${skipped.length === 1 ? 'was' : 'were'} left out` : ''].filter(Boolean).join(', '));
     }
   }
   await refreshLibrary(qc);
@@ -107,7 +108,7 @@ export function AddSource({ open, onClose, onAdded, start = '' }: { open: boolea
           </LensForm>
           <label className="rs-drop rs-file" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); void files(e.dataTransfer.files); }}>
             <strong>Choose files, or drop them here</strong>
-            <span>PDFs, or a library exported from Zotero, Mendeley or EndNote (.bib, .ris or .json)</span>
+            <span>PDFs, or a library exported from Zotero, Mendeley or EndNote (.bib, .ris, .rdf or .json)</span>
             <input type="file" multiple accept={FILES} disabled={busy} onChange={(e) => { void files(e.target.files).then(() => undefined); }} />
           </label>
           {said.length ? <ul className="rs-list" role="status">{said.map((s, i) => <li key={i}>{s}</li>)}</ul> : null}

@@ -49,7 +49,7 @@ describe('adding a source', () => {
   });
   const give = (...files: File[]) => fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files } });
   it('brings in a reference file and says what it left out', async () => {
-    open(); server.on['library-import'] = () => good({ added: 3, duplicates: 1, skipped: 2, references: [] });
+    open(); server.on['library-import'] = () => good({ added: 3, duplicates: 1, skipped: [{ key: 'a', reason: 'No title.' }, { key: null, reason: 'No title.' }], references: [] });
     give(new File(['@article{}'], 'zotero.bib'));
     expect(await screen.findByText('zotero.bib: 3 sources added, 1 was already here, 2 entries had no title and were left out')).toBeInTheDocument();
   });

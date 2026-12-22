@@ -14,6 +14,9 @@ import {
   CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
 } from "../lib/research/citation-files.js";
 
+/** Unknown stays unknown: Number(null) is 0, which would file a paper under the year 0. */
+const numberOrNull = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
+
 export default function registerResearchActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("research", "vision", async (ctx, artifact, _params) => {
@@ -1071,13 +1074,13 @@ export default function registerResearchActions(registerLensAction) {
     // answering with the existing record beats filing a twin by hand.
     const dup = findDuplicateRef(rfListB(s.references, rfAid(ctx)), {
       doi: params.doi, title,
-      year: Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null,
+      year: numberOrNull(params.year),
     });
     if (dup) return { ok: true, result: { reference: dup, duplicate: true } };
     const ref = {
       id: rfId("ref"), title,
       authors: rfClean(params.authors, AUTHORS_MAX) || null,
-      year: Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null,
+      year: numberOrNull(params.year),
       type: REF_TYPES.includes(String(params.type).toLowerCase()) ? String(params.type).toLowerCase() : "article",
       journal: rfClean(params.journal, 200) || null,
       volume: rfClean(params.volume, 40) || null,
@@ -1147,7 +1150,7 @@ export default function registerResearchActions(registerLensAction) {
     const before = checkedFacts(ref);
     if (params.title != null) { const t = rfClean(params.title, 400); if (t) ref.title = t; }
     if (params.authors != null) { ref.authors = rfClean(params.authors, AUTHORS_MAX) || null; delete ref.authorList; }
-    if (params.year != null) ref.year = Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null;
+    if (params.year != null) ref.year = numberOrNull(params.year);
     if (params.journal != null) ref.journal = rfClean(params.journal, 200) || null;
     if (params.doi != null) ref.doi = rfClean(params.doi, 120) || null;
     if (params.abstract != null) ref.abstract = rfClean(params.abstract, 4000) || null;
@@ -1960,6 +1963,8 @@ export default function registerResearchActions(registerLensAction) {
       const rYear = Number.isFinite(rYearRaw) ? Math.round(rYearRaw) : null;
       if (year != null && rYear != null && year === rYear) return r;
       if (doi && !rDoi) return r;
+      // Web pages often have no date: the same title by the same first author, both undated, is the same page.
+      if (!year && !rYear && cand?.authorList && (cand.authorList[0]?.family || "") === (r.authorList?.[0]?.family || "")) return r;
     }
     return null;
   }
@@ -1985,7 +1990,7 @@ export default function registerResearchActions(registerLensAction) {
     const title = rfClean(w?.title, 400);
     if (!title) return null;
     const list = rfListB(s.references, rfAid(ctx));
-    const dup = findDuplicateRef(list, { doi: w.doi, title, year: w.year });
+    const dup = findDuplicateRef(list, { doi: w.doi, title, year: w.year, authorList: w.authorList });
     if (dup) {
       // FIX-research-007 (return leg): a record filed before the locator
       // fix carries null volume/issue/pages — a re-import of the same work
@@ -2006,7 +2011,7 @@ export default function registerResearchActions(registerLensAction) {
       id: rfId("ref"), title,
       authors: rfClean(authors, AUTHORS_MAX) || null,
       ...(authorList ? { authorList } : {}),
-      year: Number.isFinite(Number(w.year)) ? Math.round(Number(w.year)) : null,
+      year: numberOrNull(w.year),
       type: w.source === "arxiv" ? "preprint" : REF_TYPES.includes(w.type) ? w.type : "article",
       ...(arxivIdOf(w) ? { arxivId: arxivIdOf(w) } : {}),
       ...(/^[a-z-]+(\.[A-Za-z-]+)?$/.test(w.primaryClass || "") ? { primaryClass: w.primaryClass } : {}),
@@ -2021,7 +2026,7 @@ export default function registerResearchActions(registerLensAction) {
       tags: normTags(tags),
       status: "to_read",
       relatedIds: [],
-      citationCount: Number.isFinite(Number(w.citationCount)) ? Number(w.citationCount) : null,
+      citationCount: numberOrNull(w.citationCount),
       createdAt: rfNow(),
     };
     list.push(ref);
