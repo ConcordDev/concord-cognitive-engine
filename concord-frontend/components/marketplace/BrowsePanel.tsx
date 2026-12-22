@@ -29,6 +29,7 @@ import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { useEvent } from '@/lib/realtime/event-bus';
 import type { DTU } from '@/lib/api/generated-types';
 import { cn } from '@/lib/utils';
+import { EmptyShop } from './EmptyShop';
 import { ItemCard, WaveformBars, starRating } from './ItemCard';
 import { useMarketplace } from './MarketplaceProvider';
 import {
@@ -87,6 +88,10 @@ export function BrowsePanel() {
   const marketArtifacts = marketDTUs.filter((d: DTU) => d.artifact);
   const showGridSkeleton = m.isBrowseLoading && m.allItems.length === 0;
   const featured = m.featuredItems[m.featuredIdx];
+  // Nothing in the whole shop, not just nothing for these filters.
+  const nothingListed =
+    !m.isBrowseLoading && !m.browseHasError && m.allItems.length === 0 && m.search === '' && m.category === CATEGORIES[0].id;
+  const hasActivity = recentTrades.length > 0 || recentListings.length > 0;
 
   return (
     <motion.div
@@ -190,6 +195,9 @@ export function BrowsePanel() {
           </div>
         )}
 
+        {nothingListed && <EmptyShop onList={() => { m.setTab('sell'); m.setShowNewListing(true); }} />}
+
+        {!nothingListed && (<>
         <div className="flex items-center gap-2 flex-wrap">
           {CATEGORIES.map((c) => (
             <button
@@ -246,7 +254,7 @@ export function BrowsePanel() {
                 'p-2 rounded-l-lg transition-colors',
                 m.viewMode === 'grid' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white'
               )}
-              aria-label="Grid3 x3"
+              aria-label="Grid view"
             >
               <Grid3X3 className="w-4 h-4" />
             </button>
@@ -330,6 +338,7 @@ export function BrowsePanel() {
         )}
 
         <MarketplaceTab domain="marketplace" className="mt-6" />
+        </>)}
 
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 mt-6">
           {marketArtifacts.length > 0 && (
@@ -373,7 +382,7 @@ export function BrowsePanel() {
                 regularDTUs={regularDTUs}
                 tierDistribution={tierDistribution}
                 onPublish={(dtu) => publishDTU({ dtuId: dtu.id })}
-                title="Marketplace DTUs"
+                title="Saved from Marketplace"
               />
             </div>
             <div className="mt-4">
@@ -390,7 +399,7 @@ export function BrowsePanel() {
               compact
             />
           )}
-          {m.deferredReady && (
+          {m.deferredReady && !nothingListed && (
             <div className="lg:col-span-4 rounded-xl border border-lattice-border bg-lattice-void/40 p-4">
               <TrendingListings />
             </div>
@@ -398,6 +407,7 @@ export function BrowsePanel() {
         </div>
       </div>
 
+      {(!nothingListed || hasActivity) && (
       <div className="w-full shrink-0 space-y-4 lg:sticky lg:top-4 lg:w-72">
         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2">
           <div className="flex items-center gap-2 text-xs text-gray-400 font-medium">
@@ -427,7 +437,7 @@ export function BrowsePanel() {
                 <span className="truncate">{l.title || l.dtuId}</span>
               </motion.div>
             ))}
-            {recentTrades.length === 0 && recentListings.length === 0 && (
+            {!hasActivity && (
               <p className="text-xs text-gray-400 italic">Waiting for activity...</p>
             )}
           </div>
@@ -439,6 +449,7 @@ export function BrowsePanel() {
           </>
         )}
       </div>
+      )}
     </motion.div>
   );
 }

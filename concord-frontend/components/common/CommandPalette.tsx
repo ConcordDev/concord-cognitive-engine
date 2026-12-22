@@ -34,72 +34,24 @@ import { cn } from '@/lib/utils';
 // FIX-crafting-007: the palette renders the current lens's registered
 // commands as findable actions (see lensActions below).
 import { useKeyboardOptional, type Shortcut } from '@/lib/keyboard';
+import { scoreEntry, WEAK_MATCH } from '@/lib/palette-search';
 
 // ── Fuzzy matching ──────────────────────────────────────────────
 
 /**
- * Simple fuzzy match: checks whether every character in the query
- * appears in order within the target string (case-insensitive).
- * Returns a score (lower = better) or -1 for no match.
- */
-function fuzzyScore(query: string, target: string): number {
-  const q = query.toLowerCase();
-  const t = target.toLowerCase();
-
-  let qi = 0;
-  let score = 0;
-  let lastMatchIndex = -1;
-
-  for (let ti = 0; ti < t.length && qi < q.length; ti++) {
-    if (t[ti] === q[qi]) {
-      // Bonus for consecutive matches
-      score += ti === lastMatchIndex + 1 ? 0 : ti - (lastMatchIndex + 1);
-      lastMatchIndex = ti;
-      qi++;
-    }
-  }
-
-  // All query chars must be found
-  if (qi < q.length) return -1;
-
-  return score;
-}
-
-/**
- * Score a lens entry against a query. Checks name, keywords, and description.
- * Returns the best (lowest) score, or -1 if no match.
+ * Score a lens entry against a query over name, keywords and description
+ * (lib/palette-search). Real words win; fuzzyScore (every query letter in order
+ * inside one word) is only the fallback for typos. Returns the best (lowest) score, or -1 if no match.
  */
 function scoreLens(lens: LensEntry, query: string): number {
-  if (!query) return 0;
+  const s = scoreEntry(lens, query);
+  // Panels are pieces of a lens: list them after the lenses that match as well.
+  return s !== -1 && query && lens.id.startsWith('panel:') ? s + 6 : s;
+}
 
-  const nameScore = fuzzyScore(query, lens.name);
-  const descScore = fuzzyScore(query, lens.description);
-
-  // Check keywords
-  let bestKeywordScore = -1;
-  if (lens.keywords) {
-    for (const kw of lens.keywords) {
-      const s = fuzzyScore(query, kw);
-      if (s !== -1 && (bestKeywordScore === -1 || s < bestKeywordScore)) {
-        bestKeywordScore = s;
-      }
-    }
-  }
-
-  // Exact prefix match on name gets top priority
-  if (lens.name.toLowerCase().startsWith(query.toLowerCase())) {
-    return 0;
-  }
-
-  // Pick the best score across all fields, with name weighted best
-  const scores = [
-    nameScore !== -1 ? nameScore : Infinity,
-    bestKeywordScore !== -1 ? bestKeywordScore + 5 : Infinity,
-    descScore !== -1 ? descScore + 10 : Infinity,
-  ];
-
-  const best = Math.min(...scores);
-  return best === Infinity ? -1 : best;
+/** A lens action has only its description to match on. */
+function scoreAction(description: string, query: string): number {
+  return scoreEntry({ name: description, description: '' }, query);
 }
 
 // ── Component ───────────────────────────────────────────────────
@@ -417,28 +369,23 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   // The current lens's commands, scored the same way as lenses so the
   // best match — a piece's exact name scores 0 — sorts first across
   // both kinds (see flatItems below).
-  const scoredActions = useMemo(() => {
+  const allScoredActions = useMemo(() => {
     if (!lensId) return [] as { shortcut: Shortcut; score: number }[];
     const q = query.trim();
     const prefix = `lens:${lensId}:`;
     const scored: { shortcut: Shortcut; score: number }[] = [];
     for (const shortcut of keyboard?.shortcuts ?? []) {
       if (!shortcut.id.startsWith(prefix)) continue;
-      const s = q ? fuzzyScore(q, shortcut.description) : 0;
+      const s = q ? scoreAction(shortcut.description, q) : 0;
       if (s !== -1) scored.push({ shortcut, score: s });
     }
     scored.sort((a, b) => a.score - b.score);
     return scored;
   }, [keyboard, lensId, query]);
-  const lensActions = useMemo(
-    () => scoredActions.map((s) => s.shortcut),
-    [scoredActions],
-  );
-
   // Filtered + scored results
   // FIX-crafting-007: keep the scores — flatItems merges lenses and
   // lens actions by score so an exact piece-name match sorts first.
-  const scoredResults = useMemo(() => {
+  const allScoredResults = useMemo(() => {
     if (!query.trim()) return allLenses.map((lens) => ({ lens, score: 0 }));
 
     const scored: { lens: LensEntry; score: number }[] = [];
@@ -452,6 +399,20 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     scored.sort((a, b) => a.score - b.score);
     return scored;
   }, [query, allLenses]);
+  // Loose letter matches are guesses: list them only when nothing — lens or
+  // action — matched on real words.
+  const [scoredResults, scoredActions] = useMemo(() => {
+    const anyReal = [...allScoredResults, ...allScoredActions].some((m) => m.score < WEAK_MATCH);
+    if (!anyReal) return [allScoredResults, allScoredActions];
+    return [
+      allScoredResults.filter((m) => m.score < WEAK_MATCH),
+      allScoredActions.filter((m) => m.score < WEAK_MATCH),
+    ];
+  }, [allScoredResults, allScoredActions]);
+  const lensActions = useMemo(
+    () => scoredActions.map((s) => s.shortcut),
+    [scoredActions],
+  );
   const results = useMemo(
     () => scoredResults.map((s) => s.lens),
     [scoredResults],
@@ -459,7 +420,14 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
 
   // Group results by category for display
   const groupedResults = useMemo(() => {
-    const groups: { category: LensCategory; label: string; color: string; lenses: LensEntry[] }[] = [];
+    // While searching, one best-first list: grouping by category put a weak
+    // match above a better one, and made the arrow keys jump around.
+    if (query.trim()) {
+      return results.length
+        ? [{ category: 'search', label: 'Best matches', color: 'text-gray-400', lenses: results }]
+        : [];
+    }
+    const groups: { category: string; label: string; color: string; lenses: LensEntry[] }[] = [];
     const categoryMap = new Map<LensCategory, LensEntry[]>();
 
     for (const lens of results) {
@@ -482,7 +450,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     }
 
     return groups;
-  }, [results]);
+  }, [query, results]);
 
   // FIX-crafting-007: one flat list drives selection — lenses and the
   // current lens's actions merged by score, so ArrowUp/Down and Enter

@@ -1,0 +1,62 @@
+/*
+ * Paper: The Margin. Ivory paper with a ruled margin, graphite, and one indigo
+ * ink for actions. The look Research takes too (Paper folds into it):
+ * docs/lens-specs/research-product-sheet.md, section 3.
+ */
+
+.skin-margin {
+  --sk-ground: #fbf8ef;
+  --sk-card: #fffdf7;
+  --sk-card-2: #f3eedf;
+  --sk-field: #fffefa;
+  --sk-rule: #d5dae0;
+  --sk-rule-2: #aab3bd;
+  --sk-text: #24262a;
+  --sk-muted: #5b6068;
+  --sk-accent: #3b3a99;
+  --sk-on-accent: #ffffff;
+  --sk-accent-text: #3b3a99;
+  --sk-good: #256b43;
+  --sk-warn: #885200;
+  --sk-bad: #a8281f;
+  --lattice-void-rgb: 255 253 247; --lattice-deep-rgb: 255 253 247; --lattice-surface-rgb: 255 253 247; --lattice-elevated-rgb: 243 238 223;
+  --lattice-bg-rgb: 255 253 247; --lattice-base-rgb: 255 253 247; --lattice-border-rgb: 213 218 224; --lattice-edge-rgb: 213 218 224; --lattice-text-rgb: 36 38 42;
+  --sk-margin: #c9808a;
+  --sk-display: var(--mg-display, 'Source Serif 4', Georgia), serif;
+  --sk-ui: var(--mg-ui, 'Instrument Sans'), system-ui, sans-serif;
+  --sk-mono: var(--mg-mono, 'IBM Plex Mono'), ui-monospace, monospace;
+  --sk-heading: var(--sk-display);
+}
+
+@media (prefers-color-scheme: dark) {
+  .skin-margin {
+    --sk-ground: #191a1d;
+    --sk-card: #222327;
+    --sk-card-2: #2b2d32;
+    --sk-field: #1d1e22;
+    --sk-rule: #3a3f47;
+    --sk-rule-2: #59606b;
+    --sk-text: #efece2;
+    --sk-muted: #aeb2b9;
+    --sk-accent: #a9a8ff;
+    --sk-on-accent: #16163a;
+    --sk-accent-text: #b7b6ff;
+    --sk-good: #7fcf9d;
+    --sk-warn: #e8b765;
+    --sk-bad: #f29a92;
+    --lattice-void-rgb: 34 35 39; --lattice-deep-rgb: 34 35 39; --lattice-surface-rgb: 34 35 39; --lattice-elevated-rgb: 43 45 50;
+    --lattice-bg-rgb: 34 35 39; --lattice-base-rgb: 34 35 39; --lattice-border-rgb: 58 63 71; --lattice-edge-rgb: 58 63 71; --lattice-text-rgb: 239 236 226;
+  }
+}
+
+/* The ruled margin, on screens wide enough to have one. */
+@media (min-width: 1024px) {
+  .skin-margin { background-image: linear-gradient(90deg, transparent 71px, var(--sk-margin) 71px 72px, transparent 72px); }
+  .skin-margin > [data-lens-theme] { padding-left: 104px; }
+}
+.skin-margin h1 { font-size: clamp(2.5rem, 5vw, 3.5rem) !important; font-weight: 600; letter-spacing: -0.02em; }
+.skin-margin nav[aria-label="Paper views"] { display: flex; border-radius: 0; border-width: 0 0 1px; background: none !important; padding: 0; gap: 20px; }
+.skin-margin nav[aria-label="Paper views"] > button { border-radius: 0; padding-inline: 2px; min-height: 44px; background: none !important; border-bottom: 2px solid transparent; }
+.skin-margin nav[aria-label="Paper views"] > [aria-current="page"] { color: var(--sk-accent-text) !important; border-bottom-color: var(--sk-accent-text); font-weight: 600; }
+.skin-margin :is(.rounded-xl, .rounded-2xl, .rounded-lg) { border-radius: 2px; }
+.skin-margin nav kbd { display: none !important; }

@@ -115,7 +115,7 @@ const TRIGGER_PREVIEWS: Record<string, {
     color: 'text-blue-400',
     bgColor: 'bg-blue-950/40',
     borderColor: 'border-blue-500/30',
-    exampleMessage: 'I found something interesting in your healthcare domain: "New CRISPR Therapy Results" scored 85 on the CRETI scale. Want to take a look?',
+    exampleMessage: 'I found something you might like in Healthcare: "New CRISPR Therapy Results". It scored 85 for quality. Want to take a look?',
   },
   citationAlert: {
     icon: Quote,

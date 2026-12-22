@@ -104,7 +104,7 @@ describe('FIX-fork-011 — RepoWatchlist shows what the feed ingested', () => {
     });
     render(<RepoWatchlist />);
     expect(await screen.findByText('Issues on nodejs/node by hubot')).toBeTruthy();
-    expect(screen.getByText(/Ingested from the feed/)).toBeTruthy();
+    expect(screen.getByText(/Events saved from the feed/)).toBeTruthy();
   });
 });
 

@@ -21,7 +21,6 @@ vi.mock('@/components/lens/LensShell', () => ({
 vi.mock('@/components/atlas/GraphView', () => ({ GraphView: () => React.createElement('div') }));
 
 import LiteraryLensPage from '@/app/lenses/literary/page';
-import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useDepthBadge, setDepthBadgeRuntimeOverride } from '@/hooks/useDepthBadge';
 import { badgeOverrideFor } from '@/components/literary/useCorpusStats';
 
@@ -91,15 +90,13 @@ describe('literary — empty library', () => {
     expect(screen.queryByText(EMPTY)).toBeNull();
   });
 
-  it('badge: "Real" while loading/populated, "Library empty" when empty, unavailable on error, cleared on unmount', async () => {
-    const chip = () => <DepthBadge lensId="literary" size="sm" inToolbar />;
+  it('tier: the page reports an empty library to the store and clears it on unmount', async () => {
     mockStats(() => reply({ ok: true, sources: 0, chunks: 0, embedded: 0 }));
-    const { unmount } = render(<><LiteraryLensPage />{chip()}</>);
-    await waitFor(() => expect(screen.getAllByText('Library empty').length).toBeGreaterThan(0));
-    expect(screen.queryByText('Real')).toBeNull();
+    const tier = renderHook(() => useDepthBadge('literary'));
+    const { unmount } = render(<LiteraryLensPage />);
+    await waitFor(() => expect(tier.result.current?.label).toBe('Library empty'));
     unmount();
-    const after = renderHook(() => useDepthBadge('literary')).result.current;
-    expect(after?.label).toBe('Real');
+    await waitFor(() => expect(tier.result.current?.label).toBe('Real'));
   });
 
   it('badge override helper and store are contained', () => {

@@ -125,6 +125,11 @@ vi.mock('next/font/google', () => {
     Sometype_Mono: face('Sometype Mono'),
     // Operations — the Departure Board (components/operations/app/departureFonts.ts)
     Archivo_Narrow: face('Archivo Narrow'),
+    // Fitness, Paper, Finance and Welding looks (components/lens/skins/*.ts)
+    Anton: face('Anton'),
+    Rubik: face('Rubik'),
+    Roboto_Mono: face('Roboto Mono'),
+    Besley: face('Besley'),
   };
 });
 
