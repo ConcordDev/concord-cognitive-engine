@@ -4,51 +4,63 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { WorkspaceTabs, type WorkspaceTab } from './WorkspaceTabs';
 
 const TABS: WorkspaceTab[] = [
-  { id: 'finance', label: 'Finance', path: '/lenses/finance' },
-  { id: 'markets', label: 'Markets', path: '/lenses/markets' },
-  { id: 'market', label: 'Market', path: '/lenses/market' },
-  { id: 'wallet', label: 'Wallet', path: '/lenses/wallet' },
-  { id: 'staking', label: 'Staking', path: '/lenses/staking' },
-  { id: 'insurance', label: 'Insurance', path: '/lenses/insurance' },
-  { id: 'billing', label: 'Billing', path: '/lenses/billing' },
-];
+  'Finance', 'Markets', 'Market', 'Wallet', 'Staking', 'Insurance', 'Billing',
+].map((label) => ({ id: label.toLowerCase(), label, path: `/lenses/${label.toLowerCase()}` }));
 
-function setMetrics(el: HTMLElement, clientWidth: number, scrollWidth: number, scrollLeft: number) {
-  Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => clientWidth });
-  Object.defineProperty(el, 'scrollWidth', { configurable: true, get: () => scrollWidth });
-  Object.defineProperty(el, 'scrollLeft', { configurable: true, get: () => scrollLeft });
-}
+const props = { tabs: TABS, activePath: '/lenses/finance', label: 'Finance workspace navigation' };
+const button = () => screen.getByRole('button', { name: 'More in Finance' });
 
-describe('WorkspaceTabs scroll cue (FIX-finance-011)', () => {
-  it('fades the right edge while tabs sit off-screen, and clears at the scroll end', () => {
-    render(<WorkspaceTabs tabs={TABS} activePath="/lenses/finance" label="Finance workspace navigation" />);
-    const nav = screen.getByRole('navigation', { name: 'Finance workspace navigation' });
-
-    // 390px finance strip: 151px visible of a 498px strip.
-    setMetrics(nav, 151, 498, 0);
-    fireEvent.scroll(nav);
-    expect(nav).toHaveAttribute('data-fade-right', 'true');
-
-    // Scrolled to the end: Billing reachable, cue clears.
-    setMetrics(nav, 151, 498, 347);
-    fireEvent.scroll(nav);
-    expect(nav).not.toHaveAttribute('data-fade-right');
+describe('WorkspaceTabs — one button instead of a tab row', () => {
+  it('shows no related-lens links until the button is pressed', () => {
+    render(<WorkspaceTabs {...props} />);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(button()).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button());
+    expect(button()).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('link')).toHaveLength(6);
   });
 
-  it('shows no cue when the strip fits', () => {
-    render(<WorkspaceTabs tabs={TABS.slice(0, 2)} activePath="/lenses/finance" label="Finance workspace navigation" />);
-    const nav = screen.getByRole('navigation', { name: 'Finance workspace navigation' });
-    setMetrics(nav, 498, 498, 0);
-    fireEvent.scroll(nav);
-    expect(nav).not.toHaveAttribute('data-fade-right');
+  // FIX-lab-nav-strip-001 / FIX-finance-011: long sets clipped off-screen in the strip.
+  it('lists every lens of a long set at once', () => {
+    const many = Array.from({ length: 21 }, (_, i) => ({ id: `l${i}`, label: `Lens ${i}`, path: `/lenses/l${i}` }));
+    render(<WorkspaceTabs tabs={many} activePath="/lenses/l0" label="Lab workspace navigation" />);
+    fireEvent.click(screen.getByRole('button', { name: 'More in Lens 0' }));
+    expect(screen.getAllByRole('link')).toHaveLength(20);
   });
 
-  it('FIX-platform-008: every workspace tab carries the 44px touch-target floor', () => {
-    render(<WorkspaceTabs tabs={TABS} activePath="/lenses/finance" label="Finance workspace navigation" />);
-    // FIX-staking-001: the active tab (Finance) is named by the page heading, not the strip.
-    expect(screen.queryByRole('link', { name: 'Finance' })).toBeNull();
-    for (const tab of TABS.filter((t) => t.path !== '/lenses/finance')) {
-      expect(screen.getByRole('link', { name: tab.label }).className).toContain('h-11');
-    }
+  it('FIX-platform-008: the button and every link keep the 44px touch target', () => {
+    render(<WorkspaceTabs {...props} />);
+    expect(button().className).toContain('h-11');
+    fireEvent.click(button());
+    for (const link of screen.getAllByRole('link')) expect(link.className).toContain('h-11');
+  });
+
+  it('Escape closes and returns focus to the button', () => {
+    render(<WorkspaceTabs {...props} />);
+    fireEvent.click(button());
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Markets' }), { key: 'Escape' });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('closes on an outside press, when focus leaves, and after navigating', () => {
+    const { rerender } = render(<><WorkspaceTabs {...props} /><button>Outside</button></>);
+    const outside = screen.getByRole('button', { name: 'Outside' });
+    fireEvent.click(button());
+    fireEvent.mouseDown(outside);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+
+    fireEvent.click(button());
+    fireEvent.blur(screen.getByRole('link', { name: 'Markets' }), { relatedTarget: outside });
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+
+    fireEvent.click(button());
+    rerender(<><WorkspaceTabs {...props} activePath="/lenses/markets" /><button>Outside</button></>);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('renders nothing when there is no related lens', () => {
+    const { container } = render(<WorkspaceTabs {...props} tabs={TABS.slice(0, 1)} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

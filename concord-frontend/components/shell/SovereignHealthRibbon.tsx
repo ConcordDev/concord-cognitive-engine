@@ -11,6 +11,11 @@
  *   green + pulse  — live / healthy
  *   amber          — degraded (partial brains, stale heartbeat)
  *   zinc           — unreachable / unknown
+ *
+ * The server sends uptime, heartbeat and substrate to operators only. For
+ * everyone else those readings are WITHHELD, not zero: they are left out of
+ * the verdict and the tooltip. Reading them as zero showed every visitor
+ * "Starting" for as long as the server ran.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -63,6 +68,7 @@ export function SovereignHealthRibbon() {
 
   const h = data?.health;
   const reachable = !isError && !!h;
+  const detailed = !!h?.heartbeat;
 
   // Brain
   const mode = h?.brains?.mode;
@@ -100,12 +106,20 @@ export function SovereignHealthRibbon() {
 
   // One indicator, worst-of-three tone. The full readout is in the tooltip —
   // the header used to carry three always-on chips for this.
-  const tones: Tone[] = [brainTone, hbTone, subTone];
+  const tones: Tone[] = detailed ? [brainTone, hbTone, subTone] : [brainTone];
   const overall: Tone = !reachable ? 'dim' : tones.includes('warn') ? 'warn' : tones.every((x) => x === 'live') ? 'live' : 'dim';
   // Name the actual state — "Starting" only while the heartbeat is genuinely
   // warming up; a box with no brains online says so instead of looking idle.
   const overallLabel = !reachable
     ? 'Status unknown'
+    : !detailed
+      ? brainTone === 'live'
+        ? 'Online'
+        : online > 0
+          ? 'Partly online'
+          : h?.brains
+            ? 'AI offline'
+            : 'Status unknown'
     : overall === 'live'
       ? 'All systems live'
       : overall === 'warn'
@@ -123,7 +137,7 @@ export function SovereignHealthRibbon() {
       aria-label={`System health: ${overallLabel}. Show details`}
       onClick={() => window.dispatchEvent(new Event('concord:system-status-open'))}
       className="hidden sm:flex h-8 items-center gap-1.5 rounded-md px-2 hover:bg-white/[0.04]"
-      title={[brainTitle, hbTitle, subTitle].join('\n')}
+      title={(detailed ? [brainTitle, hbTitle, subTitle] : [brainLabel === '—' ? brainTitle : `${online} of 5 AI models online`]).join('\n')}
     >
       <span className="relative flex h-1.5 w-1.5">
         {overall === 'live' && (
@@ -132,7 +146,7 @@ export function SovereignHealthRibbon() {
         <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${dot[overall]}`} />
       </span>
       <span className={`hidden xl:inline text-[12px] ${text[overall]}`}>{overallLabel}</span>
-      <span className="sr-only">{brainLabel} · {hbLabel} · {subLabel}</span>
+      <span className="sr-only">{(detailed ? [brainLabel, hbLabel, subLabel] : [brainLabel]).join(' · ')}</span>
     </button>
   );
 }

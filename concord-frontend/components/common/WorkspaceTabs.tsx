@@ -1,21 +1,24 @@
 'use client';
 
 /**
- * WorkspaceTabs — the one tab strip every workspace header uses (core lenses
- * and destinations alike). Linear-style: quiet text tabs, the active tab is a
- * subtle filled pill, no per-lens accent colors and no underline rule — the
- * header row's own bottom border is the only line.
+ * WorkspaceTabs — the one "related lenses" control every workspace header
+ * uses (core lenses, destinations and hosts alike).
  *
- * On narrow screens the strip scrolls horizontally; while more tabs sit
- * off-screen to the right, the right edge fades so the scroll affordance is
- * visible instead of tabs clipping cue-less (FIX-finance-011). The fade
- * clears at the scroll end and when the strip fits.
+ * It used to be a strip of tabs, which stacked a third navigation row between
+ * the shell's bars and the lens's own tabs (Finance 6, Fitness 12+, Lab 21).
+ * It is now one quiet "More in <workspace>" button; the related lenses are
+ * plain links in the panel it opens.
+ *
+ * Disclosure-navigation keyboard contract: opening moves focus to the first
+ * link; Up/Down/Left/Right/Home/End move focus WITHOUT following a link; Tab
+ * walks on and the panel closes once focus leaves; Escape closes and returns
+ * focus to the button.
  */
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentType, type KeyboardEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { onRovingLinksKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 
 export interface WorkspaceTab {
   id: string;
@@ -29,89 +32,121 @@ export function WorkspaceTabs({
   activePath,
   label,
 }: {
+  /** The workspace's own lens first, then its related lenses. */
   tabs: WorkspaceTab[];
   activePath: string;
   label: string;
 }) {
   const navRef = useRef<HTMLElement | null>(null);
-  const [fadeRight, setFadeRight] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelId = useId();
+  const [open, setOpen] = useState(false);
 
-  const measure = useCallback(() => {
-    const el = navRef.current;
-    if (!el) return;
-    setFadeRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-  }, []);
-
-  // Lab strip (Review 4 finding: Telecom clipped to 'Te' at desktop width):
-  // the fade must reflect the strip's overflow whenever layout settles, not
-  // only at mount. The 21-tab Lab strip fits in the fallback font at mount
-  // and overflows once DM Sans swaps in, and the sidebar margin transition
-  // re-sizes the strip after the mount measure — neither fires resize or
-  // scroll, so re-measure on font load, window load, and nav resizes too.
-  useEffect(() => {
-    measure();
-    window.addEventListener('resize', measure);
-    window.addEventListener('load', measure);
-    let cancelled = false;
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && navRef.current) {
-      ro = new ResizeObserver(() => { if (!cancelled) measure(); });
-      ro.observe(navRef.current);
-    }
-    if (typeof document !== 'undefined' && document.fonts?.ready) {
-      document.fonts.ready.then(() => { if (!cancelled) measure(); }).catch(() => {});
-    }
-    return () => {
-      cancelled = true;
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('load', measure);
-      ro?.disconnect();
-    };
-  }, [measure, tabs]);
-
-  // FIX-staking-001 — the workspace pill listed the current lens once AND
-  // the page heading named it again, so the top bar showed the lens name
-  // twice (Review 3, live 47484886bd; PR #3022 removed only the standalone
-  // label). The pill is navigation to sibling lenses; the current lens is
-  // named once by the page heading, so the active tab is omitted from the
-  // strip. No tab is active after the filter, so the first visible tab is
-  // the single Tab stop (roving-tabs: first when none is active).
+  // FIX-staking-001 — the page heading already names the current lens, so it
+  // is omitted here rather than listed a second time.
   const visibleTabs = tabs.filter((tab) => tab.path !== activePath);
+
+  // Following a link keeps this layout mounted, so close on navigation.
+  useEffect(() => setOpen(false), [activePath]);
+
+  useEffect(() => {
+    if (!open) return;
+    panelRef.current?.querySelector<HTMLAnchorElement>('a[href]')?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (!navRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!open || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setOpen(false);
+      buttonRef.current?.focus();
+      return;
+    }
+    const links = Array.from(panelRef.current?.querySelectorAll<HTMLAnchorElement>('a[href]') ?? []);
+    if (links.length === 0) return;
+    const from = links.indexOf(document.activeElement as HTMLAnchorElement);
+    const last = links.length - 1;
+    let to: number;
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowRight':
+        to = from >= last ? 0 : from + 1;
+        break;
+      case 'ArrowUp':
+      case 'ArrowLeft':
+        to = from <= 0 ? last : from - 1;
+        break;
+      case 'Home':
+        to = 0;
+        break;
+      case 'End':
+        to = last;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    links[to].focus();
+  };
+
+  if (visibleTabs.length === 0) return null;
 
   return (
     <nav
       ref={navRef}
-      className="inline-flex max-w-full min-w-0 items-center gap-0.5 overflow-x-auto no-scrollbar rounded-xl border border-white/[0.08] bg-white/[0.02] p-1"
+      className="relative inline-flex max-w-full min-w-0"
       aria-label={label}
-      onKeyDown={onRovingLinksKeyDown}
-      onScroll={measure}
-      data-fade-right={fadeRight ? 'true' : undefined}
-      style={
-        fadeRight
-          ? {
-              maskImage:
-                'linear-gradient(to right, black calc(100% - 28px), transparent)',
-              WebkitMaskImage:
-                'linear-gradient(to right, black calc(100% - 28px), transparent)',
-            }
-          : undefined
-      }
+      onKeyDown={onKeyDown}
+      onBlur={(e) => {
+        // relatedTarget is null when the window itself loses focus: stay open.
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false);
+      }}
     >
-      {visibleTabs.map((tab, i) => {
-        return (
-          <Link
-            key={tab.id}
-            href={tab.path}
-            tabIndex={rovingTabIndex(false, i, false)}
-            className={cn(
-              'flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] transition-colors', // FIX-platform-008: 44px tab target at every width (FIX-staking-012 set 40px after md:h-7 shrank the pill to 28px on desktop; the 44px standard raises the floor)
-              'text-zinc-500 hover:text-zinc-200',
-            )}
-          >
-            {tab.label}
-          </Link>
-        );
-      })}
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((o) => !o)}
+        className={cn(
+          'flex h-11 min-w-0 items-center gap-1.5 rounded-lg px-3 text-[13px] transition-colors', // FIX-platform-008: 44px target at every width
+          open ? 'bg-white/[0.06] text-zinc-100' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100',
+        )}
+      >
+        <span className="truncate">More in {tabs[0].label}</span>
+        <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+      </button>
+      <div
+        ref={panelRef}
+        id={panelId}
+        hidden={!open}
+        className={cn(
+          'absolute left-0 top-full z-50 mt-1 max-h-[60vh] overflow-y-auto rounded-xl border border-white/10 bg-[#141414] p-1 shadow-2xl',
+          visibleTabs.length > 8 ? 'w-[min(28rem,calc(100vw-1.5rem))]' : 'w-60 max-w-[calc(100vw-1.5rem)]',
+        )}
+      >
+        <div className={cn('grid', visibleTabs.length > 8 && 'grid-cols-2')}>
+          {visibleTabs.map((tab) => (
+            <Link
+              key={tab.id}
+              href={tab.path}
+              onClick={() => setOpen(false)}
+              className={cn(
+                'flex h-11 items-center rounded-lg px-3 text-[13px] transition-colors',
+                'text-zinc-300 hover:bg-white/[0.06] hover:text-zinc-50 focus-visible:bg-white/[0.06]',
+              )}
+            >
+              <span className="truncate">{tab.label}</span>
+            </Link>
+          ))}
+        </div>
+      </div>
     </nav>
   );
 }

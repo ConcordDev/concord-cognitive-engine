@@ -7,8 +7,7 @@
 // re-walk still found two labels — the pill's active Staking tab and the
 // page H1 (NorthStarFrame crumb). The pill is navigation to sibling lenses;
 // the current lens is named once by the page heading, so the active tab is
-// omitted from the strip. The first visible tab stays the single Tab stop
-// (roving-tabs: first when none is active).
+// omitted from the list (now the "More in <workspace>" panel).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -31,14 +30,13 @@ const frame = readFileSync(
 
 test("workspace pill omits the current lens tab", () => {
   assert.match(tabs, /const visibleTabs = tabs\.filter\(\(tab\) => tab\.path !== activePath\);/);
-  assert.match(tabs, /visibleTabs\.map\(\(tab, i\) => \{/);
-  assert.doesNotMatch(tabs, /\{tabs\.map\(\(tab, i\) => \{/);
+  assert.match(tabs, /visibleTabs\.map\(/);
+  assert.doesNotMatch(tabs, /\{tabs\.map\(/);
 });
 
-test("no active-tab styling remains and the first visible tab is the Tab stop", () => {
+test("no active-tab styling remains", () => {
   assert.doesNotMatch(tabs, /aria-current/);
   assert.doesNotMatch(tabs, /bg-white\/\[0\.09\]/);
-  assert.match(tabs, /tabIndex=\{rovingTabIndex\(false, i, false\)\}/);
 });
 
 test("the page heading still names the lens once", () => {
