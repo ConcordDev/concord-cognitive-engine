@@ -3,7 +3,7 @@
 /**
  * InsightsPanel — personalized recommendations + milestones / achievements.
  * Wires meditation.recommendations (mood + history adaptive picks) and
- * meditation.milestones (streak / minutes / sessions badges with progress).
+ * meditation.milestones (days / minutes / sessions badges with progress).
  * Tapping a recommendation SAVES it for later via meditation.play —
  * an intent, never a credit (S-MED-1): the old one-tap Play logged
  * the full session instantly, player and practice alike absent.
@@ -150,7 +150,7 @@ export function InsightsPanel({ onPlayed }: { onPlayed?: () => void }) {
                   <p className="text-[9px] text-zinc-500 mt-0.5">
                     {b.kind === 'sessions' && `Sit ${b.threshold} sessions`}
                     {b.kind === 'minutes' && `Practise ${b.threshold} minutes in total`}
-                    {b.kind === 'streak' && `Practise ${b.threshold} days running`}
+                    {b.kind === 'days' && `Show up on ${b.threshold} different days`}
                     {b.kind === 'categories' && `Practise ${b.threshold} kinds of session`}
                   </p>
                 </div>

@@ -35,10 +35,10 @@ describe("mental-health.session-*", () => {
     assert.equal(call("session-stats", ctxB, {}).result.totalSessions, 0);
   });
 
-  it("streak counts consecutive days", () => {
+  it("days practised counts distinct days in the last 30", () => {
     call("session-log", ctxA, { durationMin: 10, date: dayOffset(-1) });
     call("session-log", ctxA, { durationMin: 10, date: today() });
-    assert.equal(call("session-stats", ctxA, {}).result.streak, 2);
+    assert.equal(call("session-stats", ctxA, {}).result.daysPractised, 2);
   });
 
   it("mindfulness-minutes splits all-time vs this week", () => {
@@ -123,11 +123,11 @@ describe("mental-health.gratitude + goal", () => {
 });
 
 describe("mental-health.wellness-dashboard", () => {
-  it("aggregates streak, sessions and mood", () => {
+  it("aggregates days showed up, sessions and mood", () => {
     call("session-log", ctxA, { durationMin: 10, date: today() });
     call("mood-log", ctxA, { mood: 4 });
     const d = call("wellness-dashboard", ctxA, {});
-    assert.equal(d.result.streak, 1);
+    assert.equal(d.result.daysShowedUp, 1);
     assert.equal(d.result.sessionsThisWeek, 1);
     assert.equal(d.result.latestMood, 4);
   });
@@ -196,7 +196,7 @@ describe("mental-health.factor-correlations", () => {
     call("mood-log-tagged", ctxA, { mood: 5, factors: [ex.id] });
     call("mood-log-tagged", ctxA, { mood: 1, factors: [wk.id] });
     call("mood-log-tagged", ctxA, { mood: 1, factors: [wk.id] });
-    const r = call("factor-correlations", ctxA, { minSamples: 2 });
+    const r = call("factor-correlations", ctxA, { minSamples: 2, minDays: 1 }); // delta math, not the 10-day rule
     assert.equal(r.result.hasData, true);
     const walk = r.result.correlations.find((c) => c.name === "Walk");
     assert.equal(walk.effect, "lifts");

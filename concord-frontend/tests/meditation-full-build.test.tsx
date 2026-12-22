@@ -77,17 +77,13 @@ beforeEach(() => {
 });
 
 describe('meditation studio — the record only takes what is chosen and sat', () => {
-  it('check-in is disabled until a mood is picked, then sends that mood', async () => {
+  // Changed on purpose (Mind step 11): the studio no longer has its own mood check-in;
+  // the one check-in lives in Mind's Today place and writes the one mood store.
+  it('has no second mood check-in', async () => {
     render(<MeditationStudio />);
-    const btn = await screen.findByRole('button', { name: /pick a mood first/i });
-    expect((btn as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: '🙂' }));
-    const checkin = await screen.findByRole('button', { name: /^check in$/i });
-    expect((checkin as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(checkin);
-    await vi.waitFor(() => {
-      expect(h.lensRun).toHaveBeenCalledWith('meditation', 'mood-checkin', { mood: 4 });
-    });
+    await screen.findByText('Single-Pointed Focus');
+    expect(screen.queryByRole('button', { name: /pick a mood first/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: '🙂' })).toBeNull();
   });
 
   it('a library click saves for later, labelled outside the totals — never "now playing"', async () => {

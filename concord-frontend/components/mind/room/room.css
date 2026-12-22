@@ -1,0 +1,10 @@
+/* Shared Mind tab pebbles + the Help room: warm, slow, large type, nothing hurried. */
+.mn-sub { display: flex; gap: 8px; margin: 0 0 18px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; flex-wrap: wrap; }
+.mn-pebble { min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--cn-rule, rgba(241,244,241,.2)); background: var(--cn-surface-2, rgba(255,255,255,.04)); color: var(--cn-text, #e9edea); font-size: 14px; cursor: pointer; transition: border-color 140ms, background 140ms, transform 90ms; }
+.mn-pebble:hover { border-color: rgba(242,180,140,.7); }
+.mn-pebble:active { transform: scale(.97); }
+.mn-pebble[aria-pressed='true'] { background: rgba(242,180,140,.18); border-color: #f2b48c; }
+.hp-room { position: relative; isolation: isolate; border-radius: 28px; padding: 22px 18px 20px; background: radial-gradient(80% 60% at 15% 0%, rgba(143,175,154,.22), transparent 65%), linear-gradient(180deg, #17201e, #1d2523); }
+.hp-lead { font-family: var(--cn-font-head, Georgia, serif); font-size: clamp(1.4rem, 4vw, 1.9rem); line-height: 1.2; margin: 0 0 4px; color: #f1f4f1; }
+.hp-sub { margin: 0 0 16px; font-size: 14px; color: #c9d1c9; max-width: 34rem; line-height: 1.55; }
+@media (prefers-reduced-motion: reduce) { .mn-pebble { transition: none; } }

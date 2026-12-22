@@ -53,8 +53,11 @@ const METRIC_TYPE_LABELS: Record<string, string> = {
 };
 const WORKOUT_KINDS = ['run', 'walk', 'cycle', 'swim', 'strength', 'yoga', 'hiit', 'sport', 'other'];
 
-export function WellnessSection() {
-  const [tab, setTab] = useState<Tab>('today');
+const ALL_TABS: Tab[] = ['today', 'habits', 'mood', 'workouts', 'goals'];
+
+/** `tabs` limits which views show; Fitness mounts habits and goals only. */
+export function WellnessSection({ tabs = ALL_TABS, title = 'Wellness' }: { tabs?: Tab[]; title?: string } = {}) {
+  const [tab, setTab] = useState<Tab>(tabs[0]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [habits, setHabits] = useState<Habit[]>([]);
@@ -255,10 +258,10 @@ export function WellnessSection() {
     <div className="bg-[#0d1117] border border-rose-500/15 rounded-lg overflow-hidden">
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <HeartPulse className="w-4 h-4 text-rose-400" />
-        <span className="text-sm font-semibold text-gray-200">Wellness</span>
+        <span className="text-sm font-semibold text-gray-200">{title}</span>
         {loading && <Loader2 className="w-3 h-3 animate-spin text-gray-400" />}
         <nav className="ml-3 flex items-center gap-1">
-          {([['today','Today',Activity],['habits','Habits',Flame],['mood','Mood',Smile],['workouts','Workouts',Dumbbell],['goals','Goals',Target]] as const).map(([id,label,Icon]) => (
+          {([['today','Today',Activity],['habits','Habits',Flame],['mood','Mood',Smile],['workouts','Workouts',Dumbbell],['goals','Goals',Target]] as const).filter(([id]) => tabs.includes(id)).map(([id,label,Icon]) => (
             <button key={id} onClick={() => setTab(id)} className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded', tab === id ? 'bg-rose-600/15 text-rose-300 border border-rose-500/30' : 'text-gray-400 hover:text-white border border-transparent')}>
               <Icon className="w-3 h-3" />{label}
             </button>
