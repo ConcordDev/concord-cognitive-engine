@@ -1404,7 +1404,13 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null, onStage });
         const id = saveBuild(ctx?.db || null, { userId: ctx?.userId || null, brief, answers, result });
         if (!result.ok) {
-          return { tool: call.tool, ok: false, terminal: result.error === "no_model", error: result.message || result.error,
+          // Planner failures are terminal for this turn (timeout, budget,
+          // no model, unusable format, invalid plan): the plain message and
+          // the deterministic fallback phrasings go to the person as-is —
+          // the chat model must not re-call the tool or invent a design.
+          const plannerCodes = ["no_model", "planner_timeout", "planner_budget", "planner_format", "plan_invalid", "empty_brief", "contradictory_spec", "absurd_dimension"];
+          return { tool: call.tool, ok: false, terminal: plannerCodes.includes(result.error), code: result.error, error: result.message || result.error,
+            ...(result.suggestions?.length ? { suggestions: result.suggestions } : {}),
             ...(result.errors ? { detail: result.errors.slice(0, 6) } : {}) };
         }
         const summary = buildToolSummary(result);

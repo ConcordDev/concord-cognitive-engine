@@ -2048,7 +2048,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -9026,6 +9026,7 @@ function authMiddleware(req, res, next) {
   if (req.method === "POST" && /^\/api\/calendar\/invite\/[^/]+\/rsvp$/.test(req.path)) return next();
   if (req.method === "GET" && /^\/api\/calendar\/subscribe\/[^/]+$/.test(req.path)) return next();
   if (isLocalDeviceRequest(req.method, req.path)) return next(); // exact shapes, see middleware/csrf.js
+  if (isClientLinkRequest(req.method, req.path)) return next(); // exact shapes, see middleware/csrf.js
 
   // Public share viewers for creative proof links, published event pages,
   // shared docs pages and experience clips/reels. Token/slug-scoped; each kind
@@ -9248,7 +9249,7 @@ globalThis.__concordPlatformInternalLensDenial = (ctx, domain) =>
 // /api/local/device/ prefix: claim is pairing-code scoped; heartbeat/
 // result/approvals are device-token scoped (verified in the route).
 // A prefix entry would also open any future write under it.
-const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/", "/api/local/pair/claim", "/api/local/device/heartbeat", "/api/local/device/result", "/api/local/device/approvals", "/api/local/device/approvals/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
+const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/", "/api/consulting/portal/", "/api/services/booking/", "/api/local/pair/claim", "/api/local/device/heartbeat", "/api/local/device/result", "/api/local/device/approvals", "/api/local/device/approvals/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/consulting/portal/ — reviewed, intentional, same shape as the welding portal: POST /api/consulting/portal/:token/respond lets a client with no Concord account answer the one deliverable their 192-bit token resolves to (name required; revocable and expirable; approved is final); tests/consulting-client-portal.test.js pins unknown/revoked/expired tokens and that the owner cannot record the decision. NOTE: /api/services/booking/ — reviewed, intentional, same shape as the consulting portal: POST /api/services/booking/:token/book lets a customer with no Concord account book one open slot of the one business their 192-bit token resolves to (name and a contact required; the slot must be one the page currently offers; revocable and expirable); tests/services-booking-link.test.js pins taken-slot refusal, no cross-business slots and that nothing is sent. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
 function productionWriteAuthMiddleware(req, res, next) {
   // Authenticated users can write to any endpoint
   if (req.user?.id) return next();
@@ -45203,6 +45204,7 @@ app.use(createUniversalExportRouter(STATE, runMacro, makeCtx));
 import createAccountLifecycleRouter from "./routes/account-lifecycle.js";
 import createUserMemoryRouter from "./routes/user-memory.js";
 import { adminOnly as economyAdminOnly } from "./economy/guards.js";
+import { assertPaidPurchaseAllowed } from "./economy/money-gate.js";
 import createConsentRouter from "./routes/consent.js";
 import createDisputeRouter from "./routes/disputes.js";
 import registerLegalRoutes from "./routes/legal.js";
@@ -50288,6 +50290,10 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  // Money-off hard gate (economy/money-gate.js): paid DTU purchases refuse
+  // before federation/balance/settlement; price-0 clones below still work.
+  const moneyGate = assertPaidPurchaseAllowed(dtu.marketplace.price || 0);
+  if (!moneyGate.ok) return moneyGate;
 
   // Federated origin: if the DTU's metadata records origin_peer_id (set
   // when it was imported from a peer), delegate the purchase to the
@@ -64386,6 +64392,97 @@ app.post("/api/welding/portal/:token/approve", async (req, res) => {
     const signature = typeof req.body?.signature === "string" ? req.body.signature.slice(0, 160) : "";
     const result = await _runWeldingPortalAction("portal-approve", req.params.token, { decision, signature });
     if (!result?.ok) return res.status(404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+// Consulting client portal — a client with no Concord account opens the token link a consultant
+// sent. Same shape as the welding portal: the handler is called directly with the token as the only
+// caller-supplied identifier (crypto.randomBytes(24)), so there is no generic macro passthrough.
+async function _runConsultingPortalAction(action, token, extraParams = {}) {
+  const handler = LENS_ACTIONS.get(`consulting.${action}`);
+  if (!handler) return { ok: false, error: "portal_unavailable" };
+  const data = { token: String(token == null ? "" : token).slice(0, 120), ...extraParams };
+  const virtualArtifact = { id: null, domain: "consulting", type: "domain_action", data, meta: {} };
+  return await handler(_weldingPortalCtx(), virtualArtifact, data);
+}
+app.get("/api/consulting/portal/:token", async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("portal-view", req.params.token);
+    if (!result?.ok) return res.status(result?.error === "link_expired" || result?.error === "link_revoked" ? 410 : 404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.get("/api/consulting/portal/proposal/:token", async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("proposal-view", req.params.token);
+    if (!result?.ok) return res.status(result?.error === "link_expired" ? 410 : 404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/consulting/portal/proposal/:token/sign", perEndpointRateLimit("write.consulting-portal"), async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("proposal-client-sign", req.params.token, {
+      signerName: req.body?.signerName, consent: req.body?.consent === true, ip: req.ip,
+    });
+    if (!result?.ok) {
+      const code = result?.error === "link_expired" ? 410 : result?.error === "link_not_found" ? 404 : 400;
+      return res.status(code).json(result);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/consulting/portal/:token/respond", perEndpointRateLimit("write.consulting-portal"), async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("portal-client-respond", req.params.token, {
+      decision: req.body?.decision, name: req.body?.name, note: req.body?.note,
+    });
+    if (!result?.ok) {
+      const code = result?.error === "link_expired" || result?.error === "link_revoked" ? 410
+        : result?.error === "link_not_found" ? 404 : 400;
+      return res.status(code).json(result);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+// Public booking page — a customer with no account opens the link a business shared, sees that one
+// business's open slots, and books one. Same shape as the consulting portal: the token is the only
+// caller-supplied identifier and nothing is sent to anyone.
+async function _runServicesBookingAction(action, token, extraParams = {}) {
+  const handler = LENS_ACTIONS.get(`services.${action}`);
+  if (!handler) return { ok: false, error: "booking_unavailable" };
+  const data = { token: String(token == null ? "" : token).slice(0, 120), ...extraParams };
+  const virtualArtifact = { id: null, domain: "services", type: "domain_action", data, meta: {} };
+  return await handler(_weldingPortalCtx(), virtualArtifact, data);
+}
+const _bookingCode = (r) => (r?.error === "link_expired" || r?.error === "link_revoked" ? 410 : r?.error === "link_not_found" ? 404 : r?.error === "slot_taken" ? 409 : 400);
+app.get("/api/services/booking/:token", async (req, res) => {
+  try {
+    const result = await _runServicesBookingAction("booking-page-view", req.params.token, { date: req.query?.date, service: req.query?.service });
+    if (!result?.ok) return res.status(_bookingCode(result)).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/services/booking/:token/book", perEndpointRateLimit("write.services-booking"), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const result = await _runServicesBookingAction("booking-page-book", req.params.token, {
+      date: b.date, time: b.time, service: b.service, staff: b.staff, name: b.name, email: b.email, phone: b.phone, notes: b.notes,
+    });
+    if (!result?.ok) return res.status(_bookingCode(result)).json(result);
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });

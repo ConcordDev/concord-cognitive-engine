@@ -40,7 +40,7 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [viewName, setViewName] = useState('');
-  const [bulk, setBulk] = useState({ status: '', priority: '' });
+  const [bulk, setBulk] = useState({ status: '', priority: '', sprintId: '' });
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<string | null>(null);
   const [metaError, setMetaError] = useState<string | null>(null);
@@ -122,9 +122,10 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
 
   const applyBulk = async () => {
     if (!selected.size) return;
-    const patch: Record<string, string> = {};
+    const patch: Record<string, string | null> = {};
     if (bulk.status) patch.status = bulk.status;
     if (bulk.priority) patch.priority = bulk.priority;
+    if (bulk.sprintId) patch.sprintId = bulk.sprintId === '__backlog' ? null : bulk.sprintId;
     if (Object.keys(patch).length) {
       // S8: a gated bulk move is refused as a unit and says why; the
       // selection stays so the user can act on the reason.
@@ -132,14 +133,16 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
       if (r.data?.ok === false) { setBulkError(r.data?.error || 'That bulk change was refused.'); return; }
     }
     setBulkError(null);
-    setBulk({ status: '', priority: '' });
+    setBulk({ status: '', priority: '', sprintId: '' });
     setSelected(new Set());
     await refresh();
   };
 
   const bulkDelete = async () => {
     if (!selected.size) return;
-    await lensRun('projects', 'task-bulk-delete', { ids: [...selected] });
+    const r = await lensRun('projects', 'task-bulk-delete', { ids: [...selected] });
+    if (r.data?.ok === false) { setBulkError(r.data?.error || 'Those issues were not deleted.'); return; }
+    setBulkError(null);
     setSelected(new Set());
     await refresh();
   };
@@ -229,6 +232,11 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
             <option value="">Set priority…</option>
             {PRIORITIES.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
+          <select aria-label="Move to sprint" value={bulk.sprintId} onChange={(e) => setBulk({ ...bulk, sprintId: e.target.value })} className={selCls}>
+            <option value="">Move to sprint…</option>
+            {(meta?.sprints || []).filter((sp) => (sp as { status?: string }).status !== 'completed').map((sp) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
+            <option value="__backlog">No sprint (backlog)</option>
+          </select>
           <button type="button" onClick={applyBulk}
             className="text-[11px] px-2.5 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg">Apply</button>
           {bulkError && <span className="text-[11px] text-rose-300">{bulkError}</span>}
@@ -258,8 +266,8 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
               <button type="button" onClick={() => setOpenTask(t.id)} className="flex-1 text-left text-xs text-white truncate">
                 {t.title}
               </button>
-              <span className="text-[10px] text-gray-400 capitalize">{t.type}</span>
-              <span className="text-[10px] text-gray-400 capitalize">{t.status.replace(/_/g, ' ')}</span>
+              <span className="text-[10px] text-gray-400">{t.type}</span>
+              <span className="text-[10px] text-gray-400">{t.status.replace(/_/g, ' ')}</span>
               {t.points > 0 && <span className="text-[10px] text-gray-400 tabular-nums">{t.points}pt</span>}
               {filters.sort === 'rank' && (
                 <span className="flex">

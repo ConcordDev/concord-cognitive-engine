@@ -16,6 +16,7 @@ import MessageRenderer from '@/components/chat/MessageRenderer';
 import { ConKayMessage } from '@/components/conkay/ConKayViz';
 import { DIM_LABELS, type BeamDims } from '@/lib/conkay/workspace-commands';
 import { utilizationColor } from '@/lib/conkay/beam-view';
+import { queueLabel } from '@/lib/conkay/chat-queue';
 import type { SweepResult } from '../workspace/useConKayWorkspace';
 import type { WorkshopController } from './useWorkshopController';
 
@@ -63,7 +64,7 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
   empty?: React.ReactNode;
 }) {
   const home = variant === 'home';
-  const { messages, busy, clearArmed, setClearArmed, clearConversation, listRef, onChip, guest } = c;
+  const { messages, busy, clearArmed, setClearArmed, clearConversation, listRef, onChip, guest, queue, cancelQueued } = c;
   return (
     <section aria-label="ConKay conversation" className={home ? 'flex h-full min-h-0 flex-col' : 'ws-glass ws-corners flex h-full min-h-0 flex-col rounded-xl'}>
       <header className={`flex items-center justify-between gap-2 ${home ? (messages.length ? 'px-1 pb-1' : 'hidden') : 'border-b border-[color:var(--ws-line)] px-4 py-2.5'}`}>
@@ -95,6 +96,21 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
           )}
         </div>
       </header>
+      {queue.length > 0 && (
+        <div data-testid="kay-queue" role="status" className="mx-3 mt-2 rounded-md border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-arc-soft)] px-3 py-2 text-[12px] text-[color:var(--ws-text)]">
+          <p>{queueLabel(queue)}</p>
+          <ul className="mt-1.5 flex flex-wrap gap-1.5">
+            {queue.map((q, i) => (
+              <li key={q.id} className="flex items-center gap-1 rounded-sm border border-[color:var(--ws-line)] px-1.5 py-0.5">
+                <span className="max-w-[14rem] truncate">{i + 1}. {q.label}</span>
+                <button type="button" data-testid="kay-queue-cancel" onClick={() => cancelQueued(q.id)}
+                  aria-label={`Cancel queued ask ${i + 1}: ${q.label}`}
+                  className="rounded px-1 text-[11px] text-[color:var(--ws-red)] hover:bg-[color:var(--ws-red-soft)]">Cancel</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div ref={listRef} className={`min-h-0 flex-1 overflow-y-auto ${home ? 'space-y-3 px-1 py-2' : 'space-y-2.5 px-3 py-3'}`} aria-live="polite">
         {messages.length === 0 && empty}
         {messages.length === 0 && !empty && c.build && (
@@ -117,7 +133,11 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
           <div key={m.id} className={`ws-rise rounded-md border px-3 py-2 ${home ? 'text-[15px]' : 'text-sm'} ${m.role === 'user' ? `${home ? 'ml-auto max-w-[85%]' : 'ml-8'} border-[color:var(--ws-line-strong)] bg-[color:var(--ws-arc-soft)]` : 'border-[color:var(--ws-line)]'}`}>
             <div className="mb-1 flex items-center justify-between">
               <span className="ws-label">{m.role === 'user' ? 'You' : 'Kay'}</span>
-              <span className="ws-num text-[10px] text-[color:var(--ws-faint)]">{clock(m.at)}</span>
+              <span className="flex items-center gap-1.5">
+                {m.queued && <span data-testid="kay-queued-badge" className="rounded-sm bg-[color:var(--ws-arc-soft)] px-1.5 py-0.5 text-[10px] text-[color:var(--ws-arc)]">Queued — runs next</span>}
+                {m.cancelled && <span className="rounded-sm bg-[color:var(--ws-red-soft)] px-1.5 py-0.5 text-[10px] text-[color:var(--ws-red)]">Cancelled — did not run</span>}
+                <span className="ws-num text-[10px] text-[color:var(--ws-faint)]">{clock(m.at)}</span>
+              </span>
             </div>
             {m.cockpitRunId && <RunCard runId={m.cockpitRunId} />}
             {m.tools && m.tools.length > 0 && (
@@ -147,8 +167,8 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
             {m.chips && m.chips.length > 0 && !m.pending && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {m.chips.map((ch) => (
-                  <button key={ch.label} type="button" onClick={() => void onChip(ch)} disabled={busy}
-                    className="rounded-sm border border-[color:var(--ws-line-strong)] px-2 py-1 text-[11px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-50">
+                  <button key={ch.label} type="button" onClick={() => void onChip(ch)} title={busy ? 'Kay is busy — this queues and runs next' : undefined}
+                    className="rounded-sm border border-[color:var(--ws-line-strong)] px-2 py-1 text-[11px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)]">
                     {ch.label}
                   </button>
                 ))}

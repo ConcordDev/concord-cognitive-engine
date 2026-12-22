@@ -6,18 +6,28 @@
 // from the previous graph. Builds persist per user (migration 518).
 
 import crypto from "node:crypto";
-import { planBuild, checkPlan } from "./planner.js";
+import { planBuild, checkPlan, PLANNER_TIMEOUT_MS } from "./planner.js";
+import { deterministicPlan } from "./deterministic.js";
 import { buildReport } from "./report.js";
 import { openDesign } from "../index.js";
 import { designIrParts } from "../cad-glb.js";
 
-/** Model call through the person's brain routing; null when unavailable. */
-export async function defaultChat({ db, userId }) {
+/**
+ * Model call through the person's brain routing; null when unavailable.
+ * Bounded at the planner timeout (60 s default, was 180 s): planBuild also
+ * races the call, so a provider that ignores its own timeout still cannot
+ * hang a build. Budget/limit fields pass through so the planner can tell a
+ * terminal budget stop from a transient failure.
+ */
+export async function defaultChat({ db, userId, timeoutMs = PLANNER_TIMEOUT_MS }) {
   const { brainChat } = await import("../../byo-router.js");
+  const boundMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : PLANNER_TIMEOUT_MS;
   return async (messages) => {
     try {
-      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: 180000 } });
-      return r?.ok ? { ok: true, text: r.text } : { ok: false, error: r?.error || "model unavailable" };
+      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: boundMs } });
+      return r?.ok
+        ? { ok: true, text: r.text }
+        : { ok: false, error: r?.error || "model unavailable", ...(r?.message ? { message: r.message } : {}), ...(r?.limitNotice ? { limitNotice: r.limitNotice } : {}), ...(r?.budgetReason ? { budgetReason: r.budgetReason } : {}) };
     } catch (e) { return { ok: false, error: e.message }; }
   };
 }
@@ -78,20 +88,37 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
  * brief → plan → solvers → report. deps: { chat, lookup } (injected in tests;
  * defaults route through the person's model and the textbook index).
  */
-export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null }) {
+export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null, timeoutMs = PLANNER_TIMEOUT_MS }) {
   const text = [brief, ...answers.map((a) => a.answer)].join("\n");
   const stage = (name, payload) => { if (typeof onStage === "function") { try { onStage(name, payload); } catch { /* a listener never breaks a build */ } } };
   stage("planning", {});
+  // Known families stated in full (plate/bracket, box, I-beam) are read from
+  // the brief deterministically, before the planner: they build with the
+  // brains off, and no model invents their geometry. A contradictory brief
+  // is refused with the conflict named. Novel or incomplete briefs, and
+  // revisions of a previous plan, fall through to the planner unchanged.
+  if (!previous) {
+    const det = deterministicPlan({ brief, answers });
+    if (det && !det.ok) return det;
+    if (det?.ok) {
+      stage("planned", { name: det.ir?.design?.name || "", parts: (det.ir?.nodes || []).length });
+      const ran = await checkBuild(det.ir, { text, plan: det, settle, onStage });
+      if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
+      return { ok: true, summary: det.summary, ir: det.ir, plan: det, report: ran.report, artifact: ran.artifact, session: ran.session,
+        route: { kind: "deterministic", brain: null, note: "known family read from the brief; no model call" } };
+    }
+  }
   const plan = await planBuild({
-    brief, answers, previous,
-    chat: chat || (await defaultChat({ db, userId })),
+    brief, answers, previous, timeoutMs,
+    chat: chat || (await defaultChat({ db, userId, timeoutMs })),
     lookup: lookup === null ? defaultLookup : lookup,
   });
   if (!plan.ok) return plan;
   stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
   const ran = await checkBuild(plan.ir, { text, plan, settle, onStage });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
-  return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session };
+  return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session,
+    route: { kind: "planner", brain: "conscious", note: "Kay planner (conscious brain slot) proposed the graph; solvers checked it" } };
 }
 
 // ── persistence ──────────────────────────────────────────────────────────────

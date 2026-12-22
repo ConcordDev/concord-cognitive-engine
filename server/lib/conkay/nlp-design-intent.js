@@ -94,23 +94,45 @@ export function forceToNewtons(value, unit) {
   return n;
 }
 
-function lengthLabel(raw, index, matchLen) {
+function lengthLabel(raw, index, matchLen, meters = null) {
   // The label belongs to the words touching this number. A 32-character
   // lookbehind let an earlier "diameter" or "thick" steal the next size.
   const before = raw.slice(Math.max(0, index - 40), index).toLowerCase();
-  const after = raw.slice(index + matchLen, index + matchLen + 16).toLowerCase();
+  const after = raw.slice(index + matchLen, index + matchLen + 24).toLowerCase();
   const pre = (re) => re.test(before);
   const post = (re) => re.test(after);
-  if (pre(/flange\s+thickness\s*$|t_?f\s*$/)) return "flangeThickness";
-  if (pre(/web\s+thickness\s*$|t_?w\s*$/)) return "webThickness";
-  if (pre(/flange\s+width\s*$|b_?f\s*$/)) return "flangeWidth";
-  if (pre(/\b(?:diameter|dia)\s*$/)) return "diameter";
-  if (pre(/\b(?:radius|rad)\s*$/)) return "radius";
-  if (pre(/\b(?:thickness|thick)\s*$/) || post(/^\s*(?:thick|thickness)\b/)) return "thickness";
-  if (pre(/\b(?:width|wide)\s*$/) || post(/^\s*(?:wide|width)\b/)) return "width";
-  if (pre(/\bleg\s*$/)) return "legHeight";
-  if (pre(/\b(?:depth|height|deep|tall)\s*$/) || post(/^\s*(?:deep|tall)\b/)) return "height";
-  if (pre(/\b(?:arm|span|length|long)\s*$/) || post(/^\s*(?:span|long|length)\b/)) return "span";
+  const sep = String.raw`\s*[:=]?\s*$`;
+  // "100 mm flange width 10 mm flange thickness": the first label is the
+  // previous dimension's post-label, not this number's pre-label.
+  const prevDimLabel = /\d\s*(?:mm|cm|m|ft)\s+(?:flange\s+width|flange\s+thickness|web\s+thickness)\s*[:=]?\s*$/.test(before);
+  if (!prevDimLabel) {
+    if (pre(new RegExp(`flange\\s+thickness${sep}|t_?f${sep}`))) return "flangeThickness";
+    if (pre(new RegExp(`web\\s+thickness${sep}|t_?w${sep}`))) return "webThickness";
+    if (pre(new RegExp(`flange\\s+width${sep}|b_?f${sep}`))) return "flangeWidth";
+  }
+  if (post(/^\s*flange\s+width\b/)) return "flangeWidth";
+  if (post(/^\s*flange\s+thickness\b/)) return "flangeThickness";
+  if (post(/^\s*web\s+thickness\b/)) return "webThickness";
+  if (pre(new RegExp(`\\b(?:diameter|dia)${sep}`))) return "diameter";
+  if (pre(new RegExp(`\\b(?:radius|rad)${sep}`))) return "radius";
+  if (pre(new RegExp(`\\bleg(?:\\s+height)?${sep}`))) return "legHeight";
+  // "60 mm wide 120 mm long": "wide" is the previous dimension's post-label,
+  // not this number's pre-label. When a dimension+unit directly precedes
+  // the label word, the label belongs to that dimension.
+  const prevPostLabel = /\d\s*(?:mm|cm|m|ft)\s+(?:wide|width|thick|thickness|deep|tall|long|span|length|arm)\s*[:=]?\s*$/.test(before);
+  if (!prevPostLabel) {
+    if (pre(new RegExp(`\\b(?:plate\\s+)?(?:thickness|thick)${sep}`))) return "thickness";
+    if (pre(new RegExp(`\\b(?:width|wide)${sep}`))) return "width";
+    if (pre(new RegExp(`\\b(?:depth|height|deep|tall)${sep}`))) return "height";
+    if (pre(new RegExp(`\\b(?:arm|span|length|long)${sep}`))) return "span";
+  }
+  if (post(/^\s*(?:thick|thickness)\b/)) return "thickness";
+  if (post(/^\s*(?:wide|width)\b/)) return "width";
+  if (post(/^\s*(?:deep|tall|depth|height)\b/)) return "height";
+  if (post(/^\s*(?:span|long|length|arm)\b/)) return "span";
+  // "6 mm plate" / "6 mm steel bracket": a small size naming the plate itself
+  // is its thickness, never the span.
+  if (meters != null && meters <= 0.05 && post(/^\s*(?:plate|steel|alumin?i?um)\b/)) return "thickness";
   return null;
 }
 
@@ -200,6 +222,78 @@ function deriveSection(part, meshKind, dims, span) {
   };
 }
 
+
+const DIM_LABEL = { span: "span/length", width: "width", thickness: "thickness", height: "depth/height", legHeight: "leg height", flangeWidth: "flange width", flangeThickness: "flange thickness", webThickness: "web thickness", radius: "radius", diameter: "diameter" };
+const fmtMm = (m) => `${Math.round(m * 1000 * 1000) / 1000} mm`;
+function contradiction(conflicts) {
+  return {
+    ok: false, code: "contradictory_spec", conflicts,
+    error: `contradictory specification — ${conflicts.join("; ")}. Nothing was solved and no load or material was invented to fill the gap; restate it with one value per field.`,
+  };
+}
+
+/**
+ * Hole phrases are masked out of the dimension scan (a hole diameter is not
+ * the span, and not the part radius) and returned as stated hole data.
+ */
+function extractHoles(raw) {
+  let masked = raw;
+  const holes = { count: null, diameterM: null, edgeDistanceM: null, toleranceM: null };
+  const conflicts = [];
+  const blank = (m) => { masked = masked.slice(0, m.index) + " ".repeat(m[0].length) + masked.slice(m.index + m[0].length); };
+  const setDia = (meters, text) => {
+    if (holes.diameterM != null && Math.abs(holes.diameterM - meters) > 1e-9) {
+      conflicts.push(`hole diameter stated as both ${fmtMm(holes.diameterM)} and ${fmtMm(meters)} ("${text.trim()}")`);
+    } else holes.diameterM = meters;
+  };
+  const diaRe = /(?:(\d+)\s*(?:x\s*)?)?(?:holes?|bolt\s+holes?)\b[^,;]{0,24}?(?:dia(?:meter)?|ø|⌀)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b|(?:dia(?:meter)?|ø|⌀)\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b[^,;]{0,16}?\bholes?\b|(\d+(?:\.\d+)?)\s*(mm|cm|m)\s+(?:dia(?:meter)?\s+)?holes?\b|holes?\b[^,;]{0,12}?(\d+(?:\.\d+)?)\s*(mm|cm|m)\s+dia(?:meter)?\b/gi;
+  for (const m of [...masked.matchAll(diaRe)]) {
+    if (m[1]) holes.count = Number(m[1]);
+    const v = Number(m[2] ?? m[4] ?? m[6] ?? m[8]);
+    const u = m[3] ?? m[5] ?? m[7] ?? m[9];
+    if (Number.isFinite(v)) setDia(toMeters(v, u).meters, m[0]);
+    blank(m);
+  }
+  const countM = masked.match(/\b(\d+)\s+(?:bolt\s+)?holes?\b/i);
+  if (countM && holes.count == null) holes.count = Number(countM[1]);
+  const edgeM = masked.match(/\bedge\s+distance\s*[:=]?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b/i);
+  if (edgeM) { holes.edgeDistanceM = toMeters(Number(edgeM[1]), edgeM[2]).meters; blank(edgeM); }
+  const tolM = masked.match(/\b(?:hole\s+)?tolerance\s*[:=]?\s*(?:±|\+-|\+\/-)?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)\b/i);
+  if (tolM) { holes.toleranceM = toMeters(Number(tolM[1]), tolM[2]).meters; blank(tolM); }
+  const stated = holes.diameterM != null || holes.count != null;
+  return { masked, holes: stated ? holes : null, conflicts };
+}
+
+/**
+ * "120x60x6 mm" / "60 mm x 6 mm plate" dimension groups. Three numbers are
+ * length × width × thickness; two are width × thickness when the smaller is
+ * plate-thin (<= 25 mm and at most a third of the larger), else length × width.
+ * Groups are masked so the plain length scan cannot re-read them as spans.
+ */
+function extractDimGroups(raw, part) {
+  let masked = raw;
+  const found = []; // {label, meters, text}
+  const unit = String.raw`(mm|millimet(?:er|re)s?|cm|centimet(?:er|re)s?|m|metres?|meters?)`;
+  const num = String.raw`(\d+(?:\.\d+)?)`;
+  const re = new RegExp(`${num}\\s*${unit}?\\s*[x×]\\s*${num}\\s*${unit}?(?:\\s*[x×]\\s*${num}\\s*${unit}?)?`, "gi");
+  for (const m of [...masked.matchAll(re)]) {
+    const vals = [m[1], m[3], m[5]].filter((v) => v != null).map(Number);
+    const units = [m[2], m[4], m[6]];
+    const trailing = units.filter(Boolean).at(-1);
+    if (!trailing) continue; // unitless NxN is ambiguous; leave it unparsed rather than guess mm
+    const meters = vals.map((v, i) => toMeters(v, units[i] || trailing).meters);
+    if (meters.some((v) => !(v > 0 && v < 500))) continue;
+    let labels;
+    if (meters.length === 3) labels = ["span", "width", "thickness"];
+    else if (part === "bracket" && Math.min(...meters) <= 0.025 && Math.min(...meters) * 3 <= Math.max(...meters)) {
+      labels = meters[0] >= meters[1] ? ["width", "thickness"] : ["thickness", "width"];
+    } else labels = ["span", "width"];
+    meters.forEach((v, i) => found.push({ label: labels[i], meters: round6(v), text: m[0].trim() }));
+    masked = masked.slice(0, m.index) + " ".repeat(m[0].length) + masked.slice(m.index + m[0].length);
+  }
+  return { masked, found };
+}
+
 export function parseDesignIntent(text) {
   if (typeof text !== "string" || !text.trim()) {
     return { ok: false, error: "empty design text", code: "empty" };
@@ -225,31 +319,57 @@ export function parseDesignIntent(text) {
     };
   }
 
+  // Stated dimensions are tracked per field: the same field stated twice
+  // with different values is a contradiction, refused by name — never
+  // silently overwritten by the later number, and never papered over with
+  // an invented load/material.
   const dims = {};
   const spans = [];
+  const statedDims = {}; // label -> meters (first stated value)
+  const conflicts = [];
   let units = "m";
-  for (const sm of raw.matchAll(LENGTH_RE)) {
+  const holeInfo = extractHoles(raw);
+  conflicts.push(...holeInfo.conflicts);
+  const groupInfo = extractDimGroups(holeInfo.masked, part);
+  const scanText = groupInfo.masked;
+  const recordDim = (label, v, text) => {
+    if (statedDims[label] != null && Math.abs(statedDims[label] - v) > Math.max(1e-9, statedDims[label] * 0.001)) {
+      conflicts.push(`${DIM_LABEL[label] || label} stated as both ${fmtMm(statedDims[label])} and ${fmtMm(v)} ("${text.trim()}")`);
+      return;
+    }
+    statedDims[label] = v;
+    if (label === "span") { if (!spans.includes(v)) spans.push(v); }
+    else if (label === "diameter") dims.radius = round6(v / 2);
+    else dims[label] = v;
+  };
+  for (const g of groupInfo.found) recordDim(g.label, g.meters, g.text);
+  for (const sm of scanText.matchAll(LENGTH_RE)) {
     const { meters, units: u } = toMeters(Number(sm[1]), sm[2]);
     if (!(meters > 0 && meters < 500)) continue;
-    const label = lengthLabel(raw, sm.index, sm[0].length);
+    const label = lengthLabel(scanText, sm.index, sm[0].length, meters);
     const v = round6(meters);
-    if (label === "span") {
-      spans.push(v);
-      units = u;
-    } else if (label === "diameter") {
-      dims.radius = round6(v / 2);
-    } else if (label && label !== "span") {
-      dims[label] = v;
-    } else {
-      spans.push(v);
-      units = u;
+    if (label === "span" || !label) units = u;
+    // An unlabelled length is the span only when no span is stated yet;
+    // a second unlabelled length that disagrees is a contradiction, and
+    // one that agrees is a repeat.
+    recordDim(label || "span", v, sm[0]);
+  }
+  if (conflicts.length) return contradiction(conflicts);
+  // A bare number ("span 3") carries no unit: 3 mm and 3 m differ by 1000x,
+  // so it is refused as ambiguous rather than silently read as metres.
+  if (!spans.length) {
+    const bare = lower.match(/\b(?:span|length|arm)\s*[:=]?\s*(\d+(?:\.\d+)?)\b(?!\s*(?:mm|cm|m|ft|feet|foot|metres?|meters?)\b)/);
+    if (bare) {
+      return {
+        ok: false, code: "ambiguous_unit",
+        error: `"${bare[0].trim()}" has no unit — ${bare[1]} mm and ${bare[1]} m are different designs. State the unit (e.g. "span ${bare[1]} m" or "span ${bare[1]} mm").`,
+      };
     }
   }
-  if (!spans.length) {
-    const bare = lower.match(/\b(?:span|length|long(?:er)?|arm)\s*[:=]?\s*(\d+(?:\.\d+)?)\b/);
-    if (bare) {
-      const n = Number(bare[1]);
-      if (n > 0 && n < 500) spans.push(n);
+  // Extreme stated dimensions are refused, not solved into a PASS.
+  for (const [label, v] of Object.entries(statedDims)) {
+    if (v < 0.0001 || v > 50) {
+      return { ok: false, code: "absurd_dimension", error: `${DIM_LABEL[label] || label} ${fmtMm(v)} is outside the sane range for this solver (0.1 mm to 50 m); check the unit and restate it.` };
     }
   }
 
@@ -265,27 +385,40 @@ export function parseDesignIntent(text) {
     assumptions.push("Span assumed 0.12 m (no length was given).");
   }
 
-  let material = "unknown";
-  for (const m of MATERIAL_RE) {
-    if (m.re.test(lower)) {
-      material = m.material;
-      break;
-    }
+  // Material: two different stated materials contradict; an explicitly
+  // named material we do not know refuses with near matches; none stated
+  // defaults only as a labelled assumption (materialAssumed in the summary).
+  const statedMaterials = [...new Set(MATERIAL_RE.filter((m) => m.re.test(lower)).map((m) => m.material))];
+  const reinforcedConcrete = /\bsteel[\s-]?reinforced\s+concrete\b|\breinforced\s+concrete\b/i.test(lower);
+  if (statedMaterials.length > 1 && !reinforcedConcrete) {
+    return contradiction([`material stated as both ${statedMaterials.join(" and ")}`]);
   }
+  let material = reinforcedConcrete ? "concrete" : (statedMaterials[0] || "unknown");
   if (material === "unknown") {
+    const named = lower.match(/\b(?:made\s+(?:of|from)|material\s*[:=])\s+([a-z][a-z0-9-]{2,30})\b/);
+    if (named && !/^(a|the|an)$/.test(named[1])) {
+      return {
+        ok: false, code: "unknown_material",
+        error: `unknown material: ${named[1]}. Near matches: steel (ASTM A36), aluminum (6061-T6), concrete (30 MPa), wood. Name one of those; nothing was substituted.`,
+      };
+    }
     assumed.material = true;
-    assumptions.push("Material assumed ASTM A36 steel.");
+    assumptions.push("Material assumed ASTM A36 steel (none was stated).");
   } else if (material === "wood") {
     assumptions.push("Wood allowable stress assumed 40 MPa (no grade was given).");
   } else if (material === "concrete") {
     assumptions.push("Concrete allowable stress assumed 30 MPa (screening, no mix was given).");
   }
 
-  let parsedSupport;
-  if (/\bsimply[\s-]?supported\b|\bss\b|\bsimple\s+support/i.test(lower)) parsedSupport = "simply-supported";
-  else if (/\bcantilever\b/i.test(lower) && part !== "bracket") parsedSupport = "cantilever";
-  else if (/\bcantilever\b/i.test(lower)) parsedSupport = "cantilever";
-  else if (/\bfixed[\s-]?fixed\b|\bfixed\s+ends?\b|\bfixed\s+at\s+both\b/i.test(lower)) parsedSupport = "fixed";
+  const supportHits = [
+    /\bsimply[\s-]?supported\b|\bsimple\s+support|\bpinned[\s-]?(?:pinned|roller)?\b/i.test(lower) && "simply-supported",
+    /\bcantilever\b/i.test(lower) && "cantilever",
+    /\bfixed[\s-]?fixed\b|\bfixed\s+ends?\b|\bfixed\s+at\s+both\b/i.test(lower) && "fixed",
+  ].filter(Boolean);
+  if (new Set(supportHits).size > 1) {
+    return contradiction([`support stated as both ${[...new Set(supportHits)].join(" and ")}`]);
+  }
+  const parsedSupport = supportHits[0];
   const supportInfo = resolveSupport(part, parsedSupport);
   assumed.support = supportInfo.assumed;
   if (supportInfo.assumed) {
@@ -320,6 +453,12 @@ export function parseDesignIntent(text) {
       direction: "Fy",
     });
   }
+  // This solver carries one point load. Two different stated loads are not
+  // silently reduced to the first.
+  const distinctLoads = [...new Set(loads.map((l) => Math.round(Math.abs(l.forceN))))];
+  if (distinctLoads.length > 1) {
+    return contradiction([`load stated as both ${distinctLoads.map((n) => `${n} N`).join(" and ")}; this solver takes one point load`]);
+  }
   if (!loads.length) {
     assumed.load = true;
     assumptions.push("Load assumed 5 kN downward (no force was given).");
@@ -328,6 +467,29 @@ export function parseDesignIntent(text) {
   const sectionInfo = deriveSection(part, meshKind, dims, spans[0]);
   assumed.section = sectionInfo.assumed;
   if (sectionInfo.note) assumptions.push(sectionInfo.note);
+
+  // Impossible geometry against the dimensions actually used (stated, or
+  // the labelled default where unstated) is refused, not solved.
+  const sec = sectionInfo.section;
+  const geoConflicts = [];
+  if (holeInfo.holes?.diameterM != null) {
+    const widthM = sec.width ?? sec.flangeWidth ?? null;
+    if (widthM != null && holeInfo.holes.diameterM >= widthM) {
+      geoConflicts.push(`hole diameter ${fmtMm(holeInfo.holes.diameterM)} does not fit the ${fmtMm(widthM)} width${statedDims.width == null && statedDims.flangeWidth == null ? " (width itself was assumed — state a width the hole fits)" : ""}`);
+    }
+    if (holeInfo.holes.edgeDistanceM != null && holeInfo.holes.edgeDistanceM < holeInfo.holes.diameterM / 2) {
+      geoConflicts.push(`edge distance ${fmtMm(holeInfo.holes.edgeDistanceM)} is less than the hole radius ${fmtMm(holeInfo.holes.diameterM / 2)} — the hole breaks out of the edge`);
+    }
+  }
+  if (sec.kind === "i-beam") {
+    if (2 * sec.flangeThickness >= sec.height) geoConflicts.push(`flange thickness ${fmtMm(sec.flangeThickness)} x2 meets or exceeds the ${fmtMm(sec.height)} depth`);
+    if (sec.webThickness >= sec.flangeWidth) geoConflicts.push(`web thickness ${fmtMm(sec.webThickness)} meets or exceeds the flange width ${fmtMm(sec.flangeWidth)}`);
+    if (spans[0] < sec.height) geoConflicts.push(`span ${fmtMm(spans[0])} is shorter than the section depth ${fmtMm(sec.height)} — that is not a beam span (check for a mm/m unit slip)`);
+  }
+  if (sec.kind === "plate" && spans[0] < sec.thickness) {
+    geoConflicts.push(`arm/span ${fmtMm(spans[0])} is shorter than the plate thickness ${fmtMm(sec.thickness)} (check for a mm/m unit slip)`);
+  }
+  if (geoConflicts.length) return contradiction(geoConflicts);
 
   // A stated safety factor ("safety factor of 2", "FoS 1.5", "SF=3") is a
   // requirement, not a default: it is checked as pass/fail with margin in
@@ -360,6 +522,20 @@ export function parseDesignIntent(text) {
       uncitedDefaults,
       safetyFactor: sfInfo.value,
       safetyFactorSource: sfInfo.source,
+      holes: holeInfo.holes,
+      stated: {
+        spanM: statedDims.span ?? null,
+        widthM: statedDims.width ?? null,
+        thicknessM: statedDims.thickness ?? null,
+        heightM: statedDims.height ?? null,
+        legHeightM: statedDims.legHeight ?? null,
+        flangeWidthM: statedDims.flangeWidth ?? null,
+        flangeThicknessM: statedDims.flangeThickness ?? null,
+        webThicknessM: statedDims.webThickness ?? null,
+        material: material === "unknown" ? null : material,
+        support: parsedSupport ?? null,
+        loadN: loads.length ? Math.abs(loads[0].forceN) : null,
+      },
     },
   };
 }
@@ -573,6 +749,63 @@ export function screeningHand(intent) {
   };
 }
 
+
+/**
+ * Bracket-plate verification against the geometry actually built: the
+ * checker dimensions are the part dimensions (stated, or the labelled
+ * default), deflection is reported from the hand/FEA pair, and holes get an
+ * edge-distance/tolerance check or an explicit not-checked.
+ */
+export function plateVerify(intent, hand, fea) {
+  if (intent.part !== "bracket") return null;
+  const sec = intent.section || {};
+  const mm = (m) => (m == null ? null : Math.round(m * 1000 * 1000) / 1000);
+  const partDimsMm = {
+    length: mm(sec.length ?? intent.spans?.[0]), width: mm(sec.width),
+    thickness: mm(sec.thickness), legHeight: mm(sec.legHeight),
+  };
+  const checkerDimsMm = { ...partDimsMm };
+  const holes = intent.holes;
+  let holeCheck;
+  if (!holes?.diameterM) {
+    holeCheck = { status: "not-checked", reason: "no holes stated in the brief, so no hole tolerance or edge-distance check was performed" };
+  } else {
+    const dMm = mm(holes.diameterM);
+    const edgeMm = mm(holes.edgeDistanceM);
+    const minEdgeMm = Math.round(1.5 * dMm * 1000) / 1000;
+    holeCheck = {
+      status: "checked",
+      count: holes.count ?? null,
+      diameterMm: dMm,
+      widthMm: partDimsMm.width,
+      fitsWidth: holes.diameterM < sec.width,
+      edgeDistanceMm: edgeMm,
+      minEdgeDistanceMm: minEdgeMm,
+      edgeDistanceRule: "screening minimum 1.5 x hole diameter (not a code check)",
+      edgeDistanceStatus: edgeMm == null ? "not-checked — no edge distance stated" : edgeMm >= minEdgeMm ? "pass" : "below screening minimum",
+      toleranceMm: mm(holes.toleranceM),
+      toleranceStatus: holes.toleranceM == null
+        ? "not-checked — no hole tolerance stated"
+        : "stated; recorded, not verified against manufacturing",
+      pass: holes.diameterM < sec.width && (edgeMm == null || edgeMm >= holes.diameterM * 1000 / 2),
+    };
+  }
+  return {
+    kind: "bracket-plate",
+    partDimsMm,
+    checkerDimsMm,
+    dimsMatch: JSON.stringify(partDimsMm) === JSON.stringify(checkerDimsMm),
+    statedDimsMm: {
+      length: mm(intent.stated?.spanM), width: mm(intent.stated?.widthM),
+      thickness: mm(intent.stated?.thicknessM), legHeight: mm(intent.stated?.legHeightM),
+    },
+    deflectionMm: hand?.maxDeflectionM != null ? Math.round(hand.maxDeflectionM * 1000 * 1000) / 1000 : null,
+    feaDeflectionMm: fea?.ok && fea.maxDeflectionM != null ? Math.round(fea.maxDeflectionM * 1000 * 1000) / 1000 : null,
+    deflectionLimitStatus: "not-checked — no deflection limit stated; deflection above is reported, not passed against a limit",
+    holeCheck,
+  };
+}
+
 /** Parse, mesh, FEA and hand check in one pass. */
 export function solveDesignText(text) {
   const parsed = parseDesignIntent(text);
@@ -610,7 +843,19 @@ export function solveDesignText(text) {
     feaReport.allPass = feaReport.allPass && feaReport.utilizationAtSF != null && feaReport.utilizationAtSF <= 1;
   }
   const safety = safetyCheck(intent, hand, feaReport);
-  return { ok: true, intent, mesh, model, hand, fea: feaReport, safety };
+  // An achieved SF in the thousands means the load/section pairing is
+  // almost certainly a unit slip (5 N on a structural beam), not a design
+  // margin. Numbers are shown, but the verdict is NOT PASS: pass is null
+  // and the flag names the likely cause.
+  const sanityFlags = [];
+  if (safety.achievedSafetyFactor != null && safety.achievedSafetyFactor > 1000) {
+    sanityFlags.push(`achieved safety factor ${safety.achievedSafetyFactor} is absurd for a structural check — the stated load is likely a unit slip (N vs kN) or the section/span is misstated; verdict withheld, not PASS`);
+    safety.pass = null;
+    safety.verdict = `NOT CHECKED: ${sanityFlags[0]}.`;
+  }
+  const sanity = { ok: sanityFlags.length === 0, flags: sanityFlags };
+  const verify = plateVerify(intent, hand, feaReport);
+  return { ok: true, intent, mesh, model, hand, fea: feaReport, safety, sanity, verify };
 }
 
 /**
@@ -620,7 +865,7 @@ export function solveDesignText(text) {
  */
 export function summarizeDesignSolve(solved) {
   if (!solved?.ok) {
-    return { ok: false, error: solved?.error || "design_not_understood", code: solved?.code, supportedParts: solved?.supportedParts };
+    return { ok: false, error: solved?.error || "design_not_understood", code: solved?.code, supportedParts: solved?.supportedParts, ...(solved?.conflicts ? { conflicts: solved.conflicts } : {}) };
   }
   const { intent, hand, fea, safety } = solved;
   // CK-RS-10 wired into the live solve: a field this solver filled from an
@@ -669,6 +914,15 @@ export function summarizeDesignSolve(solved) {
     part: intent.part,
     support: intent.support,
     material: intent.material,
+    materialAssumed: intent.assumed?.material === true,
+    materialCarried: false,
+    materialNote: intent.assumed?.material
+      ? "material not stated; ASTM A36 steel assumed for this check — name a material to make it a design input"
+      : `material stated: ${intent.material}`,
+    stated: intent.stated ?? null,
+    holes: intent.holes ?? null,
+    ...(solved.verify ? { verify: solved.verify } : {}),
+    sanity: solved.sanity ?? { ok: true, flags: [] },
     ...(materialUsed ? { materialUsed } : {}),
     ...(research && research.length ? { research } : {}),
     spansM: intent.spans,

@@ -37,7 +37,7 @@ function mockDefault(detail = baseDetail) {
     if (action === 'integration-link') {
       return Promise.resolve({ data: { ok: true, result: {
         link: { id: 'att_1', taskId: 't1', kind: 'integration', integrationKind: 'ci', name: 'build #42', url: 'https://ci.example/42', ciStatus: 'passed', createdAt: '' },
-        autoAdvanced: true,
+        autoAdvanced: false,
       } } });
     }
     return Promise.resolve({ data: { ok: true, result: null } });

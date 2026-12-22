@@ -112,6 +112,17 @@ const SERVER_JS = path.join(
  *         any write. Deciding an approval stays behind the user's sign-in.
  *         Covered by tests/concord-local-tier2.test.js and
  *         tests/concord-local-adversarial.test.js.
+ *   /api/consulting/portal/
+ *       — a consultant's client, with no account, signs one proposal or
+ *         responds to one shared item. A 24-byte random, expiring, revocable
+ *         token resolves to exactly that record; the actions are hardcoded in
+ *         the route and rate-limited (write.consulting-portal). Covered by
+ *         tests/consulting-client-portal.test.js.
+ *   /api/services/booking/
+ *       — a customer, with no account, books one slot the business is actually
+ *         offering. Same token shape; each link stops at 500 bookings and the
+ *         route is rate-limited (write.services-booking). Covered by
+ *         tests/services-booking-link.test.js.
  *   /api/calendar/book/
  *       — a guest, with no account, books an offered slot on one booking page,
  *         or cancels their own booking with its separate cancel token.
@@ -139,6 +150,8 @@ const EXPECTED = [
   "/api/local/device/result",
   "/api/local/device/approvals",
   "/api/local/device/approvals/",
+  "/api/consulting/portal/",
+  "/api/services/booking/",
   "/api/calendar/book/",
   "/api/calendar/invite/",
 ];

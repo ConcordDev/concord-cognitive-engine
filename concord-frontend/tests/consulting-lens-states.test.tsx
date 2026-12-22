@@ -113,7 +113,7 @@ vi.mock('lucide-react', async (importOriginal) => {
   });
 });
 
-import ConsultingLens from '@/app/lenses/consulting/page';
+import { ConsultingWorkspace as ConsultingLens } from '@/components/consulting/ConsultingWorkspace';
 
 const ENGAGEMENT_RECORD = {
   id: 'art_1',

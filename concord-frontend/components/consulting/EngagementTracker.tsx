@@ -11,10 +11,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Trash2, Loader2, Pencil, Check, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { usd } from './money';
 
 interface TimeEntry { id: string; hours: number; note: string; date: string }
-interface Engagement { id: string; name: string; client: string; rate: number; budgetHours: number; status: string; timeEntries: TimeEntry[]; loggedHours: number; billed: number; utilizationPct: number }
+interface Engagement { id: string; name: string; client: string; rate: number; budgetHours: number; status: string; timeEntries: TimeEntry[]; loggedHours: number; billed: number; unbilled: number; invoiced: number; utilizationPct: number; projectId?: string | null; projectName?: string | null; projectKey?: string | null; openIssues?: number }
 interface Dash { engagements: number; active: number; loggedHours: number; billed: number }
 
 const EDITABLE_STATUSES = ['active', 'on_hold', 'complete'] as const;
@@ -72,10 +74,11 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     const err = badAmount('Rate', form.rate) || badAmount('Budget hours', form.budgetHours);
     if (err) { setFormError(err); return; }
     setFormError('');
-    await lensRun('consulting', 'engagement-create', {
+    const r = await lensRun('consulting', 'engagement-create', {
       name: form.name.trim(), client: form.client.trim(),
       rate: form.rate ? Number(form.rate) : 0, budgetHours: form.budgetHours ? Number(form.budgetHours) : 0,
     });
+    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not add the engagement.'); return; }
     setForm({ name: '', client: '', rate: '', budgetHours: '' });
     await refetch();
     onChanged?.();
@@ -93,7 +96,11 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
   }
   async function logTime(engagementId: string) {
     if (!timeForm.hours) return;
-    await lensRun('consulting', 'time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    const err = badAmount('Hours', timeForm.hours);
+    if (err) { setFormError(err); return; }
+    setFormError('');
+    const r = await lensRun('consulting', 'time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not log that time.'); return; }
     setTimeForm({ hours: '', note: '' });
     await refetch();
     onChanged?.();
@@ -106,12 +113,13 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     const err = badAmount('Rate', editForm.rate) || badAmount('Budget hours', editForm.budgetHours);
     if (err) { setFormError(err); return; }
     setFormError('');
-    await lensRun('consulting', 'engagement-update', {
+    const r = await lensRun('consulting', 'engagement-update', {
       id,
       rate: editForm.rate ? Number(editForm.rate) : undefined,
       budgetHours: editForm.budgetHours ? Number(editForm.budgetHours) : undefined,
       status: editForm.status,
     });
+    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not save that engagement.'); return; }
     setEditingId(null);
     await refetch();
     onChanged?.();
@@ -137,6 +145,8 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
       <div className="flex items-center gap-2 mb-1">
         <Briefcase className="w-4 h-4 text-indigo-400" />
         <h2 className="text-sm font-bold text-zinc-100">Engagement Tracker</h2>
+        <button type="button" onClick={() => { void lensRun('consulting', 'time-export', {}).then((r) => { saveServerFile(r.data?.result as ServerFile); }); }}
+          className="ml-auto min-h-11 rounded border border-zinc-700 px-2 text-[11px] text-zinc-300 hover:text-white">Export time as CSV</button>
       </div>
       <p className="text-[10px] text-zinc-400 mb-3">
         Engagement status, rates, and time logs — for freeform briefs and scope notes,
@@ -145,7 +155,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
 
       {dash && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-          {([['Engagements', dash.engagements], ['Active', dash.active], ['Hours', dash.loggedHours], ['Billed', `$${dash.billed.toLocaleString()}`]] as const).map(([l, v]) => (
+          {([['Engagements', dash.engagements], ['Active', dash.active], ['Hours', dash.loggedHours], ['Billable', usd(dash.billed)]] as const).map(([l, v]) => (
             <div key={l} className="bg-zinc-900/60 border border-zinc-800 rounded-lg px-2 py-1.5 text-center">
               <p className="text-sm font-bold text-zinc-100">{v}</p>
               <p className="text-[9px] text-zinc-400 uppercase tracking-wide">{l}</p>
@@ -181,7 +191,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
             <div className="group flex items-center gap-2">
               <button onClick={() => setActive(active === e.id ? null : e.id)} className="text-left min-w-0 flex-1">
                 <p className="text-xs font-semibold text-zinc-100 truncate">{e.name}</p>
-                <p className="text-[10px] text-zinc-400">{e.client} · {e.loggedHours}h logged · ${e.billed.toLocaleString()} billed · {e.utilizationPct}% of budget · {e.status}</p>
+                <p className="text-[10px] text-zinc-400">{e.client} · {e.loggedHours} h logged · {usd(e.unbilled)} unbilled · {usd(e.invoiced)} invoiced · {e.utilizationPct}% of budget · {e.status}{e.projectName ? ` · project ${e.projectName} (${e.openIssues ?? 0} open ${e.openIssues === 1 ? 'issue' : 'issues'})` : ''}</p>
               </button>
               <button aria-label={`Edit ${e.name}`} onClick={() => openEdit(e)} className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-indigo-300"><Pencil className="w-3 h-3" /></button>
               <StickyDeleteConfirm onConfirm={() => { void delEng(e); }} className="text-rose-400" armAriaLabel={`Delete ${e.name}`} confirmLabel={e.loggedHours > 0 ? `Delete “${e.name}”? Also deletes ${e.loggedHours}h of logged time.` : `Delete “${e.name}”?`} confirmAriaLabel={`Confirm delete ${e.name}`} armLabel={<Trash2 className="w-3 h-3" />} />
@@ -196,7 +206,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
                   <input value={editForm.budgetHours} onChange={e2 => setEditForm({ ...editForm, budgetHours: e2.target.value })}
                     className="ml-1.5 w-16 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200" />
                 </label>
-                <select aria-label="Engagement status" onChange={e2 => setEditForm({ ...editForm, status: e2.target.value })}
+                <select aria-label="Engagement status" value={editForm.status} onChange={e2 => setEditForm({ ...editForm, status: e2.target.value })}
                   className="min-h-11 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200">
                   {EDITABLE_STATUSES.map(s => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}
                 </select>

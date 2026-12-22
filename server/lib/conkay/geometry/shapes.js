@@ -6,6 +6,14 @@
 //   { shape: "extrude", length, profile: [[a, b], ...], holes?: [[[a, b], ...] | { circle: { at: [a, b], diameter } }], fillet? }
 //       a closed profile in the (a, b) plane pushed `length` along props.axis (default x).
 //       Section properties (A, centroid, I) are exact, so an extruded part can be a frame member.
+//       Profile/hole/outline points need units: every nonzero coordinate is a
+//       quantity string ("200 mm", "0.2 m"); 0 may stay bare (it is 0 in any
+//       unit). A bare nonzero coordinate is refused, never read as metres —
+//       that silent coercion built a 200x100x6 mm bracket as 200x100 m of
+//       plate 6 mm thick (942 t, PASS) when the planner wrote [[0,0],[200,0]…]
+//       beside length "6 mm" (live, 2026-12-20). No test, demo or catalogue
+//       example used bare nonzero coordinates; explicit SI ("0.2 m") is the
+//       way to write metres, so no magnitude threshold has to guess.
 //   { shape: "revolve", profile: [[r, z], ...], angle? }          a closed profile turned about z (degrees, default 360)
 //   { shape: "revolve", outline: [[r, z], ...], wall, angle? }    an open outer outline (from the axis outward, then up)
 //       with a wall thickness inside it: a cup, a bowl, a lamp shade, a bottle. Reports `capacity`
@@ -29,9 +37,26 @@ const len = (v, where, errors, { allowZero = true, allowNeg = true } = {}) => {
   if (!allowZero && !(r.si > 0)) { errors.push(`${where}: must be more than zero`); return NaN; }
   return r.si;
 };
+/** A coordinate with no unit on it: a bare number, a numeric string, or { value } with no unit. */
+const bareNonzero = (v) => {
+  if (typeof v === "number") return v !== 0 ? v : null;
+  if (typeof v === "string" && /^[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][-+]?\d+)?$/.test(v.trim())) {
+    const n = Number(v); return n !== 0 ? n : null;
+  }
+  if (v && typeof v === "object" && (v.unit == null || v.unit === "")) return bareNonzero(v.value);
+  return null;
+};
+const coord = (v, where, errors, opts) => {
+  const bare = bareNonzero(v);
+  if (bare != null) {
+    errors.push(`${where}: bare coordinate ${bare} has no unit — profile points need units (write "${bare} mm" or "${bare} m"); a bare coordinate is not read as metres`);
+    return NaN;
+  }
+  return len(v, where, errors, opts);
+};
 const pts = (arr, where, errors, opts) => {
   if (!Array.isArray(arr) || arr.length < 2) { errors.push(`${where}: a list of [a, b] points`); return []; }
-  return arr.map((p, i) => (Array.isArray(p) && p.length === 2 ? [len(p[0], `${where}[${i}][0]`, errors, opts), len(p[1], `${where}[${i}][1]`, errors)] : (errors.push(`${where}[${i}]: a point is [a, b]`), [NaN, NaN])));
+  return arr.map((p, i) => (Array.isArray(p) && p.length === 2 ? [coord(p[0], `${where}[${i}][0]`, errors, opts), coord(p[1], `${where}[${i}][1]`, errors)] : (errors.push(`${where}[${i}]: a point is [a, b]`), [NaN, NaN])));
 };
 const selfIntersects = (p) => {
   const n = p.length;
@@ -56,7 +81,10 @@ export function compileProfileShape(raw, where = "geometry") {
     const holes = []; const circles = [];
     for (const [i, h] of (Array.isArray(raw.holes) ? raw.holes : []).entries()) {
       if (h && h.circle) {
-        const at = pts([h.circle.at, h.circle.at], `${where}.holes[${i}].circle.at`, errors)[0];
+        const rawAt = h.circle.at;
+        const at = Array.isArray(rawAt) && rawAt.length === 2
+          ? [coord(rawAt[0], `${where}.holes[${i}].circle.at[0]`, errors), coord(rawAt[1], `${where}.holes[${i}].circle.at[1]`, errors)]
+          : (errors.push(`${where}.holes[${i}].circle.at: a point is [a, b]`), [NaN, NaN]);
         const d = len(h.circle.diameter, `${where}.holes[${i}].circle.diameter`, errors, { allowZero: false });
         circles.push({ at, d });
       } else holes.push(pts(h, `${where}.holes[${i}]`, errors));

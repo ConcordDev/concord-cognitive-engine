@@ -15,6 +15,9 @@ import { calculateFee } from "../../economy/fees.js";
 import { drawWinners, ensureDraw, hourKey, WINNERS_PER_HOUR } from "../../domains/market-showcase.js";
 import { sweepExpired, ESCROW } from "../../domains/market-board.js";
 
+// Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 let STATE, runMacro, db;
 const bal = (id) => getBalance(db, id).balance;
 const PLATFORM = "__PLATFORM__";

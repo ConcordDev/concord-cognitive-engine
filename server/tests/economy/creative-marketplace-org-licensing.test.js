@@ -34,6 +34,11 @@ import { PLATFORM_ACCOUNT_ID } from "../../economy/fees.js";
 import { createOrganization, joinOrganization, setMemberRole } from "../../lib/world-organizations.js";
 import { up as upWorldOrgs } from "../../migrations/383_world_organizations.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 // ── In-Memory SQLite Helper (mirrors tests/creative-marketplace.test.js) ────
 
 function createTestDb() {
