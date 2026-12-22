@@ -1,0 +1,174 @@
+{
+ "events": [
+  {
+   "id": "401814790",
+   "date": "2026-04-03T23:40Z",
+   "name": "Milwaukee Brewers at Kansas City Royals",
+   "shortName": "MIL @ KC",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 1,
+    "type": {
+     "id": "6",
+     "name": "STATUS_POSTPONED",
+     "state": "post",
+     "completed": false,
+     "description": "Postponed",
+     "detail": "Postponed",
+     "shortDetail": "Postponed"
+    }
+   },
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401814790",
+     "date": "2026-04-03T23:40Z",
+     "venue": {
+      "id": "7",
+      "fullName": "Kauffman Stadium",
+      "address": {
+       "city": "Kansas City",
+       "state": "Missouri"
+      },
+      "indoor": false
+     },
+     "competitors": [
+      {
+       "id": "7",
+       "homeAway": "home",
+       "team": {
+        "id": "7",
+        "location": "Kansas City",
+        "name": "Royals",
+        "abbreviation": "KC",
+        "displayName": "Kansas City Royals",
+        "shortDisplayName": "Royals",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/kc.png"
+       },
+       "score": "0",
+       "probables": [
+        {
+         "name": "probableStartingPitcher",
+         "athlete": {
+          "id": "5201985",
+          "displayName": "Luinder Avila",
+          "shortName": "L. Avila",
+          "position": "SP",
+          "jersey": "58"
+         },
+         "record": "(5-4, 5.53)"
+        }
+       ],
+       "hits": 0,
+       "errors": 0,
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Total",
+         "type": "total",
+         "summary": "69-93"
+        },
+        {
+         "name": "Home",
+         "abbreviation": "Home",
+         "type": "home",
+         "summary": "41-40"
+        },
+        {
+         "name": "Road",
+         "abbreviation": "AWAY",
+         "type": "road",
+         "summary": "28-53"
+        }
+       ]
+      },
+      {
+       "id": "8",
+       "homeAway": "away",
+       "team": {
+        "id": "8",
+        "location": "Milwaukee",
+        "name": "Brewers",
+        "abbreviation": "MIL",
+        "displayName": "Milwaukee Brewers",
+        "shortDisplayName": "Brewers",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/mil.png"
+       },
+       "score": "0",
+       "probables": [
+        {
+         "name": "probableStartingPitcher",
+         "athlete": {
+          "id": "5131708",
+          "displayName": "Chad Patrick",
+          "shortName": "C. Patrick",
+          "position": "RP",
+          "jersey": "39"
+         },
+         "record": "(9-4, 3.40)"
+        }
+       ],
+       "hits": 0,
+       "errors": 0,
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Total",
+         "type": "total",
+         "summary": "103-59"
+        },
+        {
+         "name": "Home",
+         "abbreviation": "Home",
+         "type": "home",
+         "summary": "55-26"
+        },
+        {
+         "name": "Road",
+         "abbreviation": "AWAY",
+         "type": "road",
+         "summary": "48-33"
+        }
+       ]
+      }
+     ],
+     "notes": [
+      {
+       "type": "event",
+       "headline": "Rain - Makeup on April 4"
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 1,
+      "type": {
+       "id": "6",
+       "name": "STATUS_POSTPONED",
+       "state": "post",
+       "completed": false,
+       "description": "Postponed",
+       "detail": "Postponed",
+       "shortDetail": "Postponed"
+      }
+     },
+     "broadcast": "Apple TV",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

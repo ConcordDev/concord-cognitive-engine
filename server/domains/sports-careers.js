@@ -70,7 +70,9 @@ export default function registerSportsMacros(register) {
   register("sports_careers", "play_match", async (ctx, input = {}) => {
     const db = ctx?.db;
     if (!db) return { ok: false, reason: "no_db" };
-    return playMatch(db, String(input?.matchId || ""), { rollOverride: input?.rollOverride });
+    // The engine's rollOverride is for its own tests. Passing a caller's value
+    // through would let anyone pick the winner.
+    return playMatch(db, String(input?.matchId || ""), {});
   });
 
   register("sports_careers", "tick", async (ctx) => {
