@@ -265,9 +265,9 @@ export function PjSprintsPanel({ projectId, onChange }: { projectId: string; onC
                   {(sp.issues || []).length === 0 && <li className="text-[11px] italic text-gray-400">No issues in this sprint. Use Move to sprint in the backlog.</li>}
                   {(sp.issues || []).map((i) => (
                     <li key={i.id} className="flex items-center gap-2 text-[11px] text-gray-300">
-                      <span className="tabular-nums text-gray-500">{i.ref}</span>
+                      <span className="tabular-nums text-gray-400">{i.ref}</span>
                       <span className="flex-1 truncate">{i.title}</span>
-                      <span className="text-gray-500">{i.status.replace(/_/g, ' ')}</span>
+                      <span className="text-gray-400">{i.status.replace(/_/g, ' ')}</span>
                       <span className="tabular-nums text-gray-400">{i.points} pt{i.points === 1 ? '' : 's'}</span>
                     </li>
                   ))}

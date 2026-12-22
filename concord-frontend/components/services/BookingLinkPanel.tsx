@@ -66,7 +66,7 @@ export function BookingLinkPanel() {
         <label className="flex items-center gap-2 text-xs text-zinc-400">Closes <input type="time" value={close} onChange={(e) => setClose(e.target.value)} className={input} /></label>
       </div>
       {rows.map((r, i) => (
-        <div key={i} className="grid grid-cols-3 gap-2">
+        <div key={i} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <input aria-label={`Service ${i + 1} name`} placeholder="Service" value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className={input} />
           <input aria-label={`Service ${i + 1} minutes`} placeholder="Minutes" inputMode="numeric" value={r.duration} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, duration: e.target.value } : x)))} className={input} />
           <input aria-label={`Service ${i + 1} price`} placeholder="Price (shown, not charged)" inputMode="decimal" value={r.price} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} className={input} />
