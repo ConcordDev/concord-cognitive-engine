@@ -11,8 +11,8 @@
  * lensRun is mocked with payloads in the server's real shapes (pinned
  * against server/domains/quantum.js by server/tests/quantum-full-build).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { ComposerPanel } from '@/components/quantum/ComposerPanel';
 import {
   QUANTUM_NEW_CIRCUIT_EVENT,
@@ -136,6 +136,7 @@ async function mountPanel() {
 async function loadBell() {
   fireEvent.click(screen.getByRole('button', { name: 'Bell pair' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Run Simulation' })).not.toBeDisabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Clear circuit' })).not.toBeDisabled());
 }
 
 beforeEach(() => {
@@ -146,6 +147,7 @@ beforeEach(() => {
   fakeRestored = null;
   sessionStorage.clear();
 });
+afterEach(() => { cleanup(); });
 
 describe('Run + Analyze contracts (F1/F2)', () => {
   it('Run Simulation renders the outcome counts for the Bell circuit', async () => {

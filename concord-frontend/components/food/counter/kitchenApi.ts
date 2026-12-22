@@ -1,4 +1,5 @@
 import { lensRun } from '@/lib/api/client';
+import { unwrapLensResponse } from '@/lib/lens-kit/api';
 
 // Some refusals reach the browser as a code only; these say the same thing the server says.
 const CODE_TEXT: Record<string, string> = {
@@ -13,8 +14,14 @@ const humanize = (c: unknown) => (typeof c === 'string' && c ? c.replace(/_/g, '
 /** One call into the food domain. Throws the server's own words when it refuses. */
 export async function food<T = Record<string, unknown>>(action: string, input: Record<string, unknown> = {}): Promise<T> {
   const { data } = await lensRun<T>('food', action, input);
-  if (!data.ok) throw new Error(data.message || CODE_TEXT[String(data.error)] || humanize(data.error) || 'That did not work.');
-  return (data.result ?? {}) as T;
+  // The lens kit's one envelope: a refusal at the top or nested inside result never reads as a success.
+  const env = unwrapLensResponse<T>(data as Parameters<typeof unwrapLensResponse>[0]);
+  if (!env.ok) {
+    const code = String(data?.error ?? env.code ?? env.error ?? '');
+    const said = typeof data?.message === 'string' && data.message ? data.message : env.error && env.error !== code ? env.error : '';
+    throw new Error(said || CODE_TEXT[code] || humanize(code) || 'That did not work.');
+  }
+  return (env.result ?? {}) as T;
 }
 
 export const isoDay = (d: Date) => {
