@@ -128,6 +128,13 @@ describe("tier1 relay registry", () => {
     assert.equal(tier1ConnectedForUser(null), false);
   });
 
+  it("an anonymous socket cannot claim an account through the handshake", () => {
+    const socket = fakeSocket(null, (_p, ack) => ack({ ok: true }));
+    socket.handshake.auth.userId = "victim";
+    socket.fire("concord-local:grants", { grants: [{ id: "ws_1", name: "demo", mode: "read" }] });
+    assert.equal(tier1ConnectedForUser("victim"), false);
+  });
+
   it("timeout resolves an honest error, never a fabricated result", async () => {
     const socket = fakeSocket("u1", () => { /* browser never acks */ });
     socket.fire("concord-local:grants", { grants: [{ id: "ws_1", name: "demo", mode: "read" }] });

@@ -8,7 +8,7 @@ import test from 'node:test';
 import { decideApproval, listApprovals } from '../lib/approvals.mjs';
 import { pairDevice } from '../lib/client.mjs';
 import { createDaemon } from '../lib/daemon.mjs';
-import { addGrant, listGrants, publicGrant } from '../lib/grants.mjs';
+import { addGrant, heartbeatGrant, listGrants, publicGrant } from '../lib/grants.mjs';
 import { ensureDeviceKey } from '../lib/keys.mjs';
 import { sha256Hex, verifyReceipt } from '../lib/receipts.mjs';
 import { lookupOnPath, planSandbox, preflightSandbox, sandboxExecProfile } from '../lib/sandbox.mjs';
@@ -415,4 +415,14 @@ test('local.challenge via daemon poll: receipt preserved, sandbox/hardlink label
   } finally {
     await mock.close();
   }
+});
+
+test('heartbeat grant: the local path leaves the device only when policy checks workspace roots', () => {
+  const configDir = tempDir();
+  const { ws } = hardlinkedWorkspace();
+  const grant = addGrant(configDir, { path: ws, mode: 'read' });
+  assert.equal('root' in heartbeatGrant(grant), false);
+  assert.equal('root' in heartbeatGrant(grant, { workspaceRoots: { mode: 'any', roots: [] } }), false);
+  assert.equal(heartbeatGrant(grant, { workspaceRoots: { mode: 'allowlist', roots: [ws] } }).root, grant.root);
+  assert.equal(heartbeatGrant(grant, { workspaceRoots: { mode: 'denylist', roots: ['/x'] } }).root, grant.root);
 });

@@ -44,6 +44,7 @@ const realUserId = (userId) => {
 };
 const cleanName = (name, max = 120) => {
   if (typeof name !== "string") return null;
+  // eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
   const trimmed = name.trim().replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ");
   return trimmed ? trimmed.slice(0, max) : null;
 };

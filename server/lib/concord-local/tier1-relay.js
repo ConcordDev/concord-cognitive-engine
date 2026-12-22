@@ -72,7 +72,7 @@ export function registerTier1Socket(socket) {
   if (!socket || typeof socket.on !== "function" || registered.has(socket)) return false;
   registered.add(socket);
   socket.on(TIER1_EVENTS.grants, (payload) => {
-    const userId = socket.data?.userId || socket.handshake?.auth?.userId || null;
+    const userId = socket.data?.userId || null; // never the handshake: the client controls it
     // Institution policy caps the announced modes server-side; the
     // browser still enforces its own grant, this is the floor.
     const grants = capGrants(sanitizeGrants(payload?.grants)).grants;

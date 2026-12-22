@@ -50,6 +50,7 @@ export function sanitizeWatchEvent(raw, announcedWorkspaceIds) {
   if (isNeverPath(path)) return null;
   // Control characters in a path are display-spoofing, not filenames
   // this channel will relay to a lens UI.
+  // eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
   if (/[\u0000-\u001f\u007f]/.test(path)) return null;
   const kind = KINDS.has(raw.kind) ? raw.kind : "changed";
   const hash = typeof raw.hash === "string" && SHA256_RE.test(raw.hash) ? raw.hash : null;

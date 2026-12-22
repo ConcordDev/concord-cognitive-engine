@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isPaused, loadDevice, saveDevice, VERSION } from './config.mjs';
 import { deviceApi, handleRevoked, HttpError } from './client.mjs';
-import { isNeverPath, listGrants, publicGrant } from './grants.mjs';
+import { isNeverPath, heartbeatGrant, listGrants } from './grants.mjs';
 import { ensureDeviceKey } from './keys.mjs';
 import { createReceipt } from './receipts.mjs';
 import { executeTool } from './tools.mjs';
@@ -110,7 +110,7 @@ export function createDaemon({
     refreshWatchers(grants);
     const api = deviceApi({ configDir, fetchImpl, keyOpts });
     const payload = {
-      grants: grants.map(publicGrant),
+      grants: grants.map((g) => heartbeatGrant(g, loadDevice(configDir)?.policy)),
       paused: isPaused(configDir),
       version: VERSION,
       watchEvents: drainWatchEvents(),

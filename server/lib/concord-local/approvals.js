@@ -142,6 +142,7 @@ export function sweepApprovals(now) {
 /** Display strings: no terminal escapes / control-char spoofing. */
 function sanitizeDisplay(text, max) {
   return String(text ?? "")
+    // eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
     .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ")
     .replace(/\s+/g, " ")
     .trim()

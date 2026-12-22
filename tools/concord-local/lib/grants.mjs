@@ -184,6 +184,17 @@ export function publicGrant(grant) {
   };
 }
 
+/**
+ * Heartbeat shape. Local paths stay on the device unless the institution's
+ * pinned policy checks workspace roots (allowlist / denylist): the server
+ * drops a grant it cannot place, so in that case, and only then, the root goes.
+ */
+export function heartbeatGrant(grant, policy = null) {
+  const mode = policy?.workspaceRoots?.mode;
+  const pub = publicGrant(grant);
+  return mode === 'allowlist' || mode === 'denylist' ? { ...pub, root: grant.root } : pub;
+}
+
 // --- path containment --------------------------------------------------------
 
 function isInside(root, candidate) {

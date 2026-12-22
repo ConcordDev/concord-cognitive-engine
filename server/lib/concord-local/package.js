@@ -88,6 +88,7 @@ export function validatePackagePath(raw) {
   const bad = (code, error) => ({ ok: false, code, error });
   if (typeof raw !== "string" || !raw.trim()) return bad("invalid_path", "file path must be a non-empty string");
   if (raw.length > PACKAGE_LIMITS.maxPathChars) return bad("invalid_path", `path exceeds ${PACKAGE_LIMITS.maxPathChars} chars`);
+  // eslint-disable-next-line no-control-regex -- control characters are the thing being matched here
   if (/[\0-\x1f\x7f]/.test(raw)) return bad("invalid_path", "path contains control characters");
   if (raw.includes("\\")) return bad("invalid_path", "path must use forward slashes, not backslashes");
   if (raw.startsWith("/") || /^[A-Za-z]:/.test(raw) || raw.startsWith("~")) {

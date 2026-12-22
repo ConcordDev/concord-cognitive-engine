@@ -212,7 +212,7 @@ export function registerLocalLensActions(registerLensAction, { domain, lensId, k
     return runBound(ctx, lensId, "file_read", { op: "read", path });
   });
 
-  if (kind !== "data") registerLensAction(domain, "local-propose", (ctx, _a, params = {}) => {
+  if (kind !== "data") {registerLensAction(domain, "local-propose", (ctx, _a, params = {}) => {
     const path = typeof params?.path === "string" ? params.path : "";
     if (!path || typeof params?.content !== "string") {
       return { ok: false, error: "path_content_required", code: "path_content_required", message: "local-propose needs { path, content } — the full new file text, proposed as a diff." };
@@ -221,9 +221,9 @@ export function registerLocalLensActions(registerLensAction, { domain, lensId, k
       return { ok: false, error: "chapter_md_only", code: "chapter_md_only", message: "Creative Writing local-propose is for chapter .md files in the bound manuscript folder." };
     }
     return runBound(ctx, lensId, "file_write", { op: "propose", path, content: params.content });
-  });
+  });}
 
-  if (kind !== "data") registerLensAction(domain, "local-patch", (ctx, _a, params = {}) => {
+  if (kind !== "data") {registerLensAction(domain, "local-patch", (ctx, _a, params = {}) => {
     const path = typeof params?.path === "string" ? params.path : "";
     if (!path || typeof params?.baseHash !== "string") {
       return { ok: false, error: "path_basehash_required", code: "path_basehash_required", message: "local-patch needs { path, baseHash, patch|patchText } — baseHash is the sha256 from local-read, so a stale patch conflict-stops instead of landing wrong." };
@@ -236,7 +236,7 @@ export function registerLocalLensActions(registerLensAction, { domain, lensId, k
       ...(params.patch !== undefined ? { patch: params.patch } : {}),
       ...(typeof params.patchText === "string" ? { patchText: params.patchText } : {}),
     });
-  });
+  });}
 
   // Binary read-back: open is approval-gated on the device; chunks
   // are hash-verified against the approved manifest. Tier 2 only —
