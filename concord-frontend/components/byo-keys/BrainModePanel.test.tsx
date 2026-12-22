@@ -54,13 +54,14 @@ describe('BrainModePanel', () => {
     expect(screen.queryByTestId('brain-mode-private-note')).toBeNull();
   });
 
-  it('renders the Private disclosure with the absolute "no exceptions" guarantee', async () => {
+  it('renders the Private disclosure with the outside-hosting disclosure, and no promise that nothing leaves', async () => {
     lensRunMock.mockResolvedValue({
       data: { ok: true, result: { brainMode: 'private', brainModeSetAt: null }, error: null },
     });
     render(<BrainModePanel />);
     await waitFor(() => expect(lensRunMock).toHaveBeenCalled());
-    expect(screen.getByText(/Nothing you.*do here ever reaches an outside AI provider\. No exceptions/)).toBeInTheDocument();
+    expect(screen.getByText(/runs on a cloud model from an outside provider/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/No exceptions|our hardware|local only|nothing leaves/i);
   });
 
   it('renders the High Power disclosure naming the actual providers and the training tradeoff', async () => {

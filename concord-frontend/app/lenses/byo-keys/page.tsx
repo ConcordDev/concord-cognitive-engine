@@ -242,7 +242,7 @@ export default function ByoKeysLens() {
       <NorthStarFrame
         lensId="byo-keys"
         crumb="BYO keys"
-        subtitle="Five Concord brains on the GPU pod. A key you add routes that slot to your provider."
+        subtitle="Five Concord brains. A key you add routes that slot to your provider."
         tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys, hint: v.hint }))}
         activeTab={view}
         onTab={(id) => setView(id as ByoView)}
@@ -258,8 +258,8 @@ export default function ByoKeysLens() {
         <div className="max-w-4xl">
           <header className="mb-6">
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Each slot runs on Concord&apos;s GPU pod and falls back to the Mac when the pod is offline.
-              Add a key only if you want that slot to leave Concord.
+              Each slot uses Concord&apos;s shared AI, which runs on a cloud model from an outside provider for now.
+              Add a key to send that slot to your own provider instead.
             </p>
             <p className="mt-2 text-xs text-zinc-400">
               Keys stay encrypted on Concord.{' '}
@@ -276,7 +276,7 @@ export default function ByoKeysLens() {
               <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
                 Keys are encrypted AES-GCM with a per-user wrapping key. They are never returned to
                 your browser after save (only the masked preview is shown). Prompts you route through
-                your own key go to that provider. Concord&apos;s pod is not in that data path.
+                your own key go to that provider. Concord&apos;s shared AI does not see them.
               </p>
             )}
           </header>
@@ -384,7 +384,7 @@ export default function ByoKeysLens() {
                           onChange={e => setForm(f => ({ ...f, provider: e.target.value }))}
                           className="w-full px-3 py-1.5 rounded-md bg-zinc-950 text-zinc-100 text-sm ring-1 ring-zinc-700 focus:ring-teal-400 focus:outline-none"
                         >
-                          <option value="concord_default">Concord GPU pod (falls back to the Mac)</option>
+                          <option value="concord_default">Concord&apos;s shared AI</option>
                           {providers.map(p => (
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}

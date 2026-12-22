@@ -65,7 +65,7 @@ export default function GlobalError({
 
         {/* Sovereignty reminder */}
         <p className="text-center text-gray-400 text-sm mt-6">
-          Your data remains safe and local. Errors don&apos;t leave your machine.
+          Your saved work is still on Concord. We may log this error so we can fix it.
         </p>
       </div>
     </div>
