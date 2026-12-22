@@ -2128,6 +2128,8 @@ import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidenc
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
 import { configureAiAllowance } from "./lib/ai-allowance.js";
+import { agentAccount, agentActionRefusal, agentAccountGate, guardAgentAction } from "./lib/agent-accounts.js";
+import createAgentAccountsRouter from "./routes/agent-accounts.js";
 import { aiCallerMiddleware, currentAiCaller, runAsAiCaller, noteAiFeature } from "./lib/ai-caller.js";
 import { ownKeyProvider } from "./lib/own-key.js";
 // Every brain request: num_ctx pinned per model (so ollama loads each model
@@ -9139,7 +9141,8 @@ function authMiddleware(req, res, next) {
   // is no longer silently demoted to "anonymous" because the JWT path
   // above rejects csk_ tokens (verifyToken is JWT-only).
   let _bearerKey = "";
-  if (authHeader.startsWith("Bearer csk_")) _bearerKey = authHeader.slice(7);
+  // generateApiKey() issues ck_ keys; both kinds are looked up the same way.
+  if (/^Bearer (csk|ck)_/.test(authHeader)) _bearerKey = authHeader.slice(7);
   if (AUTH_USES_APIKEY && (apiKey || _bearerKey)) {
     const _cskToCheck = apiKey || _bearerKey;
     let keyData = null;
@@ -12049,6 +12052,10 @@ async function tryInitWebSockets(server) {
     socket.on("proximity:chat:send", (data) => {
       const userId = socket.data?.userId;
       if (!userId) return;
+      if (agentActionRefusal(agentAccount(db, userId), "world", "message-send")) {
+        socket.emit("proximity:chat:nack", { reason: "agent_contact_not_allowed" });
+        return;
+      }
       const built = proximityChat.buildProximityChatMessage(userId, data?.body, {
         radius: data?.radius,
         senderName: socket.data?.username || null,
@@ -13003,6 +13010,7 @@ async function tryInitWebSockets(server) {
     // session. Without these handlers (the original state) the frontend
     // sat in "joining" forever and no peer connections ever formed.
     socket.on("voice:join", () => {
+      if (agentActionRefusal(agentAccount(db, socket.data?.userId), "world", "message-send")) return;
       const room = "voice";
       socket.join(room); try { _socketRoomBridge?.writeBehindJoin(room, socket.id); } catch (_e) { /* fail-soft */ }
       // Tell existing peers a new one arrived
@@ -15691,6 +15699,10 @@ async function runMacro(domain, name, input, ctx) {
     return runAsAiCaller({ userId: ctx.actor.userId, feature: typeof domain === "string" ? domain : null }, () => runMacro(domain, name, input, ctx));
   }
   noteAiFeature(typeof domain === "string" ? domain : null);
+  if (db && ctx?.actor?.userId && ctx.actor.internal !== true) {
+    const _agentNo = agentActionRefusal(agentAccount(db, ctx.actor.userId), domain, name);
+    if (_agentNo) return _agentNo;
+  }
   // Gate A — arg-shape guard (docs/CONTRACT_ENFORCEMENT_STRATEGY.md). The
   // signature is (domain, name, input, ctx); the #1 recurring bug is calling it
   // runMacro(ctx, "dtu", "cluster", …) so an object lands as `domain` and gets
@@ -41159,6 +41171,8 @@ installGlobalMetrics();
 app.use(traceMiddleware);
 // Whose request this is, for the daily AI allowance (lib/ai-allowance.js).
 app.use(aiCallerMiddleware);
+// People's own agents are held to their rules on every request (lib/agent-accounts.js).
+if (db) app.use(agentAccountGate(db));
 app.use((req, res, next) => {
   // Store completed traces in the ring buffer for debugging
   res.on("finish", () => {
@@ -45234,6 +45248,7 @@ import { createBackupScheduler } from "./lib/backup-scheduler.js";
 import registerCodeEngineRoutes from "./routes/code-engine.js";
 
 if (db) {
+  app.use("/api/agent-accounts", createAgentAccountsRouter({ db, requireAuth: requireAuth(), AuthDB, hashPassword, generateApiKey, hashApiKey, bustUserCache, auditLog }));
   app.use("/api/account", createAccountLifecycleRouter({ db, requireAuth, adminOnly: economyAdminOnly }));
   app.use("/api/user-memory", createUserMemoryRouter({ db, requireAuth }));
   app.use("/api/consent", createConsentRouter({ db, requireAuth }));
@@ -53161,6 +53176,7 @@ function registerLensAction(domain, action, handler, spec) {
   // Feed actions run as a feed ingest: dtu.create inside them stamps the
   // server-only meta.feedIngest provenance marker (lib/feed-ingest-provenance.js).
   if (action === "feed") handler = wrapFeedIngestHandler(domain, action, handler);
+  handler = guardAgentAction(domain, action, handler);
   LENS_ACTIONS.set(`${domain}.${action}`, handler);
   rememberLensActionSpec(`${domain}.${action}`, spec);
 }
@@ -53330,7 +53346,10 @@ try {
       if (actor?.userId && _mcpDb) {
         try { actor = enrichActorIdentity(_mcpDb, actor); } catch { /* identity stays as constructed */ }
       }
-      return { db: _mcpDb, actor, state: STATE };
+      // The same full context an HTTP call gets (log, llm, ...): the bare
+      // { db, actor } this used to pass made dtu.create throw on every call.
+      const base = makeCtx(null);
+      return { ...base, db: _mcpDb, actor: actor || base.actor, state: STATE };
     },
   });
   structuredLog("info", "mcp_server_mounted", { endpoint: "/mcp", message: "Concord exposed as MCP server. Connect via any MCP client (Claude Desktop, Cursor, etc.)." });

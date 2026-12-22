@@ -205,7 +205,10 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
   const handler = async (req, res) => {
     try {
       const incomingSid = req.headers["mcp-session-id"];
-      const auth = validateMcpToken(req.headers.authorization);
+      // An /mcp sign-in token, or an ordinary access key the server's own auth
+      // has already checked (how a person's agent account connects).
+      const auth = validateMcpToken(req.headers.authorization)
+        || ((req.authMethod === "apiKey" || req.authMethod === "csk_apiKey") && req.user?.id ? { actor: { userId: req.user.id, scopes: req.apiKeyData?.scopes || [], is_agent: false, via: "api_key" } } : null);
 
       if (incomingSid && sessions.has(incomingSid)) {
         const slot = sessions.get(incomingSid);

@@ -16,6 +16,8 @@
 //                     never use up the people's share, or the reverse)
 //   burst             ai_allowance.person_calls_per_minute
 //
+// A person's agents spend that person's share.
+//
 // Units are model tokens, weighted by how heavy the model is
 // (ai_allowance.weight_*_pct). A call reserves an estimate before it starts and
 // settles to what it really used, so ten calls at once cannot all slip past.
@@ -92,7 +94,10 @@ function poolsFor(db, caller, ts) {
   if (caller.userId === "anon") {
     return { kind: "signed_out", key: SIGNED_OUT, error: "ai_allowance_signed_out", cap: getSetting(db, "ai_allowance.signed_out_daily_tokens"), shared: [people(db)] };
   }
-  const user = db.prepare("SELECT * FROM users WHERE id = ?").get(caller.userId);
+  const byId = db.prepare("SELECT * FROM users WHERE id = ?");
+  const self = byId.get(caller.userId);
+  // A person's agent spends that person's share (lib/agent-accounts.js).
+  const user = self?.agent_owner_id ? byId.get(self.agent_owner_id) : self;
   if (!user) return background(db, ts);
   const staff = STAFF.has(String(user.role || ""));
   const shared = [people(db)];
@@ -100,7 +105,7 @@ function poolsFor(db, caller, ts) {
   if (!staff && created && ts - created < 86_400_000) {
     shared.push({ key: NEW_ACCOUNTS, cap: getSetting(db, "ai_allowance.new_accounts_daily_tokens") });
   }
-  return { kind: "person", staff, key: caller.userId, error: "ai_allowance_person", cap: getSetting(db, staff ? "ai_allowance.staff_daily_tokens" : "ai_allowance.person_daily_tokens"), shared };
+  return { kind: "person", staff, key: user.id, error: "ai_allowance_person", cap: getSetting(db, staff ? "ai_allowance.staff_daily_tokens" : "ai_allowance.person_daily_tokens"), shared };
 }
 const people = (db) => ({ key: PEOPLE, cap: getSetting(db, "ai_allowance.people_daily_tokens") });
 // Background work never rests, so its share is released evenly through the day,

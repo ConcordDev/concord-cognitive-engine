@@ -13,6 +13,7 @@ const TABS = [
   { href: '/lenses/settings', key: 'general', label: 'General' },
   { href: '/settings/accessibility', key: 'accessibility', label: 'Accessibility' },
   { href: '/settings/memory', key: 'memory', label: 'Memory' },
+  { href: '/settings/agents', key: 'agents', label: 'Agents' },
   { href: '/settings/local', key: 'local', label: 'Local files' },
 ] as const;
 
