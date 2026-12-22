@@ -332,8 +332,9 @@ function SelfBooking() {
       client: client.name, service: client.service, email: client.email, phone: client.phone,
     });
     if (!result) { setErr(error || 'booking failed'); return; }
+    // search() clears the message, so the confirmation is set after it.
+    await search();
     setMsg(`Confirmed — ${result.confirmation}. A reminder was auto-scheduled.`);
-    setChosen(null); search();
   };
 
   return (

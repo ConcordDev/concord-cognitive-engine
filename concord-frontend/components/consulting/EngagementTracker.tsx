@@ -74,10 +74,11 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     const err = badAmount('Rate', form.rate) || badAmount('Budget hours', form.budgetHours);
     if (err) { setFormError(err); return; }
     setFormError('');
-    await lensRun('consulting', 'engagement-create', {
+    const r = await lensRun('consulting', 'engagement-create', {
       name: form.name.trim(), client: form.client.trim(),
       rate: form.rate ? Number(form.rate) : 0, budgetHours: form.budgetHours ? Number(form.budgetHours) : 0,
     });
+    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not add the engagement.'); return; }
     setForm({ name: '', client: '', rate: '', budgetHours: '' });
     await refetch();
     onChanged?.();
@@ -95,7 +96,11 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
   }
   async function logTime(engagementId: string) {
     if (!timeForm.hours) return;
-    await lensRun('consulting', 'time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    const err = badAmount('Hours', timeForm.hours);
+    if (err) { setFormError(err); return; }
+    setFormError('');
+    const r = await lensRun('consulting', 'time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
+    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not log that time.'); return; }
     setTimeForm({ hours: '', note: '' });
     await refetch();
     onChanged?.();
@@ -108,12 +113,13 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     const err = badAmount('Rate', editForm.rate) || badAmount('Budget hours', editForm.budgetHours);
     if (err) { setFormError(err); return; }
     setFormError('');
-    await lensRun('consulting', 'engagement-update', {
+    const r = await lensRun('consulting', 'engagement-update', {
       id,
       rate: editForm.rate ? Number(editForm.rate) : undefined,
       budgetHours: editForm.budgetHours ? Number(editForm.budgetHours) : undefined,
       status: editForm.status,
     });
+    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not save that engagement.'); return; }
     setEditingId(null);
     await refetch();
     onChanged?.();

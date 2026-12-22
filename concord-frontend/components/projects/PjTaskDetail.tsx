@@ -239,7 +239,9 @@ export function PjTaskDetail({
   };
   const addSubtask = async () => {
     if (!subtaskTitle.trim()) return;
-    await lensRun('projects', 'task-create', { projectId, title: subtaskTitle.trim(), parentId: taskId });
+    const r = await lensRun('projects', 'task-create', { projectId, title: subtaskTitle.trim(), parentId: taskId });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setSubtaskTitle('');
     await refresh();
     onChange();
@@ -247,14 +249,18 @@ export function PjTaskDetail({
 
   const addRelation = async () => {
     if (!rel.toTaskId) return;
-    await lensRun('projects', 'relation-add', { fromTaskId: taskId, toTaskId: rel.toTaskId, kind: rel.kind });
+    const r = await lensRun('projects', 'relation-add', { fromTaskId: taskId, toTaskId: rel.toTaskId, kind: rel.kind });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setRel({ toTaskId: '', kind: 'blocks' });
     await refresh();
   };
 
   const addAttachment = async () => {
     if (!att.url.trim()) return;
-    await lensRun('projects', 'attachment-add', { taskId, url: att.url.trim(), name: att.name.trim() });
+    const r = await lensRun('projects', 'attachment-add', { taskId, url: att.url.trim(), name: att.name.trim() });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setAtt({ name: '', url: '' });
     await refresh();
   };
@@ -315,7 +321,9 @@ export function PjTaskDetail({
 
   const addComment = async () => {
     if (!comment.trim()) return;
-    await lensRun('projects', 'task-comment-add', { taskId, body: comment.trim(), parentCommentId: replyTo || undefined });
+    const r = await lensRun('projects', 'task-comment-add', { taskId, body: comment.trim(), parentCommentId: replyTo || undefined });
+    if (r.data?.ok === false) { setPatchError(r.data?.error || 'That was not saved.'); return; }
+    setPatchError(null);
     setComment('');
     setReplyTo(null);
     await refresh();

@@ -61,7 +61,9 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
     await refetch();
   }
   async function revoke(id: string) {
-    await lensRun('consulting', 'portal-revoke', { id });
+    setError('');
+    const r = await lensRun('consulting', 'portal-revoke', { id });
+    if (!r.data?.ok) setError(`The link is still live: ${r.data?.error || 'could not revoke it'}`);
     await refetch();
   }
   async function copyLink(sh: Share) {
@@ -69,7 +71,9 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
     try { await navigator.clipboard.writeText(url); setCopied(sh.id); } catch { setCopied(''); }
   }
   async function del(id: string) {
-    await lensRun('consulting', 'portal-delete', { id });
+    setError('');
+    const r = await lensRun('consulting', 'portal-delete', { id });
+    if (!r.data?.ok) setError(r.data?.error || 'Could not delete that deliverable');
     await refetch();
   }
 
@@ -95,6 +99,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
         </button>
       </div>
 
+      {error && !open && <p role="alert" className="text-xs text-rose-400">{error}</p>}
       <ul className="space-y-1.5">
         {shares.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No deliverables shared yet.</li>}
         {shares.map(sh => (

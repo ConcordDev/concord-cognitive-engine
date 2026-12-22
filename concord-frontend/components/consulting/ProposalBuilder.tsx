@@ -61,11 +61,13 @@ export function ProposalBuilder() {
   }
   async function create() {
     if (!title.trim()) return;
-    await lensRun('consulting', 'proposal-create', {
+    setGenerateError(null);
+    const r = await lensRun('consulting', 'proposal-create', {
       title: title.trim(), client: client.trim(),
       value: value ? Number(value) : 0,
       sections: picked,
     });
+    if (!r.data?.ok) { setGenerateError(r.data?.error || 'Could not create the proposal.'); return; }
     setOpen(false);
     await refetch();
   }
@@ -74,7 +76,8 @@ export function ProposalBuilder() {
     await refetch();
   }
   async function saveSection(id: string, sectionKey: string, content: string) {
-    await lensRun('consulting', 'proposal-update-section', { id, sectionKey, content });
+    const r = await lensRun('consulting', 'proposal-update-section', { id, sectionKey, content });
+    if (!r.data?.ok) { setGenerateError(r.data?.error || 'That section was not saved.'); return; }
     await refetch();
   }
   // FIX-consulting-013: Generate used to fail silently — on any server

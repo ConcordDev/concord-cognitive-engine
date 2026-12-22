@@ -140,7 +140,9 @@ export function PjBacklogPanel({ projectId, onChange }: { projectId: string; onC
 
   const bulkDelete = async () => {
     if (!selected.size) return;
-    await lensRun('projects', 'task-bulk-delete', { ids: [...selected] });
+    const r = await lensRun('projects', 'task-bulk-delete', { ids: [...selected] });
+    if (r.data?.ok === false) { setBulkError(r.data?.error || 'Those issues were not deleted.'); return; }
+    setBulkError(null);
     setSelected(new Set());
     await refresh();
   };

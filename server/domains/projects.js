@@ -493,11 +493,11 @@ export default function registerProjectsActions(registerLensAction) {
     if (!task) return { ok: false, error: "task not found" };
     const found = pjEngagementForTask(userId, task);
     if (found.error) return { ok: false, error: found.error, message: found.message };
-    const c = globalThis._concordSTATE.consultingLens;
-    if (!(c.timers instanceof Map)) c.timers = new Map();
-    if (c.timers.get(userId)) return { ok: false, error: "timer already running", message: "A timer is already running. Stop it first." };
+    const consulting = globalThis._concordSTATE.consultingLens;
+    if (!(consulting.timers instanceof Map)) consulting.timers = new Map();
+    if (consulting.timers.get(userId)) return { ok: false, error: "timer already running", message: "A timer is already running. Stop it first." };
     const timer = { engagementId: found.eng.id, engagementName: found.eng.name, note: task.title, startedAt: Date.now(), issueRef: task.ref || null, taskId: task.id };
-    c.timers.set(userId, timer);
+    consulting.timers.set(userId, timer);
     savePjState();
     return { ok: true, result: { timer } };
   });

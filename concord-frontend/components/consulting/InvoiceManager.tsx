@@ -84,7 +84,8 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
     await refetch();
   }
   async function markPaid(id: string) {
-    await lensRun('consulting', 'invoice-mark-paid', { id });
+    const r = await lensRun('consulting', 'invoice-mark-paid', { id });
+    if (!r.data?.ok) setError(r.data?.message || r.data?.error || 'Could not mark the invoice paid');
     await refetch();
   }
   async function del(id: string) {
