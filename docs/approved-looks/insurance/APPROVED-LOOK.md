@@ -1,0 +1,9 @@
+# Insurance — The Policy Folder (look only)
+
+Picked: A Policy Folder, Ramaj 2026-12-22. Concept: `concept-policyfolder.webp` — pending approval. No code, no selling/pricing logic, money stays off.
+
+Rooms: Policies · Cover · Claims · Documents · Renewals.
+Identity: manila policy-folder tabs, cream paper, deep teal ink, amber sole action; cover-timeline hero (one aggregated row per policy type, solid = cover recorded, hatched = gap in records labelled "No cover recorded here — check your documents", diamond = renewal date, today line, "This shows what you have recorded. It is not advice."); policies aggregated by type with plain status chips and search; right rail Next renewal with sole amber "Add renewal reminder" + Open in Calendar, Claims plain 4-step recorded checklist, Documents gathered/missing with source tags; plain next-step bar. Ecosystem: Documents on your computer · Renewals in Calendar · Wallet payments not open yet · Accounting records. No prices, premiums, quotes, buy/payment buttons, or advice anywhere.
+
+Render nits (do not reproduce): redundant "The Policy Folder / Insurance lens" masthead in top bar; invented "PF" avatar, policy counts, dates; "Today" sits in June while Health "Renews in 18 days · 12 September 2026" — countdown/date/today must agree, and Health bar ends before its stated renewal; "5 types" beside "+ more — search to narrow" implying more types than shown; duplicate search (top bar + policies column); "All changes saved on this device" and "Updated from your documents" unverified status copy — real state only; "Review in Cover" next-step while Cover is already active; Documents "3 items" not tied to a named policy while Devices says "Documents missing" — missing state must name its policy; Travel pre-cover hatched segment reads as a gap before cover starts — distinguish not-yet-started from gap.
+Policy Folder approved Ramaj 2026-12-22 13:19 ET.
