@@ -12,7 +12,7 @@ describe("crisis hotlines", () => {
   it("every US phone is only digits, spaces and dashes (dialable)", () => {
     const r = hot("US").result;
     for (const [k, h] of Object.entries(r.hotlines)) {
-      if (h.phone) assert.match(h.phone, /^[0-9][0-9 \-]*$/, `${k}: ${h.phone}`);
+      if (h.phone) assert.match(h.phone, /^[0-9][0-9 -]*$/, `${k}: ${h.phone}`);
     }
   });
   it("veterans and Spanish lines dial 988 and say which button to press", () => {
