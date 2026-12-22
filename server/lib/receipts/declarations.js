@@ -42,6 +42,31 @@ import { VESSEL_REFERENCE, VESSEL_ASSUMPTIONS, VESSEL_OUT_OF_SCOPE, VESSEL_TOLER
 
 const REGISTRY = new Map();
 
+/**
+ * Custody receipts: Concord signs only "I received exactly this claim from the
+ * user's own browser or device", never "I checked this". Listed schemas only;
+ * a body that carries a calculation or a verdict is refused, so this cannot be
+ * used to sign a number without a declaration.
+ */
+const CUSTODY_SCHEMAS = Object.freeze({
+  "concord-local-tier1-server-receipt/1": "client",
+  "concord-local-tier2-server-receipt/1": "device",
+});
+const CUSTODY_FORBIDDEN = ["verdict", "referenceCheck", "solver", "results", "outputs", "declaration"];
+
+/** @param {Record<string, unknown>} body */
+export function countersignCustody(body) {
+  const attestedBy = body && Object.hasOwn(CUSTODY_SCHEMAS, body.receiptSchema) ? CUSTODY_SCHEMAS[body.receiptSchema] : null;
+  if (!attestedBy) throw new TypeError("countersignCustody: not a custody receipt schema");
+  if (body.attestedBy !== attestedBy) throw new TypeError(`countersignCustody: attestedBy must be "${attestedBy}"`);
+  if (typeof body.serverStatement !== "string" || !body.serverStatement.startsWith("Concord did not ")) {
+    throw new TypeError("countersignCustody: serverStatement must say what Concord did not do");
+  }
+  const claim = CUSTODY_FORBIDDEN.find((k) => k in body);
+  if (claim) throw new TypeError(`countersignCustody: "${claim}" needs a declaration, not a custody receipt`);
+  return attestReceipt(body);
+}
+
 /** Actions that are LLM-backed by name; they are never certifiable, even if someone registers one. */
 const LLM_ACTION_RE = /^(analy[sz]e|generate|suggest)$/i;
 const MAX_SIGNED_INPUT_CHARS = 8000;

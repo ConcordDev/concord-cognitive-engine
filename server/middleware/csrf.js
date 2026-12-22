@@ -25,6 +25,16 @@ export const INGEST_WEBHOOK_RE = /^\/api\/ingest\/webhook\/[a-f0-9]{32}$/;
 // Stripe webhook exemption in csrfExempt below.
 export const DEBUG_INGEST_RE = /^\/api\/debug\/ingest\/[^/]+\/envelope\/?$/;
 
+// Concord Local calls from the person's own computer. It has no session: claim
+// carries a one-time pairing code, and the rest carry a device token that each
+// route checks (authenticateDevice). Exact shapes only, so the signed-in
+// /api/local/* routes and anything added later stay behind sign-in.
+const LOCAL_DEVICE_GET_RE = /^\/api\/local\/device\/(poll|approvals\/[^/]+)$/;
+const LOCAL_DEVICE_POST_RE = /^\/api\/local\/(pair\/claim|device\/(heartbeat|result|approvals|approvals\/[^/]+\/consume))$/;
+export function isLocalDeviceRequest(method, path) {
+  return (method === "GET" && LOCAL_DEVICE_GET_RE.test(path)) || (method === "POST" && LOCAL_DEVICE_POST_RE.test(path));
+}
+
 // Client links opened by people with no Concord account: a shared deliverable, a
 // proposal to sign, a booking page. The token in the path is the only credential
 // and resolves to one share, proposal or booking page. Exact shapes only.
@@ -88,6 +98,7 @@ export function createCsrfMiddleware({ nodeEnv, authMode, auditLog, jwtSecret } 
     if (req.method === "POST" && PUBLIC_PROOF_COMMENT_RE.test(req.path)) return next();
     if (req.method === "POST" && INGEST_WEBHOOK_RE.test(req.path)) return next();
     if (req.method === "POST" && DEBUG_INGEST_RE.test(req.path)) return next();
+    if (isLocalDeviceRequest(req.method, req.path)) return next();
     // POST /api/receipts/verify checks an Ed25519 signature and writes nothing.
     // Exact path, not a prefix, so no other route under /api/receipts/ is opened.
     // The /verify page and third-party verifiers POST JSON with no CSRF header

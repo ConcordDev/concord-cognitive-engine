@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { editor } from 'monaco-editor';
-import { ArrowLeft, Files, Search, History, Sparkles, Library, Workflow, X, Command as CommandIcon, Circle } from 'lucide-react';
+import { ArrowLeft, Files, Search, History, Sparkles, Library, Workflow, X, Command as CommandIcon, Circle, FolderSync } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { code, languageOf, type CheckKey, type CheckStatus, type DiffHunk, type Ledger } from './proofApi';
 import { useProject } from './useProject';
@@ -31,18 +31,20 @@ import { PROOF_CODE_FONT, PROOF_EDITOR_THEME } from './proofTheme';
 import { ProofSeal } from './ProofSeal';
 import { gutterMarks } from './proofGutter';
 import { isLocallyRunnable, localRunUnsupportedReason } from '../localExec';
+import { CodeLocalSection } from '@/components/concord-local/LensLocalSections';
 
 const MonacoWrapper = dynamic(() => import('../MonacoWrapper'), { ssr: false, loading: () => <div className="h-full animate-pulse bg-[var(--pf-ink)]" role="status" aria-label="Loading editor" /> });
 // CC-UI-01: loaded only when the flag is on and the pane is opened; never in the default chunk.
 const PipelinePane = dynamic(() => import('../pipeline/PipelinePane'), { ssr: false, loading: () => <p className="p-2 text-[12px] pf-faint" role="status">Loading the pipeline…</p> });
 
-type Pane = 'files' | 'search' | 'changes' | 'agent' | 'library' | 'pipeline';
+type Pane = 'files' | 'search' | 'changes' | 'agent' | 'library' | 'pipeline' | 'local';
 const BASE_PANES: { id: Pane; label: string; icon: typeof Files; key: string }[] = [
   { id: 'files', label: 'Files', icon: Files, key: '⌥1' },
   { id: 'search', label: 'Search', icon: Search, key: '⌥2' },
   { id: 'changes', label: 'History', icon: History, key: '⌥3' },
   { id: 'agent', label: 'Agent', icon: Sparkles, key: '⌥4' },
   { id: 'library', label: 'Library', icon: Library, key: '⌥5' },
+  { id: 'local', label: 'Local workspace', icon: FolderSync, key: '⌥7' },
 ];
 const PIPELINE_PANE = { id: 'pipeline' as Pane, label: 'Fix pipeline', icon: Workflow, key: '⌥6' };
 // The rail item shows when the build flag is on, or when the server says the pipeline is on for
@@ -375,6 +377,11 @@ export function Workbench({ projectId, onExit }: { projectId: string; onExit: ()
       {pane === 'changes' && <ChangesPane ps={ps} projectId={projectId} onOpenDiff={(path, hunks) => setCenter({ kind: 'diff', path, hunks })} />}
       {pane === 'agent' && <AgentPane ps={ps} projectId={projectId} agent={agent} onOpenProposal={(id) => { setCenter({ kind: 'proposal', id }); if (narrow) setMobileTab('code'); }} />}
       {pane === 'pipeline' && <PipelinePane projectId={projectId} paths={allPaths} />}
+      {pane === 'local' && (
+        <div className="pf-scroll h-full min-w-0 overflow-y-auto p-3" data-testid="pf-local-pane">
+          <CodeLocalSection />
+        </div>
+      )}
       {pane === 'library' && <LibraryPane ps={ps} projectId={projectId} agent={agent} selection={selection} onInsert={insertAtCursor} runTarget={runTarget} setRunTarget={setRunTarget} />}
     </div>
   );

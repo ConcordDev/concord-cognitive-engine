@@ -24,6 +24,7 @@
 //   conkay_design.feasibility { brief, bounds? }    → physics bound on whether any design could meet it
 //   conkay_design.from-brief  { brief }             → open a design: system tree + wired requirements
 //   conkay_design.export      { designId }          → the Realization Package (files as text)
+//   conkay_design.export-local { designId }         → propose the Realization Package (text files) into the bound workspace
 //   conkay_design.car-acceptance { brief }          → the brief built from the component library: mass by state, critical-placeholder gate, tyre and top-speed status (computed, not saved)
 //   conkay_design.from-duct-output { dtuId, material? } → open a design from a saved sheet-metal duct output (its cut list,
 //                           job sheet or flat patterns; conkay_sheetmetal.save-duct-output) without re-entering it:
@@ -39,6 +40,9 @@ import { compileBrief } from "../lib/conkay/compiler/architectures.js";
 // bracket.plate registers via lib/conkay/index.js (imported above) — one registry, one count.
 import { carAcceptanceAsync } from "../lib/conkay/compiler/car-from-library.js";
 import { getMaterial } from "../lib/conkay/materials/index.js";
+import { actorId } from "../lib/lens-authz.js";
+import { bindingFor, executorForBinding, lensInvalidations } from "../lib/concord-local/bindings.js";
+import { isTextContent, packageFromProvider, proposePackage, PACKAGE_LIMITS, registerPackageProvider } from "../lib/concord-local/package.js";
 import { runChain, validateChain, solverCatalogue } from "../lib/conkay/compose/chain.js";
 import { solveDirect } from "../lib/conkay/compose/direct.js";
 import * as ng from "../lib/conkay/nextgen/store.js";
@@ -388,6 +392,100 @@ export default function registerConkayDesignActions(registerLensActionRaw, deps 
     if (!s.ok) return { ok: false, error: s.error };
     await s.session.settle();
     return { ok: true, result: { designId: row.id, revision: s.session.graph.revision, ...s.session.realizationPackage() } };
+  });
+
+  // ConKay package provider: the Concord Local provider seam. The
+  // binding route (POST /api/local/bindings/conkay_design/package-provider)
+  // and export-local below both resolve the Realization Package
+  // through here; validation + propose still run in package.js.
+  // Text files propose as diffs; binary geometry supplied as
+  // binaryFiles [{path, contentBase64}] (STEP/STL/GLB/PDF…) transfers
+  // in hash-verified chunks to the Tier 2 device. Binary named in the
+  // text package without bytes is skipped and reported, not faked.
+  // Ownership: loadRow reads the design as the calling user only.
+  registerPackageProvider("conkay_design", async ({ userId, designId, binaryFiles, db } = {}) => {
+    const row = db && loadRow(db, designId, userId);
+    if (!row) return { ok: false, code: "design_not_found", error: "design not found" };
+    const s = sessionFor(db, row);
+    if (!s.ok) return { ok: false, code: "design_unavailable", error: s.error };
+    await s.session.settle();
+    const pkg = s.session.realizationPackage();
+    const BINARY_EXT = /\.(step|stp|stl|glb|gltf|pdf|png|jpe?g|gif|webp|zip|bin|dwg|dxf)$/i;
+    const files = [];
+    const skipped = [];
+    for (const [path, content] of Object.entries(pkg?.files || {})) {
+      if (BINARY_EXT.test(path) || !isTextContent(content)) {
+        skipped.push({ path, reason: "non_text", note: "Binary named in the text package without bytes; supply binaryFiles [{path, contentBase64}] for chunked Tier 2 transfer." });
+      } else if (Buffer.byteLength(content, "utf8") > PACKAGE_LIMITS.maxFileBytes) {
+        skipped.push({ path, reason: "file_too_large", note: `Exceeds the ${PACKAGE_LIMITS.maxFileBytes}-byte per-file text cap; not proposed.` });
+      } else {
+        files.push({ path, content });
+      }
+    }
+    for (const bf of Array.isArray(binaryFiles) ? binaryFiles.slice(0, 50) : []) {
+      if (bf && typeof bf.path === "string" && typeof bf.contentBase64 === "string") {
+        files.push({ path: bf.path, contentBase64: bf.contentBase64 });
+      } else {
+        skipped.push({ path: String(bf?.path || "?"), reason: "bad_binary_file", note: "binaryFiles entries need {path, contentBase64}." });
+      }
+    }
+    if (!files.length) {
+      return { ok: false, code: "no_text_files", error: "The Realization Package has no files within the size caps to propose.", meta: { skipped } };
+    }
+    return {
+      name: `conkay-${row.name || row.id}-r${s.session.graph.revision}`,
+      files,
+      meta: { designId: row.id, revision: s.session.graph.revision, skipped },
+    };
+  });
+
+  registerLensAction("conkay_design", "export-local", async (ctx, _artifact, params) => {
+    const userId = actorId(ctx);
+    if (!userId) return { ok: false, error: "auth_required", code: "auth_required", status: 401, message: "Sign in to export a design into a bound workspace." };
+    // Guard order: design ownership, then binding, then provider
+    // resolve (which settles the design) — a missing binding must
+    // refuse before any solver work runs.
+    const row = ctx?.db && loadRow(ctx.db, params?.designId, userId);
+    if (!row) return { ok: false, error: "design not found", code: "design_not_found" };
+    const executor = executorForBinding(userId, "conkay_design");
+    if (!executor) {
+      return {
+        ok: false, error: "binding_not_found", code: "binding_not_found",
+        message: "No workspace is bound to ConKay yet. Bind one of your granted project folders in Settings \u2192 Local files, then retry. Nothing was proposed.",
+      };
+    }
+    const resolved = await packageFromProvider("conkay_design", {
+      userId, designId: params?.designId, binaryFiles: params?.binaryFiles, db: ctx?.db ?? null,
+    });
+    if (!resolved.ok) {
+      return {
+        ok: false, error: resolved.error || resolved.code || "package_failed",
+        code: resolved.code || "package_failed",
+        message: resolved.error, skipped: resolved.meta?.skipped ?? [],
+      };
+    }
+    const proposed = await proposePackage(executor, resolved.package);
+    return {
+      ok: proposed.ok,
+      ...(proposed.ok ? {} : { error: proposed.code || "package_failed", code: proposed.code || "package_failed" }),
+      result: {
+        designId: resolved.meta?.designId ?? params?.designId ?? null,
+        revision: resolved.meta?.revision ?? null,
+        binding: bindingFor(userId, "conkay_design"),
+        package: proposed,
+        skipped: resolved.meta?.skipped ?? [],
+        limits: "Text 1 MiB/file proposed as diffs; binary up to 32 MiB/file chunked to a Tier 2 device with manifest approval (browser grants refuse binary honestly). Nothing applies without your approval in Concord Local.",
+      },
+    };
+  });
+
+  registerLensAction("conkay_design", "local-changes", (ctx, _artifact, params) => {
+    const userId = actorId(ctx);
+    if (!userId) return { ok: false, error: "auth_required", code: "auth_required", status: 401, message: "Sign in to see workspace changes." };
+    const r = lensInvalidations({ userId, since: Number(params?.since) || 0, lensId: "conkay_design" });
+    if (!r.ok) return { ok: false, error: r.code, code: r.code, message: r.error };
+    const { ok: _ok, ...result } = r;
+    return { ok: true, result: { lensId: "conkay_design", ...result } };
   });
 
   registerLensAction("conkay_design", "list", (ctx) => {

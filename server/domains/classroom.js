@@ -17,8 +17,11 @@ const OL_TIMEOUT_MS = 10_000;
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { badNumber, readingOrNull } from "../lib/finite-input.js";
+import { registerLocalLensActions } from "../lib/concord-local/lens-actions.js";
 export default function registerClassroomActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // Concord Local: assignment workspace in the student bound folder.
+  registerLocalLensActions(registerLensAction, { domain: "classroom", lensId: "classroom", kind: "classroom" });
   /**
    * ol-search — Open Library book/work search (~30M records).
    * params: { query?: string, author?: string, title?: string,
