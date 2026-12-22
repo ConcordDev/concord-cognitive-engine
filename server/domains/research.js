@@ -7,6 +7,7 @@ import { autoSource, publishAutoSourceSummary, buildSummaryPrompt, autoSourceEna
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { crossrefAuthorName } from "../lib/crossref-authors.js";
+import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, searchWorks } from "../lib/research/search.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
 import {
   CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
@@ -1796,82 +1797,17 @@ export default function registerResearchActions(registerLensAction) {
       message: "No PDF is attached and this reference has no DOI or arXiv ID to look up an open copy. Attach or upload a PDF to read it here." } };
   });
 
-  // ── Live academic search — OpenAlex / arXiv (free, keyless) ─────────
-  function mapOpenAlexWork(w) {
-    const authors = (w.authorships || [])
-      .map((a) => a.author?.display_name)
-      .filter(Boolean);
-    let abstract = null;
-    if (w.abstract_inverted_index && typeof w.abstract_inverted_index === "object") {
-      const positions = [];
-      for (const [word, idxs] of Object.entries(w.abstract_inverted_index)) {
-        for (const i of idxs) positions[i] = word;
-      }
-      abstract = positions.filter(Boolean).join(" ").slice(0, 4000) || null;
-    }
-    const doi = w.doi ? String(w.doi).replace(/^https?:\/\/doi\.org\//i, "") : null;
-    return {
-      id: w.id || null,
-      title: w.display_name || w.title || "Untitled",
-      authors,
-      year: w.publication_year || null,
-      venue: w.primary_location?.source?.display_name || w.host_venue?.display_name || null,
-      // FIX-research-007: OpenAlex biblio carries the same locator fields.
-      volume: w.biblio?.volume ? String(w.biblio.volume) : null,
-      issue: w.biblio?.issue ? String(w.biblio.issue) : null,
-      pages: w.biblio?.first_page
-        ? (w.biblio.last_page && w.biblio.last_page !== w.biblio.first_page
-          ? `${w.biblio.first_page}-${w.biblio.last_page}` : String(w.biblio.first_page))
-        : null,
-      doi,
-      citationCount: typeof w.cited_by_count === "number" ? w.cited_by_count : 0,
-      openAccessUrl: w.open_access?.oa_url || w.primary_location?.pdf_url || null,
-      url: w.id || (doi ? `https://doi.org/${doi}` : null),
-      abstract,
-      source: "openalex",
-    };
-  }
+  // ── Live academic search — see lib/research/search.js ───────────────
 
-  function mapArxivWork(xml) {
-    const entries = [];
-    const entryRe = /<entry>([\s\S]*?)<\/entry>/g;
-    let m;
-    while ((m = entryRe.exec(xml)) !== null) {
-      const e = m[1];
-      const get = (tag) => {
-        const mm = e.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`));
-        return mm ? mm[1].replace(/\s+/g, " ").trim() : null;
-      };
-      const id = get("id")?.replace(/^http:/, "https:") || null;
-      const primaryClass = e.match(/<arxiv:primary_category[^>]*\bterm="([^"]+)"/)?.[1] || null;
-      const authors = [];
-      const ar = /<author>\s*<name>([^<]+)<\/name>/g;
-      let am;
-      while ((am = ar.exec(e)) !== null) authors.push(am[1].trim());
-      const published = get("published");
-      const arxivId = id?.match(/arxiv\.org\/abs\/(.+)$/)?.[1] || null;
-      entries.push({
-        id, title: get("title"), authors,
-        year: published ? Number(published.slice(0, 4)) : null,
-        venue: "arXiv", doi: null, citationCount: null,
-        openAccessUrl: arxivId ? `https://arxiv.org/pdf/${arxivId}.pdf` : null,
-        url: id, abstract: get("summary"), source: "arxiv", primaryClass,
-      });
-    }
-    return entries;
-  }
-
-  // arXiv search_query for free text (S8, F9): one `all:` clause per
-  // term, AND-joined. Encoding the whole query as a single field value
-  // makes arXiv's parser OR its words (live-verified — see
-  // research-live.js buildArxivRequest, which builds the same way).
-  function arxivTextSearchQuery(query) {
-    const terms = String(query || "").split(/\s+/)
-      .map((t) => t.replace(/["()]/g, ""))
-      .filter(Boolean)
-      .slice(0, 10);
-    return terms.map((t) => `all:${encodeURIComponent(t)}`).join("+AND+");
-  }
+  // The one search at the top of Research. Marks what the caller already has.
+  registerLensAction("research", "works-search", async (ctx, _a, params = {}) => {
+    const found = await searchWorks(params);
+    if (!found.ok) return found;
+    const s = getResearchStateExt();
+    const mine = s ? rfListB(s.references, rfAid(ctx)) : [];
+    for (const w of found.result.results) w.libraryId = findDuplicateRef(mine, w)?.id || null;
+    return found;
+  });
 
   registerLensAction("research", "academic-search", async (_ctx, _a, params = {}) => {
     const query = String(params.query || "").trim();

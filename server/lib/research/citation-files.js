@@ -204,6 +204,10 @@ const SYMBOL = {
   dh: "ð", DH: "Ð", th: "þ", TH: "Þ", dj: "đ", DJ: "Đ",
   textbackslash: "\\", textasciitilde: "~", textasciicircum: "^", textendash: "–", textemdash: "—",
   textquoteright: "’", textquoteleft: "‘", textquotedblleft: "“", textquotedblright: "”", ldots: "…", dots: "…",
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", kappa: "κ", lambda: "λ",
+  mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", varphi: "φ", chi: "χ", psi: "ψ",
+  omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω", times: "×", pm: "±",
+  to: "→", rightarrow: "→", infty: "∞", sim: "~", approx: "≈", leq: "≤", geq: "≥", ell: "ℓ", cdot: "·",
 };
 
 /** Plain text of a BibTeX field value. Unknown commands keep their argument. */
