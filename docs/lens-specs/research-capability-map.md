@@ -1,4 +1,38 @@
-# Research Lens — Capability Map (Flagship Rebuild)
+# Research Lens — Capability Map
+
+> **Current truth (2026-12-22, The Margin rebuild).** Research now holds Paper,
+> Grounding, Reasoning, Debate and Philosophy. Their addresses redirect here and
+> their saved work is copied in once. Everything under "History" describes
+> screens that no longer exist.
+
+| Place | What it does | Code | Tests |
+|---|---|---|---|
+| Library | Sources with collections, tags and reading status; search OpenAlex, Crossref and arXiv together; add by DOI or arXiv id; read a PDF and highlight it; find a paper filed twice; compare sources in a table; check for retractions | `components/research/desk/`, `server/lib/research/{search,pdf-route,verify}.js` | `server/tests/research-*.test.js`, `concord-frontend/tests/research/` |
+| Files in and out | BibTeX, RIS and Zotero RDF in; BibTeX and RIS out; five citation styles; notes as Markdown | `server/lib/research/citation-files.js` | `server/tests/research-*.test.js` |
+| Notes | `[[links]]` to notes and sources, linked-from list, history, templates, daily note, maps | `NotesDesk.tsx`, `LinkedText.tsx` | `tests/research/` |
+| Claims | One argument tree: reasons for and against, passages as backing, sharing by name or link, outline export | `Claims.tsx`, `ClaimMargin.tsx`, `server/lib/research/claims.js` | `server/tests/research-claims.test.js` |
+| Groups | Shared paper lists with a join code | `Group.tsx`, `server/domains/paper.js` | `tests/research/groups-and-upkeep.test.tsx` |
+| Old work brought in | Papers, channels, saved pages, debates, reasoning chains, fact checks | `server/lib/research/{papers,rooms}.js` | `server/tests/research-papers.test.js` |
+
+**The tick.** A pencil "?" becomes an ink tick only when a check finds the source
+in a public index, or when a passage really appears in the attached source. An old
+verdict from Grounding or Debate is kept as a note and never becomes a tick.
+
+**Retired screens, server actions kept:** the timed debate floor, the reasoning
+constraint check and chain builder, the philosophy dilemma workbench and Wikipedia
+channel feeds. The sensor journal moved to `/lenses/grounding/sensors`; AI traces
+stay at `/lenses/reasoning/traces`.
+
+**Behind the category leaders today**
+
+| Gap | Kind | What it takes |
+|---|---|---|
+| Save from the browser (Zotero Connector) | Engineering | a browser extension posting to `reference-add` |
+| Word and Google Docs plugins | Engineering | one add-in each, plus store review |
+| Thousands of citation styles | Curation | a CSL processor and the open CSL style repository |
+| AI reading across many papers (Elicit) | Engineering | passage extraction over open-access PDFs with every answer quoted |
+
+## History
 
 > **Re-verification (HANDOFF-3 batch L15a, 2026-10-28, against main 02910bbb):**
 > The rebuild audit below is kept as history. Current truth:

@@ -1,5 +1,8 @@
 # Grounding Lens — Capability Map (Frontend Rebuild Program, Wave 2)
 
+> **Folded into Research on 2026-12-22.** `/lenses/grounding` redirects there; see `research-capability-map.md`.
+> The server actions below remain; the screens described are gone.
+
 > Derived, not asserted. This unit's sub-agent was mid-rebuild when a
 > container restart interrupted the session before it could write this
 > artifact or send a completion report; the code changes were already

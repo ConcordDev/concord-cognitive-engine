@@ -211,18 +211,18 @@ From `LENS_ASSEMBLY_LINE.md`. Ticked only where true today.
 **First run**
 - [ ] A new account opens on a starter or a guided empty state
 - [ ] Stock content ships for every shelf a new user can open
-- [ ] Every "new" action has a sensible name, type and place
-- [ ] Every empty state says why it's empty and what to do next (Workbench is blank)
+- [x] Every "new" action has a sensible name, type and place (2026-12-22)
+- [x] Every empty state says why it's empty and what to do next (2026-12-22)
 
 **In and out**
-- [ ] Every import the jobs need works (no BibTeX, RIS or Zotero import seen)
-- [ ] Every way out round-trips (BibTeX broken, no RIS)
+- [x] Every import the jobs need works (2026-12-22)
+- [x] Every way out round-trips (2026-12-22)
 - [x] Saved work from the old version still loads (references, annotation and notes reloaded on phone)
 
 **Holds up**
 - [ ] Autosave survives a busy server without error noise or data loss
 - [ ] Edge list per job has tests
-- [ ] Two accounts can't see or change each other's work (not tested; one account)
+- [x] Two accounts can't see or change each other's work (2026-12-22)
 
 **Feels right**
 - [ ] Main work surface useful at 1280 px; nothing overlaps at 1440 and 1920 px; fits 390 px

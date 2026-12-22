@@ -1,5 +1,8 @@
 # Philosophy Lens — Capability Map (Frontend Rebuild Program, Wave 2)
 
+> **Folded into Research on 2026-12-22.** `/lenses/philosophy` redirects there; see `research-capability-map.md`.
+> The server actions below remain; the screens described are gone.
+
 > Derived, not asserted. Every macro below was enumerated by reading
 > `server/domains/philosophy.js` (527 LOC) in full — it is loaded via the
 > `domains/index.js` batch loader (`server.js:41685-41686`,
