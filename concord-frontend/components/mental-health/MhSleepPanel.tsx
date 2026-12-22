@@ -12,7 +12,7 @@ import { Loader2, Moon, Pencil, Plus, Trash2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { ErrorState } from '@/components/ui';
 
-interface SleepEntry { id: string; hoursSlept: number; quality: number; bedtime: string | null; wakeTime: string | null; date: string }
+interface SleepEntry { id: string; hoursSlept: number; quality: number | null; bedtime: string | null; wakeTime: string | null; date: string }
 
 const isoDay = (offset: number) => {
   const d = new Date();
@@ -70,7 +70,7 @@ export function MhSleepPanel({ onChange }: { onChange: () => void }) {
   const startEdit = (e: SleepEntry) => {
     setEditingId(e.id);
     setConfirmId(null);
-    setForm({ date: e.date, bedtime: e.bedtime || '', wakeTime: e.wakeTime || '', hoursSlept: String(e.hoursSlept), quality: String(e.quality) });
+    setForm({ date: e.date, bedtime: e.bedtime || '', wakeTime: e.wakeTime || '', hoursSlept: String(e.hoursSlept), quality: String(e.quality ?? 3) });
   };
 
   const remove = async (id: string) => {
@@ -163,7 +163,7 @@ export function MhSleepPanel({ onChange }: { onChange: () => void }) {
           {[...series].reverse().map((e) => (
             <li key={e.id} className="flex items-center gap-2 bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-200">
               <span className="flex-1">
-                {e.date} · {e.hoursSlept}h · {e.quality}/5
+                {e.date} · {e.hoursSlept}h · {e.quality == null ? 'not rated' : `${e.quality}/5`}
                 {e.bedtime && e.wakeTime ? <span className="text-zinc-400"> · {e.bedtime}–{e.wakeTime}</span> : null}
               </span>
               {confirmId === e.id ? (

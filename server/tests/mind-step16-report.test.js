@@ -22,6 +22,14 @@ describe("report sections", () => {
     assert.doesNotMatch(JSON.stringify(r), /private/);
     assert.match(r.csv, /^date,mood/);
   });
+  it("check-ups show the score and band, never the answers", () => {
+    c("screener-score", { id: "gad7", answers: [2, 1, 1, 1, 1, 1, 1] });
+    assert.doesNotMatch(c("therapist-report", { days: 30 }).result.text, /Check-ups/);
+    const r = c("therapist-report", { days: 30, sections: ["checkups"] }).result;
+    assert.equal(r.summary.checkupsTaken, 1);
+    assert.match(r.text, /GAD-7.*: 8\/21/);
+    assert.doesNotMatch(JSON.stringify(r), /answers/);
+  });
   it("journal is only included when asked for, and only titles", () => {
     c("journal-save", { title: "A title", body: "the body text" });
     const d = c("therapist-report", { days: 30 }).result;

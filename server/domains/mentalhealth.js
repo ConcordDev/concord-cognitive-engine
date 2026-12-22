@@ -204,6 +204,26 @@ export default function registerMentalhealthActions(registerLensAction) {
     return { ok: true, result: { sessions: sessions.slice(0, 60), count: sessions.length } };
   });
 
+  // Remove one sit. A row copied in by mind-migrate also leaves the older store
+  // it came from, or the next copy would bring it back.
+  registerLensAction("mental-health", "session-delete", (ctx, _a, params = {}) => {
+    const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const uid = mhAid(ctx);
+    const list = s.sessions.get(uid) || [];
+    const i = list.findIndex((x) => x.id === params.id);
+    if (i < 0) return { ok: false, error: "session not found" };
+    const [gone] = list.splice(i, 1);
+    const [, store, oldId] = /^(meditation|wellness):(.+)$/.exec(gone.migratedFrom || "") || [];
+    if (store) {
+      const STATE = globalThis._concordSTATE;
+      const old = (store === "meditation" ? STATE.meditationLens : STATE.wellnessTherapy)?.sessions?.get?.(uid);
+      const j = Array.isArray(old) ? old.findIndex((x) => x.id === oldId) : -1;
+      if (j >= 0) old.splice(j, 1);
+    }
+    saveMhState();
+    return { ok: true, result: { deleted: gone.id, count: list.length } };
+  });
+
   registerLensAction("mental-health", "session-stats", (ctx, _a, _params = {}) => {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const sessions = s.sessions.get(mhAid(ctx)) || [];
@@ -487,7 +507,8 @@ export default function registerMentalhealthActions(registerLensAction) {
       .filter((x) => x.date >= cutoff)
       .sort((a, b) => a.date.localeCompare(b.date));
     const avgHours = series.length ? Math.round((series.reduce((a, x) => a + x.hoursSlept, 0) / series.length) * 10) / 10 : null;
-    const avgQuality = series.length ? Math.round((series.reduce((a, x) => a + x.quality, 0) / series.length) * 10) / 10 : null;
+    const rated = series.filter((x) => x.quality != null);
+    const avgQuality = rated.length ? Math.round((rated.reduce((a, x) => a + x.quality, 0) / rated.length) * 10) / 10 : null;
     return { ok: true, result: { series, avgHours, avgQuality, nights: series.length } };
   });
 
@@ -958,13 +979,14 @@ export default function registerMentalhealthActions(registerLensAction) {
       const med = STATE.meditationLens || {};
       const well = STATE.wellnessLens || {};
       const ther = STATE.wellnessTherapy || {};
-      const out = { moods: 0, sessions: 0, reminders: 0, worksheets: 0 };
+      const out = { moods: 0, sessions: 0, reminders: 0, worksheets: 0, sleep: 0 };
       const moods = mhListB(s.moods, uid);
       const sessions = mhListB(s.sessions, uid);
       const reminders = mhListB(s.reminders, uid);
       const sheets = mhListB(s.worksheets, uid);
+      const nights = mhListB(s.sleep, uid);
       const seen = (list) => new Set(list.map((x) => x.migratedFrom).filter(Boolean));
-      const haveMood = seen(moods), haveSes = seen(sessions), haveRem = seen(reminders), haveWs = seen(sheets);
+      const haveMood = seen(moods), haveSes = seen(sessions), haveRem = seen(reminders), haveWs = seen(sheets), haveSleep = seen(nights);
       const lookup = (m) => (m instanceof Map ? m.get(uid) || [] : []);
       for (const m of lookup(med.moods)) {
         const from = `meditation:${m.id}`; if (haveMood.has(from)) continue;
@@ -1005,7 +1027,14 @@ export default function registerMentalhealthActions(registerLensAction) {
         sheets.push({ id: mhId("wks"), templateId: "thought_record", title: tpl.title, modality: tpl.modality, date: mhDay(r.date), at: r.at, responses, answered: Object.values(responses).filter(Boolean).length, totalFields: tpl.fields.length, status: "done", step: 0, migratedFrom: from });
         haveWs.add(from); out.worksheets++;
       }
-      const total = out.moods + out.sessions + out.reminders + out.worksheets;
+      // Wellness kept sleep as a plain hours reading, with no quality rating.
+      for (const r of lookup(well.metrics)) {
+        if (r.type !== "sleep_hours" || !(r.value > 0 && r.value <= 24)) continue;
+        const from = `wellness:${r.id}`; if (haveSleep.has(from)) continue;
+        nights.push({ id: mhId("slp"), hoursSlept: Math.round(r.value * 10) / 10, quality: null, bedtime: null, wakeTime: null, date: mhDay(r.date), at: r.at, migratedFrom: from });
+        haveSleep.add(from); out.sleep++;
+      }
+      const total = out.moods + out.sessions + out.reminders + out.worksheets + out.sleep;
       if (total > 0) saveMhState();
       return { ok: true, result: { migrated: out, total } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -1017,7 +1046,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const s = getMhState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const uid = mhAid(ctx);
     const data = {};
-    for (const k of ["moods", "sessions", "sleep", "gratitude", "factors", "reminders", "worksheets", "journal", "breathing"]) data[k] = [...(s[k].get(uid) || [])];
+    for (const k of ["moods", "sessions", "sleep", "gratitude", "factors", "reminders", "worksheets", "journal", "breathing", "screeners", "companion"]) data[k] = [...(s[k].get(uid) || [])];
     data.safetyPlan = s.safetyPlan.get(uid) || null;
     return { ok: true, result: { exportedAt: mhNow(), version: 1, data } };
   });
@@ -1490,7 +1519,7 @@ export default function registerMentalhealthActions(registerLensAction) {
 
     // Only the sections the person ticks go into the report. Journal is never
     // included unless asked for by name.
-    const ALL = ["mood", "sleep", "practice", "worksheets", "gratitude", "journal"];
+    const ALL = ["mood", "sleep", "practice", "checkups", "worksheets", "gratitude", "journal"];
     const picked = new Set(Array.isArray(params.sections) ? params.sections.filter((x) => ALL.includes(x)) : ["mood", "sleep", "practice"]);
     const today = mhDay(mhNow());
 
@@ -1525,6 +1554,15 @@ export default function registerMentalhealthActions(registerLensAction) {
       const sessions = (s.sessions.get(userId) || []).filter((x) => x.date >= cutoff);
       Object.assign(summary, { mindfulnessSessions: sessions.length, mindfulnessMinutes: sessions.reduce((a, x) => a + x.durationMin, 0) });
       lines.push(`Practice: ${sessions.length} sits, ${summary.mindfulnessMinutes} minutes`);
+    }
+    if (picked.has("checkups")) {
+      // Scores and bands only; the answers to each question stay private.
+      const c = (s.screeners.get(userId) || []).filter((x) => x.date >= cutoff)
+        .map((x) => ({ date: x.date, name: SCREENERS[x.screener]?.name || x.screener, score: x.score, max: (SCREENERS[x.screener]?.items.length || 0) * 3, band: x.band }));
+      summary.checkupsTaken = c.length;
+      lines.push(`Check-ups: ${c.length} taken`);
+      for (const x of c) lines.push(`  ${x.date} ${x.name}: ${x.score}/${x.max} (${x.band})`);
+      out.checkups = c;
     }
     if (picked.has("worksheets")) {
       const w = (s.worksheets.get(userId) || []).filter((x) => x.date >= cutoff && x.status !== "draft");

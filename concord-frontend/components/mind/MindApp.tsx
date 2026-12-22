@@ -22,6 +22,7 @@ import { CheckIn } from '@/components/mind/CheckIn';
 import { JournalPanel } from '@/components/mind/JournalPanel';
 import { WorksheetsPanel } from '@/components/mind/WorksheetsPanel';
 import { PractisePlayer, type PractisePreset } from '@/components/mind/PractisePlayer';
+import { SitHistory } from '@/components/mind/SitHistory';
 import { CopingPanel } from '@/components/mind/CopingPanel';
 import { BreathingVisual } from '@/components/meditation/BreathingVisual';
 import { MeditationStudio } from '@/components/meditation/MeditationStudio';
@@ -70,7 +71,7 @@ function Sub<T extends string>({ label, items, value, onChange }: { label: strin
 export function MindApp() {
   const [place, setPlace] = useState<MindPlace>('today');
   const [writing, setWriting] = useState<'journal' | 'worksheets'>('journal');
-  const [practise, setPractise] = useState<'sit' | 'breathe' | 'library' | 'courses' | 'sounds' | 'foryou'>('sit');
+  const [practise, setPractise] = useState<'sit' | 'breathe' | 'library' | 'courses' | 'sounds' | 'foryou' | 'history'>('sit');
   const [patterns, setPatterns] = useState<'overview' | 'mood' | 'sleep' | 'factors' | 'checkups' | 'report'>('overview');
   const [help, setHelp] = useState<'lines' | 'plan' | 'try' | 'talk' | 'lookup'>('lines');
   const [preset, setPreset] = useState<PractisePreset | null>(null);
@@ -80,7 +81,9 @@ export function MindApp() {
 
   // Bring any rows kept in the older Meditation / Wellness stores into the
   // one store. Safe to repeat: rows already copied are skipped.
-  useEffect(() => { void lensRun('mental-health', 'mind-migrate', {}); }, [tick]);
+  // `copied` tells the history list to read again once the copy is done.
+  const [copied, setCopied] = useState(0);
+  useEffect(() => { void lensRun('mental-health', 'mind-migrate', {}).finally(() => setCopied((n) => n + 1)); }, [tick]);
 
   useLensCommand(PLACES.map((p) => ({
     id: `mind-${p.id}`, keys: p.keys, description: p.label, category: 'navigation' as const, action: () => setPlace(p.id),
@@ -125,7 +128,7 @@ export function MindApp() {
           <div data-place="practise" hidden={hid(place === 'practise')}>
             <Sub label="Practise" value={practise} onChange={setPractise} items={[
               { id: 'sit', label: 'Timed sit' }, { id: 'breathe', label: 'Breathing' }, { id: 'library', label: 'Library' },
-              { id: 'courses', label: 'Courses' }, { id: 'sounds', label: 'Sounds' }, { id: 'foryou', label: 'For you' },
+              { id: 'courses', label: 'Courses' }, { id: 'sounds', label: 'Sounds' }, { id: 'foryou', label: 'For you' }, { id: 'history', label: 'Past sits' },
             ]} />
             <div hidden={hid(practise === 'sit')}><PractisePlayer preset={preset} onPresetExit={() => { setPreset(null); setPractise('courses'); }} onLogged={bump} /></div>
             <div hidden={hid(practise === 'breathe')}><BreathingVisual onPractice={bump} /></div>
@@ -133,6 +136,7 @@ export function MindApp() {
             <div hidden={hid(practise === 'courses')}><CoursesPanel onPractice={bump} onPractise={beginPractise} /></div>
             <div hidden={hid(practise === 'sounds')}><SoundscapePlayer /></div>
             <div hidden={hid(practise === 'foryou')}><InsightsPanel onPlayed={bump} /></div>
+            <div hidden={hid(practise === 'history')}><SitHistory refreshKey={copied} onChange={bump} /></div>
           </div>
 
           <div data-place="patterns" hidden={hid(place === 'patterns')}>

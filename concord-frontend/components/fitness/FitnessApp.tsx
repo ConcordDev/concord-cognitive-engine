@@ -17,6 +17,7 @@ import WorkoutLogger from '@/components/fitness/WorkoutLogger';
 import HeartRateZones from '@/components/fitness/HeartRateZones';
 import SleepRecovery from '@/components/fitness/SleepRecovery';
 import { BodyLog } from '@/components/fitness/BodyLog';
+import { WellnessSection } from '@/components/wellness/WellnessSection';
 import ActivityRings from '@/components/fitness/ActivityRings';
 import WorkoutPlanner from '@/components/fitness/WorkoutPlanner';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -1029,7 +1030,7 @@ export default function FitnessApp() {
       {activeTab === 'Log' && <div className="p-4"><WorkoutLogger /></div>}
       {activeTab === 'HRZones' && <div className="p-4"><HeartRateZones /></div>}
       {activeTab === 'Recovery' && <div className="p-4"><SleepRecovery /></div>}
-      {activeTab === 'Body' && <div className="p-4"><BodyLog /></div>}
+      {activeTab === 'Body' && <div className="p-4 space-y-4"><BodyLog /><WellnessSection tabs={['habits', 'goals']} title="Habits and goals" /></div>}
       {activeTab === 'Activity' && <div className="p-4"><ActivityRings /></div>}
       {activeTab === 'AIPlan' && <div className="p-4"><WorkoutPlanner onSavePlan={savePlanAsProgram} /></div>}
       {activeTab === 'Finish' && <div className="p-4"><WorkoutFinishPanel /></div>}

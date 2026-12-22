@@ -15,6 +15,7 @@ interface ReportSummary {
   moodEntries?: number; avgMood?: number | null; lowestMood?: number | null; highestMood?: number | null;
   sleepNights?: number; avgSleepHours?: number | null;
   mindfulnessSessions?: number; mindfulnessMinutes?: number;
+  checkupsTaken?: number;
   worksheetsCompleted?: number; gratitudeEntries?: number; journalEntries?: number;
 }
 interface MoodPoint { date: string; mood: number }
@@ -25,6 +26,7 @@ const SECTIONS: Array<{ id: string; label: string; note?: string }> = [
   { id: 'mood', label: 'Mood check-ins' },
   { id: 'sleep', label: 'Sleep' },
   { id: 'practice', label: 'Practice (minutes sat)' },
+  { id: 'checkups', label: 'Check-ups (PHQ-9, GAD-7)', note: 'Scores only, never your answers.' },
   { id: 'worksheets', label: 'Worksheets completed' },
   { id: 'gratitude', label: 'Gratitude entries' },
   { id: 'journal', label: 'Journal (titles only)', note: 'Never includes what you wrote.' },

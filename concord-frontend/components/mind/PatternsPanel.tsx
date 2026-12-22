@@ -13,7 +13,7 @@ import './ridge/ridge.css';
 
 interface CalDay { date: string; mood: number; count: number }
 interface Cal { days: CalDay[]; loggedDays: number }
-interface DayDetail { date: string; checkins: { id: string; mood: number; label: string | null; feelings: string[]; factors: string[]; note: string | null }[]; sleep: { hoursSlept: number; quality: number }[]; sits: { type: string; durationMin: number }[] }
+interface DayDetail { date: string; checkins: { id: string; mood: number; label: string | null; feelings: string[]; factors: string[]; note: string | null }[]; sleep: { hoursSlept: number; quality: number | null }[]; sits: { type: string; durationMin: number }[] }
 interface Corr { name: string; samples: number; delta: number; effect: string }
 interface CorrResult { tooFewDays?: boolean; daysCovered?: number; minDays?: number; hasData?: boolean; correlations: Corr[]; message?: string }
 interface SleepResult { tooFewDays: boolean; daysCovered: number; minDays?: number; restedDays?: number; shortDays?: number; restedMood?: number | null; shortMood?: number | null; delta?: number | null }
@@ -136,7 +136,7 @@ export function PatternsPanel() {
               {detail.checkins.map((c) => (
                 <p key={c.id}><strong>{WORD[c.mood]}</strong>{c.feelings.length ? ` · ${c.feelings.join(', ')}` : ''}{c.factors.length ? ` · ${c.factors.join(', ')}` : ''}{c.note ? ` — “${c.note}”` : ''}</p>
               ))}
-              {detail.sleep.map((s, i) => <p key={i}>Slept {s.hoursSlept} h (quality {s.quality} of 5).</p>)}
+              {detail.sleep.map((s, i) => <p key={i}>Slept {s.hoursSlept} h{s.quality == null ? '' : ` (quality ${s.quality} of 5)`}.</p>)}
               {detail.sits.map((s, i) => <p key={i}>Practised: {s.type.replace('_', ' ')}, {s.durationMin} min.</p>)}
             </>
           )}

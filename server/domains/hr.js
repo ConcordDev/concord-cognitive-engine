@@ -7,7 +7,6 @@
 
 import { buildOewsSeries, latestAnnual, OCCUPATIONS, STATES, METROS, DATATYPES } from "../lib/hr-bls-wages.js";
 import { randomBytes } from "node:crypto";
-import { fetchPublicUrl } from "../lib/public-fetch.js";
 import { buildStubPdf } from "../lib/hr-stub-pdf.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import {
