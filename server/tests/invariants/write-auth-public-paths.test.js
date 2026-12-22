@@ -101,6 +101,17 @@ const SERVER_JS = path.join(
  *         same 30-req/min anonymous-IP bucket real anonymous traffic
  *         (including registration) also depends on. No sensitive data in the
  *         payload; nothing behind this route reads or writes per-user state.
+ *   /api/local/pair/claim
+ *       — a new Concord Local device has no session yet. It needs the
+ *         single-use, short-lived pairing code a signed-in user generated;
+ *         failed claims are throttled per source and overall.
+ *   /api/local/device/heartbeat, /api/local/device/result,
+ *   /api/local/device/approvals, /api/local/device/approvals/
+ *       — the paired device authenticates with its own 32-byte token
+ *         (authenticateDevice, constant-time compare) on every call, before
+ *         any write. Deciding an approval stays behind the user's sign-in.
+ *         Covered by tests/concord-local-tier2.test.js and
+ *         tests/concord-local-adversarial.test.js.
  *   /api/consulting/portal/
  *       — a consultant's client, with no account, signs one proposal or
  *         responds to one shared item. A 24-byte random, expiring, revocable
@@ -134,6 +145,11 @@ const EXPECTED = [
   "/api/welding/portal/",
   "/api/spectate/",
   "/api/esign/",
+  "/api/local/pair/claim",
+  "/api/local/device/heartbeat",
+  "/api/local/device/result",
+  "/api/local/device/approvals",
+  "/api/local/device/approvals/",
   "/api/consulting/portal/",
   "/api/services/booking/",
   "/api/calendar/book/",

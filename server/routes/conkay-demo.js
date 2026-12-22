@@ -30,6 +30,19 @@ const presentGlbBySha = new Map();
 /** Signed body per snapshot revision. The car is about 5 MB; canonicalizing it on every request costs ~0.4 s. */
 const signedByRevision = new Map();
 
+/**
+ * The textbook citation comes from a live OpenStax lookup. It is an extra, so
+ * a slow site must not hold up the solved numbers: past this the answer goes
+ * out without it (the lookup carries on and fills its cache for next time).
+ */
+const EVIDENCE_WAIT_MS = 1500;
+
+function withinMs(promise, ms) {
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => resolve(null), ms); });
+  return Promise.race([promise.catch(() => null), late]).finally(() => clearTimeout(timer));
+}
+
 const DIM_KEYS = ["length", "height", "flangeWidth", "flangeThickness", "webThickness"];
 
 function studyInput(q) {
@@ -87,7 +100,7 @@ function gateChem(spec, outcome, extra = {}) {
   }).result;
 }
 
-export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
+export default function createConkayDemoRouter({ rateLimit, db, store, valueEvidence = openstaxValueEvidence } = {}) {
   const router = express.Router();
   const limit = rateLimit || ((_req, _res, next) => next());
 
@@ -111,10 +124,10 @@ export default function createConkayDemoRouter({ rateLimit, db, store } = {}) {
       // a ruled table structure (CB-1598); any lookup failure or
       // non-support leaves the result exactly as it was.
       const m = solved.result.material;
-      const evidence = await openstaxValueEvidence(
+      const evidence = await withinMs(valueEvidence(
         `Young's modulus ${String(m.label).replace(/\(.*?\)/g, "").trim()}`,
         { value: m.E / 1000, unit: "GPa", row: String(m.label).replace(/\(.*?\)/g, "").trim(), property: "Young's modulus" },
-      ).catch(() => null);
+      ), EVIDENCE_WAIT_MS);
       res.json({ ok: true, ...savedFields(gated), result: { ...gated, ...(evidence ? { evidence } : {}) } });
     } catch (e) {
       res.status(500).json({ ok: false, error: e instanceof Error ? e.message : String(e) });

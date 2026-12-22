@@ -101,6 +101,16 @@ const NOT_A_TOPIC_RE = /^(?:no|nah|nope|never ?mind|nvm|thanks?|thank you|ty|ok(
 // stays on the web route so it is answered from search, not from retrieved notes.
 const WEB_FOLLOWUP_RE = /\b(?:sources?|links?|urls?|story|stories|article|headline|more about|tell me more|first one|second one|that one|who reported|where did you)\b/i;
 
+// Concord Local Tier 1: asks about the user's own granted folder/files
+// route to the agent loop, where local_file is in the tool schema.
+// Without a grant the tool reports not_connected with the grant
+// instruction — the conversational path must never invent file contents.
+const LOCAL_FILE_RE = [
+  /\b(?:granted|local)\s+(?:folder|files?)\b/i,
+  /\bmy\s+(?:folder|files?|repo|repository|project\s+files?)\b/i,
+  /\bin\s+(?:my|the)\s+(?:folder|repo|repository|project)\b/i,
+  /\b(?:read|open|edit|change|update|search|list|look\s+at|check)\b[^.?!]{0,60}\b[\w@./-]+\.(?:md|txt|ts|tsx|js|jsx|json|py|rs|go|java|c|cpp|h|css|html|yml|yaml|toml|csv)\b/i,
+];
 const MUSIC_RE = [
   /\b(?:make|compose|write|create|generate|produce|give)\s+(?:me\s+|us\s+)?(?:a|an|some|another|new)\b[^.?!]{0,30}\b(?:song|tune|beat|melody|jingle|instrumental|track|music)\b/i,
   /\b(?:play|listen to|put on|queue|find)\b[^.?!]{0,40}\b(?:song|songs|track|tracks|music|album|playlist|by\s+[A-Z0-9])/i,
@@ -316,6 +326,7 @@ export function chatAgentRoute(prompt, opts = {}) {
   if (DTU_SAVE_RE.test(p) || NOTE_SAVE_RE.test(p)) return "save";
   // "Remember codeword PLUM-77": stored in this chat's memory, acknowledged verbatim.
   if (parseRememberAsk(p)) return "remember";
+  if (LOCAL_FILE_RE.some((r) => r.test(p))) return "local_file";
   if (MUSIC_RE.some((r) => r.test(p))) return "music";
   if (URL_RE.test(p) && BROWSE_ASK_RE.test(p)) return "browse";
   if (isCodeAsk(p)) return "code";

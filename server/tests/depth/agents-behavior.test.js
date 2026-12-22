@@ -546,3 +546,57 @@ describe("agents — schedule/graph/thread lifecycle + templates + overview (sha
     assert.ok(ov.result.recentRuns.length <= 5);
   });
 });
+
+describe("agents — Concord Local Tier 1 tool catalog honesty", () => {
+  let ctx;
+  before(async () => { ctx = await depthCtx("agents-tier1"); ctx.llm = STUB_LLM; });
+
+  it("toolCatalog: file tools live only with a grant; code_execute live Tier 2, not connected without a device", async () => {
+    // Pin updated on purpose (Tier 2 daemon MVP): code_execute went
+    // live:true/tier:2 when the paired-device path shipped; honesty is
+    // now carried by connected:false + the paired-device scope, not by
+    // live:false. The old assertion pinned the Tier-1-only world.
+    const r = await lensRun("agents", "toolCatalog", {}, ctx);
+    assert.equal(r.ok, true);
+    const byName = new Map(r.result.tools.map((t) => [t.name, t]));
+    assert.equal(byName.get("file_read").live, true);
+    assert.equal(byName.get("file_read").tier, 1);
+    assert.equal(byName.get("file_read").requires, "browser-folder-grant");
+    assert.equal(byName.get("file_read").connected, false);
+    assert.match(byName.get("file_write").scope, /approves the diff/);
+    assert.equal(byName.get("code_execute").live, true);
+    assert.equal(byName.get("code_execute").tier, 2);
+    assert.equal(byName.get("code_execute").requires, "paired-device-exec");
+    assert.equal(byName.get("code_execute").connected, false);
+    assert.match(byName.get("code_execute").scope, /paired Concord Local device/);
+  });
+
+  it("executeRun file_read without a grant: not_connected with grant instruction, no invented contents", async () => {
+    const run = await lensRun("agents", "executeRun", {
+      params: { agentId: "t1a", agentName: "Files", goal: "read README.md", tools: ["file_read"], maxSteps: 1 },
+    }, ctx);
+    assert.equal(run.ok, true);
+    const step = run.result.run.steps[0];
+    assert.equal(step.status, "not_connected");
+    assert.match(step.error, /Settings → Local files/);
+    assert.equal(step.output, undefined);
+  });
+
+  it("executeRun file_read with a Tier 1 executor on ctx: routes to the grant, marks connected", async () => {
+    ctx.concordLocalTier1 = {
+      execute: async (tool, input) => ({ ok: true, tool, path: input, content: "real bytes from the granted folder" }),
+    };
+    try {
+      const cat = await lensRun("agents", "toolCatalog", {}, ctx);
+      assert.equal(cat.result.tools.find((t) => t.name === "file_read").connected, true);
+      const run = await lensRun("agents", "executeRun", {
+        params: { agentId: "t1b", agentName: "Files", goal: "README.md", tools: ["file_read"], maxSteps: 1 },
+      }, ctx);
+      const step = run.result.run.steps[0];
+      assert.equal(step.status, "ok");
+      assert.equal(step.output.content, "real bytes from the granted folder");
+    } finally {
+      delete ctx.concordLocalTier1;
+    }
+  });
+});
