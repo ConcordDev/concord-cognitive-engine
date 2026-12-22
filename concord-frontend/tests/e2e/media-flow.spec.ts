@@ -1,5 +1,14 @@
 import { test, expect } from '@playwright/test';
 
+// Feed is a room of Social now: /lenses/feed redirects on the client to
+// /lenses/social (or /login for the fake session). Reading the page while
+// that redirect runs throws "page is navigating", and a locator found before
+// it can be gone after it, so every feed test settles the redirect first.
+async function settleFeedRedirect(page: import('@playwright/test').Page) {
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+  await expect(page).toHaveURL(/\/(lenses\/social|login)/);
+}
+
 /**
  * Helper: set a session cookie so middleware allows access to protected routes.
  * Uses concord_refresh (not concord_auth) to avoid backend JWT validation
@@ -155,6 +164,7 @@ test.describe('Media Player', () => {
 
     const response = await page.goto('/lenses/feed');
     await page.waitForLoadState('domcontentloaded');
+    await settleFeedRedirect(page);
 
     // Verify the page loaded without server errors
     expect(response?.status()).toBeLessThan(500);
@@ -209,6 +219,7 @@ test.describe('Media Feed', () => {
   test('feed page loads and renders content area', async ({ page }) => {
     const response = await page.goto('/lenses/feed');
     await page.waitForLoadState('domcontentloaded');
+    await settleFeedRedirect(page);
 
     // Verify the page loaded without server errors
     expect(response?.status()).toBeLessThan(500);
@@ -227,6 +238,7 @@ test.describe('Media Feed', () => {
 
     const response = await page.goto('/lenses/feed');
     await page.waitForLoadState('domcontentloaded');
+    await settleFeedRedirect(page);
 
     // Verify the page loaded without server errors
     expect(response?.status()).toBeLessThan(500);
@@ -246,6 +258,7 @@ test.describe('Media Engagement', () => {
   test('like buttons are present on media cards', async ({ page }) => {
     const response = await page.goto('/lenses/feed');
     await page.waitForLoadState('domcontentloaded');
+    await settleFeedRedirect(page);
 
     expect(response?.status()).toBeLessThan(500);
 
@@ -265,6 +278,7 @@ test.describe('Media Engagement', () => {
   test('comment section can be triggered', async ({ page }) => {
     const response = await page.goto('/lenses/feed');
     await page.waitForLoadState('domcontentloaded');
+    await settleFeedRedirect(page);
 
     expect(response?.status()).toBeLessThan(500);
 
