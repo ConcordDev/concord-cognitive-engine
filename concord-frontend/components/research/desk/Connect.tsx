@@ -13,8 +13,10 @@ const PARTS = ['manifest.json', 'background.js', 'icon-16.png', 'icon-32.png', '
 const need = async (path: string) => { const r = await fetch(path); if (!r.ok) throw new Error(path); return r; };
 const hand = (name: string, blob: Blob) => { const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
 
+/** Text as a script string that can't end the script around it. */
+const quoted = (v: string) => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 /** The save button as a bookmark: the same collector the extension uses. */
-export const bookmark = (collector: string, origin: string) => `javascript:${encodeURIComponent(`(function(){${collector}\nvar to=concordSave(${JSON.stringify(origin)});if(!window.open(to,'_blank'))location.href=to})()`)}`;
+export const bookmark = (collector: string, origin: string) => `javascript:${encodeURIComponent(`(function(){${collector}\nvar to=concordSave(${quoted(origin)});if(!window.open(to,'_blank'))location.href=to})()`)}`;
 
 function Keys({ what }: { what: string }) {
   const qc = useQueryClient();

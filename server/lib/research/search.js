@@ -31,11 +31,23 @@ const decodeOnce = (s) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/
   return code > 31 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) ? String.fromCodePoint(code) : " ";
 });
 
+const INLINE = new Set(["sub", "sup", "i", "b", "em", "strong", "scp", "tt", "u"]);
+/** Every tag goes, again until none is left, so taking one out can't join two halves into another. */
+function dropTags(text) {
+  let s = text; let before;
+  for (let n = 0; n < 50; n++) {
+    before = s;
+    s = s.replace(/<\/?([a-z][\w:-]*)(?:\s[^<>]*)?\/?>/gi, (_, name) => (INLINE.has(name.toLowerCase()) ? "" : " "));
+    if (s === before) return s;
+  }
+  return s.replace(/[<>]/g, " "); // nested on purpose
+}
+
 /** Publisher text to plain text: entities (even doubled), JATS/HTML tags, LaTeX. */
 export function plainText(raw) {
   if (raw === null || raw === undefined) return null;
   let s = decodeOnce(decodeOnce(String(raw).slice(0, MAX_TEXT)));
-  s = s.replace(/<\/?(?:sub|sup|i|b|em|strong|scp|tt|u)\b[^>]*>/gi, "").replace(/<\/?[a-z][\w:-]*(?:\s[^<>]*)?\/?>/gi, " ");
+  s = dropTags(s);
   // Maths only; "$5 and $10" stays. The braces keep "$\alpha$ and" from losing its space.
   const maths = s.replace(/\$([^$]*[\\^_{][^$]*|[a-zA-Z])\$/g, "{$1}");
   if (maths !== s || /\\[a-zA-Z&%$#_{}"'`^~]/.test(s)) s = latexToText(maths.replace(/(?<!\\)\$/g, "\\$"));

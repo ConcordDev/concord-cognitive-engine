@@ -81,6 +81,11 @@ describe('saving a page', () => {
     server.on['academic-resolve-import'] = () => good({ reference: source({ id: 'r9' }) }); const onSaved = vi.fn(); show(<SavePage page={{ title: 'T', doi: '10.1/x' }} onClose={vi.fn()} onSaved={onSaved} />); expect(server.calls).toHaveLength(0);
     press('Save to your library'); await waitFor(() => expect(onSaved).toHaveBeenCalledWith('r9')); expect(server.sent('academic-resolve-import')).toEqual([{ identifier: '10.1/x' }]); expect(server.sent('reference-add')).toHaveLength(0);
   });
+  it('only takes an address for a DOI link when doi.org is the site it is on', () => {
+    const line = 'Concord will look it up and fill in the rest.'; const at = (url: string) => { const v = show(<SavePage page={{ title: 'T', url }} onClose={vi.fn()} onSaved={vi.fn()} />); const yes = !!screen.queryByText(line); v.unmount(); return yes; };
+    expect(at('https://dx.doi.org/10.1/x')).toBe(true); expect(at('https://arxiv.org/abs/1706.03762')).toBe(true);
+    for (const url of ['https://evil.example/?x=//doi.org/', 'https://doi.org.evil.example/10.1/x', 'https://notdoi.org/10.1/x']) expect(at(url)).toBe(false);
+  });
   it('keeps what the page said when the databases have nothing, and shows a refusal', async () => {
     server.on['academic-resolve-import'] = () => bad('not_found'); const works = server.on['reference-add']; server.on['reference-add'] = () => bad('Sign in first.'); const onSaved = vi.fn(); const onClose = vi.fn();
     show(<SavePage page={{ title: 'T', doi: '10.1/x', url: 'https://www.site.org/p', type: 'article' }} onClose={onClose} onSaved={onSaved} />); press('Save to your library'); expect(await screen.findByText('Sign in first.')).toBeInTheDocument(); server.on['reference-add'] = works; press('Save to your library');

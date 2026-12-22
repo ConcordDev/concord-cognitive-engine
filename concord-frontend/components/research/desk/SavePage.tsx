@@ -11,13 +11,16 @@ const FIELDS = ['doi', 'arxiv', 'title', 'authors', 'year', 'journal', 'volume',
 export type Page = Partial<Record<(typeof FIELDS)[number], string>>;
 const KEEP = 'concord:research:save';
 
+/** The site a web address is on, or null when it isn't a web address. */
+const hostOf = (url: string) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) ? u.hostname : null; } catch { return null; } };
+
 /** Any site can write this address, so only known fields, as plain text, are taken from it. */
 export function readPage(hash: string): Page | null {
   try {
     const raw: unknown = JSON.parse(decodeURIComponent(hash.replace(/^#/, ''))); if (!raw || typeof raw !== 'object') return null;
     const page: Page = {};
     for (const f of FIELDS) { const v = (raw as Record<string, unknown>)[f]; if (typeof v === 'string' && v.trim()) page[f] = v.trim().slice(0, f === 'abstract' ? 4000 : 3000); }
-    if (page.url && !/^https?:\/\//i.test(page.url)) delete page.url;
+    if (page.url && !hostOf(page.url)) delete page.url;
     return page.title || page.doi || page.arxiv || page.url ? page : null;
   } catch { return null; }
 }
@@ -43,8 +46,8 @@ export function SavePage({ page, onClose, onSaved }: { page: Page } & Out) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const site = page.url ? new URL(page.url).hostname.replace(/^www\./, '') : null;
-  const linked = page.url && /\/\/(?:[\w.-]+\.)?(?:doi|arxiv)\.org\//i.test(page.url) ? page.url : null;
+  const site = page.url ? hostOf(page.url)?.replace(/^www\./, '') || null : null;
+  const linked = site && /(?:^|\.)(?:doi|arxiv)\.org$/i.test(site) ? page.url : null;
   const save = async () => {
     setBusy(true); setError(null);
     const identifier = page.doi || page.arxiv || linked;

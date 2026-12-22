@@ -45,6 +45,10 @@ describe("plain text", () => {
     ["  ", null], [null, null],
   ]) it(JSON.stringify(raw), () => assert.equal(plainText(raw), want));
 
+  it("leaves no tag behind when one is hidden inside another", () => {
+    for (const t of ["<scr<b>ipt>x", "<if<i>rame src=a>x", "<<b>b>x", "<scr<scr<b>ipt>ipt>x", "<b".repeat(300) + ">".repeat(300)]) assert.doesNotMatch(plainText(t) || "", /<\/?[a-z][^<>]*>/i, t);
+    assert.equal(plainText("p < 0.05 and q > 2"), "p < 0.05 and q > 2");
+  });
   it("can't be stalled by a hostile title", () => {
     const t0 = process.hrtime.bigint();
     for (const c of ["<a ", "$\\", "&#", "\\textit{", "<sub"]) plainText(c.repeat(40_000));
