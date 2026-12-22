@@ -7,7 +7,8 @@ import { autoSource, publishAutoSourceSummary, buildSummaryPrompt, autoSourceEna
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { crossrefAuthorName } from "../lib/crossref-authors.js";
-import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, searchWorks } from "../lib/research/search.js";
+import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, plainText, searchWorks } from "../lib/research/search.js";
+import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/research/verify.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
 import {
   CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, isArxivPreprint, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
@@ -1117,13 +1118,19 @@ export default function registerResearchActions(registerLensAction) {
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const ref = findRef(s, rfAid(ctx), params.id);
     if (!ref) return { ok: false, error: "reference not found" };
+    const before = checkedFacts(ref);
     if (params.title != null) { const t = rfClean(params.title, 400); if (t) ref.title = t; }
     if (params.authors != null) { ref.authors = rfClean(params.authors, AUTHORS_MAX) || null; delete ref.authorList; }
     if (params.year != null) ref.year = Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null;
     if (params.journal != null) ref.journal = rfClean(params.journal, 200) || null;
     if (params.doi != null) ref.doi = rfClean(params.doi, 120) || null;
     if (params.abstract != null) ref.abstract = rfClean(params.abstract, 4000) || null;
+    for (const [f, max] of [["volume", 40], ["issue", 40], ["pages", 60], ["url", 500]]) {
+      if (params[f] != null) ref[f] = rfClean(params[f], max) || null;
+    }
+    if (REF_TYPES.includes(params.type)) ref.type = params.type;
     if (Array.isArray(params.tags)) ref.tags = normTags(params.tags);
+    if (checkedFacts(ref) !== before) delete ref.check; // the tick was for the old details
     saveResearchState();
     return { ok: true, result: { reference: ref } };
   });
@@ -2006,11 +2013,11 @@ export default function registerResearchActions(registerLensAction) {
   function mapCrossrefWorkMessage(msg) {
     if (!msg || typeof msg !== "object") return null;
     const abstract = typeof msg.abstract === "string"
-      ? msg.abstract.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000) || null
+      ? plainText(msg.abstract)?.slice(0, 4000) || null
       : null;
     return {
       id: msg.URL || (msg.DOI ? `https://doi.org/${msg.DOI}` : null),
-      title: (msg.title || [])[0] || null,
+      title: plainText((msg.title || [])[0]),
       authors: (msg.author || []).slice(0, 5000).map(crossrefAuthorName),
       // Crossref says which part is the family name; keep that.
       authorList: (msg.author || []).map((a) => (a?.family
@@ -2021,7 +2028,7 @@ export default function registerResearchActions(registerLensAction) {
       year: msg["published-print"]?.["date-parts"]?.[0]?.[0]
         || msg["published-online"]?.["date-parts"]?.[0]?.[0]
         || msg.issued?.["date-parts"]?.[0]?.[0] || null,
-      venue: (msg["container-title"] || [])[0] || null,
+      venue: plainText((msg["container-title"] || [])[0]),
       // FIX-research-007: Crossref carries the bibliographic locator —
       // dropping it here is why formatted citations omitted it downstream.
       volume: msg.volume ? String(msg.volume) : null,
@@ -2077,6 +2084,18 @@ export default function registerResearchActions(registerLensAction) {
     return mapArxivWork(xml)[0] || null;
   }
 
+  // `down` only when no source gave an answer, so an outage never reads as "not found".
+  async function fetchByIdentifier({ kind, id, doi }) {
+    const tries = kind === "arxiv"
+      ? [() => fetchArxivWork(id), () => fetchOpenAlexWorkByDoi(arxivDoi(id))]
+      : [() => fetchCrossrefWork(doi), () => fetchOpenAlexWorkByDoi(doi)];
+    let failed = 0;
+    for (const attempt of tries) {
+      try { const work = await attempt(); if (work) return { work, down: false }; } catch { failed += 1; }
+    }
+    return { work: null, down: failed === tries.length };
+  }
+
   registerLensAction("research", "academic-resolve-import", async (ctx, _a, params = {}) => {
     const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const raw = String(params.identifier || params.query || "").trim();
@@ -2086,24 +2105,9 @@ export default function registerResearchActions(registerLensAction) {
       return { ok: false, error: "unsupported_identifier",
         message: "That doesn't look like a DOI, an arXiv ID, or a doi.org / arxiv.org link — those are the identifiers this library can resolve." };
     }
-    let work = null;
-    let hardFailures = 0;
-    let sourcesTried = 0;
-    if (parsed.kind === "arxiv") {
-      sourcesTried = 1;
-      try { work = await fetchArxivWork(parsed.id); }
-      catch { hardFailures = 1; }
-    } else {
-      sourcesTried = 2;
-      try { work = await fetchCrossrefWork(parsed.doi); }
-      catch { hardFailures += 1; }
-      if (!work) {
-        try { work = await fetchOpenAlexWorkByDoi(parsed.doi); }
-        catch { hardFailures += 1; }
-      }
-    }
+    const { work, down } = await fetchByIdentifier(parsed);
     if (!work) {
-      if (hardFailures >= sourcesTried) {
+      if (down) {
         return { ok: false, error: "resolve failed: scholarly APIs unreachable" };
       }
       return { ok: false, error: "not_found",
@@ -2122,7 +2126,41 @@ export default function registerResearchActions(registerLensAction) {
     }
     const out = importWorkToLibrary(s, ctx, work, params.tags);
     if (!out) return { ok: false, error: "title required" };
+    // This record came straight from the source, so it can carry the tick.
+    if (judgeById(out.reference, work) === "verified") { out.reference.check = checkRecord("verified", work); saveResearchState(); }
     return { ok: true, result: { reference: out.reference, work, source: work.source || null, ...(out.duplicate ? { duplicate: true } : {}) } };
+  });
+
+  // The ink tick. Looks the paper up and only says "verified" when an outside
+  // source returned a record that fits. An outage is never saved as a result.
+  registerLensAction("research", "reference-verify", async (ctx, _a, params = {}) => {
+    const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ref = findRef(s, rfAid(ctx), params.id);
+    if (!ref) return { ok: false, error: "reference not found" };
+    const about = checkedFacts(ref);
+    const parsed = parseScholarlyIdentifier(ref.doi) || (arxivIdOf(ref) ? { kind: "arxiv", id: arxivIdOf(ref) } : null);
+    let check = null;
+    if (parsed) {
+      const { work, down } = await fetchByIdentifier(parsed);
+      if (down) return { ok: false, reason: "source_down", error: "The paper databases aren't answering right now. Try again in a minute." };
+      if (work?.title) check = checkRecord(judgeById(ref, work), work);
+    }
+    if (!check) {
+      const people = plainAuthors(ref);
+      if (!people.length && !ref.year) {
+        check = checkRecord("unchecked", null, { reason: "Add an author, a year or a DOI so Concord can look this up." });
+      } else {
+        const found = await searchWorks({ query: ref.title.slice(0, 300) });
+        if (!found.ok) return { ok: false, reason: found.reason, error: found.error };
+        const work = judgeBySearch(ref, people, found.result.results);
+        check = work ? checkRecord("verified", work) : checkRecord("not_found", null, { reason: "No matching paper turned up in OpenAlex or Crossref." });
+      }
+    }
+    // The person may have edited or deleted it while the lookup ran.
+    if (findRef(s, rfAid(ctx), ref.id) !== ref || checkedFacts(ref) !== about) return { ok: false, reason: "changed", error: "This reference changed while it was being checked. Check it again." };
+    ref.check = check;
+    saveResearchState();
+    return { ok: true, result: { reference: ref } };
   });
 
   // ── CrossRef browse search with canonical preference (S8, F9) ──────
