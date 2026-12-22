@@ -3,14 +3,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { ArrowDownToLine, History, Loader2, X as XIcon } from 'lucide-react';
-import { DTUExportButton } from '@/components/lens/DTUExportButton';
-import { DensityToggle } from '@/components/ui/DensityToggle';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import { WalletTxDetail } from './WalletTxDetail';
-import { WalletTxRow } from './WalletTxRow';
+import { LedgerEntryHeader, LedgerEntryRow, runningBalances } from './LedgerBits';
+import { WalletCapturesPanel } from './WalletCapturesPanel';
 import {
   flattenHistoryPages,
   useWalletBalance,
@@ -113,10 +112,13 @@ export function WalletActivityPanel(_props: WalletPanelProps) {
   const withdrawals = withdrawalsData?.withdrawals || withdrawalsData?.items || [];
 
   return (
-    <div className={cn(ds.panel, 'p-0')}>
-      <div className="flex items-center justify-between gap-2 px-4 pt-3">
-        <h2 className={ds.heading3}>Activity</h2>
-        <DensityToggle variant="dropdown" showLabels={false} />
+    <div className="space-y-5">
+    <div className="ledger-panel overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-4 pt-4">
+        <div>
+          <p className="ledger-masthead">Entries</p>
+          <h2 className={ds.heading3}>Every line, in order</h2>
+        </div>
       </div>
       <div className="flex gap-1 border-b border-lattice-border px-4 pt-2 flex-wrap" role="tablist">
         {TRANSACTION_TABS.map((tab) => {
@@ -182,7 +184,7 @@ export function WalletActivityPanel(_props: WalletPanelProps) {
               type="text"
               value={txQuery}
               onChange={(e) => setTxQuery(e.target.value)}
-              placeholder="Search type, description, address, amount…"
+              placeholder="Search entries…"
               className="w-full pl-3 pr-8 py-1.5 text-sm bg-lattice-deep border border-lattice-border rounded text-white placeholder-gray-500 focus:outline-none focus:border-[var(--lens-accent)]/50"
               aria-label="Search transactions"
             />
@@ -202,23 +204,11 @@ export function WalletActivityPanel(_props: WalletPanelProps) {
             onClick={exportCsv}
             disabled={visible.length === 0}
             className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded border border-lattice-border text-gray-300 hover:bg-lattice-elevated hover:text-white disabled:opacity-40"
-            title="Download visible transactions as CSV"
+            title="Download statement (CSV)"
           >
             <ArrowDownToLine className="w-3.5 h-3.5" />
-            CSV
+            Statement
           </button>
-          <DTUExportButton
-            domain="wallet"
-            data={{
-              balance,
-              totalCredits: balanceData?.totalCredits,
-              totalDebits: balanceData?.totalDebits,
-              transactions: visible,
-            }}
-            title="Wallet snapshot"
-            tags={['wallet', 'economy', 'export']}
-            compact
-          />
           {txQuery && (
             <span className="text-[10px] text-gray-400 whitespace-nowrap">
               {visible.length} of {transactions.length}
@@ -235,27 +225,31 @@ export function WalletActivityPanel(_props: WalletPanelProps) {
         ) : transactions.length === 0 ? (
           <EmptyState
             icon={<History className="w-8 h-8" />}
-            title="No transactions found"
+            title="No entries found"
             description={
               filter !== 'all'
-                ? 'Try the All filter to see every ledger row.'
-                : 'Your transaction history will appear here.'
+                ? 'Try the All filter to see every ledger line.'
+                : 'Your entries will appear here — who, how much, what fee.'
             }
             compact
           />
         ) : visible.length === 0 ? (
           <EmptyState title={`No transactions match “${txQuery}”`} compact />
         ) : (
-          <div className="space-y-1">
+          <div>
+            <LedgerEntryHeader />
             {visible.map((tx, i) => (
               <button
                 key={tx.id || i}
                 type="button"
                 onClick={() => setActiveTx(tx)}
-                className="w-full text-left rounded-lg hover:bg-lattice-elevated/40 transition-colors"
-                aria-label="Transaction row"
+                className="w-full text-left hover:bg-white/5 transition-colors min-h-[48px]"
+                aria-label="Ledger entry"
               >
-                <WalletTxRow tx={tx} />
+                <LedgerEntryRow
+                  tx={tx}
+                  runningBalance={filter === 'all' && !txQuery ? runningBalances(visible, balance)[i] : undefined}
+                />
               </button>
             ))}
             {hasNextPage && !txQuery && (
@@ -274,6 +268,10 @@ export function WalletActivityPanel(_props: WalletPanelProps) {
       <AnimatePresence>
         {activeTx && <WalletTxDetail tx={activeTx} onClose={() => setActiveTx(null)} />}
       </AnimatePresence>
+    </div>
+    <section className="ledger-panel px-5 py-4" aria-label="Notes">
+      <WalletCapturesPanel />
+    </section>
     </div>
   );
 }

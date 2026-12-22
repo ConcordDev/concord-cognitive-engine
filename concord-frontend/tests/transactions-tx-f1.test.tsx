@@ -98,9 +98,9 @@ describe('TX-F1 — the workbench calculators speak the macros\u2019 contract', 
 describe('Cash Out copy — the withdrawal minimum is the spec D8 15 CC', () => {
   it('the policy copy and the withdraw flow both carry 15, not 10 or 20', () => {
     const panel = readFileSync(resolve(FE, 'components/wallet/WalletCashOutPanel.tsx'), 'utf8');
-    expect(panel).toContain('Min 15 CC');
-    expect(panel).not.toContain('Min 10 CC');
-    expect(panel).not.toContain('Min 20 CC');
+    expect(panel).toContain('Minimum 15 CC');
+    expect(panel).not.toMatch(/Min(imum)? 10 CC/);
+    expect(panel).not.toMatch(/Min(imum)? 20 CC/);
     const flow = readFileSync(resolve(FE, 'components/wallet/WithdrawFlow.tsx'), 'utf8');
     expect(flow).toMatch(/MIN_WITHDRAWAL = 15/);
   });
