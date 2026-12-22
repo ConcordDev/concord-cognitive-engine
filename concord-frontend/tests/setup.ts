@@ -67,6 +67,8 @@ vi.mock('next/font/google', () => {
     IM_Fell_English: face('IM Fell English'),
     Sora: face('Sora'),
     Space_Mono: face('Space Mono'),
+    // Writing — the Galley (components/creative-writing/galley/fonts.ts)
+    Literata: face('Literata'),
     // DTUs — the Binder (components/dtus/binder/binderFonts.ts)
     Bricolage_Grotesque: face('Bricolage Grotesque'),
     Outfit: face('Outfit'),
