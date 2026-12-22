@@ -59,9 +59,9 @@ export default function PublicBookPage() {
     try {
       const res = await fetch(`/api/calendar/book/${encodeURIComponent(token)}?date=${encodeURIComponent(d)}`);
       const data = await res.json();
-      if (!res.ok || !data.ok) { setError(data.error || 'This booking link is not valid.'); setSchedule(null); return; }
-      setSchedule(data.result.schedule);
-      setSlots((data.result.slots || []).filter((s: Slot) => s.available !== false));
+      if (!res.ok || !data.ok || !data.result?.schedule) { setError(data.error || 'This booking link is not valid.'); setSchedule(null); return; }
+      setSchedule(data.result?.schedule);
+      setSlots((data.result?.slots || []).filter((s: Slot) => s.available !== false));
     } catch { setError('Network error. Please try again.'); }
     finally { setLoading(false); }
   }, [token]);
@@ -93,9 +93,9 @@ export default function PublicBookPage() {
         body: JSON.stringify({ slotStartUtc: picked, name: name.trim(), email: email.trim(), answers, note: note.trim() || undefined }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) { setError(data.error || 'That time could not be booked.'); void load(date); return; }
-      setBooking(data.result.booking);
-      setCancelToken(data.result.cancelToken || '');
+      if (!res.ok || !data.ok || !data.result?.booking) { setError(data.error || 'That time could not be booked.'); void load(date); return; }
+      setBooking(data.result?.booking);
+      setCancelToken(data.result?.cancelToken || '');
     } catch { setError('Network error. Please try again.'); }
     finally { setBusy(false); }
   }
