@@ -254,7 +254,7 @@ export function BrowsePanel() {
                 'p-2 rounded-l-lg transition-colors',
                 m.viewMode === 'grid' ? 'bg-neon-purple/20 text-neon-purple-bright' : 'text-gray-400 hover:text-white'
               )}
-              aria-label="Grid3 x3"
+              aria-label="Grid view"
             >
               <Grid3X3 className="w-4 h-4" />
             </button>

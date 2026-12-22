@@ -114,7 +114,9 @@ export function LibraryView({ initialTab, onTab, onRelease, onArtist }: {
     setOpen(id);
     setOpenTracks(null);
     const r = await music<{ tracks: LibraryTrack[] }>('playlist-detail', { id });
-    setOpenTracks(r.ok ? r.result?.tracks || [] : []);
+    // A failed load is not an empty playlist.
+    if (!r.ok) { setOpen(null); showToast('error', r.error || 'Could not open that playlist.'); return; }
+    setOpenTracks(r.result?.tracks || []);
   };
 
   return (
