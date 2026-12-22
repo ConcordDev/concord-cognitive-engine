@@ -14,9 +14,12 @@ import { fmtDuration, libraryToPlayerTrack, music, type ArtistCard, type Library
 import { Cover, Empty, Grid, ReleaseTile, Section, TileSkeleton } from './parts';
 import { playQueue } from './play';
 import { ReplayPanel, SoundPanel } from './Extras';
+import { MusicLibraryPanel } from '@/components/music/MusicLibraryPanel';
 
-type Tab = 'purchases' | 'songs' | 'playlists' | 'recent' | 'replay' | 'sound';
-const TABS: Array<[Tab, string]> = [['purchases', 'Purchased'], ['songs', 'Saved songs'], ['playlists', 'Playlists'], ['recent', 'Recently played'], ['replay', 'Replay'], ['sound', 'Sound']];
+const noop = () => {}; // the panel refreshes itself
+
+type Tab = 'purchases' | 'songs' | 'tracks' | 'playlists' | 'recent' | 'replay' | 'sound';
+const TABS: Array<[Tab, string]> = [['purchases', 'Purchased'], ['songs', 'Saved songs'], ['tracks', 'All tracks'], ['playlists', 'Playlists'], ['recent', 'Recently played'], ['replay', 'Replay'], ['sound', 'Sound']];
 
 function SongList({ tracks, onRadio, testId, lists, onAdd }: { tracks: LibraryTrack[]; onRadio?: (t: LibraryTrack) => void; testId?: string; lists?: Playlist[]; onAdd?: (trackId: string, playlistId: string) => void }) {
   const playable = tracks.map((t, i) => libraryToPlayerTrack(t, i));
@@ -131,6 +134,7 @@ export function LibraryView({ initialTab, onTab, onRelease, onArtist }: {
 
       {tab === 'recent' && !error && (recent === null ? <TileSkeleton n={1} /> : recent.length ? <SongList tracks={recent} /> : <Empty title="Nothing played yet">Songs you save and play show up here.</Empty>)}
 
+      {tab === 'tracks' && <div className="ln-panels" data-testid="music-library"><MusicLibraryPanel onChange={noop} /></div>}
       {tab === 'replay' && <ReplayPanel />}
       {tab === 'sound' && <SoundPanel />}
 

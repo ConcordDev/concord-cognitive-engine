@@ -5,7 +5,7 @@
  * search over all of them, and "Show every app" for the full list by category.
  */
 
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LENS_REGISTRY,
   LENS_CATEGORIES,
@@ -62,6 +62,9 @@ export default function LensHubPage() {
   const [showAll, setShowAll] = useState(false);
   const [everyApp, setEveryApp] = useState(false);
   const calm = !showAll && !search;
+  // The page scrolls inside the shell, so a new view has to be brought to its top.
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (showAll) top.current?.scrollIntoView?.({ block: 'start' }); }, [showAll, everyApp]);
 
   // All lenses (except hub/global which are meta)
   const allLenses = useMemo(() =>
@@ -110,7 +113,7 @@ export default function LensHubPage() {
 
   return (
     <CosmicShell>
-    <div>
+    <div ref={top}>
       {/* Hero Header */}
       <div className="border-b border-white/10 bg-transparent backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-4 lg:px-6 py-8 lg:py-12">
@@ -227,7 +230,7 @@ export default function LensHubPage() {
               <p className="text-sm text-gray-300">Looking for something else? Search above.</p>
               <button
                 type="button"
-                onClick={() => { setEveryApp(true); window.scrollTo?.({ top: 0 }); }}
+                onClick={() => setEveryApp(true)}
                 className="mt-3 min-h-11 rounded-lg border border-white/15 px-4 py-2 text-sm text-gray-200 transition-colors hover:border-neon-cyan/50 hover:text-white"
               >
                 Show every app
