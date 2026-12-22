@@ -23,7 +23,7 @@ const LISTS: Record<string, unknown> = {
   'engagement-list': { engagements: [{ id: 'e1', name: 'Audit', client: 'Bo', rate: 100, budgetHours: 10, status: 'active', timeEntries: [], loggedHours: 0, billed: 0, utilizationPct: 0 }] },
   'consulting-dashboard': { engagements: 1, active: 1, loggedHours: 0, billed: 0 },
   'expense-list': { expenses: [{ id: 'x1', engagementId: 'e1', engagementName: 'Audit', description: 'Train', category: '', amount: 20, reimbursable: true, billable: false, status: 'pending', date: '2026-01-01' }], total: 20 },
-  'invoice-list': { invoices: [{ id: 'i1', number: 'INV-1', engagementId: 'e1', engagementName: 'Audit', client: 'Bo', lineItems: [], subtotal: 1, taxRate: 0, tax: 0, total: 1, status: 'issued', issuedAt: '2026-01-01', dueDate: '2026-02-01', paidAt: null }] },
+  'invoice-list': { invoices: [{ id: 'i1', number: 'INV-1', engagementId: 'e1', engagementName: 'Audit', client: 'Bo', lineItems: [], subtotal: 1, taxRate: 0, tax: 0, total: 1, status: 'issued', issuedAt: '2026-01-01', dueDate: '2026-02-01', paidAt: null }, { id: 'i2', number: 'INV-2', engagementId: 'e1', engagementName: 'Audit', client: 'Bo', lineItems: [], subtotal: 1, taxRate: 0, tax: 0, total: 1, status: 'draft', issuedAt: null, dueDate: '2026-02-01', paidAt: null }] },
   'timer-status': { running: true, timer: { engagementId: 'e1', engagementName: 'Audit', note: '', startedAt: 0 } },
   'proposal-templates': { sections: [{ key: 'scope', prompt: 'Scope' }], templates: [{ key: 'scope', prompt: 'Scope' }] },
   'proposal-list': { proposals: [{ id: 'p1', title: 'Pitch', client: 'Bo', value: 5, sections: [{ key: 'scope', prompt: 'Scope', content: '' }], status: 'draft', signature: null, completeness: 100, sectionCount: 1, filledCount: 1 }] },
@@ -39,7 +39,7 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getAllByRole('bu
 const confirmDelete = (name: string | RegExp) => { press(name); press(/^(Confirm|Delete|Yes|Remove)/); };
 
 const CASES: [string, ReactElement, string, () => void][] = [
-  ['portal answer', <ClientPortal key="a" engagements={engagements} />, 'portal-respond', () => { press('Record reply'); press('Record'); }],
+  ['portal link', <ClientPortal key="a" engagements={engagements} />, 'portal-revoke', () => press(/revoke/i)],
   ['portal delete', <ClientPortal key="b" engagements={engagements} />, 'portal-delete', () => press('Delete')],
   ['new engagement', <EngagementTracker key="c" />, 'engagement-create', () => { type('Engagement', 'New'); fireEvent.click(screen.getByPlaceholderText('budget h').parentElement!.querySelector('button')!); }],
   ['engagement edit', <EngagementTracker key="d" />, 'engagement-update', () => { press('Edit Audit'); press('Save'); }],
@@ -49,12 +49,12 @@ const CASES: [string, ReactElement, string, () => void][] = [
   ['expense reject', <ExpenseTracker key="h" engagements={engagements} />, 'expense-update', () => press('reject')],
   ['expense delete', <ExpenseTracker key="i" engagements={engagements} />, 'expense-delete', () => confirmDelete('Delete expense Train')],
   ['invoice paid', <InvoiceManager key="j" engagements={engagements} />, 'invoice-mark-paid', () => press('Mark paid')],
-  ['invoice delete', <InvoiceManager key="k" engagements={engagements} />, 'invoice-delete', () => confirmDelete('Delete invoice INV-1')],
+  ['invoice delete', <InvoiceManager key="k" engagements={engagements} />, 'invoice-delete', () => confirmDelete('Delete invoice INV-2')],
   ['timer stop', <LiveTimer key="l" engagements={engagements} onLogged={vi.fn()} />, 'timer-stop', () => press(/stop/i)],
   ['timer cancel', <LiveTimer key="m" engagements={engagements} onLogged={vi.fn()} />, 'timer-cancel', () => press(/cancel|discard/i)],
   ['new proposal', <ProposalBuilder key="n" />, 'proposal-create', () => { press(/new/i); type('Proposal title', 'Bid'); press(/^Create/); }],
   ['proposal section', <ProposalBuilder key="o" />, 'proposal-update-section', () => { fireEvent.click(screen.getByText('Pitch')); type('Write this section…', 'Text'); fireEvent.blur(screen.getByPlaceholderText('Write this section…')); }],
-  ['proposal signature', <ProposalBuilder key="p" />, 'proposal-sign', () => { press('Sign'); type('Signer full name', 'Bo B'); press(/Accept/); }],
+  ['proposal link', <ProposalBuilder key="p" />, 'proposal-send', () => press(/client link|send/i)],
   ['proposal delete', <ProposalBuilder key="q" />, 'proposal-delete', () => confirmDelete('Delete proposal Pitch')],
   ['retainer bill', <RetainerManager key="r" />, 'retainer-bill', () => { fireEvent.click(screen.getByText('Care')); type('hours used', '3'); fireEvent.click(screen.getByPlaceholderText('hours used').parentElement!.querySelector('button')!); }],
   ['retainer pause', <RetainerManager key="s" />, 'retainer-update', () => press('Toggle status')],
@@ -83,7 +83,7 @@ describe.each(CASES)('%s', (_name, ui, action, go) => {
     refuse = true;
     await show(ui);
     go();
-    await waitFor(() => expect(h.toast).toHaveBeenCalledWith('error', "That didn't go through. Sign in first."));
+    await waitFor(() => expect(h.toast.mock.calls.flat().join(' ') + document.body.textContent).toContain('Sign in first.'));
     expect(sent(action)).toBe(1);
     cleanup();
     h.toast.mockClear();
@@ -93,6 +93,7 @@ describe.each(CASES)('%s', (_name, ui, action, go) => {
     await waitFor(() => expect(sent(action)).toBe(2));
     await new Promise((r) => setTimeout(r, 20));
     expect(h.toast).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Sign in first/)).toBeNull();
   });
 });
 

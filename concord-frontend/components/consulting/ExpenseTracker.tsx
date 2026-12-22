@@ -35,7 +35,7 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
     queryKey: ['consulting', 'expenses'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'expense-list', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load expenses');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load expenses');
     const res = r.data?.result as { expenses?: Expense[]; total?: number; reimbursable?: number; billable?: number; approved?: number } | null;
       return {
         expenses: res?.expenses || [],
@@ -56,7 +56,7 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
       category: form.category.trim(), amount: Number(form.amount), reimbursable: form.reimbursable,
       billable: form.billable,
     });
-    if (!r.data?.ok) { setError(r.data?.error || 'Failed to add expense'); return; }
+    if (!r.data?.ok) { setError(r.data?.message || r.data?.error || 'Failed to add expense'); return; }
     setForm({ engagementId: '', description: '', category: '', amount: '', reimbursable: true, billable: false });
     await refetch();
   }
@@ -90,7 +90,7 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
       </div>
 
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 flex flex-wrap gap-1.5 items-center">
-        <select value={form.engagementId} aria-label="Engagement" onChange={e => setForm({ ...form, engagementId: e.target.value })}
+        <select aria-label="Engagement" value={form.engagementId} onChange={e => setForm({ ...form, engagementId: e.target.value })}
           className="min-h-11 flex-1 min-w-[120px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200">
           <option value="">Engagement…</option>
           {engagements.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}

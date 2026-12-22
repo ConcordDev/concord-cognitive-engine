@@ -74,9 +74,27 @@ describe("consulting — engagement + timer CRUD", () => {
     const status = await lensRun("consulting", "timer-status", {}, ctx);
     assert.equal(status.result.elapsedHours, 12);
     assert.equal(status.result.capped, true);
-    const stop = await lensRun("consulting", "timer-stop", {}, ctx);
+    assert.equal(status.result.needsConfirm, true);
+    // Changed on purpose (FIX-consulting-002): a plain Stop on a timer past the idle cap no longer
+    // logs; it asks, and only the hours the person confirms are logged.
+    const plain = await lensRun("consulting", "timer-stop", {}, ctx);
+    assert.equal(plain.result.ok, false);
+    assert.equal(plain.result.error, "timer_needs_confirm");
+    const tooMany = await lensRun("consulting", "timer-stop", { params: { confirmHours: 13 } }, ctx);
+    assert.equal(tooMany.result.error, "confirm_hours_out_of_range");
+    const stop = await lensRun("consulting", "timer-stop", { params: { confirmHours: 12 } }, ctx);
     assert.equal(stop.ok, true);
     assert.equal(stop.result.entry.hours, 12);
+  });
+
+  it("a timer past the idle cap logs only the hours the person confirms", async () => {
+    const created = await lensRun("consulting", "engagement-create", { params: { name: "Idle", rate: 100, budgetHours: 8 } }, ctx);
+    const engId = created.result.engagement?.id ?? created.result.id;
+    await lensRun("consulting", "timer-cancel", {}, ctx);
+    await lensRun("consulting", "timer-start", { params: { engagementId: engId } }, ctx);
+    globalThis._concordSTATE.consultingLens.timers.get(ctx.actor.userId).startedAt = Date.now() - 6 * 3600000;
+    const stop = await lensRun("consulting", "timer-stop", { params: { confirmHours: 2.5 } }, ctx);
+    assert.equal(stop.result.entry.hours, 2.5);
   });
 
   it("validation: engagement-create without a name is rejected", async () => {
