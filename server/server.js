@@ -13381,6 +13381,7 @@ function _serializeState() {
     concordLocalBindings: Array.isArray(STATE.concordLocalBindings) ? STATE.concordLocalBindings : [],
     concordLocalPacks: Array.isArray(STATE.concordLocalPacks) ? STATE.concordLocalPacks : [],
     concordLocalAssignments: Array.isArray(STATE.concordLocalAssignments) ? STATE.concordLocalAssignments : [],
+    concordLocalOrgs: Array.isArray(STATE.concordLocalOrgs) ? STATE.concordLocalOrgs : [],
     apiKeys: Array.from(STATE.apiKeys.values()),
     jobs: activeJobs,
     sources: capArr(STATE.sources, 5000),
@@ -13542,6 +13543,7 @@ function _hydrateState(obj) {
   if (Array.isArray(obj.concordLocalBindings)) STATE.concordLocalBindings = obj.concordLocalBindings;
   if (Array.isArray(obj.concordLocalPacks)) STATE.concordLocalPacks = obj.concordLocalPacks;
   if (Array.isArray(obj.concordLocalAssignments)) STATE.concordLocalAssignments = obj.concordLocalAssignments;
+  if (Array.isArray(obj.concordLocalOrgs)) STATE.concordLocalOrgs = obj.concordLocalOrgs;
 
   STATE.apiKeys.clear();
   if (Array.isArray(obj.apiKeys)) for (const k of obj.apiKeys) if (k && k.id) STATE.apiKeys.set(k.id, k);
