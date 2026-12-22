@@ -20,6 +20,10 @@ import { executeTransfer, executePurchase, executeMarketplacePurchase, executeRe
 import { requestWithdrawal, approveWithdrawal, processWithdrawal, cancelWithdrawal } from "./withdrawals.js";
 import { mintCoins } from "./coin-service.js";
 import logger from '../logger.js';
+// Settlement-math subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEST_DB_PATH = path.join(__dirname, ".test_economy.db");

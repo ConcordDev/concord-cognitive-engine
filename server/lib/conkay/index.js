@@ -51,6 +51,7 @@ import "./physics/solvers/general.js";
 import "./geometry/solids.js";
 import "./physics/solvers/objects.js";
 import "./physics/solvers/bolted-joint.js";
+import "./physics/solvers/bracket-plate.js"; // bracket.plate — was domain-only, so registry counted 167 via index vs 168 on the lens surface
 import "./physics/solvers/joint-governing-check.js";
 import "./physics/solvers/requirements.js";
 import "./physics/solvers/structural-members.js";

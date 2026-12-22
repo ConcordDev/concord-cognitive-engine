@@ -185,6 +185,11 @@ export default function registerAgentsActions(registerLensAction) {
     dtu_create:   { kind: "write",   live: true },
     dtu_read:     { kind: "read",    live: true },
     summarize:    { kind: "compute", live: true },
+    // ConKay verified solvers, headless (lib/conkay/nextgen/agent-tool.js):
+    // step input is a JSON params object {mode: catalogue|compose|direct, ...};
+    // a non-JSON step input runs mode=catalogue. Dynamic import keeps the
+    // solver registry out of domain-registration load.
+    conkay_solver:{ kind: "compute", live: true },
     classify:     { kind: "compute", live: true },
     text_generate:{ kind: "compute", live: true },
     dtu_update:   { kind: "write",   live: false },
@@ -246,6 +251,19 @@ export default function registerAgentsActions(registerLensAction) {
         if (!r?.ok) return done(false, { error: r?.error || `${toolName} failed` });
         const { tool: _t, ok: _o, ...rest } = r;
         return done(true, rest);
+      }
+      if (toolName === "conkay_solver") {
+        const { runAgentSolverTool } = await import("../lib/conkay/nextgen/agent-tool.js");
+        let params = { mode: "catalogue" };
+        const text = String(stepInput || "").trim();
+        if (text.startsWith("{")) {
+          try { params = JSON.parse(text); }
+          catch { return done(false, { error: "conkay_solver step input must be a JSON params object {mode: catalogue|compose|direct, ...}" }); }
+        }
+        const r = await runAgentSolverTool(params);
+        return r.ok
+          ? done(true, { mode: r.mode, result: r.result, receipt: r.receipt })
+          : done(false, { error: r.result?.message || r.result?.error || "conkay_solver refused" });
       }
       if (toolName === "dtu_read") {
         const hits = searchOwnDtus(userId, stepInput);

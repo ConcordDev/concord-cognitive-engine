@@ -45169,6 +45169,7 @@ app.use(createUniversalExportRouter(STATE, runMacro, makeCtx));
 import createAccountLifecycleRouter from "./routes/account-lifecycle.js";
 import createUserMemoryRouter from "./routes/user-memory.js";
 import { adminOnly as economyAdminOnly } from "./economy/guards.js";
+import { assertPaidPurchaseAllowed } from "./economy/money-gate.js";
 import createConsentRouter from "./routes/consent.js";
 import createDisputeRouter from "./routes/disputes.js";
 import registerLegalRoutes from "./routes/legal.js";
@@ -50254,6 +50255,10 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  // Money-off hard gate (economy/money-gate.js): paid DTU purchases refuse
+  // before federation/balance/settlement; price-0 clones below still work.
+  const moneyGate = assertPaidPurchaseAllowed(dtu.marketplace.price || 0);
+  if (!moneyGate.ok) return moneyGate;
 
   // Federated origin: if the DTU's metadata records origin_peer_id (set
   // when it was imported from a peer), delegate the purchase to the

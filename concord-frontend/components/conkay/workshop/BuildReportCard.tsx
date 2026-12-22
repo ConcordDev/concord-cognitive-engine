@@ -14,16 +14,19 @@ import { AlertTriangle, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, 
 import { cn } from '@/lib/utils';
 import type { BuildCheck, BuildParameter, BuildPart, BuildReport, BuildSizing, BuildUncertainty, PartStatus, UncertaintyProbability, UncertaintyRun } from '@/lib/conkay/build-report';
 import { parseNumberText } from '@/lib/conkay/field-units';
+import { passGateForReport, type ReportGate } from '@/lib/conkay/proving-ground';
 
 export type BuildEdit = { id: string; value: string };
 export type EditResult = { ok: boolean; errors?: string[] };
 
-const STATUS_TEXT: Record<PartStatus, string> = { pass: 'passes its checks', warn: 'passes, with warnings', fail: 'fails a check', unchecked: 'nothing checked it yet' };
-const STATUS_CLASS: Record<PartStatus, string> = {
-  pass: 'text-[color:var(--ws-go)]', warn: 'text-[color:var(--ws-amber)]', fail: 'text-[color:var(--ws-bad,#f87171)]', unchecked: 'text-[color:var(--ws-faint)]',
+// 'mismatch': the built part does not match the stated spec (server gate).
+type PartStatusEx = PartStatus | 'mismatch';
+const STATUS_TEXT: Record<PartStatusEx, string> = { pass: 'passes its checks', warn: 'passes, with warnings', fail: 'fails a check', unchecked: 'nothing checked it yet', mismatch: 'does not match the spec' };
+const STATUS_CLASS: Record<PartStatusEx, string> = {
+  pass: 'text-[color:var(--ws-go)]', warn: 'text-[color:var(--ws-amber)]', fail: 'text-[color:var(--ws-bad,#f87171)]', unchecked: 'text-[color:var(--ws-faint)]', mismatch: 'text-[color:var(--ws-amber)]',
 };
 
-function PartRow({ p, depth, mass, status, selected, onSelect }: { p: BuildPart; depth: number; mass: Map<string, string | null>; status?: Record<string, PartStatus>; selected?: string | null; onSelect?: (id: string | null) => void }) {
+function PartRow({ p, depth, mass, status, selected, onSelect }: { p: BuildPart; depth: number; mass: Map<string, string | null>; status?: Record<string, PartStatusEx>; selected?: string | null; onSelect?: (id: string | null) => void }) {
   const st = status?.[p.id];
   const label = (
     <span className="block min-w-0 truncate capitalize">
@@ -86,6 +89,11 @@ function ParamRow({ p, busy, onEdit }: { p: BuildParameter; busy: boolean; onEdi
   if (seen !== p.value) { setSeen(p.value); setText(p.value); }
   const commit = async (value: string) => {
     if (value.trim() === p.value || !value.trim()) { setText(p.value); return; }
+    if ((p.dim === 'length' || p.dim === 'force' || p.dim === 'force_per_length') && parseNumberText(value.trim()) != null) {
+      setError(`“${value.trim()}” what — ${p.dim === 'length' ? 'mm, m, or in' : 'N, kN, or lbf'}? A bare number is not applied.`);
+      setText(p.value);
+      return;
+    }
     setError('');
     const r = await onEdit([{ id: p.id, value: value.trim() }]);
     if (!r.ok) { setError((r.errors || ['not changed']).join('; ')); setText(p.value); }
@@ -276,12 +284,12 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
   onEdit?: (edits: BuildEdit[]) => Promise<EditResult>; busy?: boolean;
 }) {
   const mass = new Map(report.masses.map((m) => [m.id, m.mass]));
-  const tone = report.verdict === 'fails' ? 'text-[color:var(--ws-bad,#f87171)]' : report.verdict === 'passes_checked' ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-amber)]';
+  const tone = report.verdict === 'fails' ? 'text-[color:var(--ws-bad,#f87171)]' : report.verdict === 'passes_checked' ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-amber)]'; // 'mismatch' headline: amber, like its stamp
   const params = report.parameters || [];
   const partIds = new Set(Object.keys(report.partStatus || {}));
   const findPart = (ps: BuildPart[]): BuildPart | null => { for (const p of ps) { if (p.id === selected) return p; const k = findPart(p.children); if (k) return k; } return null; };
   const sel = selected ? findPart(report.parts) : null;
-  const selStatus = selected ? report.partStatus?.[selected] : undefined;
+  const selStatus = selected ? (report.partStatus as Record<string, PartStatusEx> | undefined)?.[selected] : undefined;
   // conditions (loads, flight, a drink, carried masses) live under Loads and settings, whatever node
   // holds them; a part's own panel keeps its sizes and material
   const isCondition = (p: BuildParameter) => !partIds.has(p.node) || p.id.split(':')[1]?.startsWith('props.');
@@ -296,6 +304,16 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
           <p className={cn('mt-0.5 text-[11.5px] font-medium', tone)} data-testid="build-headline">
             {busy ? <><Loader2 className="mr-1 inline h-3 w-3 animate-spin" aria-hidden />Re-checking…</> : report.headline}
           </p>
+          {(() => {
+            const gate = passGateForReport({ ...report, gate: (report as { gate?: ReportGate | null }).gate });
+            const cls = gate.verdict === 'PASS' ? 'text-[color:var(--ws-go)]' : gate.verdict === 'FAIL' ? 'text-[color:var(--ws-red)]' : 'text-[color:var(--ws-amber)]';
+            return (
+              <p className="mt-1.5" data-testid="pg-stamp">
+                <span className={cn('pg-stamp text-[12px]', cls)}>{busy ? 'RUNNING' : gate.stamp}</span>
+                {gate.reasons.length ? <span className="ml-2 text-[10.5px] text-[color:var(--ws-amber)]">{gate.reasons.join('; ')}</span> : null}
+              </p>
+            );
+          })()}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {stepHref ? (
@@ -368,7 +386,7 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
             </ul>
           </Section>
         )}
-        <Section title="Not checked" count={report.gaps.length} open={report.checked.length === 0} testId="build-gaps">
+        <Section title="Not checked" count={report.gaps.length} open={report.gaps.length > 0} testId="build-gaps">
           {report.gaps.length ? (
             <ul className="space-y-1">
               {report.gaps.map((g, i) => (
@@ -381,7 +399,7 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
           ) : <p>Every applicable check ran.</p>}
         </Section>
         <Section title="Parts" count={report.parts.length} open={Boolean(onSelect)} testId="build-parts">
-          <ul>{report.parts.map((p) => <PartRow key={p.id} p={p} depth={0} mass={mass} status={report.partStatus} selected={selected} onSelect={onSelect} />)}</ul>
+          <ul>{report.parts.map((p) => <PartRow key={p.id} p={p} depth={0} mass={mass} status={report.partStatus as Record<string, PartStatusEx> | undefined} selected={selected} onSelect={onSelect} />)}</ul>
         </Section>
         {(report.assumptions.length > 0 || report.sources.length > 0) && (
           <Section title="Assumptions and sources" count={report.assumptions.length + report.sources.length} open={false} testId="build-sources">
