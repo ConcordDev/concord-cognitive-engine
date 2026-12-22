@@ -326,6 +326,61 @@ export async function tryComposeForUser(db, userId, opts = {}) {
   const bodyJson = JSON.stringify(bodyPayload);
   const humanText = String(dreamData.human || '');
   const title = dreamData.title || 'Dream';
+  // Repeated dream text (the deterministic composer yields a small set of
+  // fixed sentences) reuses this user's earlier dream DTU with the same
+  // text instead of saving another copy. The dreams row is still written,
+  // so cooldown, signature dedupe and every reader (which joins the DTU)
+  // keep working and the text stays readable.
+  let reuseDtuId = null;
+  if (humanText) {
+    try {
+      const prior = db.prepare(`
+        SELECT dt.id FROM dreams dr JOIN dtus dt ON dt.id = dr.dream_dtu_id
+         WHERE dr.user_id = ?
+           AND COALESCE(dt.content, json_extract(dt.data, '$.human')) = ?
+         ORDER BY dr.composed_at ASC LIMIT 1
+      `).get(userId, humanText);
+      if (prior?.id) reuseDtuId = prior.id;
+    } catch {
+      try {
+        const prior = db.prepare(`
+          SELECT dt.id FROM dreams dr JOIN dtus dt ON dt.id = dr.dream_dtu_id
+           WHERE dr.user_id = ? AND json_extract(dt.data, '$.human') = ?
+           ORDER BY dr.composed_at ASC LIMIT 1
+        `).get(userId, humanText);
+        if (prior?.id) reuseDtuId = prior.id;
+      } catch { /* schema without data column — save normally */ }
+    }
+  }
+  if (reuseDtuId) {
+    try {
+      db.prepare(`
+        INSERT INTO dreams
+          (id, user_id, world_id, dream_dtu_id, fragment_count, signature, composer, composed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        dreamRowId, userId, fragments[0]?.worldId ?? null, reuseDtuId,
+        fragments.length, signature, dreamData?.machine?.composer || 'deterministic', now,
+      );
+    } catch (err) {
+      return { ok: false, reason: 'insert_failed', error: err?.message };
+    }
+    try {
+      const emitFn = globalThis._concordRealtimeEmit;
+      if (typeof emitFn === "function") {
+        emitFn("dream:composed", {
+          userId, dreamRowId, dreamDtuId: reuseDtuId,
+          fragmentCount: fragments.length,
+          worldId: fragments[0]?.worldId ?? null,
+        }, { userId });
+      }
+    } catch { /* never blocks composition */ }
+    return {
+      ok: true, dreamRowId, dreamDtuId: reuseDtuId, fragments: fragments.length,
+      signature, composer: dreamData?.machine?.composer || 'deterministic', reusedDtu: true,
+    };
+  }
+
   const tx = db.transaction(() => {
     try {
       db.prepare(`

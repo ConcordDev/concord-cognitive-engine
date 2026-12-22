@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
-import { MAX_MONEY, moneyOutOfRange } from './hi-shared';
+import { MAX_MONEY, moneyOutOfRange, HI_CHANGED_EVENT } from './hi-shared';
 import { ChartKit } from '@/components/viz';
 import {
   ShoppingCart, Plus, Trash2, Loader2, ExternalLink,
@@ -21,6 +21,8 @@ interface ShopItem {
   priceHistory: PricePoint[];
   purchased: boolean;
   lineTotal: number;
+  section?: 'groceries' | 'house' | 'project';
+  projectId?: string;
   createdAt: string;
 }
 interface ShopResult {
@@ -29,7 +31,9 @@ interface ShopResult {
   totalCost: number;
   remainingCost: number;
   purchasedCount: number;
+  sections?: { key: string; count: number; remainingCost: number }[];
 }
+const SECTION_LABEL: Record<string, string> = { groceries: 'Groceries', house: 'House', project: 'Project materials' };
 
 const DOMAIN = 'home-improvement';
 
@@ -38,7 +42,8 @@ export function ShoppingList() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ name: '', qty: '1', vendor: '', vendorUrl: '', price: '' });
+  const [form, setForm] = useState({ name: '', qty: '1', vendor: '', vendorUrl: '', price: '', section: 'house', projectId: '' });
+  const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([]);
   const [priceEdit, setPriceEdit] = useState<Record<string, string>>({});
   const [openHistory, setOpenHistory] = useState<string | null>(null);
 
@@ -52,14 +57,21 @@ export function ShoppingList() {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    void (async () => {
+      const { data } = await lensRun<{ projects: { id: string; name: string }[] }>(DOMAIN, 'project-list', {});
+      if (data.ok && data.result) setProjectOptions(data.result.projects || []);
+    })();
+  }, []);
 
   const add = async () => {
     if (!form.name.trim()) return;
     setBusy(true); setError(null);
     const { data } = await lensRun(DOMAIN, 'shopping-add', {
       name: form.name, qty: Number(form.qty) || 1, vendor: form.vendor, vendorUrl: form.vendorUrl, price: Number(form.price) || 0,
+      section: form.projectId ? 'project' : form.section, projectId: form.projectId || undefined,
     });
-    if (data.ok) { setForm({ name: '', qty: '1', vendor: '', vendorUrl: '', price: '' }); await load(); }
+    if (data.ok) { setForm({ name: '', qty: '1', vendor: '', vendorUrl: '', price: '', section: form.section, projectId: '' }); await load(); window.dispatchEvent(new Event(HI_CHANGED_EVENT)); }
     else setError(data.error || 'Failed to add item');
     setBusy(false);
   };
@@ -67,7 +79,7 @@ export function ShoppingList() {
   const toggle = async (id: string) => {
     setBusy(true);
     const { data } = await lensRun(DOMAIN, 'shopping-toggle', { id });
-    if (data.ok) await load();
+    if (data.ok) { await load(); window.dispatchEvent(new Event(HI_CHANGED_EVENT)); }
     setBusy(false);
   };
 
@@ -94,7 +106,7 @@ export function ShoppingList() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold flex items-center gap-2 text-sm">
-          <ShoppingCart className="w-4 h-4 text-neon-green" /> Materials Shopping List
+          <ShoppingCart className="w-4 h-4 text-neon-green" /> Shopping list
           <span className="text-xs text-gray-400">({result?.count || 0})</span>
         </h3>
       </div>
@@ -125,6 +137,15 @@ export function ShoppingList() {
           <input value={form.price} onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))} type="number" placeholder="Unit price $" className="input-lattice" />
           <input value={form.vendor} onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))} placeholder="Vendor" className="input-lattice" />
           <input value={form.vendorUrl} onChange={(e) => setForm((f) => ({ ...f, vendorUrl: e.target.value }))} placeholder="Vendor link" className="input-lattice md:col-span-2" />
+          <select value={form.section} onChange={(e) => setForm((f) => ({ ...f, section: e.target.value, projectId: e.target.value === 'project' ? f.projectId : '' }))} className="input-lattice" aria-label="Section">
+            <option value="groceries">Groceries</option><option value="house">House</option><option value="project">Project materials</option>
+          </select>
+          {form.section === 'project' && (
+            <select value={form.projectId} onChange={(e) => setForm((f) => ({ ...f, projectId: e.target.value }))} className="input-lattice" aria-label="Project">
+              <option value="">Which project?</option>
+              {projectOptions.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
         </div>
         <button onClick={add} disabled={busy || !form.name.trim() || moneyOutOfRange(form.price)} className="btn-neon green w-full text-sm disabled:opacity-50">
           <Plus className="w-3.5 h-3.5 inline mr-1" />{busy ? 'Saving...' : 'Add Item'}
@@ -139,7 +160,13 @@ export function ShoppingList() {
         <p className="text-xs text-gray-400">No items yet. Build a shopping list with vendor links and price tracking.</p>
       ) : (
         <div className="space-y-2">
-          {items.map((it) => {
+          {(['groceries', 'house', 'project'] as const).map((sec) => {
+            const inSec = items.filter((i) => (i.section || (i.projectId ? 'project' : 'house')) === sec);
+            if (inSec.length === 0) return null;
+            return (
+              <section key={sec} aria-label={SECTION_LABEL[sec]} className="space-y-2">
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 pt-1">{SECTION_LABEL[sec]} <span className="font-normal">({inSec.length})</span></h4>
+          {inSec.map((it) => {
             const first = it.priceHistory[0]?.price ?? it.price;
             const dropped = it.price < first;
             const rose = it.price > first;
@@ -188,6 +215,9 @@ export function ShoppingList() {
                   </div>
                 )}
               </div>
+            );
+          })}
+              </section>
             );
           })}
         </div>

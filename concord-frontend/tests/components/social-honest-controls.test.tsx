@@ -153,10 +153,15 @@ describe('social honest controls', () => {
     });
   });
 
-  it('trending topics and story creation hit real endpoints', async () => {
-    renderPage();
+  // Trending moved from the right rail into Explore (the rail is one Who to follow + one search).
+  it('trending topics hit the real endpoint in Explore', async () => {
+    renderPage('explore');
     await screen.findByText('music');
     expect(calls.some((c) => c.url === '/api/social/topics/trending')).toBe(true);
+  });
+
+  it('story creation hits real endpoints', async () => {
+    renderPage();
     // StoriesBar renders "Your Story" once its /api/social/stories query
     // settles — wait for it instead of assuming it beat the trending fetch.
     fireEvent.click(await screen.findByRole('button', { name: /Your Story/i }));

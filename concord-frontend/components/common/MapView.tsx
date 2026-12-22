@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { OSM_STYLE, toLngLat, boundsFromLatLngs, esc } from '@/lib/maplibre/osm';
+import { hasWebGL2, MAP_NEEDS_WEBGL } from '@/lib/maplibre/webgl';
 
 // Swapped off react-leaflet (Hippocratic-2.1) → MapLibre GL (BSD-3). The public
 // API (props below) is unchanged so the ~30 consumers don't need edits.
@@ -39,6 +40,7 @@ export default function MapView({
   onMarkerClick,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [mapFailed, setMapFailed] = useState(false);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const onMarkerClickRef = useRef(onMarkerClick);
@@ -47,13 +49,21 @@ export default function MapView({
   // Create the map once.
   useEffect(() => {
     if (!containerRef.current) return;
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: OSM_STYLE,
-      center: toLngLat(center),
-      zoom,
-      attributionControl: { compact: true },
-    });
+    if (!hasWebGL2()) { setMapFailed(true); return; }
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: OSM_STYLE,
+        center: toLngLat(center),
+        zoom,
+        attributionControl: { compact: true },
+      });
+    } catch (e) {
+      console.warn('[MapView] map could not start', e);
+      setMapFailed(true);
+      return;
+    }
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };
@@ -161,7 +171,8 @@ export default function MapView({
 
   return (
     <div className={`rounded-lg overflow-hidden border border-white/10 ${className}`} style={{ minHeight: 320 }}>
-      <div ref={containerRef} style={{ height: '100%', width: '100%', minHeight: 320 }} className="z-0" />
+      <div ref={containerRef} style={{ height: '100%', width: '100%', minHeight: 320, display: mapFailed ? 'none' : undefined }} className="z-0" />
+      {mapFailed && <div role="status" className="p-6 text-center text-xs text-gray-400">{MAP_NEEDS_WEBGL}</div>}
     </div>
   );
 }

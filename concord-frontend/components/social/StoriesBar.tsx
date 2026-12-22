@@ -63,11 +63,11 @@ function StoryCircle({ user, onClick }: { user: UserStory; onClick: () => void }
         className={cn(
           'w-16 h-16 rounded-full p-[2.5px]',
           user.hasUnwatched
-            ? 'bg-gradient-to-br from-neon-cyan via-neon-purple to-neon-pink'
-            : 'bg-gray-700'
+            ? 'cm-ring'
+            : 'bg-white/15'
         )}
       >
-        <div className="w-full h-full rounded-full bg-lattice-deep p-[2px]">
+        <div className="w-full h-full rounded-full bg-[#0d0b16] p-[2px]">
           <div
             className={cn(
               'w-full h-full rounded-full flex items-center justify-center text-white font-bold text-sm bg-gradient-to-br',
@@ -88,7 +88,7 @@ function StoryCircle({ user, onClick }: { user: UserStory; onClick: () => void }
           </div>
         </div>
       </div>
-      <span className="text-[10px] text-gray-400 truncate w-full text-center">
+      <span className="text-[11px] text-zinc-300 truncate w-full text-center">
         {user.displayName}
       </span>
     </button>
@@ -362,7 +362,7 @@ function StoriesBar({ currentUserId, onCreateStory, className }: StoriesBarProps
             <div className="w-16 h-16 rounded-full bg-lattice-deep border-2 border-dashed border-gray-600 flex items-center justify-center hover:border-neon-cyan/50 transition-colors">
               <Plus className="w-6 h-6 text-gray-400" />
             </div>
-            <span className="text-[10px] text-gray-400">Your Story</span>
+            <span className="text-[11px] text-zinc-300">Your story</span>
           </button>
 
           {/* Other users' stories */}

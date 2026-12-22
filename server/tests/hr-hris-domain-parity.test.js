@@ -25,7 +25,7 @@ const ctxB = { actor: { userId: "user_b" }, userId: "user_b" };
 
 function newEmp(ctx = ctxA, over = {}) {
   return call("employee-add", ctx, {
-    name: "Alex Doe", title: "Engineer", department: "Engineering", salary: 120000, ...over,
+    name: "Alex Doe", title: "Engineer", department: "Engineering", salary: 120000, hireDate: "2020-01-01", ...over,
   }).result.employee;
 }
 

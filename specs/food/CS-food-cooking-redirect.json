@@ -1,0 +1,25 @@
+{
+  "id": "CS-food-cooking-redirect",
+  "lens": "food",
+  "why": "The old Cooking address opens Food (Cooking now lives inside Food)",
+  "path": "/lenses/cooking",
+  "account": "member",
+  "viewport": "desktop",
+  "steps": [],
+  "expect": [
+    {
+      "url": {
+        "matches": "/lenses/food"
+      }
+    },
+    {
+      "visible": {
+        "target": {
+          "role": "heading",
+          "name": "Tonight",
+          "nth": 0
+        }
+      }
+    }
+  ]
+}

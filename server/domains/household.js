@@ -27,6 +27,65 @@ import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { measuredPercent } from "../lib/measured-rate.js";
 import { getOffProduct, getOffSearch } from "../lib/food-feed-sources.js";
+
+const DAY_MS = 86400000;
+function dayNumber(d) { return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / DAY_MS); }
+function isoDay(n) { return new Date(n * DAY_MS).toISOString().split("T")[0]; }
+/** Today as a whole-day number; `today` (YYYY-MM-DD, the viewer's own date) wins over the server clock. */
+function todayNumber(today, now = new Date()) {
+  const t = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? new Date(today + "T00:00:00Z") : now;
+  return dayNumber(t);
+}
+/**
+ * One maintenance model: `nextDue`, or last done (`lastDone`, legacy `lastCompleted` /
+ * `lastServiceDate`) plus `intervalDays`. The page's old `dueDate` counts as `nextDue`.
+ * No date at all means "no-date" - never overdue.
+ */
+function maintenanceState(item, todayNum, fallbackInterval = 0) {
+  const direct = finiteDate(item.nextDue) || finiteDate(item.dueDate);
+  let dueNum = null;
+  if (direct) dueNum = dayNumber(direct);
+  else {
+    const last = finiteDate(item.lastDone) || finiteDate(item.lastCompleted) || finiteDate(item.lastServiceDate);
+    const interval = finiteInt(item.intervalDays, fallbackInterval);
+    if (last && interval > 0) dueNum = dayNumber(last) + interval;
+  }
+  if (dueNum === null) return { state: "no-date", nextDue: null, daysUntil: null };
+  const daysUntil = dueNum - todayNum;
+  return { state: daysUntil < 0 ? "overdue" : "dated", nextDue: isoDay(dueNum), daysUntil };
+}
+// computeOwed — what each person owes of one expense. Always sums to exactly the amount in cents:
+// the last person takes the rounding remainder. Modes: equal | shares | percent | exact.
+export function computeOwed(amount, people, mode, splits) {
+  const cents = Math.round(amount * 100);
+  const m = ["equal", "shares", "percent", "exact"].includes(mode) ? mode : "equal";
+  const owedCents = {};
+  if (m === "equal") {
+    const base = Math.floor(cents / people.length);
+    people.forEach((p, i) => { owedCents[p] = base + (i < cents - base * people.length ? 1 : 0); });
+  } else {
+    const vals = people.map((p) => Number(splits?.[p]));
+    if (vals.some((v) => !Number.isFinite(v) || v < 0)) return { ok: false, error: "every person needs a number of 0 or more" };
+    if (m === "exact") {
+      const sum = vals.reduce((a, b) => a + Math.round(b * 100), 0);
+      if (sum !== cents) return { ok: false, error: "the amounts must add up to the total" };
+      people.forEach((p, i) => { owedCents[p] = Math.round(vals[i] * 100); });
+    } else {
+      const total = vals.reduce((a, b) => a + b, 0);
+      if (m === "percent" && Math.abs(total - 100) > 0.001) return { ok: false, error: "the percentages must add up to 100" };
+      if (!(total > 0)) return { ok: false, error: "shares must add up to more than 0" };
+      let used = 0;
+      people.forEach((p, i) => {
+        const c = i === people.length - 1 ? cents - used : Math.floor((cents * vals[i]) / total);
+        owedCents[p] = c; used += c;
+      });
+    }
+  }
+  const owed = {};
+  for (const p of people) owed[p] = owedCents[p] / 100;
+  return { ok: true, mode: m, owed };
+}
+
 export default function registerHouseholdActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
   /**
@@ -142,29 +201,23 @@ export default function registerHouseholdActions(registerLensAction) {
     const overdue = [];
     const upcoming = [];
     const current = [];
+    const noDate = [];
+    const todayNum = todayNumber(params.today, now);
 
     for (const item of items) {
-      const lastDone = finiteDate(item.lastCompleted);
-      const interval = finiteInt(item.intervalDays, 30);
-
-      if (!lastDone) {
-        overdue.push({ name: item.name, category: item.category || "general", priority: item.priority || "normal", status: "never-completed", daysOverdue: null });
-        continue;
-      }
-
-      const nextDue = new Date(lastDone.getTime() + interval * 86400000);
-      const daysUntil = Math.ceil((nextDue - now) / 86400000);
-
-      if (daysUntil < 0) {
-        overdue.push({ name: item.name, category: item.category || "general", priority: item.priority || "normal", lastCompleted: item.lastCompleted, nextDue: nextDue.toISOString().split("T")[0], daysOverdue: Math.abs(daysUntil), status: "overdue" });
-      } else if (daysUntil <= lookaheadDays) {
-        upcoming.push({ name: item.name, category: item.category || "general", priority: item.priority || "normal", nextDue: nextDue.toISOString().split("T")[0], daysUntil, status: "upcoming" });
+      const base = { name: item.name, category: item.category || "general", priority: item.priority || "normal" };
+      const st = maintenanceState(item, todayNum, 0);
+      if (st.state === "no-date") { noDate.push({ ...base, status: "no-date", daysOverdue: null }); continue; }
+      if (st.state === "overdue") {
+        overdue.push({ ...base, nextDue: st.nextDue, daysOverdue: Math.abs(st.daysUntil), status: "overdue" });
+      } else if (st.daysUntil <= lookaheadDays) {
+        upcoming.push({ ...base, nextDue: st.nextDue, daysUntil: st.daysUntil, status: "upcoming" });
       } else {
-        current.push({ name: item.name, category: item.category || "general", nextDue: nextDue.toISOString().split("T")[0], daysUntil, status: "current" });
+        current.push({ name: item.name, category: base.category, nextDue: st.nextDue, daysUntil: st.daysUntil, status: "current" });
       }
     }
 
-    overdue.sort((a, b) => (b.daysOverdue || 999) - (a.daysOverdue || 999));
+    overdue.sort((a, b) => (b.daysOverdue || 0) - (a.daysOverdue || 0));
     upcoming.sort((a, b) => a.daysUntil - b.daysUntil);
 
     const result = {
@@ -173,8 +226,10 @@ export default function registerHouseholdActions(registerLensAction) {
       overdueCount: overdue.length,
       upcomingCount: upcoming.length,
       currentCount: current.length,
+      noDateCount: noDate.length,
       overdue,
       upcoming,
+      noDate,
     };
 
     artifact.data.maintenanceCheckResult = result;
@@ -273,12 +328,11 @@ export default function registerHouseholdActions(registerLensAction) {
 
     // Maintenance items due
     const maintenanceItems = d0.maintenanceItems || p.maintenanceItems || [];
+    const weekEndNum = dayNumber(weekAhead);
+    const todayNum = todayNumber(p.today, now);
     const maintenanceDue = maintenanceItems.filter(m => {
-      const last = finiteDate(m.lastCompleted);
-      const interval = finiteInt(m.intervalDays, 0);
-      if (!last || interval <= 0) return false;
-      const nextDue = new Date(last.getTime() + interval * 86400000);
-      return nextDue <= weekAhead;
+      const st = maintenanceState(m, todayNum, 0);
+      return st.state !== "no-date" && dayNumber(new Date(st.nextDue + "T00:00:00Z")) <= weekEndNum;
     });
 
     const result = {
@@ -314,54 +368,20 @@ export default function registerHouseholdActions(registerLensAction) {
     const overdue = [];
     const upcoming = [];
     const current = [];
+    const noDate = [];
+    const todayNum = todayNumber(params.today, now);
 
     for (const item of items) {
-      const lastService = finiteDate(item.lastServiceDate);
+      const st = maintenanceState(item, todayNum, 365);
+      if (st.state === "no-date") { noDate.push({ ...item, status: "no-date", daysOverdue: null, nextDueDate: null }); continue; }
       const interval = finiteInt(item.intervalDays, 365);
-
-      if (!lastService) {
-        overdue.push({
-          ...item,
-          status: "never-serviced",
-          daysOverdue: null,
-          nextDueDate: null,
-        });
-        continue;
-      }
-
-      const nextDue = new Date(lastService.getTime() + interval * 86400000);
-      const daysUntilDue = Math.ceil((nextDue - now) / 86400000);
-
-      if (daysUntilDue < 0) {
-        overdue.push({
-          name: item.name,
-          category: item.category || "general",
-          lastServiceDate: item.lastServiceDate,
-          intervalDays: interval,
-          nextDueDate: nextDue.toISOString().split("T")[0],
-          daysOverdue: Math.abs(daysUntilDue),
-          status: "overdue",
-          notes: item.notes || "",
-        });
-      } else if (daysUntilDue <= lookaheadDays) {
-        upcoming.push({
-          name: item.name,
-          category: item.category || "general",
-          lastServiceDate: item.lastServiceDate,
-          intervalDays: interval,
-          nextDueDate: nextDue.toISOString().split("T")[0],
-          daysUntilDue,
-          status: "upcoming",
-          notes: item.notes || "",
-        });
+      const category = item.category || "general";
+      if (st.state === "overdue") {
+        overdue.push({ name: item.name, category, lastServiceDate: item.lastServiceDate, intervalDays: interval, nextDueDate: st.nextDue, daysOverdue: Math.abs(st.daysUntil), status: "overdue", notes: item.notes || "" });
+      } else if (st.daysUntil <= lookaheadDays) {
+        upcoming.push({ name: item.name, category, lastServiceDate: item.lastServiceDate, intervalDays: interval, nextDueDate: st.nextDue, daysUntilDue: st.daysUntil, status: "upcoming", notes: item.notes || "" });
       } else {
-        current.push({
-          name: item.name,
-          category: item.category || "general",
-          nextDueDate: nextDue.toISOString().split("T")[0],
-          daysUntilDue,
-          status: "current",
-        });
+        current.push({ name: item.name, category, nextDueDate: st.nextDue, daysUntilDue: st.daysUntil, status: "current" });
       }
     }
 
@@ -376,8 +396,10 @@ export default function registerHouseholdActions(registerLensAction) {
       overdueCount: overdue.length,
       upcomingCount: upcoming.length,
       currentCount: current.length,
+      noDateCount: noDate.length,
       overdue,
       upcoming,
+      noDate,
     };
 
     artifact.data.maintenanceReport = report;
@@ -1479,6 +1501,13 @@ export default function registerHouseholdActions(registerLensAction) {
       ? params.splitAmong.map((x) => hmClean(x, 60)).filter(Boolean)
       : [];
     if (splitAmong.length === 0) return { ok: false, error: "splitAmong must list at least one member" };
+    const owedRes = computeOwed(amount, splitAmong, params.splitMode, params.splits);
+    if (!owedRes.ok) return { ok: false, error: owedRes.error };
+    const sourceId = hmClean(params.sourceId, 80);
+    if (sourceId) {
+      const dup = hmList(s.expenses, hmActor(ctx)).find((e) => e.sourceId === sourceId);
+      if (dup) return { ok: true, result: { expense: dup, existing: true } };
+    }
     const share = Math.round((amount / splitAmong.length) * 100) / 100;
     const expense = {
       id: hmId("ex"),
@@ -1487,7 +1516,10 @@ export default function registerHouseholdActions(registerLensAction) {
       category: hmClean(params.category, 40) || "Other",
       paidBy,
       splitAmong,
+      splitMode: owedRes.mode,
+      owed: owedRes.owed,
       sharePerPerson: share,
+      sourceId: sourceId || "",
       date: hmClean(params.date, 10) || hmNow().slice(0, 10),
       settled: false,
       createdAt: hmNow(),
@@ -1539,9 +1571,10 @@ export default function registerHouseholdActions(registerLensAction) {
     for (const e of expenses) {
       touch(e.paidBy);
       net[e.paidBy] += e.amount;
-      for (const m of e.splitAmong) {
-        touch(m);
-        net[m] -= e.sharePerPerson;
+      if (e.owed) {
+        for (const [m, v] of Object.entries(e.owed)) { touch(m); net[m] -= v; }
+      } else {
+        for (const m of e.splitAmong) { touch(m); net[m] -= e.sharePerPerson; }
       }
     }
     const balances = Object.entries(net)

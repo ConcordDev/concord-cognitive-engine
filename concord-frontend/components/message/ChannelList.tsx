@@ -5,6 +5,7 @@ import { Loader2, Plus, Archive, ChevronDown, ChevronRight } from 'lucide-react'
 import { lensRun } from '@/lib/api/client';
 import { ChannelIcon } from './SlackShell';
 import { cn } from '@/lib/utils';
+import { RecipientSearchInput, type UserResult } from './RecipientSearchInput';
 
 export interface Channel {
   id: string;
@@ -29,7 +30,10 @@ export function ChannelList({
   const [list, setList] = useState<Channel[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [draft, setDraft] = useState({ name: '', kind: 'channel' as 'channel' | 'dm' | 'group_dm', isPrivate: false });
+  const [draft, setDraft] = useState({ name: '', kind: 'channel' as 'channel' | 'dm' | 'group_dm', isPrivate: false, topic: '' });
+  const [members, setMembers] = useState<UserResult[]>([]);
+  const [memberQuery, setMemberQuery] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
 
@@ -49,9 +53,11 @@ export function ChannelList({
   async function create() {
     if (!draft.name.trim()) return;
     try {
-      const r = await lensRun({ domain: 'message', action: 'channels-create', input: draft });
-      if (r.data?.ok === false) { alert(r.data?.error); return; }
-      setDraft({ name: '', kind: 'channel', isPrivate: false });
+      setCreateError(null);
+      const r = await lensRun({ domain: 'message', action: 'channels-create', input: { ...draft, participants: members.map((m) => m.id) } });
+      if (r.data?.ok === false) { setCreateError(String(r.data?.error || 'Could not create that.').replace(/_/g, ' ')); return; }
+      setDraft({ name: '', kind: 'channel', isPrivate: false, topic: '' });
+      setMembers([]); setMemberQuery('');
       setCreating(false);
       await refresh();
       if (r.data?.result?.channel) onSelect(r.data.result.channel.id);
@@ -95,11 +101,31 @@ export function ChannelList({
             <option value="group_dm">Group DM</option>
           </select>
           {draft.kind === 'channel' && (
+            <input aria-label="Channel topic" value={draft.topic} onChange={e => setDraft({ ...draft, topic: e.target.value })} placeholder="What is it for? (optional)" maxLength={200}
+              className="w-full px-2 py-1 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+          )}
+          <div>
+            <p className="mb-1 text-[10px] text-gray-300">{draft.kind === 'dm' ? 'Who?' : 'Add people'}</p>
+            {members.length > 0 && (
+              <ul className="mb-1 flex flex-wrap gap-1" aria-label="People added">
+                {members.map((m) => (
+                  <li key={m.id} className="inline-flex items-center gap-1 rounded-full bg-violet-500/20 px-2 py-0.5 text-[11px] text-white">
+                    {m.displayName || m.username}
+                    <button type="button" aria-label={`Remove ${m.displayName || m.username}`} onClick={() => setMembers(members.filter((x) => x.id !== m.id))} className="text-gray-300 hover:text-white">×</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <RecipientSearchInput value={memberQuery} onChange={setMemberQuery}
+              onPick={(u) => { if (draft.kind === 'dm') setMembers([u]); else if (!members.some((x) => x.id === u.id)) setMembers([...members, u]); setMemberQuery(''); }} />
+          </div>
+          {draft.kind === 'channel' && (
             <label className="text-[10px] text-gray-300 inline-flex items-center gap-1.5">
               <input type="checkbox" checked={draft.isPrivate} onChange={e => setDraft({ ...draft, isPrivate: e.target.checked })} />
-              Private
+              Private (only people you add can see it)
             </label>
           )}
+          {createError && <p role="alert" className="text-[11px] text-rose-300">{createError}</p>}
           <button onClick={create} className="w-full px-2 py-1 text-xs rounded bg-violet-500 text-white font-bold hover:bg-violet-400">Create</button>
         </div>
       )}

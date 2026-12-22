@@ -109,12 +109,12 @@ describe("logistics.route-optimize (real OSRM routing)", () => {
 });
 
 describe("logistics.inventory-list", () => {
-  it("returns empty + setup hint when no real inventory feed is wired (no SAMPLE_SKUS fallback)", () => {
+  it("returns empty + a plain next step when no stock has been entered (no SAMPLE_SKUS fallback)", () => {
     const r = call("inventory-list", ctxA, {});
     assert.equal(r.ok, true);
     assert.deepEqual(r.result.items, []);
     assert.equal(r.result.source, "empty");
-    assert.match(r.result.notes, /warehouse feed|WMS|Shopify/);
+    assert.match(r.result.notes, /Add the first SKU/);
   });
 });
 
@@ -129,7 +129,7 @@ describe("logistics.shipments-create/get/delete/set-status", () => {
     const a = call("shipments-create", ctxA, { origin: "Austin, TX", destination: "Boston, MA", carrierId: "c1", mode: "parcel", weightLbs: 12 });
     assert.equal(a.ok, true);
     assert.equal(a.result.shipment.trackingNumber, null);
-    assert.match(a.result.shipment.reference, /^SHP-/);
+    assert.match(a.result.shipment.reference, /^SH-\d+$/);
     const id = a.result.shipment.id;
     const got = call("shipments-get", ctxA, { id });
     assert.equal(got.result.shipment.origin, "Austin, TX");

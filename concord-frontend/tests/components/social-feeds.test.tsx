@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const calls: Array<{ method: string; url: string }> = [];
@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/lib/api/client', () => ({
+  lensRun: vi.fn(async () => ({ data: { ok: true, result: {} } })),
   api: {
     get: vi.fn(async (url: string) => {
       calls.push({ method: 'GET', url });
@@ -62,7 +63,10 @@ describe('social feeds ui', () => {
   it('removes an own For You post only after the server deletes it', async () => {
     wrap(<RankedFeed currentUserId="u1" />);
     expect(await screen.findByText('my ranked post')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete post' }));
+    // Delete now lives in the post's menu (the card is the full PostCard).
+    const row = screen.getByText('my ranked post').closest('li') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'Post menu' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Delete post' }));
     expect(screen.getByText('my ranked post')).toBeTruthy();
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));

@@ -41,6 +41,10 @@ export async function buildStructure(npc, structureType, location, db) {
     state.buildTarget   = null;
 
     const creationId = creationIdFor(npc, structureType, location);
+    // Shelters are NPC routine, not authored creations: they were 209k
+    // near-identical concordia_creation rows. Building still completes
+    // (progress reset above, purpose need raised by the caller).
+    if (structureType === "shelter") return;
     try {
       // INDEXED BY is deliberate (GB-1748, the desk's live-data check):
       // unhinted, SQLite plans this count on idx_dtus_type_world and

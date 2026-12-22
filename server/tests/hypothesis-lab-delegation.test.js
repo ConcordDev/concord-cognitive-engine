@@ -31,7 +31,8 @@ describe("FIX-hypothesis-004 Lab actions delegate to the one engine", () => {
     assert.match(block, /register\("hypothesis", "get", async/);
     assert.match(block, /hypo\.getHypothesis\(hypothesisId\)/);
     assert.match(block, /register\("hypothesis", "list", async/);
-    assert.match(block, /ghostFleetOk\(hypo\.listHypotheses\(input\.status\)\)/);
+    // Changed on purpose with the owner checks: list returns only what the caller may see.
+    assert.match(block, /ghostFleetOk\(hypo\.listHypotheses\(input\.status\)\.filter\(/);
     // The handlers themselves (from the get registration to the block's
     // end) must not touch the monolith store — the status action's
     // counters earlier in the block are a different surface.
@@ -46,8 +47,10 @@ describe("FIX-hypothesis-004 Lab actions delegate to the one engine", () => {
       ["verify_prediction", "verifyPrediction"], ["confirm", "confirmHypothesis"],
       ["reject", "rejectHypothesis"], ["refine", "refineHypothesis"], ["archive", "archiveHypothesis"],
     ]) {
-      assert.match(block, new RegExp(`register\\("hypothesis", "${action}", \\(_ctx, input = \\{\\}\\) => _hypothesisEngineCall\\("${method}"`),
-        `${action} delegates to ${method}`);
+      // Changed on purpose with the owner checks: each change now goes through the
+      // owner guard before it reaches the engine.
+      assert.match(block, new RegExp(`register\\("hypothesis", "${action}", _hypothesisOwned\\([^\\n]*"${method}"`),
+        `${action} delegates to ${method} behind the owner check`);
     }
   });
 });

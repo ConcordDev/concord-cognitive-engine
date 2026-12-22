@@ -200,7 +200,12 @@ function CreatorAnalytics({ userId, className, hideFollowersCard }: CreatorAnaly
   }
 
   const days = data.engagementByDay ?? [];
-  const hours = data.bestPostingHours ?? [];
+  // The server counts in UTC; show the viewer's own hours (dossier S11).
+  const offsetHours = Math.round(-new Date().getTimezoneOffset() / 60);
+  const hours = (data.bestPostingHours ?? []).map((h) => ({
+    ...h,
+    hour: (((h.hour + offsetHours) % 24) + 24) % 24,
+  }));
   const breakdown = data.contentBreakdown ?? [];
   const posts = data.topPosts ?? [];
   const showDays = Array.isArray(data.engagementByDay) && days.length > 0;
@@ -387,7 +392,7 @@ function CreatorAnalytics({ userId, className, hideFollowersCard }: CreatorAnaly
             );
           })}
         </div>
-        <div className="text-[10px] text-gray-400 text-center mt-2">Hour of day (UTC)</div>
+        <div className="text-[10px] text-gray-400 text-center mt-2">Hour of day (your time)</div>
       </Section>}
 
       {(showBreakdown || showGrowth || showEarnings) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

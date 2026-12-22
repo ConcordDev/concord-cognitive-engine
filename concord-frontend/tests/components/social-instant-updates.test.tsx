@@ -278,6 +278,9 @@ function profileRow(text: string) {
 }
 
 async function deleteRow(row: HTMLElement) {
+  // Feed cards are the full PostCard now: Delete lives in the post's menu.
+  const menu = within(row).queryByRole('button', { name: 'Post menu' });
+  if (menu) fireEvent.click(menu);
   fireEvent.click(within(row).getByRole('button', { name: 'Delete post' }));
   fireEvent.click(within(row).getByRole('button', { name: 'Confirm delete' }));
 }

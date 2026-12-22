@@ -10,8 +10,8 @@ interface SearchHit { id: string; content?: string; username?: string; displayNa
 export function SocialLists() {
   const [lists, setLists] = useState<ListRow[]>([]);
   const [name, setName] = useState('');
-  const [memberId, setMemberId] = useState('');
-  const [packPeople, setPackPeople] = useState('');
+  // People are picked by name from the search results below, never typed as ids (dossier S17).
+  const [packPeople, setPackPeople] = useState<Array<{ id: string; name: string }>>([]);
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState<{ people: SearchHit[]; posts: SearchHit[]; hashtags: SearchHit[] }>({ people: [], posts: [], hashtags: [] });
   const [note, setNote] = useState<string | null>(null);
@@ -29,16 +29,17 @@ export function SocialLists() {
     setLists((current) => [...current, res.data!.list!]);
   }
 
-  async function addMember(listId: string) {
+  async function addMember(listId: string, memberId: string) {
     const res = await api.post(`/api/social/lists/${encodeURIComponent(listId)}/members`, { memberId });
     setNote(res.data?.ok === false ? (res.data.error || 'Could not add that person.') : 'Added.');
     if (res.data?.ok !== false) void load();
   }
 
   async function createPack() {
-    const people = packPeople.split(',').map((part) => part.trim()).filter(Boolean);
-    const res = await api.post('/api/social/packs', { name: name || 'Starter pack', people, feeds: [] });
+    if (packPeople.length === 0) { setNote('Search for people and add them to the pack first.'); return; }
+    const res = await api.post('/api/social/packs', { name: name || 'Starter pack', people: packPeople.map((p) => p.id), feeds: [] });
     setNote(res.data?.ok === false ? (res.data.error || 'Pack was not created.') : 'Pack saved.');
+    if (res.data?.ok !== false) setPackPeople([]);
   }
 
   async function search(value: string) {
@@ -62,19 +63,28 @@ export function SocialLists() {
       <button type="button" onClick={() => void load()} className="mb-2 text-[11px] text-zinc-400 underline">Refresh lists</button>
       {lists.length === 0 && <p className="mb-2 text-[11px] text-zinc-400">No lists yet.</p>}
       {lists.map((list) => (
-        <form key={list.id} className="mb-2 flex gap-1" onSubmit={(e) => { e.preventDefault(); void addMember(list.id); }}>
-          <span className="text-xs text-zinc-300">{list.name}</span>
-          <input aria-label={`Add to ${list.name}`} value={memberId} onChange={(e) => setMemberId(e.target.value)} placeholder="User id" className="flex-1 rounded bg-zinc-900 px-2 py-1 text-xs" />
-          <button type="submit" className="text-xs text-teal-300">Add</button>
-        </form>
+        <p key={list.id} className="mb-1 text-xs text-zinc-300">{list.name} <span className="text-zinc-400">· {list.memberIds.length} {list.memberIds.length === 1 ? 'person' : 'people'}</span></p>
       ))}
-      <form className="mb-2 flex gap-1" onSubmit={(e) => { e.preventDefault(); void createPack(); }}>
-        <input aria-label="Pack people" value={packPeople} onChange={(e) => setPackPeople(e.target.value)} placeholder="Pack user ids, commas" className="flex-1 rounded bg-zinc-900 px-2 py-1 text-xs" />
-        <button type="submit" className="rounded bg-white/10 px-2 text-xs">Save pack</button>
-      </form>
+      <div className="mb-2 flex flex-wrap items-center gap-1">
+        {packPeople.map((p) => (
+          <button key={p.id} type="button" onClick={() => setPackPeople((cur) => cur.filter((x) => x.id !== p.id))} className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] text-zinc-300">{p.name} ×</button>
+        ))}
+        <button type="button" onClick={() => void createPack()} className="rounded bg-white/10 px-2 py-1 text-xs">Save pack{packPeople.length ? ` (${packPeople.length})` : ''}</button>
+      </div>
       <input aria-label="Search social" value={query} onChange={(e) => { void search(e.target.value); }} placeholder="Search posts and people" className="w-full rounded bg-zinc-900 px-2 py-1 text-xs" />
       <ul className="mt-2 space-y-1">
-        {hits.people.map((person) => <li key={person.id} className="text-xs text-zinc-300">{person.displayName || person.username}</li>)}
+        {hits.people.map((person) => {
+          const label = person.displayName || person.username || 'Someone';
+          return (
+            <li key={person.id} className="flex flex-wrap items-center gap-1 text-xs text-zinc-300">
+              <span className="mr-1">{label}</span>
+              <button type="button" onClick={() => setPackPeople((cur) => cur.some((x) => x.id === person.id) ? cur : [...cur, { id: person.id, name: label }])} className="rounded bg-white/10 px-1.5 py-0.5 text-[11px]">Add to pack</button>
+              {lists.map((list) => (
+                <button key={list.id} type="button" onClick={() => void addMember(list.id, person.id)} className="rounded bg-white/10 px-1.5 py-0.5 text-[11px]">Add to {list.name}</button>
+              ))}
+            </li>
+          );
+        })}
         {hits.posts.map((post) => <li key={post.id} className="text-xs text-zinc-400">{post.content}</li>)}
         {hits.hashtags.map((tag) => <li key={tag.tag} className="text-xs text-indigo-300">#{tag.tag}</li>)}
       </ul>

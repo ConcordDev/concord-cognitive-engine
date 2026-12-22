@@ -156,7 +156,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
         <EmptyState
           icon={<Network className="w-8 h-8 text-teal-500" />}
           title="Your control tower is empty."
-          description="Book a shipment, map your supply network, or raise a requisition in the Control Tower tab — every tile here reads live from that state, nothing is simulated."
+          description="Add a shipment, map your supply network, or raise a requisition in the Control Tower tab — every tile here reads live from that state, nothing is simulated."
           action={{ label: 'Open Control Tower', onClick: () => onJump('tower') }}
         />
       )}

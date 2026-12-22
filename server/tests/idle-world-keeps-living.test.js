@@ -15,7 +15,9 @@ test("the idle branch dispatches the heartbeat registry before returning", () =>
   const ret = src.indexOf('return { ok: true, skipped: "idle_no_users", registry };', gate);
   assert.ok(ret > gate, "idle return reports what the registry did");
   const branch = src.slice(gate, ret);
-  assert.match(branch, /_dispatchHeartbeatRegistry\("idle", \{ skipCosts: \["cpu"\] \}\)/);
+  // The idle pass also skips the generator modules (IDLE_SKIPPED_GENERATORS) so
+  // nobody-online ticks do not mint DTUs; the cpu-class skip must still hold.
+  assert.match(branch, /_dispatchHeartbeatRegistry\("idle", \{ skipCosts: \["cpu"\](, skipIds: IDLE_SKIPPED_GENERATORS)? \}\)/);
   assert.match(branch, /STATE\.__bgTickCounter = \(STATE\.__bgTickCounter \|\| 0\) \+ 1/, "tick counter advances while idle");
   assert.match(branch, /shouldPauseBackgroundOrchestration\(\) === false/, "same low-memory guard as the active path");
   assert.match(branch, /g\.breaker\.state === "open"/, "respects the background breaker");

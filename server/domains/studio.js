@@ -1007,14 +1007,14 @@ export default function registerStudioActions(registerLensAction) {
   // it, and when it's done lists the new audio files (one per stem) that the
   // client then lays out as tracks. lib/studio-stems.js has the details.
 
-  registerLensAction("studio", "stems-available", () => {
-    const r = stemService().available();
+  registerLensAction("studio", "stems-available", async () => {
+    const r = await stemService().available();
     return r.ok ? { ok: true, result: { available: true, model: r.model } }
       : { ok: true, result: { available: false, reason: r.reason, detail: r.detail } };
   });
 
-  registerLensAction("studio", "stems-split", (ctx, _artifact, params = {}) => {
-    const r = stemService().start({
+  registerLensAction("studio", "stems-split", async (ctx, _artifact, params = {}) => {
+    const r = await stemService().start({
       userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || ""),
     });
     return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };

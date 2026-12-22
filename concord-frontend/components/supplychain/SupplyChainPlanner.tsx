@@ -26,6 +26,7 @@ import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ChartKit, TimelineView, TreeDiagram, MapView } from '@/components/viz';
 import type { TreeNode, TimelineEvent, MapMarker } from '@/components/viz';
 import { cn } from '@/lib/utils';
+import { downloadPdf } from '@/components/operations/downloadPdf';
 
 /* ──────────────────────────── shared types ─────────────────────────── */
 
@@ -97,8 +98,12 @@ interface WorkOrder {
   id: string; poNumber: string; item: string; supplier: string; quantity: number;
   unitCost: number; totalCost: number; stage: string; createdAt: number; dueAt: number;
   receivedQty: number; overdue: boolean; progressPct: number;
-  history: { at: number; stage: string }[];
+  history: { at: number; stage: string; by?: string }[];
+  sku?: string | null;
+  approvedAt?: number;
+  receipts?: { at: number; quantity: number; lot: string; sku: string }[];
 }
+interface ReorderSuggestion { sku: string; name: string; available: number; reorderPoint: number; onOrder: number; quantity: number; supplier: string | null; unitCost: number }
 interface WorkOrderList {
   workOrders: WorkOrder[]; byStage: Record<string, number>; stages: string[];
   openValue: number; overdueCount: number;
@@ -216,7 +221,7 @@ function ShipmentsPanel({ notify }: { notify: (f: Feedback) => void }) {
         <div><div className={LABEL}>Destination</div><input className={INPUT} value={dest} onChange={(e) => setDest(e.target.value)} placeholder="e.g. Los Angeles" /></div>
         <div><div className={LABEL}>Planned ETA (days)</div><input className={INPUT} type="number" value={eta} onChange={(e) => setEta(e.target.value)} /></div>
         <button onClick={create} disabled={busy} className={cn(BTN, 'bg-blue-600 text-white hover:bg-blue-500 col-span-2 md:col-span-1 justify-center')}>
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Book shipment
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Add shipment
         </button>
       </div>
 
@@ -803,11 +808,19 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
   const [item, setItem] = useState(''); const [supplier, setSupplier] = useState('');
   const [qty, setQty] = useState('1'); const [cost, setCost] = useState('');
   const [lead, setLead] = useState('14'); const [category, setCategory] = useState('');
+  const [sku, setSku] = useState('');
+  const [suggestions, setSuggestions] = useState<ReorderSuggestion[]>([]);
+  const [receiving, setReceiving] = useState<{ id: string; quantity: string; lot: string; sku: string } | null>(null);
+  const [receiveError, setReceiveError] = useState<string | null>(null);
   // FIX-supplychain-007: in-lens search over the held purchase orders.
   const [poQuery, setPoQuery] = useState('');
 
   const load = useCallback(async () => {
-    try { setData(await run<WorkOrderList>('workOrderList')); }
+    try {
+      setData(await run<WorkOrderList>('workOrderList'));
+      const sug = await run<{ suggestions: ReorderSuggestion[] }>('reorderSuggestions').catch(() => null);
+      setSuggestions(sug?.suggestions ?? []);
+    }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
   }, [notify]);
 
@@ -818,15 +831,29 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
     setBusy(true);
     try {
       await run('workOrderCreate', {
-        item, supplier, quantity: num(qty, 1), unitCost: num(cost), leadTimeDays: num(lead, 14), category,
+        item, supplier, quantity: qty, unitCost: cost, leadTimeDays: num(lead, 14), category, sku,
       });
-      setItem(''); setSupplier(''); setQty('1'); setCost(''); setCategory('');
+      setItem(''); setSupplier(''); setQty('1'); setCost(''); setCategory(''); setSku('');
       await load(); notify({ kind: 'ok', text: 'Requisition created.' });
     } catch (e) { notify({ kind: 'err', text: (e as Error).message }); } finally { setBusy(false); }
   };
   const advance = async (id: string) => {
     try { await run('workOrderAdvance', { workOrderId: id }); await load(); }
     catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
+  };
+  const orderSuggestion = async (sg: ReorderSuggestion) => {
+    try {
+      await run('workOrderCreate', { item: sg.name, sku: sg.sku, supplier: sg.supplier ?? '', quantity: sg.quantity, unitCost: sg.unitCost });
+      await load(); notify({ kind: 'ok', text: `Requisition drafted for ${sg.quantity} ${sg.sku}.` });
+    } catch (e) { notify({ kind: 'err', text: (e as Error).message }); }
+  };
+  const receive = async () => {
+    if (!receiving) return;
+    setReceiveError(null);
+    try {
+      await run('poReceive', { workOrderId: receiving.id, quantity: receiving.quantity, lot: receiving.lot, sku: receiving.sku });
+      setReceiving(null); await load(); notify({ kind: 'ok', text: 'Received. Stock updated.' });
+    } catch (e) { setReceiveError((e as Error).message); }
   };
   const del = async (id: string) => {
     try { await run('workOrderDelete', { workOrderId: id }); await load(); }
@@ -837,6 +864,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
     <div className="space-y-3">
       <div className="rounded-md border border-zinc-800 bg-zinc-900/30 p-2.5 grid grid-cols-2 md:grid-cols-3 gap-2">
         <div><div className={LABEL}>Item</div><input className={INPUT} value={item} onChange={(e) => setItem(e.target.value)} /></div>
+        <div><div className={LABEL}>Stock SKU</div><input aria-label="Stock SKU" className={INPUT} value={sku} onChange={(e) => setSku(e.target.value)} placeholder="Adds to this SKU when received" /></div>
         <div><div className={LABEL}>Supplier</div><input className={INPUT} value={supplier} onChange={(e) => setSupplier(e.target.value)} /></div>
         <div><div className={LABEL}>Category</div><input className={INPUT} value={category} onChange={(e) => setCategory(e.target.value)} /></div>
         <div><div className={LABEL}>Quantity</div><input className={INPUT} type="number" value={qty} onChange={(e) => setQty(e.target.value)} /></div>
@@ -846,6 +874,21 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
           {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} New requisition
         </button>
       </div>
+
+      {suggestions.length > 0 && (
+        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-1" aria-label="Reorder suggestions">
+          <div className={LABEL}>Below reorder point</div>
+          {suggestions.map((sg) => (
+            <div key={sg.sku} className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-200">
+              <span className="font-mono">{sg.sku}</span>
+              <span className="text-zinc-400">{sg.available} available, reorder at {sg.reorderPoint}{sg.onOrder > 0 ? `, ${sg.onOrder} on order` : ''}</span>
+              <button type="button" onClick={() => void orderSuggestion(sg)} className={cn(BTN, 'ml-auto bg-amber-700 text-white hover:bg-amber-800 text-[10px]')}>
+                Order {sg.quantity}{sg.supplier ? ` from ${sg.supplier}` : ''}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {data && (
         <>
@@ -879,7 +922,7 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] text-emerald-300 font-mono">${wo.totalCost.toLocaleString()}</span>
-                    <button onClick={() => del(wo.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label="Delete work order"><Trash2 className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => del(wo.id)} className="inline-flex min-h-6 min-w-6 items-center justify-center text-zinc-400 hover:text-rose-400" aria-label={`Delete ${wo.poNumber}`}><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1">
@@ -890,14 +933,33 @@ function WorkOrdersPanel({ notify }: { notify: (f: Feedback) => void }) {
                     </div>
                   ))}
                 </div>
-                {wo.stage !== 'closed' && (
-                  <button onClick={() => advance(wo.id)} className={cn(BTN, 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 mt-1.5 text-[10px]')}>
-                    <ArrowRight className="w-3 h-3" /> Advance to next stage
+                <div className="mt-1 flex flex-wrap gap-x-3 text-[9px] text-zinc-400">
+                  {wo.history.map((h, i) => <span key={i}>{h.stage} {new Date(h.at).toLocaleDateString()}</span>)}
+                  {(wo.receivedQty > 0 || wo.stage === 'received') && <span className="text-emerald-300">{wo.receivedQty} of {wo.quantity} received</span>}
+                </div>
+                <button onClick={async () => { const err = await downloadPdf('supplychain', 'poPdf', { workOrderId: wo.id }); if (err) notify({ kind: 'err', text: err }); }} className={cn(BTN, 'bg-white/10 text-gray-200 hover:bg-white/20 mt-1.5 mr-1.5 text-[10px]')} aria-label={`PDF for ${wo.poNumber}`}>PDF</button>
+                {wo.stage !== 'closed' && wo.stage !== 'received' && (wo.stage === 'ordered' || wo.stage === 'shipped') && (
+                  <button onClick={() => { setReceiveError(null); setReceiving({ id: wo.id, quantity: String(wo.quantity - wo.receivedQty), lot: '', sku: wo.sku ?? '' }); }} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 mt-1.5 text-[10px]')} aria-label={`Receive ${wo.poNumber}`}>
+                    Receive
                   </button>
+                )}
+                {wo.stage !== 'closed' && wo.stage !== 'shipped' && (
+                  <button onClick={() => advance(wo.id)} className={cn(BTN, 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 mt-1.5 ml-1.5 text-[10px]')}>
+                    <ArrowRight className="w-3 h-3" /> {wo.stage === 'received' ? 'Close order' : wo.stage === 'ordered' ? 'Mark shipped' : 'Advance to next stage'}
+                  </button>
+                )}
+                {receiving?.id === wo.id && (
+                  <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2 rounded-md border border-emerald-500/30 p-2">
+                    <div><div className={LABEL}>Quantity received</div><input aria-label="Quantity received" className={INPUT} type="number" min="0" value={receiving.quantity} onChange={(e) => setReceiving({ ...receiving, quantity: e.target.value })} /></div>
+                    <div><div className={LABEL}>Lot</div><input aria-label="Lot" className={INPUT} value={receiving.lot} onChange={(e) => setReceiving({ ...receiving, lot: e.target.value })} placeholder={`${wo.poNumber}-${(wo.receipts?.length ?? 0) + 1}`} /></div>
+                    <div><div className={LABEL}>Stock SKU</div><input aria-label="Receive into SKU" className={INPUT} value={receiving.sku} onChange={(e) => setReceiving({ ...receiving, sku: e.target.value })} /></div>
+                    <div className="flex items-end gap-1.5"><button onClick={() => void receive()} className={cn(BTN, 'bg-emerald-700 text-white hover:bg-emerald-600 min-h-11')}>Add to stock</button><button onClick={() => setReceiving(null)} className={cn(BTN, 'bg-zinc-800 text-zinc-300 min-h-11')}>Cancel</button></div>
+                    {receiveError && <p role="alert" className="col-span-full text-[11px] text-rose-300">{receiveError}</p>}
+                  </div>
                 )}
               </div>
             ))}
-            {data.workOrders.length === 0 && <p className="text-[11px] text-zinc-400 py-3 text-center">No work orders yet.</p>}
+            {data.workOrders.length === 0 && <p className="text-[11px] text-zinc-400 py-3 text-center">No purchase orders yet.</p>}
             {data.workOrders.length > 0 && poQuery.trim() !== '' && !data.workOrders.some((wo) => [wo.poNumber, wo.item, wo.supplier].some((f) => f.toLowerCase().includes(poQuery.trim().toLowerCase()))) && (
               <p className="text-[11px] text-zinc-400 py-3 text-center">No purchase orders match &ldquo;{poQuery}&rdquo;.</p>
             )}
@@ -1017,8 +1079,8 @@ const TABS: { id: PlannerTab; label: string; icon: typeof Ship }[] = [
   { id: 'spend', label: 'Spend analytics', icon: DollarSign },
 ];
 
-export function SupplyChainPlanner() {
-  const [tab, setTab] = useState<PlannerTab>('shipments');
+export function SupplyChainPlanner({ initialTab = 'shipments' }: { initialTab?: PlannerTab } = {}) {
+  const [tab, setTab] = useState<PlannerTab>(initialTab);
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const notify = useCallback((f: Feedback) => {
@@ -1031,9 +1093,6 @@ export function SupplyChainPlanner() {
       <header className="flex items-center gap-2 border-b border-teal-500/10 pb-2">
         <Network className="h-4 w-4 text-teal-400" />
         <h2 className="text-sm font-semibold text-white">Integrated Planning Workbench</h2>
-        <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-          SAP-IBP parity
-        </span>
       </header>
 
       <nav className="flex flex-wrap gap-1">

@@ -15,8 +15,8 @@
  * four-state machine.
  */
 
-import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, act, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { render, act, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 // ── api client: lens.runDomain (cartograph) is the page's primary data path. ──
@@ -95,6 +95,7 @@ function report(stats: typeof baseStats) {
 }
 
 beforeEach(() => { runDomainMock.mockReset(); authState.user = { role: 'owner' }; authState.isLoading = false; });
+afterEach(() => { cleanup(); });
 
 describe('system lens — four UX states', () => {
   it('LOADING: shows a role=status spinner while cartograph is in flight', async () => {

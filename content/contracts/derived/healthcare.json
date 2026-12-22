@@ -75,8 +75,8 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "healthcare.appointment-book",
-      "name": "appointment-book"
+      "macro_id": "healthcare.allergies-nkda-clear",
+      "name": "allergies-nkda-clear"
     },
     {
       "_derived": true,
@@ -88,8 +88,47 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
-      "macro_id": "healthcare.appointment-charge-copay",
-      "name": "appointment-charge-copay"
+      "macro_id": "healthcare.allergies-nkda-set",
+      "name": "allergies-nkda-set"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.appointment-add",
+      "name": "appointment-add"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.appointment-check-in",
+      "name": "appointment-check-in"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.appointment-delete",
+      "name": "appointment-delete"
     },
     {
       "_derived": true,
@@ -103,6 +142,19 @@
       ],
       "macro_id": "healthcare.appointment-list",
       "name": "appointment-list"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.appointment-update",
+      "name": "appointment-update"
     },
     {
       "_derived": true,
@@ -335,6 +387,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "healthcare.cpt-search",
+      "name": "cpt-search"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "healthcare.dashboard-summary",
       "name": "dashboard-summary"
     },
@@ -491,6 +556,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "healthcare.fhir-import",
+      "name": "fhir-import"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "healthcare.generateSummary",
       "name": "generateSummary"
     },
@@ -530,8 +608,34 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "healthcare.immunizations-delete",
+      "name": "immunizations-delete"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "healthcare.immunizations-list",
       "name": "immunizations-list"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.immunizations-update",
+      "name": "immunizations-update"
     },
     {
       "_derived": true,
@@ -816,6 +920,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "healthcare.patients-delete",
+      "name": "patients-delete"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "healthcare.patients-detail",
       "name": "patients-detail"
     },
@@ -844,6 +961,58 @@
       ],
       "macro_id": "healthcare.patients-update",
       "name": "patients-update"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.people-add",
+      "name": "people-add"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.people-delete",
+      "name": "people-delete"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.people-list",
+      "name": "people-list"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "healthcare.people-update",
+      "name": "people-update"
     },
     {
       "_derived": true,
@@ -1349,6 +1518,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "healthcare.vaccines-due",
+      "name": "vaccines-due"
+    },
+    {
+      "_derived": true,
+      "domain": "healthcare",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "healthcare.vision",
       "name": "vision"
     },
@@ -1407,5 +1589,5 @@
   ],
   "domain": "healthcare",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 108
+  "macroCount": 122
 }

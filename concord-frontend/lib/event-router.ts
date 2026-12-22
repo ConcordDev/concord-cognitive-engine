@@ -178,7 +178,7 @@ function buildHandlers(opts: {
     'track:menu': () => addToast({ type: 'info', message: 'Track menu — open via right-click or three-dot icon', duration: 3000 }),
 
     // ── Social ────────────────────────────────────────────────────
-    'notifications:open-all': () => router.push('/messages'),
+    'notifications:open-all': () => router.push('/lenses/message'),
     'presence:view-all': () => router.push('/lenses/society'),
     'session-chat:download-transcript': () => addToast({ type: 'info', message: 'Use the chat export menu (settings → export transcript)', duration: 5000 }),
     'profile:edit': () => router.push('/profile'),
@@ -186,7 +186,7 @@ function buildHandlers(opts: {
     // ── World HUD ────────────────────────────────────────────────
     'world-hud:trade': () => router.push('/lenses/marketplace'),
     'world-hud:explore': () => router.push('/lenses/world'),
-    'hud:open-notifications': () => router.push('/messages'),
+    'hud:open-notifications': () => router.push('/lenses/message'),
 
     // ── World-lens features ──────────────────────────────────────
     'collaboration:craft-together': () => router.push('/lenses/crafting?mode=collab'),

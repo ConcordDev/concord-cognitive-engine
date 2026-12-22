@@ -2,13 +2,13 @@
 // Domain actions for healthcare: drug interaction checks, protocol matching, patient summaries.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
-import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED } from "../lib/stripe.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { listProtocols, listSpecialties } from "../lib/healthcare-protocols.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
+import { SCHEDULE_META, CHILD_SERIES, FLU, ADULT_REPEAT, ADULT_ONCE } from "../lib/cdc-immunization-schedule.js";
 
 export default function registerHealthcareActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -469,6 +469,7 @@ export default function registerHealthcareActions(registerLensAction) {
     if (!s.patients)      s.patients      = new Map();
     if (!s.problems)      s.problems      = new Map();
     if (!s.allergies)     s.allergies     = new Map();
+    if (!s.nkda)          s.nkda          = new Map(); // userId -> [{ patientId, at, by }] — someone stated "no known allergies"
     if (!s.vitals)        s.vitals        = new Map();
     if (!s.labs)          s.labs          = new Map();
     if (!s.immunizations) s.immunizations = new Map();
@@ -732,129 +733,107 @@ export default function registerHealthcareActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
-  registerLensAction("healthcare", "appointment-book", (ctx, _artifact, params = {}) => {
+  // Appointments the person ALREADY has, typed in. Nothing here contacts a
+  // provider, books a slot or takes a payment. Provider search (NPI registry)
+  // is for finding a phone number and address.
+  const APPT_KINDS = ["telehealth", "in_person"];
+  const APPT_STATUS = ["upcoming", "checked_in", "done", "no_show", "cancelled"];
+  const cleanAppt = (params, base = {}) => {
+    const title = String(params.title ?? params.providerName ?? base.title ?? "").trim().slice(0, 120);
+    const date = String(params.date ?? base.date ?? "").trim();
+    const time = String(params.time ?? base.time ?? "").trim();
+    if (!title) return { error: "Say who or what the appointment is with." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`))) return { error: "Date must look like 2026-07-01." };
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: "Time must look like 09:30." };
+    const rem = params.reminderMinutes ?? base.reminderMinutes ?? null;
+    const reminderMinutes = rem === null || rem === "" ? null : Math.round(Number(rem));
+    if (reminderMinutes !== null && (!Number.isFinite(reminderMinutes) || reminderMinutes < 0 || reminderMinutes > 10080)) return { error: "Reminder must be between 0 minutes and 7 days before." };
+    return {
+      value: {
+        title, date, time,
+        kind: APPT_KINDS.includes(params.kind) ? params.kind : (base.kind || "in_person"),
+        provider: String(params.provider ?? base.provider ?? "").trim().slice(0, 120),
+        place: String(params.place ?? base.place ?? "").trim().slice(0, 200),
+        note: String(params.note ?? base.note ?? "").trim().slice(0, 1000),
+        personId: String(params.personId ?? base.personId ?? "").trim() || null,
+        reminderMinutes,
+      },
+    };
+  };
+
+  registerLensAction("healthcare", "appointment-add", (ctx, _artifact, params = {}) => {
   try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const providerId = String(params.providerId || "");
-    const date = String(params.date || "");
-    const time = String(params.time || "");
-    const kind = ["telehealth", "in_person"].includes(params.kind) ? params.kind : "in_person";
-    if (!providerId || !date || !time) return { ok: false, error: "providerId, date, time required" };
+    const c = cleanAppt(params);
+    if (c.error) return { ok: false, error: "invalid_input", message: c.error };
+    if (c.value.personId && !householdPersonExists(userId, c.value.personId)) return { ok: false, error: "invalid_input", message: "That person isn't on your list." };
     if (!state.appointments.has(userId)) state.appointments.set(userId, []);
-    const copayUsd = Number(params.copayUsd);
-    const appt = {
-      id: `appt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      providerId, date, time, kind,
-      copayUsd: Number.isFinite(copayUsd) && copayUsd > 0 ? Math.round(copayUsd * 100) / 100 : 0,
-      copayStatus: "unpaid",
-      status: "booked", bookedAt: new Date().toISOString(),
-    };
+    const appt = { id: `appt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, ...c.value, status: "upcoming", addedAt: new Date().toISOString() };
     state.appointments.get(userId).push(appt);
     saveStateIfAvailable();
     return { ok: true, result: { appointment: appt } };
     } catch (e) { return handlerFailure(e); }
 });
 
-  /**
-   * appointment-charge-copay — Stripe PaymentIntent for the appointment
-   * co-pay. Returns { clientSecret, paymentIntentId } so the patient-
-   * portal frontend can confirm via Stripe Elements. The webhook
-   * (server/economy/stripe.js payment_intent.succeeded) marks the
-   * appointment copayStatus:'paid' on capture.
-   *
-   * Per "everything must be real" directive: real Stripe API call,
-   * env-gated by STRIPE_SECRET_KEY, no synthetic copay processor.
-   */
-  registerLensAction("healthcare", "appointment-charge-copay", async (ctx, _artifact, params = {}) => {
+  registerLensAction("healthcare", "appointment-update", (ctx, _artifact, params = {}) => {
+  try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const apptId = String(params.appointmentId || params.id || "");
-    if (!apptId) return { ok: false, error: "appointmentId required" };
-    const list = state.appointments.get(userId) || [];
-    const appt = list.find((a) => a.id === apptId);
+    const appt = (state.appointments.get(userId) || []).find((a) => a.id === String(params.id || ""));
     if (!appt) return { ok: false, error: "appointment not found" };
-    if (appt.copayStatus === "paid") return { ok: false, error: "copay already paid" };
-    if (!appt.copayUsd || appt.copayUsd <= 0) return { ok: false, error: "appointment has no copay amount" };
+    const c = cleanAppt(params, appt);
+    if (c.error) return { ok: false, error: "invalid_input", message: c.error };
+    if (c.value.personId && !householdPersonExists(userId, c.value.personId)) return { ok: false, error: "invalid_input", message: "That person isn't on your list." };
+    Object.assign(appt, c.value);
+    if (APPT_STATUS.includes(params.status)) appt.status = params.status;
+    appt.updatedAt = new Date().toISOString();
+    saveStateIfAvailable();
+    return { ok: true, result: { appointment: appt } };
+    } catch (e) { return handlerFailure(e); }
+});
 
-    if (!stripeSecretKey()) {
-      return {
-        ok: false,
-        error: "Stripe not configured. Set STRIPE_SECRET_KEY env to enable co-pay charges.",
-      };
-    }
-    const amountCents = Math.round(appt.copayUsd * 100);
-    if (amountCents < 50) return { ok: false, error: "copay below Stripe minimum ($0.50 USD)" };
-    // A co-pay belongs to the provider. It may only be charged into the
-    // provider's own connected Stripe account — never Concord's. Providers
-    // found through the NPI registry are not Concord accounts, so their
-    // co-pay is paid to the practice directly and no charge is made here.
-    const payee = payeeConnectedAccount(ctx, appt.providerId);
-    if (!payee) {
-      return {
-        ok: false,
-        code: PAYEE_NOT_CONNECTED,
-        error: "This provider does not take payment through Concord. Pay the co-pay to the practice directly; no charge was made.",
-      };
-    }
+  registerLensAction("healthcare", "appointment-check-in", (ctx, _artifact, params = {}) => {
+  try {
+    const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const appt = (state.appointments.get(userId) || []).find((a) => a.id === String(params.id || ""));
+    if (!appt) return { ok: false, error: "appointment not found" };
+    if (appt.status !== "upcoming") return { ok: false, error: "invalid_state", message: `This visit is already ${appt.status.replace("_", " ")}.` };
+    appt.status = "checked_in"; appt.checkedInAt = new Date().toISOString();
+    saveStateIfAvailable();
+    return { ok: true, result: { appointment: appt } };
+    } catch (e) { return handlerFailure(e); }
+});
 
-    try {
-      const url = `https://api.stripe.com/v1/payment_intents`;
-      const body = new URLSearchParams({
-        amount: String(amountCents),
-        currency: "usd",
-        "automatic_payment_methods[enabled]": "true",
-        description: `Co-pay for appointment ${appt.id} (${appt.date} ${appt.time})`,
-        "metadata[concord_user_id]": userId,
-        "metadata[concord_appointment_id]": appt.id,
-        "metadata[concord_purpose]": "healthcare_copay",
-        ...destinationChargeFields(payee, amountCents),
-      }).toString();
-      const r = await fetch(url, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${stripeSecretKey()}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Stripe-Version": "2025-09-30.acacia",
-        },
-        body,
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(`${r.status}: ${data?.error?.message || "unknown"}`);
-      appt.copayStatus = "pending";
-      appt.stripePaymentIntentId = data.id;
-      saveStateIfAvailable();
-      return {
-        ok: true,
-        result: {
-          clientSecret: data.client_secret,
-          paymentIntentId: data.id,
-          copayUsd: appt.copayUsd,
-          status: data.status,
-        },
-      };
-    } catch (e) {
-      return { ok: false, error: `stripe copay intent failed: ${e instanceof Error ? e.message : String(e)}` };
-    }
-  });
+  registerLensAction("healthcare", "appointment-delete", (ctx, _artifact, params = {}) => {
+  try {
+    const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const list = state.appointments.get(userId) || [];
+    const i = list.findIndex((a) => a.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "appointment not found" };
+    list.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: true } };
+    } catch (e) { return handlerFailure(e); }
+});
 
   /**
-   * appointment-list — lists appointments for the caller, sorted by date
-   * desc. Supports optional status filter (booked|completed|cancelled|all)
-   * and copay filter (unpaid|pending|paid|all).
+   * appointment-list — the caller's typed-in appointments, soonest first for
+   * upcoming ones. Optional status filter (upcoming|done|cancelled|all) and
+   * personId filter.
    */
   registerLensAction("healthcare", "appointment-list", (ctx, _artifact, params = {}) => {
   try {
     const state = getHealthState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const status = ["booked", "completed", "cancelled", "all"].includes(params.status) ? params.status : "all";
-    const copayStatus = ["unpaid", "pending", "paid", "all"].includes(params.copayStatus) ? params.copayStatus : "all";
+    const status = [...APPT_STATUS, "all"].includes(params.status) ? params.status : "all";
+    const personId = params.personId ? String(params.personId) : null;
+    const onDate = /^\d{4}-\d{2}-\d{2}$/.test(String(params.date || "")) ? String(params.date) : null;
     const list = state.appointments.get(userId) || [];
-    const filtered = list.filter((a) => {
-      if (status !== "all" && a.status !== status) return false;
-      if (copayStatus !== "all" && (a.copayStatus || "unpaid") !== copayStatus) return false;
-      return true;
-    }).slice().sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+    const filtered = list.filter((a) => (status === "all" || a.status === status) && (!personId || a.personId === personId) && (!onDate || a.date === onDate))
+      .slice().sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
     return { ok: true, result: { appointments: filtered } };
     } catch (e) { return handlerFailure(e); }
 });
@@ -907,7 +886,9 @@ export default function registerHealthcareActions(registerLensAction) {
   registerLensAction("healthcare", "patients-list", (ctx, _a, params = {}) => {
   try {
     const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const list = bucketH(s.patients, aidH(ctx));
+    // Household people (self / dependent / pet) share the store but are not
+    // Clinic patients; they come from people-list unless scope=all.
+    const list = bucketH(s.patients, aidH(ctx)).filter((p) => params.scope === "all" || !isHouseholdKind(p.kind));
     const q = String(params.q || "").trim().toLowerCase();
     const filtered = q ? list.filter(p =>
       `${p.firstName} ${p.lastName} ${p.mrn}`.toLowerCase().includes(q)
@@ -957,6 +938,184 @@ export default function registerHealthcareActions(registerLensAction) {
     return { ok: true, result: { patient } };
   });
 
+  // ── Household people (My Health) ───────────────────────────────
+  // One household store (dossier blocker 2). A "person" is a chart record
+  // with kind self | dependent | pet; Clinic patients have no kind (or
+  // "patient"). Allergies, vaccines, problems, vitals, appointments and
+  // encounters already key on the patient id, so that id is the personId.
+  // Pharmacy medications and refills carry the same personId (pharmacy.js
+  // validates it through globalThis._concordHouseholdPersonExists).
+  const HOUSEHOLD_KINDS = ["self", "dependent", "pet"];
+  const isHouseholdKind = (k) => HOUSEHOLD_KINDS.includes(k);
+  function personDisplayName(p) { return [p.firstName, p.lastName].filter(Boolean).join(" ").trim(); }
+  function householdOf(s, userId) { return bucketH(s.patients, userId).filter((p) => isHouseholdKind(p.kind)); }
+  // Any chart the caller owns (a household person or a Clinic patient) can be a personId.
+  function householdPersonExists(userId, personId) {
+    const s = getHealthState(); if (!s || !personId) return false;
+    return bucketH(s.patients, userId).some((p) => p.id === String(personId));
+  }
+  globalThis._concordHouseholdPersonExists = householdPersonExists;
+  function ensureSelf(s, userId) {
+    let me = householdOf(s, userId).find((p) => p.kind === "self");
+    if (me) return me;
+    const seq = ensureSeqH(s, userId);
+    me = {
+      id: uidH("pat"), mrn: `MRN-${String(seq.pat).padStart(6, "0")}`, kind: "self",
+      firstName: "Me", lastName: "", dob: "", sex: "U", species: "", pronouns: "", phone: "", email: "", address: "",
+      insurancePlan: "", insuranceMemberId: "", emergencyContact: "", preferredPharmacy: "", createdAt: isoH(),
+    };
+    seq.pat++;
+    bucketH(s.patients, userId).push(me);
+    return me;
+  }
+  // Old saves: pharmacy meds without a person, and the legacy quick-list in
+  // healthLens.medications, belong to "Me". Idempotent; creates "Me" only when
+  // there is something to move.
+  function migrateToHousehold(s, userId) {
+    const rx = globalThis._concordSTATE?.pharmacyLens;
+    const rxMeds = rx?.medications instanceof Map ? (rx.medications.get(userId) || []) : [];
+    const legacy = bucketH(s.medications, userId);
+    const orphans = rxMeds.filter((m) => !m.personId);
+    if (!orphans.length && !legacy.length) return 0;
+    const me = ensureSelf(s, userId);
+    for (const m of orphans) m.personId = me.id;
+    let moved = 0;
+    if (rx && rx.medications instanceof Map && legacy.length) {
+      if (!rx.medications.has(userId)) rx.medications.set(userId, []);
+      for (const m of legacy.splice(0)) {
+        rx.medications.get(userId).push({
+          id: `rx_${m.id}`, name: m.name, strength: m.dose || null, form: "tablet", condition: null,
+          prescriber: m.prescribedBy || null, quantity: 0, refillsRemaining: Math.max(0, Math.round(Number(m.refillRemaining) || 0)),
+          archived: m.status === "stopped", createdAt: m.createdAt || isoH(), personId: me.id, migratedFrom: "healthcare.medications",
+        });
+        moved++;
+      }
+    }
+    saveStateIfAvailable();
+    return orphans.length + moved;
+  }
+
+  function hc_addPerson(s, userId, { kind, name, dob = "", sex = "U", species = "" }) {
+    const [firstName, ...rest] = String(name).trim().split(/\s+/);
+    const seq = ensureSeqH(s, userId);
+    const person = {
+      id: uidH("pat"), mrn: `MRN-${String(seq.pat).padStart(6, "0")}`, kind,
+      firstName, lastName: rest.join(" "), dob, sex, species: kind === "pet" ? species : "",
+      pronouns: "", phone: "", email: "", address: "", insurancePlan: "", insuranceMemberId: "", emergencyContact: "", preferredPharmacy: "",
+      createdAt: isoH(),
+    };
+    seq.pat++;
+    bucketH(s.patients, userId).push(person);
+    return person;
+  }
+
+  registerLensAction("healthcare", "people-list", (ctx, _a, _params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const migrated = migrateToHousehold(s, userId);
+    const people = householdOf(s, userId).map((p) => ({ ...p, displayName: personDisplayName(p) }))
+      .sort((a, b) => (a.kind === "self" ? -1 : b.kind === "self" ? 1 : a.createdAt.localeCompare(b.createdAt)));
+    return { ok: true, result: { people, count: people.length, migrated } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("healthcare", "people-add", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const kind = String(params.kind || "");
+    if (!isHouseholdKind(kind)) return { ok: false, error: "invalid_input", message: "Pick who this is: me, someone I care for, or a pet." };
+    if (kind === "self") { const me = ensureSelf(s, userId); saveStateIfAvailable(); return { ok: true, result: { person: { ...me, displayName: personDisplayName(me) } } }; }
+    const name = String(params.name || "").trim();
+    if (!name) return { ok: false, error: "invalid_input", message: "Add a name." };
+    if (name.length > 80) return { ok: false, error: "invalid_input", message: "Name must be at most 80 characters." };
+    const dob = String(params.dob || "");
+    if (dob) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return { ok: false, error: "invalid_input", message: "Date of birth must look like 2018-04-30." };
+      const born = new Date(`${dob}T00:00:00Z`);
+      if (Number.isNaN(born.getTime()) || born.getTime() > Date.now()) return { ok: false, error: "invalid_input", message: "Date of birth cannot be in the future." };
+    }
+    const species = kind === "pet" ? String(params.species || "").trim().slice(0, 40) : "";
+    const [firstName, ...rest] = name.split(/\s+/);
+    const seq = ensureSeqH(s, userId);
+    const person = {
+      id: uidH("pat"), mrn: `MRN-${String(seq.pat).padStart(6, "0")}`, kind,
+      firstName, lastName: rest.join(" "), dob, sex: ["M", "F", "X", "U"].includes(params.sex) ? params.sex : "U", species,
+      pronouns: "", phone: "", email: "", address: "", insurancePlan: "", insuranceMemberId: "", emergencyContact: "", preferredPharmacy: "",
+      createdAt: isoH(),
+    };
+    seq.pat++;
+    bucketH(s.patients, userId).push(person);
+    saveStateIfAvailable();
+    return { ok: true, result: { person: { ...person, displayName: personDisplayName(person) } } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("healthcare", "people-update", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const p = householdOf(s, aidH(ctx)).find((x) => x.id === String(params.id || ""));
+    if (!p) return { ok: false, error: "person not found" };
+    if (params.name != null) {
+      const name = String(params.name).trim();
+      if (!name || name.length > 80) return { ok: false, error: "invalid_input", message: "Name must be 1 to 80 characters." };
+      const [f, ...rest] = name.split(/\s+/); p.firstName = f; p.lastName = rest.join(" ");
+    }
+    if (params.dob != null) {
+      const dob = String(params.dob);
+      if (dob && (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(Date.parse(`${dob}T00:00:00Z`)) || Date.parse(`${dob}T00:00:00Z`) > Date.now())) return { ok: false, error: "invalid_input", message: "Date of birth must be a past date like 2018-04-30." };
+      p.dob = dob;
+    }
+    if (params.species != null && p.kind === "pet") p.species = String(params.species).trim().slice(0, 40);
+    if (["M", "F", "X", "U"].includes(params.sex)) p.sex = params.sex;
+    p.updatedAt = isoH();
+    saveStateIfAvailable();
+    return { ok: true, result: { person: { ...p, displayName: personDisplayName(p) } } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  // Removing a person removes everything recorded for them. The UI shows the
+  // counts first; "Me" cannot be removed.
+  registerLensAction("healthcare", "people-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const arr = bucketH(s.patients, userId);
+    const i = arr.findIndex((x) => x.id === String(params.id || "") && isHouseholdKind(x.kind));
+    if (i < 0) return { ok: false, error: "person not found" };
+    if (arr[i].kind === "self") return { ok: false, error: "cannot_remove_self", message: "You can't remove yourself." };
+    const id = arr[i].id;
+    const counts = {};
+    for (const key of ["allergies", "nkda", "immunizations", "problems", "vitals", "labs", "encounters", "messages", "refills", "orders", "photoNotes", "careTeam"]) {
+      const list = s[key] instanceof Map ? s[key].get(userId) : null;
+      if (!Array.isArray(list)) continue;
+      const before = list.length;
+      const kept = list.filter((r) => r.patientId !== id);
+      list.splice(0, list.length, ...kept);
+      if (before - kept.length) counts[key] = before - kept.length;
+    }
+    const appts = s.appointments.get(userId) || [];
+    const keptAppts = appts.filter((a) => a.personId !== id);
+    if (appts.length - keptAppts.length) counts.appointments = appts.length - keptAppts.length;
+    s.appointments.set(userId, keptAppts);
+    const rx = globalThis._concordSTATE?.pharmacyLens;
+    if (rx?.medications instanceof Map) {
+      const meds = rx.medications.get(userId) || [];
+      const gone = new Set(meds.filter((m) => m.personId === id).map((m) => m.id));
+      if (gone.size) {
+        counts.medications = gone.size;
+        rx.medications.set(userId, meds.filter((m) => !gone.has(m.id)));
+        for (const mid of gone) { rx.schedules?.delete(mid); }
+        if (rx.refills instanceof Map) rx.refills.set(userId, (rx.refills.get(userId) || []).filter((r) => !gone.has(r.medId)));
+      }
+    }
+    arr.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: id, removed: counts } };
+    } catch (e) { return handlerFailure(e); }
+});
+
   registerLensAction("healthcare", "patients-delete", (ctx, _a, params = {}) => {
     const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const arr = bucketH(s.patients, aidH(ctx));
@@ -993,6 +1152,7 @@ export default function registerHealthcareActions(registerLensAction) {
         patient: p,
         problems: filter(bucketH(s.problems, userId)),
         allergies: filter(bucketH(s.allergies, userId)),
+        nkda: bucketH(s.nkda, userId).find(x => x.patientId === id) || null,
         vitals: filter(bucketH(s.vitals, userId)).slice().sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)).slice(0, 30),
         labs: filter(bucketH(s.labs, userId)).slice().sort((a, b) => b.collectedAt.localeCompare(a.collectedAt)).slice(0, 50),
         immunizations: filter(bucketH(s.immunizations, userId)),
@@ -1128,7 +1288,8 @@ export default function registerHealthcareActions(registerLensAction) {
     const patientId = String(params.patientId || "");
     if (!patientId) return { ok: false, error: "patientId required" };
     const list = bucketH(s.allergies, aidH(ctx)).filter(a => a.patientId === patientId);
-    return { ok: true, result: { allergies: list } };
+    const nkda = bucketH(s.nkda, aidH(ctx)).find(x => x.patientId === patientId) || null;
+    return { ok: true, result: { allergies: list, nkda } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -1153,8 +1314,40 @@ export default function registerHealthcareActions(registerLensAction) {
     };
     seq.alg++;
     bucketH(s.allergies, userId).push(allergy);
+    // Recording an allergy contradicts an earlier "no known allergies" statement.
+    const nk = bucketH(s.nkda, userId);
+    for (let k = nk.length - 1; k >= 0; k--) if (nk[k].patientId === patientId) nk.splice(k, 1);
     saveStateIfAvailable();
     return { ok: true, result: { allergy } };
+  });
+
+  // "No known allergies" is a clinical statement someone has to make. An empty
+  // list only means nothing has been recorded. This stores who said it and when.
+  registerLensAction("healthcare", "allergies-nkda-set", (ctx, _a, params = {}) => {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const patientId = String(params.patientId || "");
+    if (!patientId) return { ok: false, error: "patientId required" };
+    if (!bucketH(s.patients, userId).some(p => p.id === patientId)) return { ok: false, error: "patient not found" };
+    if (bucketH(s.allergies, userId).some(a => a.patientId === patientId)) {
+      return { ok: false, error: "has_allergies", message: "This person has allergies recorded. Remove them first if none are real." };
+    }
+    const nk = bucketH(s.nkda, userId);
+    for (let k = nk.length - 1; k >= 0; k--) if (nk[k].patientId === patientId) nk.splice(k, 1);
+    const entry = { patientId, at: isoH(), by: userId };
+    nk.push(entry);
+    saveStateIfAvailable();
+    return { ok: true, result: { nkda: entry } };
+  });
+
+  registerLensAction("healthcare", "allergies-nkda-clear", (ctx, _a, params = {}) => {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const patientId = String(params.patientId || "");
+    const nk = bucketH(s.nkda, aidH(ctx));
+    const before = nk.length;
+    for (let k = nk.length - 1; k >= 0; k--) if (nk[k].patientId === patientId) nk.splice(k, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { cleared: before - nk.length } };
   });
 
   registerLensAction("healthcare", "allergies-delete", (ctx, _a, params = {}) => {
@@ -1424,6 +1617,90 @@ export default function registerHealthcareActions(registerLensAction) {
     return { ok: true, result: { immunization: imm } };
   });
 
+  registerLensAction("healthcare", "immunizations-update", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const imm = bucketH(s.immunizations, aidH(ctx)).find((i) => i.id === String(params.id || ""));
+    if (!imm) return { ok: false, error: "vaccine record not found" };
+    if (params.vaccine != null) { const v = String(params.vaccine).trim(); if (!v) return { ok: false, error: "invalid_input", message: "Vaccine name can't be empty." }; imm.vaccine = v.slice(0, 120); }
+    if (params.administeredAt != null) {
+      const d = String(params.administeredAt);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`)) || Date.parse(`${d}T00:00:00Z`) > Date.now() + 86400000) return { ok: false, error: "invalid_input", message: "Date must be a past date like 2024-03-01." };
+      imm.administeredAt = d;
+    }
+    for (const k of ["lotNumber", "site", "manufacturer", "doseSeries", "administeredBy", "cvx"]) if (params[k] != null) imm[k] = String(params[k]).slice(0, 80);
+    saveStateIfAvailable();
+    return { ok: true, result: { immunization: imm } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  registerLensAction("healthcare", "immunizations-delete", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = bucketH(s.immunizations, aidH(ctx));
+    const i = list.findIndex((x) => x.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "vaccine record not found" };
+    list.splice(i, 1);
+    saveStateIfAvailable();
+    return { ok: true, result: { deleted: true } };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  /**
+   * vaccines-due — the CDC routine schedule (static, sourced and dated in
+   * lib/cdc-immunization-schedule.js) against what is recorded for one person.
+   * "due" means the schedule expects this dose by their age and no matching
+   * record exists. A missing record is not proof the dose was never given.
+   */
+  registerLensAction("healthcare", "vaccines-due", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const person = bucketH(s.patients, userId).find((p) => p.id === String(params.patientId || ""));
+    if (!person) return { ok: false, error: "person not found" };
+    const base = { source: SCHEDULE_META.source, scheduleYear: SCHEDULE_META.scheduleYear, caveat: SCHEDULE_META.caveat };
+    if (person.kind === "pet") return { ok: true, result: { ...base, supported: false, reason: "pet", message: "This is the human schedule. Ask your vet which vaccines your pet needs.", items: [] } };
+    if (!person.dob) return { ok: true, result: { ...base, supported: false, reason: "needs_dob", message: "Add a date of birth to see which vaccines are due.", items: [] } };
+    const today = params.today ? new Date(`${String(params.today).slice(0, 10)}T00:00:00Z`) : new Date();
+    const born = new Date(`${person.dob}T00:00:00Z`);
+    let months = (today.getUTCFullYear() - born.getUTCFullYear()) * 12 + today.getUTCMonth() - born.getUTCMonth();
+    if (today.getUTCDate() < born.getUTCDate()) months--;
+    if (months < 0) return { ok: true, result: { ...base, supported: false, reason: "future_dob", message: "That date of birth is in the future.", items: [] } };
+    const years = Math.floor(months / 12);
+    const records = bucketH(s.immunizations, userId).filter((i) => i.patientId === person.id);
+    const matches = (re) => records.filter((r) => re.test(`${r.vaccine} ${r.cvx || ""}`));
+    const items = [];
+    const monthsAgo = (iso) => { const d = new Date(`${String(iso).slice(0, 10)}T00:00:00Z`); return (today.getUTCFullYear() - d.getUTCFullYear()) * 12 + today.getUTCMonth() - d.getUTCMonth(); };
+    if (months < 19 * 12) {
+      for (const sr of CHILD_SERIES) {
+        const have = matches(sr.match).length;
+        const expected = sr.atMonths.filter((m) => m <= months).length;
+        if (have >= sr.atMonths.length) { items.push({ id: sr.id, name: sr.name, status: "complete", have, of: sr.atMonths.length }); continue; }
+        if (have < expected) items.push({ id: sr.id, name: sr.name, status: "due", dose: have + 1, of: sr.atMonths.length, have, recommendedAtMonths: sr.atMonths[have] });
+        else if (sr.atMonths[have] - months <= 6) items.push({ id: sr.id, name: sr.name, status: "coming_up", dose: have + 1, of: sr.atMonths.length, have, recommendedAtMonths: sr.atMonths[have] });
+      }
+      if (months >= FLU.fromMonths) {
+        const recent = matches(FLU.match).some((r) => monthsAgo(r.administeredAt) < 12);
+        if (!recent) items.push({ id: FLU.id, name: FLU.name, status: "due", dose: null, have: matches(FLU.match).length });
+      }
+    } else {
+      for (const sr of ADULT_REPEAT) {
+        const last = matches(sr.match).map((r) => r.administeredAt).sort().pop();
+        if (!last || monthsAgo(last) >= sr.everyYears * 12) items.push({ id: sr.id, name: sr.name, status: "due", dose: null, have: matches(sr.match).length, last: last || null });
+      }
+      for (const sr of ADULT_ONCE) {
+        if (years < sr.fromYears) continue;
+        const have = matches(sr.match).length;
+        if (have < sr.doses) items.push({ id: sr.id, name: sr.name, status: "due", dose: have + 1, of: sr.doses, have });
+        else items.push({ id: sr.id, name: sr.name, status: "complete", have, of: sr.doses });
+      }
+      const recent = matches(FLU.match).some((r) => monthsAgo(r.administeredAt) < 12);
+      if (!recent) items.push({ id: FLU.id, name: FLU.name, status: "due", dose: null, have: matches(FLU.match).length });
+    }
+    return { ok: true, result: { ...base, supported: true, ageMonths: months, ageYears: years, items, due: items.filter((x) => x.status === "due").length } };
+    } catch (e) { return handlerFailure(e); }
+});
+
   // ── Encounters + SOAP notes ──────────────────────────────────
 
   registerLensAction("healthcare", "encounters-list", (ctx, _a, params = {}) => {
@@ -1481,6 +1758,9 @@ export default function registerHealthcareActions(registerLensAction) {
     }
     if (Array.isArray(params.diagnosisCodes)) enc.diagnosisCodes = params.diagnosisCodes.map(String);
     if (Array.isArray(params.cptCodes)) enc.cptCodes = params.cptCodes.map(String);
+    // Text the AI scribe drafted must be read and confirmed by the person signing it.
+    if (params.aiDraft === true) enc.aiDraft = true;
+    else if (params.aiDraft === false || params.reviewed === true) enc.aiDraft = false;
     saveStateIfAvailable();
     return { ok: true, result: { encounter: enc } };
   });
@@ -1491,6 +1771,8 @@ export default function registerHealthcareActions(registerLensAction) {
     if (!enc) return { ok: false, error: "encounter not found" };
     if (enc.status === 'signed') return { ok: false, error: "already signed" };
     if (!enc.assessment || !enc.plan) return { ok: false, error: "Assessment + Plan required before signing (CMS audit rule)" };
+    if (enc.aiDraft && params.reviewed !== true) return { ok: false, error: "review_required", message: "An AI scribe drafted part of this note. Read it, then confirm you reviewed it before signing." };
+    enc.aiDraft = false;
     enc.status = 'signed';
     enc.signedAt = isoH();
     saveStateIfAvailable();
@@ -2055,6 +2337,7 @@ Use only facts present in the input — never invent. If a section has no data, 
       activeProblems: problems.map(p => ({ name: p.name, icd10: p.icd10 })),
       medications: meds.map(m => ({ name: m.name, dose: m.dose, frequency: m.frequency })),
       allergies: allergies.map(a => a.allergen || a.name),
+      nkda: !!bucketH(s.nkda, userId).find(x => x.patientId === enc.patientId),
     };
     const text = [
       `AFTER-VISIT SUMMARY`,
@@ -2069,7 +2352,7 @@ Use only facts present in the input — never invent. If a section has no data, 
       ``,
       `Active problems: ${summary.activeProblems.map(p => p.name).join('; ') || 'none'}`,
       `Current medications: ${summary.medications.map(m => `${m.name}${m.dose ? ` ${m.dose}` : ''}`).join('; ') || 'none'}`,
-      `Allergies: ${summary.allergies.join('; ') || 'NKDA'}`,
+      `Allergies: ${summary.allergies.join('; ') || (summary.nkda ? 'No known allergies (stated)' : 'None recorded yet')}`,
     ].join('\n');
     return { ok: true, result: { summary, text } };
     } catch (e) { return handlerFailure(e); }
@@ -2537,6 +2820,10 @@ Use only facts present in the input — never invent. If a section has no data, 
         alerts.push({ severity: "moderate", code: "BEERS", message: "Potentially inappropriate medication for patients age 65+ (Beers criteria)." });
       }
     }
+    // Children: adult doses and adult screening rules may not apply.
+    if (orderKind === "medication" && age != null && age < 18) {
+      alerts.push({ severity: "major", code: "PEDIATRIC", message: `${[patient.firstName, patient.lastName].filter(Boolean).join(" ")} is ${age} years old. Check a weight-based dose with a pharmacist or the prescriber; adult doses may not be safe.` });
+    }
     // Anticoagulant monitoring advisory.
     if (orderKind === "medication" && /(warfarin|coumadin)/.test(lower)) {
       const inr = labs.filter(l => /inr|pt\b/.test(l.test || ""));
@@ -2549,6 +2836,9 @@ Use only facts present in the input — never invent. If a section has no data, 
       result: {
         orderName,
         orderKind,
+        patient: { name: [patient.firstName, patient.lastName].filter(Boolean).join(" "), age },
+        // What this check actually looks at, so an empty result is never read as "safe".
+        coverage: ["duplicate order in 7 days", "iodinated contrast with creatinine", "drug allergy name match", "Beers list for age 65+", "warfarin monitoring", "age under 18 for medicines"],
         alerts,
         alertCount: alerts.length,
         hasMajor: alerts.some(a => a.severity === "major"),
@@ -2577,7 +2867,8 @@ Use only facts present in the input — never invent. If a section has no data, 
         resourceType: "Patient",
         id: patient.id,
         identifier: [{ system: "urn:concord:mrn", value: patient.mrn }],
-        name: [{ family: patient.lastName, given: [patient.firstName] }],
+        name: [{ family: patient.lastName || undefined, given: [patient.firstName] }],
+        extension: isHouseholdKind(patient.kind) && patient.kind === "pet" ? [{ url: "urn:concord:kind", valueString: "pet" }, { url: "urn:concord:species", valueString: patient.species || "" }] : undefined,
         gender: sexMap[patient.sex] || "unknown",
         birthDate: patient.dob || undefined,
         telecom: [
@@ -2670,6 +2961,21 @@ Use only facts present in the input — never invent. If a section has no data, 
         },
       });
     }
+    // Medicines come from the shared Pharmacy list, filed under the same personId.
+    const rxState = globalThis._concordSTATE?.pharmacyLens;
+    const rxMeds = rxState?.medications instanceof Map ? (rxState.medications.get(userId) || []).filter((m) => m.personId === patientId && !m.archived) : [];
+    for (const m of rxMeds) {
+      entries.push({
+        resource: {
+          resourceType: "MedicationStatement",
+          id: m.id,
+          status: "active",
+          medicationCodeableConcept: { text: m.strength ? `${m.name} ${m.strength}` : m.name },
+          subject: { reference: `Patient/${patient.id}` },
+          extension: [{ url: "urn:concord:medication-name", valueString: m.name }, ...(m.strength ? [{ url: "urn:concord:medication-strength", valueString: m.strength }] : [])],
+        },
+      });
+    }
     const onlyImm = params.scope === "immunizations";
     const bundle = {
       resourceType: "Bundle",
@@ -2688,6 +2994,51 @@ Use only facts present in the input — never invent. If a section has no data, 
         scope: onlyImm ? "immunizations" : "full-record",
       },
     };
+    } catch (e) { return handlerFailure(e); }
+});
+
+  /**
+   * fhir-import — read a Bundle made by fhir-export (or any FHIR R4 bundle with
+   * the same four resource types) into a NEW household person. Nothing already
+   * in the account is changed. Resources it does not read are counted, not hidden.
+   */
+  registerLensAction("healthcare", "fhir-import", (ctx, _a, params = {}) => {
+  try {
+    const s = getHealthState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = aidH(ctx);
+    const bundle = params.bundle;
+    if (!bundle || bundle.resourceType !== "Bundle" || !Array.isArray(bundle.entry)) return { ok: false, error: "invalid_input", message: "This is not a FHIR bundle." };
+    if (bundle.entry.length > 2000) return { ok: false, error: "invalid_input", message: "That file is too large to import (2,000 items at most)." };
+    const res = bundle.entry.map((e) => e && e.resource).filter(Boolean);
+    const pat = res.find((r) => r.resourceType === "Patient");
+    if (!pat) return { ok: false, error: "invalid_input", message: "The bundle has no Patient, so there is nobody to file this under." };
+    const nm = (pat.name && pat.name[0]) || {};
+    const fullName = [...(nm.given || []), nm.family].filter(Boolean).join(" ").trim().slice(0, 80);
+    if (!fullName) return { ok: false, error: "invalid_input", message: "The Patient in this bundle has no name." };
+    const kind = (pat.extension || []).find((x) => x.url === "urn:concord:kind")?.valueString === "pet" ? "pet" : "dependent";
+    const added = hc_addPerson(s, userId, { kind, name: fullName, dob: /^\d{4}-\d{2}-\d{2}$/.test(String(pat.birthDate || "")) ? pat.birthDate : "", sex: ({ male: "M", female: "F", other: "X" })[pat.gender] || "U", species: (pat.extension || []).find((x) => x.url === "urn:concord:species")?.valueString || "" });
+    const counts = { allergies: 0, immunizations: 0, medications: 0, skipped: 0 };
+    const seq = ensureSeqH(s, userId);
+    const rx = globalThis._concordSTATE?.pharmacyLens;
+    for (const r of res) {
+      if (r.resourceType === "Patient") continue;
+      if (r.resourceType === "AllergyIntolerance" && r.code?.text) {
+        bucketH(s.allergies, userId).push({ id: uidH("alg"), number: `AL-${String(seq.alg++).padStart(5, "0")}`, patientId: added.id, allergen: String(r.code.text).slice(0, 120), kind: ({ medication: "drug", food: "food", environment: "environmental" })[(r.category || [])[0]] || "other", severity: r.criticality === "high" ? "severe" : "mild", reaction: String(r.reaction?.[0]?.manifestation?.[0]?.text || ""), onsetDate: "", notes: "", createdAt: isoH() });
+        counts.allergies++;
+      } else if (r.resourceType === "Immunization" && r.vaccineCode?.text) {
+        bucketH(s.immunizations, userId).push({ id: uidH("imm"), number: `IMM-${String(seq.imm++).padStart(5, "0")}`, patientId: added.id, vaccine: String(r.vaccineCode.text).slice(0, 120), cvx: String(r.vaccineCode.coding?.[0]?.code || ""), manufacturer: "", lotNumber: String(r.lotNumber || ""), doseSeries: "", site: "", administeredAt: String(r.occurrenceDateTime || dayH()).slice(0, 10), administeredBy: "" });
+        counts.immunizations++;
+      } else if (r.resourceType === "MedicationStatement" && rx?.medications instanceof Map) {
+        const ext = (u) => (r.extension || []).find((x) => x.url === u)?.valueString;
+        const name = String(ext("urn:concord:medication-name") || r.medicationCodeableConcept?.text || "").trim().slice(0, 120);
+        if (!name) { counts.skipped++; continue; }
+        if (!rx.medications.has(userId)) rx.medications.set(userId, []);
+        rx.medications.get(userId).push({ id: uidH("rx"), name, strength: ext("urn:concord:medication-strength") || null, form: "tablet", condition: null, prescriber: null, quantity: 0, refillsRemaining: 0, archived: false, createdAt: isoH(), personId: added.id });
+        counts.medications++;
+      } else counts.skipped++;
+    }
+    saveStateIfAvailable();
+    return { ok: true, result: { person: { ...added, displayName: personDisplayName(added) }, imported: counts } };
     } catch (e) { return handlerFailure(e); }
 });
 

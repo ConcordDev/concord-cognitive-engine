@@ -519,40 +519,51 @@ export default function createSocialGroupRoutes({ db, requireAuth }) {
   // GET /users/search?q=foo — search usernames / display names for mentions,
   // DM recipients, follow suggestions. Caps at 20 results.
 
+  // Accounts that are machines, not people: agents, QA/test harness accounts and
+  // forked-agent identities. They never appear as someone you can message.
+  const SYSTEM_HANDLE = /^(usb\d+_|qa_|fork-agent|test_|bench_|e2e_|smoke_|system$|concord-bot)/i;
+  const isSystemAccount = (row) => Number(row.is_agent) === 1 || SYSTEM_HANDLE.test(String(row.username || ""));
+
   router.get("/users/search", (req, res) => {
     try {
-      const q = typeof req.query?.q === "string" ? req.query.q.trim() : "";
+      const q = typeof req.query?.q === "string" ? req.query.q.trim().replace(/^@/, "") : "";
       if (!q || q.length < 2) {
         return res.json({ ok: true, users: [], total: 0 });
       }
+      const me = req.user?.id || req.user?.userId || null;
       const pattern = `%${q.slice(0, 50)}%`;
       const rows = db.prepare(
-        "SELECT id, username FROM users WHERE is_active = 1 AND username LIKE ? LIMIT 20"
-      ).all(pattern);
-      const users = rows.map((r) => ({
-        id: r.id,
-        username: r.username,
-        displayName: r.username,
-      }));
+        "SELECT id, username, is_agent FROM users WHERE is_active = 1 AND username LIKE ? LIMIT 60"
+      ).all(pattern).filter((r) => r.id !== me && !isSystemAccount(r));
+      const profiles = globalThis._concordSTATE?._social?.profiles;
+      const profileOf = (id) => (profiles && typeof profiles.get === "function" ? profiles.get(id) : null);
+      const users = rows.map((r) => {
+        const p = profileOf(r.id);
+        return {
+          id: r.id,
+          username: r.username,
+          handle: r.username,
+          displayName: (typeof p?.displayName === "string" && p.displayName) || r.username,
+          avatarUrl: (typeof p?.avatar === "string" && p.avatar) || null,
+        };
+      });
       // users has no display_name column. Public social profiles are the
       // display-name index; email is never a search key.
-      const profiles = globalThis._concordSTATE?._social?.profiles;
       if (profiles && typeof profiles.values === "function") {
         const needle = q.toLowerCase();
         const seen = new Set(users.map((u) => u.id));
         for (const profile of profiles.values()) {
           const name = typeof profile?.displayName === "string" ? profile.displayName : "";
           if (!name || !name.toLowerCase().includes(needle)) continue;
-          const existing = users.find((u) => u.id === profile.userId);
-          if (existing) { existing.displayName = name; continue; }
-          if (users.length >= 20 || seen.has(profile.userId)) continue;
-          const row = db.prepare("SELECT id, username FROM users WHERE id = ? AND is_active = 1").get(profile.userId);
-          if (!row) continue;
+          if (users.length >= 20 || seen.has(profile.userId) || profile.userId === me) continue;
+          const row = db.prepare("SELECT id, username, is_agent FROM users WHERE id = ? AND is_active = 1").get(profile.userId);
+          if (!row || isSystemAccount(row)) continue;
           seen.add(row.id);
-          users.push({ id: row.id, username: row.username, displayName: name });
+          users.push({ id: row.id, username: row.username, handle: row.username, displayName: name, avatarUrl: (typeof profile.avatar === "string" && profile.avatar) || null });
         }
       }
-      res.json({ ok: true, users, total: users.length });
+      const out = users.slice(0, 20);
+      res.json({ ok: true, users: out, total: out.length });
     } catch (err) {
       console.error("[social-groups] GET /users/search error:", err);
       res.status(500).json({ ok: false, error: 'An unexpected error occurred' });

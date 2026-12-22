@@ -16,6 +16,8 @@
  * fabricated zero count presented as a live engine.
  */
 
+import { requireRecordOwner } from "./lens-authz.js";
+
 export const HYPOTHESIS_ENGINE_UNAVAILABLE = Object.freeze({
   ok: false,
   error: "hypothesis_engine_unavailable",
@@ -104,4 +106,16 @@ export async function callHypothesisEngine(method, args) {
     return { status: 503, body: { ...HYPOTHESIS_ENGINE_UNAVAILABLE } };
   }
   return { status: 200, body: out };
+}
+
+
+/**
+ * Owner check for a hypothesis change. Returns null when the caller (from the
+ * session) owns it or is an admin, an `{ ok:false }` refusal otherwise.
+ * Unknown ids return null so the engine can answer not_found itself.
+ */
+export function refuseIfNotHypothesisOwner(ctx, hypothesis) {
+  if (!hypothesis) return null;
+  const ok = requireRecordOwner(ctx, hypothesis);
+  return ok.ok ? null : { ok: false, error: ok.reason, reason: ok.reason, status: ok.reason === "auth_required" ? 401 : 403 };
 }

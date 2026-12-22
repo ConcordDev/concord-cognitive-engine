@@ -16,42 +16,29 @@ import assert from "node:assert/strict";
 import { lensRun, depthCtx } from "./_harness.js";
 
 describe("hr — pure-compute calc contracts (exact computed values)", () => {
-  it("compensationBenchmark: role-keyword base × location multiplier, market bands", async () => {
-    // "Engineer" → base 110 × 1.15 (engineer) = 126.5; "SF Bay Area" → ×1.3
-    // market50 = round(164.45) = 164; market75 = round(164×1.18) = 194
-    // rangeLow = round(164×0.78) = 128; rangeHigh = round(164×1.22) = 200
-    // offer = round((164+194)/2) = 179
+  it("compensationBenchmark: returns no wage figure at all (the old invented formula is gone)", async () => {
+    // Behaviour changed on purpose (HR dossier step 2): a keyword formula was presenting a tech-salary
+    // guess as market data (a line cook in Columbus came back as $110k). No source, no number.
     const r = await lensRun("hr", "compensationBenchmark", {
       data: { role: "Engineer", location: "SF Bay Area" },
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.role, "Engineer");
-    assert.equal(r.result.market50, 164);
-    assert.equal(r.result.market75, 194);
-    assert.equal(r.result.rangeLow, 128);
-    assert.equal(r.result.rangeHigh, 200);
-    assert.equal(r.result.offerSuggestion, 179);
+    assert.equal(r.result.available, false);
+    assert.equal(r.result.reason, "no_data_source");
+    for (const k of ["market50", "market75", "rangeLow", "rangeHigh", "offerSuggestion"]) {
+      assert.equal(k in r.result, false, `${k} must not be invented`);
+    }
   });
 
-  it("compensationBenchmark: seniority + discipline + city multipliers compose", async () => {
-    // "Junior Recruiter" → base 85 (junior) × 0.8 (recruit) = 68; Seattle ×1.12
-    // market50 = round(76.16) = 76; market75 = round(89.68) = 90; offer = round(83) = 83
-    const r = await lensRun("hr", "compensationBenchmark", {
-      data: { role: "Junior Recruiter", location: "Seattle" },
-    });
-    assert.equal(r.result.market50, 76);
-    assert.equal(r.result.market75, 90);
-    assert.equal(r.result.offerSuggestion, 83);
-  });
-
-  it("compensationBenchmark: missing role is rejected; missing location reads national", async () => {
+  it("compensationBenchmark: missing role is rejected; a missing location is null, not a made-up 'national'", async () => {
     const bad = await lensRun("hr", "compensationBenchmark", { data: { location: "NYC" } });
     assert.equal(bad.result.ok, false);
     assert.ok(String(bad.result.error).includes("role required"));
     const nat = await lensRun("hr", "compensationBenchmark", { data: { role: "Designer" } });
     assert.equal(nat.ok, true);
-    assert.equal(nat.result.location, "national");
-    assert.equal(nat.result.market50, 116);   // round(110 × 1.05 design × 1.0)
+    assert.equal(nat.result.location, null);
+    assert.equal(nat.result.available, false);
   });
 
   it("turnoverAnalysis: BLS avg-headcount rate + band + band-derived top reason", async () => {
@@ -226,7 +213,7 @@ describe("hr — time-off lifecycle + accrual balance (shared ctx)", () => {
   let ctx, empId;
   before(async () => {
     ctx = await depthCtx("hr-timeoff");
-    const e = await lensRun("hr", "employee-add", { params: { name: "Vic Vacation", salary: 90000 } }, ctx);
+    const e = await lensRun("hr", "employee-add", { params: { name: "Vic Vacation", salary: 90000, hireDate: "2020-01-01" } }, ctx);
     empId = e.result.employee.id;
   });
 
@@ -276,11 +263,11 @@ describe("hr — payroll arithmetic (single-filer brackets for the pay-date tax 
   let ctx;
   before(async () => {
     ctx = await depthCtx("hr-payroll");
-    await lensRun("hr", "employee-add", { params: { name: "Pat Payroll", salary: 120000 } }, ctx);
+    await lensRun("hr", "employee-add", { params: { name: "Pat Payroll", salary: 120000, hireDate: "2020-01-01" } }, ctx);
   });
 
   it("payroll-run: net pay derives from federal/FICA/state withholding on the salary on record", async () => {
-    const run = await lensRun("hr", "payroll-run", { params: { frequency: "biweekly", periodLabel: "PP-01", stateTaxRate: 0.05 } }, ctx);
+    const run = await lensRun("hr", "payroll-run", { params: { frequency: "biweekly", periodLabel: "PP-01", stateTaxRate: 0.05, confirm: true } }, ctx);
     assert.equal(run.ok, true);
     assert.equal(run.result.run.headcount, 1);
     assert.equal(run.result.run.frequency, "biweekly");

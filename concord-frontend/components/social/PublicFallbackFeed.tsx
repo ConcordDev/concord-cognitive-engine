@@ -31,6 +31,8 @@ export interface FallbackPost {
   createdAt?: string;
   mediaType?: string;
   mediaUrl?: string | null;
+  media?: Array<{ kind: string; url: string; alt?: string }> | null;
+  contentWarning?: string | null;
   sensitiveHidden?: boolean;
   listing?: PostListingAttachment | null;
 }
@@ -129,7 +131,7 @@ export function PublicFallbackFeed({ currentUserId, onFindPeople }: PublicFallba
             </div>
             <p className="text-sm leading-snug text-zinc-300">{post.content}</p>
             {post.sensitiveHidden && <p className="mt-1 text-xs text-zinc-400">Sensitive media hidden</p>}
-            <PostMediaCard mediaType={post.mediaType} mediaUrl={post.mediaUrl} listing={post.listing} />
+            <PostMediaCard media={post.media} contentWarning={post.contentWarning} mediaType={post.mediaType} mediaUrl={post.mediaUrl} listing={post.listing} />
           </li>
         ))}
       </ul>

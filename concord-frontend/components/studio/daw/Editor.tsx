@@ -68,6 +68,7 @@ import { quietSiteMusic } from '@/lib/daw/quiet-music';
 import { detectTempo, projectBpmFrom } from '@/lib/daw/dsp/tempo-detect';
 import { decodeWav } from '@/lib/daw/wav';
 import { applyStems, runStemSplit, StemSplitError, type PlacedStem } from '@/lib/daw/stem-split';
+import { applyKept, breakdownFor, keepBreakdown, KeepError } from '@/lib/daw/keep-breakdown';
 import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
 import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
 
@@ -374,6 +375,43 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       setSplitting(null);
     }
   }, [api, edit, engine]);
+
+  // ── keep a breakdown as DTUs ──
+  // The song, each stem and a snapshot of this session become private DTUs
+  // (see keep-breakdown.ts). The project is saved first so every file the
+  // DTUs point at is on the server.
+  const [keeping, setKeeping] = useState<{ assetId: string; label: string } | null>(null);
+  const keepingRef = useRef(false);
+  const keepAsset = useCallback(async (assetId: string) => {
+    if (keepingRef.current) return;
+    keepingRef.current = true;
+    const say = (label: string) => setKeeping({ assetId, label });
+    try {
+      say('Saving the project');
+      const ready = () => {
+        const p = projectRef.current;
+        const b = breakdownFor(p, assetId);
+        return !p.id.startsWith('local_') && !!b && [b.song, ...b.stems].every((a) => a.uploaded);
+      };
+      for (let waited = 0; !ready(); waited += 1000) {
+        if (waited > 5 * 60_000) throw new KeepError('Some audio is still uploading. Try again once the project says Saved.');
+        if (waited % 15_000 === 0) void api.saveNow();
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      const r = await keepBreakdown(projectRef.current, { only: assetId, onStep: say });
+      edit((p) => applyKept(p, r));
+      void api.saveNow();
+      const stems = Object.keys(r.assetDtus).length - 1;
+      showToast('success', r.reused
+        ? `Kept a new version of this session. The song and its ${stems} stems were already kept. All private, nothing published.`
+        : `Kept privately as DTUs: the song, ${stems} stems and this session. Nothing was published. The stems are in your library for other projects.`);
+    } catch (e) {
+      showToast('error', `Not kept. ${e instanceof KeepError ? e.message : 'Saving the DTUs didn\'t work this time.'}`);
+    } finally {
+      keepingRef.current = false;
+      setKeeping(null);
+    }
+  }, [api, edit]);
 
   // "Break down a song" from the start screen: bring the file in, then split it.
   const breakdownStarted = useRef(false);
@@ -757,6 +795,9 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       onProject={(next) => edit(() => next)}
       onSplitStems={clip?.type === 'audio' && clip.audioBufferId && !splitting ? () => void splitAsset(clip.audioBufferId!) : undefined}
       splitting={splitting && clip?.audioBufferId === splitting.assetId ? splitting.label : null}
+      onKeep={clip?.audioBufferId && !keeping && !splitting && breakdownFor(project, clip.audioBufferId) ? () => void keepAsset(clip.audioBufferId!) : undefined}
+      keeping={keeping && clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.id === breakdownFor(project, keeping.assetId)?.song.id ? keeping.label : null}
+      kept={!!(clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.dtuId)}
     />
   );
 

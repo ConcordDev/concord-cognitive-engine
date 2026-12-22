@@ -42,7 +42,10 @@ export function PlateScan({ onLog }: PlateScanProps) {
       const res = await lensRun({
         domain: 'food', action: 'vision-identify', input: { imageDataUrl: dataUrl },
       });
-      setResult(res.data?.result as FoodIdentification || null);
+      if (!res.data?.ok || !res.data.result) {
+        setResult(null);
+        setError(res.data?.message || 'The photo could not be identified, so nothing was logged.');
+      } else setResult(res.data.result as FoodIdentification);
     } catch (e) { setError(e instanceof Error ? e.message : 'identify failed'); }
     finally { setLoading(false); }
   }

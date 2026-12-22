@@ -215,8 +215,10 @@ describe('QuickPostComposer', () => {
     const saveDraft = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Save draft');
     expect(saveDraft).toBeTruthy();
     expect(row.contains(saveDraft!)).toBe(true);
-    const federation = container.querySelector('select[aria-label="Federation visibility"]') as HTMLSelectElement;
-    expect(federation).not.toBeNull();
-    expect(row.contains(federation)).toBe(true);
+    // Dossier step 3: one audience control. Federation is now a checkbox
+    // under the audience, not a second audience select.
+    expect(container.querySelector('select[aria-label="Federation visibility"]')).toBeNull();
+    const share = [...row.querySelectorAll('label')].find((l) => /share beyond this server/i.test(l.textContent || ''));
+    expect(share).toBeTruthy();
   });
 });

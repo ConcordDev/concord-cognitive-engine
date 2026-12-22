@@ -99,10 +99,10 @@ export function IdeaBoards() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h3 className="font-semibold flex items-center gap-2 text-sm">
-          <Lightbulb className="w-4 h-4 text-amber-400" /> Idea Boards
+          <Lightbulb className="w-4 h-4 text-[#8A5A00]" /> Idea Boards
           <span className="text-xs text-gray-400">({boards.length})</span>
         </h3>
-        <button onClick={() => setShowForm((v) => !v)} className="text-xs flex items-center gap-1 text-amber-400 hover:text-amber-300">
+        <button onClick={() => setShowForm((v) => !v)} className="text-xs flex items-center gap-1 text-[#8A5A00] hover:text-[#8A5A00]">
           <Plus className="w-3.5 h-3.5" /> New board
         </button>
       </div>
@@ -182,7 +182,7 @@ export function IdeaBoards() {
                         {idea.note && <p className="text-xs text-gray-200">{idea.note}</p>}
                         {idea.tags.length > 0 && (
                           <div className="flex flex-wrap gap-1">
-                            {idea.tags.map((t) => <span key={t} className="text-[10px] px-1.5 py-0.5 bg-amber-400/10 text-amber-400 rounded">{t}</span>)}
+                            {idea.tags.map((t) => <span key={t} className="text-[10px] px-1.5 py-0.5 bg-[#F6E7C6] text-[#8A5A00] rounded">{t}</span>)}
                           </div>
                         )}
                         <div className="flex items-center justify-between">
