@@ -199,7 +199,9 @@ export async function runProcessKernel(entry, op, request, opts = {}) {
         failures: [String(out.spawnError.message)] });
     }
     if (out.code !== 0) {
-      const firstLine = (out.stderr || "").split("\n").find((l) => l.trim())?.trim() || `exit ${out.code}`;
+      const said = (out.stderr || "").split("\n").filter((l) => l.trim());
+      // a Python crash says what went wrong on its last line, not its first
+      const firstLine = (/^Traceback /.test(said[0] || "") ? said.at(-1) : said[0])?.trim() || `exit ${out.code}`;
       return done({ status: "FAIL", reason: `engine_failed:${entry.id}:${firstLine}`,
         failures: [firstLine] });
     }

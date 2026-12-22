@@ -5,7 +5,7 @@ into one conformal body where they meet (gmsh/OCC fragment), meshes 10-node tetr
 Each part keeps its own material. Everything arrives in the request (SI) so the same job runs on another machine.
 
 request:
-  parts:  [{ id, name, geometry, axis, rotation?, position, E, nu, size }]   size = target element edge (m)
+  parts:  [{ id, name, geometry, axis, rotation?, position, E, nu, size, thin }]   size = target element edge, thin = thinnest metal (m)
   joints: [{ id, at: [x,y,z], r, bound: bool }]       r = the joint's own size; bound = loaded or supported in some case
   cases:  [{ id, supports: [{ joint, fix: ["x",..,"rz"] }], loads: [{ joint, F, M }],
              spread: [{ part, a, b, F }] }]            spread = a member's distributed load, total F, between points a and b
@@ -16,12 +16,19 @@ A bound joint moves as a small rigid block of radius r about its point (linear e
 pinned, sliding or moment-carrying support means exactly what it means in the frame check. Stress inside a joint is
 mesh-dependent (a sharp welded corner has no finite peak), so each part reports its peak away from joints
 (beyond 1.25 r) and its overall peak separately.
+
+ccx runs on one thread. On several, ccx 2.21 now and then returned a wrong answer for a deck it usually solved
+correctly (measured 2026-12-22: 73.6 MPa on most runs, 7,900 to 18,700 MPa on others), and it was no faster. Stress is
+recovered here from the displacements, and every solve must balance: the work the loads do has to equal the strain
+energy in the metal, or the result is refused.
 """
 import math
 import os
 import subprocess
 import sys
 import tempfile
+
+ONE_THREAD = {k: "1" for k in ("OMP_NUM_THREADS", "CCX_NPROC_STIFFNESS", "CCX_NPROC_EQUATION_SOLVER", "CCX_NPROC_RESULTS", "OPENBLAS_NUM_THREADS")}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOFS = {"x": 0, "y": 1, "z": 2, "rx": 3, "ry": 4, "rz": 5}
@@ -37,26 +44,68 @@ def dist(a, b):
     return math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))
 
 
-def von_mises(s):
-    a, b, c, d, e, f = s[:6]
-    return math.sqrt(0.5 * ((a - b) ** 2 + (b - c) ** 2 + (c - a) ** 2) + 3 * (d * d + e * e + f * f))
+# C3D10 edges in node order: mid-side node 4 + k lies between corners EDGES[k]
+EDGES = [(0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3)]
+GAUSS_A, GAUSS_B = 0.5854101966249685, 0.1381966011250105
+
+
+def recover(np, xyz, conn, u, E, nu):
+    """Straight-sided 10-node tets: stress at the four corners (n x 4 x 6) and the strain energy."""
+    p = xyz[conn[:, :4]]
+    jac = np.stack([p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], p[:, 3] - p[:, 0]], axis=1)
+    vol = np.abs(np.linalg.det(jac)) / 6
+    g = np.linalg.inv(jac)  # columns are the gradients of L1, L2, L3
+    dL = np.stack([-g.sum(axis=2), g[:, :, 0], g[:, :, 1], g[:, :, 2]], axis=1)
+    ue = u[conn]
+    lam, mu = E * nu / ((1 + nu) * (1 - 2 * nu)), E / (2 * (1 + nu))
+
+    def at(L):
+        dN = np.empty((len(conn), 10, 3))
+        for c in range(4):
+            dN[:, c] = (4 * L[c] - 1) * dL[:, c]
+        for k, (a, b) in enumerate(EDGES):
+            dN[:, 4 + k] = 4 * (L[a] * dL[:, b] + L[b] * dL[:, a])
+        grad = np.einsum("eni,enj->eij", ue, dN)
+        eps = 0.5 * (grad + grad.transpose(0, 2, 1))
+        sig = 2 * mu * eps
+        tr = lam * np.trace(eps, axis1=1, axis2=2)
+        for c in range(3):
+            sig[:, c, c] += tr
+        return eps, sig
+    energy = 0.0
+    for c in range(4):
+        L = [GAUSS_B] * 4
+        L[c] = GAUSS_A
+        eps, sig = at(L)
+        energy += float((0.5 * np.einsum("eij,eij->e", eps, sig) * vol / 4).sum())
+    corners = np.stack([at([1.0 if k == c else 0.0 for k in range(4)])[1] for c in range(4)], axis=1)
+    return corners, energy
+
+
+def nodal_von_mises(np, corners, conn, n_nodes):
+    """Corner stresses averaged at each node over this part's own elements, then von Mises (NaN where the part has no corner)."""
+    ids = conn[:, :4].ravel()
+    count = np.bincount(ids, minlength=n_nodes).astype(float)
+    count[count == 0] = np.nan
+    six = [np.bincount(ids, weights=corners[:, :, a, b].ravel(), minlength=n_nodes) / count
+           for a, b in ((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0))]
+    a, b, c, d, e, f = six
+    return np.sqrt(0.5 * ((a - b) ** 2 + (b - c) ** 2 + (c - a) ** 2) + 3 * (d * d + e * e + f * f))
 
 
 def read_frd(path):
-    """Displacement and stress blocks of every step, in order."""
+    """The displacements of every step, in order."""
     steps, cur = [], None
     with open(path) as fh:
         for line in fh:
             if line.startswith(" -4"):
-                name = line[5:13].strip()
                 cur = None
-                if name == "DISP":
-                    steps.append({"DISP": {}, "STRESS": {}})
-                if name in ("DISP", "STRESS") and steps:
-                    cur = steps[-1][name]
+                if line[5:13].strip() == "DISP":
+                    cur = {}
+                    steps.append(cur)
             elif line.startswith(" -1") and cur is not None:
                 body = line.rstrip("\n")
-                cur[int(body[3:13])] = [float(body[13 + 12 * i:25 + 12 * i]) for i in range((len(body) - 13) // 12)]
+                cur[int(body[3:13])] = [float(body[13 + 12 * i:25 + 12 * i]) for i in range(3)]
             elif line.startswith(" -3"):
                 cur = None
     return steps
@@ -84,8 +133,9 @@ def solids_to_brep(parts, path):
         raise Refused("the solids could not be written")
 
 
-def one_body(gmsh, vols, owner, names):
-    """Volumes must join face to face; an edge or a point is a hinge, a gap is nothing at all."""
+def held_bodies(gmsh, vols, owner, names, supports):
+    """Volumes join face to face; an edge or a point is a hinge, a gap is nothing at all. Bodies that do not touch
+    (two shafts in one gearbox) are fine as long as each carries a support of its own."""
     face_vols = {}
     for v in vols:
         for _d, f in gmsh.model.getBoundary([(3, v)], oriented=False):
@@ -102,21 +152,89 @@ def one_body(gmsh, vols, owner, names):
     groups = {}
     for v in vols:
         groups.setdefault(find(v), set()).add(owner[v])
-    if len(groups) > 1:
-        small = min(groups.values(), key=len)
-        raise Refused("the parts do not join into one body: %s is not in face contact with the rest"
-                      % ", ".join(sorted(names[i] for i in small)))
+    for g in groups.values():
+        if len(groups) > 1 and not g & supports:
+            raise Refused("the parts do not join into one body: nothing holds %s, which is not in face contact with the rest"
+                          % ", ".join(sorted(names[i] for i in g)))
+
+
+# (2D algorithm, element size at a seam as a multiple of the thinnest metal). Where two tubes cross at a shallow
+# angle one mesher fails and the next does not; each try takes about a second.
+MESH_TRIES = [(5, 2.0), (6, 1.2), (1, 1.2), (5, 0.8), (1, 0.8)]
+
+
+def mesh_solids(gmsh, vols, owner, parts, per_turn, cap):
+    """Linear tets: each part at its own size, finer along the seams where parts meet."""
+    opt, field = gmsh.option.setNumber, gmsh.model.mesh.field
+    size = {p["id"]: p["size"] * 1000.0 for p in parts}
+    thin = min(p["thin"] for p in parts) * 1000.0
+    face_vols, seams = {}, set()
+    for v in vols:
+        for _d, f in gmsh.model.getBoundary([(3, v)], oriented=False):
+            face_vols.setdefault(f, []).append(v)
+    for f, vs in face_vols.items():
+        if len(vs) > 1:
+            seams.update(abs(t) for _d, t in gmsh.model.getBoundary([(2, f)], oriented=False))
+    opt("Mesh.ElementOrder", 1)
+    opt("Mesh.SecondOrderLinear", 1)
+    opt("Mesh.MeshSizeFromPoints", 0)
+    opt("Mesh.MeshSizeExtendFromBoundary", 0)
+    opt("Mesh.MeshSizeFromCurvature", per_turn)  # enough facets that a tube's two walls never cross
+    opt("Mesh.MeshSizeMax", max(size.values()))
+    fields = []
+    for v in vols:
+        c = field.add("Constant")
+        field.setNumbers(c, "VolumesList", [v])
+        field.setNumber(c, "VIn", size[owner[v]])
+        field.setNumber(c, "VOut", 1e6)
+        fields.append(c)
+    near = None
+    if seams:
+        d = field.add("Distance")
+        field.setNumbers(d, "CurvesList", sorted(seams))
+        field.setNumber(d, "Sampling", 200)
+        near = field.add("Threshold")
+        field.setNumber(near, "InField", d)
+        field.setNumber(near, "SizeMax", max(size.values()))
+        field.setNumber(near, "DistMin", 1.5 * thin)
+        field.setNumber(near, "DistMax", 12 * thin)
+        fields.append(near)
+    least = field.add("Min")
+    field.setNumbers(least, "FieldsList", fields)
+    field.setAsBackgroundMesh(least)
+    too_big = False
+    for algorithm, seam in MESH_TRIES:
+        gmsh.model.mesh.clear()
+        opt("Mesh.Algorithm", algorithm)
+        if near is not None:
+            field.setNumber(near, "SizeMin", min(seam * thin, max(size.values())))
+        try:
+            gmsh.model.mesh.generate(2)
+            if sum(len(e) for e in gmsh.model.mesh.getElements(2)[1]) > cap:
+                too_big = True  # thin parts give about 1.5 tets per surface triangle
+                continue
+            gmsh.model.mesh.generate(3)
+        except Exception:  # noqa: BLE001 - this mesher could not close the shape; the next may
+            continue
+        n = sum(len(e) for e in gmsh.model.mesh.getElements(3)[1])
+        if 0 < n <= cap:
+            return n
+        too_big = too_big or n > cap
+    if too_big:
+        raise Refused("too fine a structure for the %d-element limit here (walls this thin over this size need more)" % cap)
+    raise Refused("the joined shape could not be meshed: check how its parts meet")
 
 
 def assembly(req, ccx):
     try:
         import gmsh
+        import numpy as np
         import OCP  # noqa: F401
     except Exception as e:  # noqa: BLE001
-        print("the calculix engine env needs cadquery-ocp and gmsh for whole assemblies: %s" % e, file=sys.stderr)
+        print("the calculix engine env needs cadquery-ocp, gmsh and numpy for whole assemblies: %s" % e, file=sys.stderr)
         sys.exit(3)
     parts, joints, cases = req["parts"], req["joints"], req["cases"]
-    cap = int(req.get("maxElements", 40000))
+    cap = int(req.get("maxElements", 80000))
     names = {p["id"]: p["name"] for p in parts}
     work = os.environ.get("CONKAY_ENGINE_SCRATCH") or tempfile.mkdtemp(prefix="conkay-asm-")
     brep = os.path.join(work, "assembly.brep")
@@ -141,39 +259,9 @@ def assembly(req, ccx):
                 if d == 3:
                     owner.setdefault(t, p["id"])  # where two parts overlap, the first one's metal counts, once
         vols = [t for _d, t in gmsh.model.getEntities(3)]
-        one_body(gmsh, vols, owner, names)
+        held_bodies(gmsh, vols, owner, names, set(req["supported"]))
 
-        size = {p["id"]: p["size"] * 1000.0 for p in parts}
-        opt("Mesh.MeshSizeExtendFromBoundary", 1)
-        opt("Mesh.MeshSizeFromCurvature", 8)
-        opt("Mesh.ElementOrder", 1)
-        opt("Mesh.SecondOrderLinear", 1)
-        scale, tets, tried = 1.0, None, []
-        for _attempt in range(3):
-            gmsh.model.mesh.clear()
-            pts = {}
-            for v in vols:
-                for _d, t in gmsh.model.getBoundary([(3, v)], recursive=True):
-                    pts[t] = min(pts.get(t, 1e9), size[owner[v]] * scale)
-            for t, s in pts.items():
-                gmsh.model.mesh.setSize([(0, t)], s)
-            opt("Mesh.MeshSizeMax", max(size.values()) * scale)
-            opt("Mesh.MeshSizeMin", min(size.values()) * scale * 0.2)
-            gmsh.model.mesh.generate(2)
-            tris = sum(len(e) for e in gmsh.model.mesh.getElements(2)[1])
-            if tris > 1.5 * cap:  # thin parts give about 1.5 tets per surface triangle: do not mesh what cannot be solved
-                tried.append(tris)
-                scale *= max(1.2, math.sqrt(tris / cap))
-                continue
-            gmsh.model.mesh.generate(3)
-            n = sum(len(e) for e in gmsh.model.mesh.getElements(3)[1])
-            tried.append(n)
-            if n <= cap:
-                tets = n
-                break
-            scale *= max(1.2, (n / cap) ** 0.5)
-        if not tets or scale > 2.0:
-            raise Refused("too fine a structure for the %d-element limit here (walls this thin over this size need more)" % cap)
+        tets = mesh_solids(gmsh, vols, owner, parts, float(req.get("perTurn", 12)), cap)
         gmsh.model.mesh.setOrder(2)
         ntags, xyz, _ = gmsh.model.mesh.getNodes()
         X = {int(t): (xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]) for i, t in enumerate(ntags)}
@@ -241,6 +329,7 @@ def assembly(req, ccx):
                     d = DOFS[f]
                     lines.append("%d,%d,%d,0.\n" % (j["U"] if d < 3 else j["T"], d % 3 + 1, d % 3 + 1))
             lines.append("*CLOAD, OP=NEW\n")
+            body = c["_nodal"] = []
             for ld in c["loads"]:
                 j = J[ld["joint"]]
                 for i in range(3):
@@ -268,15 +357,16 @@ def assembly(req, ccx):
                 for n, w in nodal.items():
                     for i in range(3):
                         if sp["F"][i]:
+                            body.append((n, i, sp["F"][i] * w / total))
                             lines.append("%d,%d,%.9e\n" % (n, i + 1, sp["F"][i] * w / total))
-            lines.append("*NODE FILE\nU\n*EL FILE\nS\n*NODE PRINT, NSET=MASTERS\nU\n*END STEP\n")
+            lines.append("*NODE FILE\nU\n*NODE PRINT, NSET=MASTERS\nU\n*END STEP\n")
         with open(os.path.join(work, "job.inp"), "w") as fh:
             fh.writelines(lines)
     finally:
         gmsh.finalize()
 
     try:
-        proc = subprocess.run([ccx, "-i", "job"], cwd=work, capture_output=True, text=True,
+        proc = subprocess.run([ccx, "-i", "job"], cwd=work, env={**os.environ, **ONE_THREAD}, capture_output=True, text=True,
                               timeout=float(req.get("timeoutS", 240)))
     except subprocess.TimeoutExpired:
         raise Refused("CalculiX did not finish in %s s" % req.get("timeoutS", 240))
@@ -294,26 +384,45 @@ def assembly(req, ccx):
     out = []
     zones = [(j["at"], JOINT_ZONE * j["r"]) for j in J.values()]
     clear = {n: all(dist(p, a) > r for a, r in zones) for n, p in X.items()}
-    part_nodes = {pid: {n for _e, nn in es for n in nn} for pid, es in elems.items()}
+    order = sorted(X)
+    index = {n: i for i, n in enumerate(order)}
+    xyz = np.array([X[n] for n in order])
+    free = np.array([clear[n] for n in order])
+    conn = {pid: np.array([[index[n] for n in nn] for _e, nn in es]) for pid, es in elems.items()}
+    stiff = {p["id"]: (p["E"] / 1e6, p["nu"]) for p in parts}
     for c, st, ref in zip(cases, steps, dat):
-        vm = {n: von_mises(s) for n, s in st["STRESS"].items()}
-
-        def top(ids):
-            ids = [n for n in ids if n in vm]
-            if not ids:
-                return None
-            n = max(ids, key=vm.get)
-            return {"value": vm[n] * 1e6, "at": [v / 1000.0 for v in X[n]]}
-        moved = max((math.sqrt(sum(v * v for v in st["DISP"][n][:3])) for n in X if n in st["DISP"]), default=float("nan"))
-        if not math.isfinite(moved):
+        if any(n not in st for n in order):
+            print("ccx left nodes without a displacement", file=sys.stderr)
+            sys.exit(5)
+        u = np.array([st[n] for n in order])
+        if not np.isfinite(u).all():
             print("ccx returned no finite displacement", file=sys.stderr)
             sys.exit(5)
+        stored, result = 0.0, {}
+        for pid, cn in conn.items():
+            corners, energy = recover(np, xyz, cn, u, *stiff[pid])
+            stored += energy
+            vm = nodal_von_mises(np, corners, cn, len(order))
+
+            def top(values):
+                if np.isnan(values).all():
+                    return None
+                k = int(np.nanargmax(values))
+                return {"value": float(values[k]) * 1e6, "at": [float(v) / 1000.0 for v in xyz[k]]}
+            result[pid] = {"away": top(np.where(free, vm, np.nan)), "peak": top(vm)}
+        work = sum(f * st[n][i] for n, i, f in c["_nodal"])
+        for ld in c["loads"]:
+            j = J[ld["joint"]]
+            work += sum(ld["F"][i] * ref[j["U"]][i] + 1000.0 * ld["M"][i] * ref[j["T"]][i] for i in range(3))
+        balance = abs(0.5 * work - stored) / max(abs(0.5 * work), 1e-12)
+        if balance > 0.01:
+            raise Refused("the solve did not balance: the loads do %.4g mJ of work but the metal stores %.4g mJ" % (0.5 * work, stored))
         out.append({
-            "id": c["id"], "maxDisplacement": moved / 1000.0,
+            "id": c["id"], "maxDisplacement": float(np.linalg.norm(u, axis=1).max()) / 1000.0, "energyBalance": balance,
             "joints": {jid: [v / 1000.0 for v in ref[j["U"]]] + list(ref[j["T"]]) for jid, j in J.items() if j["bound"]},
-            "parts": {pid: {"away": top([n for n in ids if clear[n]]), "peak": top(ids)} for pid, ids in part_nodes.items()},
+            "parts": result,
         })
-    return {"cases": out, "elements": tets, "nodes": len(X), "elementType": "C3D10", "meshScale": scale, "ccxVersion": ccx_version(ccx), "converged": True}
+    return {"cases": out, "elements": tets, "nodes": len(X), "elementType": "C3D10", "ccxVersion": ccx_version(ccx), "converged": True}
 
 
 def ccx_version(ccx):

@@ -90,12 +90,22 @@ Needs both halves: the driver env **and** the `ccx` binary the kernel
 shells out to (GPL-2, separate process only).
 
 ```sh
-python3 -m venv /opt/concord-engines/calculix   # driver env (stdlib only)
+python3 -m venv /opt/concord-engines/calculix   # driver env
+# whole assemblies as solids (op "assembly") also need these; the other ops are stdlib only
+/opt/concord-engines/calculix/bin/pip install cadquery-ocp gmsh numpy
+apt install libglu1-mesa libgl1                 # gmsh loads these on a headless box
 # ccx 2.23: distro package (apt install calculix-ccx) or upstream build;
 # put ccx on PATH, or set CONKAY_CCX_BIN to its path.
 ```
 
-Verify: `--priority calculix --strict` (probes `ccx` on PATH).
+Verify: `--priority calculix --strict` (probes `ccx` on PATH), then
+`node --test tests/conkay-machines.test.js tests/conkay-solid-assembly-live.test.js`
+from `server/`: with the engine found, five whole machines are solved as solids.
+
+Checked with ccx 2.21 (the Ubuntu package). ConKay always runs ccx on one
+thread: 2.21 on several threads sometimes returned wrong stresses for a deck it
+otherwise solved correctly. Every assembly solve must also balance work against
+strain energy, or its result is refused.
 
 ### 4. gmsh — mesher (no manifest entry yet)
 

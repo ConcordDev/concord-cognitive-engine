@@ -630,7 +630,7 @@ export default function registerSystemRoutes(app, {
 
   // ---- ConKay Engines (SXE-00) ----
   // The engine framework inventory; the MCP conkay_engine_list tool serves
-  // the same engineListReport, so REST and MCP can never drift.
+  // the same engine list (plus the engine host's, when one is set), so REST and MCP can never drift.
   app.get("/api/conkay/engines", async (_req, res) => {
     res.json({ ok: true, ...(await engineFleetReport()) });
   });

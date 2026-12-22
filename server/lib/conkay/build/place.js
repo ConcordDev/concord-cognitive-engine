@@ -150,7 +150,7 @@ export function transformPositions(positions, cols, origin) {
 // ── layout findings ──────────────────────────────────────────────────────────
 
 /** A part's box: centre, unit axes, half sizes (metres). null when it has no drawable size. */
-function partBox(node, pose) {
+export function partBox(node, pose = null) {
   const g = node.geometry;
   const src = pose ? localPart(node, pose) : { local: node, cols: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: posOf(node) || [0, 0, 0] };
   const axis = src.local.props?.axis;
@@ -184,6 +184,9 @@ export function boxGap(p, q) {
   }
   return gap;
 }
+
+/** Is a point inside a part's box? */
+export const boxHolds = (box, p) => box.axes.every((a, i) => Math.abs(dot(sub(p, box.c), a)) <= box.half[i] + 1e-6);
 
 const SOLID_BLOCKS = new Set(["box", "plate"]);
 const MAX_LAYOUT_PARTS = 400;

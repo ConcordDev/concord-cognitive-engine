@@ -14,13 +14,14 @@ import { runEngine, resolveEngineBinary, getEngine, resolveRpcEndpoint } from ".
 import { solidRequest } from "../geometry/solids.js";
 import { getMaterial } from "../materials/index.js";
 import { materialProps } from "../physics/solvers/frame-structure.js";
-import { framePoses } from "./place.js";
+import { boxHolds, framePoses, partBox } from "./place.js";
 
 const REV = ["../engines/kernels/calculix_assembly.py", "../geometry/conkay_solids_occ.py"]
   .reduce((h, f) => h.update(fs.readFileSync(new URL(f, import.meta.url))), createHash("sha256")).digest("hex").slice(0, 16);
 export const SOLID_TIMEOUT_MS = 45_000;
 const MIN_TIME_MS = 8_000;
 const MAX_CASES = 3;
+const MAX_ELEMENTS = 80_000;
 const ALL = ["x", "y", "z", "rx", "ry", "rz"];
 const fixes = (f) => (f === "fixed" ? ALL : f === "pinned" ? ALL.slice(0, 3) : Array.isArray(f) ? f : []);
 const add = (a, b) => a.map((v, i) => v + b[i]);
@@ -62,17 +63,33 @@ export function solidStressJobs(session) {
     if (pose.some((p) => !p.shift)) { refuse("the parts and the joints are not stated about one origin"); continue; }
     const shift = pose[0].shift;
     const parts = [], limits = {}, reach = {};
-    let bad = null;
+    let bad = null, perTurn = 12;
     for (const id of ids) {
       const node = graph.node(id), mat = elastic(node);
       const req = solidRequest(node, poses.get(id));
       if (!req || !mat) { bad = `${node?.name || id} has no solid or no material`; break; }
       const s = sectionSizes(node.geometry);
       reach[id] = s.across / 2;
+      // facets around a tube: the flat of the outer wall must stay well clear of the inner one
+      const d = node.geometry.outerDiameter;
+      if (d && s.thin < d) perTurn = Math.max(perTurn, Math.min(48, Math.ceil(Math.PI / Math.acos(1 - (0.6 * s.thin) / d))));
       limits[id] = mat.fy;
-      parts.push({ ...req, E: mat.E, nu: mat.nu ?? 0.3, size: Math.min(Math.max(3 * s.thin, s.across / 6), s.across / 2 + s.thin) });
+      parts.push({ ...req, E: mat.E, nu: mat.nu ?? 0.3, thin: s.thin, size: Math.min(Math.max(4 * s.thin, s.across / 5), s.across / 2 + s.thin) });
     }
     if (bad) { refuse(bad); continue; }
+    // A hub, housing or gusset the plan put around a joint is what holds the parts together there.
+    const spots = fm.nodes.map((j) => add([j.x, j.y, j.z ?? 0], shift))
+      .filter((_, k) => new Set(fm.members.filter((m) => m.i === fm.nodes[k].id || m.j === fm.nodes[k].id).map((m) => m.part)).size > 1);
+    const connectors = [];
+    for (const node of graph.nodes.values()) {
+      if (ids.includes(node.id) || poses.has(node.id) || !node.geometry?.shape || !node.position) continue;
+      const box = partBox(node), mat = elastic(node), req = solidRequest(node);
+      if (!box || !req || !(mat?.E > 0) || !spots.some((p) => boxHolds(box, p))) continue;
+      const least = 2 * Math.min(...box.half);
+      connectors.push(node.name || node.id);
+      limits[node.id] = mat.fy;
+      parts.push({ ...req, E: mat.E, nu: mat.nu ?? 0.3, thin: node.geometry.wall || least, size: Math.max(least / 4, 0.001) });
+    }
     const caseIds = Object.keys(run.outputs).filter((k) => k.endsWith(".appliedLoads")).map((k) => k.slice(0, -".appliedLoads".length));
     const stiffnessOnly = new Set((fm.loadCases || []).filter((c) => c.stiffnessOnly).map((c) => c.id));
     const worst = (id) => run.outputs[`${id}.maxVonMises`]?.value || 0;
@@ -91,15 +108,17 @@ export function solidStressJobs(session) {
         }),
       };
     });
+    const held = new Set(cases.flatMap((c) => c.supports.map((x) => x.joint)));
+    const supported = [...new Set(fm.members.filter((m) => held.has(String(m.i)) || held.has(String(m.j))).map((m) => m.part))];
     const bound = new Set(cases.flatMap((c) => [...c.supports, ...c.loads].map((x) => x.joint)));
     const joints = [...at].map(([id, p]) => {
       const r = Math.max(...fm.members.filter((m) => String(m.i) === id || String(m.j) === id).map((m) => reach[m.part]), 0);
       const near = Math.min(...[...at].filter(([k]) => k !== id && bound.has(k)).map(([, q]) => dist(p, q)));
       return { id, at: p, r: bound.has(id) ? Math.min(r, 0.4 * near) : r, bound: bound.has(id) };
     }).filter((j) => j.r > 0);
-    jobs.push({ ...base, limits, fs: fm.factorOfSafety?.value ?? 1, frame: run.outputs,
+    jobs.push({ ...base, limits, connectors, fs: fm.factorOfSafety?.value ?? 1, frame: run.outputs,
       otherCases: caseIds.length - stiffnessOnly.size - chosen.length,
-      request: { parts, joints, cases, rev: REV, maxElements: 40_000, timeoutS: SOLID_TIMEOUT_MS / 1000 } });
+      request: { parts, joints, cases, supported, perTurn, rev: REV, maxElements: MAX_ELEMENTS, timeoutS: SOLID_TIMEOUT_MS / 1000 } });
   }
   return jobs;
 }
@@ -153,7 +172,7 @@ export async function solidStress(session, { run = runEngine, ready = solidEngin
         if (solid > 1e-9 && line > 1e-9) movement.push({ case: c.id, joint: l.joint, solid, frame: line, ratio: solid / line });
       }
     }
-    frames.push({ target: j.target, name: j.name, elements: o.elements, nodes: o.nodes, cases: o.cases.map((c) => c.id), otherCases: j.otherCases,
+    frames.push({ target: j.target, name: j.name, elements: o.elements, nodes: o.nodes, connectors: j.connectors, cases: o.cases.map((c) => c.id), otherCases: j.otherCases,
       movement, overYieldAtJoints: notes, where: r.via === "engine-rpc" ? "engine host" : "this server", seconds: Math.round((r.runtimeMs || 0) / 100) / 10 });
   }
   return { status: "done", engine: ["CalculiX", version].filter(Boolean).join(" "), frames, rows };

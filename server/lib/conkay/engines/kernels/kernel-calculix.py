@@ -68,7 +68,8 @@ def run_ccx(job, deck):
     scratch = os.environ.get("CONKAY_ENGINE_SCRATCH") or os.getcwd()
     with open(os.path.join(scratch, job + ".inp"), "w") as fh:
         fh.write(deck)
-    proc = subprocess.run([ccx, job], cwd=scratch, capture_output=True,
+    # one thread: see calculix_assembly.py (several threads sometimes gave wrong answers)
+    proc = subprocess.run([ccx, job], cwd=scratch, env={**os.environ, "OMP_NUM_THREADS": "1", "CCX_NPROC_STIFFNESS": "1", "CCX_NPROC_EQUATION_SOLVER": "1", "CCX_NPROC_RESULTS": "1", "OPENBLAS_NUM_THREADS": "1"}, capture_output=True,
                           text=True, timeout=600)
     dat_path = os.path.join(scratch, job + ".dat")
     if not os.path.exists(dat_path):

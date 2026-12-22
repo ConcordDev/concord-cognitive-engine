@@ -99,8 +99,9 @@ function deepSummary(deep, nameOf, prefs) {
   const frames = deep.frames.map((f) => (f.reason ? { name: f.name, reason: f.reason } : {
     name: f.name, elements: f.elements, cases: f.cases, where: f.where, seconds: f.seconds,
     notes: [
-      ...f.movement.filter((m) => m.ratio > 1.25 || m.ratio < 0.75).slice(0, 4).map((m) => `${m.case}: joint ${m.joint} moves ${show(m.solid, "m", prefs)} as solids and ${show(m.frame, "m", prefs)} as a frame of lines; trust the solids`),
+      ...f.movement.filter((m) => m.ratio > 1.25 || m.ratio < 0.75).slice(0, 4).map((m) => `${m.case}: joint ${m.joint} moves ${show(m.solid, "m", prefs)} as solids and ${show(m.frame, "m", prefs)} as a frame of lines; ${m.ratio > 5 ? "as drawn the parts barely touch where they join: add a hub, housing or gusset there" : "trust the solids"}`),
       ...f.overYieldAtJoints.slice(0, 4).map((p) => `${p.case}: ${nameOf(p.part)} reaches ${show(p.peak, "Pa", prefs)} right at a joint, over its ${show(p.yield, "Pa", prefs)} yield. A sharp modelled corner overstates this; check the weld or add a fillet`),
+      ...(f.connectors?.length ? [`${f.connectors.join(", ")} counted as solid metal joining the parts there`] : []),
       ...(f.otherCases > 0 ? [`the ${f.cases.length} worst load cases were run as solids, ${f.otherCases} milder ones were not`] : []),
     ],
   }));
