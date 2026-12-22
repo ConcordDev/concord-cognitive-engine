@@ -302,4 +302,108 @@ describe('The workbench', () => {
       await waitFor(() => expect((screen.getByLabelText('Editor') as HTMLTextAreaElement).value).toBe('# notes\n'));
     } finally { window.matchMedia = original; }
   });
+
+  it('makes, renames and deletes files from the file list', async () => {
+    answers['files-rename'] = (p) => { files[String(p.to)] = files[String(p.from)]; delete files[String(p.from)]; return ok({}); };
+    answers['files-delete'] = (p) => { delete files[String(p.path)]; return ok({}); };
+    await open();
+    const list = within(screen.getByTestId('pf-pane-files'));
+    fireEvent.click(list.getByLabelText('New file'));
+    fireEvent.change(screen.getByTestId('pf-new-file'), { target: { value: '/src/new.ts' } });
+    fireEvent.submit(screen.getByTestId('pf-new-file'));
+    await screen.findByRole('tab', { name: 'new.ts', selected: true });
+    expect(files['src/new.ts']).toBe('');
+
+    fireEvent.click(list.getByLabelText('Rename new.ts'));
+    fireEvent.change(list.getByDisplayValue('src/new.ts'), { target: { value: ' ' } });
+    fireEvent.submit(list.getByDisplayValue(''));
+    expect(await toast()).toContain('a file name cannot be empty');
+    fireEvent.click(list.getByLabelText('Rename new.ts'));
+    fireEvent.change(list.getByDisplayValue('src/new.ts'), { target: { value: 'src/kept.ts' } });
+    fireEvent.submit(list.getByDisplayValue('src/kept.ts'));
+    await screen.findByRole('tab', { name: 'kept.ts', selected: true });
+    expect(screen.queryByRole('tab', { name: 'new.ts' })).toBeNull();
+
+    fireEvent.click(await list.findByLabelText('Delete kept.ts'));
+    expect(sent('files-delete')).toEqual([]);
+    fireEvent.click(list.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(list.queryByText('kept.ts')).toBeNull());
+    expect(files['src/kept.ts']).toBeUndefined();
+  });
+
+  it('jumps to a symbol, and folds a folder away', async () => {
+    answers['symbols-outline'] = () => ok({ source: 'parser', symbols: [{ name: 'total', kind: 'variable', line: 1 }] });
+    await open();
+    fireEvent.click(await within(await screen.findByLabelText('Outline')).findByText('total'));
+    await waitFor(() => expect(monaco.reveal).toHaveBeenCalledWith(1));
+    const list = within(screen.getByTestId('pf-pane-files'));
+    fireEvent.click(list.getByText('src'));
+    expect(list.queryByText('index.ts')).toBeNull();
+    expect(list.getByText('notes.md')).toBeTruthy();
+  });
+
+  it('searches, previews a replacement before writing it, and finds TODOs', async () => {
+    answers['search-project'] = () => ok({ hits: [{ file: 'src/index.ts', line: 1, column: 5, preview: files['src/index.ts'], matchText: 'total' }] });
+    answers['replace-project'] = (p) => { if (!p.dryRun) files['src/index.ts'] = 'let sum = 1;\n'; return ok({ filesChanged: 1, totalReplacements: 1, changed: [{ path: 'src/index.ts' }] }); };
+    answers['todo-scan'] = () => ok({ todos: [{ path: 'notes.md', line: 3, tag: 'TODO', text: 'write more' }] });
+    await open();
+    await key({ code: 'Digit2', key: '2', altKey: true });
+    fireEvent.change(screen.getByTestId('pf-search'), { target: { value: 'total' } });
+    expect(await screen.findByText('1 result')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Aa' }));
+    await waitFor(() => expect(sent('search-project').at(-1)).toMatchObject({ query: 'total', caseSensitive: true }));
+    fireEvent.change(screen.getByLabelText('Replace with'), { target: { value: 'sum' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect((screen.getByLabelText('Editor') as HTMLTextAreaElement).value).toBe('let sum = 1;\n'));
+    expect(sent('replace-project').map((p) => p.dryRun)).toEqual([true, false]);
+    fireEvent.click(screen.getByText('Scan for TODO / FIXME'));
+    fireEvent.click(await screen.findByText('write more'));
+    await screen.findByRole('tab', { name: 'notes.md', selected: true });
+  });
+
+  it('commits, branches, stashes and discards, saying what happened each time', async () => {
+    let status = { branch: 'main', branches: ['main', 'try'], modified: ['src/index.ts'], staged: [] as string[], head: null as string | null, clean: false };
+    const log: Record<string, unknown>[] = [];
+    answers['git-status'] = () => ok(status);
+    answers['git-log'] = () => ok({ log });
+    answers['git-stash-list'] = () => ok({ stashes: status.clean ? [{ id: 's1', message: 'Stash 10:00', createdAt: '' }] : [] });
+    answers['git-diff'] = () => ok({ hunks: [{ type: 'del', text: 'let total = 1;', oldLine: 1 }, { type: 'add', text: 'let total = 9;', newLine: 1 }] });
+    answers['git-stage'] = () => { status = { ...status, staged: status.modified, modified: [] }; return ok({}); };
+    answers['git-commit'] = (p) => { log.push({ id: 'c1', number: 'C-1', message: p.message, paths: status.staged, branch: status.branch, committedAt: '2026-12-01T00:00:00Z', parent: null }); status = { ...status, staged: [] }; return ok({ commit: {} }); };
+    answers['git-checkout'] = (p) => { status = { ...status, branch: String(p.branch) }; return ok({}); };
+    answers['git-branch-create'] = (p) => { status = { ...status, branch: String(p.name), branches: [...status.branches, String(p.name)] }; return ok({}); };
+    answers['git-stash'] = () => { status = { ...status, modified: [], clean: true }; return ok({}); };
+    answers['git-stash-pop'] = () => no('conflict', 'That stash no longer fits.');
+    answers['git-discard'] = () => ok({});
+    answers['git-merge'] = () => ok({});
+    await open();
+    await key({ code: 'Digit3', key: '3', altKey: true });
+    const pane = within(await screen.findByTestId('pf-pane-changes'));
+    fireEvent.click(await pane.findByText('src/index.ts'));
+    expect(await screen.findByText(/let total = 9;/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Editor' }));
+
+    fireEvent.click(pane.getByLabelText('Discard changes to src/index.ts'));
+    expect(sent('git-discard')).toEqual([]);
+    fireEvent.click(pane.getByRole('button', { name: 'Discard' }));
+    expect(await pane.findByText('Restored src/index.ts.')).toBeTruthy();
+
+    fireEvent.change(pane.getByLabelText('Commit message'), { target: { value: ' Raise the total ' } });
+    fireEvent.submit(pane.getByLabelText('Commit message'));
+    expect(await pane.findByText('Raise the total')).toBeTruthy();
+    expect(sent('git-stage')).toHaveLength(1);
+    await waitFor(() => expect((pane.getByLabelText('Commit message') as HTMLTextAreaElement).value).toBe(''));
+
+    fireEvent.click(pane.getByLabelText('Merge try into main'));
+    expect(await pane.findByText('Merged try.')).toBeTruthy();
+    fireEvent.click(pane.getByRole('button', { name: 'try' }));
+    expect(await pane.findByText('On try.')).toBeTruthy();
+    fireEvent.change(pane.getByLabelText('New branch name'), { target: { value: 'idea' } });
+    fireEvent.submit(pane.getByLabelText('New branch name'));
+    await waitFor(() => expect(pane.getByTestId('pf-branch').textContent).toBe('idea'));
+    fireEvent.click(pane.getByRole('button', { name: 'Stash' }));
+    fireEvent.click(await pane.findByRole('button', { name: 'Pop' }));
+    expect(await pane.findByText('That stash no longer fits.')).toBeTruthy();
+  });
 });
