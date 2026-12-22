@@ -38,6 +38,21 @@ anywhere on that host (system Python and the cad-occ venv both fail
 installed alongside OCP; chemistry tiers are honestly
 `NOT_COMPUTED` there until step 2 below runs.
 
+## Engines a build can use
+
+`calculix` (stress in the real solids), `pybamm` (`battery.pack`), `phreeqc`
+(`chem.water`) and, through `engine.run`, any other installed engine's own
+operations. On a compute machine:
+
+```sh
+for e in pybamm:pybamm phreeqc:phreeqpython rdkit:rdkit; do
+  python3 -m venv /opt/concord-engines/${e%%:*}
+  /opt/concord-engines/${e%%:*}/bin/pip install ${e##*:}
+done
+```
+
+An engine that is missing is listed on the build under "Not checked".
+
 ## Priority engines
 
 ### 1. occ — OpenCascade (pin cadquery-ocp 8.0.1.1.0)
@@ -192,3 +207,16 @@ nesting with kerf/spacing/margin, utilization, overlap-free check,
 and R12 DXF (SHEET/CUT/TEXT, the shop-output convention). Every
 dimensional input is unit-explicit; bare numbers refuse. Pins:
 `server/tests/conkay-phase3-engines-cam.test.js`.
+
+## A whole compute machine in one go (Ubuntu)
+
+```sh
+sudo apt-get install -y git
+git clone --depth 1 --filter=blob:none --sparse https://github.com/ConcordDev/concord-cognitive-engine
+cd concord-cognitive-engine && git sparse-checkout set server/lib/conkay server/scripts
+sudo bash server/scripts/conkay-engine-host-setup.sh
+```
+
+It installs CalculiX, PyBaMM, PHREEQC and RDKit, checks each on a known answer,
+starts the engine host at boot as its own user, and prints the two settings for
+the Concord server. Run it again after `git pull` to update.

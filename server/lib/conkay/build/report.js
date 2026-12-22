@@ -67,7 +67,7 @@ function toSI(value, unit) {
   return { si: p.offset ? value * p.factor + p.offset : value * p.factor, dim: p.dim };
 }
 
-const show = (value, unit, prefs) => {
+export const show = (value, unit, prefs) => {
   const s = toSI(value, unit);
   if (!s) return Number.isFinite(value) ? `${Number(value.toPrecision(4))} ${unit || ""}`.trim() : String(value);
   if (s.dim === "ratio" || /fraction/.test(s.dim)) return `${Number((s.si * 100).toPrecision(3))} %`;
@@ -77,6 +77,11 @@ const show = (value, unit, prefs) => {
     const t = s.si;
     return t >= 7200 ? `${Number((t / 3600).toPrecision(3))} h` : t >= 120 ? `${Number((t / 60).toPrecision(3))} min` : `${Number(t.toPrecision(3))} s`;
   }
+  // batteries are talked about in Wh, temperatures in degrees
+  if (unit === "Wh" && !prefs.energy) return `${Number(value.toPrecision(4))} Wh`;
+  if (s.dim === "temperature" && !prefs.temperature) return `${Number((s.si - 273.15).toFixed(1))} °C`;
+  if (s.dim === "length" && !prefs.length && Math.abs(s.si) >= 1e-5 && Math.abs(s.si) < 1e-3) return `${Number((s.si * 1000).toPrecision(3))} mm`;
+  if (s.dim === "time") return formatAmount(s.si, s.dim, prefs.time).replace(/ \([^)]*\)$/, "");
   // "74 mm (74 mm)": the person's unit is the display unit, so say it once
   return formatAmount(s.si, s.dim, prefs[s.dim]).replace(/^(.+?) \(\1\)$/, "$1");
 };

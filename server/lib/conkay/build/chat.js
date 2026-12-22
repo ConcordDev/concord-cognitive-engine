@@ -6,6 +6,7 @@
 // taken from the client's text) and two tools:
 //   conkay_build_edit  — words → exact edits of listed values; every solver re-runs
 //   conkay_build_size  — which sizes may change and their bounds; the solvers size it
+//   conkay_build_make  — how to make it; conkay_build_measured — the real thing against the prediction
 //   conkay_build_uncertainty — how sure every check is (Monte Carlo; read-only)
 // Kay picks WHAT changes. The numbers that come back are solver outputs.
 
@@ -31,6 +32,8 @@ export function openBuildHint(db, buildId, userId) {
       `When they ask for a change no listed value makes (add a brace, a second shelf, wheels, a lid; a different section or layout), call conkay_build with buildId ${b.id} and the change in their own words: the design is re-planned around it and checked again.`,
       "When they ask you to make it pass, make it lighter, or size it, call conkay_build_size with buildId and variables: the SIZE ids (lengths) that may change, each with min and max (or a stock list of buyable sizes). You choose WHAT may change and sensible bounds; the solvers find the sizes. Keep layout lengths (spans, heights) fixed unless they asked.",
       "When they ask how sure you are, how safe it is, or how likely it is to fail, call conkay_build_uncertainty with buildId (and loadCoV if they said how much the load varies, e.g. 0.2 for ±20 %). It re-runs every solver over real scatter; report its probabilities with their intervals.",
+      `When they ask how to make it, what to buy, what it costs, or for files to print or cut, call conkay_build_make with buildId ${b.id}.`,
+      "When they say what the real thing did (it sagged 4 mm, it weighs 9 kg, it got to 60 °C), call conkay_build_measured with buildId: first without a quantity to see the ids, then with the one that fits. If a photo shows the reading, read the number from it and say it back before you use it. Never change the design from a measurement until they pick the cause.",
       "Report only what the tool returned: which values changed, which checks pass or fail now, the mass before and after. Never state a number the tool did not return. For an unrelated new object, use conkay_build.",
     ].filter(Boolean).join("\n"),
   };

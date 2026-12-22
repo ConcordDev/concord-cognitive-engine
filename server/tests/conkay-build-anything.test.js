@@ -15,7 +15,8 @@ test("every catalogue example compiles and its own solver runs on it", () => {
     robotics: "robotics.limb-torque", "aero-vehicle": "aero.drag-buildup", "vehicle-performance": "vehicle.top-speed", "vehicle-package": "package.seat-count",
     "structural-members": "beam.fea", "cad-geometry": "geometry.clearance", "materials-formulation": "material.composition-check",
     "electrical-systems": "electrical.budget", electromagnetics: "em.fdtd", "thermal-fluid-systems": "vessel.h2-permeation",
-    "durability-process": "joint.fatigue", "safety-requirements": "safety.single-failure" };
+    "durability-process": "joint.fatigue", "safety-requirements": "safety.single-failure",
+    battery: "battery.pack", "water-chemistry": "chem.water", "science-engine": "engine.run" };
   for (const f of FAMILIES) {
     const c = checkPlan({ design: { id: f.id, name: f.id }, ...f.example });
     assert.equal(c.ok, true, `${f.id}: ${JSON.stringify(c.errors)}`);

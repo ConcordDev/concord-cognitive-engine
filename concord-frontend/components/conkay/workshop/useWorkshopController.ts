@@ -243,6 +243,11 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
       setBuildBusy(false);
     }
   }, []);
+  /** Put a build the server re-checked on the table: its report, and its parts when it has any. */
+  const showBuild = useCallback((art: ChatArtifact) => {
+    setBuild(art);
+    setViewMesh(art.kind === 'mesh' && Array.isArray(art.positions) && art.positions.length >= 9 ? art : null);
+  }, []);
   const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const editBuild = useCallback(async (edits: Array<{ id: string; value: string }>): Promise<{ ok: boolean; errors?: string[] }> => {
     const id = buildRef.current?.buildId;
@@ -857,7 +862,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     guest, router, pathname, params, workspaceId, workspaceName,
     ws, inputs, setInputs, result, materials, status,
     section, setSection, workspaces, workspacesError, goWorkspace, createWorkspace,
-    refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, buildError,
+    refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, showBuild, buildError,
     keeping, runs, recordRun, view, setView, display, setDisplay, showDims, setShowDims,
     queue, cancelQueued, blank, setBlank, table, newDesign, openSavedModel, openShowcase,
     paramsOpen, setParamsOpen, mobileTab, setMobileTab, speak,

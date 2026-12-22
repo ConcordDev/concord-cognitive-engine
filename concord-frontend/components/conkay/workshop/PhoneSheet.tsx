@@ -40,7 +40,7 @@ export function PhoneSheet({ summary, tone, tabs, tab, onTab, open, onOpen }: {
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   if (!current) return null;
   return (
-    <div data-testid="phone-sheet" data-open={open} className={cn('ws-glass flex min-h-0 shrink-0 flex-col rounded-xl', open ? 'h-[46%]' : '')}>
+    <div data-testid="phone-sheet" data-open={open} onKeyDown={(e) => { if (open && e.key === 'Escape') onOpen(false); }} className={cn('ws-glass flex min-h-0 shrink-0 flex-col rounded-xl', open ? 'h-[46%]' : '')}>
       <button
         type="button" data-testid="phone-sheet-handle" aria-expanded={open} aria-controls="phone-sheet-body"
         className="relative flex min-h-[48px] w-full touch-none items-center gap-2 px-4 pt-1.5 text-left"

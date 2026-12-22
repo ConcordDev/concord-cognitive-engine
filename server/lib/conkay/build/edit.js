@@ -58,6 +58,14 @@ export function listParameters(ir) {
     scalar(["cooling", "startTemperature"], "drink starts at", "temperature");
     scalar(["cooling", "fill"], "filled (fraction)", "ratio");
     (n.props?.tipping?.masses || []).forEach((m, i) => { if (m?.mass != null && typeof m.mass !== "object") out.push({ id: pid(n.id, ["props", "tipping", "masses", i, "mass"]), node: n.id, nodeName: name, path: ["props", "tipping", "masses", i, "mass"], label: `${m.name || `carried mass ${i + 1}`} (mass)`, value: String(m.mass), dim: "mass" }); });
+    scalar(["batteryPack", "power"], "power drawn", "power");
+    scalar(["batteryPack", "series"], "cells in series", "ratio");
+    scalar(["batteryPack", "parallel"], "cells in parallel", "ratio");
+    scalar(["batteryPack", "ambient"], "air around the pack", "temperature");
+    if (n.props?.batteryPack && n.props.batteryPack.health == null) out.push({ id: pid(n.id, ["props", "batteryPack", "health"]), node: n.id, nodeName: name, path: ["props", "batteryPack", "health"], label: "capacity left (fraction of new)", value: "1", dim: "ratio", unset: true });
+    else scalar(["batteryPack", "health"], "capacity left (fraction of new)", "ratio");
+    if (n.props?.conduction?.conductivity?.value != null) scalar(["conduction", "conductivity", "value"], "conductivity", "thermal_conductivity");
+    (n.props?.waterChemistry?.solutes || []).forEach((s, i) => { for (const [k, dim] of [["mass", "mass"], ["concentration", "mass_concentration"], ["amount", "amount"]]) if (s?.[k] != null && typeof s[k] !== "object") out.push({ id: pid(n.id, ["props", "waterChemistry", "solutes", i, k]), node: n.id, nodeName: name, path: ["props", "waterChemistry", "solutes", i, k], label: `${s.salt}`, value: String(s[k]), dim }); });
     const fm = n.props?.frameModel;
     if (fm && Array.isArray(fm.loadCases)) {
       fm.loadCases.forEach((c, ci) => {
@@ -78,10 +86,10 @@ export function listParameters(ir) {
   return out;
 }
 
-function setPath(obj, path, value) {
+function setPath(obj, path, value, unset = false) {
   let o = obj;
   for (let i = 0; i < path.length - 1; i++) { o = o?.[path[i]]; if (o == null) return false; }
-  if (!(path[path.length - 1] in o)) return false;
+  if (!unset && !(path[path.length - 1] in o)) return false;
   o[path[path.length - 1]] = value;
   return true;
 }
@@ -115,7 +123,7 @@ export function applyEdits(ir, edits) {
         if (was.ok && was.si < 0) value = `-${raw}`;
       }
     }
-    if (!setPath(next.nodes.find((n) => n.id === p.node), p.path, value)) { errors.push(`${p.nodeName} ${p.label}: could not be set`); continue; }
+    if (!setPath(next.nodes.find((n) => n.id === p.node), p.path, value, p.unset)) { errors.push(`${p.nodeName} ${p.label}: could not be set`); continue; }
     applied.push({ id: p.id, node: p.node, label: p.label, from: p.value, to: String(value) });
     if (p.path.join(".") === "geometry.length") followMemberLength(next, p.node, value, applied);
   }

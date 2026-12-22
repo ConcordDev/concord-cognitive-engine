@@ -169,7 +169,7 @@ export const conduction1d = registerSolver({
     if (lim?.si > 0) margins.push({ check: "peak temperature ≤ limit", demand: Tmax, capacity: lim.si, unit: "K", basis: lim.source || "stated" });
     return {
       inputs: { conductivity: { value: k.si, unit: "W/(m·K)", source: k.source || null }, length: { value: o.L, unit: "m" } },
-      outputs: { maxTemperature: { value: Tmax, unit: "K" }, minTemperature: { value: Tmin, unit: "K" }, heatIn: { value: res.heatIn, unit: "W" } },
+      outputs: { maxTemperature: { value: Tmax, unit: "K", above: Math.min(...[left, right].map((b) => b.T ?? b.Tinf ?? Infinity)) }, minTemperature: { value: Tmin, unit: "K" }, heatIn: { value: res.heatIn, unit: "W" } },
       margins, warnings: margins.length ? [] : ["no temperature limit was stated, so the temperatures are computed but not checked"],
       assumptions: ["steady 1-D conduction with constant conductivity"],
     };

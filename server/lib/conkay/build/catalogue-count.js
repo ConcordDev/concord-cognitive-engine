@@ -9,7 +9,7 @@
 // index.js; 113 untaught; 33 direct-call solvers with no route. The lens
 // surface counted 168 because bracket.plate registered only via the
 // domain file; it now registers in index.js and is taught, so the one
-// count is 168 total = 135 graph-capable (all taught) + 33 direct.
+// count is 171 total = 138 graph-capable (all taught) + 33 direct.
 
 import { FAMILIES, taughtSolverIds, DIRECT_CALL_EXCEPTIONS } from "./catalogue.js";
 import { listSolvers, getSolver } from "../physics/registry.js";

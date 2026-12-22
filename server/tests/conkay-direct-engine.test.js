@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "../lib/conkay/index.js"; // registers solvers
-// bracket.plate registers via index.js — registry is 168 on every path.
+// bracket.plate registers via index.js — registry is 171 on every path.
 import { solveDirect, directCatalogue, directSchema, DIRECT_SCHEMAS } from "../lib/conkay/compose/direct.js";
 import { runChain, validateChain, solverCatalogue, composeCatalogueText, CHECKS } from "../lib/conkay/compose/chain.js";
 import { listTieredSolvers, engineAvailability, selectTier, ENGINE_TIERS, ENGINE_TIER_EXCEPTIONS } from "../lib/conkay/select.js";
@@ -20,10 +20,10 @@ test("inventory counted at source: 33 direct, 0 unreachable, catalogue reachabil
   assert.equal(c.counts.direct, 33);
   assert.equal(c.counts.unreachableDirect, 0);
   assert.equal(c.counts.direct + c.counts.plannerTaught + c.counts.graph, c.counts.total);
-  assert.equal(c.counts.total, 168);
-  assert.equal(c.counts.plannerTaught, 135); // taughtSolverIds at source, not the stale hardcoded 21
+  assert.equal(c.counts.total, 171);
+  assert.equal(c.counts.plannerTaught, 138); // taughtSolverIds at source, not the stale hardcoded 21
   assert.equal(c.counts.graph, 0); // graph-capable but untaught
-  assert.equal(c.counts.graphCapable, 135);
+  assert.equal(c.counts.graphCapable, 138);
   assert.equal(c.counts.chainableChecks, 18); // 8 base + 8 props + von-mises + gci
   for (const s of c.solvers) assert.ok(["direct", "planner-taught", "graph"].includes(s.reachability), s.id);
   assert.ok(!JSON.stringify(c).includes("graph-or-direct"));

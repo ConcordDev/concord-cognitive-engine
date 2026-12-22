@@ -94,7 +94,7 @@ function _agentTodayBlock(opts = {}) {
 const AGENT_MAX_TURNS = 8;
 // conkay_design hands these to the planner (conkay_build): sections it has no solver for, and
 // (the other way) a request that really starts something new while a build is open.
-import { HOLLOW_SECTION_RE, STARTS_NEW_RE } from "./conkay/agent-turn.js";
+import { HOLLOW_SECTION_RE, STARTS_NEW_RE } from "./conkay/ask-words.js";
 const MAX_TOOL_RESULT_LEN = 12_000;
 // A reply that starts with a raw tool-result block is an echo, not an answer.
 const ECHOED_TOOL_RESULT_RE = /^\s*\[TOOL_RESULT:/;
@@ -120,6 +120,8 @@ export const TOOL_REQUIRED_PARAMS = {
   conkay_build_edit: ["buildId", "edits"],
   conkay_build_size: ["buildId", "variables"],
   conkay_build_uncertainty: ["buildId"],
+  conkay_build_make: ["buildId"],
+  conkay_build_measured: ["buildId"],
   conkay_solve:      ["solver_id"],
   conkay_solver_list: [],
   conkay_engine_list: [],
@@ -337,6 +339,8 @@ Available tools (with one working example each):
   Example: [TOOL_CALL: {"tool": "conkay_build", "params": {"brief": "a 3 ft pine wall shelf that holds 40 lb of books"}}]
 - conkay_build_edit: Change values on the person's open build (only the ids listed for it) and re-run every check. Params: {"buildId": "bld_...", "edits": [{"id": "<value id>", "value": "<value in any unit>"}]}
 - conkay_build_uncertainty: How sure the open build's checks are: re-runs every solver over sampled material scatter (cited), load scatter and size tolerance; returns per check the 5–95 % utilization range and the probability it is not met, as written and with safety factors at 1. Read-only. Params: {"buildId": "bld_...", "loadCoV"?: 0.1, "dimensionCoV"?: 0.01, "samples"?: 1000}
+- conkay_build_make: How to make the open build: each part and how it is made, bars to buy and cuts, print and cut files (a zip the person downloads from the Make it section), material cost, the order to assemble it, and a load test with the movement to expect. Read-only. Params: {"buildId": "bld_..."}
+- conkay_build_measured: The person built it and measured it. Without a quantity it lists what the build predicts (ids and values). With one it compares and finds which single input would explain a difference. After THEY pick a cause, call it again with the measurementId and that cause's number to correct the design and re-run every check. Params: {"buildId": "bld_...", "quantity"?: "<id from the list>", "value"?: "4 mm", "share"?: 0.5 (part of the load that was on), "note"?: "...", "measurementId"?: "msr_...", "cause"?: 0}
 - conkay_build_size: Let ConKay's solvers size the open build: the lightest design where every check passes, varying only the size ids you name within bounds (or stock sizes). Params: {"buildId": "bld_...", "variables": [{"id": "<size id>", "min": "3 mm", "max": "25 mm"} | {"id": "<size id>", "stock": ["1/4 in", "3/8 in", "1/2 in"]}]}
 - conkay_design: Size or check a structural part (beam, cantilever, I-beam, bracket, shaft, column) from a plain-language spec. For a car or other road vehicle it returns ConKay's vehicle concept assembly (body and tyres in 3D). For an HVAC sheet-metal duct ("a 24x12 duct with a 90 and a transition to 18 round") it runs the duct takeoff on the user's saved shop chart and returns the job sheet and what to confirm, or what is still needed: pass the user's words with every value they gave (sizes, lengths, elbow style, pressure class, seam, connector, stock sheet). For a robot (base, torso, arms, head...) or an everyday CAD object (phone stand, truss, gearbox, shelf, table, chair, enclosure) it returns a concept 3D assembly with its parts list instead. This is the tool for "make a 3D/CAD model of X", STL and printable-part asks. Runs the deterministic hand calc and FEA and checks the stated safety factor (pass/fail with margin). If the user asked for one sub-assembly (torso, arm, head, leg, hand, or a single part), set "scope" to that part so only that sub-assembly is built. Params: {"text": "the design in words, with span, load, material, supports and safety factor", "scope": "torso"}
   Example: [TOOL_CALL: {"tool": "conkay_design", "params": {"text": "steel cantilever beam 2 m long, 10 kN at the tip, safety factor of 2"}}]
@@ -1335,6 +1339,32 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         if (!r.ok) return { tool: call.tool, ok: false, error: r.error === "not_found" ? "that build is not open for this person" : (r.errors || [r.error]).join("; ") };
         const brief = (run) => run && ({ samples: run.samples, mode: run.mode, anyCheckNotMet: run.probabilityAnyNotMet, checks: run.checks.slice(0, 10).map((c) => ({ check: c.check, utilization: c.nominalUtilization, range90: [c.utilization.p05, c.utilization.p95], probabilityNotMet: c.probabilityNotMet, movedMostBy: c.driver?.input || null })), varied: run.inputs.map((i) => `${i.input}: CoV ${i.cov} (${i.source})`), notVaried: run.warnings });
         return { tool: call.tool, ok: true, key: "conkay_build_uncertainty", input, result: { asWritten: brief(r.asWritten), withoutSafetyFactors: brief(r.withoutSafetyFactors) } };
+      }
+      case "conkay_build_make":
+      case "conkay_build_measured": {
+        const p = call.params, buildId = String(p.buildId || p.id || "").slice(0, 64), db = ctx?.db || null, userId = ctx?.userId || null;
+        if (!buildId) return { tool: call.tool, ok: false, error: `${call.tool} needs the open build's id` };
+        const build = await import("./conkay/build/index.js");
+        const refuse = (r) => ({ tool: call.tool, ok: false, error: r.error === "not_found" ? "that build is not open for this person" : r.message || (r.errors || [r.error]).join("; "), ...(r.quantities ? { quantities: r.quantities.slice(0, 20) } : {}) });
+        if (call.tool === "conkay_build_make") {
+          const r = await build.makePackForBuild(db, { id: buildId, userId });
+          if (!r.ok) return refuse(r);
+          const { parts, stock, steps, test, missing, cost, totalMass, headline, ready } = r.pack;
+          return { tool: call.tool, ok: true, key: call.tool, input: { buildId }, result: { ready, headline, parts: parts.map(({ names, qty, how, stock: from, size, material, mass, notes }) => ({ names, qty, how, from, size, material, mass, notes })), barsToBuy: stock, order: steps.map((x) => x.text), loadTest: test, notInThePack: missing, materialCost: cost, totalMass } };
+        }
+        if (p.measurementId && p.cause != null) {
+          const r = await build.correctBuild(db, { id: buildId, userId, measurementId: String(p.measurementId), cause: Number(p.cause) });
+          if (!r.ok) return refuse(r);
+          return { tool: call.tool, ok: true, key: call.tool, input: { buildId, measurementId: p.measurementId, cause: p.cause }, result: { corrected: r.cause, applied: r.applied, ...build.buildToolSummary({ summary: r.summary, report: r.report }) }, artifact: r.artifact };
+        }
+        if (!p.quantity || p.value == null || p.value === "") {
+          const r = await build.measurementsForBuild(db, { id: buildId, userId });
+          return r.ok ? { tool: call.tool, ok: true, key: call.tool, input: { buildId }, result: { canMeasure: r.quantities, alreadyMeasured: r.history.slice(0, 5).map((h) => ({ headline: h.headline, corrected: h.applied?.cause || null })) } } : refuse(r);
+        }
+        const r = await build.measureBuild(db, { id: buildId, userId, quantity: p.quantity, value: p.value, share: p.share == null ? 1 : Number(p.share), note: p.note });
+        if (!r.ok) return refuse(r);
+        const { causes, ...finding } = r;
+        return { tool: call.tool, ok: true, key: call.tool, input: { buildId, quantity: p.quantity, value: p.value }, result: { ...finding, causes: causes.map(({ text, chance, settle }, i) => ({ cause: i, text, chance, settle })) } };
       }
       case "conkay_build_edit":
       case "conkay_build_size": {
@@ -2357,6 +2387,12 @@ export function formatToolResults(results) {
     }
     if (r.tool === "conkay_build_uncertainty") {
       return `[TOOL_RESULT: ${r.tool}] Report exactly these values (Monte Carlo solver outputs): for the main checks, the utilization, its 90 % range and the probability it is not met (with the interval; when no sample failed say "under" the bound, never zero), both as written and with safety factors at 1 (whether it really breaks), what moves it most, and what was NOT varied and why. Never round a probability to zero.\n${JSON.stringify(r.result).slice(0, 6000)}`;
+    }
+    if (r.tool === "conkay_build_make") {
+      return `[TOOL_RESULT: ${r.tool}] Say how to make it from exactly these values: parts and how each is made, what to buy, the order, the load test and what the pack does not cover. If ready is false, say first that the design does not pass yet and must not carry a load. The files are in the Workshop's Make it section.\n${JSON.stringify(r.result).slice(0, 9000)}`;
+    }
+    if (r.tool === "conkay_build_measured") {
+      return `[TOOL_RESULT: ${r.tool}] Report exactly these values. If there is a danger line, say it first. Give the causes with how likely each is and the check that would settle it, and ask which one it is. Never pick a cause for them. After a correction, say what changed and which checks pass or fail now.\n${JSON.stringify(r.result).slice(0, 6000)}`;
     }
     if (r.tool === "conkay_build_edit" || r.tool === "conkay_build_size") {
       return `[TOOL_RESULT: ${r.tool}] Report exactly these values (they are solver outputs, in the person's units): what changed, which checks pass or fail now${r.tool === "conkay_build_size" ? ", the mass before and after (kg), and which checks set the answer" : ""}. The updated model is shown in the Workshop.\n${JSON.stringify(r.result).slice(0, 5000)}`;

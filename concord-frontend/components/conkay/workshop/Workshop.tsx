@@ -345,7 +345,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
   );
   const reportCard = (className: string) => (
     <BuildReportCard report={report!} title={build?.title} onClose={closeBuild}
-      selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref}
+      selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} buildId={build?.buildId ?? undefined} onCorrected={c.showBuild}
       className={className} />
   );
   // Tapping a part on a phone opens its checks and sizes under the model.
@@ -431,7 +431,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
           </>
         ) : report ? (
           <div className="absolute inset-0 flex items-start justify-center overflow-y-auto px-3 pb-3 pt-11">
-            <BuildReportCard report={report} title={build?.title} onClose={closeBuild} onEdit={c.editBuild} onSize={c.sizeBuild} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} className="w-full max-w-xl" />
+            <BuildReportCard report={report} title={build?.title} onClose={closeBuild} onEdit={c.editBuild} onSize={c.sizeBuild} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} buildId={build?.buildId ?? undefined} onCorrected={c.showBuild} className="w-full max-w-xl" />
           </div>
         ) : blankTable ? (
           <div data-testid="viewport-blank" className="absolute inset-0" aria-label="Blank design table" />

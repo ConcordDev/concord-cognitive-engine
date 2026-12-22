@@ -14,7 +14,7 @@ import {
 } from '../lib/asset-gen/generate-asset.js';
 import { resolveCurrentBest, promoteVersion } from '../lib/evo-asset/registry.js';
 import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from '../lib/conkay/nextgen/agent-tool.js';
-import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild, buildStepFile, sizeSavedBuild, uncertaintyForSavedBuild } from '../lib/conkay/build/index.js';
+import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild, buildStepFile, sizeSavedBuild, uncertaintyForSavedBuild, makePackForBuild, measurementsForBuild, measureBuild, correctBuild } from '../lib/conkay/build/index.js';
 import { recordKayTurn, receiptIdsFromReport } from '../lib/conkay/nextgen/kay-turn.js';
 import { ensureConkayState, getGlb } from '../lib/conkay/durable/state-store.js';
 import { dragEdit } from '../lib/conkay/build/drag.js';
@@ -400,6 +400,54 @@ export default function createConkayDesignRouter({ requireAuth, db, state = null
       res.status(500).json({ ok: false, error: 'step_failed', message: String(e?.message || e) });
     }
   });
+
+  const userOf = (req) => req.user?.id || req.user?.userId || null;
+  const failed = (res, r) => res.status(r.error === 'not_found' ? 404 : r.error === 'already_applied' ? 409 : 422).json(r);
+  /** One handler shape for the make and measure routes: signed in, answered in words, never a stack trace. */
+  const own = (name, run) => async (req, res) => {
+    const userId = userOf(req);
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    try { await run(req, res, userId); } catch (e) {
+      console.warn(`[conkay] ${name} failed:`, e?.message || e);
+      if (!res.headersSent) res.status(500).json({ ok: false, error: `${name}_failed`, message: 'That did not work on our side. Nothing was changed.' });
+    }
+  };
+
+  /** GET /api/conkay/build/:id/make — how to make it: parts, bars and cuts, order, cost, load test. */
+  router.get('/build/:id/make', auth, own('make', async (req, res, userId) => {
+    const r = await makePackForBuild(db, { id: req.params.id, userId });
+    if (!r.ok) return failed(res, r);
+    res.json({ ok: true, id: r.id, pack: r.pack, files: r.files.map((f) => ({ name: f.name, bytes: Buffer.byteLength(f.data) })) });
+  }));
+
+  /** GET /api/conkay/build/:id/make.zip — the same with every file: build sheet, parts list, STL, DXF, STEP. */
+  router.get('/build/:id/make.zip', auth, own('make', async (req, res, userId) => {
+    const r = await makePackForBuild(db, { id: req.params.id, userId, step: true });
+    if (!r.ok) return failed(res, r);
+    const { zipPack } = await import('../lib/conkay/build/make.js');
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${r.name}-make-it.zip"`);
+    res.send(zipPack(r.files));
+  }));
+
+  /** GET /api/conkay/build/:id/measurements — what can be measured on the real thing, and what was. */
+  router.get('/build/:id/measurements', auth, own('measurements', async (req, res, userId) => {
+    const r = await measurementsForBuild(db, { id: req.params.id, userId });
+    return r.ok ? res.json(r) : failed(res, r);
+  }));
+
+  /** POST /api/conkay/build/:id/measurements — { quantity, value: "4 mm", share?, note? } */
+  router.post('/build/:id/measurements', auth, own('measure', async (req, res, userId) => {
+    const b = req.body || {};
+    const r = await measureBuild(db, { id: req.params.id, userId, quantity: b.quantity, value: b.value, share: b.share == null ? 1 : Number(b.share), note: b.note });
+    return r.ok ? res.json(r) : failed(res, r);
+  }));
+
+  /** POST /api/conkay/build/:id/correct — { measurementId, cause } (its place in the list): fix that input and re-check. */
+  router.post('/build/:id/correct', auth, own('correct', async (req, res, userId) => {
+    const r = await correctBuild(db, { id: req.params.id, userId, measurementId: req.body?.measurementId, cause: req.body?.cause });
+    return r.ok ? res.json({ ok: true, id: r.id, report: r.report, artifact: r.artifact, applied: r.applied, cause: r.cause }) : failed(res, r);
+  }));
 
   router.get('/build/:id', auth, (req, res) => {
     const userId = req.user?.id || req.user?.userId || null;

@@ -32,6 +32,7 @@
 // 1 − 0.05^(1/N) (≈ 3/N, "the rule of three"). Monte Carlo with N samples can
 // say nothing finer than that — to show a smaller probability, run more.
 
+import { KERNEL_PENDING, settleKernels } from "../cad/kernel-queue.js";
 import { listParameters, applyEdits } from "./edit.js";
 import { checkPlan } from "./planner.js";
 import { DesignGraph } from "../graph/design-graph.js";
@@ -66,8 +67,18 @@ function wilson(k, n) {
 const quantile = (sorted, q) => { if (!sorted.length) return NaN; const i = (sorted.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); };
 const sig = (n) => Number(Number(n).toPrecision(4));
 
-/** Run every solver on an IR, with material properties scaled per material. */
-function runOnce(ir, materialScale) {
+/** solveScaled, with any engine runs it queued done as well. */
+export async function solveSettled(ir, materialScale) {
+  let r = solveScaled(ir, materialScale);
+  for (let i = 0; i < 4 && r.ok && r.engine.results().some((e) => e?.status === "NOT_COMPUTED" && String(e.reason).startsWith(KERNEL_PENDING)); i++) {
+    await settleKernels();
+    r = solveScaled(ir, materialScale);
+  }
+  return r;
+}
+
+/** Every solver run once on an IR, with material properties scaled per material: { ok, engine, graph }. */
+export function solveScaled(ir, materialScale) {
   const ready = checkPlan(ir);
   if (!ready.ok) return { ok: false, errors: ready.errors };
   const built = DesignGraph.fromIR(ready.ir);
@@ -85,6 +96,13 @@ function runOnce(ir, materialScale) {
   }
   const engine = new DesignEngine(g);
   engine.runAll();
+  return { ok: true, engine, graph: g };
+}
+
+function runOnce(ir, materialScale) {
+  const run = solveScaled(ir, materialScale);
+  if (!run.ok) return run;
+  const { engine, graph: g } = run;
   const checks = [];
   for (const e of engine.results().filter((x) => !IGNORE.has(x.solver?.id))) {
     for (const m of e.margins || []) {

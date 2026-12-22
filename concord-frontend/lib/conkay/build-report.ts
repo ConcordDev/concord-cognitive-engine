@@ -83,3 +83,22 @@ export interface BuildSizing {
   message?: string;
   method?: string;
 }
+
+/** How to make a build (server/lib/conkay/build/make.js). */
+export interface BuildMakePack {
+  name: string; ready: boolean; headline: string; origin: string; totalMass: string | null;
+  parts: Array<{ ids: string[]; names: string[]; qty: number; how: string; material: string | null; stock: string | null; size: string; mass: string | null; files: string[]; notes: string[] }>;
+  stock: Array<{ material: string | null; section: string; stockLength: string; buy: number; bars: Array<{ cuts: Array<{ name: string; length: string }>; left: string }> }>;
+  steps: Array<{ n: number; part: string; text: string }>;
+  test: { none?: string; loads?: string[]; safety?: string[]; steps?: Array<{ share: number; text: string }>; stop?: string; note?: string };
+  cost: { materialUsd: number; basis: string; notPriced: string[] };
+  missing: string[];
+}
+
+/** Something this build predicts that a person can measure (server/lib/conkay/build/learn.js). */
+export interface BuildQuantity { id: string; label: string; predicted: string; partialLoad: boolean }
+export interface BuildFinding {
+  id?: string; measurementId?: string; label: string; headline: string; agrees: boolean; danger: string | null;
+  causes: Array<{ kind: string; chance: string; text: string; settle: string }>;
+  applied?: { cause: string; after: string } | null;
+}

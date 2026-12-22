@@ -74,6 +74,20 @@ export function resolveRpcEndpoint(engineId, env = process.env) {
 }
 
 let hostProbe = { key: null, at: 0, engines: new Set(), reachable: false };
+
+/**
+ * The one call out to the engine host. The address is the operator's own setting
+ * (usually a private network address, which the public-fetch guard would refuse).
+ * A redirect is an error, so the token never follows one to another machine.
+ */
+function askHost(url, token, timeoutMs, body) {
+  return fetch(url, {
+    method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
 /** Which engines the shared compute machine has installed right now (asked at most every 30 s). */
 export async function remoteEngines(env = process.env, { timeoutMs = 2500 } = {}) {
   const url = env.CONKAY_ENGINE_RPC_URL, token = env.CONKAY_ENGINE_RPC_TOKEN;
@@ -81,7 +95,7 @@ export async function remoteEngines(env = process.env, { timeoutMs = 2500 } = {}
   if (hostProbe.key !== url || Date.now() - hostProbe.at > 30_000) {
     let engines = new Set(), reachable = false;
     try {
-      const res = await fetch(new URL("/engines", url), { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(timeoutMs) });
+      const res = await askHost(new URL("/engines", url), token, timeoutMs);
       if (res.ok) { engines = new Set((await res.json()).engines); reachable = true; }
     } catch { /* off or unreachable: nothing there */ }
     hostProbe = { key: url, at: Date.now(), engines, reachable };
@@ -126,12 +140,7 @@ export async function runRemoteEngine(engineId, op, request, opts = {}) {
   const queueTimeoutMs = opts.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS;
   let res;
   try {
-    res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ engineId, op, request, queueTimeoutMs }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    res = await askHost(endpoint, token, timeoutMs, { engineId, op, request, queueTimeoutMs });
   } catch (err) {
     return refusal(engineId, entry, `engine_unavailable:${engineId}`,
       [`engine host unreachable at ${endpoint}: ${err?.cause?.code ?? err?.name ?? "network error"} — treated as absence, never a fallback`], started);
