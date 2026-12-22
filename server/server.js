@@ -35020,6 +35020,7 @@ registerHeartbeat("agent-marathon-cycle", {
 // Chat/ConKay long tasks get their own unref'd pump: the governor tick above
 // skips while the site is idle, and a background job must keep going after
 // the user closes the tab.
+import { createPdfRoute } from "./lib/research/pdf-route.js";
 import { startLongTaskPump, startLongTask as _startResearchJob, kickLongTask as _kickResearchJob, longTaskStatus as _researchJobStatus } from "./lib/long-task.js";
 startLongTaskPump({ getDb: () => STATE?.db || globalThis._concordDB });
 
@@ -60216,6 +60217,10 @@ app.get("/api/research/jobs/:id", requireAuth(), (req, res) => {
     res.status(500).json({ ok: false, error: "An unexpected error occurred" });
   }
 });
+
+// The PDF of a reference in the caller's own library, for the in-app reader.
+app.get("/api/research/references/:id/pdf", requireAuth(), createPdfRoute((userId, referenceId) =>
+  LENS_ACTIONS.get("research.reference-pdf")({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { referenceId })));
 
 // --- Heartbeat Integration for New Capabilities ---
 // These functions are called from the existing heartbeat cycle:
