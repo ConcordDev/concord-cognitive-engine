@@ -23,7 +23,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "mentor": { "name": "M", "skills": ["react", "node"], "availability": "weekly", "experience": true }, "mentee": { "name": "E", "goals": ["learn react"], "preferredSchedule": "weekly" } }, "expect": { "ok": true } },
     { "input": { "mentorName": "Ada", "menteeName": "Eve", "skills": ["rust"], "goals": ["learn rust"], "meetingFrequency": "weekly", "sessionsCompleted": 3 }, "expect": { "ok": true } },
-    { "input": { "mentor": { "skills": "Infinity", "experience": "1e999" }, "mentee": { "goals": "NaN" } }, "expect": { "ok": true } },
+    { "input": { "mentor": { "skills": "Infinity", "experience": "1e999" }, "mentee": { "goals": "NaN" } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "mentor": "nope", "mentee": 42 }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'mentorship.matchScore'. Deterministic pure compute. Accepts BOTH the explicit mentor/mentee object shape (MentorshipActionPanel pasted JSON) AND the stored-relation aliases mentorName/menteeName/skills/goals/meetingFrequency (inline page panel via useRunArtifact). matchScore bounded 0..100 by Math.min(skillOverlap/3,1)*50 + availMatch*30 + 20. POISON: non-array skills/goals coerce to [], experience truthiness only. Authored spec pinned by server/tests/mentorship-lens-macros.test.js."

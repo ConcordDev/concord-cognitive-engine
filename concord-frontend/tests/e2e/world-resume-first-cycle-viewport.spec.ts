@@ -69,7 +69,9 @@ test.describe('Resume First Cycle is fully visible at 1280x800', () => {
 async function assertClearsSidebar(page: Page, button: ReturnType<Page['getByRole']>) {
   await expect(button).toBeInViewport({ ratio: 1 });
   const box = await button.boundingBox();
-  const sidebar = await page.getByTestId('sidebar').boundingBox();
+  // Desktop nav is the fixed 4rem Rail (data-testid="rail"); the old
+  // Sidebar now renders only as the phone drawer (Sidebar mobileOnly).
+  const sidebar = await page.getByTestId('rail').boundingBox();
   const vp = page.viewportSize();
   expect(box).not.toBeNull();
   expect(sidebar).not.toBeNull();

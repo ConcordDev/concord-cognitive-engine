@@ -68,8 +68,29 @@ function fetchDispatch(db, dispatchId) {
 }
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerGoddessActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // goddess-004: dispatches live in the goddess_dispatches table,
+  // invisible to the generic export paths — register the provider
+  // so Export carries the dispatch record the panels show.
+  registerLensExportProvider("goddess", (ctx) => {
+    const db = ctx?.db;
+    if (!db) return [];
+    try {
+      const rows = db.prepare(`
+        SELECT id, world_id, tone, ecosystem_score, refusal_strength, drift_kind, body, composed_at
+        FROM goddess_dispatches ORDER BY composed_at DESC LIMIT 1000
+      `).all();
+      return rows.map((row) => ({
+        ...row,
+        name: `Dispatch ${row.id}${row.tone ? ` — ${row.tone}` : ""}`,
+        createdAt: row.composed_at || null,
+      }));
+    } catch {
+      return [];
+    }
+  });
   /**
    * detail — resolve a single dispatch by id (permalink target). Also
    * returns the immediately-prior and immediately-next dispatch in the

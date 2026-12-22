@@ -260,7 +260,8 @@ describe("message — messages send / edit / delete", () => {
     assert.equal(r.ok, true);
     assert.equal(r.result.message.body, "Hello @bob check this out");
     assert.deepEqual(r.result.message.mentions, ["bob"]);
-    assert.equal(r.result.mentionsFanout, 1);
+    // The fanout counts people actually notified (messages step 8); nobody here is called bob.
+    assert.equal(r.result.mentionsFanout, 0);
   });
 
   it("only sender can edit", () => {
@@ -476,11 +477,9 @@ describe("message — huddles", () => {
     assert.equal(start.ok, true);
     assert.equal(start.result.huddle.status, "live");
     const hid = start.result.huddle.id;
-    const join = call("huddle-join", ctxA, { huddleId: hid, handle: "bob" });
-    assert.equal(join.ok, true);
-    assert.equal(join.result.huddle.participants.length, 2);
-    const leave = call("huddle-leave", ctxA, { huddleId: hid, handle: "bob" });
-    assert.equal(leave.ok, true);
+    // The starter is already in the call (one person can't be in it twice).
+    assert.equal(start.result.huddle.participants.length, 1);
+    assert.equal(call("huddle-join", ctxA, { huddleId: hid }).ok, false);
     const end = call("huddle-end", ctxA, { huddleId: hid });
     assert.equal(end.ok, true);
     assert.equal(end.result.huddle.status, "ended");
@@ -542,20 +541,45 @@ describe("message — file sharing", () => {
 });
 
 describe("message — typing indicators + live delivery", () => {
-  it("typing-start surfaces in channel-live-state", () => {
-    const ch = firstChannel();
+  // Typing is told to the OTHER people in a conversation, never back to the typer
+  // (messages dossier step 6), so these read it as the other participant.
+  const ctxB = { actor: { userId: "user-b" }, userId: "user-b" };
+  function sharedDm() {
+    return call("channels-create", ctxA, { name: "a-b", kind: "dm", participants: ["user-b"] }).result.channel;
+  }
+
+  it("typing-start surfaces to the other participant in channel-live-state", () => {
+    const ch = sharedDm();
     call("typing-start", ctxA, { channelId: ch.id, handle: "alice" });
-    const live = call("channel-live-state", ctxA, { channelId: ch.id });
+    const live = call("channel-live-state", ctxB, { channelId: ch.id });
     assert.equal(live.ok, true);
     assert.ok(live.result.typing.includes("alice"));
+    const own = call("channel-live-state", ctxA, { channelId: ch.id });
+    assert.equal(own.result.typing.length, 0, "the typer never sees their own typing");
   });
 
   it("typing-stop clears the entry", () => {
-    const ch = firstChannel();
+    const ch = sharedDm();
     call("typing-start", ctxA, { channelId: ch.id, handle: "alice" });
     call("typing-stop", ctxA, { channelId: ch.id, handle: "alice" });
-    const live = call("channel-live-state", ctxA, { channelId: ch.id });
+    const live = call("channel-live-state", ctxB, { channelId: ch.id });
     assert.equal(live.result.typing.length, 0);
+  });
+
+  it("typing is emitted to the other members' rooms, not the typer's", () => {
+    const rooms = [];
+    globalThis._concordREALTIME = { io: { to: (room) => ({ emit: (name) => rooms.push([room, name]) }) } };
+    try {
+      const ch = sharedDm();
+      call("typing-start", ctxA, { channelId: ch.id, handle: "alice" });
+      assert.deepEqual(rooms.filter(([, n]) => n === "message:typing").map(([r]) => r), ["user:user-b"]);
+    } finally { delete globalThis._concordREALTIME; }
+  });
+
+  it("an outsider cannot type into someone else's conversation", () => {
+    const ch = sharedDm();
+    const r = call("typing-start", { actor: { userId: "outsider" }, userId: "outsider" }, { channelId: ch.id });
+    assert.equal(r.ok, false);
   });
 
   it("channel-live-state returns messages newer than sinceTs", () => {
@@ -681,7 +705,8 @@ describe("message — activity-feed privacy", () => {
   });
 
   it("the mentioned user reads their own feed (by default and by naming their own handle)", () => {
-    const ch = call("channels-create", ctxA, { name: "ops" });
+    // Mentions reach people in the conversation (messages step 8).
+    const ch = call("channels-create", ctxA, { name: "ops", participants: ["user_b"] });
     call("messages-send", ctxA, { channelId: ch.result.channel.id, body: "ping @user_b" });
     const d = call("activity-feed", ctxB);
     assert.equal(d.ok, true);
@@ -691,8 +716,10 @@ describe("message — activity-feed privacy", () => {
   });
 
   it("a username is one of the caller's own handles", () => {
-    const ch = call("channels-create", ctxA, { name: "ops2" });
-    call("messages-send", ctxA, { channelId: ch.result.channel.id, body: "hi @carol" });
+    // "carol" is a username; it resolves to her user id through the users table (step 8).
+    const ch = call("channels-create", ctxA, { name: "ops2", participants: ["user_c"] });
+    const db = { prepare: () => ({ get: (h) => (String(h).toLowerCase() === "carol" ? { id: "user_c" } : undefined) }) };
+    call("messages-send", { ...ctxA, db }, { channelId: ch.result.channel.id, body: "hi @carol" });
     const carol = { actor: { userId: "user_c", username: "carol" }, userId: "user_c" };
     const r = call("activity-feed", carol, { handle: "carol" });
     assert.equal(r.ok, true);

@@ -48,11 +48,14 @@ export function AnalysisPanel() {
   useEffect(() => {
     let live = true;
     (async () => {
-      const h = await lensRun<{ entries: HistoryEntry[] }>('database', 'query-history', { limit: 50 });
+      const h = await lensRun<{ history?: HistoryEntry[]; entries?: HistoryEntry[] }>('database', 'query-history', { limit: 50 });
       if (live && h.data.ok && h.data.result) {
-        setHistory(h.data.result.entries);
-        if (!cache.queryText && h.data.result.entries.length > 0) {
-          setQueryText(h.data.result.entries[0].sql);
+        // The server returns { history, count } — reading a
+        // non-existent entries field crashed the panel.
+        const entries = h.data.result.history ?? h.data.result.entries ?? [];
+        setHistory(entries);
+        if (!cache.queryText && entries.length > 0) {
+          setQueryText(entries[0].sql);
         }
       }
       const d = await lensRun<{ schemas: number; totalTables: number; totalRelations: number }>('database', 'schema-dashboard', {});

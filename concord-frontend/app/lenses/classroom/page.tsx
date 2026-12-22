@@ -218,6 +218,20 @@ export default function ClassroomPage() {
     } else noteRefusal('list', r);
   };
 
+  // NT-classroom-delete_ambiguous-261: the selected cohort's detail
+  // showed no delete control tied to it — Archive/Leave live on the
+  // rows, not in the detail, and neither deletes the record. The
+  // detail now carries its own two-step Delete for the selected
+  // cohort (teacher-only server-side, full cascade).
+  const removeCohort = async (cohortId: number) => {
+    const r = await macro('classroom', 'cohort-delete', { cohortId });
+    if (r?.ok) {
+      if (activeCohort === cohortId) { setActiveCohort(null); writeStoredCohort(null); }
+      noteOk('✓ Cohort deleted');
+      await refresh();
+    } else noteRefusal('list', r);
+  };
+
   const leave = async (cohortId: number) => {
     const r = await macro('classroom', 'leave_cohort', { cohortId });
     if (r?.ok) {
@@ -379,6 +393,19 @@ export default function ClassroomPage() {
                             ))}
                           </ul>
                         )}
+                    </div>
+                  )}
+                  {t && (
+                    <div className="pt-2">
+                      <StickyDeleteConfirm
+                        onConfirm={() => void removeCohort(c.id)}
+                        armLabel="Delete"
+                        confirmLabel={`Delete “${c.name}”?`}
+                        armAriaLabel={`Delete ${c.name}`}
+                        confirmAriaLabel={`Confirm delete ${c.name}`}
+                        cancelAriaLabel={`Cancel delete ${c.name}`}
+                        className="rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-zinc-300 hover:border-rose-400/40 hover:text-rose-100"
+                      />
                     </div>
                   )}
                 </section>

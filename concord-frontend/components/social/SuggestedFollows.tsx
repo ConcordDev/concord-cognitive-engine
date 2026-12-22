@@ -161,7 +161,7 @@ function SuggestedFollows({ currentUserId, onNavigateToUser, className }: Sugges
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20, height: 0, marginBottom: 0 }}
                 transition={{ duration: 0.25 }}
-                className="p-3 rounded-xl bg-lattice-deep border border-lattice-border hover:border-neon-cyan/20 transition-all"
+                className="cm-suggest p-3 rounded-2xl transition-all"
               >
                 <div className="flex items-start gap-3">
                   {/* Avatar */}
@@ -203,8 +203,8 @@ function SuggestedFollows({ currentUserId, onNavigateToUser, className }: Sugges
                           className={cn(
                             'flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all',
                             isFollowed
-                              ? 'bg-lattice-surface text-gray-400 border border-lattice-border hover:border-red-500/30 hover:text-red-400'
-                              : 'bg-neon-cyan/15 text-neon-cyan border border-neon-cyan/30 hover:bg-neon-cyan/25'
+                              ? 'bg-white/5 text-zinc-300 border border-white/10 hover:text-red-300'
+                              : 'cm-btn-primary'
                           )}
                         >
                           {isFollowed ? (

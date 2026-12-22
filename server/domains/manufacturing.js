@@ -1,7 +1,25 @@
+import { runMrp } from "../lib/ops-mrp.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { nextNumber, releaseReservation, reserveForOrder, applyProduction } from "../lib/ops-production.js";
+import { bomList, findBom, cleanLines, rollUp, explode, wouldLoop, currentVersion, parseBomCsv } from "../lib/ops-bom.js";
 export default function registerManufacturingActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
+  // saveAfterWrites() guesses writes from the action name, and "raise",
+  // "advance" and "allocate" are not on its list, so those records were only
+  // saved when some other write happened to follow. Name them here so every
+  // shop-floor write schedules the state save itself.
+  const EXPLICIT_SAVE = new Set(["andon-raise", "ncr-advance", "inventory-allocate", "work-order-release", "work-order-unrelease"]);
+  const baseRegister = registerLensAction;
+  registerLensAction = function (domain, name, handler, ...rest) {
+    if (!EXPLICIT_SAVE.has(name) || typeof handler !== "function") return baseRegister.call(this, domain, name, handler, ...rest);
+    const saving = function (...args) {
+      const res = handler.apply(this, args);
+      if (res && res.ok !== false && !res.error) saveMfg();
+      return res;
+    };
+    return baseRegister.call(this, domain, name, saving, ...rest);
+  };
   registerLensAction("manufacturing", "scheduleOptimize", (ctx, artifact, _params) => {
     const workOrders = artifact.data?.workOrders || [artifact];
     const sorted = [...workOrders].sort((a, b) => {
@@ -101,12 +119,18 @@ export default function registerManufacturingActions(registerLensAction) {
       ok: true,
       result: {
         machines,
-        source: machines.length === 0 ? "empty" : "wired-feed",
+        source: machines.length === 0 ? "empty" : "entered-by-hand",
         notes: machines.length === 0
-          ? "No machines registered yet. Register one on this board (manufacturing.machine-register), then log readings via manufacturing.iot-reading-ingest to populate it."
+          ? "Add a machine on this board, then enter readings from its card."
           : null,
       },
     };
+  });
+
+  registerLensAction("manufacturing", "mrp-run", (ctx, _artifact, _params = {}) => {
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    if (!globalThis._concordSTATE) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: runMrp(userId) };
   });
 
   registerLensAction("manufacturing", "work-orders", (ctx, _artifact, _params = {}) => {
@@ -118,9 +142,9 @@ export default function registerManufacturingActions(registerLensAction) {
       ok: true,
       result: {
         orders,
-        source: orders.length === 0 ? "empty" : "wired-feed",
+        source: orders.length === 0 ? "empty" : "entered-by-hand",
         notes: orders.length === 0
-          ? "No work orders yet. Create one on this board (manufacturing.work-order-create) to populate."
+          ? "Create one with New work order."
           : null,
       },
     };
@@ -141,7 +165,7 @@ export default function registerManufacturingActions(registerLensAction) {
           product,
           samples: [],
           source: "empty",
-          notes: "No SPC samples logged for this product. Log samples via manufacturing.spc-sample-log to populate.",
+          notes: "Enter a measurement to start the chart.",
         },
       };
     }
@@ -176,7 +200,7 @@ export default function registerManufacturingActions(registerLensAction) {
         ppm: Math.round(ppm),
         inControl,
         specSource: specSample ? "samples" : "derived",
-        source: "wired-feed",
+        source: "entered-by-hand",
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -324,7 +348,7 @@ export default function registerManufacturingActions(registerLensAction) {
           line,
           idealCycleTime: ideal,
           status: "idle",
-          availability: 0,
+          availability: null, // no readings yet: unknown, not 0%
           performance: null,
           quality: null,
           oee: null,
@@ -367,7 +391,7 @@ export default function registerManufacturingActions(registerLensAction) {
       const id = nid("wo");
       const order = {
         id,
-        number: `WO-${id.slice(3).toUpperCase()}`,
+        number: nextNumber(uid(ctx), "wo", "WO") || `WO-${id.slice(3).toUpperCase()}`,
         product,
         quantity,
         quantityProduced: 0,
@@ -375,6 +399,9 @@ export default function registerManufacturingActions(registerLensAction) {
         status: "queued",
         dueDate,
         assignedTo: null,
+        bomVersion: (findBom(uid(ctx), product) || {}).currentVersion || null,
+        reserved: {},
+        released: false,
         machine: params.machine == null || String(params.machine).trim() === "" ? null : String(params.machine).trim(),
       };
       getList(s.workOrders, uid(ctx)).push(order);
@@ -388,11 +415,12 @@ export default function registerManufacturingActions(registerLensAction) {
       const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
       const id = String(params.id ?? "").trim();
       if (!id) return { ok: false, error: "id required" };
-      // Status and produced quantity are independent updates; either or
-      // both may be supplied. A status-only call behaves exactly as before.
+      // Status, produced quantity and (while queued) the order's own fields are
+      // independent updates; any may be supplied.
       const hasStatus = params.status != null && String(params.status).trim() !== "";
       const hasQty = params.quantityProduced != null;
-      if (!hasStatus && !hasQty) return { ok: false, error: "nothing to update: pass status or quantityProduced" };
+      const hasEdit = ["product", "quantity", "priority", "dueDate"].some((k) => params[k] !== undefined);
+      if (!hasStatus && !hasQty && !hasEdit) return { ok: false, error: "nothing to update: pass status, quantityProduced, or a field to edit" };
       let status = null;
       if (hasStatus) {
         status = String(params.status).trim();
@@ -404,8 +432,55 @@ export default function registerManufacturingActions(registerLensAction) {
         if (qty == null || qty < 0) return { ok: false, error: "quantityProduced must be a finite number >= 0" };
       }
       // Caller-scoped: another user's id is not found. Do not read their list.
-      const order = getList(s.workOrders, uid(ctx)).find((o) => o.id === id);
+      const userId = uid(ctx);
+      const order = getList(s.workOrders, userId).find((o) => o.id === id);
       if (!order) return { ok: false, error: "not found" };
+
+      // Edits to what is being made are only allowed before work starts.
+      const edits = {};
+      if (hasEdit) {
+        if (order.status !== "queued" || order.quantityProduced > 0) return { ok: false, error: `${order.number} has started; product, quantity, priority and due date can only be changed while it is queued` };
+        if (params.product !== undefined) {
+          const p = String(params.product ?? "").trim();
+          if (!p) return { ok: false, error: "product required" };
+          edits.product = p;
+        }
+        if (params.quantity !== undefined) {
+          const q = finiteInput(params.quantity);
+          if (q == null || q <= 0) return { ok: false, error: "quantity must be a finite number > 0" };
+          edits.quantity = q;
+        }
+        if (params.priority !== undefined) {
+          const pr = String(params.priority ?? "").trim().toLowerCase();
+          if (!WO_PRIORITIES.has(pr)) return { ok: false, error: "priority must be low, medium, high, or urgent" };
+          edits.priority = pr;
+        }
+        if (params.dueDate !== undefined) {
+          const raw = String(params.dueDate ?? "").trim();
+          if (raw && !Number.isFinite(Date.parse(raw))) return { ok: false, error: "dueDate must be a valid date" };
+          edits.dueDate = raw || null;
+        }
+      }
+
+      // Production moves stock. Work it out against the new quantity first;
+      // a refusal here changes nothing.
+      const newQuantity = edits.quantity ?? order.quantity;
+      let note = null;
+      let stock = null;
+      if (hasQty) {
+        const delta = qty - order.quantityProduced;
+        const probe = { ...order, quantity: newQuantity };
+        stock = applyProduction(userId, probe, delta);
+        if (stock.error) return { ok: false, error: stock.error };
+        order.reserved = probe.reserved;
+        note = stock.note || null;
+      }
+      if (Object.keys(edits).length) {
+        const changesPlan = (edits.product !== undefined && edits.product !== order.product) || (edits.quantity !== undefined && edits.quantity !== order.quantity);
+        if (changesPlan && order.released) { releaseReservation(userId, order); order.reservationCleared = true; }
+        Object.assign(order, edits);
+        if (edits.product !== undefined) order.bomVersion = (findBom(userId, order.product) || {}).currentVersion || null;
+      }
       if (hasStatus) order.status = status;
       if (hasQty) order.quantityProduced = qty;
       // S2 re-pass remainder: status follows production when the caller
@@ -418,11 +493,44 @@ export default function registerManufacturingActions(registerLensAction) {
         if (qty >= order.quantity) order.status = "complete";
         else if (qty > 0 && order.status !== "on_hold") order.status = "in_progress";
       }
+      let warning = null;
+      if (order.status === "complete") {
+        if (order.quantityProduced < order.quantity) warning = `${order.number} was marked complete with ${order.quantityProduced} of ${order.quantity} recorded, so no stock moved for the rest.`;
+        if (order.released) releaseReservation(userId, order);
+      }
       order.updatedAt = new Date().toISOString();
+      saveMfg();
+      return { ok: true, result: { order, ...(stock?.moved ? { stock } : {}), ...(note ? { note } : {}), ...(warning ? { warning } : {}) } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "work-order-release", (ctx, _a, params = {}) => {
+    try {
+      const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = uid(ctx);
+      const order = getList(s.workOrders, userId).find((o) => o.id === String(params.id ?? "").trim());
+      if (!order) return { ok: false, error: "not found" };
+      const r = reserveForOrder(userId, order, params.allowShort === true);
+      if (r.error) return { ok: false, error: r.error, ...(r.shortages ? { shortages: r.shortages } : {}) };
+      order.updatedAt = new Date().toISOString();
+      saveMfg();
+      return { ok: true, result: { order, reserved: r.reserved, shortages: r.shortages } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "work-order-unrelease", (ctx, _a, params = {}) => {
+    try {
+      const s = getMfgState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = uid(ctx);
+      const order = getList(s.workOrders, userId).find((o) => o.id === String(params.id ?? "").trim());
+      if (!order) return { ok: false, error: "not found" };
+      if (!order.released) return { ok: false, error: `${order.number} is not released` };
+      releaseReservation(userId, order);
       saveMfg();
       return { ok: true, result: { order } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
+
 
   registerLensAction("manufacturing", "spc-sample-log", (ctx, _a, params = {}) => {
     try {
@@ -606,7 +714,7 @@ export default function registerManufacturingActions(registerLensAction) {
       if (!machineId) return { ok: false, error: "machineId required" };
       const list = getList(s.iotReadings, `${uid(ctx)}::${machineId}`);
       if (list.length === 0) {
-        return { ok: true, result: { machineId, source: "empty", readings: [], notes: "No IoT readings for this machine yet. Ingest a reading via manufacturing.iot-reading-ingest to populate." } };
+        return { ok: true, result: { machineId, source: "empty", readings: [], notes: "Enter a reading by hand to start this machine's history." } };
       }
       const latest = list[list.length - 1];
       const downtimeReasons = {};
@@ -629,7 +737,7 @@ export default function registerManufacturingActions(registerLensAction) {
           downtimeReasons: Object.entries(downtimeReasons).map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
           latest,
           readings: list.slice(-60),
-          source: "wired-feed",
+          source: "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -744,10 +852,15 @@ export default function registerManufacturingActions(registerLensAction) {
       if (lots.some((l) => l.lotNumber === lotNumber)) return { ok: false, error: "lot already registered" };
       const parentLots = Array.isArray(params.parentLots) ? params.parentLots.map(String) : [];
       if (parentLots.includes(lotNumber)) return { ok: false, error: "a lot cannot be its own parent" };
+      const skuKey = String(params.sku ?? "").trim();
+      if (skuKey && !(getList(s.inventory, uid(ctx)).some((x) => x.sku === skuKey))) {
+        return { ok: false, error: `${skuKey} is not in stock; add the SKU first` };
+      }
       const lot = {
         id: nid("lot"),
         lotNumber,
         material,
+        sku: skuKey || null,
         kind: params.kind || "raw_material", // raw_material | wip | finished_good
         quantity: Number(params.quantity) || 0,
         supplier: params.supplier || null,
@@ -905,7 +1018,7 @@ export default function registerManufacturingActions(registerLensAction) {
           openCount: open.length,
           criticalOpen: open.filter((a) => a.severity === "critical").length,
           avgResponseSeconds,
-          source: alerts.length === 0 ? "empty" : "wired-feed",
+          source: alerts.length === 0 ? "empty" : "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -970,7 +1083,7 @@ export default function registerManufacturingActions(registerLensAction) {
       let ncrs = getList(s.ncrs, uid(ctx));
       if (params.stage) ncrs = ncrs.filter((n) => n.stage === params.stage);
       const open = ncrs.filter((n) => n.stage !== "closed").length;
-      return { ok: true, result: { ncrs, count: ncrs.length, openCount: open, source: ncrs.length === 0 ? "empty" : "wired-feed" } };
+      return { ok: true, result: { ncrs, count: ncrs.length, openCount: open, source: ncrs.length === 0 ? "empty" : "entered-by-hand" } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
@@ -1029,7 +1142,7 @@ export default function registerManufacturingActions(registerLensAction) {
           plans: annotated,
           overdueCount: annotated.filter((p) => p.state === "overdue").length,
           dueSoonCount: annotated.filter((p) => p.state === "due_soon").length,
-          source: plans.length === 0 ? "empty" : "wired-feed",
+          source: plans.length === 0 ? "empty" : "entered-by-hand",
         },
       };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
@@ -1064,6 +1177,11 @@ export default function registerManufacturingActions(registerLensAction) {
       const items = getList(s.inventory, uid(ctx));
       const item = items.find((x) => x.sku === params.sku);
       if (!item) return { ok: false, error: "sku not found" };
+      const woKey = String(params.workOrderId ?? "").trim();
+      if (woKey) {
+        const wo = getList(s.workOrders, uid(ctx)).find((o) => o.id === woKey || o.number === woKey);
+        if (wo && wo.status === "complete") return { ok: false, error: `${wo.number} is already complete; nothing can be allocated to it` };
+      }
       const qty = Number(params.quantity);
       if (!(qty > 0)) return { ok: false, error: "quantity must be > 0" };
       const available = item.onHand - item.allocated;
@@ -1093,9 +1211,92 @@ export default function registerManufacturingActions(registerLensAction) {
           totalValue: Math.round(enriched.reduce((t, x) => t + x.value, 0) * 100) / 100,
           belowReorderCount: enriched.filter((x) => x.belowReorder).length,
           wipCount: enriched.filter((x) => x.kind === "wip").length,
-          source: items.length === 0 ? "empty" : "wired-feed",
+          source: items.length === 0 ? "empty" : "entered-by-hand",
         },
       };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  // ─── Saved BOMs: versions, scrap %, sub-assemblies, cost roll-up ───────
+  function bomSummary(userId, bom) {
+    const r = rollUp(userId, bom.product);
+    return { id: bom.id, product: bom.product, name: bom.name, currentVersion: bom.currentVersion, versionCount: bom.versions.length, lineCount: currentVersion(bom).lines.length, unitCost: r?.error ? null : r.unitCost, problem: r?.error || null, updatedAt: bom.updatedAt };
+  }
+
+  function saveBomLines(ctx, params, rawLines) {
+    const userId = uid(ctx);
+    if (!bomList(userId)) return { ok: false, error: "STATE unavailable" };
+    const product = String(params.product ?? "").trim();
+    if (!product) return { ok: false, error: "Product is required" };
+    const cleaned = cleanLines(rawLines);
+    if (cleaned.error) return { ok: false, error: cleaned.error };
+    if (cleaned.lines.some((l) => l.component === product)) return { ok: false, error: `${product} cannot be a component of itself` };
+    if (wouldLoop(userId, product, cleaned.lines)) return { ok: false, error: "That would make a sub-assembly contain itself" };
+    const now = new Date().toISOString();
+    let bom = findBom(userId, product);
+    if (!bom) {
+      bom = { id: nid("bom"), product, name: String(params.name ?? "").trim() || product, currentVersion: 0, versions: [], createdAt: now, updatedAt: now };
+      bomList(userId).push(bom);
+    } else if (params.name != null && String(params.name).trim()) bom.name = String(params.name).trim();
+    const version = bom.versions.length + 1;
+    bom.versions.push({ version, createdAt: now, note: String(params.note ?? "").trim().slice(0, 200), lines: cleaned.lines });
+    bom.currentVersion = version;
+    bom.updatedAt = now;
+    return { ok: true, result: { bom: bomSummary(userId, bom), costing: rollUp(userId, product) } };
+  }
+
+  registerLensAction("manufacturing", "bom-save", (ctx, _a, params = {}) => {
+    try { return saveBomLines(ctx, params, params.lines); } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-import-csv", (ctx, _a, params = {}) => {
+    try {
+      const p = parseBomCsv(params.csv);
+      if (p.error) return { ok: false, error: p.error };
+      return saveBomLines(ctx, params, p.lines);
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-list", (ctx, _a, _params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const list = bomList(userId); if (!list) return { ok: false, error: "STATE unavailable" };
+      return { ok: true, result: { boms: list.map((b) => bomSummary(userId, b)), source: list.length === 0 ? "empty" : "entered-by-hand" } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-get", (ctx, _a, params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const bom = findBom(userId, params.product ?? params.id);
+      if (!bom) return { ok: false, error: "BOM not found" };
+      const costing = rollUp(userId, bom.product, params.version ?? null);
+      if (costing?.error) return { ok: false, error: costing.error };
+      return { ok: true, result: { bom: bomSummary(userId, bom), versions: bom.versions.map((v) => ({ version: v.version, createdAt: v.createdAt, note: v.note, lineCount: v.lines.length })), costing, lines: (bom.versions.find((v) => v.version === costing.version)).lines } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-explode", (ctx, _a, params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const qty = Number(params.quantity);
+      if (!Number.isFinite(qty) || qty <= 0) return { ok: false, error: "Quantity must be a number above 0" };
+      const r = explode(userId, String(params.product ?? "").trim(), qty);
+      if (r.error) return { ok: false, error: r.error };
+      return { ok: true, result: { product: params.product, quantity: qty, requirements: [...r.requirements.entries()].map(([component, quantity]) => ({ component, quantity: Math.round(quantity * 10000) / 10000 })) } };
+    } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  });
+
+  registerLensAction("manufacturing", "bom-delete", (ctx, _a, params = {}) => {
+    try {
+      const userId = uid(ctx);
+      const list = bomList(userId); if (!list) return { ok: false, error: "STATE unavailable" };
+      const bom = findBom(userId, params.product ?? params.id);
+      if (!bom) return { ok: false, error: "BOM not found" };
+      const usedBy = list.filter((b) => b !== bom && currentVersion(b).lines.some((l) => l.component === bom.product)).map((b) => b.product);
+      if (usedBy.length) return { ok: false, error: `${bom.product} is a sub-assembly in ${usedBy.join(", ")}; change those first` };
+      list.splice(list.indexOf(bom), 1);
+      return { ok: true, result: { removed: bom.product } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }
   });
 
@@ -1128,6 +1329,7 @@ export default function registerManufacturingActions(registerLensAction) {
       const idx = orders.findIndex((o) => o.id === id);
       if (idx < 0) return { ok: false, error: "not found" };
       const [order] = orders.splice(idx, 1);
+      if (order.released) releaseReservation(uid(ctx), order);
       saveMfg();
       return { ok: true, result: { deleted: order } };
     } catch (e) { return { ok: false, error: String(e.message || e) }; }

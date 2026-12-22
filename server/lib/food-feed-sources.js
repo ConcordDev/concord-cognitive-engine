@@ -223,6 +223,26 @@ async function fetchUsda(key, { signal }) {
   };
 }
 
+// openFDA food enforcement reports (US FDA recall records), newest first.
+// Keyless (1,000 requests/day/IP without a key); public domain.
+// key: "latest"
+async function fetchFdaFoodRecalls(_key, { signal }) {
+  const url = "https://api.fda.gov/food/enforcement.json?sort=report_date:desc&limit=50";
+  const r = await fetchPublicUrl(url, { headers: { Accept: "application/json" }, signal });
+  if (r.status === 404) return { results: [] }; // openFDA answers 404 for "no matches"
+  if (!r.ok) throw new UpstreamError(`openfda ${r.status}`, r.status);
+  const data = await r.json();
+  return {
+    results: (Array.isArray(data?.results) ? data.results : []).map((x) => ({
+      recall_number: x.recall_number, product_description: x.product_description, reason_for_recall: x.reason_for_recall,
+      recalling_firm: x.recalling_firm, classification: x.classification, status: x.status,
+      distribution_pattern: x.distribution_pattern, report_date: x.report_date, recall_initiation_date: x.recall_initiation_date,
+      code_info: x.code_info,
+    })),
+    lastUpdated: data?.meta?.last_updated || null,
+  };
+}
+
 // ── registration ────────────────────────────────────────────────────────────
 
 const SOURCES = [
@@ -233,6 +253,7 @@ const SOURCES = [
   ["spoonacular-mealplan", { ttlMs: DAY, staleMaxMs: 7 * DAY, budget: { perMin: 1, perDay: 20, minSpacingMs: 1100 }, timeoutMs: 20000, license: "keyed-display-ok", maxKeys: 100, fetcher: fetchSpoonacularPlan }],
   ["spoonacular-recipe-nutrition", { ttlMs: 7 * DAY, staleMaxMs: 30 * DAY, budget: { perMin: 1, perDay: 50, minSpacingMs: 1100 }, timeoutMs: 20000, license: "keyed-display-ok", maxKeys: 200, fetcher: fetchSpoonacularRecipeNutrition }],
   ["themealdb-search", { ttlMs: DAY, staleMaxMs: 30 * DAY, budget: { perMin: 4, perDay: 100, minSpacingMs: 1000 }, timeoutMs: 15000, license: "public", maxKeys: 26, fetcher: fetchMealDb }],
+  ["openfda-food-recalls", { ttlMs: 6 * HOUR, staleMaxMs: 3 * DAY, budget: { perMin: 2, perDay: 100, minSpacingMs: 1000 }, timeoutMs: 15000, license: "public", maxKeys: 2, fetcher: fetchFdaFoodRecalls }],
   ["usda-fdc", { ttlMs: DAY, staleMaxMs: 7 * DAY, budget: { perMin: 10, perDay: 900, minSpacingMs: 0 }, timeoutMs: 15000, license: "keyed-display-ok", maxKeys: 1000, fetcher: fetchUsda }],
 ];
 
@@ -329,6 +350,8 @@ export const getMealDbLetter = (letter) => via("themealdb-search", String(letter
 export function getUsdaSearch({ query, pageSize = 10, dataType = "" }) {
   return via("usda-fdc", `search|${norm(query)}|${pageSize}|${String(dataType || "").replace(/\|/g, " ").trim()}`);
 }
+/** Newest US FDA food recall records (openFDA food enforcement). */
+export const getFdaFoodRecalls = () => via("openfda-food-recalls", "latest");
 export const getUsdaFood = (fdcId) => via("usda-fdc", `food|${fdcId}`);
 
 /** Test hook: forget the Spoonacular quota block + last quota headers. */

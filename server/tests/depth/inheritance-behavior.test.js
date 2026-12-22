@@ -17,7 +17,19 @@
 // at r.result.ok===false / r.result.error.
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
-import { lensRun, depthCtx } from "./_harness.js";
+import { lensRun, depthCtx, load } from "./_harness.js";
+
+// FIX-inheritance-002: an heir id must resolve to a real account, so the
+// cross-user tests register the heir in the users table first.
+async function seedUser(userId) {
+  const { STATE } = await load();
+  const db = STATE.db;
+  if (db.prepare("SELECT id FROM users WHERE id = ?").get(userId)) return;
+  const username = String(userId).replace(/[^a-z0-9]/gi, "").slice(0, 24) || "heir";
+  db.prepare(
+    `INSERT INTO users (id, username, email, password_hash, created_at) VALUES (?, ?, ?, 'x', datetime('now'))`
+  ).run(userId, username, `${username}@inheritance.test`);
+}
 
 describe("inheritance — beneficiary designation + share math (shared ctx)", () => {
   let ctx;
@@ -310,6 +322,7 @@ describe("inheritance — heir notification + acceptance reflection (cross-user)
   before(async () => {
     ownerCtx = await depthCtx("inheritance-owner");
     heirCtx = await depthCtx("inheritance-heir");   // distinct userId === the heir
+    await seedUser(heirCtx.actor.userId);
   });
 
   it("add_beneficiary and notify_heir reject a malformed heir user id", async () => {

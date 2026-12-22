@@ -78,6 +78,16 @@ export function PetCareSection() {
 
   useEffect(() => { void Promise.resolve().then(refresh); }, [refresh]);
 
+  // pets-005: Escape dismisses the Add pet form.
+  useEffect(() => {
+    if (!showAdd) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAdd(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd]);
+
   const addPet = async () => {
     if (!form.name.trim()) { setError('Pet name is required.'); return; }
     if (form.weightKg.trim()) {

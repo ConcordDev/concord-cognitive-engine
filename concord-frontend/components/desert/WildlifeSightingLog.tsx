@@ -187,13 +187,13 @@ export function WildlifeSightingLog() {
             value={species}
             onChange={(e) => setSpecies(e.target.value)}
             placeholder="Species (e.g. Desert bighorn sheep)"
-            className="flex-1 min-w-[180px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[180px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={commonOrScientific}
             onChange={(e) => setCommonOrScientific(e.target.value)}
             placeholder="Common / scientific name"
-            className="flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={count}
@@ -201,7 +201,7 @@ export function WildlifeSightingLog() {
             type="number"
             min={1}
             placeholder="Count"
-            className="w-20 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-20 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
         </div>
 
@@ -210,20 +210,20 @@ export function WildlifeSightingLog() {
             value={lat}
             onChange={(e) => setLat(e.target.value)}
             placeholder="lat"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={lng}
             onChange={(e) => setLng(e.target.value)}
             placeholder="lng"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={observedAt}
             onChange={(e) => setObservedAt(e.target.value)}
             type="date"
             aria-label="Observed date"
-            className="rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <select
             value={confidence}
@@ -244,13 +244,13 @@ export function WildlifeSightingLog() {
             value={behavior}
             onChange={(e) => setBehavior(e.target.value)}
             placeholder="Behavior observed (e.g. grazing, denning)"
-            className="flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Notes"
-            className="flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
         </div>
 
@@ -260,12 +260,12 @@ export function WildlifeSightingLog() {
             value={photoUrl}
             onChange={(e) => setPhotoUrl(e.target.value)}
             placeholder="Photo URL (optional reference)"
-            className="flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[160px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <button
             onClick={save}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> Log sighting
           </button>
@@ -292,18 +292,18 @@ export function WildlifeSightingLog() {
             value={nearLat}
             onChange={(e) => setNearLat(e.target.value)}
             placeholder="search lat"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
           />
           <input
             value={nearLng}
             onChange={(e) => setNearLng(e.target.value)}
             placeholder="search lng"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1 text-sm text-white"
           />
           <button
             onClick={findNearby}
             disabled={busy}
-            className="rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 px-2.5 py-1 text-xs text-white"
+            className="min-h-11 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 px-2.5 py-1 text-xs text-white"
           >
             Find
           </button>

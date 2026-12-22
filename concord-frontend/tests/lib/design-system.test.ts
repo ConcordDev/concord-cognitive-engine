@@ -101,7 +101,7 @@ describe('design-system tokens', () => {
       expect(ds.input).toContain('bg-lattice-surface');
       expect(ds.input).toContain('border-lattice-border');
       expect(ds.input).toContain('rounded-lg');
-      expect(ds.input).toContain('text-white');
+      expect(ds.input).toContain('text-lattice-text');
       expect(ds.input).toContain('focus:border-neon-blue');
     });
 

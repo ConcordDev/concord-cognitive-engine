@@ -13,7 +13,7 @@
 // (procedural game content, sampling, sampleRate). Each is confirmed in playbook step 1.
 import fs from "node:fs";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const A = path.join(ROOT, "audit");
@@ -103,7 +103,7 @@ for (const lens of lenses) {
 
   // churn
   let commits = 0;
-  try { commits = Number(execSync(`git -C ${ROOT} log --oneline -- concord-frontend/app/lenses/${lens} | wc -l`, { encoding: "utf8" }).trim()); } catch {}
+  try { commits = execFileSync("git", ["-C", ROOT, "log", "--oneline", "--", `concord-frontend/app/lenses/${lens}`], { encoding: "utf8" }).split("\n").filter(Boolean).length; } catch { /* not a git checkout */ }
 
   // capability map: open deferred items
   const cm = read(path.join(ROOT, "docs/lens-specs", `${lens}-capability-map.md`));

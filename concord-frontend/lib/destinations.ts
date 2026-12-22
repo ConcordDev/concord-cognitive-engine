@@ -49,8 +49,10 @@ export const DESTINATIONS: DestinationDef[] = [
     absorbs: ['pharmacy', 'mental-health', 'fitness', 'wellness', 'veterinary', 'organ', 'meditation'] },
   { id: 'legal', name: 'Legal', icon: Scale, group: 'work',
     absorbs: ['law', 'disputes', 'ethics', 'audit', 'privacy'] },
+  // HR is its own product (The Punch Clock), not a tab inside Projects.
+  { id: 'hr', name: 'HR', icon: Users, group: 'work' },
   { id: 'projects', name: 'Projects', icon: FolderKanban, group: 'work',
-    absorbs: ['consulting', 'careers', 'hr', 'services', 'supplychain', 'manufacturing', 'ops'] },
+    absorbs: ['consulting', 'careers', 'services', 'supplychain', 'manufacturing', 'ops'] },
   { id: 'analytics', name: 'Analytics', icon: BarChart3, group: 'work',
     // attention folded under the reflection host (lib/lens-hosts) — one home.
     absorbs: ['forecast', 'inference', 'ml', 'hypothesis', 'neuro'] },

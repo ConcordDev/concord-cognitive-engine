@@ -25,9 +25,12 @@ import {
   unreadMail,
 } from "../lib/player-mail.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { actorId as sessionActorId } from "../lib/lens-authz.js";
 
-function actorId(ctx, input) {
-  return input?.userId || ctx?.actor?.userId || ctx?.actor?.id || null;
+// The acting user comes from the session only. A body field named userId
+// used to win here, which let any caller send, read or delete as someone else.
+function actorId(ctx, _input) {
+  return sessionActorId(ctx) || ctx?.actor?.id || null;
 }
 
 // FIX-mail-002: one autosaved compose draft per user, held in lens
@@ -289,11 +292,16 @@ export default function registerMailMacros(register) {
       updatedAt: Date.now(),
     };
     const blank = !draft.toUserId && !draft.subject && !draft.body && draft.attachmentDtuIds.length === 0;
+    // The draft lives in persisted STATE (mailLens.drafts): request a save,
+    // or an autosaved draft only reaches disk when some other write does.
+    const persist = () => { try { globalThis._concordSaveStateDebounced?.(); } catch { /* best-effort */ } };
     if (blank) {
       mailDraftStore().delete(userId);
+      persist();
       return { ok: true, draft: null };
     }
     mailDraftStore().set(userId, draft);
+    persist();
     return { ok: true, draft };
   }, { note: "autosave the caller's compose draft (blank clears it)" });
 }

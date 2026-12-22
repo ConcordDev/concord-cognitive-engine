@@ -4,7 +4,8 @@
  * verbatim. Pins: the refusal keeps its code and gains the helpful
  * message; with unbilled time logged the generate succeeds.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./lib/expect.js";
 import registerConsultingActions from "../domains/consulting.js";
 
 const actions = new Map();

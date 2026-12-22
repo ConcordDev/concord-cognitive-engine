@@ -77,6 +77,7 @@ interface RenewalItem {
 
 interface FnolItem {
   id: string;
+  claimId?: string;
   description: string;
   lossType: string;
   lossDate: string;
@@ -686,8 +687,11 @@ function FnolIntake({ policies }: { policies: PolicyLite[] }) {
                   onConfirm={() => delFnol(f.id)}
                   armLabel={<Trash2 className="w-3.5 h-3.5" />}
                   armAriaLabel="Delete FNOL"
-                  confirmLabel="Delete?"
-                  confirmAriaLabel="Confirm delete FNOL"
+                  // FIX-insurance-004: the cascade is explicit — deleting an
+                  // FNOL also deletes the claim the intake filed, so the
+                  // confirm names it when a linked claim exists.
+                  confirmLabel={f.claimId ? 'Delete FNOL + linked claim?' : 'Delete?'}
+                  confirmAriaLabel={f.claimId ? 'Confirm delete FNOL and linked claim' : 'Confirm delete FNOL'}
                   cancelAriaLabel="Cancel delete FNOL"
                   className="ml-auto text-gray-400 hover:text-red-400"
                 />
@@ -998,11 +1002,13 @@ function Certificates({ policies }: { policies: PolicyLite[] }) {
 
       <div className="border border-white/10 rounded-lg p-3 space-y-2">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-          <select className={inputCls} value={policyId} onChange={e => setPolicyId(e.target.value)}>
+          {/* FIX-insurance-010: the ACORD certificate selects were unnamed
+              comboboxes — a screen reader announced no purpose. */}
+          <select aria-label="Policy" className={inputCls} value={policyId} onChange={e => setPolicyId(e.target.value)}>
             <option value="">Select policy…</option>
             {policies.map(p => <option key={p.id} value={p.id}>{p.carrier} · {p.policyNumber}</option>)}
           </select>
-          <select className={inputCls} value={formType} onChange={e => setFormType(e.target.value)}>
+          <select aria-label="ACORD form" className={inputCls} value={formType} onChange={e => setFormType(e.target.value)}>
             <option value="ACORD_25">ACORD 25 — Liability</option>
             <option value="ACORD_27">ACORD 27 — Property</option>
             <option value="ACORD_28">ACORD 28 — Commercial Property</option>
@@ -1214,9 +1220,18 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
   // browsers suppress outright — the click then did nothing at all, no
   // dialog, no error. The confirm now renders inline, in the lens's own
   // UI, and server refusals surface as a visible error line.
+  //
+  // Second half of FIX-insurance-011: typing the signer's displayed name
+  // was the only check, so the creator's session could sign for another
+  // signer. Signing now requires that signer's own code, shown once at
+  // creation for the creator to share — the name alone signs nothing.
   const [signArm, setSignArm] = useState<string | null>(null); // `${envId}:${signerIdx}`
   const [signTyped, setSignTyped] = useState('');
   const [signErr, setSignErr] = useState<{ envId: string; msg: string } | null>(null);
+  // Signing codes from the just-created envelope, shown once so the
+  // creator can share each signer's code with them. The list endpoint
+  // never returns codes, so this state is the only place they appear.
+  const [createdLinks, setCreatedLinks] = useState<{ title: string; signers: { name: string; signToken: string }[] } | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -1246,6 +1261,11 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
       if (r.data?.ok) {
         setTitle(''); setPolicyId('');
         setSigners([{ name: '', email: '', role: 'applicant' }]);
+        // FIX-insurance-011: keep the codes from the create response —
+        // they are shown once below so the creator can share them, and
+        // never come back from the list.
+        const env = r.data?.result?.envelope as { title?: string; signers?: { name: string; signToken: string }[] } | undefined;
+        if (env) setCreatedLinks({ title: env.title || '', signers: (env.signers || []).map(s => ({ name: s.name, signToken: s.signToken })) });
         await refresh();
       }
     } catch (e) { console.error('[AMS] esign-create', e); }
@@ -1274,14 +1294,18 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
     setBusy(true);
     setSignErr(null);
     try {
-      const r = await lensRun('insurance', 'esign-sign', { id: envelopeId, signerName });
+      const r = await lensRun('insurance', 'esign-sign', { id: envelopeId, signerName, token: signTyped.trim() });
       if (r.data?.ok) {
         setSignArm(null); setSignTyped('');
         await refresh();
       } else {
         // A refused sign used to vanish into the console — the envelope
         // just sat there. Show the server's reason inline instead.
-        setSignErr({ envId: envelopeId, msg: r.data?.error || 'Signing failed.' });
+        // FIX-insurance-011: a wrong or missing code refuses here with
+        // the server's reason; the name alone never signs.
+        setSignErr({ envId: envelopeId, msg: r.data?.error === 'invalid_signing_token' || r.data?.error === 'signing_token_required'
+          ? 'That signing code is not valid for this signer. Use the code shared with the signer.'
+          : (r.data?.error || 'Signing failed.') });
       }
     } catch (e) { console.error('[AMS] esign-sign', e); setSignErr({ envId: envelopeId, msg: 'Signing failed.' }); }
     finally { setBusy(false); }
@@ -1345,6 +1369,18 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
         </div>
       </div>
 
+      {createdLinks && (
+        <div className="border border-cyan-500/30 bg-cyan-500/5 rounded-lg p-3 space-y-1.5" role="status">
+          <p className="text-[11px] text-cyan-200 font-medium">Envelope “{createdLinks.title}” created — share each signing code with its signer. Codes are shown once and never listed again.</p>
+          {createdLinks.signers.map(s => (
+            <p key={s.name} className="text-[11px] text-gray-300">
+              {s.name}: <code className="text-cyan-200 select-all">{s.signToken}</code>
+            </p>
+          ))}
+          <button type="button" onClick={() => setCreatedLinks(null)} className={btnGhost}>Dismiss</button>
+        </div>
+      )}
+
       {loading ? (
         <div className="px-3 py-6 text-center text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Loading…</div>
       ) : envelopes.length === 0 ? (
@@ -1380,15 +1416,15 @@ function ESignBinder({ policies }: { policies: PolicyLite[] }) {
                           <span className="ml-auto flex items-center gap-1.5">
                             <input
                               className={cn(inputCls, 'max-w-[170px]')}
-                              placeholder={`Type "${s.name}" to sign`}
+                              placeholder="Paste your signing code"
                               value={signTyped}
                               onChange={e => setSignTyped(e.target.value)}
-                              aria-label={`Type ${s.name} to sign this envelope`}
+                              aria-label={`Signing code for ${s.name}`}
                               autoFocus
                             />
                             <button
                               onClick={() => void sign(env.id, s.name)}
-                              disabled={busy || signTyped.trim() !== s.name}
+                              disabled={busy || !signTyped.trim()}
                               className={btnPrimary}
                             >
                               Confirm sign

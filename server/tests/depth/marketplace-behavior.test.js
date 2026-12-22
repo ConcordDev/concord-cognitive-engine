@@ -251,7 +251,7 @@ describe("marketplace — shop + listing lifecycle (wave 10 top-up)", () => {
   it("shop-get bootstraps a storefront → shop-update edits it and reads back", async () => {
     const g = await lensRun("marketplace", "shop-get", {}, ctx);
     assert.equal(g.result.shop.active, true);
-    assert.equal(g.result.shop.currency, "USD");
+    assert.equal(g.result.shop.currency, "CC");
     assert.equal(g.result.shop.ownerId, ctx.actor.userId);
 
     const u = await lensRun("marketplace", "shop-update", { params: { name: "Clay & Kiln", tagline: "Wheel-thrown stoneware", socials: { instagram: "clayandkiln" } } }, ctx);

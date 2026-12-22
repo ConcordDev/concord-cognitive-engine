@@ -99,20 +99,20 @@ function pngDimensions(buf) {
  * missing/unreadable blob leaves the fields null: "unknown" stays
  * honest for a photo with no readable file.
  */
-export function fillPhotoMetaFromBlob(db, row) {
+export async function fillPhotoMetaFromBlob(db, row) {
   if (!db || !row) return row;
   // FIX-photos-008: the format rides every read, sniffed from the blob
   // itself (there is no format column; the bytes are the truth). Rows
   // stored before the fix hold PNG bytes and report PNG, correctly.
-  let format = null;
-  try {
-    if (row.blob_path) format = imageFormatOf(fs.readFileSync(row.blob_path))?.label ?? null;
-  } catch { /* an unreadable blob reports no format rather than a guess */ }
+  // One async read serves both the format sniff and the dimension fill.
+  let buf = null;
+  if (row.blob_path) {
+    try { buf = await fsp.readFile(row.blob_path); } catch { buf = null; /* unreadable: no format rather than a guess */ }
+  }
+  const format = buf ? (imageFormatOf(buf)?.label ?? null) : null;
   const withFormat = { ...row, format };
   if (row.width != null && row.height != null && row.size_bytes != null) return withFormat;
-  if (!row.blob_path) return withFormat;
-  let buf;
-  try { buf = fs.readFileSync(row.blob_path); } catch { return withFormat; }
+  if (!buf) return withFormat;
   const dims = blobDimensions(buf);
   const filled = {
     width: row.width ?? dims.width ?? null,
@@ -211,7 +211,7 @@ export async function sharePhoto(db, photoId, opts = {}) {
     let artifactRef;
     let blobMime = "image/png";
     try {
-      const buf = fs.readFileSync(p.blob_path);
+      const buf = await fsp.readFile(p.blob_path);
       // FIX-photos-008: register the artifact under the blob's REAL
       // format, not a blanket image/png.
       const fmt = imageFormatOf(buf);
@@ -287,12 +287,14 @@ export function listMyPhotos(db, userId, limit = 50) {
     // alt_text/tags absent (pre-504 DB) or favorite absent too (pre-468):
     // fall back one column set at a time, never dropping a column that exists.
     const n = Math.max(1, Math.min(500, limit));
-    for (const cols of ["id, world_id, caption, taken_at, dtu_id, visibility, favorite", "id, world_id, caption, taken_at, dtu_id, visibility"]) {
+    const tryShape = (cols) => {
       try {
         return db.prepare(`SELECT ${cols} FROM user_photos WHERE user_id = ? ORDER BY taken_at DESC LIMIT ?`).all(userId, n);
-      } catch { /* try the smaller shape */ }
-    }
-    return [];
+      } catch { return null; /* try the smaller shape */ }
+    };
+    return tryShape("id, world_id, caption, taken_at, dtu_id, visibility, favorite")
+      ?? tryShape("id, world_id, caption, taken_at, dtu_id, visibility")
+      ?? [];
   }
 }
 

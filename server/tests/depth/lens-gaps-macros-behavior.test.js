@@ -44,8 +44,12 @@ describe("calendar.events-search", () => {
   });
 
   it("refuses an empty or oversized query", async () => {
-    assert.equal((await lensRun("calendar", "events-search", { params: { query: "   " } }, me)).ok, false);
-    assert.equal((await lensRun("calendar", "events-search", { params: { query: "x".repeat(201) } }, me)).ok, false);
+    const blank = await lensRun("calendar", "events-search", { params: { query: "   " } }, me);
+    const long = await lensRun("calendar", "events-search", { params: { query: "x".repeat(201) } }, me);
+    assert.equal(blank.ok, false);
+    assert.match(JSON.stringify(blank), /query required/);
+    assert.equal(long.ok, false);
+    assert.match(JSON.stringify(long), /query must be 200 characters or fewer/);
   });
 });
 

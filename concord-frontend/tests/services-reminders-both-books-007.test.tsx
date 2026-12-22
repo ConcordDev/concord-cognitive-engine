@@ -102,3 +102,41 @@ describe('services-007 — reminderGenerate reads both books', () => {
     expect(row!.date).toBe(`${SUITE_BOOKING.date}T${SUITE_BOOKING.time}`);
   });
 });
+
+describe('services-007 — the generated headline reports created, not matched', () => {
+  // B3's 2026-12-07 FAILING verdict (dossier L7730), reproduced by B8 on
+  // live main 2026-12-09: a self-booking's auto-reminder already covers
+  // it, so generation matches 1 but creates 0 — yet the panel reported
+  // "1 Reminders Generated" on both runs. The server returns both numbers
+  // (count = matched in the window, created = actually written, deduped);
+  // the headline must be created. Red-first: before the fix the panel
+  // shows count (1) and no already-scheduled note.
+  const genResult = (created: number) => async (_domain: string, action: string) => {
+    if (action === 'bookingGridList') return { data: { ok: true, result: { bookings: [SUITE_BOOKING] }, error: null } };
+    if (action === 'clientProfileList') return { data: { ok: true, result: { profiles: [] }, error: null } };
+    if (action === 'reminderGenerate') return { data: { ok: true, result: { reminders: [{ client: 'Early Bird', service: 'Sunrise Cut', date: `${SUITE_BOOKING.date}T${SUITE_BOOKING.time}` }], count: 1, created }, error: null } };
+    return { data: { ok: true, result: { reminders: [], count: 0 }, error: null } };
+  };
+
+  it('a run that creates nothing reports 0, with the already-scheduled note', async () => {
+    lensRunImpl.mockImplementation(genResult(0));
+    const { getAllByText, getByText } = render(<ServicesLensPage />);
+    await act(async () => { fireEvent.click(getAllByText('Appointments')[0]); });
+    await act(async () => { fireEvent.click(getByText(/Generate Reminders/)); });
+    const label = getByText('Reminders Generated');
+    const num = label.parentElement?.querySelector('p.text-sm');
+    expect(num?.textContent).toBe('0');
+    expect(getByText(/1 already scheduled/)).toBeTruthy();
+  });
+
+  it('a run that creates the record still reports 1, with no already-scheduled note', async () => {
+    lensRunImpl.mockImplementation(genResult(1));
+    const { getAllByText, getByText, queryByText } = render(<ServicesLensPage />);
+    await act(async () => { fireEvent.click(getAllByText('Appointments')[0]); });
+    await act(async () => { fireEvent.click(getByText(/Generate Reminders/)); });
+    const label = getByText('Reminders Generated');
+    const num = label.parentElement?.querySelector('p.text-sm');
+    expect(num?.textContent).toBe('1');
+    expect(queryByText(/already scheduled/)).toBeNull();
+  });
+});

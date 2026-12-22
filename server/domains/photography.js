@@ -140,19 +140,43 @@ export default function registerPhotographyActions(registerLensAction) {
       ON CONFLICT(id) DO UPDATE SET name = excluded.name
     `).run(shoot.id, phaid(ctx), shoot.name, shoot.createdAt);
   }
+  function frameExifJson(frame) {
+    const exif = {
+      camera: frame.camera ?? null, lens: frame.lens ?? null, iso: frame.iso ?? null,
+      aperture: frame.aperture ?? null, shutter: frame.shutter ?? null,
+      focalLength: frame.focalLength ?? null, captureDate: frame.captureDate ?? null,
+    };
+    return Object.values(exif).some((v) => v != null) ? JSON.stringify(exif) : null;
+  }
   function writeFrameRow(ctx, rollId, frame) {
     const db = phDb(ctx);
     if (!framesReady(db)) return;
-    db.prepare(`
-      INSERT INTO photography_roll_frames (id, roll_id, user_id, filename, created_at, media_id, mime_type, file_size)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        filename = excluded.filename, media_id = excluded.media_id,
-        mime_type = excluded.mime_type, file_size = excluded.file_size
-    `).run(
-      frame.id, rollId, phaid(ctx), frame.filename, frame.createdAt,
-      frame.mediaId || null, frame.mimeType || null, frame.fileSize || null,
-    );
+    try {
+      db.prepare(`
+        INSERT INTO photography_roll_frames (id, roll_id, user_id, filename, created_at, media_id, mime_type, file_size, exif_json)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          filename = excluded.filename, media_id = excluded.media_id,
+          mime_type = excluded.mime_type, file_size = excluded.file_size,
+          exif_json = excluded.exif_json
+      `).run(
+        frame.id, rollId, phaid(ctx), frame.filename, frame.createdAt,
+        frame.mediaId || null, frame.mimeType || null, frame.fileSize || null,
+        frameExifJson(frame),
+      );
+    } catch (_e) {
+      // Pre-migration-536 schema: persist without the EXIF column.
+      db.prepare(`
+        INSERT INTO photography_roll_frames (id, roll_id, user_id, filename, created_at, media_id, mime_type, file_size)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          filename = excluded.filename, media_id = excluded.media_id,
+          mime_type = excluded.mime_type, file_size = excluded.file_size
+      `).run(
+        frame.id, rollId, phaid(ctx), frame.filename, frame.createdAt,
+        frame.mediaId || null, frame.mimeType || null, frame.fileSize || null,
+      );
+    }
   }
   function readRollRows(ctx) {
     const db = phDb(ctx);
@@ -164,9 +188,15 @@ export default function registerPhotographyActions(registerLensAction) {
   function readFrameRows(ctx, rollId) {
     const db = phDb(ctx);
     if (!framesReady(db) || !rollId) return [];
-    return db.prepare(
-      "SELECT id, filename, created_at, media_id, mime_type, file_size FROM photography_roll_frames WHERE roll_id = ? AND user_id = ? ORDER BY created_at ASC",
-    ).all(rollId, phaid(ctx));
+    try {
+      return db.prepare(
+        "SELECT id, filename, created_at, media_id, mime_type, file_size, exif_json FROM photography_roll_frames WHERE roll_id = ? AND user_id = ? ORDER BY created_at ASC",
+      ).all(rollId, phaid(ctx));
+    } catch (_e) {
+      return db.prepare(
+        "SELECT id, filename, created_at, media_id, mime_type, file_size FROM photography_roll_frames WHERE roll_id = ? AND user_id = ? ORDER BY created_at ASC",
+      ).all(rollId, phaid(ctx));
+    }
   }
   function deleteRollRows(ctx, rollId) {
     const db = phDb(ctx);
@@ -195,6 +225,23 @@ export default function registerPhotographyActions(registerLensAction) {
       fileSize: Number.isFinite(dtu.fileSize) ? dtu.fileSize : null,
     };
   }
+  // photography-007: EXIF the client read from the real file rides the
+  // frame so photo details can show camera/date/exposure. Sanitized to
+  // the display fields; anything else is dropped, never trusted raw.
+  function sanitizeExif(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const num = (v) => (Number.isFinite(Number(v)) && v != null && v !== "" ? Number(v) : null);
+    const exif = {
+      camera: phclean(raw.camera, 120) || null,
+      lens: phclean(raw.lens, 120) || null,
+      iso: num(raw.iso),
+      aperture: num(raw.aperture),
+      shutter: phclean(raw.shutter, 20) || null,
+      focalLength: num(raw.focalLength),
+      captureDate: phclean(raw.takenAt || raw.captureDate, 40) || null,
+    };
+    return Object.values(exif).some((v) => v != null) ? exif : null;
+  }
   // Each item is either a typed filename string (legacy/manual entry) or
   // { mediaId } from a real upload — resolved against the real media DTU,
   // never trusting a client-supplied filename/size for that case.
@@ -205,7 +252,7 @@ export default function registerPhotographyActions(registerLensAction) {
       if (item && typeof item === "object" && item.mediaId) {
         const resolved = resolveMediaForFrame(ctx, item.mediaId);
         if (resolved.error) return { error: resolved.error };
-        frames.push(resolved);
+        frames.push({ ...resolved, exif: sanitizeExif(item.exif) });
         continue;
       }
       const filename = phclean(typeof item === "string" ? item : item?.filename, 200);
@@ -229,10 +276,13 @@ export default function registerPhotographyActions(registerLensAction) {
     const photos = phlistB(s.photos, userId);
     for (const frameRow of readFrameRows(ctx, rollId)) {
       if (photos.some((p) => p.id === frameRow.id)) continue;
+      let rowExif = null;
+      try { rowExif = frameRow.exif_json ? JSON.parse(frameRow.exif_json) : null; } catch (_e) { rowExif = null; }
       photos.push({
         id: frameRow.id, filename: frameRow.filename, title: frameRow.filename,
-        camera: null, lens: null, iso: null, aperture: null, shutter: null, focalLength: null,
-        width: null, height: null, captureDate: null, rating: 0, flag: "unflagged", colorLabel: null,
+        camera: rowExif?.camera ?? null, lens: rowExif?.lens ?? null, iso: rowExif?.iso ?? null,
+        aperture: rowExif?.aperture ?? null, shutter: rowExif?.shutter ?? null, focalLength: rowExif?.focalLength ?? null,
+        width: null, height: null, captureDate: rowExif?.captureDate ?? null, rating: 0, flag: "unflagged", colorLabel: null,
         keywords: [], develop: {}, shootId: rollId, importedAt: frameRow.created_at || phnow(),
         mediaId: frameRow.media_id || null, mimeType: frameRow.mime_type || null, fileSize: frameRow.file_size || null,
       });
@@ -574,15 +624,15 @@ export default function registerPhotographyActions(registerLensAction) {
       id: phid("img"),
       filename: spec.filename,
       title: spec.filename,
-      camera: null,
-      lens: null,
-      iso: null,
-      aperture: null,
-      shutter: null,
-      focalLength: null,
+      camera: spec.exif?.camera ?? null,
+      lens: spec.exif?.lens ?? null,
+      iso: spec.exif?.iso ?? null,
+      aperture: spec.exif?.aperture ?? null,
+      shutter: spec.exif?.shutter ?? null,
+      focalLength: spec.exif?.focalLength ?? null,
       width: null,
       height: null,
-      captureDate: null,
+      captureDate: spec.exif?.captureDate ?? null,
       rating: 0,
       flag: "unflagged",
       colorLabel: null,
@@ -650,10 +700,12 @@ export default function registerPhotographyActions(registerLensAction) {
       spec = { filename, mediaId: null, mimeType: null, fileSize: null };
     }
     const createdAt = phnow();
+    const exif = sanitizeExif(params.exif);
     const frame = {
       id: phid("img"), filename: spec.filename, title: spec.filename,
-      camera: null, lens: null, iso: null, aperture: null, shutter: null, focalLength: null,
-      width: null, height: null, captureDate: null, rating: 0, flag: "unflagged", colorLabel: null,
+      camera: exif?.camera ?? null, lens: exif?.lens ?? null, iso: exif?.iso ?? null,
+      aperture: exif?.aperture ?? null, shutter: exif?.shutter ?? null, focalLength: exif?.focalLength ?? null,
+      width: null, height: null, captureDate: exif?.captureDate ?? null, rating: 0, flag: "unflagged", colorLabel: null,
       keywords: [], develop: {}, shootId: shoot.id, importedAt: createdAt,
       mediaId: spec.mediaId, mimeType: spec.mimeType, fileSize: spec.fileSize,
     };

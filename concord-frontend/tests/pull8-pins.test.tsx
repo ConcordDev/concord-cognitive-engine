@@ -32,6 +32,7 @@ describe('FIX-logistics-006 — Shipment create surfaces refusals', () => {
     const { container } = render(<ShipmentsPanel createSignal={1} />);
     fireEvent.change(container.querySelector('input[placeholder="Origin"]')!, { target: { value: 'RW Origin' } });
     fireEvent.change(container.querySelector('input[placeholder="Destination"]')!, { target: { value: 'RW Dest' } });
+    fireEvent.change(container.querySelector('input[placeholder="Weight lbs"]')!, { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: /^Create$/i }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Estimated delivery must be a valid date.');
     await waitFor(() => expect(container.querySelector('input[placeholder="Origin"]')).not.toBeNull());

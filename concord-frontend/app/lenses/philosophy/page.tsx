@@ -93,7 +93,7 @@ export default function PhilosophyLensPage() {
     <LensShell lensId="philosophy" asMain={false}>
 
       <DepthBadge lensId="philosophy" size="sm" className="ml-2" />
-      <div id="philosophy-skip" tabIndex={-1} data-lens-theme="philosophy" className="relative min-h-full px-8 pb-28 pt-6 focus:outline-none">
+      <div data-lens-theme="philosophy" className="relative min-h-full px-8 pb-28 pt-6">
         {/* philosophy-002: the skip link must sit before the destination
             controls and move focus to its target, so keyboard Tab reaches
             the main controls instead of walking the whole page first. */}
@@ -112,7 +112,7 @@ export default function PhilosophyLensPage() {
         </a>
         <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Philosophy</h1>
 
-        <nav className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1" aria-label="Philosophy destinations">
+        <nav id="philosophy-skip" tabIndex={-1} className="mb-6 inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-white/10 bg-white/[0.03] p-1 focus:outline-none" aria-label="Philosophy destinations">
           {DESTINATIONS.map((d) => {
             const Icon = d.icon;
             const on = dest === d.id;

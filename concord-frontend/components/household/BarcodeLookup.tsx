@@ -66,19 +66,19 @@ export function BarcodeLookup() {
         <div className="flex items-center gap-2">
           <ScanLine className="h-5 w-5 text-cyan-400" />
           <h2 className="text-sm font-semibold text-white">Barcode Lookup</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">open food facts</span>
+          <span className="rounded bg-[#E6EFE6] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#4F5A54]">open food facts</span>
         </div>
       </header>
       <form onSubmit={(e) => { e.preventDefault(); if (barcode.length >= 8) lookup.mutate(); }} className="flex items-center gap-2">
-        <input type="text" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/\D/g, ''))} maxLength={14} placeholder="8-14 digit UPC/EAN" className="flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-mono text-sm text-white" />
+        <input type="text" value={barcode} onChange={(e) => setBarcode(e.target.value.replace(/\D/g, ''))} maxLength={14} placeholder="8-14 digit UPC/EAN" className="flex-1 rounded-md border border-[#A9C9BA] bg-[#FBF6EA] px-3 py-1.5 font-mono text-sm text-white" />
         <button type="submit" disabled={barcode.length < 8 || lookup.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
           {lookup.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ScanLine className="h-3.5 w-3.5" />}
           Lookup
         </button>
       </form>
       <form onSubmit={(e) => { e.preventDefault(); if (query.trim().length >= 2) search.mutate(); }} className="flex items-center gap-2">
-        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Don't know the barcode? Search by name/brand…" className="flex-1 rounded-md border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs text-white" />
-        <button type="submit" disabled={query.trim().length < 2 || search.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-50">
+        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Don't know the barcode? Search by name/brand…" className="flex-1 rounded-md border border-[#A9C9BA] bg-[#FBF6EA] px-3 py-1.5 text-xs text-white" />
+        <button type="submit" disabled={query.trim().length < 2 || search.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-[#A9C9BA] bg-[#FBF6EA] px-3 py-1.5 text-xs text-[#1C1C1A] hover:bg-[#E6EFE6] disabled:opacity-50">
           {search.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
           Search
         </button>
@@ -87,19 +87,19 @@ export function BarcodeLookup() {
       {search.data?.ok && search.data.result && (
         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4">
           {search.data.result.products.length === 0 && (
-            <div className="col-span-full text-[11px] text-zinc-500 italic">No matches for &quot;{search.data.result.query}&quot;.</div>
+            <div className="col-span-full text-[11px] text-[#4F5A54] italic">No matches for &quot;{search.data.result.query}&quot;.</div>
           )}
           {search.data.result.products.map((hit) => (
             <button
               key={hit.barcode}
               type="button"
               onClick={() => { setBarcode(hit.barcode); setQuery(''); lookup.mutate(); }}
-              className="flex flex-col items-start gap-1 rounded-md border border-zinc-800 bg-zinc-950 p-2 text-left hover:border-cyan-500/40 hover:bg-zinc-900"
+              className="flex flex-col items-start gap-1 rounded-md border border-[#A9C9BA] bg-[#FBF6EA] p-2 text-left hover:border-cyan-500/40 hover:bg-[#FBF6EA]"
             >
-              <span className="line-clamp-2 text-[11px] font-medium text-zinc-200">{hit.name || hit.barcode}</span>
-              <span className="text-[10px] text-zinc-500">{hit.brand}{hit.quantity ? ` · ${hit.quantity}` : ''}</span>
+              <span className="line-clamp-2 text-[11px] font-medium text-[#1C1C1A]">{hit.name || hit.barcode}</span>
+              <span className="text-[10px] text-[#4F5A54]">{hit.brand}{hit.quantity ? ` · ${hit.quantity}` : ''}</span>
               {hit.nutriScore && (
-                <span className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase ${NUTRI_COLOR[hit.nutriScore] || 'bg-zinc-800 text-zinc-500'}`}>nutri-{hit.nutriScore}</span>
+                <span className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase ${NUTRI_COLOR[hit.nutriScore] || 'bg-[#E6EFE6] text-[#4F5A54]'}`}>nutri-{hit.nutriScore}</span>
               )}
             </button>
           ))}
@@ -107,26 +107,26 @@ export function BarcodeLookup() {
       )}
       {error && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">{error}</div>}
       {product && (
-        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-lg border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 via-zinc-950/60 to-zinc-950/80 p-4">
+        <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="rounded-lg border border-cyan-500/20 bg-gradient-to-br from-cyan-500/10 via-[#FBF6EA] to-[#FBF6EA] p-4">
           <div className="flex items-start gap-3">
             {product.imageUrl && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={product.imageUrl} alt={product.name} className="h-24 w-24 shrink-0 rounded object-cover" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] text-zinc-400">{product.brand}</p>
+              <p className="text-[10px] text-[#4F5A54]">{product.brand}</p>
               <h3 className="text-lg font-semibold text-white">{product.name || product.barcode}</h3>
-              {product.quantity && <p className="text-[11px] text-zinc-400">{product.quantity}</p>}
+              {product.quantity && <p className="text-[11px] text-[#4F5A54]">{product.quantity}</p>}
               <div className="mt-2 flex items-center gap-1.5">
                 {product.nutriScore && (
                   <div className="flex gap-0.5">
                     {['a', 'b', 'c', 'd', 'e'].map((g) => (
-                      <span key={g} className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${g === product.nutriScore ? NUTRI_COLOR[g] : 'bg-zinc-800 text-zinc-600'}`}>{g}</span>
+                      <span key={g} className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${g === product.nutriScore ? NUTRI_COLOR[g] : 'bg-[#E6EFE6] text-[#4F5A54]'}`}>{g}</span>
                     ))}
                   </div>
                 )}
                 {product.novaGroup != null && (
-                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-bold text-amber-300">NOVA {product.novaGroup}</span>
+                  <span className="rounded-full bg-[#C8321F]/15 px-2 py-0.5 text-[9px] font-bold text-[#8A5A00]">NOVA {product.novaGroup}</span>
                 )}
                 {product.ecoScore && (
                   <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${NUTRI_COLOR[product.ecoScore]}`}>eco {product.ecoScore}</span>
@@ -151,15 +151,15 @@ export function BarcodeLookup() {
           )}
           {product.ingredients && (
             <details className="mt-3">
-              <summary className="cursor-pointer text-[11px] text-zinc-400 hover:text-zinc-300">Ingredients</summary>
-              <p className="mt-1 text-[11px] text-zinc-400">{product.ingredients}</p>
+              <summary className="cursor-pointer text-[11px] text-[#4F5A54] hover:text-[#1C1C1A]">Ingredients</summary>
+              <p className="mt-1 text-[11px] text-[#4F5A54]">{product.ingredients}</p>
             </details>
           )}
           {product.nutrition && (
             <div className="mt-3 grid grid-cols-3 gap-1 text-[10px] sm:grid-cols-6">
               {Object.entries(product.nutrition).filter(([, v]) => v != null).map(([k, v]) => (
-                <div key={k} className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-center">
-                  <div className="text-zinc-400">{k.replace('100g', '/100g').replace('Kcal', ' kcal')}</div>
+                <div key={k} className="rounded border border-[#A9C9BA] bg-[#FBF6EA] px-1.5 py-1 text-center">
+                  <div className="text-[#4F5A54]">{k.replace('100g', '/100g').replace('Kcal', ' kcal')}</div>
                   <div className="font-mono text-cyan-300">{v?.toFixed?.(1) ?? v}</div>
                 </div>
               ))}

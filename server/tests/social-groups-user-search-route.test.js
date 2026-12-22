@@ -39,8 +39,16 @@ describe("GET /api/social/users/search — real DB-backed user lookup", () => {
     insertUser(db, { id: "user_matches_by_email", username: "unrelated_handle", email: "findzaraq@example.com" });
     insertUser(db, { id: "user_inactive", username: "zara_gone", email: "gone@example.com", isActive: 0 });
 
+    insertUser(db, { id: "user_bot1", username: "usb6_zara_probe", email: "b1@example.com" });
+    insertUser(db, { id: "user_qa1", username: "qa_chat_zara_2026", email: "b2@example.com" });
+    insertUser(db, { id: "user_fork", username: "fork-agent-zara", email: "b3@example.com" });
+    insertUser(db, { id: "user_agentflag", username: "zara_helper", email: "b4@example.com" });
+    db.prepare("UPDATE users SET is_agent = 1 WHERE id = 'user_agentflag'").run();
+    insertUser(db, { id: "user_me", username: "zara_me", email: "me@example.com" });
+
     const app = express();
     app.use(express.json());
+    app.use((req, _res, next) => { if (req.headers["x-test-user"]) req.user = { id: req.headers["x-test-user"] }; next(); });
     app.use("/api/social", createSocialGroupRoutes({ db, requireAuth: requireAuthStub }));
 
     await new Promise((resolve) => {
@@ -102,5 +110,24 @@ describe("GET /api/social/users/search — real DB-backed user lookup", () => {
     const body = await res.json();
     assert.equal(body.ok, true);
     assert.ok(body.users.length <= 20, `expected <=20 results, got ${body.users.length}`);
+  });
+
+  test("hides system, test and agent accounts, and yourself (messages FIX-004/008/010)", async () => {
+    const res = await fetch(`${baseUrl}/api/social/users/search?q=zara`, { headers: { "x-test-user": "user_me" } });
+    const body = await res.json();
+    const ids = body.users.map((u) => u.id);
+    for (const hidden of ["user_bot1", "user_qa1", "user_fork", "user_agentflag", "user_me"]) {
+      assert.ok(!ids.includes(hidden), `${hidden} must not be offered as a recipient`);
+    }
+    assert.ok(ids.includes("user_zara"));
+    const z = body.users.find((u) => u.id === "user_zara");
+    assert.equal(z.handle, "zara_the_bold");
+    assert.ok("avatarUrl" in z);
+  });
+
+  test("a leading @ is ignored in the query", async () => {
+    const res = await fetch(`${baseUrl}/api/social/users/search?q=%40zara_the`);
+    const body = await res.json();
+    assert.ok(body.users.some((u) => u.id === "user_zara"));
   });
 });

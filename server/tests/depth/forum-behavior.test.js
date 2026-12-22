@@ -372,6 +372,9 @@ describe("forum — subforums (shared ctx)", () => {
     const upd = await lensRun("forum", "subforum-update-rules", { params: { id, rules: ["R1", "R2"], description: "now with rules" } }, ctx);
     assert.deepEqual(upd.result.rules, ["R1", "R2"]);
     assert.equal(upd.result.description, "now with rules");
+    // A moderator is a real person now (dossier step 7), not a typed label.
+    const { upsertProfile } = await import("../../emergent/social-layer.js");
+    upsertProfile(globalThis._concordSTATE, "user_zoe", { displayName: "Zoe", username: "Zoe" });
     const mod = await lensRun("forum", "subforum-add-mod", { params: { id, moderator: "Zoe" } }, ctx);
     assert.ok(mod.result.moderators.includes("Zoe"));
   });
@@ -451,7 +454,7 @@ describe("forum — awards / saves / history / profile (shared ctx)", () => {
   });
 
   it("award-give attaches an award; unknown kind rejected", async () => {
-    const t = await lensRun("forum", "topic-create", { params: { body: "Discussion body", title: "Awardable", author: "Me" } }, ctx);
+    const t = await lensRun("forum", "topic-create", { params: { body: "Discussion body", title: "Awardable", author: "Ramaj" } }, ctx);
     const id = t.result.topic.id;
     const give = await lensRun("forum", "award-give", { params: { targetType: "topic", targetId: id, kind: "gold" } }, ctx);
     assert.equal(give.result.awards.length, 1);
@@ -483,20 +486,20 @@ describe("forum — awards / saves / history / profile (shared ctx)", () => {
   });
 
   it("post-history lists topics + replies authored, newest first", async () => {
-    const t = await lensRun("forum", "topic-create", { params: { body: "Discussion body", title: "HistTopic", author: "Me" } }, ctx);
-    await lensRun("forum", "post-reply", { params: { topicId: t.result.topic.id, body: "a reply", author: "Me" } }, ctx);
-    const h = await lensRun("forum", "post-history", { params: { author: "Me" } }, ctx);
+    const t = await lensRun("forum", "topic-create", { params: { body: "Discussion body", title: "HistTopic", author: "Ramaj" } }, ctx);
+    await lensRun("forum", "post-reply", { params: { topicId: t.result.topic.id, body: "a reply", author: "Ramaj" } }, ctx);
+    const h = await lensRun("forum", "post-history", { params: { author: "Ramaj" } }, ctx);
     assert.ok(h.result.count >= 2);
     assert.ok(h.result.history.some((x) => x.type === "topic"));
     assert.ok(h.result.history.some((x) => x.type === "reply"));
   });
 
   it("user-profile aggregates topics/replies/karma/awards for an author", async () => {
-    const prof = await lensRun("forum", "user-profile", { params: { author: "Me" } }, ctx);
-    assert.equal(prof.result.author, "Me");
+    const prof = await lensRun("forum", "user-profile", { params: { author: "Ramaj" } }, ctx);
+    assert.equal(prof.result.author, "Ramaj");
     assert.ok(prof.result.topics >= 1);
     assert.equal(typeof prof.result.karma, "number");
-    assert.ok(prof.result.awardsEarned >= 1);          // gold given above (Me-authored topic)
+    assert.ok(prof.result.awardsEarned >= 1);          // gold given above (Ramaj-authored topic)
     assert.equal(prof.result.awardBreakdown.gold >= 1, true);
   });
 });

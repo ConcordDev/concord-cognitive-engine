@@ -181,9 +181,11 @@ function calculateLedgerTotals(db) {
     WHERE type = 'TOKEN_PURCHASE' AND status = 'complete'
   `).get()?.total || 0;
 
-  // Total withdrawn (coins leaving the system)
+  // Total withdrawn: the NET paid out (spec §5.6). A payout sends wd.net and
+  // burns wd.net; its fee coin stays circulating in __PLATFORM__. Counting the
+  // gross amount reported a false drift equal to the fee on every cash-out.
   const totalWithdrawn = db.prepare(`
-    SELECT COALESCE(SUM(amount), 0) as total FROM economy_ledger
+    SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
     WHERE type = 'WITHDRAWAL' AND status = 'complete'
   `).get()?.total || 0;
 
@@ -212,8 +214,44 @@ function calculateLedgerTotals(db) {
     WHERE status IN ('pending', 'approved', 'processing')
   `).get()?.total || 0;
 
-  // Expected treasury: minted - withdrawn
-  const expectedTreasury = Math.round((totalMinted - totalWithdrawn) * 100) / 100;
+  // The purchase fee (1.46%) is cash Concord received too: the buyer paid the
+  // gross, so cash in = buyer credits + the purchase-fee rows.
+  const purchaseFees = db.prepare(`
+    SELECT COALESCE(SUM(net), 0) as total FROM economy_ledger
+    WHERE type = 'FEE' AND status = 'complete'
+      AND json_extract(metadata_json, '$.sourceType') = 'TOKEN_PURCHASE'
+  `).get()?.total || 0;
+
+  // Card processing: Stripe keeps ~2.9% + 30¢ of every purchase, and a lost
+  // chargeback also costs its dispute fee. mintCoins/burnCoins record the
+  // real cash in treasury_events.metadata_json.usd when it differs from the
+  // coin amount; the difference is cash Concord never held.
+  let processingCost = 0;
+  try {
+    processingCost = db.prepare(`
+      SELECT COALESCE(SUM(CASE
+        WHEN event_type = 'MINT' THEN amount - json_extract(metadata_json, '$.usd')
+        WHEN event_type = 'BURN' THEN json_extract(metadata_json, '$.usd') - amount
+        ELSE 0 END), 0) as total
+      FROM treasury_events
+      WHERE json_extract(metadata_json, '$.usd') IS NOT NULL
+    `).get()?.total || 0;
+  } catch { /* treasury_events missing on minimal builds */ }
+
+  // Refunds and chargebacks claw purchased coin back out of circulation
+  // (REVERSAL rows tagged clawbackFor); a won dispute credits it back.
+  const clawedBack = db.prepare(`
+    SELECT COALESCE(SUM(CASE WHEN from_user_id IS NOT NULL THEN amount ELSE -net END), 0) as total
+    FROM economy_ledger
+    WHERE type = 'REVERSAL' AND status = 'complete'
+      AND json_extract(metadata_json, '$.clawbackFor') IS NOT NULL
+  `).get()?.total || 0;
+
+  // Expected treasury cash: what buyers paid, less Stripe's cut, less coin
+  // clawed back by refunds/chargebacks, less withdrawals.
+  const expectedTreasury = Math.round(
+    (totalMinted + purchaseFees - processingCost - clawedBack - totalWithdrawn) * 100,
+  ) / 100;
 
   // Transaction count
   const txCount = db.prepare("SELECT COUNT(*) as c FROM economy_ledger WHERE status = 'complete'").get()?.c || 0;
@@ -222,6 +260,8 @@ function calculateLedgerTotals(db) {
     totalMinted: Math.round(totalMinted * 100) / 100,
     totalWithdrawn: Math.round(totalWithdrawn * 100) / 100,
     totalFees: Math.round(totalFees * 100) / 100,
+    processingCost: Math.round(processingCost * 100) / 100,
+    clawedBack: Math.round(clawedBack * 100) / 100,
     circulatingCoins: Math.round(circulatingCoins * 100) / 100,
     pendingWithdrawals: Math.round(pendingWithdrawals * 100) / 100,
     expectedTreasury,

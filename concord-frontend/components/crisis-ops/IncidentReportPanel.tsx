@@ -188,16 +188,20 @@ export function IncidentReportPanel({ crisisId }: { crisisId?: string }) {
             onChange={(e) => setLocation(e.target.value)}
             placeholder="Location (where — e.g. North gate, Pier 9)"
             aria-label="Location"
+            maxLength={120}
             className="w-full rounded border border-white/10 bg-black/30 px-2 py-1 text-xs text-gray-100"
           />
+          {location.length > 90 && <span className="text-[10px] text-lattice-muted">{location.length}/120</span>}
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="What happened, what was done, what's next…"
             aria-label="Report body"
             rows={3}
+            maxLength={4000}
             className="w-full rounded border border-white/10 bg-black/30 px-2 py-1 text-xs text-gray-100"
           />
+          {body.length > 3000 && <span className="text-[10px] text-lattice-muted">{body.length}/4000</span>}
           <div className="flex gap-2">
             <button
               type="submit"

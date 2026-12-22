@@ -35,14 +35,19 @@ const DOMAIN_TABS = [
   { id: 'research', label: 'Research', path: '/lenses/research' },
   { id: 'paper', label: 'Paper', path: '/lenses/paper' },
   { id: 'answers', label: 'The Answers', path: '/lenses/answers' },
+  { id: 'reasoning', label: 'Reasoning', path: '/lenses/reasoning' },
 ];
 
+// WorkspaceTabs omits the active lens from the strip (FIX-staking-001: the
+// page heading names it once), so no tab is active and the FIRST visible tab
+// is the single Tab stop (roving-tabs: first when none is active).
 describe('FIX-answers-005 (b) — WorkspaceTabs domain strip roves', () => {
-  it('only the active tab is a Tab stop', () => {
+  it('only the first visible tab is a Tab stop; the active lens is not in the strip', () => {
     render(<WorkspaceTabs tabs={DOMAIN_TABS} activePath="/lenses/answers" label="Research workspace navigation" />);
-    expect(screen.getByRole('link', { name: 'Research' }).tabIndex).toBe(-1);
+    expect(screen.queryByRole('link', { name: 'The Answers' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Research' }).tabIndex).toBe(0);
     expect(screen.getByRole('link', { name: 'Paper' }).tabIndex).toBe(-1);
-    expect(screen.getByRole('link', { name: 'The Answers' }).tabIndex).toBe(0);
+    expect(screen.getByRole('link', { name: 'Reasoning' }).tabIndex).toBe(-1);
   });
 
   it('ArrowRight wraps focus to the first tab and follows it; ArrowLeft wraps back', () => {
@@ -52,23 +57,23 @@ describe('FIX-answers-005 (b) — WorkspaceTabs domain strip roves', () => {
         <WorkspaceTabs tabs={DOMAIN_TABS} activePath="/lenses/answers" label="Research workspace navigation" />
       </div>,
     );
-    const active = screen.getByRole('link', { name: 'The Answers' });
-    active.focus();
-    fireEvent.keyDown(active, { key: 'ArrowRight' });
+    const last = screen.getByRole('link', { name: 'Reasoning' });
+    last.focus();
+    fireEvent.keyDown(last, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Research' }));
     expect(followed).toEqual(['Research']);
     const first = screen.getByRole('link', { name: 'Research' });
     fireEvent.keyDown(first, { key: 'ArrowLeft' });
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'The Answers' }));
-    expect(followed).toEqual(['Research', 'The Answers']);
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Reasoning' }));
+    expect(followed).toEqual(['Research', 'Reasoning']);
   });
 
   it('Home and End jump to the ends', () => {
     render(<WorkspaceTabs tabs={DOMAIN_TABS} activePath="/lenses/paper" label="Research workspace navigation" />);
-    const mid = screen.getByRole('link', { name: 'Paper' });
+    const mid = screen.getByRole('link', { name: 'The Answers' });
     mid.focus();
     fireEvent.keyDown(mid, { key: 'End' });
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'The Answers' }));
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Reasoning' }));
     fireEvent.keyDown(mid, { key: 'Home' });
     expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Research' }));
   });

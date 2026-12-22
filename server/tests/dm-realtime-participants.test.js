@@ -118,6 +118,11 @@ after(async () => {
   watchdog.unref();
 });
 
+// Events the server broadcasts to every socket regardless of who is
+// messaging whom. Add a name here only if it is emitted globally and
+// never carries DM data.
+const AMBIENT_BROADCASTS = new Set(["emergent:activity", "world:clock"]);
+
 const skip = ioClient ? false : "socket.io-client not installed";
 
 test("an A→B DM notifies B exactly once, body-free; A and C receive nothing", { skip }, async () => {
@@ -131,6 +136,27 @@ test("an A→B DM notifies B exactly once, body-free; A and C receive nothing", 
   // Let connect-time frames (hello etc.) land, then start clean.
   await wait(500);
   evA.length = 0; evB.length = 0; evC.length = 0;
+
+  // The default is People I follow (dossier B7); this test is about the realtime
+  // event for a delivered message, so B takes messages from everyone.
+  const prefs = await fetch(`${API_BASE}/api/social/preferences`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${userB.token}` },
+    body: JSON.stringify({ dmPolicy: "everyone" }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!prefs.ok) {
+    await fetch(`${API_BASE}/api/social/profile`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${userB.token}` },
+      body: JSON.stringify({ displayName: "B" }),
+    }).catch(() => {});
+    await fetch(`${API_BASE}/api/social/preferences`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${userB.token}` },
+      body: JSON.stringify({ dmPolicy: "everyone" }),
+    });
+  }
 
   const res = await fetch(`${API_BASE}/api/social/dm`, {
     method: "POST",
@@ -152,6 +178,16 @@ test("an A→B DM notifies B exactly once, body-free; A and C receive nothing", 
   assert.ok(!JSON.stringify(bNotifs[0].payload).includes(BODY), "the notification carries no message body");
 
   assert.equal(evA.filter((e) => e.name === "social:notification").length, 0, "the sender receives no socket notification");
-  assert.equal(evC.length, 0, "the third party receives no events at all");
-  assert.ok(!JSON.stringify(evC).includes(BODY), "no DM content reaches the third party under any event name");
+  // Server-wide broadcasts that go to every connected socket and have
+  // nothing to do with DMs can land in this window by timing alone: the
+  // boot-time naming of the global emergents fires `emergent:activity`
+  // ~5 s after they are created (emergent/feed.js -> realtimeEmit), and
+  // A and B received the same frames. Those are excluded by exact name;
+  // every frame C receives, ambient or not, is still checked below for
+  // the DM's body and participants.
+  const evCNonAmbient = evC.filter((e) => !AMBIENT_BROADCASTS.has(e.name));
+  assert.deepEqual(evCNonAmbient.map((e) => e.name), [], "the third party receives no events at all beyond server-wide broadcasts");
+  const evCText = JSON.stringify(evC);
+  assert.ok(!evCText.includes(BODY), "no DM content reaches the third party under any event name");
+  assert.ok(!evCText.includes(userB.userId), "no frame the third party receives names the DM's recipient");
 });

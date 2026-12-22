@@ -35,14 +35,14 @@ export function CalculatorsPanel() {
   return (
     <div className="panel p-4 space-y-4">
       <h2 className="font-semibold flex items-center gap-2">
-        <BarChart3 className="w-4 h-4 text-amber-400" />
+        <BarChart3 className="w-4 h-4 text-[#8A5A00]" />
         Planning Calculators
       </h2>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Project estimate */}
         <div className="lens-card space-y-2">
-          <p className="text-xs font-semibold text-amber-400 flex items-center gap-1.5"><Hammer className="w-3.5 h-3.5" />Project Estimate</p>
+          <p className="text-xs font-semibold text-[#8A5A00] flex items-center gap-1.5"><Hammer className="w-3.5 h-3.5" />Project Estimate</p>
           <div className="flex gap-2">
             <input type="number" value={estimateForm.squareFootage} onChange={e => setEstimateForm(f => ({ ...f, squareFootage: e.target.value }))} placeholder="Sq ft" className="input-lattice text-xs flex-1" />
             <select value={estimateForm.projectType} onChange={e => setEstimateForm(f => ({ ...f, projectType: e.target.value }))} className="input-lattice text-xs flex-1">
@@ -111,7 +111,8 @@ export function CalculatorsPanel() {
           const d = hiActionResult.data as ProjectEstimateResult;
           return (
             <div className="space-y-3 pt-2 border-t border-lattice-border">
-              <h3 className="text-sm font-semibold text-amber-400">Project Estimate — {d.projectType}</h3>
+              <h3 className="text-sm font-semibold text-[#8A5A00]">Project Estimate — {d.projectType}</h3>
+              <p role="note" className="text-xs text-[#8A5A00]">Rough guide only. {(d as { note?: string }).note || 'Get real quotes before you plan around this.'}</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 {[
                   { label: 'Materials', value: `$${(d.materialsCost || 0).toLocaleString()}`, color: 'text-neon-cyan' },
@@ -184,6 +185,7 @@ export function CalculatorsPanel() {
           return (
             <div className="space-y-3 pt-2 border-t border-lattice-border">
               <h3 className="text-sm font-semibold text-neon-cyan">Permit Check — {d.projectType}</h3>
+              <p role="note" className="text-xs text-[#8A5A00]">{(d as { note?: string }).note || 'Rules and fees vary by city and county. Ask your local building department.'}</p>
               <div className="flex items-center gap-3">
                 <span className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${d.requiresPermit ? 'bg-yellow-400/20 text-yellow-400' : 'bg-neon-green/20 text-neon-green'}`}>
                   {d.requiresPermit ? 'Permit Required' : 'No Permit Needed'}
@@ -223,7 +225,7 @@ export function CalculatorsPanel() {
               <h3 className="text-sm font-semibold text-neon-purple">Color Palette — {d.room} ({d.style})</h3>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                 {[
-                  { label: 'Wall Color', value: d.wallColor, color: 'text-amber-400' },
+                  { label: 'Wall Color', value: d.wallColor, color: 'text-[#8A5A00]' },
                   { label: 'Trim', value: d.trim, color: 'text-gray-300' },
                   { label: 'Accent', value: d.accent, color: 'text-neon-cyan' },
                   { label: 'Furniture', value: d.furniture, color: 'text-neon-purple' },

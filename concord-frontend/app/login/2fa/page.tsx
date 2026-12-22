@@ -8,12 +8,13 @@
 // success. Nothing about the account is revealed here: a bad or
 // expired challenge gets one honest message and a way back to sign-in.
 
+import { serverErrorMessage } from '@/lib/errors';
 import { useState, FormEvent, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { connectSocket } from '@/lib/realtime/socket';
-import { Brain, Shield } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import { validateReturnTo } from '@/lib/return-to';
 
 function TwoFactorForm() {
@@ -43,8 +44,7 @@ function TwoFactorForm() {
         if (/expired/i.test(message)) setExpired(true);
       }
     } catch (err: unknown) {
-      const axErr = err as { response?: { data?: { error?: string } } };
-      const message = axErr?.response?.data?.error || 'That code didn\'t match.';
+      const message = serverErrorMessage(err, 'That code didn\'t match.');
       setError(message);
       if (/expired/i.test(message)) setExpired(true);
     } finally {
@@ -57,9 +57,8 @@ function TwoFactorForm() {
       <div className="relative z-10 w-full max-w-md">
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-3">
-            <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-neon-cyan to-neon-blue flex items-center justify-center">
-              <Brain className="w-7 h-7 text-white" />
-            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element -- the shared brand mark, a tiny static SVG */}
+            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={48} height={48} />
             <span className="text-3xl font-bold text-white">Concord</span>
           </Link>
           <p className="text-gray-300 mt-3">Two-factor authentication</p>

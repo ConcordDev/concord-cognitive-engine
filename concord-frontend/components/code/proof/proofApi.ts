@@ -6,7 +6,8 @@
 
 import { lensRun } from '@/lib/api/client';
 
-export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; message: string };
+/** byoLimit: the user's own key is over the limit they set (server/lib/byo-keys.js byoLimitNotice). */
+export type Envelope<T> = { ok: true; result: T } | { ok: false; error: string; message: string; byoLimit?: { message?: string; action?: unknown } };
 
 export async function code<T>(action: string, input: Record<string, unknown> = {}): Promise<Envelope<T>> {
   return settle<T>(() => lensRun<T>('code', action, input));
@@ -23,7 +24,10 @@ async function settle<T>(run: () => ReturnType<typeof lensRun<T>>): Promise<Enve
     const d = r.data;
     if (!d?.ok) {
       const error = String(d?.error || 'failed');
-      return { ok: false, error, message: friendly(error, d?.message || null) };
+      // The server's over-cap error carries { message, action } (Chat's shape).
+      const raw = (d as { byoLimit?: unknown } | undefined)?.byoLimit;
+      const byoLimit = raw && typeof raw === 'object' ? (raw as { message?: string; action?: unknown }) : undefined;
+      return { ok: false, error, message: friendly(error, d?.message || null), ...(byoLimit ? { byoLimit } : {}) };
     }
     return { ok: true, result: (d.result ?? ({} as T)) as T };
   } catch (e) {

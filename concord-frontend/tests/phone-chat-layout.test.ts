@@ -13,10 +13,13 @@ describe('phone layout guards', () => {
     expect(s).toMatch(/grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2" data-testid="nb-starters"/);
     expect(s).toMatch(/\[overflow-wrap:anywhere\]/);
   });
-  it('cookie notice sits at the top on phones, bottom-left from sm up', () => {
+  it('cookie notice docks just above the bottom nav on phones, bottom-left from sm up', () => {
+    // At the top it covered a third of a phone's first screen; it now docks
+    // above the 4rem mobile nav (and the safe area), compact.
     const s = read('components/common/CookieConsent.tsx');
-    expect(s).toMatch(/top-16/);
-    expect(s).toMatch(/sm:bottom-20 sm:top-auto/);
+    expect(s).toMatch(/bottom-\[calc\(4rem\+env\(safe-area-inset-bottom/);
+    expect(s).toMatch(/sm:left-4 sm:bottom-20/);
+    expect(s).not.toMatch(/\btop-16\b/);
     expect(s).not.toMatch(/fixed bottom-20 left-4/);
   });
 });

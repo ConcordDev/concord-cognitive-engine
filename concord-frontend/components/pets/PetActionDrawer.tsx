@@ -245,6 +245,9 @@ export function PetActionDrawer({ pet, onClose, onChange }: PetActionDrawerProps
         initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
         transition={{ type: 'spring', damping: 26, stiffness: 240 }}
         className="w-full max-w-md h-full bg-lattice-surface border-l border-lattice-border overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quick actions"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 border-b border-lattice-border flex items-start gap-3 sticky top-0 bg-lattice-surface z-10">

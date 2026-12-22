@@ -24,6 +24,7 @@ const ensureMetaLearningSystem = () => {};
 const metaCallerId = (ctx) => ctx.caller;
 const nowISO = () => '2026-11-29T00:00:00.000Z';
 const saveStateDebounced = () => { saved += 1; };
+// eslint-disable-next-line no-eval -- runs a slice of server.js to test one handler in isolation
 eval(block);
 const update = handlers['metalearning:update_curriculum'];
 assert.equal(typeof update, 'function');

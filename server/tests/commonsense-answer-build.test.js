@@ -6,7 +6,7 @@
 // answering honestly. Runs the real domain actions against a real
 // (in-memory) checks table with migrations 465 + 498 applied.
 
-import { describe, it, before, beforeEach } from "node:test";
+import { describe, it, before, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import registerCommonsenseActions from "../domains/commonsense.js";
@@ -86,6 +86,22 @@ describe("commonsense check-answer — D2 own-thread retrieval", () => {
     assert.equal(res.result.answers.length, 2);
     assert.equal(res.result.answers[0].finding, "Yes, indefinitely.");
     assert.equal(res.result.answers[1].finding, "Quality degrades after months in the freezer.");
+  });
+
+  it("findings asked in the same millisecond keep the order they were asked", (t) => {
+    // Pins the CI flake: same createdAt + random ids ordered collisions by
+    // chance. Freeze the clock and make the second id sort BEFORE the first.
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-10T12:00:00.000Z") });
+    const rolls = [0.9, 0.1];
+    t.mock.method(Math, "random", () => (rolls.length ? rolls.shift() : 0.5));
+    seed(ctx, "Does the freezer keep food safe?", "Yes, indefinitely.");
+    seed(ctx, "Freezer food safety limits?", "Quality degrades after months in the freezer.");
+    const order = (r) => r.result.answers.map((a) => a.finding);
+    const want = ["Yes, indefinitely.", "Quality degrades after months in the freezer."];
+    assert.deepEqual(order(call("check-answer", ctx, { question: "Freezer food safety?" })), want);
+    // Same order when the thread is read back from the table (fresh process).
+    globalThis._concordSTATE = { db, commonsenseLens: { facts: new Map() } };
+    assert.deepEqual(order(call("check-answer", ctx, { question: "Freezer food safety?" })), want);
   });
 
   it("a question with no finding answers honestly — a miss, not an invention", () => {

@@ -63,6 +63,18 @@ export function InsurancePoliciesPanel({ onChange, clients = [], onClientCreated
   const [scheduleLoading, setScheduleLoading] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+
+  // FIX-insurance-005: Escape closes the open dialog. Focus stays on the
+  // trigger after a click, so a handler on the dialog alone never sees the
+  // key — listen on the document while a dialog is open.
+  useEffect(() => {
+    if (!showAdd && confirmId == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setShowAdd(false); setConfirmId(null); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd, confirmId]);
   const [editForm, setEditForm] = useState({ status: 'active', annualPremium: '', deductible: '', renewalDate: '' });
   const [savingEdit, setSavingEdit] = useState(false);
 

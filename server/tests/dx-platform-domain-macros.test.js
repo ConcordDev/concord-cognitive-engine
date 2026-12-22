@@ -72,7 +72,7 @@ describe("dx-platform — registration", () => {
 });
 
 describe("dx-platform — index → list → chat round-trip", () => {
-  it("indexes files, lists them with real counts, then chats with grounded citations", () => {
+  it("indexes files, lists them with real counts, then chats with grounded citations", async () => {
     const idx = call("indexCodebase", ctxA, { codebaseId: "cb1", name: "Auth service", files: SAMPLE_FILES });
     assert.equal(idx.ok, true);
     assert.equal(idx.result.codebaseId, "cb1");
@@ -89,22 +89,23 @@ describe("dx-platform — index → list → chat round-trip", () => {
     assert.equal(list.result.codebases[0].fileCount, 2);
 
     // grounded chat — token "login" appears on real lines
-    const chat = call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "where is login defined?" });
+    // (chatWithCodebase is async since the finding-9 generated-answer fix)
+    const chat = await call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "where is login defined?" });
     assert.equal(chat.ok, true);
     assert.equal(chat.result.grounded, true);
     assert.ok(chat.result.totalMatches >= 1);
     assert.ok(chat.result.citations.some((c) => c.path === "src/auth.js" && /login/i.test(c.text)));
     // a token nowhere in the codebase is NOT grounded
-    const miss = call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "what about quaternion kinematics" });
+    const miss = await call("chatWithCodebase", ctxA, { codebaseId: "cb1", question: "what about quaternion kinematics" });
     assert.equal(miss.result.grounded, false);
     assert.equal(miss.result.citations.length, 0);
   });
 
-  it("rejects empty / missing-codebase / no-question inputs", () => {
+  it("rejects empty / missing-codebase / no-question inputs", async () => {
     assert.equal(call("indexCodebase", ctxA, { files: [] }).error, "no_files");
-    assert.equal(call("chatWithCodebase", ctxA, { question: "x" }).error, "codebase_not_found");
+    assert.equal((await call("chatWithCodebase", ctxA, { question: "x" })).error, "codebase_not_found");
     assert.equal(call("indexCodebase", ctxA, { files: SAMPLE_FILES }).ok, true); // auto id
-    assert.equal(call("chatWithCodebase", ctxA, { codebaseId: "nope", question: "x" }).error, "codebase_not_found");
+    assert.equal((await call("chatWithCodebase", ctxA, { codebaseId: "nope", question: "x" })).error, "codebase_not_found");
   });
 });
 
@@ -286,14 +287,14 @@ describe("dx-platform — CI integration", () => {
 });
 
 describe("dx-platform — per-user isolation + auth guard", () => {
-  it("never leaks one user's codebases to another", () => {
+  it("never leaks one user's codebases to another", async () => {
     call("indexCodebase", ctxA, { codebaseId: "a-only", files: SAMPLE_FILES });
     assert.equal(call("listCodebases", ctxA, {}).result.count, 1);
     assert.equal(call("listCodebases", ctxB, {}).result.count, 0);
-    assert.equal(call("chatWithCodebase", ctxB, { codebaseId: "a-only", question: "x" }).error, "codebase_not_found");
+    assert.equal((await call("chatWithCodebase", ctxB, { codebaseId: "a-only", question: "x" })).error, "codebase_not_found");
   });
 
-  it("rejects anonymous callers on every macro", () => {
+  it("rejects anonymous callers on every macro", async () => {
     const anon = {};
     for (const m of [
       "indexCodebase", "listCodebases", "chatWithCodebase", "reviewDiff",
@@ -302,7 +303,8 @@ describe("dx-platform — per-user isolation + auth guard", () => {
       "getDetectorConfig", "setDetectorConfig", "recordDetectorFire",
       "recordFixOutcome", "usageAnalytics", "generateCiConfig", "ciGateCheck",
     ]) {
-      assert.equal(call(m, anon, {}).error, "auth_required", `dx-platform.${m} leaked to anon`);
+      // await is a no-op for the still-sync macros; chatWithCodebase is async
+      assert.equal((await call(m, anon, {})).error, "auth_required", `dx-platform.${m} leaked to anon`);
     }
   });
 });

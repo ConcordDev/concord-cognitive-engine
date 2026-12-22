@@ -42,22 +42,23 @@ export function CookieConsent() {
   return (
     <div
       style={{ zIndex: Z_INDEX.ACTION_REQUIRED }}
-      className="fixed left-4 top-16 z-[60] w-[22rem] max-w-[calc(100vw-2rem)] animate-in slide-in-from-top sm:bottom-20 sm:top-auto sm:slide-in-from-bottom"
+      className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[60] animate-in slide-in-from-bottom sm:inset-x-auto sm:left-4 sm:bottom-20 sm:w-[22rem]"
     >
-      <div className="rounded-xl border border-white/10 bg-zinc-900/95 backdrop-blur-lg p-4 shadow-2xl">
-        <div className="flex flex-col gap-3">
+      {/* Phones: a compact card docked just above the bottom nav. It used to
+          open at the TOP of the screen at phone width and cover a third of
+          the first page a new visitor sees. */}
+      <div className="rounded-xl border border-white/10 bg-zinc-900/95 backdrop-blur-lg p-3 sm:p-4 shadow-2xl">
+        <div className="flex flex-col gap-2 sm:gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-sm text-white/80 font-medium">Cookie Notice</p>
             <p className="text-xs text-white/50 mt-1">
-              Concord uses essential cookies for authentication and session management.
-              We do not use tracking cookies or sell your data. See our{' '}
+              Only essential cookies, for signing in. No tracking, and we don&apos;t sell your data.{' '}
               <a href="/legal/privacy" className="text-neon-cyan/70 hover:text-neon-cyan underline">
                 Privacy Policy
-              </a>{' '}
-              for details.
+              </a>
             </p>
           </div>
-          <div className="flex gap-2 shrink-0">
+          <div className="flex gap-2 shrink-0 justify-end sm:justify-start">
             <button
               onClick={reject}
               className="px-3 py-1.5 text-xs text-white/50 hover:text-white/80 border border-white/10 rounded-lg hover:bg-white/5 transition-colors"

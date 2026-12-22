@@ -10,7 +10,7 @@
  *  - FIX-wellness-008: the trend + entry-filter selects carry accessible
  *    names and floor-height targets; the five view-level panel titles are h2.
  *  - FIX-world-observatory-005: the world grid is role="group" (not
- *    role="list" over button children); small print renders in slate-400;
+ *    role="list" over button children); small print renders in slate-300;
  *    export buttons carry the 40px floor class.
  *  - FIX-dx-platform-009: the workbench tab pattern is complete — every tab
  *    has aria-controls, the active panel is a tabpanel labelled by its tab;
@@ -278,7 +278,7 @@ describe('FIX-world-observatory-005 — grid role, contrast, targets', () => {
   it('small print renders at AA contrast and export buttons meet the floor', async () => {
     render(<WorldObservatoryPage />);
     const worldId = await screen.findByText('tunya', { selector: 'p' });
-    expect(worldId.className).toContain('text-slate-400');
+    expect(worldId.className).toContain('text-slate-300');
     expect(worldId.className).not.toContain('text-slate-500');
     expect(screen.getByRole('button', { name: 'Export JSON' }).className).toContain('min-h-[40px]');
     expect(screen.getByRole('button', { name: 'Export CSV' }).className).toContain('min-h-[40px]');

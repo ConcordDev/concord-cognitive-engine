@@ -28,8 +28,8 @@ describe('collab remainder', () => {
   });
 
   it('the note pane follows a selection, not the first-with-note heuristic', () => {
-    assert.match(page, /rooms\.find\(\(room\) => room\.id === selectedId\)/);
-    assert.doesNotMatch(page, /rooms\.find\(\(room\) => room\.note\)/);
+    assert.match(page, /activeRooms\.find\(\(room\) => room\.id === selectedId\)/);
+    assert.doesNotMatch(page, /(?:rooms|activeRooms)\.find\(\(room\) => room\.note\)/);
   });
 
   it('edit runs room-update under the read-back discipline', () => {

@@ -444,6 +444,11 @@ function UserProfile({ userId, currentUserId, onNavigateToUser, onOpenPost, clas
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['profile', userId] });
       queryClient.invalidateQueries({ queryKey: ['followers', userId] });
+      // The Follow button reads the viewer's own list: refresh it now,
+      // not at the next reload (S9).
+      queryClient.invalidateQueries({ queryKey: ['my-following', currentUserId] });
+      queryClient.invalidateQueries({ queryKey: ['following', currentUserId] });
+      queryClient.invalidateQueries({ queryKey: ['suggested-follows'] });
     },
   });
 

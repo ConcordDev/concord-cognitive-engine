@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { localDateString } from '@/components/household/household-math';
+import { HI_CHANGED_EVENT } from './hi-shared';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   CalendarClock, Plus, Trash2, Loader2, CheckCircle2,
@@ -14,6 +16,7 @@ interface Reminder {
   season: 'spring' | 'summer' | 'fall' | 'winter' | 'any';
   intervalDays: number;
   dueDate: string;
+  area?: string;
   lastDone: string;
   done: boolean;
   daysUntil: number | null;
@@ -37,10 +40,13 @@ const SEASON_ICON: Record<string, typeof Sun> = {
   spring: Flower2, summer: Sun, fall: Leaf, winter: Snowflake, any: CalendarClock,
 };
 const SEASON_CLR: Record<string, string> = {
-  spring: 'text-pink-400', summer: 'text-amber-400', fall: 'text-orange-400', winter: 'text-cyan-300', any: 'text-gray-400',
+  spring: 'text-pink-400', summer: 'text-[#8A5A00]', fall: 'text-orange-400', winter: 'text-cyan-300', any: 'text-gray-400',
 };
 
-export function MaintenanceReminders() {
+/** Older Household house jobs that should be brought into this one list (once; the server skips repeats). */
+export interface LegacyHouseJob { name: string; area?: string; dueDate?: string; season?: string; notes?: string }
+
+export function MaintenanceReminders({ importFrom = [] }: { importFrom?: LegacyHouseJob[] } = {}) {
   const [list, setList] = useState<MaintList | null>(null);
   const [seasonal, setSeasonal] = useState<SeasonalResult | null>(null);
   const [seasonView, setSeasonView] = useState<string>('');
@@ -50,8 +56,8 @@ export function MaintenanceReminders() {
   const [form, setForm] = useState({ task: '', season: 'any', intervalDays: '365', dueDate: '' });
 
   const loadList = useCallback(async () => {
-    const { data } = await lensRun<MaintList>(DOMAIN, 'maintenance-list', {});
-    if (data.ok && data.result) setList(data.result);
+    const { data } = await lensRun<MaintList>(DOMAIN, 'maintenance-list', { today: localDateString() });
+    if (data.ok && data.result) { setList(data.result); window.dispatchEvent(new Event(HI_CHANGED_EVENT)); }
     else setError(data.error || 'Failed to load reminders');
   }, []);
 
@@ -60,10 +66,18 @@ export function MaintenanceReminders() {
     if (data.ok && data.result) { setSeasonal(data.result); setSeasonView(data.result.season); }
   }, []);
 
+  const importKey = importFrom.map((j) => j.name).join('\u0001');
   useEffect(() => {
-    (async () => { setLoading(true); await Promise.all([loadList(), loadSeasonal()]); setLoading(false); })();
+    (async () => {
+      setLoading(true);
+      if (importFrom.length > 0) {
+        await lensRun(DOMAIN, 'maintenance-import', { items: importFrom.map((j) => ({ name: j.name, area: j.area, nextDue: j.dueDate, season: j.season, notes: j.notes })) });
+      }
+      await Promise.all([loadList(), loadSeasonal()]);
+      setLoading(false);
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [importKey]);
 
   const add = async (task?: string, season?: string) => {
     const taskName = task ?? form.task;
@@ -82,7 +96,7 @@ export function MaintenanceReminders() {
 
   const complete = async (id: string) => {
     setBusy(true);
-    const { data } = await lensRun(DOMAIN, 'maintenance-complete', { id });
+    const { data } = await lensRun(DOMAIN, 'maintenance-complete', { id, today: localDateString() });
     if (data.ok) await loadList();
     setBusy(false);
   };
@@ -114,7 +128,7 @@ export function MaintenanceReminders() {
   return (
     <div className="space-y-3">
       <h3 className="font-semibold flex items-center gap-2 text-sm">
-        <CalendarClock className="w-4 h-4 text-amber-400" /> Maintenance Reminders
+        <CalendarClock className="w-4 h-4 text-[#8A5A00]" /> House jobs
         <span className="text-xs text-gray-400">({list?.count || 0})</span>
       </h3>
 
@@ -149,7 +163,7 @@ export function MaintenanceReminders() {
                   <button
                     key={s}
                     onClick={() => loadSeasonal(s)}
-                    className={`px-2 py-1 rounded text-xs flex items-center gap-1 ${seasonView === s ? 'bg-amber-400/20 text-amber-400' : 'bg-lattice-surface text-gray-400'}`}
+                    className={`px-2 py-1 rounded text-xs flex items-center gap-1 ${seasonView === s ? 'bg-[#F6E7C6] text-[#8A5A00]' : 'bg-lattice-surface text-gray-400'}`}
                   >
                     <SIcon className={`w-3 h-3 ${SEASON_CLR[s]}`} />{s}
                   </button>
@@ -162,16 +176,23 @@ export function MaintenanceReminders() {
               // FIX-home-improvement-012: the suggestions are a static list —
               // tracking one never changed the row, so the button looked
               // dead and re-clicking stacked duplicates. A suggestion that
-              // is already tracked says so (untrack = delete the reminder
-              // in the list below, which clears this state).
-              const tracked = reminders.some((r) => r.task === t);
+              // is already tracked says so and offers an untrack button,
+              // which deletes the matching reminder through the existing
+              // remove() path (maintenance-delete + loadList), clearing
+              // this state and restoring the track button.
+              const trackedReminder = reminders.find((r) => r.task === t);
               return (
                 <div key={t} className="flex items-center justify-between text-xs bg-lattice-deep rounded px-2 py-1.5">
                   <span className="text-gray-200">{t}</span>
-                  {tracked ? (
-                    <span className="text-neon-green flex items-center gap-0.5" role="status"><CheckCircle2 className="w-3 h-3" /> tracked</span>
+                  {trackedReminder ? (
+                    <span className="flex items-center gap-2">
+                      <span className="text-neon-green flex items-center gap-0.5" role="status"><CheckCircle2 className="w-3 h-3" /> tracked</span>
+                      <button onClick={() => remove(trackedReminder.id)} disabled={busy} aria-label={`Untrack ${t}`} className="text-gray-400 hover:text-red-400 flex items-center gap-0.5">
+                        untrack
+                      </button>
+                    </span>
                   ) : (
-                    <button onClick={() => add(t, seasonal.season)} disabled={busy} className="text-amber-400 hover:text-amber-300 flex items-center gap-0.5">
+                    <button onClick={() => add(t, seasonal.season)} disabled={busy} className="text-[#8A5A00] hover:text-[#8A5A00] flex items-center gap-0.5">
                       <Plus className="w-3 h-3" /> track
                     </button>
                   )}
@@ -204,7 +225,7 @@ export function MaintenanceReminders() {
       {loading ? (
         <div className="flex items-center gap-2 text-xs text-gray-400"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading reminders...</div>
       ) : reminders.length === 0 ? (
-        <p className="text-xs text-gray-400">No reminders tracked yet. Add seasonal upkeep tasks above.</p>
+        <p className="text-xs text-gray-400">No house jobs yet. Track a seasonal job above, or add your own.</p>
       ) : (
         <div className="space-y-2">
           {reminders.map((r) => {
@@ -216,17 +237,18 @@ export function MaintenanceReminders() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-white truncate">{r.task}</p>
                   <div className="flex items-center gap-3 text-xs text-gray-400">
+                    {r.area && <span>{r.area}</span>}
                     <span>Due {r.dueDate}</span>
                     <span>every {r.intervalDays}d</span>
                     {r.overdue ? (
-                      <span className="flex items-center gap-0.5 text-red-400"><AlertTriangle className="w-3 h-3" />overdue {Math.abs(r.daysUntil ?? 0)}d</span>
+                      <span className="flex items-center gap-0.5 text-red-400"><AlertTriangle className="w-3 h-3" />{Math.abs(r.daysUntil ?? 0) === 1 ? '1 day overdue' : `${Math.abs(r.daysUntil ?? 0)} days overdue`}</span>
                     ) : r.daysUntil != null ? (
                       <span className="text-neon-cyan">in {r.daysUntil}d</span>
                     ) : null}
                     {r.lastDone && <span className="text-gray-600">last: {r.lastDone}</span>}
                   </div>
                 </div>
-                <button onClick={() => complete(r.id)} disabled={busy} className="text-neon-green hover:text-green-300 p-1" title="Mark done & reschedule">
+                <button onClick={() => complete(r.id)} disabled={busy} className="text-neon-green hover:text-green-300 p-1" title="Mark done & reschedule" aria-label={`Mark ${r.task} done and reschedule`}>
                   <CheckCircle2 className="w-4 h-4" />
                 </button>
                 <button type="button" aria-label={`Edit reminder ${r.task}`} disabled={busy}

@@ -74,100 +74,92 @@ function setInput(container: HTMLElement, placeholder: string, value: string) {
   fireEvent.change(el, { target: { value } });
 }
 function clickAction(getAllByText: (t: string) => HTMLElement[], label: string) {
-  // the action label appears once as the button caption.
   const btn = getAllByText(label).find((n) => n.closest('button'))?.closest('button') as HTMLButtonElement;
   expect(btn).toBeTruthy();
   fireEvent.click(btn);
 }
 
-describe('hr lens — four UX states (HrActionPanel compute surface)', () => {
-  it('WIRING: a comp run calls runDomain on the hr domain with compensationBenchmark + the flat input the handler reads', async () => {
-    runDomain.mockResolvedValue({ data: { ok: true, result: { role: 'Senior Engineer', market50: 247, market75: 291, rangeLow: 193, rangeHigh: 301, offerSuggestion: 269 } } });
+describe('hr lens — four UX states (HrActionPanel calculators)', () => {
+  it('the pay benchmark is gone: no comp button, no dollar figure, a plain note about why', () => {
+    const { queryByText, getByText } = render(<HrActionPanel />);
+    expect(queryByText('Comp')).toBeNull();
+    expect(getByText(/no wage data source is connected/i)).toBeInTheDocument();
+    expect(runDomain).not.toHaveBeenCalled();
+  });
+
+  it('does not offer the developer actions (mint, DM, publish, retain agent)', () => {
+    const { queryByText } = render(<HrActionPanel />);
+    for (const label of ['Mint', 'DM', 'Publish', 'Retain']) expect(queryByText(label)).toBeNull();
+  });
+
+  it('EMPTY: nothing run yet → no result card is rendered', () => {
+    const { queryByText } = render(<HrActionPanel />);
+    expect(queryByText(/typical \d/i)).toBeNull();
+    expect(queryByText(/pass mark/i)).toBeNull();
+    expect(queryByText(/carries over/i)).toBeNull();
+  });
+
+  it('WIRING: turnover calls the hr domain with the flat input the handler reads', async () => {
+    runDomain.mockResolvedValue({ data: { ok: true, result: { ratePct: 10, benchmarkPct: 13, band: 'healthy' } } });
     const { container, getAllByText } = render(<HrActionPanel />);
-    setInput(container, 'Role (e.g. Senior Engineer)', 'Senior Engineer');
-    setInput(container, 'Location', 'SF');
-    await act(async () => { clickAction(getAllByText, 'Comp'); });
+    setInput(container, 'People on the team', '100');
+    setInput(container, 'Left in last 12 months', '10');
+    await act(async () => { clickAction(getAllByText, 'Turnover'); });
     await waitFor(() => expect(runDomain).toHaveBeenCalled());
     const [domain, action, body] = runDomain.mock.calls[0];
     expect(domain).toBe('hr');
-    expect(action).toBe('compensationBenchmark');
-    // the component sends FLAT { input: { role, location } } — the shape the
-    // dispatch sets as virtualArtifact.data the handler reads.
-    expect(body).toEqual({ input: { role: 'Senior Engineer', location: 'SF' } });
+    expect(action).toBe('turnoverAnalysis');
+    expect(body).toEqual({ input: { headcount: 100, leaversLast12Months: 10 } });
   });
 
-  it('EMPTY: nothing run yet → no comp/turnover/interview/pto result card is rendered', () => {
-    const { queryByText } = render(<HrActionPanel />);
-    // result cards key off computed labels; none should be present at idle.
-    expect(queryByText(/median/i)).toBeNull();
-    expect(queryByText(/vs benchmark/i)).toBeNull();
-    expect(queryByText(/threshold/i)).toBeNull();
-    expect(queryByText(/rollover/i)).toBeNull();
-  });
-
-  it('LOADING: an in-flight comp macro shows a busy spinner on the pressed action', async () => {
+  it('LOADING: an in-flight macro shows a busy spinner on the pressed action', async () => {
     let resolve!: (v: unknown) => void;
     runDomain.mockReturnValue(new Promise((r) => { resolve = r; }));
     const { container, getAllByText } = render(<HrActionPanel />);
-    setInput(container, 'Role (e.g. Senior Engineer)', 'Senior Engineer');
-    await act(async () => { clickAction(getAllByText, 'Comp'); });
-    // the Comp button swaps its icon for the Loader2 spinner while busy.
+    setInput(container, 'People on the team', '100');
+    setInput(container, 'Left in last 12 months', '10');
+    await act(async () => { clickAction(getAllByText, 'Turnover'); });
     await waitFor(() => expect(container.querySelector('[data-testid="icon-Loader2"]')).toBeTruthy());
-    await act(async () => { resolve({ data: { ok: true, result: { role: 'x', market50: 100, market75: 118, rangeLow: 78, rangeHigh: 122, offerSuggestion: 109 } } }); });
+    await act(async () => { resolve({ data: { ok: true, result: { ratePct: 10, benchmarkPct: 13, band: 'healthy' } } }); });
   });
 
   it('ERROR: a failed macro surfaces the exact handler error, never a silent-empty', async () => {
-    runDomain.mockResolvedValue({ data: { ok: false, error: 'role required' } });
-    const { container, getAllByText, getByText } = render(<HrActionPanel />);
-    setInput(container, 'Role (e.g. Senior Engineer)', 'Senior Engineer');
-    await act(async () => { clickAction(getAllByText, 'Comp'); });
-    // honest error feedback, not a swallowed empty: the handler's error string shows.
-    await waitFor(() => expect(getByText(/role required/i)).toBeInTheDocument());
-    // and NO comp result card was fabricated.
-    expect(() => getByText(/median/i)).toThrow();
+    runDomain.mockResolvedValue({ data: { ok: false, error: 'headcount must be positive' } });
+    const { container, getAllByText, getByText, queryByText } = render(<HrActionPanel />);
+    setInput(container, 'People on the team', '100');
+    setInput(container, 'Left in last 12 months', '10');
+    await act(async () => { clickAction(getAllByText, 'Turnover'); });
+    await waitFor(() => expect(getByText(/headcount must be positive/i)).toBeInTheDocument());
+    expect(queryByText(/typical \d/i)).toBeNull();
   });
 
   it('POPULATED: each calculator renders the EXACT aligned fields it reads', async () => {
-    // Comp → role/market50/market75/rangeLow/rangeHigh/offerSuggestion. The card
-    // renders "$247k" + "median", "range $193-$301k · 75th $291k", and the
-    // suggested-offer line — every field the handler now returns.
-    runDomain.mockResolvedValueOnce({ data: { ok: true, result: { role: 'Senior Engineer', market50: 247, market75: 291, rangeLow: 193, rangeHigh: 301, offerSuggestion: 269 } } });
+    runDomain.mockResolvedValueOnce({ data: { ok: true, result: { ratePct: 26.1, benchmarkPct: 13, topReason: 'Pay below market', band: 'critical' } } });
     const { container, getAllByText, getByText } = render(<HrActionPanel />);
-    setInput(container, 'Role (e.g. Senior Engineer)', 'Senior Engineer');
-    setInput(container, 'Location', 'SF');
-    await act(async () => { clickAction(getAllByText, 'Comp'); });
-    await waitFor(() => expect(getByText('median')).toBeInTheDocument());
-    expect(getByText('range $193-$301k · 75th $291k')).toBeInTheDocument();
-    expect(getByText('Suggested offer: $269k')).toBeInTheDocument();
-
-    // Turnover → ratePct/benchmarkPct/band/topReason
-    runDomain.mockResolvedValueOnce({ data: { ok: true, result: { ratePct: 26.1, benchmarkPct: 13, topReason: 'Compensation below market', band: 'critical' } } });
-    setInput(container, 'Headcount', '100');
-    setInput(container, 'Leavers 12mo', '30');
+    setInput(container, 'People on the team', '100');
+    setInput(container, 'Left in last 12 months', '30');
     await act(async () => { clickAction(getAllByText, 'Turnover'); });
     await waitFor(() => expect(getByText('Turnover (critical)')).toBeInTheDocument());
     expect(getByText('26.1%')).toBeInTheDocument();
-    expect(getByText('vs benchmark 13%')).toBeInTheDocument();
-    expect(getByText('Top reason: Compensation below market')).toBeInTheDocument();
+    expect(getByText('typical 13%')).toBeInTheDocument();
+    expect(getByText('Top reason: Pay below market')).toBeInTheDocument();
 
-    // Interview → totalScore/passingScore/recommendation/topStrengths/topWeaknesses
     runDomain.mockResolvedValueOnce({ data: { ok: true, result: { candidate: 'Dana', totalScore: 60, passingScore: 70, recommendation: 'maybe', topStrengths: ['technical'], topWeaknesses: ['systems'] } } });
     setInput(container, 'Candidate name', 'Dana');
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'technical 5\nsystems 1' } });
     await act(async () => { clickAction(getAllByText, 'Interview'); });
     await waitFor(() => expect(getByText('maybe')).toBeInTheDocument());
-    expect(getByText('60/70 threshold')).toBeInTheDocument();
-    expect(getByText('+ technical')).toBeInTheDocument();
-    expect(getByText('⚠ systems')).toBeInTheDocument();
+    expect(getByText('score 60, pass mark 70')).toBeInTheDocument();
+    expect(getByText('Strong: technical')).toBeInTheDocument();
+    expect(getByText('Weak: systems')).toBeInTheDocument();
 
-    // PTO → accrued/used/remaining/rolloverDate
     runDomain.mockResolvedValueOnce({ data: { ok: true, result: { employeeId: 'emp_42', accrued: 14, used: 3, remaining: 11, rolloverDate: '2027-01-01' } } });
-    setInput(container, 'Employee id (PTO)', 'emp_42');
-    setInput(container, 'PTO days/yr', '24');
-    await act(async () => { clickAction(getAllByText, 'PTO'); });
-    await waitFor(() => expect(getByText('11d')).toBeInTheDocument());
-    expect(getByText('accrued 14 · used 3')).toBeInTheDocument();
-    expect(getByText('rollover: 2027-01-01')).toBeInTheDocument();
+    setInput(container, "Person's name or ID", 'emp_42');
+    setInput(container, 'Days off per year', '24');
+    await act(async () => { clickAction(getAllByText, 'Time off'); });
+    await waitFor(() => expect(getByText('11 days')).toBeInTheDocument());
+    expect(getByText('earned 14 · used 3')).toBeInTheDocument();
+    expect(getByText('carries over: 2027-01-01')).toBeInTheDocument();
   });
 });

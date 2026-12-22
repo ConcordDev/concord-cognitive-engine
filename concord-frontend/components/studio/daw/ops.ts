@@ -2,6 +2,35 @@
 
 import type { DAWProject, DAWTrack, DAWClip, MIDINote, EffectInstance } from '@/lib/daw/types';
 import { createTrack, createMidiClip, createAudioClip, newId, type NewTrackKind } from '@/lib/daw/project';
+import { isDrumInstrument, resolveTrackPreset } from '@/lib/daw/presets';
+import { instrumentName, roleForInstrument, uniqueTrackName } from '@/lib/daw/track-naming';
+
+/**
+ * Give one synth track its own copy of the sound it plays, so knob edits stop
+ * changing every other track on the same preset. The copy carries this
+ * track's glide, which then lives in the copy. One undo step.
+ */
+export function forkTrackPreset(p: DAWProject, trackId: string, makeId: () => string = () => newId('preset')): DAWProject {
+  const track = p.tracks.find((t) => t.id === trackId);
+  if (!track || track.type === 'audio' || isDrumInstrument(track.instrumentId)) return p;
+  const base = resolveTrackPreset(track.instrumentId, p.synthPresets);
+  const id = makeId();
+  const copy = {
+    ...JSON.parse(JSON.stringify(base)),
+    id,
+    name: `${base.name} (${track.name})`.slice(0, 60),
+    ...(typeof track.glide === 'number' ? { portamento: track.glide } : {}),
+  };
+  return {
+    ...p,
+    synthPresets: { ...(p.synthPresets || {}), [id]: copy },
+    tracks: p.tracks.map((t) => {
+      if (t.id !== trackId) return t;
+      const { glide: _glide, ...rest } = t;
+      return { ...rest, instrumentId: id };
+    }),
+  };
+}
 
 export const mapTrack = (p: DAWProject, id: string, fn: (t: DAWTrack) => DAWTrack): DAWProject => ({
   ...p,
@@ -23,7 +52,10 @@ export function findClip(p: DAWProject, clipId: string | null): { track: DAWTrac
 }
 
 export function addTrack(p: DAWProject, kind: NewTrackKind, instrumentId?: string): { project: DAWProject; track: DAWTrack } {
-  const track = createTrack(kind, p.tracks.length, { instrumentId });
+  const draft = createTrack(kind, p.tracks.length, { instrumentId });
+  const base = kind === 'audio' ? 'Audio' : instrumentName(draft.instrumentId, p.synthPresets) || (kind === 'drums' ? 'Drums' : 'Instrument');
+  const role = kind === 'audio' ? draft.role : roleForInstrument(draft.instrumentId, p.synthPresets);
+  const track: DAWTrack = { ...draft, name: uniqueTrackName(p, base), role };
   return { project: { ...p, tracks: [...p.tracks, track] }, track };
 }
 
@@ -63,7 +95,7 @@ export function duplicateTrack(p: DAWProject, id: string): DAWProject {
 
 export function addMidiClip(p: DAWProject, trackId: string, startBeat: number, lengthBeats = 4, slot?: number): { project: DAWProject; clip: DAWClip | null } {
   const t = p.tracks.find((x) => x.id === trackId);
-  if (!t || t.type === 'audio') return { project: p, clip: null };
+  if (!t || t.type !== 'midi') return { project: p, clip: null }; // audio, return and bus tracks take no MIDI
   const clip = createMidiClip(t, Math.max(0, startBeat), lengthBeats);
   if (slot !== undefined) clip.slot = slot;
   return { project: mapTrack(p, trackId, (x) => ({ ...x, clips: [...x.clips, clip] })), clip };
@@ -77,12 +109,31 @@ export function addAudioClip(p: DAWProject, trackId: string, startBeat: number, 
   return { project: mapTrack(p, trackId, (x) => ({ ...x, clips: [...x.clips, clip] })), clip };
 }
 
+export const isSamplerTrack = (t: DAWTrack | undefined | null): boolean => !!t && t.type === 'midi' && t.instrumentId === 'drums:sampler';
+
+/** Where a clip may live: audio clips on audio tracks, MIDI clips on instrument and drum tracks. Buses hold no clips. */
+export function clipFits(track: DAWTrack | undefined, clip: Pick<DAWClip, 'type'>): boolean {
+  if (!track) return false;
+  return clip.type === 'audio' ? track.type === 'audio' : track.type === 'midi';
+}
+
+/** What dropping a clip on a track does: move it there, load it into that sampler, or nothing. */
+export function clipDropAction(target: DAWTrack | undefined, clip: Pick<DAWClip, 'type' | 'audioBufferId' | 'trackId'>): 'move' | 'sample' | 'none' {
+  if (!target) return 'none';
+  if (target.id === clip.trackId) return 'move';
+  if (clip.type === 'audio' && clip.audioBufferId && isSamplerTrack(target)) return 'sample';
+  return clipFits(target, clip) ? 'move' : 'none';
+}
+
+/**
+ * Move a clip to another track and beat. A clip that can't live on the target
+ * stays on its track at the new beat; use clipDropAction first to tell the user.
+ */
 export function moveClip(p: DAWProject, clipId: string, toTrackId: string, startBeat: number): DAWProject {
   const found = findClip(p, clipId);
   if (!found) return p;
   const target = p.tracks.find((t) => t.id === toTrackId);
-  const compatible = target && (target.type === 'audio') === (found.clip.type === 'audio');
-  const destId = compatible ? toTrackId : found.track.id;
+  const destId = clipFits(target, found.clip) ? toTrackId : found.track.id;
   const moved = { ...found.clip, trackId: destId, startBeat: Math.max(0, startBeat) };
   return {
     ...p,
@@ -92,6 +143,11 @@ export function moveClip(p: DAWProject, clipId: string, toTrackId: string, start
       return clips === t.clips ? t : { ...t, clips };
     }),
   };
+}
+
+/** Load an audio asset into a sampler track, replacing its slices. The source clip stays where it is. */
+export function loadSample(p: DAWProject, trackId: string, assetId: string, slices: DAWTrack['slices'] = []): DAWProject {
+  return mapTrack(p, trackId, (t) => (isSamplerTrack(t) ? { ...t, sampleId: assetId, slices } : t));
 }
 
 export function resizeClip(p: DAWProject, clipId: string, lengthBeats: number): DAWProject {
@@ -125,4 +181,23 @@ export function quantizeNotes(notes: MIDINote[], grid: number, lengths = false):
     startBeat: Math.max(0, Math.round(n.startBeat / grid) * grid),
     lengthBeats: lengths ? Math.max(grid, Math.round(n.lengthBeats / grid) * grid) : n.lengthBeats,
   }));
+}
+
+
+/**
+ * Where a double-clicked MIDI clip starts. The first clip on a track starts at
+ * bar 1, so a beat begins with the song; after that, clips land on the bar
+ * that was clicked. Returns and buses take no clips (null).
+ */
+export function newClipStart(p: DAWProject, trackId: string, clickedBeat: number): number | null {
+  const t = p.tracks.find((x) => x.id === trackId);
+  if (!t || t.type !== 'midi') return null;
+  if (!t.clips.some((c) => c.slot === undefined || c.slot === null)) return 0; // session-slot clips don't count
+  return Math.max(0, clickedBeat);
+}
+
+/** The selected clip if it sits on this track, otherwise nothing. */
+export function clipOnTrack(p: DAWProject, clipId: string | null, trackId: string): string | null {
+  if (!clipId) return null;
+  return findClip(p, clipId)?.track.id === trackId ? clipId : null;
 }

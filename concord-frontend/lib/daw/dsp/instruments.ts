@@ -6,6 +6,7 @@
 
 import type { SynthPreset, OscillatorShape } from '../types';
 import { mulberry32 } from './rng';
+import { driveStage, synthPitchEnv, synthTune } from './shape';
 
 export interface Voice {
   stop(at?: number): void;
@@ -84,7 +85,10 @@ export function playSynthNote(
     filter.frequency.linearRampToValueAtTime(topF, time + Math.max(0.001, fenv.attack));
     filter.frequency.setTargetAtTime(baseF + (topF - baseF) * fenv.sustain, time + fenv.attack, Math.max(0.005, fenv.decay) / 3);
   }
-  filter.connect(amp).connect(dest);
+  filter.connect(driveStage(ctx, amp, preset.drive || 0));
+  amp.connect(dest);
+  const tuneRatio = 2 ** (synthTune(preset) / 12);
+  const penv = synthPitchEnv(preset);
 
   const stopAt = end + r * 1.5 + 0.05;
   const oscs: OscillatorNode[] = [];
@@ -107,12 +111,16 @@ export function playSynthNote(
     for (let u = 0; u < unison; u++) {
       const osc = ctx.createOscillator();
       osc.type = oscType(o.shape);
-      const target = hz * Math.pow(2, o.octave || 0);
+      const target = hz * Math.pow(2, o.octave || 0) * tuneRatio;
       const glideSec = Math.max(0, Math.min(2, preset.portamento || 0));
-      const from = glideSec > 0 && glideFromHz && glideFromHz > 0 ? glideFromHz * Math.pow(2, o.octave || 0) : 0;
+      const from = glideSec > 0 && glideFromHz && glideFromHz > 0 ? glideFromHz * Math.pow(2, o.octave || 0) * tuneRatio : 0;
       if (from > 1 && Math.abs(from - target) > 0.5) {
         osc.frequency.setValueAtTime(from, time);
         osc.frequency.exponentialRampToValueAtTime(Math.max(1, target), time + glideSec);
+      } else if (penv.amount !== 0) {
+        // Pitch envelope: start above (or below) the note and fall into it.
+        osc.frequency.setValueAtTime(Math.min(20000, Math.max(1, target * 2 ** (penv.amount / 12))), time);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(1, target), time + penv.time);
       } else {
         osc.frequency.value = target;
       }
@@ -171,15 +179,29 @@ export function playSynthNote(
 }
 
 /** Synthesized drum kit: GM pitches (36 kick, 38 snare, 39 clap, 42/44 closed hat, 46 open hat, 45/50 toms, 49 crash). */
-export function playDrum(ctx: BaseAudioContext, dest: AudioNode, kit: string, pitch: number, velocity: number, time: number): Voice {
+export interface DrumVoiceShape {
+  /** Semitones. */
+  tune?: number;
+  /** Multiplies every decay time. */
+  decay?: number;
+  /** 0..1 saturation. */
+  drive?: number;
+}
+
+export function playDrum(ctx: BaseAudioContext, dest: AudioNode, kit: string, pitch: number, velocity: number, time: number, shape: DrumVoiceShape = {}): Voice {
   const vel = Math.max(0.05, Math.min(1, velocity / 127));
   const out = ctx.createGain();
   out.gain.value = vel;
-  out.connect(dest);
+  out.connect(driveStage(ctx, dest, shape.drive || 0));
   const srcs: AudioScheduledSourceNode[] = [];
   const acoustic = kit === 'drums:acoustic';
+  const ratio = 2 ** ((shape.tune || 0) / 12);
+  const len = shape.decay && shape.decay > 0 ? shape.decay : 1;
 
-  const tone = (f0: number, f1: number, decay: number, level: number, type: OscillatorType = 'sine') => {
+  const tone = (f0In: number, f1In: number, decayIn: number, level: number, type: OscillatorType = 'sine') => {
+    const f0 = Math.min(20000, f0In * ratio);
+    const f1 = Math.min(20000, f1In * ratio);
+    const decay = decayIn * len;
     const o = ctx.createOscillator();
     o.type = type;
     o.frequency.setValueAtTime(f0, time);
@@ -192,7 +214,9 @@ export function playDrum(ctx: BaseAudioContext, dest: AudioNode, kit: string, pi
     o.stop(time + decay + 0.05);
     srcs.push(o);
   };
-  const noise = (type: BiquadFilterType, freq: number, decay: number, level: number, q = 0.8) => {
+  const noise = (type: BiquadFilterType, freqIn: number, decayIn: number, level: number, q = 0.8) => {
+    const freq = Math.min(18000, freqIn * ratio);
+    const decay = decayIn * len;
     const n = ctx.createBufferSource();
     n.buffer = noiseBuffer(ctx);
     const f = ctx.createBiquadFilter();
@@ -223,10 +247,10 @@ export function playDrum(ctx: BaseAudioContext, dest: AudioNode, kit: string, pi
       [0, 0.011, 0.023].forEach((dt, i) => {
         const n = ctx.createBufferSource();
         n.buffer = noiseBuffer(ctx);
-        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 1.2;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = Math.min(18000, 1200 * ratio); f.Q.value = 1.2;
         const g = ctx.createGain();
         const t = time + dt;
-        const dec = i === 2 ? 0.16 : 0.012;
+        const dec = (i === 2 ? 0.16 : 0.012) * len;
         g.gain.setValueAtTime(0.7, t);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
         n.connect(f).connect(g).connect(out);

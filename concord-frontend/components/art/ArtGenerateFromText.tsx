@@ -66,11 +66,22 @@ export function pickGeneratedArt(node: unknown, depth = 0): PickedArt {
   return { url: null, provider, watermark, error: err };
 }
 
-export function ArtGenerateFromText({ compact = false }: { compact?: boolean }) {
+export function ArtGenerateFromText({ compact = false, artworkId, onPlaced }: {
+  compact?: boolean;
+  /** Current canvas. When given, the image is placed on it as a layer (edit-back); otherwise the image is returned only. */
+  artworkId?: string;
+  /** Called with the placed layer when the image lands on the canvas. */
+  onPlaced?: (layer: { id: string; name: string; artworkId: string }) => void;
+}) {
   const [prompt, setPrompt] = useState('');
+  const [style, setStyle] = useState('');
+  const [seed, setSeed] = useState('');
+  const [size, setSize] = useState('medium');
+  const [aspect, setAspect] = useState('1:1');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [art, setArt] = useState<PickedArt | null>(null);
+  const [placed, setPlaced] = useState<{ id: string; name: string } | null>(null);
 
   const generate = useCallback(async () => {
     const text = prompt.trim();
@@ -78,12 +89,17 @@ export function ArtGenerateFromText({ compact = false }: { compact?: boolean }) 
     setBusy(true);
     setError(null);
     setArt(null);
+    setPlaced(null);
     try {
+      const seedNum = seed.trim() === '' ? null : Number(seed);
       const res = await lensRun('art', 'generate', {
         prompt: text,
         type: 'text-to-image',
-        width: 768,
-        height: 768,
+        ...(style ? { style } : {}),
+        ...(seedNum != null && Number.isFinite(seedNum) ? { seed: seedNum } : {}),
+        size,
+        aspect,
+        ...(artworkId ? { artworkId } : {}),
       });
       const data = res.data;
       if (!data?.ok) {
@@ -101,17 +117,24 @@ export function ArtGenerateFromText({ compact = false }: { compact?: boolean }) 
         return;
       }
       setArt(picked);
+      const layer = (data.result as { layer?: { id: string; name: string; artworkId: string } } | null)?.layer;
+      if (layer?.id) {
+        setPlaced({ id: layer.id, name: layer.name });
+        onPlaced?.(layer);
+      } else if (artworkId && (data.result as { layerError?: string } | null)?.layerError) {
+        setError(`Generated, but the image did not land on the canvas: ${(data.result as { layerError: string }).layerError}. You can still download it.`);
+      }
       const wm = picked.watermark === false ? 'watermark off' : picked.watermark === true ? 'watermark on' : null;
       useUIStore.getState().addToast({
         type: 'success',
-        message: ['Art ready', picked.provider, wm].filter(Boolean).join(' · '),
+        message: ['Art ready', picked.provider, wm, layer?.id ? 'placed on canvas' : null].filter(Boolean).join(' · '),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Generation failed');
     } finally {
       setBusy(false);
     }
-  }, [prompt, busy]);
+  }, [prompt, busy, style, seed, size, aspect, artworkId, onPlaced]);
 
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3 rounded-xl border border-[color:var(--at-rule)] bg-[var(--at-sunk)] p-4'}>
@@ -130,6 +153,65 @@ export function ArtGenerateFromText({ compact = false }: { compact?: boolean }) 
         aria-label="Artwork prompt"
         className="w-full px-3 py-2 bg-[var(--at-gesso)] border border-[color:var(--at-rule-2)] rounded-lg text-xs text-[color:var(--at-ink)] placeholder:text-[color:var(--at-faint)] focus:outline-none focus:border-[color:var(--at-accent)]"
       />
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className="block text-[10px] text-[color:var(--at-muted)] mb-0.5">Style</span>
+          <select
+            value={style}
+            onChange={(e) => setStyle(e.target.value)}
+            aria-label="Style"
+            className="w-full px-2 py-1.5 bg-[var(--at-gesso)] border border-[color:var(--at-rule-2)] rounded-lg text-xs text-[color:var(--at-ink)] focus:outline-none focus:border-[color:var(--at-accent)]"
+          >
+            <option value="">None</option>
+            {['Impressionism', 'Realism', 'Abstract Expressionism', 'Minimalism', 'Pop Art', 'Baroque', 'Art Nouveau', 'Cubism', 'Surrealism', 'Watercolor'].map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="block text-[10px] text-[color:var(--at-muted)] mb-0.5">Seed (blank = random)</span>
+          <input
+            type="text"
+            value={seed}
+            onChange={(e) => setSeed(e.target.value)}
+            inputMode="numeric"
+            placeholder="Random"
+            aria-label="Seed"
+            className="w-full px-2 py-1.5 bg-[var(--at-gesso)] border border-[color:var(--at-rule-2)] rounded-lg text-xs text-[color:var(--at-ink)] placeholder:text-[color:var(--at-faint)] focus:outline-none focus:border-[color:var(--at-accent)]"
+          />
+        </label>
+        <label className="block">
+          <span className="block text-[10px] text-[color:var(--at-muted)] mb-0.5">Size</span>
+          <select
+            value={size}
+            onChange={(e) => setSize(e.target.value)}
+            aria-label="Size"
+            className="w-full px-2 py-1.5 bg-[var(--at-gesso)] border border-[color:var(--at-rule-2)] rounded-lg text-xs text-[color:var(--at-ink)] focus:outline-none focus:border-[color:var(--at-accent)]"
+          >
+            <option value="small">Small (512)</option>
+            <option value="medium">Medium (768)</option>
+            <option value="large">Large (1024)</option>
+          </select>
+        </label>
+        <label className="block">
+          <span className="block text-[10px] text-[color:var(--at-muted)] mb-0.5">Aspect</span>
+          <select
+            value={aspect}
+            onChange={(e) => setAspect(e.target.value)}
+            aria-label="Aspect ratio"
+            className="w-full px-2 py-1.5 bg-[var(--at-gesso)] border border-[color:var(--at-rule-2)] rounded-lg text-xs text-[color:var(--at-ink)] focus:outline-none focus:border-[color:var(--at-accent)]"
+          >
+            <option value="1:1">Square 1:1</option>
+            <option value="16:9">Landscape 16:9</option>
+            <option value="9:16">Portrait 9:16</option>
+            <option value="4:3">Landscape 4:3</option>
+            <option value="3:2">Landscape 3:2</option>
+          </select>
+        </label>
+      </div>
+      {artworkId && (
+        <p className="text-[10px] text-[color:var(--at-muted)] px-1">The image lands on this canvas as a layer, so you can draw on it and move it — not just download it.</p>
+      )}
       <button
         type="button"
         onClick={() => void generate()}
@@ -152,6 +234,9 @@ export function ArtGenerateFromText({ compact = false }: { compact?: boolean }) 
             {art.provider || 'image'}
             {art.watermark === false ? ' · watermark false' : art.watermark === true ? ' · watermark true' : ''}
           </p>
+          {placed && (
+            <p className="text-[10px] text-[color:var(--at-ink)]">Placed on canvas as layer “{placed.name}” — draw on it, move it, or paint over it.</p>
+          )}
           <button
             type="button"
             onClick={() => {

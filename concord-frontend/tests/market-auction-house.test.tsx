@@ -28,7 +28,7 @@ const lot = (over: Partial<Lot> = {}): Lot => ({
   seller: { id: 's1', name: 'Ada' }, cover: null, domain: 'engineering', tags: ['timber'], excerpt: 'Spans to 8 m.', counts: { claims: 4, definitions: 1, examples: 0, words: 120 },
   tier: 'regular', hasFile: false, artist: null, sold: 3, sold24h: 1, sold7d: 2, listedAt: new Date().toISOString(), ...over,
 });
-const terms = (balance: number | null) => ({ currency: 'CC', marketplaceFeeRate: 0.04, universalFeeRate: 0.0146, combinedRate: 0.0546, example: { price: 100, fee: 5.46, sellerNet: 94.54 }, licenses: ['nonexclusive'], maxPrice: 1e6, balance });
+const terms = (balance: number | null) => ({ currency: 'CC', marketplaceFeeRate: 0.04, universalFeeRate: 0.02, combinedRate: 0.06, example: { price: 100, fee: 6, sellerNet: 94 }, licenses: ['nonexclusive'], maxPrice: 1e6, balance });
 const SHOWCASE = { rules: { winnersPerHour: 6, cooldownHours: 24, formula: 'f' }, current: null, next: { hour: '2026-11-19T15', opensAt: new Date(Date.now() + 600_000).toISOString(), entrants: 0 }, standing: null, recent: [], now: new Date().toISOString() };
 const catalogue = (lots: Lot[]) => ({ lots, total: lots.length, page: 1, pageSize: 24, sort: 'newest', inHouse: lots.length, facets: { kind: [{ value: 'dtu', count: lots.length }], domain: [{ value: 'engineering', count: lots.length }], tag: [{ value: 'timber', count: 1 }], license: [{ value: 'nonexclusive', count: 1 }], price: { min: 20, max: 20, free: 0 } } });
 
@@ -80,7 +80,7 @@ describe('buying a lot', () => {
     fireEvent.click(await screen.findByTestId('ah-buy'));
     const confirm = screen.getByTestId('ah-confirm').textContent || '';
     expect(confirm).toMatch(/You pay\s*20 CC/);
-    expect(confirm).toMatch(/18\.91 CC/); // 20 − 5.46% fee (1.09)
+    expect(confirm).toMatch(/18\.80 CC/); // 20 − 6% fee (1.20)
     expect(confirm).toMatch(/Your balance after\s*30 CC/);
     fireEvent.click(screen.getByTestId('ah-confirm-buy'));
     await waitFor(() => expect(onBought).toHaveBeenCalledWith(30));

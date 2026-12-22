@@ -4,7 +4,8 @@
  * panel's controls were decorative. Pins the engine the sync path now
  * runs: exact / key-field / semantic-hash with a real threshold.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./lib/expect.js";
 import registerIngestActions, { getApplyDedup } from "../domains/ingest.js";
 
 registerIngestActions(() => {});

@@ -4,6 +4,9 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerPhilosophyActions from "../domains/philosophy.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 // Stands in for the users table lookupUserIdentity queries (PRAGMA + SELECT).
 // user_a / user_b are real rows; any other id is a miss.

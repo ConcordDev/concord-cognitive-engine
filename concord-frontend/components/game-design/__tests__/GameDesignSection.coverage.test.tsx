@@ -57,11 +57,11 @@ describe('GameDesignSection', () => {
 
   it('creates a game (validated), edits it, exports it and closes the export', async () => {
     const v = await mount();
-    await click(btn(/Game$/));
+    await click(btn(/Create game$/));
     expect(v.container.textContent).toMatch(/Game title is required/);
     await act(async () => { fireEvent.change(screen.getByPlaceholderText('New game title'), { target: { value: 'New Quest' } }); });
     await act(async () => { fireEvent.change(screen.getByPlaceholderText('Genre'), { target: { value: '' } }); });
-    await click(btn(/Game$/));
+    await click(btn(/Create game$/));
     expect(lensRunMock.mock.calls.find((c) => actionOf(c) === 'game-create')?.[2]).toEqual({ title: 'New Quest', genre: 'platformer' });
     await click(btn(/Edit/));
     await act(async () => { fireEvent.change(screen.getByPlaceholderText('Title'), { target: { value: 'Star Hopper 2' } }); });
@@ -85,7 +85,7 @@ describe('GameDesignSection', () => {
     expect(sent()).toContain('game-delete');
     lensRunMock.mockImplementation(async (...a: unknown[]) => ['game-create', 'game-update', 'game-export'].includes(actionOf(a)) ? { data: { ok: false, error: 'server said no' } } : { data: { ok: true, result: resultFor(actionOf(a)) } });
     await act(async () => { fireEvent.change(screen.getByPlaceholderText('New game title'), { target: { value: 'Z' } }); });
-    await click(btn(/Game$/));
+    await click(btn(/Create game$/));
     expect(v.container.textContent).toMatch(/server said no/);
     await click(btn(/Edit/));
     await click(btn(/^Save/));

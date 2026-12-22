@@ -17,10 +17,10 @@
 
 import { calculateGenerationalRate, DEFAULT_INITIAL_RATE, MAX_CASCADE_DEPTH, ROYALTY_FLOOR } from "../economy/royalty-cascade.js";
 
-// Mirrors royalty-cascade.js:297 (MAX_ROYALTY_RATE) + the 5.46% platform+marketplace
-// fee (creative-marketplace-constants.js PLATFORM_FEE_RATE 0.0146 + MARKETPLACE_FEE_RATE 0.04).
+// Mirrors royalty-cascade.js:297 (MAX_ROYALTY_RATE) + the 6% coin+marketplace
+// fee (creative-marketplace-constants.js PLATFORM_FEE_RATE 0.02 + MARKETPLACE_FEE_RATE 0.04).
 export const MAX_ROYALTY_RATE = 0.30;
-export const FEE_RATE = 0.0546;
+export const FEE_RATE = 0.06;
 
 /**
  * Simulate the payout split for a sale whose content sits atop `depth` ancestors.

@@ -17,8 +17,8 @@
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "threats": [] } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "threats": [{ "name": "Ransomware", "probability": 4, "impact": 5, "vulnerabilities": ["a", "b"], "controls": [{ "status": "active" }, { "status": "inactive" }] }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "threats": [{ "name": "poison", "probability": "Infinity", "impact": "1e999" }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "threats": [{ "name": "nan", "probability": "abc", "impact": "NaN" }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "threats": [{ "name": "poison", "probability": "Infinity", "impact": "1e999" }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "artifact": { "data": { "threats": [{ "name": "nan", "probability": "abc", "impact": "NaN" }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": {}, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'security.threatAssessment'. Drives ThreatVulnPanel.tsx threat-risk card (assessments[].{name,riskLevel,riskScore,residualRisk,controlEffectiveness,mitigations}). Component double-wraps as {artifact:{data:{threats}}} → dispatch peels → handler reads artifact.data.threats. POISON: probability/impact via secFin() clamp to the 1..5 rating band so 'Infinity'/'1e999'/NaN can't leak a non-finite riskScore. Pinned by server/tests/security-lens-macros.test.js."

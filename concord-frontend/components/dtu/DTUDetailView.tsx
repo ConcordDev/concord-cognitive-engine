@@ -140,7 +140,13 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
 
   // FIX-dtus-002: the detail tabs are a real tablist — arrow keys move
   // focus and selection between Content, Lineage, and Metadata.
+  // FIX-dtus-002 double-step: AppShell's document-level overlay keyboard
+  // (lib/a11y/overlay-keyboard) already claimed this Arrow key — it moved
+  // focus and clicked the next tab, then preventDefault()ed. Standing down
+  // here keeps one press to one tab; without this the bubble handler reads
+  // the already-advanced tab and steps again (Content -> Metadata).
   const onTabKeyDown = (e: React.KeyboardEvent) => {
+    if (e.defaultPrevented) return;
     const tabs = ['content', 'lineage', 'metadata'] as const;
     const i = tabs.indexOf(activeTab);
     let next: number | null = null;

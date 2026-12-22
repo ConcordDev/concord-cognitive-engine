@@ -22,14 +22,17 @@ describe("art.generate — real Pollinations text-to-image wiring", () => {
   });
 
   it("returns a real image URL shape for a prompt (network blocked under test, degrades honestly)", async () => {
-    const r = await call("art", "generate", {}, { prompt: "a red fox in snow" });
+    // art writes need a signed-in caller (guardAnonWrites); anonymous is refused.
+    const anon = await call("art", "generate", {}, { prompt: "a red fox in snow" });
+    assert.equal(anon.error, "auth_required");
+    const r = await call("art", "generate", { actor: { userId: "u1" }, userId: "u1" }, { prompt: "a red fox in snow" });
     assert.equal(r.ok, true);
     assert.match(r.result.url, /^https:\/\/image\.pollinations\.ai\/prompt\//);
     assert.equal(r.result.reachable, false); // no-egress test guard blocks the HEAD check
   });
 
   it("rejects an empty prompt", async () => {
-    const r = await call("art", "generate", {}, { prompt: "" });
+    const r = await call("art", "generate", { actor: { userId: "u1" }, userId: "u1" }, { prompt: "" });
     assert.equal(r.ok, false);
   });
 });

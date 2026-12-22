@@ -31,6 +31,7 @@ export function ProposalBuilder() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [signFor, setSignFor] = useState<string | null>(null);
   const [signerName, setSignerName] = useState('');
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['consulting', 'proposals'],
@@ -73,12 +74,19 @@ export function ProposalBuilder() {
     await lensRun('consulting', 'proposal-update-section', { id, sectionKey, content });
     await refetch();
   }
-  // FIX-consulting-013: Generate assembles the proposal into a
-  // downloadable document via consulting.proposal-generate.
+  // FIX-consulting-013: Generate used to fail silently — on any server
+  // refusal (or a missing document) it returned without a word, so the
+  // button looked dead (live Dec 8: two clicks, nothing happened, proposal
+  // stayed 0% draft). Name the refusal instead; the re-walk then sees
+  // whether the document downloads or which server refusal persists.
   async function generate(p: Proposal) {
+    setGenerateError(null);
     const r = await lensRun('consulting', 'proposal-generate', { id: p.id });
     const doc = (r.data?.result as { document?: string; filename?: string } | null)?.document;
-    if (!r.data?.ok || !doc) return;
+    if (!r.data?.ok || !doc) {
+      setGenerateError(r.data?.error || 'Could not generate this proposal.');
+      return;
+    }
     const filename = (r.data.result as { filename?: string }).filename || 'proposal.md';
     const blob = new Blob([doc], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -108,6 +116,12 @@ export function ProposalBuilder() {
           <Plus className="w-3 h-3" />New Proposal
         </button>
       </div>
+
+      {generateError && (
+        <div role="alert" className="rounded border border-rose-500/30 bg-rose-500/10 px-2 py-1.5 text-[11px] text-rose-200">
+          {generateError}
+        </div>
+      )}
 
       <ul className="space-y-1.5">
         {proposals.length === 0 && <li className="text-xs text-zinc-400 italic py-3 text-center">No proposals yet.</li>}

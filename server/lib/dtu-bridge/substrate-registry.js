@@ -89,6 +89,18 @@ const SUBSTRATE_SET = new Set(DTU_SUBSTRATE_TABLES);
 export const BRIDGE_INFRASTRUCTURE_TABLES = Object.freeze(["dtu_bridge_outbox", "dtu_bridge_records"]);
 
 /**
+ * Tables whose name mentions DTUs but whose rows are world/sim state, which
+ * stays SQLite-local and never crosses the bridge. Like the infrastructure
+ * list, these are deliberately NOT substrate (assertSubstrateTable refuses
+ * them); the drift scan reads this list so a reviewed, local-only table is
+ * not mistaken for missing substrate. Add a table here only with a reason.
+ *   starter_material_dtu_copies: which legacy material DTU ids were copied
+ *     into player_inventory (lib/starter-inventory.js, migration 540). It is
+ *     inventory bookkeeping, not DTU content.
+ */
+export const LOCAL_ONLY_DTU_NAMED_TABLES = Object.freeze(["starter_material_dtu_copies"]);
+
+/**
  * True when `table` belongs to the DTU substrate class and may cross
  * the bridge. Names are matched exactly (SQLite table names in this
  * codebase are lowercase snake_case); anything else is out of scope.

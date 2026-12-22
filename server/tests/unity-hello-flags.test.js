@@ -73,8 +73,8 @@ test("P0-20 hello flags: unity advertises, godot stays byte-identical", async (t
       assert.ok(!("flags" in data), "godot hello must not carry a flags key");
     }
   } finally {
-    try { unity.close?.(); } catch {}
-    try { godot.close?.(); } catch {}
+    try { unity.close?.(); } catch { /* already closed */ }
+    try { godot.close?.(); } catch { /* already closed */ }
     await new Promise((r) => server.close(r));
   }
 });

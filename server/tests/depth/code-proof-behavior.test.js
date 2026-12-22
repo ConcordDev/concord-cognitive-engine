@@ -296,10 +296,14 @@ describe("code.proof-review — reading the diff is part of the proof", () => {
     const id = await newProject(owner);
     await write(owner, id, "a.md", "mine\n");
     const p = await proof(owner, id);
-    assert.equal((await lensRun("code", "proof-get", { params: { projectId: id } }, other)).error, "project not found");
-    assert.equal((await review(other, { projectId: id, path: "a.md", hash: p.changes[0].hash })).error, "project not found");
-    assert.equal((await attest(other, { projectId: id, check: "run", fingerprint: p.codeFingerprint, path: "a.md", exitCode: 0 })).error, "project not found");
-    assert.equal((await proof(owner, id)).checks.review.status, "not_run");
+    const read = await lensRun("code", "proof-get", { params: { projectId: id } }, other);
+    const reviewed = await review(other, { projectId: id, path: "a.md", hash: p.changes[0].hash });
+    const attested = await attest(other, { projectId: id, check: "run", fingerprint: p.codeFingerprint, path: "a.md", exitCode: 0 });
+    assert.equal(read.error, "project not found");
+    assert.equal(reviewed.error, "project not found");
+    assert.equal(attested.error, "project not found");
+    const after = await proof(owner, id);
+    assert.equal(after.checks.review.status, "not_run");
   });
 });
 

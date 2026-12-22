@@ -1,3 +1,4 @@
+import { isPublicPagePath } from '@/lib/public-pages';
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { updateClockOffset } from '../offline/db';
 import { useUIStore } from '@/store/ui';
@@ -61,6 +62,25 @@ if (typeof window !== 'undefined') {
       BASE_URL
     );
   }
+}
+
+/**
+ * A request nobody is waiting on (an autosave, a file upload in the
+ * background). The caller owns its retries and shows its own status, so the
+ * client sends X-Concord-Background (the server sheds it before anyone's
+ * interactive work), does not retry it here, and raises no toast or busy banner.
+ */
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    concordBackground?: boolean;
+    /** The caller shows this request's refusal next to the control; no global toast. */
+    inlineError?: boolean;
+  }
+}
+
+/** True when the request was sent with `concordBackground`. */
+export function isBackgroundRequest(config: { concordBackground?: boolean } | undefined | null): boolean {
+  return config?.concordBackground === true;
 }
 
 // Create axios instance with defaults
@@ -283,6 +303,11 @@ const QUIET_LENS_ERRORS = new Set([
   // Voice TTS is gated behind an explicit session opt-in. A 422 here just means
   // the user has not turned voice on; it is not an action failure to toast.
   'session voice opt-in required',
+  // FIX-agents-015 leg 2: the fork panel (ForkPreviewPanel) renders the
+  // friendly inline copy for dtu_not_found itself ('One or more of those DTU
+  // ids do not exist — check the ids and try again.'). The global toast
+  // would only duplicate the raw code ('dtu not found') on top of it.
+  'dtu_not_found',
   // The GitHub trending feed is a read-only discovery card; when GitHub is in
   // backoff the card itself says so, so a global toast only repeats it.
   'github unavailable',
@@ -367,6 +392,9 @@ const restartWindow: RestartWindow<RequestErrorEntry> = createRestartWindow<Requ
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as InternalAxiosRequestConfig & { _retryCount?: number; _retried?: boolean };
   if (!config) return Promise.reject(error);
+  // Background work backs off on its own schedule; retrying here would only
+  // add load while the server is already shedding.
+  if (isBackgroundRequest(config)) return Promise.reject(error);
 
   const status = error.response?.status;
   const warmingOrOverloaded = isServiceWarmingOrOverloaded(error);
@@ -437,6 +465,7 @@ api.interceptors.request.use(
     // Only ever skips GETs (background polls); mutations always go through
     // so a real user action still gets an honest, visible result.
     const isGet = (config.method || 'get').toLowerCase() === 'get';
+    if (isBackgroundRequest(config)) config.headers['X-Concord-Background'] = '1';
     if (isGet && Date.now() < _globalReadBackoffUntil) {
       // Single-arg form only: CanceledError's runtime constructor takes
       // (message, config, request), but its .d.ts inherits AxiosError's
@@ -487,10 +516,17 @@ api.interceptors.request.use(
     // Handler refusals on /api/lens/run are HTTP 4xx with {ok:false, error}.
     // Resolve them so existing callers can read data.ok instead of throwing
     // before the check. 5xx still rejects (and stays in the retry set).
+    // axios merges its defaults into the config before request interceptors run,
+    // so `validateStatus` is always set here: axios's own default (2xx only) is
+    // what arrives unless the caller chose one. Testing `!config.validateStatus`
+    // never fired, every refusal rejected, and the error path dropped the
+    // server's message on the way (fromAxiosError keeps no body).
     if (
       typeof config.url === 'string' &&
       config.url.includes('/api/lens/run') &&
-      !config.validateStatus
+      (!config.validateStatus
+        || config.validateStatus === axios.defaults.validateStatus
+        || config.validateStatus === api.defaults.validateStatus)
     ) {
       config.validateStatus = (status) => status < 500;
     }
@@ -687,15 +723,7 @@ api.interceptors.response.use(
           return Promise.reject(error);
         }
         // Don't redirect on public pages that don't require auth.
-        const path = window.location.pathname;
-        const isPublicPage =
-          path.startsWith('/legal/') ||
-          path === '/' ||
-          path === '/login' ||
-          path === '/login/2fa' ||
-          path === '/register' ||
-          path === '/forgot-password';
-        if (!isPublicPage) {
+        if (!isPublicPagePath(window.location.pathname)) {
           // Clear entered flag to prevent redirect loop on next visit.
           // GB-1536: carry where the user was — /login?from=<here> —
           // instead of the old bare /login that stranded them at '/'.
@@ -744,12 +772,36 @@ api.interceptors.response.use(
       const isExpectedAuthRead = (requestStatus === 401 || requestStatus === 403) && requestMethod === 'GET';
       const isExpectedError = isExpected404 || isExpectedAuthRead;
 
+      // NU-F3: an answered lens business refusal is not a request error.
+      // /api/lens/run answers a refused macro at 4xx with { ok:false,
+      // error } — e.g. Neuro Epoch on a recording with no event markers:
+      // "Recording has no event markers to epoch around." The server
+      // answered correctly, so recording it inflates the "Issues"
+      // counter (OperatorErrorBanner counts requestErrorTotal raw) for
+      // a non-error. Handler defects are the exception: a server
+      // handler TypeError rewritten as invalid_input (reason type_error /
+      // not_a_function / invalid_time) is a genuine server defect and
+      // stays recorded, stamped reason 'handler_defect' so System
+      // Status keeps counting it. 408 timeouts and 429 rate limits are
+      // not business refusals and still record; 5xx and network
+      // failures never reach this branch as 4xx and are untouched.
+      const isLensRun = requestPath.includes('/api/lens/run');
+      const isLens4xx =
+        isLensRun &&
+        requestStatus != null &&
+        requestStatus >= 400 &&
+        requestStatus < 500 &&
+        requestStatus !== 408 &&
+        requestStatus !== 429;
+      const isLensHandlerDefect = isLens4xx && isHandlerDefectRefusal(data?.error, data?.reason);
+      const isLensBusinessRefusal = isLens4xx && data?.ok === false && !isLensHandlerDefect;
+
       // Restart windows: a shutting-down 503 is not an issue (and opens the
       // window); 502/503/504 or a no-response network failure inside the window
       // is held until the backend is known to be back or still down at the end.
       if (isShuttingDownResponse(error)) {
         restartWindow.open();
-      } else if (!isExpectedError) {
+      } else if (!isExpectedError && !isLensBusinessRefusal) {
         const entry = {
           path: error.config?.url,
           method: error.config?.method?.toUpperCase(),
@@ -757,7 +809,7 @@ api.interceptors.response.use(
           code: data?.code,
           requestId,
           message: data?.error || error.message,
-          reason,
+          reason: isLensHandlerDefect ? 'handler_defect' : reason,
         };
         if (!axios.isCancel(error) && isRestartFailure(error.response?.status, Boolean(error.response))) {
           restartWindow.hold(entry);
@@ -772,7 +824,8 @@ api.interceptors.response.use(
       const toastStatus = error.response?.status;
       const isBackgroundFetch = error.config?.method?.toUpperCase() === 'GET';
       const existingToastCount = store.toasts.filter(t => t.type === 'error' || t.type === 'warning').length;
-      const shouldThrottle = existingToastCount >= 2;
+      // A background request's caller shows its own status (e.g. the studio's save badge).
+      const shouldThrottle = existingToastCount >= 2 || isBackgroundRequest(error.config);
 
       if (!shouldThrottle) {
         const warmingOrOverloaded = isServiceOverloadedPayload(data);
@@ -823,7 +876,7 @@ api.interceptors.response.use(
         } else if (toastStatus && toastStatus >= 500 && !isBackgroundFetch && !isGeocoderUnavailableResponse(error)) {
           store.addToast({ type: 'error', message: 'Something went wrong on our end. Please try again.' });
         } else if (toastStatus === 400 && !isBackgroundFetch) {
-          const rejected = rejectedWriteMessage(toastStatus, data, error.config?.method);
+          const rejected = error.config?.inlineError ? null : rejectedWriteMessage(toastStatus, data, error.config?.method);
           if (rejected) store.addToast({ type: 'error', message: rejected });
         } else if (!error.response && !isBackgroundFetch) {
           store.addToast({ type: 'error', message: unreachableApiMessage() });
@@ -850,6 +903,8 @@ interface LensRunSpec {
   name?: string;
   input?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** Nobody is waiting on this call (an autosave): see `concordBackground`. */
+  background?: boolean;
   /**
    * Opt into the honest macro lifecycle (ConKay event spine). When set, the
    * server emits macro:started/completed to the caller's user:<id> room tagged
@@ -919,7 +974,7 @@ export async function lensRun<T = any>(
   action?: string,
   input: Record<string, unknown> = {},
   runId?: string,
-): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number } }> {
+): Promise<{ data: { ok: boolean; result: T | null; error: string | null; message?: string | null; reason?: string; score?: number; minScore?: number; envVar?: string; signupUrl?: string; code?: string; retryAfterS?: number; status?: number } }> {
   try {
     let domain: string;
     let act: string;
@@ -927,6 +982,7 @@ export async function lensRun<T = any>(
     let signal: AbortSignal | undefined;
     let rid: string | undefined = runId;
     let intent: string | undefined;
+    let background = false;
     if (typeof domainOrSpec === 'string') {
       domain = domainOrSpec;
       act = action || '';
@@ -938,11 +994,13 @@ export async function lensRun<T = any>(
       signal = domainOrSpec.signal;
       rid = rid || domainOrSpec.runId;
       intent = domainOrSpec.intentType;
+      background = domainOrSpec.background === true;
     }
     // axios config: thread the abort signal and (when opted in) the ConKay
     // correlation id header so the server scopes its honest lifecycle emits.
-    const config: { signal?: AbortSignal; headers?: Record<string, string> } = {};
+    const config: { signal?: AbortSignal; headers?: Record<string, string>; concordBackground?: boolean } = {};
     if (signal) config.signal = signal;
+    if (background) config.concordBackground = true;
     if (rid) config.headers = { 'x-conkay-run-id': rid };
     const body: Record<string, unknown> = { domain, action: act, input: inp };
     // Phase 6 advisory intent tag — sent only when the caller opted in, so the
@@ -955,21 +1013,27 @@ export async function lensRun<T = any>(
     );
     let node: unknown = res?.data;
     let err: string | null = null;
+    let errMsg: string | null = null;
     // Unwrap while the node is an { ok, result } envelope (tolerates single OR double wrap).
     while (
       node && typeof node === 'object'
       && 'ok' in (node as Record<string, unknown>)
       && 'result' in (node as Record<string, unknown>)
     ) {
-      const n = node as { ok: boolean; result: unknown; error?: string };
-      if (n.ok === false) err = n.error || err;
+      const n = node as { ok: boolean; result: unknown; error?: string; message?: unknown };
+      if (n.ok === false) {
+        err = n.error || err;
+        // Keep the refusal's human words: an { ok:false, result, message }
+        // envelope used to arrive at the caller as the bare code only.
+        if (typeof n.message === 'string' && n.message) errMsg = n.message;
+      }
       node = n.result;
     }
     // Terminal { ok:false, error } (handler error path — no result key).
     // missing_api_key also keeps envVar/signupUrl so the panel can render
     // the honest "needs a key" state instead of a stripped error string.
     if (node && typeof node === 'object' && (node as { ok?: boolean }).ok === false) {
-      const n = node as { error?: string; reason?: string; message?: string };
+      const n = node as { error?: string; reason?: string; message?: string; score?: number; minScore?: number };
       return {
         data: {
           ok: false,
@@ -978,12 +1042,21 @@ export async function lensRun<T = any>(
           // The handler's human `message`, carried alongside the machine
           // `error` code (additive — `error` keeps the code for callers
           // that branch on it; `message` is the display text).
-          message: typeof n.message === 'string' ? n.message : null,
+          message: typeof n.message === 'string' ? n.message : errMsg,
+          // FIX-wellness-004 (layer 1): a Council rejection's reason /
+          // score / minScore reach the panel through lensRun, so the panel
+          // can name the rejection (councilRejectSentence) instead of
+          // masking it as 'No DTU id returned.'. Additive optional fields
+          // only; honestKeyFields still wins for missing_api_key (it is
+          // spread after, and returns {} for a Council rejection).
+          reason: typeof n.reason === 'string' ? n.reason : undefined,
+          score: typeof n.score === 'number' ? n.score : undefined,
+          minScore: typeof n.minScore === 'number' ? n.minScore : undefined,
           ...honestKeyFields(node),
         },
       };
     }
-    return { data: { ok: !err, result: node as T, error: err } };
+    return { data: err ? { ok: false, result: node as T, error: err, message: errMsg } : { ok: true, result: node as T, error: null } };
   } catch (e) {
     const body = (e as { response?: { data?: unknown } })?.response?.data;
     const bodyErr = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
@@ -998,7 +1071,15 @@ export async function lensRun<T = any>(
     // has only the code to show the user (the F15 "network error"
     // banner pattern in the repos workspace).
     const bodyMsg = body && typeof body === 'object' ? (body as { message?: unknown }).message : undefined;
-    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, ...honestKeyFields(body) } };
+    // HTTP status of a failed call (0 = no response), so a caller can tell
+    // "server busy, try later" from a refusal without parsing the message.
+    const statusCode = (e as { statusCode?: unknown })?.statusCode ?? (e as { response?: { status?: unknown } })?.response?.status;
+    const status = typeof statusCode === 'number' ? { status: statusCode } : {};
+    // FIX-wellness-004 (layer 1): same carry-through as the unwrap path
+    // above — a shaped 4xx refusal (e.g. a Council rejection) keeps its
+    // reason / score / minScore so the panel can name it.
+    const bodyNode = body && typeof body === 'object' ? (body as { reason?: unknown; score?: unknown; minScore?: unknown }) : {};
+    return { data: { ok: false, result: null, error: message, message: typeof bodyMsg === 'string' ? bodyMsg : null, reason: typeof bodyNode.reason === 'string' ? bodyNode.reason : undefined, score: typeof bodyNode.score === 'number' ? bodyNode.score : undefined, minScore: typeof bodyNode.minScore === 'number' ? bodyNode.minScore : undefined, ...honestKeyFields(body), ...status } };
   }
 }
 

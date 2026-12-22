@@ -40,7 +40,7 @@ beforeEach(() => {
 describe('FIX-poetry-007 title counter', () => {
   it('compose Title shows a live counter against the 200 cap', async () => {
     const view = render(<PoetryLens />);
-    await view.findByText('Opening Image');
+    await view.findByRole('heading', { name: 'Opening Image' });
     fireEvent.click(view.getByText('+ New poem'));
     const input = await view.findByTestId('po-title');
     expect(view.getByTestId('po-title-count').textContent).toBe('0/200');
@@ -50,7 +50,7 @@ describe('FIX-poetry-007 title counter', () => {
 
   it('inline edit Title shows the counter for the existing title', async () => {
     const view = render(<PoetryLens />);
-    await view.findByText('Opening Image');
+    await view.findByRole('heading', { name: 'Opening Image' });
     fireEvent.click(view.getByText('Edit'));
     await view.findByTestId('po-edit-title');
     expect(view.getByTestId('po-edit-title-count').textContent).toBe('13/200');

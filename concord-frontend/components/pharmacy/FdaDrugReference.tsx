@@ -24,6 +24,7 @@
  * OPENFDA_API_KEY in server env — UI is identical either way.
  */
 
+import { InteractionReviewResult, type InteractionPairResult, type InteractionNoMatch } from './InteractionReviewResult';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMutation } from '@tanstack/react-query';
@@ -47,8 +48,6 @@ import {
   ChevronRight,
   ExternalLink,
   Plus,
-  X,
-  ShieldCheck,
   FileText,
 } from 'lucide-react';
 import { apiHelpers } from '@/lib/api/client';
@@ -98,7 +97,8 @@ interface InteractionResult {
   medicationsChecked: number;
   interactionsFound: number;
   severity?: string;
-  interactions?: Array<{ drug1: string; drug2: string; severity: string; effect: string }>;
+  interactions?: InteractionPairResult[];
+  noMatch?: InteractionNoMatch[];
   drugs?: InteractionRow[];
 }
 
@@ -542,13 +542,6 @@ function InteractionsPanel({
   isPending: boolean;
   result: InteractionResult | null;
 }) {
-  const interactions = result?.interactions || [];
-  const counts = {
-    major: interactions.filter((i) => i.severity === 'critical' || i.severity === 'major' || i.severity === 'high').length,
-    moderate: interactions.filter((i) => i.severity === 'moderate').length,
-    minor: interactions.filter((i) => i.severity === 'minor' || i.severity === 'low').length,
-  };
-
   return (
     <div className="space-y-3">
       <div className="rounded-md border border-zinc-800 bg-zinc-950/40 p-3">
@@ -575,19 +568,6 @@ function InteractionsPanel({
             Check
           </button>
         </div>
-        {result && (
-          <div className="flex items-center gap-2 text-[11px]">
-            <span className="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 font-medium text-red-300">
-              {counts.major} major
-            </span>
-            <span className="rounded-full border border-orange-500/30 bg-orange-500/10 px-2 py-0.5 font-medium text-orange-300">
-              {counts.moderate} moderate
-            </span>
-            <span className="rounded-full border border-yellow-500/30 bg-yellow-500/10 px-2 py-0.5 font-medium text-yellow-300">
-              {counts.minor} minor
-            </span>
-          </div>
-        )}
       </div>
 
       {!result && (
@@ -597,72 +577,7 @@ function InteractionsPanel({
         </p>
       )}
 
-      {result && result.interactionsFound === 0 && (
-        <div className="flex items-center gap-2 rounded-md border border-green-500/25 bg-green-500/5 px-3 py-2.5">
-          <ShieldCheck className="h-4 w-4 text-green-400" />
-          <div className="flex-1 text-xs text-green-200">
-            No interaction mentions found between <span className="font-mono">{drug}</span> and{' '}
-            <span className="font-mono">{secondDrugInput}</span> in their FDA labels.
-          </div>
-          <span className="text-[10px] text-zinc-400">absence of data is not proof of safety</span>
-        </div>
-      )}
-
-      {result && interactions.length > 0 && (
-        <div className="space-y-2">
-          {interactions
-            .slice()
-            .sort((a, b) => severityRank(b.severity) - severityRank(a.severity))
-            .map((ix, i) => <InteractionCard key={i} ix={ix} />)}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function severityRank(s: string): number {
-  if (s === 'critical' || s === 'contraindicated') return 4;
-  if (s === 'major' || s === 'high') return 3;
-  if (s === 'moderate') return 2;
-  if (s === 'minor' || s === 'low') return 1;
-  return 0;
-}
-
-function InteractionCard({ ix }: { ix: { drug1: string; drug2: string; severity: string; effect: string } }) {
-  const sev = ix.severity;
-  const border =
-    sev === 'critical' || sev === 'contraindicated' ? 'border-l-red-600 bg-red-500/5' :
-    sev === 'major' || sev === 'high' ? 'border-l-red-500 bg-red-500/5' :
-    sev === 'moderate' ? 'border-l-orange-500 bg-orange-500/5' :
-    sev === 'minor' || sev === 'low' ? 'border-l-yellow-500 bg-yellow-500/5' :
-    'border-l-zinc-500 bg-zinc-500/5';
-  const sevTextColor =
-    sev === 'critical' || sev === 'contraindicated' || sev === 'major' || sev === 'high' ? 'text-red-300' :
-    sev === 'moderate' ? 'text-orange-300' :
-    sev === 'minor' || sev === 'low' ? 'text-yellow-300' : 'text-zinc-400';
-
-  return (
-    <div className={`flex items-start gap-3 rounded-md border border-zinc-800 border-l-4 ${border} p-3`}>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-mono text-white">{ix.drug1}</span>
-          <X className="h-3 w-3 text-zinc-400" />
-          <span className="font-mono text-white">{ix.drug2}</span>
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${sevTextColor}`}>
-            {sev}
-          </span>
-        </div>
-        <p className="mt-1.5 text-xs leading-relaxed text-zinc-300">{ix.effect}</p>
-      </div>
-      <SaveAsDtuButton
-        compact
-        apiSource="openfda"
-        apiUrl="https://api.fda.gov/drug/label.json"
-        title={`Interaction: ${ix.drug1} + ${ix.drug2}`}
-        content={`Severity: ${sev}\n\n${ix.effect}`}
-        extraTags={['pharmacy', 'drug-interaction', sev, ix.drug1.toLowerCase(), ix.drug2.toLowerCase()]}
-        rawData={ix}
-      />
+      {result && <InteractionReviewResult result={result} drug1={drug} drug2={secondDrugInput} />}
     </div>
   );
 }

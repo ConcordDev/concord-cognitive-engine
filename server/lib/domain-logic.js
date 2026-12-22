@@ -976,10 +976,73 @@ function artifactDataWithTitle(data, title) {
   return { ...base, title };
 }
 
+// Home never holds account/policy/ID numbers or medical details for people.
+// Pet records may still carry a pet's medications (vet reminders).
+const SENSITIVE_KEYS = {
+  household: {
+    FamilyMember: ["bloodType", "medications"],
+    EmergencyContact: ["accountNumber", "policyNumber", "bloodType", "medications"],
+    "*": ["accountNumber", "policyNumber", "bloodType", "ssn", "cardNumber"],
+  },
+};
+
+// Numeric ranges Home accepts (a negative or absurd amount is never real).
+const NUMERIC_BOUNDS = {
+  household: {
+    amount: [0, 10_000_000], cost: [0, 10_000_000], servings: [0, 1000], prepTime: [0, 1440],
+    estimatedMinutes: [0, 1440], points: [0, 100_000], weight: [0, 2000],
+  },
+};
+
+/** Out-of-range numeric fields as readable messages. */
+function numericBoundErrors(domain, data) {
+  const b = NUMERIC_BOUNDS[domain];
+  if (!b || !data || typeof data !== "object") return [];
+  const errs = [];
+  for (const [key, [lo, hi]] of Object.entries(b)) {
+    const v = data[key];
+    if (v === undefined || v === null || v === "") continue;
+    const n = typeof v === "number" ? v : Number(v);
+    if (!Number.isFinite(n) || n < lo || n > hi) errs.push(`${key} must be between ${lo.toLocaleString("en-US")} and ${hi.toLocaleString("en-US")}`);
+  }
+  return errs;
+}
+
+function sensitiveKeysFor(domain, type) {
+  const d = SENSITIVE_KEYS[domain];
+  if (!d) return [];
+  return [...new Set([...(d["*"] || []), ...(d[type] || [])])];
+}
+
+/** Keys present in data that this lens refuses to store. */
+function findForbiddenKeys(domain, type, data) {
+  if (!data || typeof data !== "object") return [];
+  return sensitiveKeysFor(domain, type).filter((k) => Object.prototype.hasOwnProperty.call(data, k));
+}
+
+/** Copy of data without the refused keys (used when old records are read). */
+function stripForbiddenKeys(domain, type, data) {
+  const keys = sensitiveKeysFor(domain, type);
+  if (!keys.length || !data || typeof data !== "object") return data;
+  if (!keys.some((k) => Object.prototype.hasOwnProperty.call(data, k))) return data;
+  const out = { ...data };
+  for (const k of keys) delete out[k];
+  return out;
+}
+
 function validateArtifact(domain, type, data, meta) {
   const rule = DOMAIN_RULES.get(domain);
   const errors = [];
   const warnings = [];
+
+  const forbidden = findForbiddenKeys(domain, type, data);
+  if (forbidden.length) {
+    errors.push(`Home does not store ${forbidden.join(", ")}. Remove these fields.`);
+    return { ok: false, errors, warnings };
+  }
+
+  const outOfRange = numericBoundErrors(domain, data);
+  if (outOfRange.length) return { ok: false, errors: outOfRange, warnings };
 
   if (!rule) {
     // Unknown domains pass validation with a warning
@@ -1045,4 +1108,4 @@ function getDomainSchema(domain) {
   };
 }
 
-export { DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema };
+export { numericBoundErrors, findForbiddenKeys, stripForbiddenKeys, DOMAIN_RULES, validateArtifact, artifactDataWithTitle, computeFields, getValidTransitions, scoreArtifact, getDomainSchema };

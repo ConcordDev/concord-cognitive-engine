@@ -16,9 +16,17 @@ import { pieceDesignBody } from '@/components/crafting/bench';
 
 const apiGet = vi.fn();
 const apiPost = vi.fn();
+// The mounted CraftingWorkbench calls grid_list on mount (default grid
+// tab); a bare vi.fn() would return undefined and the panel's load would
+// throw on r.data. Dispatch on action so the workbench always gets a
+// well-formed response.
+const lensRun = vi.fn(async (_domain: string, action: string) => {
+  if (action === 'grid_list') return { data: { ok: true, result: { grids: [] }, error: null } };
+  return { data: { ok: true, result: {}, error: null } };
+});
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => apiGet(...args), post: (...args: unknown[]) => apiPost(...args) },
-  lensRun: vi.fn(),
+  lensRun: (...args: unknown[]) => lensRun(...args),
 }));
 
 vi.mock('@/components/lens/LensShell', () => ({
@@ -187,5 +195,28 @@ describe('crafting bench', () => {
     await act(async () => { fireEvent.click(button); });
     await waitFor(() => expect(getByRole('alert').textContent).toMatch(/did not read it back/));
     expect(queryByText('Ghost')).toBeNull();
+  });
+
+  it('MOUNT: the Crafting Workbench is mounted on the page (pin — fails unmounted, passes mounted)', async () => {
+    authAndRecipes([]);
+    const { getByRole, getByTestId, getByText } = render(<CraftingPage />);
+    await waitFor(() => expect(getByRole('heading', { name: 'Crafting' })).toBeInTheDocument());
+    expect(getByRole('heading', { name: 'Workbench' })).toBeInTheDocument();
+    expect(getByTestId('crafting-workbench')).toBeInTheDocument();
+    expect(getByText('Saved patterns (0)')).toBeInTheDocument();
+  });
+
+  it('WORKSHOP: the workbench lists saved grids from grid_list', async () => {
+    authAndRecipes([]);
+    lensRun.mockImplementation(async (_domain: string, action: string) => {
+      if (action === 'grid_list') {
+        return { data: { ok: true, result: { grids: [{ id: 'g1', name: 'Iron grid', cells: [], output: { name: 'Iron Sword', type: 'blueprint' }, createdAt: '2026-12-08', updatedAt: '2026-12-08' }] }, error: null } };
+      }
+      return { data: { ok: true, result: {}, error: null } };
+    });
+    const { getByRole, getByText } = render(<CraftingPage />);
+    await waitFor(() => expect(getByRole('heading', { name: 'Workbench' })).toBeInTheDocument());
+    await waitFor(() => expect(getByText('Saved patterns (1)')).toBeInTheDocument());
+    expect(getByText('Iron grid')).toBeInTheDocument();
   });
 });

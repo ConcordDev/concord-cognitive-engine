@@ -5,6 +5,7 @@
 // reference + real CDC BRFSS mental-health prevalence data.
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { riskCheck } from "../lib/risk-check.js";
 import { needNums, optNum, notComputed, advisory } from "../lib/lens-inputs.js";
 
 export default function registerMentalhealthActions(registerLensAction) {
@@ -317,7 +318,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     };
     mhListB(s.moods, mhAid(ctx)).push(entry);
     saveMhState();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck(entry.note).flag } };
   });
 
   registerLensAction("mental-health", "mood-history", (ctx, _a, params = {}) => {
@@ -354,7 +355,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     if (params.note != null) entry.note = mhClean(params.note, 500) || null;
     if (params.label != null) entry.label = mhClean(params.label, 40).toLowerCase() || null;
     saveMhState();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck(params.note != null ? entry.note : "").flag } };
   });
 
   registerLensAction("mental-health", "mood-insights", (ctx, _a, _params = {}) => {
@@ -453,7 +454,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     const entry = { id: mhId("grt"), items, date: mhDay(mhNow()), at: mhNow() };
     mhListB(s.gratitude, mhAid(ctx)).push(entry);
     saveMhState();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck(items).flag } };
   });
 
   registerLensAction("mental-health", "gratitude-list", (ctx, _a, _params = {}) => {
@@ -486,7 +487,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     if (!items.length) return { ok: false, error: "at least one gratitude entry required" };
     entry.items = items;
     saveMhState();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck(items).flag } };
   });
 
   // ── Goal ────────────────────────────────────────────────────────────
@@ -656,8 +657,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     ].join(" ");
 
     // Lightweight risk scan — surfaced to the UI regardless of LLM availability.
-    const RISK_RE = /\b(kill myself|suicid|end my life|want to die|hurt myself|self.?harm|no reason to live)\b/i;
-    const riskFlag = RISK_RE.test(message);
+    const riskFlag = riskCheck(message).flag;
 
     let reply = "";
     if (ctx?.llm?.chat) {
@@ -752,7 +752,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     };
     mhListB(s.moods, userId).push(entry);
     saveMhState();
-    return { ok: true, result: { entry } };
+    return { ok: true, result: { entry, riskFlag: riskCheck(entry.note).flag } };
   });
 
   // ── [M] Correlation insights — which factors lift / lower mood ──────
@@ -972,7 +972,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     };
     mhListB(s.worksheets, mhAid(ctx)).push(worksheet);
     saveMhState();
-    return { ok: true, result: { worksheet } };
+    return { ok: true, result: { worksheet, riskFlag: riskCheck(Object.values(responses).filter(Boolean)).flag } };
   });
 
   registerLensAction("mental-health", "worksheet-list", (ctx, _a, params = {}) => {
@@ -1039,7 +1039,7 @@ export default function registerMentalhealthActions(registerLensAction) {
     };
     s.safetyPlan.set(mhAid(ctx), plan);
     saveMhState();
-    return { ok: true, result: { plan } };
+    return { ok: true, result: { plan, riskFlag: riskCheck(Object.values(sections).flat()).flag } };
   });
 
   registerLensAction("mental-health", "safety-plan-get", (ctx, _a, _params = {}) => {

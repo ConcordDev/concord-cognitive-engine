@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import energy from "../domains/energy.js";
 import realestate from "../domains/realestate.js";
 import agriculture from "../domains/agriculture.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const H = new Map();
 for (const reg of [energy, realestate, agriculture]) reg((d, a, fn) => H.set(`${d}.${a}`, fn));

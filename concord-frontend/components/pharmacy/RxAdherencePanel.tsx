@@ -15,8 +15,9 @@ import { ErrorState } from '@/components/ui';
 
 interface Medication { id: string; name: string }
 interface AutoReorderConfig { medId: string; medName: string; thresholdDays: number; pharmacy: string | null; enabled: boolean }
-interface GradedInteraction { drug1: string; drug2: string; severity: string; description: string; source: string }
-interface GradeResult { interactions: GradedInteraction[]; graded: number; highestSeverity?: string; sources?: string[]; note?: string; disclaimer?: string }
+interface LabelPair { drug1: string; drug2: string; sentence: string; labelName: string; labelDate: string | null; field: string }
+interface LabelNoMatch { drug1: string; drug2: string; reason: string }
+interface GradeResult { interactions: LabelPair[]; noMatch: LabelNoMatch[]; disclaimer?: string }
 interface CalendarCell { date: string; scheduled: number; taken: number; pct: number | null; status: string }
 interface CalendarResult { days: number; cells: CalendarCell[]; perfectDays: number; overallPct: number | null }
 interface Badge { id: string; label: string; icon: string }
@@ -118,8 +119,8 @@ export function RxAdherencePanel() {
     const names = gradeDrugs.split(',').map((d) => d.trim()).filter(Boolean);
     if (names.length < 2) { setError('Enter at least two drug names, comma-separated.'); return; }
     setGradeLoading(true); setError(null); setGradeResult(null);
-    const r = await lensRun('pharmacy', 'interaction-grade', { medications: names });
-    if (r.data?.ok === false) { setError(r.data?.error || 'Interaction grading failed'); }
+    const r = await lensRun('pharmacy', 'drugInteractionCheck', { medications: names });
+    if (r.data?.ok === false) { setError(r.data?.error || 'Could not read the FDA labels'); }
     else { setGradeResult(r.data?.result as GradeResult); }
     setGradeLoading(false);
   };
@@ -319,53 +320,40 @@ export function RxAdherencePanel() {
         )}
       </section>
 
-      {/* Graded interactions */}
+      {/* Label check: the FDA label text for each drug, never a grade */}
       <section>
         <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
-          <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> Clinical interaction grading
+          <ShieldAlert className="w-3.5 h-3.5 text-amber-400" /> Check drugs against their FDA labels
         </h3>
         <div className="flex gap-2">
-          <input placeholder="Drugs, comma-separated (e.g. warfarin, aspirin)" value={gradeDrugs}
+          <input aria-label="Drugs to check, comma-separated" placeholder="Drugs, comma-separated (e.g. warfarin, aspirin)" value={gradeDrugs}
             onChange={(e) => setGradeDrugs(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') void gradeInteractions(); }}
             className="flex-1 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <button type="button" onClick={gradeInteractions} disabled={gradeLoading}
             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-amber-700 hover:bg-amber-500 disabled:opacity-40 text-white rounded-lg">
             {gradeLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldAlert className="w-3.5 h-3.5" />}
-            Grade
+            Check
           </button>
         </div>
         {gradeResult && (
-          <div className="mt-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3">
-            {gradeResult.interactions.length === 0 ? (
-              <p className="text-[11px] text-zinc-400 italic">{gradeResult.note || 'No graded interactions found.'}</p>
-            ) : (
-              <>
-                <p className="text-[11px] text-zinc-400 mb-1.5">
-                  {gradeResult.graded} interaction{gradeResult.graded === 1 ? '' : 's'} ·
-                  highest severity <span className="font-semibold capitalize">{gradeResult.highestSeverity}</span>
-                  {gradeResult.sources?.length ? ` · sources: ${gradeResult.sources.join(', ')}` : ''}
-                </p>
-                <ul className="space-y-1.5">
-                  {gradeResult.interactions.map((ix, i) => (
-                    <li key={i} className="bg-zinc-950/60 border border-zinc-800 rounded-lg px-2.5 py-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono text-zinc-200">{ix.drug1} + {ix.drug2}</span>
-                        <span className={cn('ml-auto text-[10px] px-1.5 py-0.5 rounded-full capitalize',
-                          ix.severity === 'high' ? 'bg-rose-600/30 text-rose-300' :
-                            ix.severity === 'moderate' ? 'bg-amber-500/20 text-amber-300' :
-                              'bg-zinc-700/50 text-zinc-400')}>
-                          {ix.severity}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-zinc-400 mt-0.5">{ix.description}</p>
-                      <p className="text-[10px] text-zinc-400">Source: {ix.source}</p>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {gradeResult.disclaimer && <p className="text-[10px] text-zinc-400 italic mt-1.5">{gradeResult.disclaimer}</p>}
+          <div className="mt-2 bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-1.5">
+            {gradeResult.interactions.map((ix, i) => (
+              <div key={i} className="border-l-4 border-amber-500 bg-amber-950/30 rounded-r-lg px-2.5 py-1.5">
+                <p className="text-xs font-mono text-zinc-200">{ix.drug1} + {ix.drug2}</p>
+                <p className="text-[11px] font-semibold text-amber-300">Review with a pharmacist</p>
+                <p className="text-[11px] text-zinc-300 mt-0.5">&ldquo;{ix.sentence}&rdquo;</p>
+                <p className="text-[10px] text-zinc-400">{ix.labelName} label{ix.labelDate ? `, ${ix.labelDate}` : ''} · {ix.field}</p>
+              </div>
+            ))}
+            {gradeResult.noMatch.map((n, i) => (
+              <p key={`n${i}`} className="text-[11px] text-zinc-400">
+                {n.drug1} + {n.drug2}: {n.reason === 'label_not_found'
+                  ? 'No FDA label found for one of these, so nothing was checked.'
+                  : "No mention found in these two labels. That is not proof they're safe; ask a pharmacist."}
+              </p>
+            ))}
+            {gradeResult.disclaimer && <p className="text-[10px] text-zinc-400 italic">{gradeResult.disclaimer}</p>}
           </div>
         )}
       </section>

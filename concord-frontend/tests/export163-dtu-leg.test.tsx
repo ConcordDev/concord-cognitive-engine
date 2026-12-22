@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const PAGES: Record<string, string> = {
-  'home-improvement': 'app/lenses/home-improvement/page.tsx',
+  'household (home-improvement moved into Home)': 'components/household/HouseholdHome.tsx',
   organ: 'app/lenses/organ/page.tsx',
   transfer: 'app/lenses/transfer/page.tsx',
 };

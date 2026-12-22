@@ -139,31 +139,31 @@ export function HeatUvAlerts() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Location name"
-            className="flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 flex-1 min-w-[140px] rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={lat}
             onChange={(e) => setLat(e.target.value)}
             placeholder="lat"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <input
             value={lng}
             onChange={(e) => setLng(e.target.value)}
             placeholder="lng"
-            className="w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
+            className="min-h-11 w-24 rounded bg-zinc-950 border border-zinc-800 px-2 py-1.5 text-sm text-white"
           />
           <button
             onClick={add}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> Track
           </button>
           <button
             onClick={lookup}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Sun className="h-3.5 w-3.5" /> Quick check
           </button>
@@ -173,7 +173,7 @@ export function HeatUvAlerts() {
           <span className="text-red-400">{counts.extreme} extreme</span>
           <span className="text-orange-400">{counts.elevated} elevated</span>
           <span className="text-green-400">{counts.nominal} nominal</span>
-          <button onClick={refresh} disabled={busy} className="ml-auto flex items-center gap-1 text-zinc-400 hover:text-white">
+          <button onClick={refresh} disabled={busy} className="min-h-11 ml-auto flex items-center gap-1 text-zinc-400 hover:text-white">
             <RefreshCw className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} /> Refresh
           </button>
         </div>
@@ -185,7 +185,7 @@ export function HeatUvAlerts() {
         <div key={t.id} className="space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-white">{t.name}</span>
-            <button onClick={() => remove(t.id)} className="p-1 text-zinc-400 hover:text-red-400" aria-label="Stop tracking">
+            <button onClick={() => remove(t.id)} className="min-h-11 min-w-11 p-1 text-zinc-400 hover:text-red-400" aria-label="Stop tracking">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>

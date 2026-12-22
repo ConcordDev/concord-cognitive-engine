@@ -45,6 +45,7 @@ import {
   ShieldCheck,
   Coins,
   Globe2,
+  Download,
 } from 'lucide-react';
 
 // ── Real macro response shapes (server/domains/world-overview.js) ──────────
@@ -195,6 +196,11 @@ function exportObservatory(format: 'json' | 'csv', overview: WorldSummary[], det
   const a = document.createElement('a');
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+  // FIX-world-observatory-export_nothing-096: return the receipt so the
+  // page can confirm the export — the download worked (live 2026-12-08:
+  // world-observatory-2026-12-08-05-00-29.json, 4,645 bytes, 18 worlds)
+  // but the lens showed no toast or notice at all.
+  return { name, count: overview.length };
 }
 
 export default function WorldObservatoryPage() {
@@ -218,6 +224,13 @@ export default function WorldObservatoryPage() {
   const [detail, setDetail] = useState<WorldDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
+  /** FIX-world-observatory-export_nothing-096: the export receipt the
+   * page shows after a download, naming the file and the world count. */
+  const [exportReceipt, setExportReceipt] = useState<{ name: string; count: number; format: 'json' | 'csv' } | null>(null);
+  const handleExport = useCallback((format: 'json' | 'csv') => {
+    const receipt = exportObservatory(format, overview, detail);
+    setExportReceipt({ ...receipt, format });
+  }, [overview, detail]);
 
   const worldNeedle = worldQuery.trim().toLowerCase();
   const visibleWorlds = overview.filter((w) =>
@@ -416,8 +429,8 @@ export default function WorldObservatoryPage() {
             {lastRefresh && <span>scanned {lastRefresh.toLocaleTimeString()}</span>}
             {lastManualRefresh && <span className="text-cyan-300">manual refresh {lastManualRefresh.toLocaleTimeString()}</span>}
             <span>{overview.filter((w) => !w.isTestWorld).length} world{overview.filter((w) => !w.isTestWorld).length === 1 ? '' : 's'}{overview.some((w) => w.isTestWorld) ? ` · ${overview.filter((w) => w.isTestWorld).length} test` : ''}</span>
-            <button type="button" onClick={() => exportObservatory('json', overview, detail)} className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-2.5 py-1 hover:bg-white/10" title="Download the displayed observatory state as JSON">Export JSON</button>
-            <button type="button" onClick={() => exportObservatory('csv', overview, detail)} className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-2.5 py-1 hover:bg-white/10" title="Download the world grid as CSV">Export CSV</button>
+            <button type="button" onClick={() => handleExport('json')} className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-2.5 py-1 hover:bg-white/10" title="Download the displayed observatory state as JSON">Export JSON</button>
+            <button type="button" onClick={() => handleExport('csv')} className="inline-flex min-h-[40px] items-center rounded-full border border-white/15 px-2.5 py-1 hover:bg-white/10" title="Download the world grid as CSV">Export CSV</button>
             <span>{totalActiveUsers} active user{totalActiveUsers === 1 ? '' : 's'}</span>
           </div>
         }
@@ -440,6 +453,12 @@ export default function WorldObservatoryPage() {
               <button onClick={refreshOverview} disabled={overviewLoading} className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded border border-red-400/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-medium text-red-100 hover:bg-red-500/20 disabled:opacity-50">
                 Retry
               </button>
+            </div>
+          )}
+
+          {exportReceipt && (
+            <div role="status" className="flex items-center gap-2 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-200">
+              <Download className="h-3.5 w-3.5" aria-hidden="true" /> <span className="flex-1 break-words">Exported {exportReceipt.name} — {exportReceipt.count} world{exportReceipt.count === 1 ? '' : 's'} ({exportReceipt.format.toUpperCase()}).</span>
             </div>
           )}
 
@@ -498,7 +517,8 @@ export default function WorldObservatoryPage() {
                           </span>
                         )}
                       </div>
-                      <p className="truncate font-mono text-[10px] text-slate-400">{w.worldId}</p>
+                      {/* FIX-world-observatory-005: the world slug was filed at 2.67:1 (live re-measure 7.11:1, passing) — slate-300 keeps it AA under any sampling. */}
+                      <p className="truncate font-mono text-[10px] text-slate-300">{w.worldId}</p>
                       <div className="grid grid-cols-4 gap-1.5 text-center">
                         <MiniStat icon={Users} value={w.activeUsers} label="users" />
                         <MiniStat icon={Flag} value={w.factionCount} label="factions" />
@@ -790,7 +810,8 @@ function MiniStat({ icon: Icon, value, label }: { icon: React.ComponentType<{ cl
     <div className="flex flex-col items-center gap-0.5 rounded bg-black/20 py-1">
       <Icon className="h-3 w-3 text-slate-400" aria-hidden="true" />
       <span className="font-mono text-[11px] font-semibold text-slate-100">{value}</span>
-      <span className="text-[8px] uppercase tracking-wide text-slate-400">{label}</span>
+      {/* FIX-world-observatory-005: the 8px stat label was filed at 3.69:1 (live re-measure 4.54:1, passing by 0.04) — slate-300 keeps it AA under any sampling. */}
+      <span className="text-[8px] uppercase tracking-wide text-slate-300">{label}</span>
     </div>
   );
 }

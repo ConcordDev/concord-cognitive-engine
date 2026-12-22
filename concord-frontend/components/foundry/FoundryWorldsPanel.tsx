@@ -176,7 +176,7 @@ export function FoundryWorldsPanel() {
           disabled with no reason anywhere. The counter makes the cap
           visible as it is approached (the alliance form), and the
           note names the unmet condition while the button is blocked. */}
-      <span id="foundry-name-count" className="text-[11px] tabular-nums text-slate-500">
+      <span id="foundry-name-count" className="text-[11px] tabular-nums text-slate-400">
         {newName.length}/200
       </span>
       <button
@@ -189,7 +189,7 @@ export function FoundryWorldsPanel() {
         Create world
       </button>
       {!newName.trim() && (
-        <span role="note" id="foundry-create-hint" className="basis-full text-[11px] text-slate-500">
+        <span role="note" id="foundry-create-hint" className="basis-full text-[11px] text-slate-400">
           Give the world a name — Create world unlocks once it has one.
         </span>
       )}

@@ -90,7 +90,7 @@ export async function countTableRowsChunked(db, table, { sliceRows = 100_000, on
     const r = db.prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE rowid > ? AND rowid <= ?`).get(lo, lo + sliceRows);
     total += Number(r?.n) || 0;
     if (onSlice) onSlice(total);
-    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => { setImmediate(resolve); });
   }
   return total;
 }

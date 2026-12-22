@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, ShieldCheck, Plus, Trash2, Pencil, Phone } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { CrisisCard } from './CrisisCard';
 
 interface Section { key: string; label: string }
 interface Plan { sections: Record<string, string[]>; sectionsFilled: number; totalSections: number; updatedAt: string }
@@ -18,6 +19,7 @@ interface PlanResult { plan: Plan | null; sections: Section[]; hasPlan: boolean 
 interface TemplateResult { sections: Section[]; crisisLine: CrisisLine; note: string }
 
 export function MhSafetyPlanPanel() {
+  const [risk, setRisk] = useState(false);
   const [sections, setSections] = useState<Section[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const [crisisLine, setCrisisLine] = useState<CrisisLine | null>(null);
@@ -63,6 +65,7 @@ export function MhSafetyPlanPanel() {
     const r = await lensRun('mental-health', 'safety-plan-save', { sections: cleaned });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); return; }
     setError(null); setEditing(false);
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
     await refresh();
   };
 
@@ -72,6 +75,7 @@ export function MhSafetyPlanPanel() {
 
   return (
     <div className="space-y-3">
+      {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
       <div className="flex items-center justify-between">
         <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
           <ShieldCheck className="w-3.5 h-3.5 text-sky-400" /> Safety plan

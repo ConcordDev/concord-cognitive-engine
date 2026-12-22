@@ -156,7 +156,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
         <EmptyState
           icon={<Network className="w-8 h-8 text-teal-500" />}
           title="Your control tower is empty."
-          description="Book a shipment, map your supply network, or raise a requisition in the Control Tower tab — every tile here reads live from that state, nothing is simulated."
+          description="Add a shipment, map your supply network, or raise a requisition in the Control Tower tab — every tile here reads live from that state, nothing is simulated."
           action={{ label: 'Open Control Tower', onClick: () => onJump('tower') }}
         />
       )}
@@ -198,7 +198,7 @@ export function SupplyChainOverview({ onJump }: { onJump: (destination: 'tower' 
             : <>Shipment &amp; PO alerts are live. Run a scan in the Control Tower to add inventory &amp; supplier alerts here.</>}
         </p>
         {data.exceptions.scanRows.length > 0 && (
-          <p className="text-[10px] text-zinc-500 mb-2">
+          <p className="text-[10px] text-zinc-400 mb-2">
             Last scan judged: {data.exceptions.scanRows.map((r) => `${r.name} ${r.currentStock} on hand vs ROP ${r.rop}${r.ropDerived ? ' (derived)' : ''}`).join(' · ')}
           </p>
         )}

@@ -108,7 +108,7 @@ describe('HrPayrollPanel — F3 pay-run detail with excluded state tax', () => {
   beforeEach(() => {
     lensRunMock.mockReset();
     const run = {
-      id: 'pay_1', periodLabel: 'PP-01', payDate: '2026-11-01', frequency: 'biweekly',
+      id: 'pay_1', periodLabel: 'PP-01', periodStart: '2026-10-19', periodEnd: '2026-11-01', payDate: '2026-11-06', frequency: 'biweekly',
       headcount: 1, totalGross: 2000, totalDeductions: 296.92, totalNet: 1703.08,
       status: 'completed', createdAt: '2026-11-01T00:00:00Z',
       assumptions: { stateTaxRate: { value: null, note: 'not supplied; state tax excluded' } },
@@ -120,17 +120,17 @@ describe('HrPayrollPanel — F3 pay-run detail with excluded state tax', () => {
       }],
     };
     lensRunMock.mockImplementation((_l: string, action: string) =>
-      Promise.resolve(env(action === 'payroll-list' ? { runs: [run], count: 1, ytdPaid: 1703.08 } : {})));
+      Promise.resolve(env(action === 'payroll-list' ? { runs: [run], count: 1, ytdNet: 1703.08 } : {})));
   });
 
   it('opens the run detail without crashing and names the exclusion', async () => {
     const { getByText, getAllByText } = render(<HrPayrollPanel />);
-    await waitFor(() => expect(getByText('PP-01')).toBeInTheDocument());
-    await act(async () => { fireEvent.click(getByText('PP-01')); });
-    await waitFor(() => expect(getByText(/State tax excluded/)).toBeInTheDocument());
-    expect(getByText('Alex Doe')).toBeInTheDocument();
+    await waitFor(() => expect(getByText(/Period Oct 19–Nov 1/)).toBeInTheDocument());
+    await act(async () => { fireEvent.click(getByText(/Period Oct 19–Nov 1/)); });
+    await waitFor(() => expect(getByText(/State tax is not included/)).toBeInTheDocument());
+    expect(getByText("Alex Doe")).toBeInTheDocument();
     expect(getAllByText('$1,703.08').length).toBeGreaterThanOrEqual(1);
-    expect(getAllByText('—').length).toBeGreaterThanOrEqual(1);
+    expect(getAllByText('not included').length).toBeGreaterThanOrEqual(1);
   });
 });
 
@@ -149,7 +149,7 @@ describe('HrCompliancePanel — F4/F5 statistics honesty', () => {
           return Promise.resolve(env({
             records: [{
               id: 'i9_1', employeeId: 'emp_1', employeeName: 'Alex Doe',
-              documentType: 'us_passport', documentIdentifier: 'X123', status: 'pending',
+              documentType: 'us_passport', documentLast4: '1234', section2DueDate: '2026-11-04', status: 'pending',
               expirationDate: null, daysUntilExpiration: null, everifyCaseNumber: null,
               everifyStatus: 'not_submitted', rejectionReason: null, attachedDocumentIds: [],
             }],
@@ -172,6 +172,6 @@ describe('HrCompliancePanel — F4/F5 statistics honesty', () => {
     const { getByText } = render(<HrCompliancePanel />);
     await waitFor(() => expect(getByText('Pending review')).toBeInTheDocument());
     expect(getByText('No I-9 on file')).toBeInTheDocument();
-    expect(getByText('· # X123')).toBeInTheDocument();
+    expect(getByText(/ends in 1234/)).toBeInTheDocument();
   });
 });

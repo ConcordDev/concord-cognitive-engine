@@ -45,7 +45,9 @@ beforeEach(() => {
 describe('CrossDomainConnections relevance floor', () => {
   it('drops zero/unscored corpus hits and orders the rest strongest first', async () => {
     search.mockResolvedValue({ data: { ok: true, results: [
-      { id: 'weak', title: 'Weak hit', tags: ['biology'], score: 0.21 },
+      { id: 'weak', title: 'Weak hit', tags: ['biology'], score: 0.45 },
+      // Below the FIX-suffering-011 0.40 similarity floor: noise, not a connection.
+      { id: 'noise', title: 'Noise hit', tags: ['astronomy'], score: 0.21 },
       { id: 'zero', title: 'Zero hit', tags: ['geology'], score: 0 },
       { id: 'strong', title: 'Strong hit', tags: ['chemistry'], score: 0.87 },
       { id: 'unscored', title: 'Unscored hit', tags: ['history'] },
@@ -57,6 +59,7 @@ describe('CrossDomainConnections relevance floor', () => {
     expect(text).toMatch(/Strong hit/);
     expect(text).toMatch(/Weak hit/);
     expect(text).not.toMatch(/Zero hit/);
+    expect(text).not.toMatch(/Noise hit/);
     expect(text).not.toMatch(/Unscored hit/);
     expect(text).toMatch(/2 connections across 2 domains/);
     expect(text.indexOf('Strong hit')).toBeLessThan(text.indexOf('Weak hit'));

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
+import { TEXT_LIMITS } from '@/lib/bounds';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const addToast = vi.fn();
@@ -43,13 +44,13 @@ describe('QuickPostComposer', () => {
     expect(submit!.disabled).toBe(true);
   });
 
-  it('blocks submit over 500 chars and styles the counter red', async () => {
+  it('blocks submit over the post limit (TEXT_LIMITS.post, matches the server) and styles the counter red', async () => {
     const { container } = render(withQuery(
       React.createElement(QuickPostComposer, { currentUserId: 'me' }),
       qc,
     ));
     const textarea = container.querySelector('textarea')!;
-    fireEvent.change(textarea, { target: { value: 'a'.repeat(501) } });
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(TEXT_LIMITS.post + 1) } });
     const submit = container.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
   });
@@ -214,8 +215,10 @@ describe('QuickPostComposer', () => {
     const saveDraft = [...row.querySelectorAll('button')].find((b) => b.textContent === 'Save draft');
     expect(saveDraft).toBeTruthy();
     expect(row.contains(saveDraft!)).toBe(true);
-    const federation = container.querySelector('select[aria-label="Federation visibility"]') as HTMLSelectElement;
-    expect(federation).not.toBeNull();
-    expect(row.contains(federation)).toBe(true);
+    // Dossier step 3: one audience control. Federation is now a checkbox
+    // under the audience, not a second audience select.
+    expect(container.querySelector('select[aria-label="Federation visibility"]')).toBeNull();
+    const share = [...row.querySelectorAll('label')].find((l) => /share beyond this server/i.test(l.textContent || ''));
+    expect(share).toBeTruthy();
   });
 });

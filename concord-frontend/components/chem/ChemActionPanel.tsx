@@ -329,7 +329,7 @@ export function ChemActionPanel() {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <div className="text-[10px] uppercase tracking-wider text-red-400 font-semibold col-span-4">Flame temperature (Turns 3e reference at CH4, phi 1, 300 K, 1 atm)</div>
         <select aria-label="Equilibrium fuel" value={eqFuel} onChange={(e) => setEqFuel(e.target.value as 'CH4' | 'H2')} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white"><option value="CH4">CH4</option><option value="H2">H2</option></select>
         <input type="text" aria-label="Equivalence ratio phi" value={eqPhi} onChange={(e) => setEqPhi(e.target.value)} className="bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono" placeholder="phi" />

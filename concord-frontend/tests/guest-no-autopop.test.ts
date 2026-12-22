@@ -39,12 +39,29 @@ describe('guest backstop without a user gesture', () => {
     setActivation(undefined);
   });
 
-  it('hasUserActivation follows navigator.userActivation, defaults to true', () => {
+  it('hasUserActivation needs a gesture on this page, then follows navigator.userActivation', () => {
+    window.history.replaceState(null, '', '/hub-fresh');
+    setActivation(true);
+    expect(hasUserActivation()).toBe(false); // no gesture on this page yet
+    window.dispatchEvent(new Event('pointerdown'));
     setActivation(undefined);
     expect(hasUserActivation()).toBe(true);
     setActivation(false);
     expect(hasUserActivation()).toBe(false);
     setActivation(true);
+    expect(hasUserActivation()).toBe(true);
+  });
+
+  it('the click that navigated here does not count as an action on the new page', async () => {
+    window.history.replaceState(null, '', '/');
+    window.dispatchEvent(new Event('pointerdown')); // the click on "Enter"
+    await new Promise((r) => setTimeout(r, 5));
+    window.history.pushState(null, '', '/hub-after-enter'); // client-side navigation
+    setActivation(true); // the browser still holds that click as transient activation
+    expect(hasUserActivation()).toBe(false);
+    await expect(api.post('/api/lens/run', { domain: 'chem', action: 'live_arxiv' }, { adapter: okAdapter })).rejects.toBeInstanceOf(GuestActionBlocked);
+    expect(opener).not.toHaveBeenCalled();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); // now they act here
     expect(hasUserActivation()).toBe(true);
   });
 
@@ -57,6 +74,7 @@ describe('guest backstop without a user gesture', () => {
   });
 
   it('a clicked guest POST still opens the signup modal', async () => {
+    window.dispatchEvent(new Event('pointerdown'));
     setActivation(true);
     await expect(api.post('/api/some/write', { a: 1 }, { adapter: okAdapter })).rejects.toBeInstanceOf(GuestActionBlocked);
     expect(opener).toHaveBeenCalledTimes(1);

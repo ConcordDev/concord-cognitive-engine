@@ -8,7 +8,7 @@
  * and queue nothing.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import React from 'react';
 
 const { lensRunMock } = vi.hoisted(() => ({ lensRunMock: vi.fn() }));
@@ -60,9 +60,10 @@ describe('FIX-sync-002 — offline settings changes queue instead of vanishing',
     await waitFor(() => expect(screen.getByText(/edit quota/)).toBeTruthy());
 
     fireEvent.click(screen.getByText(/edit quota/));
-    const input = document.querySelector('input[type="number"]') as HTMLInputElement;
+    const editor = quotaEditorRow();
+    const input = editor.querySelector('input[type="number"]') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '100' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
 
     // Queued + stated as not saved yet.
     await waitFor(() => expect(screen.getByText(/change queued — not saved yet/)).toBeTruthy());
@@ -86,12 +87,18 @@ describe('FIX-sync-002 — offline settings changes queue instead of vanishing',
     render(<SyncDashboard />);
     await waitFor(() => expect(screen.getByText(/edit quota/)).toBeTruthy());
     fireEvent.click(screen.getByText(/edit quota/));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(quotaEditorRow()).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByText(/Failed: quota_too_large/)).toBeTruthy());
     const stored = JSON.parse(localStorage.getItem('concord-sync-pending-settings') || '[]');
     expect(stored).toEqual([]);
   });
 });
+
+// The dashboard now also renders a device-register form with its own Save
+// button, so the quota editor's controls are scoped to the row holding the GB unit.
+function quotaEditorRow(): HTMLElement {
+  return screen.getByText('GB').parentElement as HTMLElement;
+}
 
 function wireLensRunFallback(action: string) {
   switch (action) {

@@ -148,6 +148,11 @@ function StoryCard({ story, all, back, lib, setLib, notify, onPlace }: { story: 
   const [speaking, setSpeaking] = useState(false);
   const [offline, setOffline] = useState(false);
   const versions = all.filter((s) => s.clusterId === story.clusterId);
+  /** Detail short text: the library article's summary first (freshest), then
+   *  the summary the situation feed already holds, then the feed's own snippet.
+   *  Null when the system holds no short text for this story — never invented,
+   *  and outlet text is shown here only, never stored as a summary. */
+  const shortText = art?.summary || story.summary || story.snippet || null;
 
   useEffect(() => {
     setProfile(null); setBias(null); setArt(null);
@@ -164,7 +169,7 @@ function StoryCard({ story, all, back, lib, setLib, notify, onPlace }: { story: 
   const keep = async (): Promise<string | null> => {
     if (libId) return libId;
     setBusy('keep');
-    const r = await news<{ article: LibArticle }>('article-add', { title: story.title, source: story.source, url: story.url || '', publishedAt: story.at, topic: story.category });
+    const r = await news<{ article: LibArticle }>('article-add', { title: story.title, source: story.source, url: story.url || '', publishedAt: story.at, topic: story.category, summary: story.summary || undefined });
     setBusy(null);
     if (!r.ok) { notify(r.message); return null; }
     setLib((l) => ({ ...l, [story.id]: r.result.article.id }));
@@ -214,7 +219,7 @@ function StoryCard({ story, all, back, lib, setLib, notify, onPlace }: { story: 
         <button type="button" className="sr-btn sr-btn-ghost mb-2 h-6 px-1.5 text-[11px]" onClick={back}><ArrowLeft className="h-3 w-3" />Back<span className="sr-kbd">esc</span></button>
         <p className="sr-mono text-[11px] sr-muted">{new Date(story.at).toUTCString().slice(5, 22)} UTC · {story.source}</p>
         <h2 className="sr-display mt-1 text-[24px] font-semibold leading-[1.1]">{story.title}</h2>
-        {art?.summary && <p className="mt-2 text-[13.5px] leading-relaxed sr-text-2">{art.summary}</p>}
+        {shortText && <p className="mt-2 text-[13.5px] leading-relaxed sr-text-2">{shortText}</p>}
       </div>
       <div className="sr-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
         <section aria-label="Why it is on the map">

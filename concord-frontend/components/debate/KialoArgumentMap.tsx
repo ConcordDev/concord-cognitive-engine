@@ -770,6 +770,7 @@ function ClaimCard({
   const isPro = claim.stance === 'pro';
   const sources = claim.sources || [];
   const [draft, setDraft] = useState(claim.text);
+  const [armedDelete, setArmedDelete] = useState(false);
   useEffect(() => { if (editing) setDraft(claim.text); }, [editing, claim.text]);
   async function saveEdit() {
     const ok = await onEdit(claim.id, draft);
@@ -848,12 +849,13 @@ function ClaimCard({
           )}
         </button>
         <button
-          onClick={() => onDelete(claim.id)}
+          onClick={() => { if (armedDelete) { onDelete(claim.id); } else { setArmedDelete(true); } }}
+          onBlur={() => setArmedDelete(false)}
           disabled={busy}
-          aria-label="Delete claim"
-          className="opacity-0 group-hover:opacity-100 text-gray-600 hover:text-rose-400"
+          aria-label={armedDelete ? 'Confirm delete claim' : 'Delete claim'}
+          className={armedDelete ? 'text-rose-300 text-[10px] font-semibold' : 'opacity-0 group-hover:opacity-100 text-gray-600 hover:text-rose-400'}
         >
-          <Trash2 className="w-3 h-3" />
+          {armedDelete ? 'Delete?' : <Trash2 className="w-3 h-3" />}
         </button>
       </div>
 

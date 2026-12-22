@@ -248,16 +248,32 @@ export function ExportMenu({ domain }: ExportMenuProps) {
       ]
     : domain === 'dtus'
       ? [
-          // FIX-dtus-001: on the DTUs lens the generic 'Full DTU bundle'
-          // promise was false both ways — this menu exports SAVED LENS
-          // ITEMS, and the vault records the lens lists live in the DTU
-          // store, which no export path reads (the leg-1 build is the
-          // desk's shared-exporter question). State the scope in the
-          // menu itself, before the click.
-          { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Saved lens items only — DTU vault records are not included' },
-          { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Saved lens items only — DTU vault records are not included' },
+          // FIX-dtus-001: on the DTUs lens the export carries the caller's
+          // own vault DTUs through the library leg in lens-export.js
+          // (MST-W1-23: domain 'dtus' lists dtu.list mine unfiltered,
+          // owner-only) — the earlier 'vault records are not included'
+          // wording predates that leg and is false as of it: the Dec 8
+          // walk downloaded 77 vault items in both formats. State the
+          // true scope in the menu itself, before the click.
+          { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Your DTU vault records and saved lens items' },
+          { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'One row per vault record and saved item' },
         ]
-      : [
+      : domain === 'forum'
+        ? [
+            // FIX-NT-forum-export_nothing-006 (return leg): the generic
+            // 'Full DTU bundle' promise was false for this lens — the
+            // shared export is caller-scoped by design (lens-export.js:
+            // a provider MUST scope rows to its caller), so the forum
+            // export carries only the caller's own records while the lens
+            // shows other people's records too. State the scope in the
+            // menu itself, before the click, following the FIX-dtus-001
+            // precedent. The forum provider itself is correct and
+            // unchanged; other lenses keep the generic descriptions
+            // (export-menu-dtus-scope-001 locks that in).
+            { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Your own records only — records by other people are not included' },
+            { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Tabular data' },
+          ]
+        : [
           { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Full DTU bundle' },
           { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Tabular data' },
         ];
@@ -275,7 +291,7 @@ export function ExportMenu({ domain }: ExportMenuProps) {
             setIsOpen(false);
           }
         }}
-        className="flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 md:min-h-0 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-surface transition-colors text-sm"
+        className="flex min-h-11 items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-lattice-surface transition-colors text-sm"
         title="Export (Ctrl+E)"
       >
         <Download className="w-4 h-4" />

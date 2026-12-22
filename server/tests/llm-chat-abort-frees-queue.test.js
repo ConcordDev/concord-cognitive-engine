@@ -16,6 +16,10 @@ import assert from "node:assert/strict";
 import { load } from "./depth/_harness.js";
 
 process.env.CONCORD_BEHAVIOR_TEST_LLM = "true"; // let the brains come up in test
+// This file stubs the brain itself, so it must boot with brains on even when
+// the job sets CONCORD_DISABLE_BRAINS=true (audits.yml does): that switch
+// short-circuits brain init and every chat answers "conscious brain offline".
+delete process.env.CONCORD_DISABLE_BRAINS;
 process.env.LLM_CONCURRENCY = "4";
 for (const b of ["CONSCIOUS", "SUBCONSCIOUS", "UTILITY", "REPAIR"]) process.env[`BRAIN_${b}_MODEL`] = "probe:latest";
 

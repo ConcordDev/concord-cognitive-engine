@@ -115,6 +115,9 @@ describe('WildlifeSightingLog', () => {
     await screen.findByTestId('sighting-row-sighting_1');
 
     fireEvent.click(screen.getByLabelText('Delete Desert bighorn sheep sighting'));
+    // two-step delete: arming the control must not call the macro yet
+    expect(lensRun).not.toHaveBeenCalledWith('desert', 'sightingDelete', expect.anything());
+    fireEvent.click(screen.getByLabelText('Confirm delete Desert bighorn sheep sighting'));
 
     await waitFor(() => expect(lensRun).toHaveBeenCalledWith('desert', 'sightingDelete', { id: 'sighting_1' }));
     await waitFor(() => expect(screen.getByText(/No wildlife sightings logged yet/)).toBeInTheDocument());

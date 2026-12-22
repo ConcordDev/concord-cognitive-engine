@@ -64,7 +64,7 @@ export function SnapshotHistory({
             armLabel={busyDate === s.date ? 'Deleting…' : `Delete ${s.date}`}
             armAriaLabel={`Delete snapshot ${s.date}`}
             confirmAriaLabel={`Confirm delete snapshot ${s.date}`}
-            className="text-[12px] text-rose-300 hover:underline disabled:opacity-40"
+            className="inline-flex min-h-11 items-center text-[12px] text-rose-300 hover:underline disabled:opacity-40"
           />
         </li>
       ))}

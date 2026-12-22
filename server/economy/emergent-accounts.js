@@ -99,7 +99,7 @@ export function createEmergentAccount(db, { emergentId, displayName, seedAmount 
 
 /**
  * Transfer funds from operating wallet → reserve account.
- * Subject to the 1.46% universal fee.
+ * Subject to the 2% coin fee.
  * This is the ONLY way to move funds within an emergent's accounts.
  */
 export function transferToReserve(db, { emergentId, amount, refId, requestId, ip }) {

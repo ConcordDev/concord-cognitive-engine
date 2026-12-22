@@ -372,7 +372,8 @@
         },
         {
           "expect": {
-            "ok": true
+            "error": "invalid_input",
+            "ok": false
           },
           "input": {
             "artifact": {
@@ -448,6 +449,19 @@
       ],
       "macro_id": "pharmacy.dose-log",
       "name": "dose-log"
+    },
+    {
+      "_derived": true,
+      "domain": "pharmacy",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "pharmacy.dose-undo",
+      "name": "dose-undo"
     },
     {
       "_derived": true,
@@ -637,19 +651,6 @@
       "name": "formularySearch"
     },
     {
-      "_derived": true,
-      "domain": "pharmacy",
-      "fuzz_cases": [],
-      "inputs": {},
-      "invariants": [
-        "output !== null && output !== undefined",
-        "typeof output === 'object'",
-        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
-      ],
-      "macro_id": "pharmacy.interaction-grade",
-      "name": "interaction-grade"
-    },
-    {
       "_derived": false,
       "domain": "pharmacy",
       "fuzz_cases": [
@@ -685,7 +686,8 @@
         },
         {
           "expect": {
-            "ok": true
+            "error": "invalid_input",
+            "ok": false
           },
           "input": {
             "artifact": {
@@ -737,6 +739,19 @@
       ],
       "macro_id": "pharmacy.journal-add",
       "name": "journal-add"
+    },
+    {
+      "_derived": true,
+      "domain": "pharmacy",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "pharmacy.journal-delete",
+      "name": "journal-delete"
     },
     {
       "_derived": true,
@@ -1023,6 +1038,19 @@
       ],
       "macro_id": "pharmacy.price-compare",
       "name": "price-compare"
+    },
+    {
+      "_derived": true,
+      "domain": "pharmacy",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "pharmacy.price-delete",
+      "name": "price-delete"
     },
     {
       "_derived": true,
@@ -1366,5 +1394,5 @@
   ],
   "domain": "pharmacy",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 84
+  "macroCount": 86
 }

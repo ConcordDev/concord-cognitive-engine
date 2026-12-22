@@ -98,6 +98,16 @@ export function DreamReader({
 
   useEffect(() => { void load(); }, [load]);
 
+  // FIX-dreams-003: Escape did not close the Dream dialog — the overlay
+  // had a Close button and no key handling at all. A window listener
+  // closes it on Escape (the parent mounts this only while open, so the
+  // listener lives exactly as long as the dialog does).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const interpret = async (refresh = false) => {
     setInterpreting(true);
     const r = await lensRun<{ ok: boolean; interpretation?: Interpretation }>(
@@ -146,7 +156,7 @@ export function DreamReader({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 sm:p-8">
-      <div className="w-full max-w-2xl rounded-2xl border border-purple-800/40 bg-zinc-950 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label="Read dream" className="w-full max-w-2xl rounded-2xl border border-purple-800/40 bg-zinc-950 shadow-2xl">
         <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-5 py-4">
           <h2 className="text-base font-bold text-zinc-100">
             {dream?.title || 'Dream'}

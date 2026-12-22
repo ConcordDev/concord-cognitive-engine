@@ -1,0 +1,166 @@
+/* The Commons — Social identity: a village green at dusk, now polished.
+   Deep dusk ground with two soft light pools, frosted glass cards, one accent (marigold→ember)
+   for action, danger red only for Delete and Block. Posts are notes pinned to a board: the signature
+   is the marigold tack that drops onto a post's top edge when the server confirms the save. */
+.commons {
+  --cm-ground: #121722;
+  --cm-surface: rgba(255, 255, 255, 0.055);
+  --cm-surface-solid: #1b2230;
+  --cm-edge: rgba(255, 255, 255, 0.09);
+  --cm-line: #0f1318;
+  --cm-thread: #3a4552;
+  --cm-ink: #f5f3ec;
+  --cm-muted: #9aa6b2;
+  --cm-marigold: #f2a93b;
+  --cm-ember: #f0794a;
+  --cm-marigold-ink: #1b1306;
+  --cm-danger: #e5604d;
+  --cm-heart: #ff6b8b;
+  --cm-font-head: var(--cm-font-display, 'Gloock', Georgia, serif);
+  --cm-font-body-stack: var(--cm-font-body, 'Onest', ui-sans-serif, system-ui, sans-serif);
+  --cm-font-mono-stack: var(--cm-font-mono, 'Geist Mono', ui-monospace, monospace);
+  background:
+    radial-gradient(900px 480px at 12% -8%, rgba(242, 169, 59, 0.13), transparent 60%),
+    radial-gradient(800px 520px at 100% 6%, rgba(124, 156, 255, 0.14), transparent 62%),
+    var(--cm-ground);
+  color: var(--cm-ink);
+  font-family: var(--cm-font-body-stack);
+  font-size: 16px;
+  line-height: 1.5;
+  border-radius: 24px;
+  color-scheme: dark;
+}
+.commons :focus-visible { outline: 2px solid var(--cm-marigold); outline-offset: 2px; }
+.commons-title { font-family: var(--cm-font-head); font-weight: 400; letter-spacing: -0.015em; color: var(--cm-ink); }
+.commons-count, .commons time { font-family: var(--cm-font-mono-stack); font-size: 12px; color: var(--cm-muted); }
+
+/* Glass: every panel on the page (the old dark boxes) becomes one frosted surface. */
+.commons .bg-\[\#111\],
+.commons .cm-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035)) !important;
+  border: 1px solid var(--cm-edge) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 14px 36px rgba(4, 8, 16, 0.34);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+/* One accent: the old teal / indigo / violet / cyan action colours collapse to marigold. */
+.commons .bg-teal-400, .commons .bg-teal-500, .commons .bg-indigo-600\/70, .commons .bg-indigo-600, .commons .bg-orange-600,
+.commons .bg-cyan-500, .commons .bg-neon-cyan, .commons .bg-violet-600 {
+  background-image: linear-gradient(135deg, var(--cm-marigold), var(--cm-ember)) !important;
+  background-color: var(--cm-marigold) !important; color: var(--cm-marigold-ink) !important;
+}
+.commons .text-teal-300, .commons .text-teal-400, .commons .text-indigo-300, .commons .text-indigo-400,
+.commons .text-neon-cyan, .commons .text-orange-400, .commons .text-cyan-300 { color: var(--cm-marigold) !important; }
+.commons .border-teal-400\/40, .commons .border-indigo-500\/60, .commons .border-neon-cyan\/30 { border-color: color-mix(in srgb, var(--cm-marigold) 50%, transparent) !important; }
+
+/* Avatars */
+.cm-avatar { display: inline-grid; place-items: center; flex: none; border-radius: 999px; color: #11151c; font-weight: 700; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 0 2px rgba(255, 255, 255, 0.12) inset; }
+.cm-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.cm-avatar-ring { box-shadow: 0 0 0 2px var(--cm-ground), 0 0 0 4px var(--cm-marigold); }
+
+/* Posts */
+.cm-li { list-style: none; }
+.commons ul.social-reveal-items { display: flex; flex-direction: column; gap: 14px; padding: 0; }
+.commons .cm-post, .commons article {
+  position: relative; padding: 18px 20px 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--cm-edge); border-radius: 22px; color: var(--cm-ink);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.07) inset, 0 16px 40px rgba(4, 8, 16, 0.32);
+  transition: border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+}
+.commons .cm-post:hover { border-color: rgba(242, 169, 59, 0.28); transform: translateY(-1px); }
+.cm-post-head { display: flex; align-items: center; gap: 12px; }
+.cm-post-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.cm-post-name { font-weight: 650; font-size: 16px; color: var(--cm-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-post-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--cm-muted); }
+.cm-post-sub time { font-size: 12px; }
+.cm-post-sub time::before { content: '·'; margin-right: 6px; }
+.cm-chip { border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; background: rgba(255, 255, 255, 0.09); color: var(--cm-ink); }
+.cm-chip-accent { background: rgba(242, 169, 59, 0.2); color: var(--cm-marigold); }
+.cm-post-body { margin: 12px 0 2px; font-size: 17px; line-height: 1.55; color: var(--cm-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.commons article .text-zinc-500, .commons article .text-zinc-400 { color: var(--cm-muted); }
+
+/* Action bar: roomy pills, a clear hover, the heart pops when you like. */
+.cm-actions { display: flex; align-items: center; gap: 4px; margin: 12px -8px 0; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.07); color: var(--cm-muted); }
+.cm-actions button { min-height: 38px; min-width: 38px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-variant-numeric: tabular-nums; transition: background 140ms ease, color 140ms ease, transform 140ms ease; }
+.cm-actions button:hover { background: rgba(255, 255, 255, 0.08); color: var(--cm-ink); }
+.cm-actions button:active { transform: scale(0.94); }
+.cm-actions button[aria-pressed='true'] .lucide-heart { animation: cm-pop 260ms ease-out; }
+@keyframes cm-pop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.commons .cm-actions .text-rose-400 { color: var(--cm-heart) !important; }
+.commons .cm-actions .fill-rose-400 { fill: var(--cm-heart); }
+
+/* For You's "why" and feedback sit quietly under the card. */
+.cm-feedback { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px 0; font-size: 12px; color: var(--cm-muted); }
+.cm-feedback button { color: var(--cm-muted); text-decoration: underline; text-underline-offset: 3px; min-height: 32px; }
+.cm-feedback button:hover { color: var(--cm-ink); }
+.cm-why { flex-basis: 100%; }
+
+/* Replies are smaller notes, indented, joined by a thread line. */
+.commons .commons-reply { margin-left: 24px; padding-left: 12px; border-left: 1px solid var(--cm-thread); font-size: 15px; }
+
+/* The tack */
+.commons-tack { position: absolute; top: -6px; left: 22px; width: 12px; height: 12px; border-radius: 999px; background: radial-gradient(circle at 35% 30%, #ffd07a, var(--cm-marigold) 55%, var(--cm-ember)); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); animation: commons-tack-drop 160ms ease-out both; }
+@keyframes commons-tack-drop { from { transform: translateY(-6px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.commons article[data-new='true'] { animation: commons-slide-in 180ms ease-out both; }
+@keyframes commons-slide-in { from { transform: translateY(-8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* Media: full column width, soft corners. */
+.commons article img, .commons article video { border-radius: 16px; max-width: 100%; }
+
+/* Composer: avatar, two pill tabs, a roomy text area, one glowing Post button. */
+.cm-composer { background: linear-gradient(180deg, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.04)); border: 1px solid var(--cm-edge); border-radius: 22px; overflow: hidden; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 16px 40px rgba(4, 8, 16, 0.32); transition: border-color 160ms ease, box-shadow 160ms ease; }
+.cm-composer:focus-within { border-color: rgba(242, 169, 59, 0.55); box-shadow: 0 0 0 3px rgba(242, 169, 59, 0.14), 0 16px 40px rgba(4, 8, 16, 0.32); }
+.cm-composer-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 0; }
+.cm-tab { font-size: 13px; padding: 6px 14px; border-radius: 999px; color: var(--cm-muted); background: transparent; border: 1px solid transparent; min-height: 36px; }
+.cm-tab:hover { color: var(--cm-ink); background: rgba(255, 255, 255, 0.06); }
+.cm-tab-on { background: rgba(242, 169, 59, 0.16); color: var(--cm-marigold); border-color: rgba(242, 169, 59, 0.35); }
+.cm-composer-text { width: 100%; padding: 12px 18px 8px; background: transparent; color: var(--cm-ink); font-size: 18px; line-height: 1.5; resize: none; outline: none; }
+.cm-composer-text::placeholder { color: var(--cm-muted); }
+.cm-composer select, .cm-composer input[type='text'] { background: rgba(255, 255, 255, 0.06); border: 1px solid var(--cm-edge); border-radius: 999px; color: var(--cm-ink); padding: 4px 10px; }
+.cm-composer button:not(.cm-tab):not(.cm-btn-primary) { border-radius: 999px; border-color: var(--cm-edge); background: rgba(255, 255, 255, 0.05); color: var(--cm-ink); }
+.cm-composer button:not(.cm-tab):not(.cm-btn-primary):hover { background: rgba(255, 255, 255, 0.1); }
+.cm-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; font-weight: 650; font-size: 15px; color: var(--cm-marigold-ink); background: linear-gradient(135deg, #ffc15a, var(--cm-marigold) 45%, var(--cm-ember)); box-shadow: 0 6px 20px rgba(240, 121, 74, 0.35), 0 1px 0 rgba(255, 255, 255, 0.45) inset; transition: transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease; }
+.cm-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(240, 121, 74, 0.45), 0 1px 0 rgba(255, 255, 255, 0.45) inset; }
+.cm-btn-primary:disabled { opacity: 0.4; transform: none; box-shadow: none; }
+
+/* Pill tab bars (Following / For You, Inbox, You). */
+.commons [role='tablist'] { background: rgba(255, 255, 255, 0.05) !important; border: 1px solid var(--cm-edge) !important; backdrop-filter: blur(10px); }
+.commons [role='tab'][aria-selected='true'] { background: linear-gradient(135deg, rgba(242, 169, 59, 0.9), rgba(240, 121, 74, 0.9)) !important; color: var(--cm-marigold-ink) !important; font-weight: 650; box-shadow: 0 4px 14px rgba(240, 121, 74, 0.3); }
+
+/* Left rail */
+.commons nav[aria-label='Social places'] button, .commons nav[aria-label='Social places'] a { border-radius: 16px; transition: background 140ms ease, transform 140ms ease; }
+.commons nav[aria-label='Social places'] button:hover { background: rgba(255, 255, 255, 0.07); }
+
+/* Stories: a bright ring and larger faces. */
+.commons [aria-label*='stor' i] button, .commons .cm-stories button { transition: transform 140ms ease; }
+.commons .cm-stories button:hover { transform: translateY(-2px); }
+
+/* The phone bar and the round compose button. */
+.commons-bar { position: fixed; left: 8px; right: 8px; bottom: 64px; height: 60px; z-index: 40; display: grid; grid-template-columns: repeat(4, 1fr); align-items: center; background: rgba(27, 34, 48, 0.82); backdrop-filter: blur(18px) saturate(1.3); border: 1px solid var(--cm-edge); border-radius: 22px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); }
+@media (min-width: 768px) { .commons-bar { bottom: 8px; } }
+.commons-bar button { min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: transparent; border: 0; color: var(--cm-muted); font: inherit; font-size: 11px; }
+.commons-bar button[aria-current='page'] { color: var(--cm-marigold); }
+.commons-compose { position: fixed; right: 18px; bottom: 140px; z-index: 41; width: 58px; height: 58px; border-radius: 999px; border: 0; background: linear-gradient(135deg, #ffc15a, var(--cm-marigold) 45%, var(--cm-ember)); color: var(--cm-marigold-ink); display: grid; place-items: center; box-shadow: 0 10px 26px rgba(240, 121, 74, 0.5); }
+@media (min-width: 768px) { .commons-compose { bottom: 84px; } }
+@media (min-width: 1024px) { .commons .commons-bar, .commons .commons-compose { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .commons-tack, .commons article[data-new='true'], .cm-actions button[aria-pressed='true'] .lucide-heart { animation: none; }
+  .commons .cm-post:hover, .cm-btn-primary:hover { transform: none; }
+}
+
+/* A whole feed row opens the post: the open button sits behind the card, text clicks fall through to it,
+   and every real control on the card stays clickable. */
+.cm-row { position: relative; }
+.cm-open { position: absolute; inset: 0; border-radius: 22px; z-index: 0; cursor: pointer; }
+.cm-row .cm-post { pointer-events: none; z-index: 1; }
+.cm-row .cm-post :is(button, a, input, textarea, select, audio, video, summary, [role='button'], form) { pointer-events: auto; }
+
+/* Stories + rail polish */
+.cm-ring{background:conic-gradient(from 210deg,#ffc56b,#ff7a45,#e0457b,#ffc56b);box-shadow:0 0 18px -4px rgba(255,138,70,.55)}
+.cm-rail-h{padding:14px 16px 4px;font-family:Gloock,Georgia,serif;font-size:1.05rem;color:#fff4e0;letter-spacing:.01em}
+.cm-suggest{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.cm-suggest:hover{background:rgba(255,255,255,.07);border-color:rgba(255,190,100,.3)}
+.cm-rail-h + div{padding:6px 10px 12px}

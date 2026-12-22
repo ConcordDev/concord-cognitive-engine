@@ -188,6 +188,10 @@ export function CryptoWalletWorkspace() {
   // FIX-crypto-007: a failed candle fetch speaks instead of leaving an
   // unexplained empty chart (the failure used to go only to console).
   const [chartError, setChartError] = useState<string | null>(null);
+  // FIX-crypto-007: the chart fetch used to wait on the 120s axios default
+  // with no retry, so a cold/slow upstream held the chart loading long past
+  // any walker's patience. Bumping this re-runs the fetch (Retry button).
+  const [chartRetryNonce, setChartRetryNonce] = useState(0);
   const [chartDays, setChartDays] = useState<number>(30);
   // FIX-crypto-009: wallet removal confirms first.
   const [confirmDeleteWalletId, setConfirmDeleteWalletId] = useState<string | null>(null);
@@ -254,10 +258,14 @@ export function CryptoWalletWorkspace() {
     setChartError(null);
     (async () => {
       try {
+        // FIX-crypto-007: bound the wait — 15s covers a cold feed-cache
+        // fetch (10s server timeout) plus overhead. Past that the call
+        // fails honestly into the error state below instead of holding
+        // the chart loading until the 120s axios default.
         const res = await api.post('/api/lens/run', {
           domain: 'crypto', action: 'token-candles',
           input: { id: chartTokenId, days: chartDays },
-        });
+        }, { timeout: 15_000 });
         if (!cancelled) setChartCandles(res?.data?.result?.candles || []);
       } catch (e) {
         console.error('[Crypto] candles failed', e);
@@ -267,7 +275,7 @@ export function CryptoWalletWorkspace() {
       }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, chartTokenId, chartDays]);
+  }, [activeTab, chartTokenId, chartDays, chartRetryNonce]);
 
   // Lens-scoped keyboard commands. keyboard idiom: single-
   // letter tab jumps and a balance-blur toggle (privacy hotkey).
@@ -369,6 +377,37 @@ export function CryptoWalletWorkspace() {
     remove: removeWallet,
   } = useLensData<WalletData>('crypto', 'wallet', { seed: [] });
 
+  // FIX-crypto-011: the Activity surfaces used to read the lens-data
+  // 'transaction' store while the Recent activity rail (ShellPreview →
+  // CryptoPreview) reads the server ledger via crypto.transactions-list —
+  // two stores, so the count said 0 while the rail listed five dated
+  // entries. The Activity surfaces now read the SAME server ledger.
+  // ledgerTxs is null until the first fetch lands; while null the
+  // lens-data mapping below stands in, so a slow ledger never flashes 0.
+  const [ledgerTxs, setLedgerTxs] = useState<Array<{ id: string; kind: string; ticker: string; symbol: string; qty: number; totalUsd: number; at: string; counterparty: string }> | null>(null);
+  const refetchLedger = useCallback(async () => {
+    try {
+      const res = await lensRun('crypto', 'transactions-list', { limit: 100 });
+      const rows = (res.data?.result?.transactions || []) as Array<{ id?: string; kind?: string; ticker?: string; symbol?: string; qty?: number; totalUsd?: number; at?: string; counterparty?: string }>;
+      setLedgerTxs(rows.map(r => ({
+        id: String(r.id || ''),
+        kind: String(r.kind || ''),
+        ticker: String(r.ticker || r.symbol || '').toUpperCase(),
+        symbol: String(r.symbol || '').toUpperCase(),
+        qty: Number(r.qty) || 0,
+        totalUsd: Number(r.totalUsd) || 0,
+        at: String(r.at || ''),
+        counterparty: String(r.counterparty || ''),
+      })));
+    } catch {
+      // The ledger is unreachable: keep the lens-data mapping as the
+      // source (an empty ledger then agrees with an empty rail, which
+      // reads the same macro and fails the same way).
+      setLedgerTxs([]);
+    }
+  }, []);
+  useEffect(() => { void refetchLedger(); }, [refetchLedger]);
+
   // ── Derived data ──────────────────────────────────────────────────────────
 
   // Live coin quotes (CoinGecko free API: BTC/ETH/SOL/ADA/DOT) folded
@@ -429,16 +468,35 @@ export function CryptoWalletWorkspace() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chainItems, liveCoinMap, realtimeData]);
 
-  const transactions = txItems.map(item => ({
-    id: item.id,
-    type: item.data.type || 'earn',
-    amount: item.data.amount ?? 0,
-    symbol: item.data.symbol || 'CC',
-    description: item.data.description || item.title,
-    timestamp: item.data.timestamp || item.createdAt,
-    to: item.data.to,
-    from: item.data.from,
-  }));
+  // Server ledger kinds (transactions-record) mapped onto this tab's
+  // earn/spend/transfer vocabulary, so the count, the list and the quick
+  // stats all agree with the Recent activity rail.
+  const LEDGER_TYPE: Record<string, 'earn' | 'spend' | 'transfer'> = {
+    buy: 'earn', receive: 'earn', reward: 'earn', unstake: 'earn',
+    sell: 'spend', send: 'spend', fee: 'spend', stake: 'spend',
+    swap: 'transfer',
+  };
+  const transactions = ledgerTxs === null
+    ? txItems.map(item => ({
+      id: item.id,
+      type: item.data.type || 'earn',
+      amount: item.data.amount ?? 0,
+      symbol: item.data.symbol || 'CC',
+      description: item.data.description || item.title,
+      timestamp: item.data.timestamp || item.createdAt,
+      to: item.data.to,
+      from: item.data.from,
+    }))
+    : ledgerTxs.map(r => ({
+      id: r.id,
+      type: LEDGER_TYPE[r.kind] || 'transfer',
+      amount: r.qty,
+      symbol: r.ticker || r.symbol || 'CC',
+      description: `${r.kind} ${r.ticker || r.symbol || ''}`.trim(),
+      timestamp: r.at,
+      to: r.counterparty || undefined,
+      from: undefined,
+    }));
 
   const wallets = walletItems.map(item => ({
     id: item.id,
@@ -524,13 +582,18 @@ export function CryptoWalletWorkspace() {
           balance: selectedChainData.balance + 10,
         } as unknown as Partial<ChainData>,
       });
-      refetch(); refetch2();
+      // FIX-crypto-011: record the earn in the server ledger too, so the
+      // Activity surfaces (which read the ledger) show it — the lens-data
+      // item alone would leave the count behind. Best-effort: the
+      // lens-data item stands if the ledger write fails.
+      await lensRun('crypto', 'transactions-record', { kind: 'reward', symbol: selectedChainData.symbol.toLowerCase(), qty: 10, totalUsd: 10 * (selectedChainData.price || 0), at: new Date().toISOString() }).catch(() => {});
+      refetch(); refetch2(); void refetchLedger();
     } catch {
       refetch(); // Reconcile with actual backend state
     } finally {
       setTransacting(false);
     }
-  }, [selectedChainData, chainItems, createTransaction, updateChain, refetch, refetch2]);
+  }, [selectedChainData, chainItems, createTransaction, updateChain, refetch, refetch2, refetchLedger]);
 
   const handleSpend = useCallback(async () => {
     if (!selectedChainData || selectedChainData.balance < 5) return;
@@ -554,13 +617,15 @@ export function CryptoWalletWorkspace() {
           balance: selectedChainData.balance - 5,
         } as unknown as Partial<ChainData>,
       });
-      refetch(); refetch2();
+      // FIX-crypto-011: record the spend in the server ledger too (see handleEarn).
+      await lensRun('crypto', 'transactions-record', { kind: 'send', symbol: selectedChainData.symbol.toLowerCase(), qty: 5, totalUsd: 5 * (selectedChainData.price || 0), at: new Date().toISOString() }).catch(() => {});
+      refetch(); refetch2(); void refetchLedger();
     } catch {
       refetch(); // Reconcile with actual backend state
     } finally {
       setTransacting(false);
     }
-  }, [selectedChainData, chainItems, createTransaction, updateChain, refetch, refetch2]);
+  }, [selectedChainData, chainItems, createTransaction, updateChain, refetch, refetch2, refetchLedger]);
 
   const handleSend = useCallback(async () => {
     if (!selectedChainData || !sendAmount || !sendTo) return;
@@ -586,6 +651,9 @@ export function CryptoWalletWorkspace() {
           balance: selectedChainData.balance - amount,
         } as unknown as Partial<ChainData>,
       });
+      // FIX-crypto-011: record the send in the server ledger too (see handleEarn).
+      await lensRun('crypto', 'transactions-record', { kind: 'send', symbol: selectedChainData.symbol.toLowerCase(), qty: amount, totalUsd: amount * (selectedChainData.price || 0), at: new Date().toISOString(), counterparty: sendTo }).catch(() => {});
+      void refetchLedger();
       setSendAmount('');
       setSendTo('');
       setSendDescription('');
@@ -596,7 +664,7 @@ export function CryptoWalletWorkspace() {
     } finally {
       setTransacting(false);
     }
-  }, [selectedChainData, sendAmount, sendTo, sendDescription, chainItems, createTransaction, updateChain]);
+  }, [selectedChainData, sendAmount, sendTo, sendDescription, chainItems, createTransaction, updateChain, refetchLedger]);
 
   const handleAddWallet = useCallback(async () => {
     if (!walletName || !walletAddress) return;
@@ -674,7 +742,7 @@ export function CryptoWalletWorkspace() {
       <div className="flex items-center justify-center h-full p-8">
         <ErrorState
           error={error?.message || error2?.message || error3?.message}
-          onRetry={() => { refetch(); refetch2(); refetch3(); }}
+          onRetry={() => { refetch(); refetch2(); refetch3(); void refetchLedger(); }}
         />
       </div>
     );
@@ -712,7 +780,7 @@ export function CryptoWalletWorkspace() {
         walletCount={wallets.length}
         showBalances={showBalances}
         onToggleBalances={() => setShowBalances(!showBalances)}
-        onRefresh={() => { refetch(); refetch2(); refetch3(); }}
+        onRefresh={() => { refetch(); refetch2(); refetch3(); void refetchLedger(); }}
         isLoading={isLoading}
         isLive={isLive}
         lastUpdated={lastUpdated}
@@ -753,7 +821,9 @@ export function CryptoWalletWorkspace() {
             </div>
             <div className="lens-card">
               <ArrowRightLeft className="w-5 h-5 text-neon-purple mb-2" />
-              <p className="text-2xl font-bold font-mono tabular-nums">{transactions.length}</p>
+              {/* FIX-crypto-011: while the ledger is still loading the count
+                  shows an ellipsis, never the lens-data fallback's stale 0. */}
+              <p className="text-2xl font-bold font-mono tabular-nums">{ledgerTxs === null ? '…' : transactions.length}</p>
               <p className="text-sm text-gray-400">Transactions</p>
             </div>
             <div className="lens-card">
@@ -1239,7 +1309,16 @@ export function CryptoWalletWorkspace() {
                   <span className="ml-auto text-[10px] text-gray-400">Powered by TradingView Lightweight Charts · <DataAttribution provider="coingecko" /></span>
                 </div>
                 {chartError && !chartLoading && (
-                  <div role="alert" className="rounded border border-amber-500/30 bg-amber-500/[0.04] px-3 py-2 text-[11px] text-amber-300">{chartError}</div>
+                  <div role="alert" className="rounded border border-amber-500/30 bg-amber-500/[0.04] px-3 py-2 text-[11px] text-amber-300 flex items-center justify-between gap-3">
+                    <span>{chartError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setChartRetryNonce((n) => n + 1)}
+                      className="shrink-0 px-2 py-1 text-[11px] rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400"
+                    >
+                      Retry
+                    </button>
+                  </div>
                 )}
                 <CandleChart
                   candles={chartCandles}

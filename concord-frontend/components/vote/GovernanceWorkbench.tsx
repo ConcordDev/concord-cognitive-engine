@@ -5,7 +5,7 @@
 /**
  * GovernanceWorkbench — Polis / Decidim / Snapshot parity surface for the
  * vote lens. Every value rendered here comes from a real `vote` domain macro:
- *   poll-create / poll-list / poll-close / cast-ballot / poll-results
+ *   poll-create / poll-update / poll-list / poll-close / cast-ballot / poll-results
  *   delegate-vote / revoke-delegation / delegation-list
  *   opinion-cluster / audit-trail / verify-receipt
  *
@@ -21,7 +21,7 @@ import { ChartKit } from '@/components/viz';
 import {
   Plus, X, Vote, ListChecks, Users, ShieldCheck, Network, Layers,
   Clock, CheckCircle2, XCircle, AlertCircle, Lock, RefreshCw, Trash2,
-  Hash, BarChart3, GitBranch,
+  Hash, BarChart3, GitBranch, Pencil,
 } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
@@ -284,6 +284,10 @@ export function GovernanceWorkbench() {
 function PollDetail({ poll, onChanged }: { poll: Poll; onChanged: () => void }) {
   const [tab, setTab] = useState<'vote' | 'results' | 'delegate' | 'audit'>('vote');
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // FIX-vote-001: the creator's own poll had no edit control. The Edit
+  // button lives here in the detail header, next to Delete, gated on the
+  // same ownership check (`mine`) as the delete control.
+  const [showEdit, setShowEdit] = useState(false);
   const { data: meData } = useCurrentUser();
   const mine = !!meData?.user?.id && meData.user.id === poll.owner;
   const removePoll = async () => {
@@ -309,10 +313,28 @@ function PollDetail({ poll, onChanged }: { poll: Poll; onChanged: () => void }) 
         </div>
         <span className={`shrink-0 rounded border px-2 py-0.5 text-[11px] uppercase ${STATUS_TONE[poll.status]}`}>{poll.status}</span>
         {mine && (
-          <StickyDeleteConfirm onConfirm={() => void removePoll()} armAriaLabel={`Delete poll ${poll.title}`} confirmAriaLabel={`Confirm delete poll ${poll.title}`} className="shrink-0 text-rose-300" />
+          <div className="flex shrink-0 items-start gap-1">
+            <button
+              type="button"
+              onClick={() => setShowEdit(true)}
+              aria-label={`Edit poll ${poll.title}`}
+              title="Edit poll"
+              className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+            <StickyDeleteConfirm onConfirm={() => void removePoll()} armAriaLabel={`Delete poll ${poll.title}`} confirmAriaLabel={`Confirm delete poll ${poll.title}`} className="shrink-0 text-rose-300" />
+          </div>
         )}
       </div>
       {deleteError && <p role="alert" className="mt-2 text-xs text-rose-300">{deleteError}</p>}
+      {showEdit && (
+        <EditPollModal
+          poll={poll}
+          onClose={() => setShowEdit(false)}
+          onSaved={() => { setShowEdit(false); onChanged(); }}
+        />
+      )}
 
       <div className="mt-4 flex gap-1 border-b border-zinc-800">
         {([
@@ -1252,6 +1274,81 @@ function CreatePollModal({ onClose, onCreated }: { onClose: () => void; onCreate
           <button onClick={submit} disabled={busy}
             className="flex-1 rounded-lg bg-neon-purple/20 py-2 text-sm font-medium text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40">
             {busy ? 'Creating…' : 'Create Poll'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Edit poll modal — poll-update macro (FIX-vote-001)
+// ---------------------------------------------------------------------------
+//
+// Reuses the New Poll dialog's chrome (fixed overlay, backdrop blur, the
+// same title/description fields and styling) with edit-scoped fields only:
+// only the title and description can change. Method, options, quorum,
+// deadline and eligibility are set at creation and are not editable once
+// ballots may exist, so they are not offered here — the modal says so.
+
+function EditPollModal({ poll, onClose, onSaved }: { poll: Poll; onClose: () => void; onSaved: () => void }) {
+  const [title, setTitle] = useState(poll.title);
+  const [description, setDescription] = useState(poll.description ?? '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const submit = async () => {
+    setErr(null);
+    if (!title.trim()) { setErr('Title required.'); return; }
+    setBusy(true);
+    const { data } = await lensRun('vote', 'poll-update', {
+      pollId: poll.id,
+      title: title.trim(),
+      description: description.trim(),
+    });
+    setBusy(false);
+    if (data.ok) onSaved();
+    else setErr(data.message || data.error || 'Failed to save poll.');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+            <Pencil className="h-5 w-5 text-neon-purple" /> Edit Poll
+          </h2>
+          <button onClick={onClose} className="text-zinc-400 hover:text-white" aria-label="Close"><X className="h-5 w-5" /></button>
+        </div>
+
+        {err && (
+          <div className="flex items-center gap-2 rounded border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-xs text-rose-300">
+            <AlertCircle className="h-4 w-4" /> {err}
+          </div>
+        )}
+
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Title</label>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160}
+            className="w-full rounded border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white" placeholder="What is being decided?" />
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs text-zinc-400">Description</label>
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000}
+            className="w-full resize-none rounded border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white" placeholder="Optional context" />
+          <p className="mt-0.5 text-right text-[10px] text-zinc-500">{description.length}/2,000</p>
+        </div>
+
+        <p className="text-[11px] text-zinc-500">Method, options, quorum and deadline are set at creation and can&apos;t change once a poll exists.</p>
+
+        <div className="flex gap-2 pt-1">
+          <button onClick={onClose} className="flex-1 rounded-lg border border-zinc-800 py-2 text-sm text-zinc-400 hover:text-white">
+            Cancel
+          </button>
+          <button onClick={submit} disabled={busy}
+            className="flex-1 rounded-lg bg-neon-purple/20 py-2 text-sm font-medium text-neon-purple-bright border border-neon-purple/30 hover:bg-neon-purple/30 disabled:opacity-40">
+            {busy ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
       </div>

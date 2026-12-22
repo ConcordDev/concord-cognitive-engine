@@ -4,18 +4,23 @@
 
 import { useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { numericValueOrNull } from '@/lib/form-guards';
 
 const KINDS = ['physics_simulator', 'research_zone', 'concord_substrate'];
 
 export function SpawnPanel({ onSpawned }: { onSpawned?: () => void }) {
   const [status, setStatus] = useState<string | null>(null);
+  // F6 (sub-worlds-003): capacity holds the RAW input string, not a number.
+  // A numeric state + Number(e.target.value) silently drops the minus sign
+  // (the "-" keystroke parses to NaN and React clears it), so "-5" spawned
+  // a world with capacity 5. Parse only at spawn via numericValueOrNull.
   const [form, setForm] = useState({
     name: '',
     kind: 'physics_simulator',
     privacy: 'private',
     description: '',
     forgeAppDtuId: '',
-    capacity: 16,
+    capacity: '16',
   });
 
   const flash = (m: string) => {
@@ -28,7 +33,12 @@ export function SpawnPanel({ onSpawned }: { onSpawned?: () => void }) {
       flash('Name must be at least 3 characters.');
       return;
     }
-    const r = await lensRun('sub_worlds', 'spawn', form);
+    const cap = numericValueOrNull(form.capacity);
+    if (cap === null || !Number.isInteger(cap) || cap < 1 || cap > 200) {
+      flash('Capacity must be a whole number from 1 to 200.');
+      return;
+    }
+    const r = await lensRun('sub_worlds', 'spawn', { ...form, capacity: cap });
     if (r.data?.ok) {
       flash(`Spawned sub-world "${form.name}".`);
       setForm({ ...form, name: '', description: '', forgeAppDtuId: '' });
@@ -100,11 +110,10 @@ export function SpawnPanel({ onSpawned }: { onSpawned?: () => void }) {
           <option value="public">public — listed on Discover</option>
         </select>
         <input
-          type="number"
-          min={1}
-          max={200}
+          type="text"
+          inputMode="decimal"
           value={form.capacity}
-          onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+          onChange={(e) => setForm({ ...form, capacity: e.target.value })}
           aria-label="Capacity"
           className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-100"
         />

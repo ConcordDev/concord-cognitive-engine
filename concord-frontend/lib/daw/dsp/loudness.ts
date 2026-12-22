@@ -15,7 +15,12 @@ export interface LoudnessReport {
   lra: number;
   truePeakDbtp: number;
   samplePeakDbfs: number;
+  /** Length of the measured audio in seconds. Short-term max and range need at least 3 s. */
+  seconds?: number;
 }
+
+/** Short-term loudness (and so loudness range) uses 3 s windows; shorter audio has none. */
+export const SHORT_TERM_SECONDS = 3;
 
 interface Biquad { b0: number; b1: number; b2: number; a1: number; a2: number }
 
@@ -74,7 +79,7 @@ function kWeightedPrefix(channels: Float32Array[], fs: number): Float64Array[] {
   });
 }
 
-const toLufs = (power: number) => (power > 0 ? -0.691 + 10 * Math.log10(power) : -Infinity);
+export const toLufs = (power: number) => (power > 0 ? -0.691 + 10 * Math.log10(power) : -Infinity);
 
 /** Channel weights: 1.0 for L/R/C, 1.41 for surrounds (5.1 order L R C LFE Ls Rs; LFE excluded). */
 function channelWeights(n: number): number[] {
@@ -136,7 +141,16 @@ function percentile(sorted: number[], q: number): number {
 }
 
 function lraFromPrefix(pre: Float64Array[], fs: number): number {
-  const st = blockPowers(pre, fs, 3, 0.1).map(toLufs).filter((l) => l > -70);
+  return loudnessRangeFromShortTerm(blockPowers(pre, fs, 3, 0.1).map(toLufs));
+}
+
+/**
+ * Loudness range (EBU Tech 3342) from short-term (3 s) loudness readings:
+ * absolute gate at −70 LUFS, relative gate 20 LU under their power mean,
+ * then the spread between the 10th and 95th percentiles.
+ */
+export function loudnessRangeFromShortTerm(shortTermLufs: number[]): number {
+  const st = shortTermLufs.filter((l) => l > -70);
   if (st.length < 2) return 0;
   const meanPow = st.reduce((a, l) => a + Math.pow(10, (l + 0.691) / 10), 0) / st.length;
   const rel = toLufs(meanPow) - 20;
@@ -226,7 +240,7 @@ export function samplePeak(channels: Float32Array[]): number {
 
 export function measureLoudness(channels: Float32Array[], fs: number): LoudnessReport {
   if (!channels.length || !channels[0].length) {
-    return { integratedLufs: -Infinity, shortTermMaxLufs: -Infinity, momentaryMaxLufs: -Infinity, lra: 0, truePeakDbtp: -Infinity, samplePeakDbfs: -Infinity };
+    return { integratedLufs: -Infinity, shortTermMaxLufs: -Infinity, momentaryMaxLufs: -Infinity, lra: 0, truePeakDbtp: -Infinity, samplePeakDbfs: -Infinity, seconds: 0 };
   }
   const pre = kWeightedPrefix(channels, fs);
   const mom = blockPowers(pre, fs, 0.4, 0.1).map(toLufs);
@@ -238,6 +252,7 @@ export function measureLoudness(channels: Float32Array[], fs: number): LoudnessR
     lra: lraFromPrefix(pre, fs),
     truePeakDbtp: linToDb(truePeak(channels)),
     samplePeakDbfs: linToDb(samplePeak(channels)),
+    seconds: channels[0].length / fs,
   };
 }
 

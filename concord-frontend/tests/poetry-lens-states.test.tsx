@@ -16,7 +16,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 const { lensRun, authUser } = vi.hoisted(() => ({
@@ -74,20 +74,42 @@ describe('poetry page', () => {
   });
 
   it('WARMING: a shed poem-list retries and then shows the empty page', async () => {
-    lensRun
-      .mockResolvedValueOnce({ data: { ok: false, result: null, error: 'service_overloaded' } })
-      .mockResolvedValue(listed([]));
+    // The workshop mounts alongside the page and also calls poem-list,
+    // so the first two poem-list calls fail (page + workshop) and the
+    // page's shed retry is the third call, which succeeds.
+    let poemListCalls = 0;
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'poem-list') {
+        poemListCalls += 1;
+        if (poemListCalls <= 2) return { data: { ok: false, result: null, error: 'service_overloaded' } };
+        return listed([]);
+      }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
+      throw new Error(action);
+    });
     const view = render(<PoetryLens />);
     expect(await view.findByText('// the page is empty.', {}, { timeout: 8000 })).toBeInTheDocument();
     expect(view.queryByRole('alert')).toBeNull();
-    expect(lensRun).toHaveBeenCalledTimes(2);
+    expect(lensRun.mock.calls.filter((call) => call[1] === 'poem-list')).toHaveLength(3);
   });
 
   it('ERROR: a failed list shows role=alert and Retry reloads', async () => {
-    lensRun.mockResolvedValueOnce({ data: { ok: false, result: null, error: 'state_unavailable' } });
+    // Dispatch on macro name: the workshop's mount calls share the
+    // poem-list macro, so a bare mockResolvedValueOnce would be eaten
+    // by whichever call fires first. Fail the first two poem-list
+    // calls (page + workshop); Retry is the third call and succeeds.
+    let poemListCalls = 0;
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'poem-list') {
+        poemListCalls += 1;
+        if (poemListCalls <= 2) return { data: { ok: false, result: null, error: 'state_unavailable' } };
+        return listed([]);
+      }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
+      throw new Error(action);
+    });
     const view = render(<PoetryLens />);
     expect(await view.findByRole('alert')).toHaveTextContent(/state_unavailable/);
-    lensRun.mockResolvedValue(listed([]));
     fireEvent.click(view.getByRole('button', { name: 'Retry' }));
     expect(await view.findByText('// the page is empty.')).toBeInTheDocument();
   });
@@ -153,6 +175,7 @@ describe('poetry page', () => {
         poems.unshift({ id: 'pm_1', title: input?.title || '', body: input?.body || '' });
         return { data: { ok: true, result: { poem: { id: 'pm_1', title: input?.title, body: input?.body } }, error: null } };
       }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -177,6 +200,7 @@ describe('poetry page', () => {
       if (action === 'poem-create') {
         return { data: { ok: true, result: { poem: { id: 'pm_missing', title: 'Lost poem', body: 'Gone.' } }, error: null } };
       }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -196,6 +220,7 @@ describe('poetry page', () => {
       if (action === 'poem-create') {
         return { data: { ok: true, result: { poem: { id: 'pm_1', title: 'Door poem', body: 'The hinge held.' } }, error: null } };
       }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -226,6 +251,7 @@ describe('poetry page', () => {
         ]);
       }
       if (action === 'poem-detail') return detail('pm_a', 'First poem', 'A stored line.', 'free-verse', 'draft');
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -244,6 +270,7 @@ describe('poetry page', () => {
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'poem-list') return listed([]);
       if (action === 'poem-create') return { data: { ok: false, result: null, error: 'poem_not_saved' } };
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     fireEvent.change(view.getByTestId('po-title'), { target: { value: 'Bad poem' } });
@@ -264,6 +291,7 @@ describe('poetry page', () => {
         poem.body = input?.body || poem.body;
         return { data: { ok: true, result: { poem: { id: poem.id, title: poem.title, body: poem.body } }, error: null } };
       }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -283,6 +311,7 @@ describe('poetry page', () => {
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'poem-list') return listed([{ id: 'pm_1', title: 'Door poem' }]);
       if (action === 'poem-detail') return detail('pm_1', 'Door poem', 'The hinge held.');
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -298,6 +327,7 @@ describe('poetry page', () => {
     lensRun.mockImplementation(async (_d: string, action: string) => {
       if (action === 'poem-list') return listed([{ id: 'pm_1', title: 'Door poem' }]);
       if (action === 'poem-detail') return detail('pm_1', 'Door poem', 'The hinge held.');
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -320,6 +350,7 @@ describe('poetry page', () => {
         deleted = true;
         return { data: { ok: true, result: { deleted: 'pm_1' }, error: null } };
       }
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -337,6 +368,7 @@ describe('poetry page', () => {
       if (action === 'poem-list') return listed([{ id: 'pm_1', title: 'Door poem' }]);
       if (action === 'poem-detail') return detail('pm_1', 'Door poem', 'The hinge held.');
       if (action === 'poem-delete') return { data: { ok: true, result: { deleted: 'pm_1' }, error: null } };
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
       throw new Error(action);
     });
     const view = render(<PoetryLens />);
@@ -345,5 +377,36 @@ describe('poetry page', () => {
     fireEvent.click(view.getByTestId('po-delete-confirm'));
     expect(await view.findByRole('alert')).toHaveTextContent(/still listed/);
     expect(view.getByRole('heading', { name: 'Door poem' })).toBeInTheDocument();
+  });
+
+  it('MOUNT: the Poetry Workshop is mounted on the page (pin — fails unmounted, passes mounted)', async () => {
+    lensRun.mockImplementation(async (_d: string, action: string) => {
+      if (action === 'poem-list') return listed([{ id: 'pm_1', title: 'Door poem' }]);
+      if (action === 'poem-detail') return detail('pm_1', 'Door poem', 'The hinge held.');
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
+      throw new Error(action);
+    });
+    const view = render(<PoetryLens />);
+    expect(await view.findByRole('heading', { name: 'Door poem' })).toBeInTheDocument();
+    expect(await view.findByRole('heading', { name: 'Poetry Workshop' })).toBeInTheDocument();
+    expect(view.getByTestId('poetry-workshop')).toBeInTheDocument();
+    expect(view.getByText('No poems in the workshop yet.')).toBeInTheDocument();
+  });
+
+  it('WORKSHOP: sharing a poem calls workshop-share with the poem id', async () => {
+    lensRun.mockImplementation(async (_d: string, action: string, _input?: { poemId?: string; authorName?: string; note?: string }) => {
+      if (action === 'poem-list') return listed([{ id: 'pm_1', title: 'Door poem' }]);
+      if (action === 'poem-detail') return detail('pm_1', 'Door poem', 'The hinge held.');
+      if (action === 'workshop-list') return { data: { ok: true, result: { shares: [] }, error: null } };
+      if (action === 'workshop-share') return { data: { ok: true, result: { share: { id: 'ws_1' } }, error: null } };
+      throw new Error(action);
+    });
+    const view = render(<PoetryLens />);
+    expect(await view.findByRole('heading', { name: 'Poetry Workshop' })).toBeInTheDocument();
+    const workshop = view.getByTestId('poetry-workshop');
+    fireEvent.change(within(workshop).getByRole('combobox'), { target: { value: 'pm_1' } });
+    fireEvent.click(within(workshop).getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(lensRun.mock.calls.find((c) => c[1] === 'workshop-share')).toBeTruthy());
+    expect(lensRun.mock.calls.find((c) => c[1] === 'workshop-share')?.[2]).toEqual({ poemId: 'pm_1', authorName: '', note: '' });
   });
 });

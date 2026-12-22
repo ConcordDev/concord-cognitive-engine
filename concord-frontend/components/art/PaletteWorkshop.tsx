@@ -79,7 +79,7 @@ export function PaletteWorkshop({ onPick }: { onPick?: (hex: string) => void } =
           <span className="block text-[10px] uppercase tracking-wider text-[color:var(--at-muted)]">Base color</span>
           <div className="mt-1 flex items-center gap-1">
             <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} className="h-8 w-12 cursor-pointer rounded border border-[color:var(--at-rule)] bg-[var(--at-sunk)]" />
-            <input type="text" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} className="flex-1 rounded border border-[color:var(--at-rule)] bg-[var(--at-sunk)] px-2 py-1 font-mono text-xs text-[color:var(--at-ink)]" />
+            <input type="text" value={baseColor} onChange={(e) => setBaseColor(e.target.value)} aria-label="Base color hex" className="flex-1 rounded border border-[color:var(--at-rule)] bg-[var(--at-sunk)] px-2 py-1 font-mono text-xs text-[color:var(--at-ink)]" />
           </div>
         </label>
         <label className="block">

@@ -37,6 +37,7 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
+import { CwBinderPanel } from '@/components/creative-writing/CwBinderPanel';
 
 interface PageRow {
   id: string;
@@ -162,6 +163,14 @@ export default function CreativeWritingPage() {
   const [armedId, setArmedId] = useState<string | null>(null);
 
   const pull = useCallback(async () => readPages(), []);
+
+  // The binder calls onChange after its own refreshes (and once on
+  // mount); re-read the cabinet so the page list stays in sync. Kept
+  // stable (pull is stable) so the binder's refresh effect does not
+  // re-run on every render.
+  const refreshPages = useCallback(() => {
+    void pull().then((rows) => setPages(rows));
+  }, [pull]);
 
   useEffect(() => {
     let cancelled = false;
@@ -479,6 +488,11 @@ export default function CreativeWritingPage() {
                       Cancel
                     </button>
                   )}
+                </div>
+              )}
+              {phase === 'ready' && composing && editingId && (
+                <div className="mt-6" data-testid="creative-writing-binder">
+                  <CwBinderPanel projectId={editingId} onChange={refreshPages} />
                 </div>
               )}
               {actionError ? (

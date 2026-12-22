@@ -115,6 +115,21 @@ export function JobDispatchBoard() {
     } else setErr(r.data.error || 'job-schedule failed');
   };
 
+  // FIX-landscaping-003: the schedule form had no Cancel/back-out control
+  // and Escape did not clear it, so an unsaved title could only be
+  // discarded by leaving the Jobs view or reloading. Cancel (and Escape
+  // while the form is focused) resets every field to its default without
+  // persisting anything — no lens call, no job scheduled.
+  const clearForm = useCallback(() => {
+    setTitle(''); setClient(''); setAddress(''); setCrew('');
+    setBedId(''); setDate(calendarDateKey()); setStartHour('8');
+    setDurationHours('2'); setNotes(''); setErr(null);
+  }, []);
+
+  const formDirty = title !== '' || client !== '' || address !== '' || crew !== ''
+    || bedId !== '' || date !== calendarDateKey() || startHour !== '8'
+    || durationHours !== '2' || notes !== '';
+
   const deleteJob = async (id: string) => {
     setBusy(true);
     const r = await lensRun('landscaping', 'job-delete', { id });
@@ -162,7 +177,15 @@ export function JobDispatchBoard() {
         </div>
       )}
 
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+      <div
+        className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3"
+        onKeyDown={(e) => {
+          // FIX-landscaping-003: Escape clears the unsaved form the same way
+          // Cancel does. Scoped to this panel so it never hijacks Escape
+          // elsewhere on the lens; a pristine form lets the key through.
+          if (e.key === 'Escape' && formDirty) { e.preventDefault(); clearForm(); }
+        }}
+      >
         <p className="mb-2 flex items-center gap-1 text-[10px] uppercase tracking-wider text-emerald-400">
           <Plus className="h-3 w-3" /> Schedule a job
         </p>
@@ -185,9 +208,22 @@ export function JobDispatchBoard() {
         {!title.trim() && (
           <p role="alert" className="mt-2 text-[11px] text-rose-300">Enter a job title. Schedule stays off until there is one.</p>
         )}
-        <button onClick={scheduleJob} disabled={!title.trim() || busy} className={`${btnCls} mt-2`}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Schedule job
-        </button>
+        <div className="mt-2 flex gap-2">
+          <button onClick={scheduleJob} disabled={!title.trim() || busy} className={btnCls}>
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} Schedule job
+          </button>
+          {/* FIX-landscaping-003: Cancel clears the unsaved form without
+              persisting anything. Off while the form is pristine, like
+              Schedule is off without a title. */}
+          <button
+            type="button"
+            onClick={clearForm}
+            disabled={!formDirty || busy}
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-end gap-2">

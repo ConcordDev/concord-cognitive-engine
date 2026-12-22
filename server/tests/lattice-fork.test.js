@@ -114,13 +114,17 @@ beforeEach(() => {
 
   // Age the DTUs so a scalar (title) edit is not seen as a same-instant
   // concurrent conflict by fieldLevelMerge (its <1s concurrent-edit window).
+  // #3095 rework: the fork's DTUs must be readable by the fork owner
+  // (owner OR public) — dtu_1/dtu_2 are the fork's public corpus, so the
+  // confinement and merge-back tests exercise reads and merges rather than
+  // the readability refusal; dtu_out stays private, the out-of-bounds case.
   const old = "2020-01-01 00:00:00";
   const insDtu = db.prepare(
-    "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+    "INSERT INTO dtus (id, owner_user_id, title, body_json, tags_json, visibility, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
   );
-  insDtu.run("dtu_1", "u_source", "First", JSON.stringify({ content: "hello", summary: "s1" }), JSON.stringify(["a", "b"]), old, old);
-  insDtu.run("dtu_2", "u_source", "Second", JSON.stringify({ content: "world", summary: "s2" }), JSON.stringify(["c"]), old, old);
-  insDtu.run("dtu_out", "u_source", "NotForked", JSON.stringify({ content: "secret" }), JSON.stringify([]), old, old);
+  insDtu.run("dtu_1", "u_source", "First", JSON.stringify({ content: "hello", summary: "s1" }), JSON.stringify(["a", "b"]), "public", old, old);
+  insDtu.run("dtu_2", "u_source", "Second", JSON.stringify({ content: "world", summary: "s2" }), JSON.stringify(["c"]), "public", old, old);
+  insDtu.run("dtu_out", "u_source", "NotForked", JSON.stringify({ content: "secret" }), JSON.stringify([]), "private", old, old);
 });
 
 afterEach(() => {

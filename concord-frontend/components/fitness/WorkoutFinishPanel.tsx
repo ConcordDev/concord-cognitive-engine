@@ -377,9 +377,9 @@ export function WorkoutFinishPanel() {
               {lift.sets.map((s, si) => (
                 <>
                   <span key={`n-${si}`} className="text-[11px] text-zinc-400 font-mono px-1">{si + 1}</span>
-                  <input id="fitness-field-25" name="field-25" key={`w-${si}`} type="number" value={s.weight || ''} onChange={(e) => updateSet(li, si, 'weight', parseFloat(e.target.value) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
-                  <input id="fitness-field-26" name="field-26" key={`r-${si}`} type="number" value={s.reps || ''} onChange={(e) => updateSet(li, si, 'reps', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
-                  <input id="fitness-2" name="2" aria-label="2" key={`i-${si}`} type="number" value={s.rir ?? ''} onChange={(e) => updateSet(li, si, 'rir', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" placeholder="2" />
+                  <input id="fitness-field-25" name="field-25" key={`w-${si}`} type="number" aria-label="Weight (kg)" value={s.weight || ''} onChange={(e) => updateSet(li, si, 'weight', parseFloat(e.target.value) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
+                  <input id="fitness-field-26" name="field-26" key={`r-${si}`} type="number" aria-label="Reps" value={s.reps || ''} onChange={(e) => updateSet(li, si, 'reps', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" />
+                  <input id="fitness-2" name="2" aria-label="RIR" key={`i-${si}`} type="number" value={s.rir ?? ''} onChange={(e) => updateSet(li, si, 'rir', parseInt(e.target.value, 10) || 0)} className="bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-[11px] text-white font-mono focus:outline-none focus:ring-1 focus:ring-orange-400/40" placeholder="2" />
                   <button key={`d-${si}`} type="button" onClick={() => removeSet(li, si)} className="p-0.5 rounded hover:bg-zinc-800 text-zinc-600" aria-label="Remove set"><X className="w-3 h-3" /></button>
                 </>
               ))}
@@ -393,16 +393,16 @@ export function WorkoutFinishPanel() {
           resting HR is the distinct input fitness.hr-zones actually needs. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Age (HR zones)</label>
+          <label htmlFor="fitness-age-2" className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Age (HR zones)</label>
           <input id="fitness-age-2" name="age-2" type="text" value={age} onChange={(e) => setAge(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Resting HR (zones)</label>
-          <input id="fitness-60" name="60" aria-label="60" type="text" value={restingHr} onChange={(e) => setRestingHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="60" />
+          <label htmlFor="fitness-60" className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Resting HR (zones)</label>
+          <input id="fitness-60" name="60" type="text" value={restingHr} onChange={(e) => setRestingHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="60" />
         </div>
         <div>
-          <label className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Avg HR (this workout)</label>
-          <input id="fitness-130" name="130" aria-label="130" type="text" value={avgHr} onChange={(e) => setAvgHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="130" />
+          <label htmlFor="fitness-130" className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold mb-1 block">Avg HR (this workout)</label>
+          <input id="fitness-130" name="130" type="text" value={avgHr} onChange={(e) => setAvgHr(e.target.value.replace(/\D/g, ''))} className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-[11px] text-white font-mono focus:outline-none focus:ring-2 focus:ring-red-400/40" placeholder="130" />
         </div>
       </div>
 

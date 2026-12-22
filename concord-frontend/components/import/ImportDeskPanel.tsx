@@ -677,7 +677,7 @@ export function ImportDeskPanel() {
                 <input
                   type="file"
                   aria-label="Choose a backup or data file"
-                  className="hidden"
+                  className="block w-full text-xs text-zinc-300 file:mr-2 file:rounded file:border file:border-zinc-700 file:bg-zinc-800 file:px-2 file:py-1 file:text-xs file:text-zinc-100"
                   accept=".json,.jsonl,.zip"
                   onChange={handleFileSelect}
                   disabled={validating}
@@ -809,7 +809,7 @@ export function ImportDeskPanel() {
               <input
                 type="file"
                 aria-label="Choose a substrate archive to import"
-                className="hidden"
+                className="block w-full text-xs text-zinc-300 file:mr-2 file:rounded file:border file:border-zinc-700 file:bg-zinc-800 file:px-2 file:py-1 file:text-xs file:text-zinc-100"
                 accept=".gz,.gzip"
                 disabled={importing}
                 onChange={(e) => {

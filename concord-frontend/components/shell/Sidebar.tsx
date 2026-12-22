@@ -54,7 +54,12 @@ function coreActiveClasses(color: string): { top: string; sub: string } {
   return CORE_COLOR_ACTIVE[color] ?? DEFAULT_CORE_ACTIVE;
 }
 
-export function Sidebar() {
+/**
+ * `mobileOnly`: the desktop shows the Rail (Rail.tsx) instead, so this
+ * drawer stays below lg. Without it (tests, older callers) it is the
+ * desktop sidebar too.
+ */
+export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
   const pathname = usePathname();
   const {
     sidebarCollapsed, setSidebarCollapsed,
@@ -171,6 +176,7 @@ export function Sidebar() {
           ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-64'}
           ${sidebarOpen ? 'w-72 translate-x-0' : 'w-72 -translate-x-full lg:translate-x-0'}
           ${sidebarOpen ? 'visible' : 'invisible lg:visible'}
+          ${mobileOnly ? 'lg:hidden' : ''}
         `}
       >
         {/* Logo */}

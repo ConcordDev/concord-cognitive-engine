@@ -40,6 +40,12 @@ export interface Story {
   outletCountry: string | null;
   clusterId: string;
   coverage: number;
+  /** Short text for the story detail: the Concord/library summary when the
+   *  system holds one, else the feed's own snippet (null when neither exists —
+   *  never an invented summary). Optional so older cached responses and
+   *  existing fixtures without the fields still typecheck. */
+  summary?: string | null;
+  snippet?: string | null;
 }
 export interface Region { key: string; count: number; mentioned: number; outlet: number; sources: number; last3h: number; latest: string | null; categories: Record<string, number> }
 export interface Arc { a: string; b: string; count: number }

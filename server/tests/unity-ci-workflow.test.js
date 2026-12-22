@@ -10,8 +10,9 @@
 //     runners cannot hold this project (~14 GB of Assets, packs on
 //     the R2 rail), and the workflow must never land on the owner's
 //     Mac — hence also: no schedule trigger anywhere.
-//   * it triggers only on changes to the Unity client, the asset
-//     rail scripts, or itself.
+//   * it runs only when started by hand, until the build machine
+//     exists (owner decision 2026-12-15; it used to trigger on
+//     changes to the Unity client, the asset rail scripts, or itself).
 //   * the Unity version it pins agrees with the project's
 //     ProjectVersion.txt (drift between the two silently tests the
 //     wrong editor).
@@ -74,15 +75,18 @@ test("no schedule trigger — the workflow can never fire on a timer", () => {
   assert.doesNotMatch(yml, /^\s*- cron:/m);
 });
 
-test("triggers are path-filtered to the Unity client, the asset rail, and the workflow itself", () => {
-  const filter = "'apps/concordia-living-world/unity-client/**'";
-  const occurrences = yml.split(filter).length - 1;
-  assert.ok(
-    occurrences >= 2,
-    `unity-client path filter appears ${occurrences} times (want push + pull_request)`,
-  );
-  assert.match(yml, /'scripts\/assets\/\*\*'/);
-  assert.match(yml, /'\.github\/workflows\/unity-ci\.yml'/);
+test("manual dispatch only until the concordia-build runner is online", () => {
+  // Owner decision (2026-12-15): no runner takes the concordia-build
+  // label yet, so push/pull_request runs only queued for a day and
+  // were cancelled. Restore the path-filtered triggers (unity client,
+  // scripts/assets, this workflow) when the build machine is up.
+  const onBlock = yml.match(/^on:\n((?:[ \t]+.*\n?)*)/m);
+  assert.ok(onBlock, "unity-ci.yml has no on: block");
+  const triggers = onBlock[1]
+    .split("\n")
+    .filter((line) => /^ {2}[a-z_]+:/.test(line))
+    .map((line) => line.trim().replace(/:.*$/, ""));
+  assert.deepEqual(triggers, ["workflow_dispatch"]);
 });
 
 test("the pinned Unity version agrees with ProjectVersion.txt", () => {

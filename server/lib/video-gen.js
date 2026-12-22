@@ -194,7 +194,7 @@ export async function startVideoGeneration({ db, userId, provider, prompt, opts 
   const p = provider || "openai";
   const jobId = generateJobId();
   const apiKey = await getUserApiKey(db, userId, p)
-    || process.env[p === "openai" ? "OPENAI_API_KEY" : p === "google" ? "GOOGLE_API_KEY" : "RUNWAY_API_KEY"]
+    || process.env[p === "openai" || p === "sora" ? "OPENAI_API_KEY" : p === "google" || p === "veo" ? "GOOGLE_API_KEY" : "RUNWAY_API_KEY"]
     || "";
 
   let result;

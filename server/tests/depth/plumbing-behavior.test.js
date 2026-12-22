@@ -37,17 +37,16 @@ describe("plumbing — calc actions (exact engineering values)", () => {
     assert.match(big.result.slopePerFoot, /^0\.125"/);              // >3" ⇒ 0.125
   });
 
-  it("fixtureCount: sums WSFU per IPC Table 709.1 and shows its basis", async () => {
+  it("fixtureCount: sums WSFU per UPC Table 610.3 and shows its basis", async () => {
     const r = await lensRun("plumbing", "fixtureCount", { data: { fixtures: [{ type: "toilet", count: 2 }, { type: "lavatory", count: 1 }] } });
     assert.equal(r.ok, true);
-    // IPC Table 709.1 (private): flush-tank water closet 3, lavatory 1 → 7.
-    // (The prior pin — toilet 2.5x2 + shower 2 = 7 — encoded the wrong table
-    //  value; with it the live panel totalled 6 for this exact case against
-    //  the table it cites. Corrected with Review 4's F4 fix.)
-    assert.equal(r.result.totalWSFU, 7);
+    // UPC Table 610.3 (water supply fixture units, private): 1.6 gpf gravity-tank
+    // water closet 2.5, lavatory 1.0 → 2.5x2 + 1 = 6. (An earlier pin used IPC
+    // Table 709.1, the DRAINAGE fixture unit table — water closet 3 — giving 7.)
+    assert.equal(r.result.totalWSFU, 6);
     assert.equal(r.result.fixtures, 3);              // fixtures, not rows (was 2)
-    assert.equal(r.result.breakdown[0].wsfuEach, 3);
-    assert.equal(r.result.breakdown.reduce((s, b) => s + b.subtotal, 0), 7);
+    assert.equal(r.result.breakdown[0].wsfuEach, 2.5);
+    assert.equal(r.result.breakdown.reduce((s, b) => s + b.subtotal, 0), 6);
     assert.equal(r.result.meterSize, "3/4\"");
   });
 });

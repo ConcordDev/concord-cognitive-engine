@@ -310,7 +310,7 @@ export function LiveDbClient() {
     setBusy(true);
     const r = await lensRun<{
       dataset: string; imported: number; rejected: number; totalRows: number;
-      errors: { row: number; error: string }[];
+      errors: { row: number; error: string }[]; warnings?: string[];
     }>('database', 'dataset-import-csv', {
       connectionId: activeConnId,
       csv: importText,
@@ -320,9 +320,12 @@ export function LiveDbClient() {
     if (r.data.ok && r.data.result) {
       const res = r.data.result;
       const firstErr = res.errors[0] ? ` First rejection — row ${res.errors[0].row}: ${res.errors[0].error}` : '';
+      // database-004: renames and type coercions the server
+      // named must reach the user, not die in the payload.
+      const warnText = res.warnings?.length ? ` Warnings: ${res.warnings.join('; ')}` : '';
       setImportMsg({
         ok: res.rejected === 0,
-        text: `Imported ${res.imported} of ${res.totalRows} row(s) into ${res.dataset}${res.rejected ? ` · ${res.rejected} rejected` : ''}.${firstErr}`,
+        text: `Imported ${res.imported} of ${res.totalRows} row(s) into ${res.dataset}${res.rejected ? ` · ${res.rejected} rejected` : ''}.${firstErr}${warnText}`,
       });
       loadConns();
       loadDatasets(activeConnId);

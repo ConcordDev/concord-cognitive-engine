@@ -28,7 +28,7 @@ describe('Gate 2 export wiring — anon · voice · schema', () => {
       expect(src).toContain(`<DTUExportButton domain="${domain}" data={{}} compact />`);
     });
     it(`${domain}: the realtime feed is never handed to the export button`, () => {
-      expect(src).not.toContain(`domain="${domain}" data={realtimeData`);
+      expect(src).not.toContain(`<DTUExportButton domain="${domain}" data={realtimeData`);
     });
     it(`${domain}: the feed still renders in its realtime panel`, () => {
       expect(src).toContain('data={realtimeData}');

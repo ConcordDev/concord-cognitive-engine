@@ -121,8 +121,25 @@ module.exports = {
         'conkay-indeterminate': 'conkay-indeterminate 1.2s ease-in-out infinite',
         'resonance-wave': 'resonance-wave 3s ease-in-out infinite',
         'sovereignty-lock': 'sovereignty-lock 0.3s ease-out',
+        // The rail gem's slow refraction drift (Crystal Lattice). Decorative,
+        // so it is always paired with motion-reduce:animate-none. Only
+        // transform and opacity animate: both run on the compositor. An
+        // animated `filter` repaints the gem every frame, and the rail's
+        // backdrop blur is recomputed with it on every page.
+        'gem-drift': 'gem-drift 14s ease-in-out infinite',
+        'gem-shift': 'gem-shift 14s ease-in-out infinite',
       },
       keyframes: {
+        'gem-drift': {
+          '0%, 100%': { transform: 'rotate(0deg)' },
+          '50%': { transform: 'rotate(8deg)' },
+        },
+        // The hue shift: a teal-lit copy of the gem fades in and out over
+        // the violet one, so the colour drifts without animating a filter.
+        'gem-shift': {
+          '0%, 100%': { opacity: '0' },
+          '50%': { opacity: '1' },
+        },
         'conkay-indeterminate': {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(300%)' },

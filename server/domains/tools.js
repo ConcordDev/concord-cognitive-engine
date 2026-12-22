@@ -617,7 +617,9 @@ export default function registerToolsActions(register) {
     const userId = aid(ctx);
     const env = bucket(s.envelopes, userId).find((e) => e.id === String(params.envelopeId || ""));
     if (!env) return { ok: false, error: "envelope not found" };
-    if (env.status === "completed") return { ok: false, error: "cannot void a completed envelope" };
+    // FIX-tools-003: void is defined for completed envelopes too — the
+    // surface shows the Void control on completed details and this macro
+    // accepts it (same armed-until-confirm flow, same audit event).
     env.status = "voided";
     revokeSigningLinks("tools", userId, env.id);
     env.audit.push({ event: "voided", actor: userId, at: isoNow(), detail: String(params.reason || "Voided by sender") });

@@ -4,6 +4,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { acceptSceneLocation } from "../lib/bounded-text.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
+import { startVideoGeneration, pollVideoStatus } from "../lib/video-gen.js";
 import { getMediaDTU, readMediaDurationSec, setMediaScreeningGuest } from "../lib/media-dtu.js";
 import registerFilmReleases from "./film-releases.js";
 
@@ -255,6 +256,58 @@ export default function registerFilmStudiosActions(registerLensAction) {
 
   function fmSlugline(scene) {
     return `${scene.intExt}. ${scene.location} - ${scene.timeOfDay}`;
+  }
+
+  // ── Shot video generation (generation audit item 3) ───────────────
+  // Per-shot inputs steer the provider directly. NOTE: video.generate
+  // passes opts {duration_seconds, aspect_ratio, model}, which NONE of
+  // the providers read — Sora reads opts.duration + opts.size, Veo reads
+  // opts.duration + opts.aspectRatio, Runway reads opts.duration +
+  // opts.ratio — so that action's duration/aspect are silently ignored
+  // (provider defaults win). shot-generate passes the fields each
+  // provider actually reads, so the shot's inputs steer the generation.
+  const FM_GEN_PROVIDERS = ["sora", "veo", "runway"];
+  const FM_GEN_ASPECTS = ["16:9", "9:16", "4:3", "1:1"];
+  // Sora takes a WxH size; Runway takes a W:H pixel ratio.
+  const FM_GEN_ASPECT_SIZE = { "16:9": "1024x576", "9:16": "576x1024", "4:3": "1024x768", "1:1": "1024x1024" };
+  const FM_GEN_ASPECT_RATIO = { "16:9": "1280:720", "9:16": "720:1280", "4:3": "1280:960", "1:1": "1024:1024" };
+  function resolveShotGenProvider(value) {
+    const v = String(value || "").trim().toLowerCase();
+    if (v === "openai") return "sora";
+    if (v === "google") return "veo";
+    return FM_GEN_PROVIDERS.includes(v) ? v : "sora";
+  }
+  function resolveShotGenAspect(value) {
+    const v = String(value || "").trim();
+    return FM_GEN_ASPECTS.includes(v) ? v : "16:9";
+  }
+  function resolveShotGenDuration(value, fallback = 8) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(1, Math.min(60, Math.round(n)));
+  }
+  // The opts object the providers actually read, for one aspect.
+  function buildShotGenOpts({ provider, duration, aspect, model }) {
+    const opts = {
+      duration,
+      size: FM_GEN_ASPECT_SIZE[aspect],
+      aspectRatio: aspect,
+      ratio: FM_GEN_ASPECT_RATIO[aspect],
+    };
+    if (model) opts.model = model;
+    return opts;
+  }
+  // The generation prompt is always anchored to the shot: scene slugline
+  // + shot size/angle/movement, then the explicit prompt or the shot's
+  // own description as the content. It is never empty — the slugline
+  // alone is a valid prompt.
+  function buildShotGenPrompt(shot, scene, explicitPrompt) {
+    const parts = [];
+    if (scene) parts.push(fmSlugline(scene));
+    parts.push(`${shot.size} shot, ${String(shot.angle || "eye_level").replace(/_/g, " ")} angle, ${shot.movement} movement`);
+    const content = fmClean(explicitPrompt, 1000) || shot.description || "";
+    if (content) parts.push(content);
+    return parts.join(". ");
   }
 
   // ── Projects ────────────────────────────────────────────────────────
@@ -546,6 +599,91 @@ export default function registerFilmStudiosActions(registerLensAction) {
     arr.splice(i, 1);
     saveFmState();
     return { ok: true, result: { deleted: params.id } };
+  });
+
+  // ── Shot video generation — per-shot inputs + regenerate loop ──────
+  // shot-generate starts (or re-starts) a generation for one shot. The
+  // resolved inputs are stored on the shot, so a bare re-call regenerates
+  // with the same inputs; passing new inputs overrides them. Each
+  // completed generation becomes a take on the shot, so the shot keeps
+  // its take history and the latest take is the current video.
+  registerLensAction("film-studios", "shot-generate", async (ctx, _a, params = {}) => {
+    const s = getFmState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = fmAid(ctx);
+    const shot = (s.shots.get(userId) || []).find((x) => x.id === params.shotId);
+    if (!shot) return { ok: false, error: "shot not found" };
+    const scene = (s.scenes.get(userId) || []).find((x) => x.id === shot.sceneId) || null;
+    const prev = shot.generation || {};
+    const provider = resolveShotGenProvider(params.provider ?? prev.provider);
+    const duration = resolveShotGenDuration(params.duration ?? prev.duration, 8);
+    const aspect = resolveShotGenAspect(params.aspect ?? prev.aspect);
+    const model = fmClean(params.model, 80) || prev.model || null;
+    const prompt = buildShotGenPrompt(shot, scene, params.prompt);
+    const opts = buildShotGenOpts({ provider, duration, aspect, model });
+    const r = await startVideoGeneration({ db: ctx?.db, userId, provider, prompt, opts });
+    const takes = Array.isArray(prev.takes) ? prev.takes : [];
+    if (!r.ok) {
+      // A failed start is recorded on the shot, not swallowed: the UI
+      // shows the honest error (e.g. missing provider key) on reload.
+      shot.generation = {
+        jobId: null, status: "failed", provider, prompt, duration, aspect, model,
+        videoUrl: null, error: r.error, takes, updatedAt: fmNow(),
+      };
+      saveFmState();
+      return { ok: false, error: r.error };
+    }
+    shot.generation = {
+      jobId: r.jobId, status: r.status || "pending", provider, prompt, duration, aspect, model,
+      videoUrl: null, error: null, takes, updatedAt: fmNow(),
+    };
+    saveFmState();
+    return { ok: true, result: { shotId: shot.id, jobId: r.jobId, status: shot.generation.status, provider, prompt, duration, aspect, model } };
+  });
+
+  // Poll the shot's current generation job. Terminal states (completed /
+  // failed / error) and a missing job are returned from the stored record
+  // without another provider call. A completed poll with a video URL
+  // appends a take and makes it the shot's current video.
+  registerLensAction("film-studios", "shot-generation-status", async (ctx, _a, params = {}) => {
+    const s = getFmState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const shot = (s.shots.get(fmAid(ctx)) || []).find((x) => x.id === params.shotId);
+    if (!shot) return { ok: false, error: "shot not found" };
+    const gen = shot.generation;
+    if (!gen) return { ok: false, error: "no_generation" };
+    if (!gen.jobId || gen.status !== "pending") {
+      return { ok: true, result: { shotId: shot.id, generation: gen } };
+    }
+    const r = await pollVideoStatus(gen.jobId);
+    if (!r.ok) {
+      gen.status = "failed";
+      gen.error = r.error;
+      gen.updatedAt = fmNow();
+      saveFmState();
+      return { ok: false, error: r.error };
+    }
+    if (r.status === "completed" && r.url) {
+      gen.status = "completed";
+      gen.videoUrl = r.url;
+      gen.error = null;
+      const takes = Array.isArray(gen.takes) ? gen.takes : [];
+      const last = takes[takes.length - 1];
+      if (!last || last.videoUrl !== r.url) {
+        takes.push({
+          videoUrl: r.url, prompt: gen.prompt, provider: gen.provider,
+          duration: gen.duration, aspect: gen.aspect, model: gen.model || null,
+          createdAt: fmNow(),
+        });
+      }
+      gen.takes = takes;
+    } else if (r.status === "failed" || r.status === "error") {
+      gen.status = r.status;
+      gen.error = r.error || null;
+    } else {
+      gen.status = r.status || "pending";
+    }
+    gen.updatedAt = fmNow();
+    saveFmState();
+    return { ok: true, result: { shotId: shot.id, generation: gen } };
   });
 
   // ── Scheduling — stripboard ─────────────────────────────────────────
@@ -1573,6 +1711,9 @@ export default function registerFilmStudiosActions(registerLensAction) {
         storyboardUrl: sh.storyboardUrl || null,
         frameNotes: sh.frameNotes || null,
         hasFrame: !!sh.storyboardUrl,
+        // The storyboard carries each shot's generation (status, video,
+        // takes) so the board shows the motion, not just the still.
+        generation: sh.generation || null,
       }));
     return {
       ok: true,

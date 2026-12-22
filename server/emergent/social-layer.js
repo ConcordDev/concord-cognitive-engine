@@ -8,6 +8,7 @@
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { ensureSocialHydrated, loadPersistedProfile, scheduleSocialFlush } from "../lib/social-persist.js";
 import { assertSocialRate, duplicatePost, linkHeavyNewAccount } from "../lib/social-safety.js";
+import { isFixturePost } from "../lib/social-fixtures.js";
 
 
 // ── Realtime emit hookup (Phase 11, Item 4) ─────────────────────────────
@@ -36,6 +37,7 @@ function getSocialState(STATE) {
     STATE._social = {
       profiles: new Map(),       // userId → profile object
       follows: new Map(),        // userId → Set<followedUserId>
+      followRequests: new Map(), // targetUserId → Set<requesterUserId> (private accounts)
       followers: new Map(),      // userId → Set<followerUserId>
       publicDtus: new Set(),     // dtuIds that are marked public
       citedBy: new Map(),        // dtuId → Set<citingDtuId>
@@ -355,6 +357,24 @@ export function followUser(STATE, followerId, followedId) {
   if (!social.followers.has(followedId)) social.followers.set(followedId, new Set());
 
   const alreadyFollowing = social.follows.get(followerId).has(followedId);
+  // Private account: a new follow becomes a request the owner must approve.
+  if (!alreadyFollowing && social.profiles.get(followedId)?.privateAccount === true) {
+    if (!social.followRequests) social.followRequests = new Map();
+    if (!social.followRequests.has(followedId)) social.followRequests.set(followedId, new Set());
+    const pending = social.followRequests.get(followedId);
+    const isNew = !pending.has(followerId);
+    pending.add(followerId);
+    if (isNew) {
+      createNotification(STATE, {
+        userId: followedId,
+        type: "follow_request",
+        fromUserId: followerId,
+        content: "asked to follow you",
+      });
+    }
+    scheduleSocialFlush(STATE);
+    return { ok: true, pending: true, status: "requested" };
+  }
   social.follows.get(followerId).add(followedId);
   social.followers.get(followedId).add(followerId);
 
@@ -386,6 +406,12 @@ export function unfollowUser(STATE, followerId, followedId) {
 
   const followSet = social.follows.get(followerId);
   const followerSet = social.followers.get(followedId);
+  const pendingReq = social.followRequests?.get(followedId);
+  if (pendingReq?.has(followerId)) {
+    pendingReq.delete(followerId);
+    scheduleSocialFlush(STATE);
+    return { ok: true, followerId, followedId, cancelledRequest: true };
+  }
   if (!followSet?.has(followedId)) return { ok: false, error: "Not following this user" };
 
   followSet.delete(followedId);
@@ -792,7 +818,39 @@ export function canViewPost(viewer, post, state) {
     if (!STATE || !viewerId) return false;
     return followsAuthor(getSocialState(STATE), viewerId, authorId);
   }
+  // A private account's posts are visible to approved followers only.
+  if (STATE && authorId && getSocialState(STATE).profiles.get(authorId)?.privateAccount === true) {
+    if (!viewerId) return false;
+    return followsAuthor(getSocialState(STATE), viewerId, authorId);
+  }
   return true;
+}
+
+export function listFollowRequests(STATE, userId) {
+  const social = getSocialState(STATE);
+  const ids = [...(social.followRequests?.get(userId) || [])];
+  return { ok: true, requests: ids.map((id) => ({
+    userId: id,
+    username: social.profiles.get(id)?.username || social.profiles.get(id)?.displayName || null,
+  })) };
+}
+
+export function resolveFollowRequest(STATE, ownerId, requesterId, approve) {
+  const social = getSocialState(STATE);
+  const pending = social.followRequests?.get(ownerId);
+  if (!pending || !pending.has(requesterId)) return { ok: false, status: 404, error: "No such request" };
+  pending.delete(requesterId);
+  if (approve) {
+    if (!social.follows.has(requesterId)) social.follows.set(requesterId, new Set());
+    if (!social.followers.has(ownerId)) social.followers.set(ownerId, new Set());
+    social.follows.get(requesterId).add(ownerId);
+    social.followers.get(ownerId).add(requesterId);
+    social.metrics.totalFollows++;
+    social.feedCache.delete(requesterId);
+    createNotification(STATE, { userId: requesterId, type: "follow", fromUserId: ownerId, content: "approved your follow request" });
+  }
+  scheduleSocialFlush(STATE);
+  return { ok: true, approved: !!approve };
 }
 
 function requireVisiblePost(STATE, postId, viewerId) {
@@ -802,10 +860,12 @@ function requireVisiblePost(STATE, postId, viewerId) {
   return post;
 }
 
-export function createPost(STATE, { userId, content, title, mediaType, mediaUrl, tags, mentionedUsers, pollOptions, isStory, expiresAt, taggedProducts, linkedDTUs, federationVisibility, privacy, visibility, replyAudience, sensitive }) {
+export function createPost(STATE, { userId, content, title, mediaType, mediaUrl, tags, mentionedUsers, pollOptions, isStory, expiresAt, taggedProducts, linkedDTUs, federationVisibility, privacy, visibility, replyAudience, sensitive, attachments, contentWarning }) {
   const social = getSocialState(STATE);
   if (!userId) return { ok: false, error: "userId required" };
-  if (!content && !mediaUrl) return { ok: false, error: "content or mediaUrl required" };
+  const attached = Array.isArray(attachments) ? attachments : [];
+  if (!content && !mediaUrl && attached.length === 0) return { ok: false, error: "content or mediaUrl required" };
+  const warning = typeof contentWarning === "string" ? contentWarning.trim().slice(0, 120) : "";
   const postLimit = assertSocialRate(social.profiles.get(userId), userId, "post");
   if (!postLimit.ok) return postLimit;
   if (duplicatePost(social.posts, userId, content)) {
@@ -831,7 +891,7 @@ export function createPost(STATE, { userId, content, title, mediaType, mediaUrl,
     userId,
     content: content || "",
     title: title || "",
-    mediaType: mediaType || "text",
+    mediaType: mediaType || (attached[0]?.kind) || "text",
     mediaUrl: mediaUrl || null,
     tags: tags || [],
     mentionedUsers: mentionedUsers || [],
@@ -852,7 +912,9 @@ export function createPost(STATE, { userId, content, title, mediaType, mediaUrl,
     groupId: null,
     privacy: audience,
     isStory: isStory === true,
-    sensitive: sensitive === true,
+    sensitive: sensitive === true || warning.length > 0,
+    contentWarning: warning,
+    ...(attached.length ? { media: attached.map((m) => ({ ...m, url: `/api/social/post/${id}/media/${m.mediaId}` })) } : {}),
     replyAudience: ["everyone", "followers", "mentioned"].includes(replyAudience) ? replyAudience : "everyone",
     federationVisibility: fedVisibility,
     apActivityId: fedVisibility !== 'local' ? `concord:post:${id}` : null,
@@ -1026,6 +1088,7 @@ function serializePost(post) {
     groupId: post.groupId,
     privacy: post.privacy || "public",
     sensitive: post.sensitive === true,
+    contentWarning: post.contentWarning || "",
     listing: post.listing || null,
     federationVisibility: post.federationVisibility || 'local',
     apActivityId: post.apActivityId || null,
@@ -1348,6 +1411,7 @@ export function getForYouFeed(STATE, userId, { limit = 30, offset = 0 } = {}) {
   for (const post of social.posts.values()) {
     if (post.expiresAt && new Date(post.expiresAt).getTime() < now) continue;
     if (!canViewPost(userId, post, STATE)) continue;
+    if (post.userId !== userId && isFixturePost(social, post)) continue;
     const engagement = getEngagementScore(post);
     const recency = getRecencyBoost(post.createdAt);
     let interestOverlap = 1;
@@ -1390,6 +1454,7 @@ export function getExploreFeed(STATE, { limit = 30, offset = 0, topic, viewerId 
     // Explore stays a public surface, including for the author.
     if (postAudience(post) !== "public") continue;
     if (!canViewPost(viewerId, post, STATE)) continue;
+    if (isFixturePost(social, post)) continue;
     const recency = getRecencyBoost(post.createdAt);
     scored.push({ post, score: (getEngagementScore(post) + 1) * recency });
   }
@@ -1433,7 +1498,7 @@ export function sendMessage(STATE, { fromUserId, toUserId, content, mediaUrl }) 
   if (!dmLimit.ok) return dmLimit;
 
   const recipient = social.profiles.get(toUserId);
-  const policy = recipient?.dmPolicy || "everyone";
+  const policy = recipient?.dmPolicy || "followers";
   if (policy === "nobody") return { ok: false, status: 403, error: "recipient does not accept messages" };
   const followedByRecipient = social.follows.get(toUserId);
   const requestStatus = policy === "followers" && !(followedByRecipient && followedByRecipient.has(fromUserId))
@@ -1462,7 +1527,7 @@ export function sendMessage(STATE, { fromUserId, toUserId, content, mediaUrl }) 
     userId: toUserId,
     type: requestStatus === "pending" ? "message_request" : "dm",
     fromUserId,
-    content: requestStatus === "pending" ? `Message request from ${fromUserId}` : `New message from ${fromUserId}`,
+    content: requestStatus === "pending" ? "sent you a message request" : "sent you a message",
   });
   scheduleSocialFlush(STATE);
 
@@ -1595,6 +1660,8 @@ export function getNotifications(STATE, userId, { limit = 30, offset = 0, unread
   if (typePrefs && typeof typePrefs === "object") {
     notifs = notifs.filter((n) => typePrefs[n.type] !== false);
   }
+  // Game achievement notices belong to the world, not the social inbox.
+  notifs = notifs.filter((n) => n.type !== "achievement_unlocked");
   if (unreadOnly) notifs = notifs.filter(n => !n.read);
   return { ok: true, notifications: notifs.slice(offset, offset + limit), total: notifs.length };
 }
@@ -1628,7 +1695,7 @@ export function getUnreadCount(STATE, userId) {
   if (typePrefs && typeof typePrefs === "object") {
     notifs = notifs.filter((n) => typePrefs[n.type] !== false);
   }
-  const count = notifs.filter(n => !n.read).length;
+  const count = notifs.filter(n => !n.read && n.type !== "achievement_unlocked").length;
   return { ok: true, userId, unreadCount: count };
 }
 
@@ -1903,7 +1970,9 @@ export function getCreatorAnalytics(STATE, userId, viewerId = null) {
     }
 
     postScores.push({ postId: post.id, title: post.title, engagement });
-    const hour = new Date(post.createdAt).getHours();
+    // UTC on purpose: the server's own time zone must not decide the answer. The client
+    // shifts these hours into the viewer's time zone.
+    const hour = new Date(post.createdAt).getUTCHours();
     postingHours[hour]++;
   }
 
@@ -2250,7 +2319,10 @@ export function getTrendingContent(STATE, { limit = 20, hours = 24, viewerId = n
 
   for (const post of social.posts.values()) {
     if (new Date(post.createdAt).getTime() < cutoff) continue;
+    // A private post never trends, not even for its author. Followers-only posts still trend for the author's followers (pinned in social-post-visibility).
+    if (postAudience(post) === "private") continue;
     if (!canViewPost(viewerId, post, STATE)) continue;
+    if (isFixturePost(social, post)) continue;
     scored.push({ post: serializePost(post), score: getTrendingScore(post) });
   }
 
@@ -2265,7 +2337,9 @@ export function getTrendingCreators(STATE, { limit = 20, days = 7, viewerId = nu
 
   for (const post of social.posts.values()) {
     if (new Date(post.createdAt).getTime() < cutoff) continue;
+    if (postAudience(post) === "private") continue;
     if (!canViewPost(viewerId, post, STATE)) continue;
+    if (isFixturePost(social, post)) continue;
     const uid = post.userId;
     if (!creatorStats.has(uid)) {
       creatorStats.set(uid, { userId: uid, engagementTotal: 0, postCount: 0, followerGrowth: 0 });
@@ -2356,6 +2430,8 @@ export function getFollowingActivity(STATE, userId, { limit = 40, cursor = null 
         kind: "post",
         content: post.content || "",
         createdAt: post.createdAt,
+        ...(Array.isArray(post.media) && post.media.length ? { media: post.media, mediaType: post.mediaType || post.media[0].kind } : {}),
+        ...(post.contentWarning ? { contentWarning: post.contentWarning } : {}),
       });
     }
     for (const comment of post.comments || []) {
@@ -2434,6 +2510,7 @@ export function getCreatorAnalyticsView(STATE, userId) {
     },
     topPosts,
     bestPostingHours,
+    bestPostingHoursBasis: "utc",
     contentBreakdown,
     followerGrowth: { gained, net: gained, period: "30d" },
     totalPosts: raw.totalPosts,

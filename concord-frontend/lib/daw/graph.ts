@@ -13,16 +13,21 @@ import type { DAWProject, DAWTrack, EffectInstance } from './types';
 import type { TimelineEvent } from './scheduler';
 import { DeviceChain } from './dsp/devices';
 import { playSynthNote, playDrum, playClick, midiToHz, type Voice } from './dsp/instruments';
-import { isDrumInstrument, resolveTrackPreset } from './presets';
+import { isDrumInstrument, trackSynthPreset } from './presets';
 import { dbToGain } from './dsp/rng';
+import { inputGain } from './channel-strip';
+import { masterOrder } from './master-chain';
 import { PITCH_RANGES, pitchLatencySec } from './dsp/pitch/core';
 import { pitchNodeBound, pushPitchSettings } from './dsp/pitch/runtime';
 import { settingsFromEffect } from './dsp/pitch/settings';
 import { equalPowerGain } from './dsp/fades';
 import { audibleIds, buildRoutePlan, type RouteTrack } from './routing';
-import { gainPoints, valueAtBeat, type AutoPoint } from './automation';
+import { sampleLane, type AutoPoint } from './automation';
+import { parseFxPath } from './automation-targets';
 import { LiveLoudness } from './dsp/live-loudness';
-import { playSlice, sliceForNote } from './sampler';
+import { playSlice, samplerAssetId, sliceForNote } from './sampler';
+import { padFor, padIsNeutral, padOutput, playPadSample, voiceShape } from './drum-pads';
+import { renderStockSound } from './stock-sounds';
 import { dispatchControl } from './beat-tools';
 
 export interface ChannelNodes {
@@ -92,7 +97,7 @@ export function compensateProcessorDelay(
 export function masteringEffects(project: DAWProject): EffectInstance[] {
   const m = project.masteringChain;
   if (!m || !m.enabled) return [];
-  return [m.eq, m.multibandCompressor, m.stereoWidener, m.limiter].filter((e): e is EffectInstance => !!e && e.enabled !== false);
+  return masterOrder(m).map((k) => m[k]).filter((e): e is EffectInstance => !!e && e.enabled !== false);
 }
 
 function scheduleSpanGain(
@@ -143,9 +148,18 @@ export class ProjectGraph {
   readonly masteringChain: DeviceChain;
   readonly masterFader: GainNode;
   readonly masterAnalyser: AnalyserNode | null;
+  /** Left and right of the master, for the phase scope. */
+  readonly masterAnalyserL: AnalyserNode | null = null;
+  readonly masterAnalyserR: AnalyserNode | null = null;
+  /** Finer FFT for the spectrum analyzer (the meters keep their own short window). */
+  readonly masterSpectrumAnalyser: AnalyserNode | null = null;
   readonly channels = new Map<string, ChannelNodes>();
   private opts: GraphOptions;
   private buffers = new Map<string, AudioBuffer>();
+  /** Stock one-shots used by drum pads, rendered once per graph at its own rate. */
+  private stockBuffers = new Map<string, AudioBuffer | null>();
+  /** Last hit per track and note, so a sample pad cuts its own tail and closed hats cut the open hat. */
+  private padVoices = new Map<string, Voice>();
   private voices = new Set<{ v: Voice; end: number; trackId?: string }>();
   private liveVoices = new Map<string, Set<Voice>>();
   /** Previous synth pitch, so glide can start from a note that is still sounding. */
@@ -155,6 +169,8 @@ export class ProjectGraph {
   readonly loudness = new LiveLoudness();
   /** Live input, pre-insert. Not used by the offline render. */
   private monitor: { node: AudioNode; trackId: string } | null = null;
+  /** Tracks whose device knobs a lane moved since the last stop. */
+  private automated = new Set<string>();
 
   constructor(ctx: BaseAudioContext, opts: GraphOptions) {
     this.ctx = ctx;
@@ -170,6 +186,18 @@ export class ProjectGraph {
       this.masterAnalyser = ctx.createAnalyser();
       this.masterAnalyser.fftSize = 2048;
       this.masterFader.connect(this.masterAnalyser);
+      const split = ctx.createChannelSplitter(2);
+      this.masterFader.connect(split);
+      this.masterAnalyserL = ctx.createAnalyser();
+      this.masterAnalyserR = ctx.createAnalyser();
+      this.masterAnalyserL.fftSize = 1024;
+      this.masterAnalyserR.fftSize = 1024;
+      split.connect(this.masterAnalyserL, 0);
+      split.connect(this.masterAnalyserR, 1);
+      this.masterSpectrumAnalyser = ctx.createAnalyser();
+      this.masterSpectrumAnalyser.fftSize = 8192;
+      this.masterSpectrumAnalyser.smoothingTimeConstant = 0.75;
+      this.masterFader.connect(this.masterSpectrumAnalyser);
     } else {
       this.masterAnalyser = null;
     }
@@ -236,7 +264,7 @@ export class ProjectGraph {
         ch = { input, chain, duck, fader, vca, pan, mute, directDelay, keyDelay, keyTap, analyser, analyserL, analyserR, sends: [] };
         this.channels.set(t.id, ch);
       }
-      ch.input.gain.value = dbToGain(Math.max(-48, Math.min(36, t.trimDb || 0)));
+      ch.input.gain.value = inputGain(t);
       ch.chain.set(t.effectChain);
       for (const fx of t.effectChain || []) {
         if (fx.type !== 'pitchCorrect' || fx.enabled === false || !pitchNodeBound(fx.id)) continue;
@@ -356,44 +384,55 @@ export class ProjectGraph {
   }
 
   /**
-   * Schedule volume (dB → linear gain), pan, and send levels for this window.
-   * Off mode leaves the static fader alone. Touch, latch, and write are not
-   * offered: only lanes that already exist are read.
+   * Schedule every lane for this window: volume (dB → linear gain), pan, send
+   * levels, and device knobs (`fx:<effectId>:<knob>`). Off leaves every knob
+   * where it is. Touch and latch play lanes the same way read does; the editor
+   * writes the points.
    */
   applyAutomation(project: DAWProject | null, fromBeat: number, toBeat: number, timeAt: (beat: number) => number): void {
     if (!project || project.transport?.automation === 'off' || !(toBeat > fromBeat)) return;
     const now = (this.ctx as AudioContext).currentTime || 0;
+    const gain = (v: number) => Math.max(1e-5, dbToGain(v));
     for (const t of project.tracks) {
       const ch = this.channels.get(t.id);
       if (!ch) continue;
       for (const lane of t.automationLanes || []) {
         if (!lane.points?.length) continue;
         const points = lane.points as AutoPoint[];
-        if (lane.parameterPath === 'volume') {
-          const samples = gainPoints(points, fromBeat, toBeat, dbToGain);
-          this.rampParam(ch.fader.gain, samples, timeAt, now);
-        } else if (lane.parameterPath === 'pan') {
-          const samples = gainPoints(points, fromBeat, toBeat, (v) => Math.max(-1, Math.min(1, v)), 0.0625).map((s) => ({ beat: s.beat, gain: valueAtBeat(points, s.beat) }));
-          this.rampParam(ch.pan.pan, samples, timeAt, now);
-        } else if (lane.parameterPath.startsWith('send:')) {
-          const busId = lane.parameterPath.slice(5);
-          const send = ch.sends.find((s) => s.busId === busId);
-          if (!send) continue;
-          this.rampParam(send.gain.gain, gainPoints(points, fromBeat, toBeat, dbToGain), timeAt, now);
+        const path = lane.parameterPath;
+        if (path === 'volume') {
+          this.rampParam(ch.fader.gain, sampleLane(points, fromBeat, toBeat, gain), timeAt, now);
+        } else if (path === 'pan') {
+          this.rampParam(ch.pan.pan, sampleLane(points, fromBeat, toBeat, (v) => Math.max(-1, Math.min(1, v))), timeAt, now);
+        } else if (path.startsWith('send:')) {
+          const send = ch.sends.find((s) => s.busId === path.slice(5));
+          if (send) this.rampParam(send.gain.gain, sampleLane(points, fromBeat, toBeat, gain), timeAt, now);
+        } else {
+          const fx = parseFxPath(path);
+          const auto = fx ? ch.chain.autoParam(fx.effectId, fx.key) : null;
+          if (!auto) continue;
+          for (const target of auto.targets) this.rampParam(target.param, sampleLane(points, fromBeat, toBeat, target.map), timeAt, now);
+          this.automated.add(t.id);
         }
       }
     }
   }
 
-  private rampParam(param: AudioParam, samples: Array<{ beat: number; gain: number }>, timeAt: (beat: number) => number, now: number): void {
+  private rampParam(param: AudioParam, samples: Array<{ beat: number; value: number }>, timeAt: (beat: number) => number, now: number): void {
     if (!samples.length) return;
     const start = Math.max(now, timeAt(samples[0].beat));
     param.cancelScheduledValues(start);
-    param.setValueAtTime(samples[0].gain, start);
+    param.setValueAtTime(samples[0].value, start);
     for (let i = 1; i < samples.length; i++) {
       const t = timeAt(samples[i].beat);
-      if (t > start) param.linearRampToValueAtTime(samples[i].gain, t);
+      if (t > start) param.linearRampToValueAtTime(samples[i].value, t);
     }
+  }
+
+  /** After a stop, device knobs go back to their own values (the fader and pan are reset by sync). */
+  private restoreAutomation(): void {
+    for (const id of this.automated) this.channels.get(id)?.chain.restoreAutomation();
+    this.automated.clear();
   }
 
   /**
@@ -521,13 +560,10 @@ export class ProjectGraph {
     }
   }
 
-  /** Sampler uses the first audio clip on the track. Kits and synths ignore it. */
+  /** Sampler plays its loaded sample (older songs: the first audio clip on the track). Kits and synths ignore it. */
   private sampleBuffer(track: DAWTrack): AudioBuffer | null {
-    for (const clip of track.clips) {
-      const buf = clip.audioBufferId ? this.buffers.get(clip.audioBufferId) : undefined;
-      if (buf) return buf;
-    }
-    return null;
+    const id = samplerAssetId(track);
+    return (id && this.buffers.get(id)) || null;
   }
 
   /**
@@ -537,26 +573,91 @@ export class ProjectGraph {
    */
   private startNote(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number, dur: number, project: DAWProject): Voice | null {
     if (track.instrumentId === 'drums:sampler') {
+      // A row given a stock sound plays it; other rows play their slice of the loaded sample.
+      if (padFor(track, pitch)?.sound) return this.startPad(track, dest, pitch, velocity, time);
       const slice = sliceForNote(track.slices, pitch);
       const buf = this.sampleBuffer(track);
       return slice && buf ? playSlice(this.ctx, dest, buf, slice, velocity, time) : null;
     }
-    if (isDrumInstrument(track.instrumentId)) return playDrum(this.ctx, dest, track.instrumentId as string, pitch, velocity, time);
+    if (isDrumInstrument(track.instrumentId)) return this.startPad(track, dest, pitch, velocity, time);
     const prev = this.heldNote.get(track.id);
     const from = prev && time <= prev.until + 0.02 ? prev.hz : undefined;
     this.heldNote.set(track.id, { hz: midiToHz(pitch), until: time + dur });
-    return playSynthNote(this.ctx, dest, resolveTrackPreset(track.instrumentId, project.synthPresets), pitch, velocity, time, dur, from);
+    return playSynthNote(this.ctx, dest, trackSynthPreset(track, project.synthPresets), pitch, velocity, time, dur, from);
+  }
+
+  private stockBuffer(id: string): AudioBuffer | null {
+    if (this.stockBuffers.has(id)) return this.stockBuffers.get(id) ?? null;
+    const r = renderStockSound(id, this.ctx.sampleRate);
+    let buf: AudioBuffer | null = null;
+    if (r) {
+      buf = this.ctx.createBuffer(r.channels.length, r.channels[0].length, r.sampleRate);
+      r.channels.forEach((c, i) => buf!.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    }
+    this.stockBuffers.set(id, buf);
+    return buf;
+  }
+
+  /**
+   * Kit tracks. A pad with a stock sound plays that one-shot (mono per pad, so an
+   * 808 cuts its own tail); otherwise the kit's synthesized voice plays through
+   * the pad's level and pan. A closed hat (42/44) cuts a ringing open hat (46).
+   */
+  private startPad(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number): Voice | null {
+    const pad = padFor(track, pitch);
+    const kit = track.instrumentId as string;
+    if (pitch === 42 || pitch === 44) this.padVoices.get(`${track.id}:46`)?.stop(time);
+    const key = `${track.id}:${pitch}`;
+    let voice: Voice | null;
+    const buf = pad?.sound ? this.stockBuffer(pad.sound) : null;
+    if (buf) {
+      this.padVoices.get(key)?.stop(time);
+      voice = playPadSample(this.ctx, dest, buf, pad, velocity, time);
+    } else if (padIsNeutral(pad)) {
+      voice = playDrum(this.ctx, dest, kit, pitch, velocity, time, voiceShape(track, pad));
+    } else {
+      // playDrum applies velocity itself, so the pad stage carries level and pan only.
+      const out = padOutput(this.ctx, dest, pad, 127, time);
+      voice = playDrum(this.ctx, out.input, kit, pitch, velocity, time, voiceShape(track, pad));
+    }
+    this.padVoices.set(key, voice);
+    return voice;
   }
 
   /** Stop every scheduled voice (transport stop / seek). */
   stopAll(at?: number): void {
     for (const x of this.voices) x.v.stop(at);
     this.voices.clear();
+    this.padVoices.clear();
     this.liveVoices.clear();
     this.heldNote.clear();
     for (const ch of this.channels.values()) {
       ch.duck.gain.cancelScheduledValues(0);
       ch.duck.gain.value = 1;
+    }
+    this.restoreAutomation();
+    this.restoreMix();
+  }
+
+  /** Put faders, pans and sends back to the mixer's values once lanes stop playing. */
+  private restoreMix(): void {
+    const project = this.project;
+    if (!project) return;
+    const open = audibleIds(project.tracks);
+    for (const t of project.tracks) {
+      const ch = this.channels.get(t.id);
+      if (!ch || !(t.automationLanes || []).some((l) => l.points?.length)) continue;
+      try {
+        ch.fader.gain.cancelScheduledValues(0);
+        ch.fader.gain.value = Number.isFinite(t.volume) ? dbToGain(Math.min(12, t.volume)) : 0;
+        ch.pan.pan.cancelScheduledValues(0);
+        ch.pan.pan.value = Math.max(-1, Math.min(1, t.pan || 0));
+        for (const send of ch.sends) {
+          const level = t.sendLevels?.[send.busId];
+          send.gain.gain.cancelScheduledValues(0);
+          send.gain.gain.value = open.has(t.id) && Number.isFinite(level) ? dbToGain(level as number) : 0;
+        }
+      } catch { /* noop */ }
     }
   }
 

@@ -95,3 +95,63 @@ test("guard: stream with no timings anywhere reports a null duration, not a fabr
   assert.equal(r.ok, true);
   assert.equal(r.result.latestTickDurationMs, null);
 });
+
+test("TK-F1 remainder: latencyHistogram surfaces the governor tick dispatch duration when no module timing exists", async () => {
+  // GB-1852 (desk reply 2026-12-08 20:58 ET, CB-1651): P95 still
+  // returns sampleCount 0 / "—" on both methods — #3108 added the
+  // governor-tick dispatch-duration leg only to the stream macro
+  // (TICK MS); latencyHistogram still had only recorded-samples
+  // (client duration 0, filtered out) then heartbeat-timing (empty
+  // until a module runs after restart). Same live shape as the
+  // stream test above: no module timing exists, yet the governor
+  // ticks — the dispatch itself is a real measured duration, so the
+  // histogram surfaces it as the third leg, source "governor-tick".
+  // One real sample, never synthetic: the percentiles all read that
+  // measured ms and sampleCount is 1, and the source field says so.
+  registerHeartbeat("rare-module", {
+    frequency: 5000,
+    handler: async () => {},
+  });
+  await tickAllRegistered({ state: {}, db: null, tickCount: 1 });
+  const r = call(MACROS, "latencyHistogram", ctxA, { windowMs: 3600000 });
+  assert.equal(r.ok, true);
+  assert.ok(r.result.sampleCount > 0, "a real sample, not an empty histogram");
+  assert.equal(r.result.source, "governor-tick");
+  assert.ok(r.result.percentiles.p95 > 0, "P95 computes from the measured dispatch");
+});
+test("TK-F1 remainder: stream surfaces the governor tick dispatch duration when no module timing exists", async () => {
+  // Live shape (Review 5 re-walk 2026-12-08): recorded samples carry
+  // duration 0 and no heartbeat module has run since restart, so the
+  // per-module timing pool is empty — yet the governor ticks every
+  // 15s. The tick dispatch itself is a real measured duration; the
+  // stream surfaces it as the third fallback leg.
+  registerHeartbeat("rare-module", {
+    frequency: 5000,
+    handler: async () => {},
+  });
+  await tickAllRegistered({ state: {}, db: null, tickCount: 1 });
+  const r = call(MACROS, "stream", ctxA, { windowMs: 900000 });
+  assert.equal(r.ok, true);
+  assert.ok(r.result.latestTickDurationMs > 0, "the tick dispatch duration, not a dash");
+  assert.equal(r.result.tickDurationSource, "governor-tick");
+});
+
+test("TK-003 follow-up: latencyHistogram with no dispatch anywhere says why it is empty", () => {
+  // Live shape (Review 5 re-walk dossier 8701, 2026-12-10 09:12 ET):
+  // the governor has not dispatched in this process since restart, so no
+  // module timing exists, no dispatch is recorded, and recorded samples
+  // carry duration 0 (the client cannot measure governor block time).
+  // The histogram returned sampleCount 0 with source "recorded-samples"
+  // and no indication of why — a silent empty that three re-walks
+  // (B4 2026-12-06, Review 5 2026-12-08, Review 5 2026-12-10) could not
+  // distinguish from a stale build or a dead governor. The empty result
+  // must name the cause: the registry is reachable but no dispatch has
+  // ever been recorded here. The sample itself still needs a live
+  // governor dispatch; this pin is the diagnosability half.
+  const r = call(MACROS, "latencyHistogram", ctxA, { windowMs: 3600000 });
+  assert.equal(r.ok, true);
+  assert.equal(r.result.sampleCount, 0);
+  assert.equal(r.result.reason, "governor-dispatch-none");
+  assert.equal(r.result.registryAvailable, true);
+  assert.equal(r.result.source, "none");
+});

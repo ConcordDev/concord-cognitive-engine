@@ -97,8 +97,8 @@ describe("tools — e-signature full workflow (create → sign → complete → 
     const final = (await call("esign-detail", ctxA, { envelopeId: env.id })).result.envelope;
     assert.equal(final.status, "completed");
     assert.ok(final.completedAt);
-    // audit trail: created, signed (sender), link_created, signed (link), completed
-    assert.deepEqual(final.audit.map((a) => a.event), ["created", "signed", "link_created", "signed", "completed"]);
+    // audit trail: created, signed (sender), routed (the send, FIX-tools-007), link_created, signed (link), completed
+    assert.deepEqual(final.audit.map((a) => a.event), ["created", "signed", "routed", "link_created", "signed", "completed"]);
 
     // verify — all signatures valid, document intact
     const verified = await call("esign-verify", ctxA, { envelopeId: env.id });
@@ -142,7 +142,7 @@ describe("tools — e-signature full workflow (create → sign → complete → 
     assert.equal(bad.result.valid, false);
   });
 
-  it("voids an out-for-signature envelope but not a completed one", async () => {
+  it("voids an out-for-signature envelope and a completed one", async () => {
     const created = await call("esign-create", ctxA, {
       title: "Voidable", document: "text", parties: [{ name: "Alice", isSender: true }],
     });
@@ -154,6 +154,20 @@ describe("tools — e-signature full workflow (create → sign → complete → 
     const sign = await call("esign-sign", ctxA, { envelopeId: env.id, partyId: env.parties[0].id });
     assert.equal(sign.ok, false);
     assert.equal(sign.error, "envelope was voided");
+
+    // FIX-tools-003: a completed envelope can be voided too — the void leg
+    // is defined for the completed state, with the same audit event.
+    const done = await call("esign-create", ctxA, {
+      title: "Completed", document: "text", parties: [{ name: "Alice", isSender: true }],
+    });
+    const doneEnv = done.result.envelope;
+    await call("esign-sign", ctxA, { envelopeId: doneEnv.id, partyId: doneEnv.parties[0].id });
+    const detail = await call("esign-detail", ctxA, { envelopeId: doneEnv.id });
+    assert.equal(detail.result.envelope.status, "completed");
+    const voidDone = await call("esign-void", ctxA, { envelopeId: doneEnv.id, reason: "no longer needed" });
+    assert.equal(voidDone.ok, true);
+    assert.equal(voidDone.result.envelope.status, "voided");
+    assert.ok(voidDone.result.envelope.audit.map((a) => a.event).includes("voided"));
   });
 
   it("rejects malformed create input", async () => {

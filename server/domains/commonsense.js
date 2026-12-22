@@ -1486,7 +1486,7 @@ export default function registerCommonsenseActions(registerLensAction) {
     ];
     const columns = ["id", "question", "finding", "exception", "created_at", "updated_at", ...extra].join(", ");
     return db.prepare(
-      `SELECT ${columns} FROM commonsense_checks WHERE user_id = ? ORDER BY created_at ASC, id ASC`,
+      `SELECT ${columns} FROM commonsense_checks WHERE user_id = ? ORDER BY created_at ASC, rowid ASC`,
     ).all(userId);
   }
   function writeCheckRow(ctx, userId, check) {
@@ -1541,7 +1541,11 @@ export default function registerCommonsenseActions(registerLensAction) {
     return hydrateChecks(ctx, userId)
       .filter((item) => item.question)
       .slice()
-      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || String(a.id).localeCompare(String(b.id)));
+      // Thread order is the order the checks were asked. Two asks in the
+      // same millisecond share createdAt; a random id would order them by
+      // chance, so ties keep the bucket's insertion order (Array#sort is
+      // stable, and rows hydrate in their stored insertion order).
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   }
   function checkFace(check) {
     return { id: check.id, question: check.question };

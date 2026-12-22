@@ -431,7 +431,12 @@ export function ESignatureTool() {
               >
                 <Eye className="h-3.5 w-3.5" aria-hidden /> Verify signatures
               </button>
-              {selected.status === 'out_for_signature' && (
+              {/*
+                FIX-tools-003: the Void control renders on completed envelopes
+                too, not only out-for-signature ones — the void leg is defined
+                for the completed state (same armed-until-confirm behaviour).
+              */}
+              {(selected.status === 'out_for_signature' || selected.status === 'completed') && (
                 <StickyDeleteConfirm
                   armLabel={<><X className="h-3.5 w-3.5" aria-hidden /> Void</>}
                   confirmLabel="Void this envelope?"

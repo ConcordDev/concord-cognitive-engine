@@ -10,9 +10,10 @@
  *   Delivery — when your digest arrives.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { X, Bell, BellOff, Plus, Search, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { onRovingTabsKeyDown, rovingTabIndex } from '@/lib/a11y/roving-tabs';
 import { news, since, type LibArticle, type Story } from './roomApi';
 
 export type DeskTab = 'briefing' | 'watch' | 'library' | 'analyst' | 'delivery';
@@ -33,8 +34,8 @@ export function DeskDrawer({ tab, setTab, onClose, stories, notify, onChanged }:
           <h2 className="sr-display text-[22px] font-semibold tracking-wide">THE DESK</h2>
           <button type="button" className="sr-btn sr-btn-ghost h-8 w-8 justify-center px-0" onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></button>
         </header>
-        <nav className="flex gap-1 border-b sr-rule px-3 py-2" role="tablist" aria-label="Desk sections">
-          {TABS.map((t) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="sr-btn h-7 px-2.5 text-[11.5px]" onClick={() => setTab(t.id)} data-testid={`sr-desk-${t.id}`}>{t.label}</button>)}
+        <nav className="flex gap-1 border-b sr-rule px-3 py-2" role="tablist" aria-label="Desk sections" onKeyDown={onRovingTabsKeyDown}>
+          {TABS.map((t, i) => <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} tabIndex={rovingTabIndex(tab === t.id, i, true)} className="sr-btn h-7 px-2.5 text-[11.5px]" onClick={() => setTab(t.id)} data-testid={`sr-desk-${t.id}`}>{t.label}</button>)}
         </nav>
         <div className="sr-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {tab === 'briefing' && <Briefing />}
@@ -157,6 +158,8 @@ function LibraryTab({ notify, onChanged }: { notify: (m: string) => void; onChan
   const [items, setItems] = useState<LibArticle[] | null>(null);
   const [stats, setStats] = useState<{ totalRead: number; thisWeek: number; saved: number; topTopics: { topic: string; count: number }[] } | null>(null);
   const [q, setQ] = useState('');
+  const [sort, setSort] = useState<'newest' | 'oldest' | 'source'>('newest');
+  const [source, setSource] = useState('');
   const [form, setForm] = useState({ title: '', source: '', url: '', summary: '', topic: '' });
   const load = useCallback(async () => {
     setItems(null);
@@ -172,6 +175,19 @@ function LibraryTab({ notify, onChanged }: { notify: (m: string) => void; onChan
     if (s.ok) setStats(s.result);
   }, [view, q]);
   useEffect(() => { void load(); }, [load]);
+  // FIX-news-002: the library carries the same sort + source-filter pair
+  // as the Dossier story list, over the current view's articles.
+  const sources = useMemo(() => [...new Set((items || []).map((a) => a.source).filter(Boolean))].sort(), [items]);
+  const shown = useMemo(() => {
+    const l = (items || []).filter((a) => !source || a.source === source);
+    const by = {
+      newest: (a: LibArticle, b: LibArticle) => b.publishedAt.localeCompare(a.publishedAt),
+      oldest: (a: LibArticle, b: LibArticle) => a.publishedAt.localeCompare(b.publishedAt),
+      source: (a: LibArticle, b: LibArticle) => a.source.localeCompare(b.source) || b.publishedAt.localeCompare(a.publishedAt),
+    }[sort];
+    return [...l].sort(by);
+  }, [items, source, sort]);
+  useEffect(() => { if (source && !sources.includes(source)) setSource(''); }, [sources, source]);
   const add = async () => {
     if (!form.title.trim()) return;
     const r = await news('article-add', { ...form, topic: form.topic || 'general' });
@@ -194,8 +210,16 @@ function LibraryTab({ notify, onChanged }: { notify: (m: string) => void; onChan
           ))}
         </dl>
       )}
-      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Library view">
-        {(['saved', 'recent', 'for-you', 'trending', 'offline', 'search'] as LibView[]).map((v) => <button key={v} type="button" role="tab" aria-selected={view === v} className="sr-btn h-7 px-2 text-[11px]" onClick={() => setView(v)}>{v.replace('-', ' ')}</button>)}
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Library view" onKeyDown={onRovingTabsKeyDown}>
+        {(['saved', 'recent', 'for-you', 'trending', 'offline', 'search'] as LibView[]).map((v, i) => <button key={v} type="button" role="tab" aria-selected={view === v} tabIndex={rovingTabIndex(view === v, i, true)} className="sr-btn h-7 px-2 text-[11px]" onClick={() => setView(v)}>{v.replace('-', ' ')}</button>)}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <select className="sr-select" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort articles" data-testid="sr-lib-sort">
+          <option value="newest">Newest</option><option value="oldest">Oldest</option><option value="source">Outlet A–Z</option>
+        </select>
+        <select className="sr-select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Only this outlet" data-testid="sr-lib-source-filter">
+          <option value="">All outlets</option>{sources.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
       </div>
       {view === 'search' && (
         <form className="mt-2 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); void load(); }}>
@@ -206,7 +230,7 @@ function LibraryTab({ notify, onChanged }: { notify: (m: string) => void; onChan
       <div className="mt-2">
         {items === null && <Loading />}
         {items && !items.length && <p className="py-2 text-[12.5px] sr-faint">Nothing here yet.</p>}
-        <ul>{items?.map((a) => <ArticleRow key={a.id} a={a} right={<button type="button" className="rounded p-1 sr-faint hover:text-[color:var(--sr-live)]" onClick={() => void remove(a.id)} aria-label={`Delete ${a.title}`}><Trash2 className="h-3.5 w-3.5" /></button>} />)}</ul>
+        <ul>{shown.map((a) => <ArticleRow key={a.id} a={a} right={<button type="button" className="rounded p-1 sr-faint hover:text-[color:var(--sr-live)]" onClick={() => void remove(a.id)} aria-label={`Delete ${a.title}`}><Trash2 className="h-3.5 w-3.5" /></button>} />)}</ul>
       </div>
       <RecordsExport />
       <H3>Add a story</H3>

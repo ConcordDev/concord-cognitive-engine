@@ -18,6 +18,7 @@ interface Claim {
   status: string; claimAmount: number; payoutAmount?: number;
   submittedDate: string; daysSinceSubmit?: number; clientId?: string | null;
   policyId?: string; policyNumber?: string | null; claimantName?: string | null;
+  fnolId?: string | null;
 }
 interface PolicyLite { id: string; carrier: string; policyNumber: string; kind: string }
 
@@ -46,6 +47,18 @@ export function InsuranceClaimsPanel({ onChange, clients = [], onClientCreated }
   const [clientId, setClientId] = useState<string | null>(null);
   const [policies, setPolicies] = useState<PolicyLite[]>([]);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  // FIX-insurance-005: Escape closes the open dialog. Focus stays on the
+  // trigger after a click, so a handler on the dialog alone never sees the
+  // key — listen on the document while a dialog is open.
+  useEffect(() => {
+    if (!showAdd && confirmId == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setShowAdd(false); setConfirmId(null); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdd, confirmId]);
 
   useEffect(() => {
     void (async () => {
@@ -91,8 +104,11 @@ export function InsuranceClaimsPanel({ onChange, clients = [], onClientCreated }
   const advance = async (c: Claim) => {
     const next = STATUS_FLOW[c.status];
     if (!next) return;
-    const payoutAmount = next === 'paid' ? c.claimAmount : undefined;
-    await lensRun('insurance', 'claim-update', { id: c.id, status: next, payoutAmount });
+    // FIX-insurance-001: never pass payoutAmount here — the server computes
+    // the payout as claimAmount minus the linked policy's deductible when a
+    // claim is marked paid with no payout given. Passing the full claim
+    // amount used to override that computation and pay the deductible too.
+    await lensRun('insurance', 'claim-update', { id: c.id, status: next });
     await refresh();
   };
   const deny = async (c: Claim) => { await lensRun('insurance', 'claim-update', { id: c.id, status: 'denied' }); await refresh(); };
@@ -131,7 +147,10 @@ export function InsuranceClaimsPanel({ onChange, clients = [], onClientCreated }
             <option value="">No linked policy</option>
             {policies.map((p) => <option key={p.id} value={p.id}>{p.carrier} · {p.policyNumber} · {p.kind}</option>)}
           </select>
-          <input placeholder="Description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
+          {/* FIX-insurance-006: the claim Description accepts 301 characters
+              with no bound — cap it at 300, the platform's short-text limit
+              (the server already refuses over 5,000 as a backstop). */}
+          <input placeholder="Description" maxLength={300} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
             className="col-span-2 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
           <ClientAutocomplete clients={clients} value={clientText} clientId={clientId} onSelect={selectClient} onCreated={onClientCreated} placeholder="Claimant (optional)" />
           <input placeholder="Claim amount ($)" inputMode="decimal" value={form.claimAmount} onChange={(e) => setForm({ ...form, claimAmount: e.target.value })}
@@ -185,7 +204,11 @@ export function InsuranceClaimsPanel({ onChange, clients = [], onClientCreated }
                 {confirmId === c.id ? (
                   <span className="ml-auto inline-flex items-center gap-1">
                     <button type="button" onClick={() => void del(c.id)}
-                      className="text-[11px] px-2 py-0.5 bg-rose-600/80 text-white rounded-lg">Delete claim?</button>
+                      className="text-[11px] px-2 py-0.5 bg-rose-600/80 text-white rounded-lg">
+                      {/* FIX-insurance-004: the cascade is explicit — deleting
+                          a claim filed from an FNOL also deletes that FNOL. */}
+                      {c.fnolId ? 'Delete claim + FNOL?' : 'Delete claim?'}
+                    </button>
                     <button type="button" onClick={() => setConfirmId(null)}
                       className="text-[11px] px-2 py-0.5 bg-zinc-800 text-zinc-300 rounded-lg">Keep</button>
                   </span>

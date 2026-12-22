@@ -154,7 +154,10 @@ export default function registerGarageMacros(register) {
     // set the lib's getVehicle returns. No new query logic lives in the lens —
     // this is the per-owner slice of the same table.
     try {
-      const cols = `id, world_id, kind, owner_kind, owner_id, capacity, fare_cc, route_id, pos_x, pos_y, pos_z, heading, condition_pct`;
+      // FIX-garage-001: mine must return name/spec — without them the
+      // My-fleet tab rendered every own vehicle "unnamed" (spawn switches
+      // the lens to this tab, so a just-spawned named cart showed unnamed).
+      const cols = `id, world_id, kind, owner_kind, owner_id, capacity, fare_cc, route_id, pos_x, pos_y, pos_z, heading, condition_pct, name, spec`;
       const stmt = kind
         ? db.prepare(`SELECT ${cols} FROM world_vehicles WHERE world_id = ? AND owner_kind = 'player' AND owner_id = ? AND kind = ? ORDER BY created_at DESC LIMIT 200`)
         : db.prepare(`SELECT ${cols} FROM world_vehicles WHERE world_id = ? AND owner_kind = 'player' AND owner_id = ? ORDER BY created_at DESC LIMIT 200`);

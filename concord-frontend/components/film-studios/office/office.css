@@ -50,7 +50,7 @@
 .fo-door[aria-selected='true']::before { content: ''; position: absolute; left: 10px; right: 10px; top: 0; height: 3px; background: var(--fo-tape); border-radius: 0 0 3px 3px; }
 
 /* controls */
-.fo-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1.5px solid var(--fo-ink); border-radius: 4px; background: transparent; color: var(--fo-ink); font-size: 13px; font-weight: 700; transition: background 120ms, color 120ms, transform 80ms; }
+.fo-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--fo-ink); border-radius: 4px; background: transparent; color: var(--fo-ink); font-size: 13px; font-weight: 700; transition: background 120ms, color 120ms, transform 80ms; }
 .fo-btn:hover:not(:disabled) { background: var(--fo-ink); color: var(--fo-paper); }
 .fo-btn:active:not(:disabled) { transform: translateY(1px); }
 .fo-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -62,7 +62,7 @@
 .fo-dark .fo-btn:hover:not(:disabled) { background: #e9e4d6; color: #141414; }
 .fo-btn:focus-visible, .fo-door:focus-visible, .fo-strip:focus-visible { outline: 2px solid var(--fo-tape); outline-offset: 2px; }
 @media (pointer: coarse) { .fo-btn { min-height: 44px; } }
-.fo-input { width: 100%; min-height: 38px; padding: 6px 10px; border: 1.5px solid var(--fo-rule-2); border-radius: 4px; background: #fffdf6; color: var(--fo-ink); font-size: 14px; }
+.fo-input { width: 100%; min-height: 44px; padding: 6px 10px; border: 1.5px solid var(--fo-rule-2); border-radius: 4px; background: #fffdf6; color: var(--fo-ink); font-size: 14px; }
 .fo-input:focus { outline: none; border-color: var(--fo-ink); }
 .fo-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; border: 1.5px solid var(--fo-rule-2); font-size: 12px; font-weight: 600; color: var(--fo-ink-2); }
 .fo-chip[aria-pressed='true'] { background: var(--fo-ink); color: var(--fo-paper); border-color: var(--fo-ink); }

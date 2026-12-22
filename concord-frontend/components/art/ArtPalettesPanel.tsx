@@ -80,7 +80,7 @@ export function ArtPalettesPanel({ onPick }: { onPick?: (hex: string) => void } 
         <div className="flex flex-wrap items-center gap-2">
           <input type="color" value={baseColor} onChange={(e) => setBaseColor(e.target.value)}
             className="w-9 h-9 bg-transparent cursor-pointer" />
-          <select value={scheme} onChange={(e) => setScheme(e.target.value)}
+          <select value={scheme} onChange={(e) => setScheme(e.target.value)} aria-label="Color harmony scheme"
             className="bg-[var(--at-sunk)] border border-[color:var(--at-rule-2)] rounded-lg px-2 py-1.5 text-xs text-[color:var(--at-ink)] capitalize">
             {SCHEMES.map((s) => <option key={s} value={s}>{s.replace(/-/g, ' ')}</option>)}
           </select>
@@ -117,7 +117,7 @@ export function ArtPalettesPanel({ onPick }: { onPick?: (hex: string) => void } 
         <div className="flex items-center gap-2">
           <input type="color" value={mixA} onChange={(e) => setMixA(e.target.value)}
             className="w-9 h-9 bg-transparent cursor-pointer" />
-          <input type="range" min={0} max={1} step={0.05} value={mixRatio}
+          <input type="range" min={0} max={1} step={0.05} value={mixRatio} aria-label="Color mix ratio"
             onChange={(e) => setMixRatio(Number(e.target.value))} className="flex-1 accent-[color:var(--at-accent)]" />
           <input type="color" value={mixB} onChange={(e) => setMixB(e.target.value)}
             className="w-9 h-9 bg-transparent cursor-pointer" />

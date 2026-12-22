@@ -22,7 +22,7 @@
     { "input": { "avgOrderValue": 120, "purchaseFrequencyPerYear": 6, "customerLifespanYears": 2.5, "cac": 300 }, "expect": { "ok": true } },
     { "input": { "avgOrderValue": 50, "purchaseFrequencyPerYear": 2, "customerLifespanYears": 1, "cac": 80 }, "expect": { "ok": true } },
     { "input": { "avgOrderValue": 100, "purchaseFrequencyPerYear": 4, "customerLifespanYears": 3, "cac": 0 }, "expect": { "ok": true } },
-    { "input": { "avgOrderValue": "1e999", "purchaseFrequencyPerYear": "Infinity", "customerLifespanYears": "NaN", "cac": -5 }, "expect": { "ok": true } },
+    { "input": { "avgOrderValue": "1e999", "purchaseFrequencyPerYear": "Infinity", "customerLifespanYears": "NaN", "cac": -5 }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "avgOrderValue": "abc", "purchaseFrequencyPerYear": "x", "customerLifespanYears": "y", "cac": "z" }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

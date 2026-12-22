@@ -23,8 +23,8 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "goals": [{ "completed": true }, { "status": "done" }, {}], "sessions": [{ "duration": 1 }, { "duration": 2 }] }, "expect": { "ok": true } },
     { "input": { "goals": ["ship", "learn"], "sessionsCompleted": 5 }, "expect": { "ok": true } },
-    { "input": { "goals": [{ "completed": true }], "sessions": [{ "duration": "Infinity" }, { "duration": "1e999" }, { "duration": "NaN" }] }, "expect": { "ok": true } },
-    { "input": { "sessionsCompleted": "Infinity" }, "expect": { "ok": true } },
+    { "input": { "goals": [{ "completed": true }], "sessions": [{ "duration": "Infinity" }, { "duration": "1e999" }, { "duration": "NaN" }] }, "expect": { "ok": false, "error": "invalid_input" } },
+    { "input": { "sessionsCompleted": "Infinity" }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "goals": "nope", "sessions": 7 }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'mentorship.progressTrack'. Deterministic pure compute. Accepts explicit goals:[{completed/status}] + sessions:[{duration}] (component) OR relation goals:string[] + sessionsCompleted:number (inline panel: totalHours derives 1h/session). POISON: finNum collapses non-finite duration/sessionsCompleted → finite; totalHours always FINITE. Authored spec pinned by server/tests/mentorship-lens-macros.test.js."

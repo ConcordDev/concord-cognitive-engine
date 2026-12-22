@@ -43,7 +43,7 @@ function seedEmployee(name, hireDate = "2020-01-01") {
 describe("hr build — F3 payroll state-tax exclusion shape", () => {
   it("stub.stateTax is null (excluded, not zero) and the run records why", () => {
     seedEmployee("Paid Person");
-    const r = call("payroll-run", ctxA, { frequency: "biweekly", periodLabel: "PP-X" });
+    const r = call("payroll-run", ctxA, { frequency: "biweekly", periodLabel: "PP-X", confirm: true });
     assert.equal(r.ok, true);
     assert.equal(r.result.run.stubs[0].stateTax, null);
     assert.equal(r.result.run.assumptions.stateTaxRate.value, null);
@@ -77,7 +77,7 @@ describe("hr build — F5 I-9 missing vs pending", () => {
   it("a pending record is pending, not missing", () => {
     const a = seedEmployee("Has Pending");
     seedEmployee("Has Nothing");
-    call("i9-add", ctxA, { employeeId: a.id, documentType: "us_passport", documentIdentifier: "X123" });
+    call("i9-add", ctxA, { employeeId: a.id, documentType: "us_passport", documentLast4: "X123" });
     const st = call("i9-status", ctxA).result;
     assert.equal(st.activeEmployees, 2);
     assert.equal(st.verified, 0);

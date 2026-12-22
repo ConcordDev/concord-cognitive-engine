@@ -19,7 +19,7 @@ function stateWith(motions) {
 }
 
 test("A6 — affect-trace flush cycle", async (t) => {
-  await t.test("flushes salience-crossing creatures + mints affect_memory DTUs", () => {
+  await t.test("flushes salience-crossing creatures into creature_affect_trace without minting affect_memory DTUs", () => {
     const db = setupDb();
     const state = stateWith({
       deer1: { _species: "deer", _affect: { v: -0.7, a: 0.85 }, _drives: { FEAR: 0.9 }, _dominantDrive: "FEAR", _released: "freeze_then_bolt", x: 10, z: 5 },
@@ -29,13 +29,12 @@ test("A6 — affect-trace flush cycle", async (t) => {
     const r = runAffectTraceCycle({ db, state });
     assert.equal(r.ok, true);
     assert.equal(r.flushed, 2, "two salient creatures flushed, the calm one skipped");
-    assert.ok(r.minted >= 1, "the strongest get an affect_memory DTU");
+    assert.equal(r.minted, 0, "templated affect_memory DTUs are no longer minted");
     const rows = db.prepare(`SELECT * FROM creature_affect_trace ORDER BY intensity DESC`).all();
     assert.equal(rows.length, 2);
     assert.equal(rows[0].dominant_drive, "FEAR", "the frightened deer is the strongest trace");
-    // the minted DTU reads as a place memory
-    const dtu = db.prepare(`SELECT data FROM dtus WHERE type='affect_memory' LIMIT 1`).get();
-    assert.match(JSON.parse(dtu.data).human, /remembers/);
+    assert.equal(db.prepare(`SELECT COUNT(*) c FROM dtus WHERE type='affect_memory'`).get().c, 0);
+    assert.ok(rows.every((x) => x.dtu_id == null), "trace rows keep working with a NULL dtu_id");
   });
 
   await t.test("A6 plasticity — a frightened creature's temperament drifts warier", () => {

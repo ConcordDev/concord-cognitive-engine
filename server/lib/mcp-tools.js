@@ -258,6 +258,12 @@ export const MCP_TOOLS = [
     }),
   },
   {
+    name: "conkay_engine_list",
+    description:
+      "List ConKay external engines from the engine framework manifest (id, pinned version, licence, link mode, present on this host, ops). Engines back the L3/L4 solver tiers; an absent engine yields NOT_COMPUTED engine_unavailable, never a fallback number.",
+    inputSchema: jsonSchema({}),
+  },
+  {
     name: "conkay_solve",
     description:
       "Run one ConKay solver by id against a Design IR (or owned designId). Returns PASS/FAIL/WARN/NOT_COMPUTED envelopes with provenance (sourced/computed/estimated/assumed/unknown). screening ≠ validation; unknown stays unknown. " +
@@ -1061,21 +1067,23 @@ export async function dtuSearch(db, args) {
   } catch (_e) { /* FTS5 unavailable, fall through */ }
 
   if (!fts5) {
-    const like = "%" + query.replace(/[%_]/g, "\\$&") + "%";
+    // Escape \, % and _ so a query containing them matches literally;
+    // SQLite LIKE treats \ as an escape character only with ESCAPE '\'.
+    const like = "%" + query.replace(/[\\%_]/g, "\\$&") + "%";
     try {
       if (tier) {
         rows = db.prepare(
-          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE (title LIKE ? OR content LIKE ?) AND tier = ? ORDER BY created_at DESC LIMIT ?"
+          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') AND tier = ? ORDER BY created_at DESC LIMIT ?"
         ).all(like, like, tier, limit);
         total = Number(db.prepare(
-          "SELECT COUNT(*) AS n FROM dtus WHERE (title LIKE ? OR content LIKE ?) AND tier = ?"
+          "SELECT COUNT(*) AS n FROM dtus WHERE (title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\') AND tier = ?"
         ).get(like, like, tier)?.n ?? rows.length);
       } else {
         rows = db.prepare(
-          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE title LIKE ? OR content LIKE ? ORDER BY created_at DESC LIMIT ?"
+          "SELECT id, title, tier, " + kindExpr + ", substr(coalesce(content, ''), 1, 200) AS snippet, created_at FROM dtus WHERE title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT ?"
         ).all(like, like, limit);
         total = Number(db.prepare(
-          "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ? OR content LIKE ?"
+          "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\'"
         ).get(like, like)?.n ?? rows.length);
       }
     } catch (e) {
@@ -1296,9 +1304,11 @@ export async function cslProofsRun(db, args) {
   const validNames = Object.keys(PROOF_OBLIGATIONS);
   const resolveName = (name) => {
     if (typeof name !== "string") return null;
-    if (PROOF_OBLIGATIONS[name]) return name;
+    // Own keys only: "constructor", "toString" or "__proto__" must never
+    // resolve to an inherited Object method.
+    if (Object.hasOwn(PROOF_OBLIGATIONS, name)) return name;
     const camel = name.replace(/_([a-z])/g, (_m, c) => c.toUpperCase());
-    return PROOF_OBLIGATIONS[camel] ? camel : null;
+    return Object.hasOwn(PROOF_OBLIGATIONS, camel) ? camel : null;
   };
 
   const results = [];
@@ -1378,14 +1388,16 @@ export async function atlasSearch(db, args) {
   if (!query) return { ok: false, error: "query is required" };
 
   try {
-    const like = "%" + query.replace(/[%_]/g, "\\$&") + "%";
+    // Escape \, % and _ so a query containing them matches literally;
+    // SQLite LIKE treats \ as an escape character only with ESCAPE '\'.
+    const like = "%" + query.replace(/[\\%_]/g, "\\$&") + "%";
     // Search across atlas-store tables.
     // Subquery alias: the outer SELECT reads "name" from the inner derived
     // table, NOT from dtus.name (dtus only has "title"). Safe by construction.
     // @drift-ok detector trips on naive string-match of the outer column name.
     /* @drift-ok: outer SELECT reads "name" from inner derived table alias; dtus only has "title" */ const rows = db.prepare(
       `SELECT id, name, type FROM (
-         SELECT id, title AS name, 'dtu' AS type FROM dtus WHERE title LIKE ? LIMIT ?
+         SELECT id, title AS name, 'dtu' AS type FROM dtus WHERE title LIKE ? ESCAPE '\\' LIMIT ?
        ) ORDER BY name LIMIT ?`
     ).all(like, limit, limit);
     // Total labelling (MCP Platform lane follow-on spec, 2026-10-30;
@@ -1396,7 +1408,7 @@ export async function atlasSearch(db, args) {
     // corpus, never an ownership count. The two tools' corpora differ,
     // so their counts are not comparable (see the description).
     const totalRow = db.prepare(
-      "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ?"
+      "SELECT COUNT(*) AS n FROM dtus WHERE title LIKE ? ESCAPE '\\'"
     ).get(like);
     const count = Number(totalRow?.n ?? rows.length);
     return { ok: true, results: rows, count, returned: rows.length, truncated: count > rows.length, totalKind: "search_hits" };
@@ -2728,7 +2740,7 @@ async function concordiaCall(db, args, STATE, toolName) {
 try {
   globalThis.__concordMcpBuiltinTools = new Set(
     MCP_TOOLS.filter((t) =>
-      ["run_lens_action", "list_lens_actions", "conkay_solve", "conkay_solver_list", "conkay_ir_schema", "conkay_compile_brief"].includes(t.name)
+      ["run_lens_action", "list_lens_actions", "conkay_solve", "conkay_solver_list", "conkay_engine_list", "conkay_ir_schema", "conkay_compile_brief"].includes(t.name)
     ).map((t) => t.name)
   );
 } catch { /* ignore */ }
@@ -2806,6 +2818,10 @@ export async function callMCPTool(db, toolName, args, STATE, callCtx = null) {
     case "conkay_solver_list": {
       const { conkaySolverListMcp } = await import("./mcp-execution-bridge.js");
       return conkaySolverListMcp(db, args, STATE, callCtx);
+    }
+    case "conkay_engine_list": {
+      const { conkayEngineListMcp } = await import("./mcp-execution-bridge.js");
+      return conkayEngineListMcp(db, args, STATE, callCtx);
     }
     case "conkay_solve": {
       const { conkaySolveMcp } = await import("./mcp-execution-bridge.js");

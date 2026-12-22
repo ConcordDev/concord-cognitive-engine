@@ -34,7 +34,7 @@ beforeEach(() => {
   post.mockReset();
   resetDeleteSafetyForTests();
   post.mockImplementation(async (_url: string, body: Body) => {
-    if (body.action === 'work-orders') return ok({ orders, source: 'wired-feed', notes: null });
+    if (body.action === 'work-orders') return ok({ orders, source: 'entered-by-hand', notes: null });
     throw new Error(`unexpected ${body.action}`);
   });
 });

@@ -42,6 +42,117 @@ export interface UseLensCommandOptions {
   lensId: string;
 }
 
+// FIX-billing-013 (shared mechanism): react-hotkeys-hook v5 splits
+// sequences on '>' by default — the platform's two-key space-chord
+// convention ('g o', 'g t', …) parsed as ONE unmatchable key named
+// "g o", so every lens's advertised tab chords were inert while
+// single keys fired. Bind a two-key space chord in the library's
+// '>' sequence form; the registered/displayed keys stay 'g o', and
+// single keys — including the ' ' spacebar binding — pass through
+// untouched.
+// FIX-crafting-007: a keyless (palette-only) command binds nothing.
+function bindKeys(keys?: string): string {
+  if (!keys) return '';
+  // The library's key name for the spacebar is 'space'; a literal
+  // ' ' registration never matches an event either.
+  if (keys === ' ') return 'space';
+  const m = /^(\S) (\S)$/.exec(keys.trim());
+  return m ? `${m[1]}>${m[2]}` : keys;
+}
+
+/** A bound key string is a two-key sequence when bindKeys put it in '>' form. */
+function isSequenceKeys(keys?: string): boolean {
+  return /^(\S)>(\S)$/.test(bindKeys(keys));
+}
+
+/** Split a bound sequence key string into its [first, second] keys. */
+function sequenceParts(keys?: string): [string, string] | null {
+  const m = /^(\S)>(\S)$/.exec(bindKeys(keys));
+  return m ? [m[1], m[2]] : null;
+}
+
+// FIX-billing-013 leg 2: the library's own key normalisation, mirrored
+// so the per-sequence matcher below reads a keydown exactly the way
+// react-hotkeys-hook v5.3.3 does (useKey off: the pressed key comes
+// from event.code, through the same alias map and the same
+// key/digit/numpad strip).
+const CODE_ALIASES: Record<string, string> = {
+  esc: 'escape',
+  return: 'enter',
+  left: 'arrowleft',
+  right: 'arrowright',
+  up: 'arrowup',
+  down: 'arrowdown',
+  ShiftLeft: 'shift',
+  ShiftRight: 'shift',
+  AltLeft: 'alt',
+  AltRight: 'alt',
+  MetaLeft: 'meta',
+  MetaRight: 'meta',
+  OSLeft: 'meta',
+  OSRight: 'meta',
+  ControlLeft: 'ctrl',
+  ControlRight: 'ctrl',
+};
+
+function normalizePressedKey(event: KeyboardEvent): string {
+  const code = (event.code ?? '').trim();
+  const raw = CODE_ALIASES[code] ?? code;
+  return raw.toLowerCase().replace(/key|digit|numpad/, '');
+}
+
+/** Modifier keys the library ignores inside a sequence (never arm, never disarm). */
+const IGNORED_SEQUENCE_KEYS = new Set(['shift', 'alt', 'meta', 'mod', 'ctrl', 'control']);
+
+// The library's form-tag list (its `C`): a keydown whose target tag or
+// role is in this list is dropped unless the binding's enableOnFormTags
+// covers it.
+const LIBRARY_FORM_TAGS = [
+  'input',
+  'textarea',
+  'select',
+  'searchbox',
+  'slider',
+  'spinbutton',
+  'menuitem',
+  'menuitemcheckbox',
+  'menuitemradio',
+  'option',
+  'radio',
+  'textbox',
+];
+
+function eventTargetInList(event: KeyboardEvent, list: readonly string[]): boolean {
+  const target = event.target as HTMLElement | null;
+  const pathEl =
+    typeof event.composedPath === 'function'
+      ? (event.composedPath()[0] as HTMLElement | undefined)
+      : undefined;
+  const el = pathEl && typeof pathEl.tagName === 'string' ? pathEl : target;
+  if (!el || typeof el.tagName !== 'string') return false;
+  const tag = el.tagName.toLowerCase();
+  const role =
+    typeof el.getAttribute === 'function' ? (el.getAttribute('role') ?? '') : '';
+  return list.some((entry) => entry === tag || entry === role);
+}
+
+/**
+ * Mirror the library's keydown gate: a keystroke is dropped before any
+ * binding sees it when its target is a form tag (or is content-editable)
+ * and enableOnFormTags does not cover it. The per-sequence matcher
+ * applies this before arming or dispatching, exactly as the library
+ * does for the keys it binds — a field keystroke must neither arm a
+ * sequence nor disarm one already armed.
+ */
+function libraryDropsEvent(event: KeyboardEvent, enableOnFormTags: string[] | false): boolean {
+  const target = event.target as HTMLElement | null;
+  if (target?.isContentEditable) return true;
+  if (!eventTargetInList(event, LIBRARY_FORM_TAGS)) return false;
+  if (enableOnFormTags === false) return true;
+  const allowed = enableOnFormTags.map((t) => t.toLowerCase());
+  return !eventTargetInList(event, allowed);
+}
+
 /**
  * Register an array of commands for the duration of the calling lens's
  * mount. Commands are reconciled (registered / updated / removed) when
@@ -123,54 +234,104 @@ export function useLensCommand(commands: LensCommand[], options: UseLensCommandO
     });
   }, [namespacedCommands]);
 
-  // Bind keys via react-hotkeys-hook. We pass a single comma-separated
-  // string so the hook count stays stable across renders, then dispatch
-  // by the hotkey that fired.
-  // FIX-billing-013 (shared mechanism): react-hotkeys-hook v5 splits
-  // sequences on '>' by default — the platform's two-key space-chord
-  // convention ('g o', 'g t', …) parsed as ONE unmatchable key named
-  // "g o", so every lens's advertised tab chords were inert while
-  // single keys fired. Bind a two-key space chord in the library's
-  // '>' sequence form; the registered/displayed keys stay 'g o', and
-  // single keys — including the ' ' spacebar binding — pass through
-  // untouched.
-  // FIX-crafting-007: a keyless (palette-only) command binds nothing.
-  const bindKeys = (keys?: string) => {
-    if (!keys) return '';
-    // The library's key name for the spacebar is 'space'; a literal
-    // ' ' registration never matches an event either.
-    if (keys === ' ') return 'space';
-    const m = /^(\S) (\S)$/.exec(keys.trim());
-    return m ? `${m[1]}>${m[2]}` : keys;
-  };
-  const allKeys = namespacedCommands.map((c) => bindKeys(c.keys)).filter(Boolean).join(',');
-  useHotkeys(
-    allKeys || 'f24', // dummy when empty so hook is stable
-    (event, handler) => {
-      // Read the current command set from the ref, not the closure:
-      // the binding's deps key on allKeys only, so a `global` flag can
-      // change without a rebind.
+  // Shared dispatch for both binding paths below: find the command whose
+  // keys match the fired hotkey string, in any of the forms the library
+  // reports it. Reads the current command set from the ref, not the
+  // closure, so a `global` flag can change without a rebind.
+  const dispatchFired = useCallback((event: KeyboardEvent, fired: string | null | undefined) => {
+    const cmds = commandsRef.current;
+    if (!cmds.length || fired == null) return;
+    const matched = cmds.find((c) =>
+      c.keys === fired
+      || bindKeys(c.keys) === fired
+      || (fired != null && c.keys === fired.replace(/>/g, ' '))
+      || (c.keys ?? '').replace(/\s+/g, '') === fired
+    );
+    if (!matched || !(matched.enabled ?? true)) return;
+    // Per-command form-tag discipline (Q82 / RCA-form-hotkey-steal):
+    // a non-global command's keystrokes belong to the field — return
+    // without preventDefault or dispatch. Also yield when focus sits on
+    // modal chrome (role=button) that contains a field, and when the
+    // library retargets the event away from the focused input.
+    if (!(matched.global ?? false) && shouldIgnoreLensHotkey(event)) return;
+    event.preventDefault();
+    liveActions.current.get(matched.namespacedId)?.();
+  }, []);
+
+  // FIX-billing-013 leg 2: sequences are NOT bound through the library's
+  // comma-joined string. react-hotkeys-hook v5 keeps ONE sequence
+  // accumulator shared across every hotkey in a joined binding, so only
+  // the FIRST 'g x' chord in the string could ever complete — the later
+  // chords' second keys were consumed and discarded by the earlier
+  // items' mismatch resets (billing: only g,o fired live). A loop of
+  // one useHotkeys call per chord would fix the accumulator but breaks
+  // the Rules of Hooks whenever a lens's command list changes shape,
+  // so sequences are matched here instead, one accumulator per
+  // (first, second) pair, with the library's 1000ms window. The hook
+  // count stays constant whatever the command shape is.
+  const sequenceArmed = useRef<{ first: string | null; timer: ReturnType<typeof setTimeout> | null }>({
+    first: null,
+    timer: null,
+  });
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
       const cmds = commandsRef.current;
       if (!cmds.length) return;
+      const anyGlobal = cmds.some((c) => c.global);
+      const enableOnFormTags: string[] | false = anyGlobal
+        ? ['INPUT', 'TEXTAREA', 'SELECT']
+        : false;
+      // The library drops this keystroke before any binding sees it.
+      if (libraryDropsEvent(event, enableOnFormTags)) return;
+      const pressed = normalizePressedKey(event);
+      if (pressed === '' || IGNORED_SEQUENCE_KEYS.has(pressed)) return;
+      const armed = sequenceArmed.current;
+      if (armed.first == null) {
+        // Arm on the first key of any registered sequence.
+        if (cmds.some((c) => sequenceParts(c.keys)?.[0] === pressed)) {
+          armed.first = pressed;
+          armed.timer = setTimeout(() => {
+            armed.first = null;
+            armed.timer = null;
+          }, 1000);
+        }
+        return;
+      }
+      // Armed: the second key completes the chord or disarms it. A
+      // non-matching key is consumed, not re-armed — the library's net
+      // effect for the same press is an emptied accumulator.
+      const first = armed.first;
+      if (armed.timer) {
+        clearTimeout(armed.timer);
+        armed.timer = null;
+      }
+      armed.first = null;
+      dispatchFired(event, `${first}>${pressed}`);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      if (sequenceArmed.current.timer) clearTimeout(sequenceArmed.current.timer);
+      sequenceArmed.current = { first: null, timer: null };
+    };
+  }, [commandShapeKey, dispatchFired]);
+
+  // Bind the non-sequence keys via react-hotkeys-hook, as before: a
+  // single comma-separated string so the hook count stays stable across
+  // renders, then dispatch by the hotkey that fired. Sequences are
+  // excluded — they are matched by the effect above.
+  const otherKeys = namespacedCommands
+    .filter((c) => !isSequenceKeys(c.keys))
+    .map((c) => bindKeys(c.keys))
+    .filter(Boolean)
+    .join(',');
+  useHotkeys(
+    otherKeys || 'f24', // dummy when empty so hook is stable
+    (event, handler) => {
       const fired = (handler as { hotkey?: string; keys?: string[] }).hotkey
         ?? (handler as { keys?: string[] }).keys?.join('+');
-      const matched = cmds.find((c) =>
-        c.keys === fired
-        || bindKeys(c.keys) === fired
-        || (fired != null && c.keys === fired.replace(/>/g, ' '))
-        || (c.keys ?? '').replace(/\s+/g, '') === fired
-      );
-      if (!matched || !(matched.enabled ?? true)) return;
-      // Per-command form-tag discipline (Q82 / RCA-form-hotkey-steal):
-      // enableOnFormTags below is on whenever ANY command is global, so
-      // this handler also receives field keystrokes for NON-global
-      // commands. Those belong to the field — return without
-      // preventDefault or dispatch. Also yield when focus sits on modal
-      // chrome (role=button) that contains a field, and when the library
-      // retargets the event away from the focused input.
-      if (!(matched.global ?? false) && shouldIgnoreLensHotkey(event)) return;
-      event.preventDefault();
-      liveActions.current.get(matched.namespacedId)?.();
+      dispatchFired(event, fired);
     },
     {
       enableOnFormTags: namespacedCommands.some((c) => c.global)
@@ -185,7 +346,7 @@ export function useLensCommand(commands: LensCommand[], options: UseLensCommandO
       },
       preventDefault: false,
     },
-    [allKeys]
+    [otherKeys]
   );
 
   return useCallback(

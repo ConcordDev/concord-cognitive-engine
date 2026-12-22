@@ -236,7 +236,7 @@ function IndicatorPicker({
         </button>
       </div>
       {!searching && searchedQuery && results.length === 0 && (
-        <p role="note" className="text-[11px] text-zinc-500">
+        <p role="note" className="text-[11px] text-zinc-400">
           No indicators match &ldquo;{searchedQuery}&rdquo; — try a shorter term or a World Bank code.
         </p>
       )}

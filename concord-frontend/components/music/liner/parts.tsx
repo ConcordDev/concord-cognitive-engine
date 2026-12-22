@@ -19,11 +19,55 @@ export function Cover({ url, title, size = 'md', className }: { url: string | nu
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url!} alt={`Cover of ${title}`} className="h-full w-full object-cover" loading="lazy" onError={() => setFailed(url!)} />
       ) : (
-        <span className="ln-serif absolute inset-0 flex items-center justify-center text-[length:min(40%,5rem)] text-white/90" aria-hidden>
-          {title.trim().charAt(0).toUpperCase() || '♪'}
-        </span>
+        <GeneratedCover title={title} small={size === 'sm'} />
       )}
     </div>
+  );
+}
+
+/** FNV-1a: a stable number per title, so a release always gets the same art. */
+function titleHash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Stand-in art for a release with no cover: a two-hue field with rings and
+ * the title set in type, derived only from the title. It never pretends to
+ * be the artist's artwork — it is the same kind of placeholder a record
+ * shop's blank sleeve is, just designed.
+ */
+export function GeneratedCover({ title, small = false }: { title: string; small?: boolean }) {
+  const name = title.trim() || 'Untitled';
+  const h = titleHash(name);
+  const hueA = h % 360;
+  const hueB = (hueA + 40 + ((h >>> 9) % 140)) % 360;
+  const cx = 20 + ((h >>> 3) % 60);
+  const cy = 25 + ((h >>> 11) % 50);
+  const id = `gc-${h.toString(36)}`;
+  return (
+    <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden data-testid="generated-cover">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor={`hsl(${hueA} 62% 38%)`} />
+          <stop offset="1" stopColor={`hsl(${hueB} 58% 18%)`} />
+        </linearGradient>
+      </defs>
+      <rect width="100" height="100" fill={`url(#${id})`} />
+      {[44, 31, 18].map((r, i) => (
+        <circle key={r} cx={cx} cy={cy} r={r} fill="none" stroke="white" strokeOpacity={0.08 + i * 0.05} strokeWidth={0.8} />
+      ))}
+      <circle cx={cx} cy={cy} r={5} fill={`hsl(${hueB} 80% 70%)`} fillOpacity={0.85} />
+      {!small && (
+        <text x="8" y="90" fill="white" fillOpacity={0.92} fontSize={name.length > 18 ? 7 : 9} className="ln-serif">
+          {name.length > 28 ? `${name.slice(0, 27)}…` : name}
+        </text>
+      )}
+    </svg>
   );
 }
 

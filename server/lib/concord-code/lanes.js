@@ -158,6 +158,11 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
   if (!userId || !workerId || typeof createRun !== "function") return { ok: false, reason: "invalid_input" };
   const started = [];
   const queued = [];
+  // Statements prepared once per dispatch, not per ticket. Lazy, so a missing
+  // cockpit table still fails inside the try that guards its use.
+  let cancelRunStmt = null;
+  const cancelRun = () => (cancelRunStmt ??= db.prepare("UPDATE cockpit_runs SET status = 'cancelled', status_reason = ? WHERE id = ?"));
+  const setClaimRun = db.prepare("UPDATE cc_claims SET run_id = ? WHERE ticket_id = ? AND worker_id = ?");
   for (const row of claimable(db, userId)) {
     const tier = TIERS.includes(row.tier) ? row.tier : "STRONG";
     const u = usageByTier(db, userId, now);
@@ -185,7 +190,7 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
     const plan = lanePlan(r.run.id, t);
     const steps = plan ? insertSteps(db, r.run.id, 1, plan) : [];
     if (steps.length !== (plan?.length ?? -1)) {
-      try { db.prepare("UPDATE cockpit_runs SET status = 'cancelled', status_reason = ? WHERE id = ?").run(plan ? "plan_not_saved" : "no_files", r.run.id); } catch { /* the claim release below is what matters */ }
+      try { cancelRun().run(plan ? "plan_not_saved" : "no_files", r.run.id); } catch { /* the claim release below is what matters */ }
       releaseClaim(db, { ticketId: row.id, workerId, outcome: "run_not_started", now });
       if (!plan) {
         // Nothing for a lane to read: no retry can change that. Say so and stop.
@@ -197,7 +202,7 @@ export function dispatch(db, { userId, workerId, createRun, now = nowSec(), env 
       queued.push({ ticketId: row.id, tier, reason: plan ? "run:plan_not_saved" : "no_files" });
       continue;
     }
-    db.prepare("UPDATE cc_claims SET run_id = ? WHERE ticket_id = ? AND worker_id = ?").run(r.run.id, row.id, workerId);
+    setClaimRun.run(r.run.id, row.id, workerId);
     started.push({ ticketId: row.id, tier, runId: r.run.id, batchId: row.batch_id });
   }
   return { ok: true, started, queued };
@@ -275,8 +280,9 @@ export function reconcile(db, { now = nowSec() } = {}) {
   const out = { beat: [], fixed: [], failed: [], silent: [] };
   if (!cockpitReady(db)) return out;
   const claims = db.prepare("SELECT * FROM cc_claims WHERE run_id IS NOT NULL ORDER BY ticket_id").all();
+  const runForClaim = db.prepare("SELECT status, status_reason, lease_until, updated_at, finished_at FROM cockpit_runs WHERE id = ? AND user_id = ?");
   for (const c of claims) {
-    const run = db.prepare("SELECT status, status_reason, lease_until, updated_at, finished_at FROM cockpit_runs WHERE id = ? AND user_id = ?").get(c.run_id, c.user_id);
+    const run = runForClaim.get(c.run_id, c.user_id);
     if (!run) { out.silent.push({ ticketId: c.ticket_id, why: "run_missing" }); continue; }
     if (run.status === "done") {
       const patch = patchFromRun(db, c.ticket_id, c.user_id, c.run_id);

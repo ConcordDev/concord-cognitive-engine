@@ -1,0 +1,48 @@
+/* The Fridge Door — Home. Cream cards on mint, magnet-black text, tomato for the one main action.
+   Contrast (measured): #1C1C1A on #FBF6EA 15.8:1, on #CFE8DC 13.2:1; #4F5A54 on #FBF6EA 6.7:1;
+   white on #C8321F 5.3:1; done #1E6B45 6.0:1; due soon #8A5A00 5.5:1. Hairlines are lines only. */
+.fridge-door {
+  --fd-mint: #CFE8DC; --fd-cream: #FBF6EA; --fd-ink: #1C1C1A; --fd-ink2: #4F5A54;
+  --fd-tomato: #C8321F; --fd-hair: #A9C9BA; --fd-done: #1E6B45; --fd-soon: #8A5A00;
+  font-family: var(--fd-font-body, 'Lexend', system-ui, sans-serif);
+  font-size: 16px; line-height: 24px; color: var(--fd-ink);
+  background: var(--fd-mint); border-radius: 16px; padding: 16px;
+  max-width: 1200px; margin-inline: auto;
+}
+.fridge-door h1, .fridge-door h2, .fridge-door h3 { font-family: var(--fd-font-display, 'Gabarito', system-ui, sans-serif); font-weight: 700; color: var(--fd-ink); }
+.fridge-door h2 { font-size: 32px; line-height: 40px; }
+.fridge-door h3 { font-size: 20px; line-height: 28px; }
+.fridge-door time, .fridge-door .font-mono, .fridge-door [data-money] { font-family: var(--fd-font-mono, 'Azeret Mono', monospace); font-variant-numeric: tabular-nums; }
+
+/* Surfaces: every old dark/neon surface class reads as a cream card with a hairline. */
+.fridge-door .bg-lattice-surface, .fridge-door .bg-lattice-deep, .fridge-door .bg-lattice-elevated,
+.fridge-door [class*="bg-lattice-surface/"], .fridge-door [class*="bg-lattice-deep/"], .fridge-door [class*="bg-lattice-elevated/"],
+.fridge-door .bg-black\/80, .fridge-door .bg-black\/40 { background: var(--fd-cream); }
+.fridge-door .border-lattice-border, .fridge-door [class*="border-lattice-border/"], .fridge-door .border-white\/10 { border-color: var(--fd-hair); }
+.fridge-door .rounded-xl, .fridge-door .rounded-2xl { border-radius: 12px; }
+
+/* Text */
+.fridge-door .text-white, .fridge-door .text-gray-100, .fridge-door .text-gray-200, .fridge-door .text-gray-300 { color: var(--fd-ink); }
+.fridge-door .text-gray-400, .fridge-door .text-gray-500, .fridge-door .text-gray-600 { color: var(--fd-ink2); }
+.fridge-door .text-neon-cyan, .fridge-door .text-neon-blue, .fridge-door .text-neon-purple, .fridge-door .text-neon-purple-bright { color: var(--fd-ink); }
+.fridge-door .text-neon-green { color: var(--fd-done); }
+.fridge-door .text-red-400, .fridge-door .text-red-300 { color: var(--fd-tomato); }
+.fridge-door .text-yellow-400, .fridge-door .text-orange-400 { color: var(--fd-soon); }
+.fridge-door input, .fridge-door select, .fridge-door textarea { background: #fff; color: var(--fd-ink); border-color: var(--fd-hair); }
+.fridge-door ::placeholder { color: var(--fd-ink2); opacity: 1; }
+
+/* The one main action per room is tomato; everything else is a quiet cream button. */
+.fridge-door .bg-neon-blue, .fridge-door .bg-neon-cyan, .fridge-door .bg-neon-green { background: var(--fd-tomato); color: #fff; }
+.fridge-door .bg-neon-blue:hover { background: #A82917; }
+.fridge-door .bg-neon-green\/20, .fridge-door .bg-neon-cyan\/10 { background: #DCEFE3; color: var(--fd-done); }
+.fridge-door button:focus-visible, .fridge-door a:focus-visible, .fridge-door [tabindex]:focus-visible { outline: 3px solid var(--fd-ink); outline-offset: 2px; }
+
+/* Signature: a chore magnet slides to Done after the server confirms. */
+@keyframes fd-slide { from { transform: translateX(-18px); opacity: .4; } to { transform: none; opacity: 1; } }
+.fridge-door .fd-magnet-done { animation: fd-slide 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .fridge-door *, .fridge-door .fd-magnet-done { animation: none !important; transition: none !important; }
+}
+
+/* Phone: the room bar is fixed at the bottom, so content gets room under it and nothing sits behind it. */
+@media (max-width: 599px) { .fridge-door { padding-bottom: 96px; border-radius: 0; } }

@@ -4,7 +4,11 @@ import type { DAWClip, DAWProject, DAWTrack, EffectInstance, TrackRole, Masterin
 import { TRACK_COLORS, trackKind } from '@/lib/daw/project';
 import { crossfadeOverlaps, followTempoStretch } from '@/lib/daw/clip-edit';
 import { cn } from '@/lib/utils';
-import { DeviceCard } from './DevicePanel';
+import { useState } from 'react';
+import { Loader2, Plus, ShieldCheck, Split } from 'lucide-react';
+import { DeviceCard, DEVICE_SPECS, newDevice } from './DevicePanel';
+import { MultibandCard } from './MultibandCard';
+import { masterOrder, moveItem, moveMasterSlot } from '@/lib/daw/master-chain';
 import { RecordPanel } from './RecordPanel';
 import type { InputRecorderApi } from './useInputRecorder';
 
@@ -31,9 +35,19 @@ export interface InspectorProps {
   onDuplicateTrack: () => void;
   onTransport: (patch: Partial<TransportConfig>) => void;
   onProject?: (project: DAWProject) => void;
+  /** Split the selected audio clip's song into vocals, drums, bass and other tracks. */
+  onSplitStems?: () => void;
+  /** What a split under way is doing, or null. */
+  splitting?: string | null;
+  /** Keep the selected clip's song, its stems and this session as private DTUs (shown once the song is split). */
+  onKeep?: () => void;
+  /** What a keep under way is doing, or null. */
+  keeping?: string | null;
+  /** True once this song and its stems are kept as DTUs. */
+  kept?: boolean;
 }
 
-export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject }: InspectorProps) {
+export function Inspector({ project, track, clip, recorder, onTrack, onClip, onDeleteTrack, onDuplicateTrack, onTransport, onProject, onSplitStems, splitting, onKeep, keeping, kept }: InspectorProps) {
   const sec = 'space-y-2 border-b border-white/5 p-3';
   return (
     <div className="w-full flex-shrink-0 overflow-y-auto border-t border-white/5 bg-[var(--bo-console)] sm:h-full sm:w-64 sm:border-l sm:border-t-0" data-testid="studio-inspector">
@@ -77,6 +91,28 @@ export function Inspector({ project, track, clip, recorder, onTrack, onClip, onD
         <div className={sec}>
           <div className="text-[11px] font-medium text-zinc-200">Clip</div>
           <input value={clip.name} onChange={(e) => onClip({ name: e.target.value }, `cname-${clip.id}`)} className="w-full rounded bg-black/40 px-2 py-1 text-xs" />
+          {clip.type === 'audio' && (onSplitStems || splitting) && (
+            splitting ? (
+              <div role="status" className="flex items-center gap-2 rounded bg-violet-500/10 px-2 py-1.5 text-[11px] text-violet-200" data-testid="studio-split-status">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{splitting}…
+              </div>
+            ) : (
+              <button type="button" onClick={onSplitStems} className="flex w-full items-center justify-center gap-1.5 rounded bg-violet-500/15 py-1.5 text-[11px] text-violet-100 hover:bg-violet-500/25" data-testid="studio-split-stems" title="Make vocals, drums, bass and other tracks from this clip. The original stays, muted.">
+                <Split className="h-3.5 w-3.5" aria-hidden />Split into stems
+              </button>
+            )
+          )}
+          {clip.type === 'audio' && (onKeep || keeping) && (
+            keeping ? (
+              <div role="status" className="flex items-center gap-2 rounded bg-emerald-500/10 px-2 py-1.5 text-[11px] text-emerald-200" data-testid="studio-keep-status">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />{keeping}…
+              </div>
+            ) : (
+              <button type="button" onClick={onKeep} className="flex w-full items-center justify-center gap-1.5 rounded bg-emerald-500/15 py-1.5 text-[11px] text-emerald-100 hover:bg-emerald-500/25" data-testid="studio-keep-breakdown" title="Save the song, each stem and this session as private DTUs you own. Nothing is published.">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden />{kept ? 'Keep this version of the session' : 'Keep song and stems as DTUs'}
+              </button>
+            )
+          )}
           <Num label="Gain" value={clip.gain || 0} min={-24} max={12} step={0.5} unit=" dB" onChange={(v) => onClip({ gain: v }, `cgain-${clip.id}`)} />
           {(clip.slot === undefined || clip.slot === null) && <Num label="Start" value={clip.startBeat} min={0} max={Math.max(64, clip.startBeat + 16)} step={0.25} unit=" b" onChange={(v) => onClip({ startBeat: v }, `cstart-${clip.id}`)} />}
           <Num label="Length" value={clip.lengthBeats} min={0.25} max={Math.max(64, clip.lengthBeats * 2)} step={0.25} unit=" b" onChange={(v) => onClip({ lengthBeats: v }, `clen-${clip.id}`)} />
@@ -113,20 +149,51 @@ export function MasterPanel({ project, onMastering, onInserts }: {
   onInserts: (fx: EffectInstance[], key?: string) => void;
 }) {
   const m = project.masteringChain;
-  const slots: Array<keyof Pick<MasteringChain, 'eq' | 'multibandCompressor' | 'stereoWidener' | 'limiter'>> = ['eq', 'multibandCompressor', 'stereoWidener', 'limiter'];
+  const inserts = project.masterBus.inserts;
+  const order = masterOrder(m);
+  const [menu, setMenu] = useState(false);
+  const card = (fx: EffectInstance, onChange: (n: EffectInstance, key?: string) => void, onMove: (d: -1 | 1) => void, onRemove?: () => void, key?: string) =>
+    fx.type === 'multibandCompressor'
+      ? <MultibandCard key={key ?? fx.id} fx={fx} onChange={onChange} onMove={onMove} onRemove={onRemove} />
+      : <DeviceCard key={key ?? fx.id} fx={fx} onChange={onChange} onMove={onMove} onRemove={onRemove} />;
   return (
     <div className="flex h-full gap-2 overflow-x-auto p-2" data-testid="studio-master-devices">
       <div className="flex w-36 flex-shrink-0 flex-col gap-2 rounded-lg border border-white/10 bg-[var(--bo-panel)] p-2 text-xs">
         <div className="font-medium">Master</div>
         <label className="flex items-center gap-2"><input type="checkbox" checked={m.enabled} onChange={(e) => onMastering({ ...m, enabled: e.target.checked })} /> Mastering chain</label>
-        <p className="text-[10px] leading-relaxed text-zinc-500">Export applies an exact true-peak limiter and loudness target on top. Live playback uses a close approximation.</p>
+        <p className="text-[10px] leading-relaxed text-zinc-500">Inserts run first, then the mastering chain in the order shown. Export adds an exact true-peak limiter and loudness target on top.</p>
       </div>
-      {project.masterBus.inserts.map((fx, i) => (
-        <DeviceCard key={fx.id} fx={fx} onChange={(n, key) => onInserts(project.masterBus.inserts.map((x, j) => (j === i ? n : x)), key)} onRemove={() => onInserts(project.masterBus.inserts.filter((_, j) => j !== i))} />
-      ))}
-      {m.enabled && slots.map((k) => m[k] && (
-        <DeviceCard key={k} fx={m[k]} onChange={(n, key) => onMastering({ ...m, [k]: n }, key)} />
-      ))}
+      <div className="flex flex-shrink-0 gap-2" data-testid="studio-master-inserts" aria-label="Master inserts">
+        {inserts.map((fx, i) => card(
+          fx,
+          (n, key) => onInserts(inserts.map((x, j) => (j === i ? n : x)), key),
+          (d) => onInserts(moveItem(inserts, i, d)),
+          () => onInserts(inserts.filter((_, j) => j !== i)),
+        ))}
+        <div className="relative w-28 flex-shrink-0">
+          <button type="button" onClick={() => setMenu((v) => !v)} className="flex h-full max-h-40 w-full flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-white/15 text-xs text-zinc-400 hover:text-white" data-testid="studio-master-add">
+            <Plus className="h-4 w-4" /> Add to master
+          </button>
+          {menu && (
+            <div className="absolute left-0 top-0 z-20 w-40 rounded-lg border border-white/10 bg-[var(--bo-panel-hi)] p-1 shadow-xl" role="menu" aria-label="Add a device to the master">
+              {DEVICE_SPECS.map((d) => (
+                <button key={d.type} type="button" role="menuitem" onClick={() => { onInserts([...inserts, newDevice(d.type)]); setMenu(false); }} className="block w-full rounded px-2 py-1 text-left text-xs text-zinc-200 hover:bg-white/10">{d.name}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      {m.enabled && (
+        <div className="flex flex-shrink-0 gap-2 border-l border-white/10 pl-2" data-testid="studio-mastering-chain" aria-label="Mastering chain">
+          {order.map((k) => m[k] && card(
+            m[k],
+            (n, key) => onMastering({ ...m, [k]: n }, key),
+            (d) => onMastering(moveMasterSlot(m, k, d)),
+            undefined,
+            k,
+          ))}
+        </div>
+      )}
     </div>
   );
 }

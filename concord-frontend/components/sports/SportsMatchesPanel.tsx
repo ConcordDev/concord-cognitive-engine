@@ -61,6 +61,11 @@ const EMPTY_GAME = {
   scoreAway: '',
 };
 
+// FIX-sports-003: a title must start with a letter or digit — a junk
+// title like '{bad' sailed through the create (and edit) paths, which
+// only checked that the title was non-empty, and created a match.
+const titleStartsValid = (title: string): boolean => /^[\p{L}\p{N}]/u.test(title);
+
 export function SportsMatchesPanel() {
   const reduceMotion = useReducedMotion();
   const [search, setSearch] = useState('');
@@ -138,6 +143,10 @@ export function SportsMatchesPanel() {
 
   const handleCreate = useCallback(async () => {
     if (!newGame.title.trim()) return;
+    if (!titleStartsValid(newGame.title.trim())) {
+      setFormError(`Titles start with a letter or number — "${newGame.title.trim()}" can't be used as a title.`);
+      return;
+    }
     const pair = scorePair(newGame.scoreHome, newGame.scoreAway);
     // FIX-sports-003: junk in both score fields used to parse to 'blank'
     // and the match saved scoreless, silently discarding what was typed.
@@ -182,6 +191,15 @@ export function SportsMatchesPanel() {
 
   const saveScore = useCallback(async (id: string, date: string) => {
     const pair = scorePair(draftHome, draftAway);
+    // FIX-sports-003: saveScore had no blank-with-typed-content branch —
+    // -1/-1 (both parse to null, kind 'blank') fell through to the
+    // update with 0–0 scores and closed the editor silently. Mirror the
+    // create handler's junk-score refusal, in the same words.
+    if (pair.kind === 'blank' && (draftHome.trim() || draftAway.trim())) {
+      const bad = [draftHome, draftAway].map((v) => v.trim()).filter(Boolean)[0];
+      setFormError(`Scores must be whole numbers of 0 or more — "${bad}" can't be used. Clear the score fields to save the match without a score.`);
+      return;
+    }
     if (pair.kind === 'partial') {
       setFormError('Enter both scores, or leave both blank.');
       return;
@@ -217,6 +235,12 @@ export function SportsMatchesPanel() {
     const opponent = editDraft.opponent.trim();
     if (!title || !team || !opponent) {
       setFormError('Title, your team and opponent are all required.');
+      return;
+    }
+    // FIX-sports-003: the edit path had the same junk-title gap as
+    // create — a title like '{bad' saved without a word.
+    if (!titleStartsValid(title)) {
+      setFormError(`Titles start with a letter or number — "${title}" can't be used as a title.`);
       return;
     }
     setFormError(null);

@@ -66,11 +66,29 @@ export default function registerVideoActions(registerLensAction) {
   });
 
   // ── Generate video (calls Sora / Veo / Runway) ────────────────────────
+  // Generation audit item 3 finding, fixed in item 4: video.generate used
+  // to pass opts {duration_seconds, aspect_ratio, model}, which NONE of
+  // the providers read (Sora reads opts.duration + opts.size, Veo reads
+  // opts.duration + opts.aspectRatio, Runway reads opts.duration +
+  // opts.ratio) — so a duration/aspect a caller asked for was silently
+  // ignored and provider defaults always won. The handler now maps the
+  // caller's duration_seconds/aspect_ratio onto the fields each provider
+  // actually reads (the same mapping film-studios shot-generate uses),
+  // so every provider receives duration + its own aspect field + model.
 
   registerLensAction("video", "generate", async (ctx, _a, params = {}) => {
     const userId = ctx?.actor?.userId || ctx?.user?.id || ctx?.actor?.id || params.userId;
     if (!userId) return { ok: false, error: "user_required" };
     if (!params.prompt) return { ok: false, error: "prompt_required" };
+
+    const duration = Number.isFinite(Number(params.duration_seconds)) && Number(params.duration_seconds) > 0
+      ? Number(params.duration_seconds)
+      : 8;
+    const aspect = ["16:9", "9:16", "4:3", "1:1"].includes(params.aspect_ratio)
+      ? params.aspect_ratio
+      : "16:9";
+    const aspectSize = { "16:9": "1024x576", "9:16": "576x1024", "4:3": "1024x768", "1:1": "1024x1024" }[aspect];
+    const aspectRatio = { "16:9": "1280:720", "9:16": "720:1280", "4:3": "1280:960", "1:1": "1024:1024" }[aspect];
 
     const r = await startVideoGeneration({
       db: ctx?.db,
@@ -78,8 +96,10 @@ export default function registerVideoActions(registerLensAction) {
       provider: params.provider || "sora",
       prompt: params.prompt,
       opts: {
-        duration_seconds: params.duration_seconds || 8,
-        aspect_ratio: params.aspect_ratio || "16:9",
+        duration,
+        size: aspectSize,
+        aspectRatio: aspect,
+        ratio: aspectRatio,
         model: params.model,
       },
     });

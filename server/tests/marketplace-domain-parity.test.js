@@ -28,7 +28,7 @@ describe("marketplace — shop bootstrap + update", () => {
     assert.equal(r.ok, true);
     assert.equal(r.result.shop.ownerId, "seller_a");
     assert.match(r.result.shop.slug, /^[a-z0-9]+$/);
-    assert.equal(r.result.shop.currency, "USD");
+    assert.equal(r.result.shop.currency, "CC"); // CB-1451: new shops default to Concord Coin
   });
 
   it("shop-update writes name + socials + policies", () => {

@@ -9,7 +9,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
-import { useCookieConsentVisible } from '@/lib/first-run';
+import { pastFirstDay, useCookieConsentVisible } from '@/lib/first-run';
+import { useUIStore } from '@/store/ui';
 import { Z_INDEX } from '@/lib/ui/z-index';
 
 export interface TrainingConsentState {
@@ -52,12 +53,18 @@ function useTrainingConsent() {
   return { state, busy, error, answer };
 }
 
-/** One-time question, bottom-left, after the cookie notice. Signed-in users only. */
+/**
+ * One-time question, bottom-left. Signed-in users only, never on their first
+ * day, and never while the cookie notice or the install banner is up: one ask
+ * at a time. Unanswered means no, so waiting keeps nothing.
+ */
 export function TrainingConsentPrompt() {
   const cookieVisible = useCookieConsentVisible();
+  const installBannerUp = useUIStore((s) => s.installBannerFootprint) > 0;
+  const [laterVisit] = useState(() => typeof window !== 'undefined' && pastFirstDay());
   const { state, busy, error, answer } = useTrainingConsent();
 
-  if (cookieVisible || !state || !state.account || state.asked) return null;
+  if (!laterVisit || cookieVisible || installBannerUp || !state || !state.account || state.asked) return null;
   const q = state.question;
 
   return (

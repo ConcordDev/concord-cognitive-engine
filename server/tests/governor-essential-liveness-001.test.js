@@ -25,11 +25,12 @@ import {
 import { detectPathologies } from "../lib/world-health.js";
 import {
   runEssentialLivenessIfDue,
+  runHeartbeatModuleNow,
   _resetEssentialLivenessForTest,
   registerHeartbeat,
   _resetHeartbeatRegistry,
 } from "../emergent/heartbeat-registry.js";
-import { registerWorldHealthMonitor } from "../emergent/world-health-monitor.js";
+import { registerWorldHealthMonitor, runWorldHealthMonitor } from "../emergent/world-health-monitor.js";
 import { runFactionStrategyCycle } from "../emergent/faction-strategy-cycle.js";
 
 const FACTIONS = [
@@ -116,6 +117,92 @@ describe("FIX-world-observatory-001 — essential liveness cannot starve", () =>
     assert.equal(second.length, 0, "neither module re-runs immediately");
     const healsAfterSecond = db.prepare(`SELECT COUNT(*) AS n FROM health_check_log`).get().n;
     assert.equal(healsAfterSecond, healsAfterFirst, "no duplicate heal rows");
+    db.close();
+  });
+});
+
+// FIX-world-observatory-001 RETURN (B6, §6-flagged fixer-authored gate).
+//
+// B9's re-review FAILING (dossier 8422, walk 21:41-21:45 ET live on main
+// 1f83bfc5e9): 93 stuck schedulers, ~917h overdue, unchanged from the
+// morning FAILING — the first cure did not hold live. The tab reads live
+// (world-overview.js calls detectPathologies(db) fresh per request on the
+// shared DB file), the cure code IS live (buildSha 1f83bfc5e9, process
+// started ~21:28 ET), and the boot tick (~21:29) should have run both
+// liveness modules (the last-run map starts empty, so both are due).
+//
+// The structural defect: runEssentialLivenessIfDue stamped _essentialLastRun
+// BEFORE the run, and runHeartbeatModuleNow returned ok:true unconditionally
+// (_runOne swallows errors) — so a failed first attempt consumed the full
+// 4h/50min cadence windows with no signal, and the rows stayed stuck until
+// 01:28 (monitor) / 22:18 (cycle). The return cure stamps last-run only on
+// a real success, retries a failed module on a short 60s backoff, and
+// reports the module's actual outcome (including the monitor's healed
+// count) instead of a fabricated ok.
+describe("FIX-world-observatory-001 return — a failed first run must not consume the cadence", () => {
+  beforeEach(() => { _resetEssentialLivenessForTest(); });
+
+  it("retries a failed monitor on the next tick and heals (no 4h lockout)", async () => {
+    const db = setupDb();
+    const nowS = Math.floor(Date.now() / 1000);
+    db.prepare(`UPDATE faction_strategy_state SET next_move_at = ?`).run(nowS - 900 * 3600);
+    assert.equal(stuckRows(db, nowS).length, 3, "seeded rows read as stuck before the run");
+    // BOTH liveness modules fail once (the live shape: the boot attempt did
+    // not heal — and the cycle would also have advanced the stuck rows, so
+    // a single-module failure cannot isolate the monitor's retry). Then
+    // both succeed, exactly as the real handlers do.
+    let monitorAttempts = 0;
+    let cycleAttempts = 0;
+    _resetHeartbeatRegistry();
+    _resetEssentialLivenessForTest();
+    registerHeartbeat("world-health-monitor", {
+      frequency: 960,
+      handler: () => {
+        monitorAttempts += 1;
+        if (monitorAttempts === 1) throw new Error("simulated boot failure");
+        return runWorldHealthMonitor({ db });
+      },
+    });
+    registerHeartbeat("faction-strategy-cycle", {
+      frequency: 200,
+      handler: (ctx) => {
+        cycleAttempts += 1;
+        if (cycleAttempts === 1) throw new Error("simulated boot failure");
+        return runFactionStrategyCycle(ctx);
+      },
+      worker: true,
+    });
+    const first = await runEssentialLivenessIfDue({ state: { settings: {} }, db, now: nowS * 1000 });
+    assert.equal(first.length, 2, "the loop attempts both modules on the first call");
+    const monitorFirst = first.find((r) => r.id === "world-health-monitor");
+    assert.equal(monitorFirst.ok, false, "the failed monitor reports ok:false, not a fabricated ok");
+    assert.match(monitorFirst.error, /simulated boot failure/, "the failure reason is carried");
+    assert.equal(first.find((r) => r.id === "faction-strategy-cycle").ok, false, "the failed cycle reports ok:false");
+    assert.equal(stuckRows(db, nowS).length, 3, "nothing healed after the failed attempt");
+    // 61s later — inside the 4h/50min cadences, past the 60s retry backoff.
+    const second = await runEssentialLivenessIfDue({ state: { settings: {} }, db, now: (nowS + 61) * 1000 });
+    const monitorSecond = second.find((r) => r.id === "world-health-monitor");
+    assert.ok(monitorSecond, "the monitor is retried inside its cadence window after a failure");
+    assert.equal(monitorSecond.ok, true, "the retried monitor reports ok:true");
+    assert.equal(monitorSecond.healed, 3, "the retried run reports the healed count");
+    assert.ok(second.some((r) => r.id === "faction-strategy-cycle" && r.ok), "the retried cycle runs too");
+    assert.equal(stuckRows(db, nowS).length, 0, "no stuck rows remain after the retried heal");
+    db.close();
+  });
+
+  it("runHeartbeatModuleNow reports a failing module instead of ok:true", async () => {
+    const db = setupDb();
+    _resetHeartbeatRegistry();
+    _resetEssentialLivenessForTest();
+    registerHeartbeat("boom-module", {
+      frequency: 1,
+      handler: () => { throw new Error("boom"); },
+    });
+    const r = await runHeartbeatModuleNow("boom-module", { state: {}, db });
+    assert.equal(r.ok, false, "a throwing module reports ok:false");
+    assert.match(r.error, /boom/, "the error is carried, not swallowed");
+    const unknown = await runHeartbeatModuleNow("no-such-module", { state: {}, db });
+    assert.equal(unknown.ok, false, "an unknown module reports ok:false");
     db.close();
   });
 });

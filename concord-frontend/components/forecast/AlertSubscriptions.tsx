@@ -242,10 +242,21 @@ export function AlertSubscriptions({ worldId }: { worldId: string }) {
                 type="text"
                 value={weatherKinds}
                 maxLength={BOUNDS.TITLE}
-                onChange={(e) => setWeatherKinds(e.target.value)}
+                onChange={(e) => setWeatherKinds(e.target.value.slice(0, BOUNDS.TITLE))}
                 placeholder="storm, snow, fog"
                 className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs text-zinc-100"
               />
+              {/* FIX-forecast-004: the 200-char cap was silent — the browser
+                  enforces maxLength with no message, so a 600-char paste
+                  landed as 200 chars and saved with no indication that 400
+                  chars were dropped. The cap stands (BOUNDS.TITLE); the
+                  message below appears the moment the field reaches it, so
+                  the truncation is disclosed, not silent. */}
+              {weatherKinds.length >= BOUNDS.TITLE && (
+                <p className="mt-1 text-[11px] text-amber-300">
+                  Weather kinds are capped at {BOUNDS.TITLE} characters — anything past that is not saved.
+                </p>
+              )}
             </label>
           )}
         </div>

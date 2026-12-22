@@ -640,7 +640,7 @@ function Row({ k, v }: { k: string; v: string }) {
 // server's `npc-place` macro accepts `backstory` (up to 600 chars) and
 // `level` (clamped 1-100) alongside `name`, but nothing in the UI captured
 // them until now.
-function NpcPlacementForm({
+export function NpcPlacementForm({
   busy, archetype, onCancel, onSubmit,
 }: {
   busy: boolean; archetype: string;
@@ -652,8 +652,17 @@ function NpcPlacementForm({
   const [level, setLevel] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  // FIX-world-creator-005: remember the opener (the element focused
+  // before this dialog opened — the NPC tool button) and return focus
+  // to it when the dialog closes, so Escape does not strand focus on
+  // BODY. Same pattern as LensDialog (components/lens-kit/LensDialog.tsx).
+  const opener = useRef<HTMLElement | null>(null);
 
-  useEffect(() => { nameRef.current?.focus(); }, []);
+  useEffect(() => {
+    opener.current = (document.activeElement as HTMLElement) || null;
+    nameRef.current?.focus();
+    return () => { if (opener.current?.isConnected) opener.current.focus(); };
+  }, []);
 
   const submit = useCallback(async () => {
     if (!name.trim()) return;
@@ -663,7 +672,7 @@ function NpcPlacementForm({
   }, [name, backstory, level, onSubmit]);
 
   return (
-    <div role="dialog" aria-label="Place NPC" onKeyDown={e => { if (e.key === 'Escape') onCancel(); }}
+    <div role="dialog" aria-modal="true" aria-label="Place NPC" onKeyDown={e => { if (e.key === 'Escape') onCancel(); }}
       className="rounded-lg border border-amber-800/40 bg-amber-950/10 p-3 space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wider text-amber-300">

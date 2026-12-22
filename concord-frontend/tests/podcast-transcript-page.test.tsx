@@ -53,7 +53,7 @@ afterEach(cleanup);
 
 describe('the page follows the audio', () => {
   it('underlines the passage the player is in, with the chapter as a section head', async () => {
-    route({ 'episode-detail': () => ({ episode: EP }), 'show-detail': () => ({ show: SHOW }), 'transcript-get': () => TIMED, 'supporter-status': () => ({ hasPass: false, tipFeeRate: 0.0146 }) });
+    route({ 'episode-detail': () => ({ episode: EP }), 'show-detail': () => ({ show: SHOW }), 'transcript-get': () => TIMED, 'supporter-status': () => ({ hasPass: false, tipFeeRate: 0.02 }) });
     const view = mount(player({ position: 14 }), <Reader episodeId="ep_1" />);
     await screen.findByTestId('tp-transcript');
     const now = view.container.querySelector('[data-now="true"]');
@@ -92,7 +92,7 @@ describe('the page follows the audio', () => {
       'episode-detail': () => ({ episode: { ...EP, access: 'supporters', locked: true, previewSec: 90 } }),
       'show-detail': () => ({ show: SHOW }),
       'transcript-get': () => ({ ...TIMED, locked: true, totalSegments: 9 }),
-      'supporter-status': () => ({ hasPass: true, priceCC: 4, perks: 'Bonus episodes', supporter: false, isCreator: false, supportersOnlyEpisodes: 2, tipFeeRate: 0.0146 }),
+      'supporter-status': () => ({ hasPass: true, priceCC: 4, perks: 'Bonus episodes', supporter: false, isCreator: false, supportersOnlyEpisodes: 2, tipFeeRate: 0.02 }),
     });
     mount(player({ episodeId: null }), <Reader episodeId="ep_1" />);
     expect((await screen.findByTestId('tp-locked')).textContent).toMatch(/6 more passages/);
@@ -110,27 +110,27 @@ describe('the page follows the audio', () => {
 describe('paying a creator', () => {
   it('a tip names what the creator gets after the transfer fee, then confirms from the server', async () => {
     route({
-      'supporter-status': () => ({ hasPass: false, isCreator: false, tipFeeRate: 0.0146 }),
-      'show-tip': () => ({ amount: 5, creatorGets: 4.93, balance: 15 }),
+      'supporter-status': () => ({ hasPass: false, isCreator: false, tipFeeRate: 0.02 }),
+      'show-tip': () => ({ amount: 5, creatorGets: 4.9, balance: 15 }),
     });
     render(<SupportBox show={SHOW as never} episodeId="ep_1" />);
     await waitFor(() => expect(lensRun).toHaveBeenCalledWith('podcast', 'supporter-status', { showId: 'show_1' }));
     fireEvent.click(screen.getByRole('button', { name: '5 CC' }));
-    expect(screen.getByText(/They get 4.93 CC after the 1.46% transfer fee/)).toBeTruthy();
+    expect(screen.getByText(/They get 4.90 CC after the 2.00% transfer fee/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByTestId('tp-tip')); });
     expect(lensRun).toHaveBeenCalledWith('podcast', 'show-tip', { showId: 'show_1', episodeId: 'ep_1', amount: 5 });
-    expect((await screen.findByRole('status')).textContent).toMatch(/Ada gets 4.93 CC; your balance is 15 CC/);
+    expect((await screen.findByRole('status')).textContent).toMatch(/Ada gets 4.90 CC; your balance is 15 CC/);
   });
 
   it('a refused tip shows the server’s reason', async () => {
-    route({ 'supporter-status': () => ({ hasPass: false, tipFeeRate: 0.0146 }), 'show-tip': () => fail('not enough Concord Coin: this tip is 3 CC and you have 1 CC') });
+    route({ 'supporter-status': () => ({ hasPass: false, tipFeeRate: 0.02 }), 'show-tip': () => fail('not enough Concord Coin: this tip is 3 CC and you have 1 CC') });
     render(<SupportBox show={SHOW as never} />);
     await act(async () => { fireEvent.click(screen.getByTestId('tp-tip')); });
     expect((await screen.findByRole('alert')).textContent).toMatch(/you have 1 CC/);
   });
 
   it('a show from an outside feed and your own show have no support box', async () => {
-    route({ 'supporter-status': () => ({ hasPass: true, isCreator: true, tipFeeRate: 0.0146 }) });
+    route({ 'supporter-status': () => ({ hasPass: true, isCreator: true, tipFeeRate: 0.02 }) });
     const a = render(<SupportBox show={{ ...SHOW, isCreatorShow: false } as never} />);
     expect(a.container.textContent).toBe('');
     cleanup();
@@ -149,7 +149,7 @@ describe('your show', () => {
       'episode-list': () => ({ episodes: [mine] }),
       'show-feed-info': () => ({ feedPath: '/api/podcast/shows/show_1/feed.xml', readiness: [{ id: 'cover', ok: false, label: 'Cover art' }], ready: false, episodesInFeed: 0, categories: ['Science'] }),
       'transcript-set': () => ({ segmentCount: 2, timing: 'timed' }),
-      'supporter-status': () => ({ hasPass: false, tipFeeRate: 0.0146 }),
+      'supporter-status': () => ({ hasPass: false, tipFeeRate: 0.02 }),
       'show-earnings': () => ({ tips: { count: 0, total: 0, recent: [] }, supporters: 0, passPriceCC: null, note: '' }),
     });
     const view = render(<QueryClientProvider client={new QueryClient()}><PlayerContext.Provider value={player()}><StudioRoom /></PlayerContext.Provider></QueryClientProvider>);

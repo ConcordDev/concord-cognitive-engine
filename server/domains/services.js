@@ -2,6 +2,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
+import { payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 export default function registerServicesActions(registerLensAction) {
   registerLensAction = saveAfterWrites(guardAnonWrites(registerLensAction)); // anonymous callers can read, not write (lib/lens-authz.js)
   registerLensAction("services", "scheduleOptimize", (ctx, artifact, _params) => {
@@ -717,6 +718,10 @@ export default function registerServicesActions(registerLensAction) {
       const { subtotal, tax, tip, discount, total } = totals;
       const amountCents = Math.round(total * 100);
       if (amountCents < 50) return { ok: false, error: "amount below Stripe minimum ($0.50 USD)" };
+      // The booking is the business owner's: it settles in their connected
+      // Stripe account, not Concord's (lib/stripe.js destinationChargeFields).
+      const payee = payeeConnectedAccount(ctx, userId);
+      if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
 
       const bookingId = p.bookingId ? String(p.bookingId) : null;
       let booking = null;
@@ -754,6 +759,7 @@ export default function registerServicesActions(registerLensAction) {
           "metadata[concord_user_id]": userId,
           "metadata[concord_purpose]": "services_booking",
           "metadata[concord_payment_id]": payment.id,
+          ...destinationChargeFields(payee, amountCents),
         };
         if (bookingId) formBody["metadata[concord_booking_id]"] = bookingId;
         const pi = await stripePostServices("/payment_intents", formBody);

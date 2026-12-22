@@ -207,14 +207,26 @@ export default function TrainingRoomPage() {
     setFrameKey((k) => k + 1);
   }, []);
 
+  // training-room-002: a finished drill records a result — score
+  // (phases completed), total commitment, and a kept history.
+  const [drillHistory, setDrillHistory] = useState<Array<{ skill: string; totalMs: number; score: string; at: string }>>(() => {
+    try { return JSON.parse(localStorage.getItem('training-room:drill-history') || '[]'); } catch { return []; }
+  });
   const playReplay = useCallback(() => {
     if (!frameData) return;
     setReplayPhase('startup');
     setTimeout(() => setReplayPhase('active'), frameData.startup_ms);
     setTimeout(() => setReplayPhase('recovery'), frameData.startup_ms + frameData.active_ms);
-    setTimeout(() => setReplayPhase('idle'),
-      frameData.startup_ms + frameData.active_ms + frameData.recovery_ms);
-  }, [frameData]);
+    setTimeout(() => {
+      setReplayPhase('idle');
+      const totalMs = frameData.startup_ms + frameData.active_ms + frameData.recovery_ms;
+      setDrillHistory((prev) => {
+        const next = [{ skill: selectedSkillId || 'skill', totalMs, score: '3/3 phases', at: new Date().toLocaleTimeString() }, ...prev].slice(0, 10);
+        try { localStorage.setItem('training-room:drill-history', JSON.stringify(next)); } catch { /* history is best-effort */ }
+        return next;
+      });
+    }, frameData.startup_ms + frameData.active_ms + frameData.recovery_ms);
+  }, [frameData, selectedSkillId]);
 
   useLensCommand(
     [
@@ -379,7 +391,16 @@ export default function TrainingRoomPage() {
                   </button>
 
                   <div className="mt-2 h-3 overflow-hidden rounded bg-slate-900" role="presentation">
-                    {replayPhase !== 'idle' && (
+                    {drillHistory.length > 0 && (
+            <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3" data-testid="drill-history">
+              <p className="text-[11px] uppercase tracking-wider text-cyan-300/70">Drill results</p>
+              <p className="mt-1 text-sm text-zinc-100">Latest: {drillHistory[0].score} · {drillHistory[0].totalMs}ms total commitment</p>
+              <ul className="mt-1 space-y-0.5 text-[11px] text-zinc-400">
+                {drillHistory.map((h, i) => <li key={i}>{h.at} — {h.skill}: {h.score}, {h.totalMs}ms</li>)}
+              </ul>
+            </div>
+          )}
+          {replayPhase !== 'idle' && (
                       <div
                         className={`h-full transition-all ${
                           replayPhase === 'startup' ? 'bg-cyan-500/60'

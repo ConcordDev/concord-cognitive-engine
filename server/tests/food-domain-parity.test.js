@@ -1,6 +1,9 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerFoodActions from "../domains/food.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -89,10 +92,13 @@ describe("food.vision-identify", () => {
     assert.equal(r.ok, false);
   });
 
-  it("graceful fallback on vision error", async () => {
+  // Changed on purpose (Food step 1): a vision failure used to come back ok:true with "Vision
+  // unavailable" and 0 kcal, which looked like a result. It now says it failed.
+  it("a vision error is an honest failure, not a made-up result", async () => {
     const r = await call("vision-identify", ctxA, { imageDataUrl: "data:image/png;base64,iVBOR" });
-    assert.equal(r.ok, true);
-    assert.ok(["fallback", "llava-vision", "error"].includes(r.result.source));
+    if (r.ok) { assert.equal(r.result.source, "llava-vision"); return; }
+    assert.ok(["vision_unavailable", "vision_no_dish"].includes(r.error));
+    assert.ok(r.message);
   });
 });
 
@@ -153,14 +159,18 @@ describe("food.meal-plan-generate (real recipes or Spoonacular API)", () => {
     assert.equal(r.result.meals.length, 14);
   });
 
-  it("grocery list builds aisle groupings from real-recipe plan", async () => {
+  // CHANGED ON PURPOSE (Food step 5): the list used to be a fixed set of invented groceries.
+  // It is now built from the ingredients of the planned recipes only.
+  it("grocery list is built from the planned recipes' own ingredients", async () => {
     seedRecipes("user_a");
+    const STATE = globalThis._concordSTATE;
+    STATE.foodLens.recipes.get("user_a")[0].ingredients = [{ item: "yogurt", qty: 1, unit: "cup" }, { item: "honey", qty: 1, unit: "tbsp" }];
     await call("meal-plan-generate", ctxA, { startDate: "2026-05-18", days: 7, mealsPerDay: 3 });
     const r = call("grocery-list-build", ctxA, { startDate: "2026-05-18", days: 7 });
     assert.equal(r.ok, true);
-    assert.ok(r.result.byAisle.length >= 4);
-    assert.ok(r.result.byAisle.some((a) => a.aisle === "Produce"));
-    assert.ok(r.result.byAisle.some((a) => a.aisle === "Protein"));
+    const names = r.result.byAisle.flatMap((a) => a.items.map((i) => i.name)).sort();
+    assert.deepEqual(names, ["honey", "yogurt"]);
+    assert.ok(!r.result.byAisle.some((a) => a.aisle === "Protein"));
   });
 });
 

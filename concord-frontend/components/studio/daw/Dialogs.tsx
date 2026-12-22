@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { X, Loader2, Download, Wand2, History, Sparkles, RotateCcw, Check } from 'lucide-react';
+import { X, Loader2, Download, Wand2, History, Sparkles, RotateCcw, Check, Share2, Archive } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject, DAWTrack } from '@/lib/daw/types';
 import type { PcmAudio, ExportResult, ExportFormat } from '@/lib/daw/render';
-import { exportProject } from '@/lib/daw/render';
+import { exportProject, loopRange, rangeLabel, EXPORT_SAMPLE_RATES, MP3_SAMPLE_RATES } from '@/lib/daw/render';
+import { downloadBlob, zipFiles, canShareFiles, shareFiles, type NamedBlob } from '@/lib/daw/export-share';
 import { MP3_BITRATES, MP3_VBR_SUPPORTED, type Mp3Bitrate } from '@/lib/daw/mp3-encode';
 import { LOUDNESS_TARGETS } from '@/lib/daw/dsp/limiter';
-import type { LoudnessReport } from '@/lib/daw/dsp/loudness';
+import { SHORT_TERM_SECONDS, type LoudnessReport } from '@/lib/daw/dsp/loudness';
 import { autoMixAndMaster, type AutoMixResult } from '@/lib/daw/automix';
 import { studioTransport } from '@/lib/daw/studio-api';
 import { fromServerRecord, type VersionMeta } from '@/lib/daw/persistence';
@@ -36,28 +37,68 @@ export function Modal({ title, icon, onClose, children, wide }: { title: string;
   );
 }
 
-function download(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30000);
+const download = downloadBlob;
+
+/** "48 kHz", "88.2 kHz". */
+export function kHz(rate: number): string {
+  return `${Number((rate / 1000).toFixed(1))} kHz`;
+}
+
+/** The sample rate an export actually uses: MP3 falls back to 44.1 or 48 kHz. */
+export function effectiveExportRate(format: ExportFormat, rate: number): number {
+  if (format !== 'mp3') return rate;
+  return (MP3_SAMPLE_RATES as readonly number[]).includes(rate) ? rate : rate % 44100 === 0 ? 44100 : 48000;
+}
+
+/** Share files through the system share sheet, with a toast for the outcome. */
+async function shareWithToast(files: NamedBlob[], title: string): Promise<void> {
+  try {
+    const r = await shareFiles(files, title);
+    if (r === 'unsupported') showToast('info', 'This browser can’t share files. Download them instead.');
+  } catch (e) {
+    showToast('error', e instanceof Error ? `Share failed: ${e.message}` : 'Share failed');
+  }
+}
+
+/** Share the rendered mix to another app or a phone, where the browser can hand over files. */
+export function ShareMix({ mix, title }: { mix: NamedBlob; title: string }) {
+  return (
+    <button onClick={() => void shareWithToast([mix], title)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20" title="Send to your phone or another app" data-testid="studio-export-share">
+      <Share2 className="h-3 w-3" /> Share mix
+    </button>
+  );
+}
+
+/**
+ * Most desktop browsers can't hand files to other apps, so Share mix only shows
+ * on phones and a few browsers. Say so, and give the way that works here.
+ */
+export function ShareMixNote() {
+  return (
+    <p className="flex items-start gap-1 text-[10px] leading-relaxed text-zinc-500" data-testid="studio-export-share-note">
+      <Share2 className="mt-0.5 h-3 w-3 shrink-0" />
+      <span>Share mix shows on phones and browsers that can send files to other apps. On this one, save the mix to your library below, then make a link from Sounds › My library to open it on your phone.</span>
+    </p>
+  );
 }
 
 const fmt = (v: number, unit: string) => (Number.isFinite(v) ? `${v.toFixed(1)} ${unit}` : `-∞ ${unit}`);
 
+/** Shown in place of short-term max and range when the render is too short to measure them. */
+function NeedsSeconds() {
+  return <span className="text-zinc-500" title="Short-term loudness and loudness range are measured over 3-second windows.">needs {SHORT_TERM_SECONDS} s of audio</span>;
+}
+
 export function LoudnessTable({ r, label }: { r: LoudnessReport; label?: string }) {
+  const short = r.seconds !== undefined && r.seconds < SHORT_TERM_SECONDS;
   return (
     <div className="rounded-lg bg-black/30 p-2 text-[11px]" data-testid="studio-loudness-report">
       {label && <div className="mb-1 text-[10px] uppercase tracking-wide text-zinc-500">{label}</div>}
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 tabular-nums">
         <span className="text-zinc-500">Integrated</span><span>{fmt(r.integratedLufs, 'LUFS')}</span>
         <span className="text-zinc-500">True peak</span><span className={r.truePeakDbtp > -0.95 ? 'text-amber-300' : ''}>{fmt(r.truePeakDbtp, 'dBTP')}</span>
-        <span className="text-zinc-500">Loudness range</span><span>{fmt(r.lra, 'LU')}</span>
-        <span className="text-zinc-500">Short-term max</span><span>{fmt(r.shortTermMaxLufs, 'LUFS')}</span>
+        <span className="text-zinc-500">Loudness range</span><span>{short ? <NeedsSeconds /> : fmt(r.lra, 'LU')}</span>
+        <span className="text-zinc-500">Short-term max</span><span>{short ? <NeedsSeconds /> : fmt(r.shortTermMaxLufs, 'LUFS')}</span>
         <span className="text-zinc-500">Sample peak</span><span>{fmt(r.samplePeakDbfs, 'dBFS')}</span>
       </div>
     </div>
@@ -75,6 +116,11 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
   const [rate, setRate] = useState<number>(projectRate >= 48000 ? 48000 : 44100);
   const [targetId, setTargetId] = useState<string>('streaming');
   const [stems, setStems] = useState(false);
+  const [stemMode, setStemMode] = useState<'wet' | 'dry'>('wet');
+  const loop = loopRange(project);
+  const [rangeId, setRangeId] = useState<'song' | 'loop'>('song');
+  const range = rangeId === 'loop' ? loop : null;
+  const [zipping, setZipping] = useState(false);
   const [busy, setBusy] = useState<{ label: string; f: number } | null>(null);
   const [res, setRes] = useState<ExportResult | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -82,7 +128,7 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
   const target = LOUDNESS_TARGETS.find((t) => t.id === targetId) || null;
   const forced16 = target?.bitDepth === 16;
   const effDepth: 16 | 24 | 32 = forced16 ? 16 : format === 'flac' && bitDepth === 32 ? 24 : format === 'mp3' ? 16 : bitDepth;
-  const mp3Rate = rate === 48000 ? 48000 : 44100;
+  const mp3Rate = effectiveExportRate('mp3', rate);
 
   const cancel = () => { abortRef.current?.abort(); };
 
@@ -95,7 +141,7 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
     try {
       const key = [project.key, project.scale].filter(Boolean).join(' ');
       const r = await exportProject(project, getAudio(), {
-        format, bitDepth: effDepth, sampleRate: format === 'mp3' ? mp3Rate : rate, stems, bitrate,
+        format, bitDepth: effDepth, sampleRate: format === 'mp3' ? mp3Rate : rate, stems, stemMode, range, bitrate,
         tags: format === 'mp3' ? { title: project.title, artist: artist.trim() || undefined, bpm: project.bpm, key: key || undefined } : undefined,
         target: target ? { lufs: target.lufs, ceilingDb: target.ceilingDb } : null,
         signal: ctl.signal,
@@ -142,9 +188,16 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
           </label>
         )}
         <label>Sample rate
-          <select className={sel} value={rate} onChange={(e) => setRate(Number(e.target.value))}>
-            <option value={44100}>44.1 kHz{Math.round(projectRate) === 44100 ? ' (project)' : ''}</option>
-            <option value={48000}>48 kHz{Math.round(projectRate) === 48000 ? ' (project)' : ''}</option>
+          <select className={sel} value={format === 'mp3' ? mp3Rate : rate} onChange={(e) => setRate(Number(e.target.value))} data-testid="studio-export-rate">
+            {(format === 'mp3' ? MP3_SAMPLE_RATES : EXPORT_SAMPLE_RATES).map((r) => (
+              <option key={r} value={r}>{kHz(r)}{Math.round(projectRate) === r ? ' (project)' : ''}</option>
+            ))}
+          </select>
+        </label>
+        <label>Range
+          <select className={sel} value={range ? 'loop' : 'song'} onChange={(e) => setRangeId(e.target.value as 'song' | 'loop')} data-testid="studio-export-range">
+            <option value="song">Whole song</option>
+            <option value="loop" disabled={!loop}>{loop ? `Loop (${rangeLabel(project, loop)})` : 'Loop (set a loop first)'}</option>
           </select>
         </label>
         <label>Loudness
@@ -158,7 +211,15 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
             <input className={sel} value={artist} onChange={(e) => setArtist(e.target.value)} placeholder="Artist" aria-label="MP3 artist" data-testid="studio-export-artist" />
           </label>
         )}
-        <label className="col-span-2 flex items-center gap-2"><input type="checkbox" checked={stems} onChange={(e) => setStems(e.target.checked)} /> Also export stems (one file per track, same processing, no master limiter)</label>
+        <label className="col-span-2 flex items-center gap-2"><input type="checkbox" checked={stems} onChange={(e) => setStems(e.target.checked)} data-testid="studio-export-stems" /> Also export stems (one file per track, no master limiter, all the same length)</label>
+        {stems && (
+          <label className="col-span-2">Stem effects
+            <select className={sel} value={stemMode} onChange={(e) => setStemMode(e.target.value as 'wet' | 'dry')} data-testid="studio-export-stem-mode">
+              <option value="wet">With effects, sends and bus routing (as you hear it)</option>
+              <option value="dry">Dry (no effects, no sends, no bus) for mixing elsewhere</option>
+            </select>
+          </label>
+        )}
       </div>
       <p className="mt-2 text-[10px] leading-relaxed text-zinc-500">
         Rendered offline through the same engine as playback (32-bit float). MP3 is encoded with lamejs (LGPL-3.0) on a background thread at {MP3_BITRATES.join('/')} kbps CBR, 44.1 or 48 kHz, stereo, with ID3 title, artist, BPM and key.
@@ -176,8 +237,27 @@ export function ExportDialog({ project, getAudio, onClose }: { project: DAWProje
           <LoudnessTable r={res.mix.report} label={`${res.mix.name}${target ? ` · gain ${res.gainDb >= 0 ? '+' : ''}${res.gainDb.toFixed(1)} dB · limiter ${res.limiterDb.toFixed(1)} dB` : ''}`} />
           <div className="flex flex-wrap gap-2">
             <button onClick={() => download(res.mix.name, res.mix.blob)} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20"><Download className="h-3 w-3" /> Download mix</button>
-            {res.stems.length > 0 && <button onClick={() => res.stems.forEach((s, i) => setTimeout(() => download(s.name, s.blob), i * 400))} className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20"><Download className="h-3 w-3" /> Download {res.stems.length} stems</button>}
+            {res.stems.length > 0 && (
+              <button
+                onClick={() => void (async () => {
+                  setZipping(true);
+                  try {
+                    const zipName = res.mix.name.replace(/\.[^.]+$/, '') + '_stems.zip';
+                    download(zipName, await zipFiles([res.mix, ...res.stems]));
+                  } catch (e) {
+                    showToast('error', e instanceof Error ? `Zip failed: ${e.message}` : 'Zip failed');
+                  } finally { setZipping(false); }
+                })()}
+                disabled={zipping}
+                className="flex items-center gap-1 rounded bg-white/10 px-3 py-1.5 text-xs hover:bg-white/20 disabled:opacity-60"
+                data-testid="studio-export-zip"
+              >
+                {zipping ? <Loader2 className="h-3 w-3 animate-spin" /> : <Archive className="h-3 w-3" />} Mix and {res.stems.length} stems as one zip
+              </button>
+            )}
+            {canShareFiles([res.mix]) && <ShareMix mix={res.mix} title={project.title} />}
           </div>
+          {!canShareFiles([res.mix]) && <ShareMixNote />}
           {res.stems.length > 0 && (
             <ul className="max-h-32 overflow-y-auto text-[10px] text-zinc-400">
               {res.stems.map((s) => <li key={s.name} className="flex justify-between"><button className="truncate hover:text-white" onClick={() => download(s.name, s.blob)}>{s.name}</button><span className="tabular-nums">{fmt(s.report.integratedLufs, 'LUFS')} · {fmt(s.report.truePeakDbtp, 'dBTP')}</span></li>)}
@@ -411,12 +491,25 @@ const GENRES = ['lofi', 'pop', 'hiphop', 'edm', 'rock', 'jazz', 'ambient'];
 export function AskProducerDialog({ project, onAddTracks, onClose }: { project: DAWProject; onAddTracks: (tracks: DAWTrack[], presets: DAWProject['synthPresets']) => void; onClose: () => void }) {
   const [genre, setGenre] = useState(project.genre && GENRES.includes(project.genre) ? project.genre : 'lofi');
   const [bars, setBars] = useState(8);
+  const [prompt, setPrompt] = useState('');
+  const [seed, setSeed] = useState('');
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
     let tmpId: string | null = null;
     try {
-      const r = await lensRun<{ project: { id: string } }>('studio', 'compose', { genre, title: `${project.title} idea`, key: project.key, scale: project.scale === 'major' ? 'major' : 'minor', bpm: project.bpm, bars });
+      const promptText = prompt.trim();
+      const seedNum = seed.trim() === '' ? undefined : Number(seed);
+      const r = await lensRun<{ project: { id: string } }>('studio', 'compose', {
+        genre,
+        title: (promptText || `${project.title} idea`).slice(0, 80),
+        key: project.key,
+        scale: project.scale === 'major' ? 'major' : 'minor',
+        bpm: project.bpm,
+        bars,
+        ...(promptText ? { prompt: promptText } : {}),
+        ...(seedNum !== undefined && Number.isFinite(seedNum) ? { seed: seedNum } : {}),
+      });
       tmpId = r.data.result?.project?.id || null;
       if (!r.data.ok || !tmpId) throw new Error(r.data.error || 'The producer could not write an idea');
       const rec = await studioTransport.get(tmpId);
@@ -438,10 +531,14 @@ export function AskProducerDialog({ project, onAddTracks, onClose }: { project: 
   };
   return (
     <Modal title="Ask Producer" icon={<Sparkles className="h-4 w-4 text-amber-300" />} onClose={onClose}>
-      <p className="text-xs text-zinc-400">Get a starting idea (chords, bass, melody, drums) in {project.key} {project.scale} at {project.bpm} BPM, added as new tracks you can edit or delete.</p>
+      <p className="text-xs text-zinc-400">Get a starting idea (chords, bass, melody, drums) in {project.key} {project.scale} at {project.bpm} BPM, added as new tracks you can edit or delete. Describe it in your own words; leave the seed blank for a fresh variation, or pin one to reproduce the same idea.</p>
+      <div className="mt-3 text-xs">
+        <label>Prompt<input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. dark lofi for studying" maxLength={200} className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
+      </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <label>Style<select value={genre} onChange={(e) => setGenre(e.target.value)} className="mt-1 w-full rounded bg-black/40 px-2 py-1">{GENRES.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         <label>Length<select value={bars} onChange={(e) => setBars(Number(e.target.value))} className="mt-1 w-full rounded bg-black/40 px-2 py-1">{[4, 8, 16].map((b) => <option key={b} value={b}>{b} bars</option>)}</select></label>
+        <label>Seed<input value={seed} onChange={(e) => setSeed(e.target.value)} placeholder="Random" inputMode="numeric" className="mt-1 w-full rounded bg-black/40 px-2 py-1" /></label>
       </div>
       <button onClick={() => void go()} disabled={busy} className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500/80 py-2 text-sm font-medium text-black disabled:opacity-60">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Write an idea</button>
     </Modal>

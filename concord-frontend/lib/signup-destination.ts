@@ -1,7 +1,12 @@
 import { validateReturnTo } from './return-to';
 
-/** CB-1596: a new account lands in Chat unless it came from somewhere. */
-export const SIGNUP_LANDING = '/lenses/chat';
+/**
+ * A new account lands on the Dashboard unless it came from somewhere: one
+ * input ("What do you want to make today?") and real made things, instead
+ * of an empty conversation. (Was Chat under CB-1596; owner changed it
+ * 2026-12-10.)
+ */
+export const SIGNUP_LANDING = '/hub';
 
 export function signupDestination(from: string | null | undefined): string {
   return from ? validateReturnTo(from) : SIGNUP_LANDING;

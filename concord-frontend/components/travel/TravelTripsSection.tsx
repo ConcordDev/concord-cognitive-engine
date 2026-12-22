@@ -73,7 +73,7 @@ export function TravelTripsSection() {
           const active = tab === t.id;
           return (
             <button key={t.id} type="button" onClick={() => setTab(t.id)}
-              className={cn('flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-sky-500',
+              className={cn('flex min-h-10 items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-t-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-sky-500',
                 active ? 'bg-zinc-900 text-sky-300 border-x border-t border-zinc-800' : 'text-zinc-400 hover:text-zinc-200')}>
               <Icon className="w-3.5 h-3.5" /> {t.label}
             </button>

@@ -118,25 +118,38 @@ export function buildRoutePlan(tracks: RouteTrack[]): RoutePlan {
 export function audibleIds(tracks: RouteTrack[]): Set<string> {
   const byId = new Map(tracks.map((t) => [t.id, t]));
   const sources = tracks.filter((t) => t.type !== 'master' && t.type !== 'bus' && !t.vca);
-  const anySolo = sources.some((t) => t.solo);
+  /** Buses a track's audio passes through on its way to master. */
+  const chainOf = (t: RouteTrack): string[] => {
+    const out: string[] = [];
+    let cursor = outputDest(t, byId).destId;
+    for (let i = 0; i < 16 && cursor !== 'master'; i++) {
+      out.push(cursor);
+      const bus = byId.get(cursor);
+      if (!bus) break;
+      cursor = outputDest(bus, byId).destId;
+    }
+    return out;
+  };
+  const chains = new Map(sources.map((t) => [t.id, chainOf(t)]));
+  // A soloed group bus solos what plays through it. A soloed bus that no
+  // track outputs into (a return) stays solo-safe, as before.
+  const fed = new Set<string>();
+  for (const c of chains.values()) c.forEach((id) => fed.add(id));
+  const soloBuses = new Set(tracks.filter((t) => t.type === 'bus' && !t.vca && t.solo && !t.mute && fed.has(t.id)).map((t) => t.id));
+  const soloed = (t: RouteTrack) => !!t.solo || (chains.get(t.id) || []).some((id) => soloBuses.has(id));
+  const anySolo = sources.some((t) => soloed(t));
   const keepBus = new Set<string>();
   if (anySolo) {
     for (const t of sources) {
-      if (!t.solo || t.mute) continue;
-      let cursor = outputDest(t, byId).destId;
-      for (let i = 0; i < 16 && cursor !== 'master'; i++) {
-        keepBus.add(cursor);
-        const bus = byId.get(cursor);
-        if (!bus) break;
-        cursor = outputDest(bus, byId).destId;
-      }
+      if (!soloed(t) || t.mute) continue;
+      for (const id of chains.get(t.id) || []) keepBus.add(id);
     }
   }
   const out = new Set<string>();
   for (const t of tracks) {
     if (t.type === 'master' || t.mute) continue;
     if (t.vca) continue;
-    if (!anySolo || t.solo || (t.type === 'bus' && keepBus.has(t.id))) out.add(t.id);
+    if (!anySolo || (t.type !== 'bus' && soloed(t)) || (t.type === 'bus' && (keepBus.has(t.id) || !!t.solo))) out.add(t.id);
   }
   return out;
 }

@@ -102,7 +102,7 @@ export function ChatWorkspaceMenu({
               {[
                 { key: 'context', icon: Eye, label: 'View context', hint: 'working set', onClick: onViewContext },
                 { key: 'tools', icon: Sparkles, label: 'Tool palette', hint: '⌘.', onClick: onToolPalette },
-                { key: 'search', icon: Search, label: 'Search chats', hint: '⌘K', onClick: onSearchChats },
+                { key: 'search', icon: Search, label: 'Search chats', hint: '⇧⌘K', onClick: onSearchChats },
                 { key: 'projects', icon: FolderOpen, label: 'Projects', active: !!activeProject, dot: 'bg-[var(--nb-blue,#22d3ee)]', onClick: onProjects },
                 { key: 'prompts', icon: BookOpen, label: 'Prompt library', onClick: onPrompts },
                 { key: 'schedule', icon: Clock, label: 'Scheduled tasks', onClick: onSchedule },

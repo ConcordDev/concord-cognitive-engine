@@ -1,13 +1,13 @@
-// CB-1507 item 5 — the replica read-only allowlist, widened and kept
-// in sync across its two copies (server/lib/read-replica-allowlist.js
-// and engines/concord-read-router/main.go), plus the router's new
-// fall-back-to-writer on a replica 5xx reply.
-//
-// The widening set is exactly the handlers read whole and confirmed
-// pure-read for this item; the audited-and-excluded endpoints are
-// pinned OUT below so a later "helpful" widening has to argue with
-// this file. The sync assertion extracts both pattern sets from
-// source and compares them — the lists drifting apart fails here.
+// GB-1847 (B6, §6-flagged fixer-authored gate): the DTU-store routes come
+// OFF the replica allowlist — the replica skips initDTUStore (server.js
+// READ_REPLICA guard), so any read of STATE.dtus is wrong on it (live:
+// :5050/api/status counts.dtus 1190 vs :5057/:5051 2). /api/status and the
+// DTU routes move from admitted to rejected, /api/definitions joins them
+// (its handlers read the DTU store via userVisibleDTUs -> dtusArray), and
+// the two copies stay in sync (the sync assertion below pins the Go side).
+// Kept on the replica by handler audit (no STATE.dtus reads): /api/health/*,
+// /api/time, /api/llm/status, /api/auth/me, /api/auth/2fa/status, feeds,
+// marketplace, worlds, cities.
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -25,9 +25,41 @@ const NEW_SAFE = [
   "/api/health/db",
   "/api/health/ws",
   "/api/health/deep",
-  "/api/status",
   "/api/llm/status",
   "/api/time",
+];
+// GB-1847: DTU-store routes that must go to the writer, never the replica.
+// /api/status and /api/dtus were admitted under CB-1507 item 5; the replica
+// skips initDTUStore, so their STATE.dtus reads are wrong on it.
+const GB1847_OFF_REPLICA = [
+  "/api/status",
+  "/api/dtus",
+  "/api/dtus/stats",
+  "/api/dtus/shadow",
+  "/api/dtus/shadow/pending",
+  "/api/dtus/promotion/queue",
+  "/api/dtus/dtu_abc123",
+  "/api/dtu_view/dtu_abc123",
+  "/api/dtu/dtu_abc123/export",
+  "/api/dtu/dtu_abc123/verify-container",
+  "/api/megas",
+  "/api/hypers",
+  "/api/definitions",
+  "/api/definitions/term-x",
+];
+// Routes kept on the replica by the GB-1847 handler audit (no STATE.dtus
+// reads): feeds and marketplace patterns read no DTU-store accessor, and
+// worlds/cities stay per the ask.
+const GB1847_STAYS = [
+  "/api/feeds",
+  "/api/feeds/health",
+  "/api/feeds/domains",
+  "/api/marketplace/stats",
+  "/api/marketplace/browse",
+  "/api/worlds",
+  "/api/worlds/current",
+  "/api/cities",
+  "/api/cities/home",
 ];
 const STILL_OUT = [
   "/api/metrics",               // ensureOrganRegistry/ensureQueues lazy-init
@@ -36,7 +68,6 @@ const STILL_OUT = [
   "/api/auth/csrf-token",       // issues a cookie
   "/api/worlds/x/nodes",        // DANGER: seedWorldContent INSERT
   "/api/worlds/x/buildings",    // DANGER: seedWorldContent INSERT
-  "/api/dtus",                  // (control: this one is IN — asserted separately)
 ];
 
 describe("the widened allowlist (JS gate)", () => {
@@ -46,11 +77,24 @@ describe("the widened allowlist (JS gate)", () => {
       assert.equal(isReadSafe("HEAD", p), true, `HEAD ${p} is read-safe`);
       assert.equal(isReadSafe("POST", p), false, `POST ${p} is never read-safe`);
     }
-    assert.equal(isReadSafe("GET", "/api/dtus"), true, "control: a pre-existing safe path still passes");
   });
   it("keeps the audited-and-excluded endpoints out", () => {
-    for (const p of STILL_OUT.slice(0, -1)) {
+    for (const p of STILL_OUT) {
       assert.equal(isReadSafe("GET", p), false, `GET ${p} stays off the replica`);
+    }
+  });
+});
+
+describe("GB-1847: DTU-store reads go to the writer, never the replica", () => {
+  it("rejects every DTU-store route for GET and HEAD", () => {
+    for (const p of GB1847_OFF_REPLICA) {
+      assert.equal(isReadSafe("GET", p), false, `GET ${p} must go to the writer`);
+      assert.equal(isReadSafe("HEAD", p), false, `HEAD ${p} must go to the writer`);
+    }
+  });
+  it("keeps the audited non-DTU routes on the replica", () => {
+    for (const p of GB1847_STAYS) {
+      assert.equal(isReadSafe("GET", p), true, `GET ${p} stays on the replica`);
     }
   });
 });

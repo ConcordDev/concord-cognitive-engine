@@ -43,6 +43,15 @@ export function DTUPickerModal({
   const [activeFilter, setActiveFilter] = useState<FilterMode>(filter);
   const { user } = useAuth();
   const userId = user?.id;
+  // dtu.create stamps ownerId from actor.userId (the username) while the
+  // session id is the UUID — the same id-form mismatch the server's
+  // viewerIdFormsFromCtx covers (FIX-platform-001). Accept either form, or
+  // every username-stamped row is filtered out client-side even after the
+  // server returns it (FIX-srs-004 client leg).
+  const viewerForms = useMemo(
+    () => [user?.id, user?.username].filter((f): f is string => !!f),
+    [user?.id, user?.username]
+  );
   const mineQuery = useQuery({
     queryKey: ['dtu-picker', 'mine', lens || 'studio'],
     enabled: scope === 'mine',
@@ -65,12 +74,14 @@ export function DTUPickerModal({
   const isLoading = scope === 'mine' ? mineQuery.isLoading : contextLoading;
 
   const filtered = useMemo(() => {
+    const isOwner = (owner: unknown) =>
+      typeof owner === 'string' && viewerForms.includes(owner);
     const owned = scope === 'mine' && userId
-      ? source.filter((d) => dtuOwnerId(d) === userId)
+      ? source.filter((d) => isOwner(dtuOwnerId(d)))
       : source;
     const base = owned.filter((d) => {
       if (activeFilter === 'user') {
-        return d.ownerId === userId || d.meta?.createdBy === userId;
+        return isOwner(d.ownerId) || isOwner(d.meta?.createdBy);
       }
       if (activeFilter === 'purchased') {
         return !!(d.meta as Record<string, unknown> | undefined)?.purchasedFrom;
@@ -85,7 +96,7 @@ export function DTUPickerModal({
         d.domain?.toLowerCase().includes(q) ||
         d.tags?.some((t) => t.toLowerCase().includes(q))
     );
-  }, [source, scope, activeFilter, userId, search]);
+  }, [source, scope, activeFilter, userId, viewerForms, search]);
 
   function handleSelect(dtu: DTU) {
     emitEvent('dtu:selected', { dtu, lens });

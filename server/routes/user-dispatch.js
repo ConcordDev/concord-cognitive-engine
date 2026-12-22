@@ -15,6 +15,7 @@
 import { Router } from "express";
 import { asyncHandler } from "../lib/async-handler.js";
 import logger from "../logger.js";
+import { requireRecordOwner } from "../lib/lens-authz.js";
 
 const ALLOWED_ACTIONS = new Set([
   // Agent operations
@@ -44,6 +45,18 @@ async function loadModule(path) {
   }
 }
 
+// Hypothesis changes need the hypothesis's owner (or an admin). The caller
+// comes from the session, never from the request body.
+const HYPO_MUTATIONS = new Set([
+  "hypothesis-evidence", "hypo-evidence", "hypothesis-test", "hypo-test",
+  "hypothesis-confirm", "hypo-confirm", "hypothesis-reject", "hypo-reject",
+  "hypothesis-refine", "hypo-refine",
+]);
+function ctxFromReq(req) {
+  const u = req.user || {};
+  return { actor: { userId: u.id || u.userId || null, role: u.role, isAdmin: u.role === "admin" || u.isAdmin === true } };
+}
+
 export function createUserDispatchRouter({ STATE } = {}) {
   const router = Router();
 
@@ -64,6 +77,15 @@ export function createUserDispatchRouter({ STATE } = {}) {
     }
 
     let result;
+
+    if (HYPO_MUTATIONS.has(action) && target) {
+      const engine = await loadModule("../emergent/hypothesis-engine.js");
+      const existing = engine?.getHypothesis?.(target);
+      if (existing) {
+        const ok = requireRecordOwner(ctxFromReq(req), existing);
+        if (!ok.ok) return res.status(ok.reason === "auth_required" ? 401 : 403).json({ ok: false, error: ok.reason, reason: ok.reason });
+      }
+    }
 
     // ── Agent operations ──────────────────────────────────────────────────────
 
@@ -187,7 +209,7 @@ export function createUserDispatchRouter({ STATE } = {}) {
       if (!mod) return res.json({ ok: false, error: "hypothesis-engine not available" });
       const statement = target || data?.statement;
       if (!statement) return res.status(400).json({ ok: false, error: "statement required" });
-      result = mod.proposeHypothesis(statement, data?.domain, data?.priority);
+      result = mod.proposeHypothesis(statement, data?.domain, data?.priority, { ownerId: ctxFromReq(req).actor.userId });
     }
 
     else if (action === "hypothesis-list" || action === "hypotheses") {

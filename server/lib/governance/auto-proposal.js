@@ -108,6 +108,21 @@ export function postAutoProposal({ db, kind, title, body, evidence = {}, suggest
   }
 
   // Always log a DTU so the chain is auditable even without a table.
+  // The same finding re-posted by a later sweep updates nothing and adds no
+  // second "Untitled" auto_proposal DTU: one row per kind + title.
+  if (db) {
+    try {
+      const dup = db.prepare(`
+        SELECT id FROM dtus
+         WHERE type = 'auto_proposal' AND creator_id = 'system'
+           AND json_extract(data, '$.proposal.kind') = ?
+           AND json_extract(data, '$.proposal.title') = ?
+         LIMIT 1
+      `).get(proposal.kind, proposal.title);
+      if (dup?.id) return { ok: true, proposalId, dtuId: dup.id, kind, proposal, duplicate: true };
+    } catch (_e) { /* dedupe best-effort */ }
+  }
+  // Always log a DTU so the chain is auditable even without a table.
   if (db) {
     try {
       const dtuColExists = db.prepare(
@@ -115,11 +130,12 @@ export function postAutoProposal({ db, kind, title, body, evidence = {}, suggest
       ).get();
       if (dtuColExists) {
         db.prepare(`
-          INSERT INTO dtus (id, type, creator_id, data,
+          INSERT INTO dtus (id, type, title, creator_id, data,
             created_at, updated_at)
-          VALUES (?, 'auto_proposal', 'system', ?, ?, ?)
+          VALUES (?, 'auto_proposal', ?, 'system', ?, ?, ?)
         `).run(
           dtuId,
+          proposal.title,
           JSON.stringify({ proposal, evidence }),
           proposal.created_at, proposal.created_at,
         );

@@ -28,27 +28,32 @@ export interface RouteOptimization {
   stops: OptimizedStop[];
 }
 
+const MAX_STOPS = 10;
+
 export function RouteOptimizer() {
   const [stops, setStops] = useState<string[]>(['', '']);
   const [startTime, setStartTime] = useState('08:00');
   const [vehicleType, setVehicleType] = useState<'car' | 'van' | 'truck' | 'ev'>('van');
   const [result, setResult] = useState<RouteOptimization | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   function updateStop(i: number, v: string) {
     setStops(prev => prev.map((s, idx) => idx === i ? v : s));
   }
-  function addStop() { setStops(prev => [...prev, '']); }
+  function addStop() { setStops(prev => (prev.length >= MAX_STOPS ? prev : [...prev, ''])); }
   function removeStop(i: number) { setStops(prev => prev.filter((_, idx) => idx !== i)); }
 
   async function optimize() {
     const cleaned = stops.map(s => s.trim()).filter(Boolean);
     if (cleaned.length < 2) return;
     setLoading(true);
+    setError(null);
     try {
       const res = await lensRun({ domain: 'logistics', action: 'route-optimize', input: { stops: cleaned, startTime, vehicleType } });
-      setResult(res.data?.result as RouteOptimization || null);
-    } catch (e) { console.error(e); }
+      if (res.data?.ok === false) { setResult(null); setError((res.data?.message as string) || (res.data?.error as string) || 'Could not plan that route.'); }
+      else setResult(res.data?.result as RouteOptimization || null);
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not plan that route.'); }
     finally { setLoading(false); }
   }
 
@@ -79,7 +84,9 @@ export function RouteOptimizer() {
                 )}
               </div>
             ))}
-            <button onClick={addStop} className="text-[10px] text-cyan-300 hover:text-cyan-100">+ add stop</button>
+            <button onClick={addStop} disabled={stops.length >= MAX_STOPS} className="text-[10px] text-cyan-300 hover:text-cyan-100 disabled:opacity-50">+ add stop</button>
+            <p className="text-[10px] text-gray-400">Up to {MAX_STOPS} stops. Each address is looked up on the free map service, which allows one lookup a second.</p>
+            {error && <p role="alert" className="text-[11px] text-red-300">{error}</p>}
           </div>
           <button onClick={optimize} disabled={loading} className="w-full py-2 rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 disabled:opacity-50">
             {loading ? <Loader2 className="w-4 h-4 animate-spin inline" /> : 'Optimize route'}

@@ -574,7 +574,11 @@ function InvoiceRow({ invoice, onPaid }: { invoice: Invoice; onPaid: () => void 
   const [method, setMethod] = useState('card');
   const [due, setDue] = useState(invoice.dueDate || '');
   const [dueErr, setDueErr] = useState<string | null>(null);
+  const [lines, setLines] = useState(invoice.lineItems || []);
+  const [linesErr, setLinesErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // FIX-welding-011: keep the editable lines in sync with the reloaded invoice.
+  useEffect(() => { setLines(invoice.lineItems || []); }, [invoice.id, invoice.amount]);
   const bumpOps = useContext(OpsRefreshCtx);
   const pay = async () => {
     const n = Number(amt);
@@ -591,6 +595,15 @@ function InvoiceRow({ invoice, onPaid }: { invoice: Invoice; onPaid: () => void 
     bumpOps();
     onPaid();
   };
+  const linesChanged = JSON.stringify(lines) !== JSON.stringify(invoice.lineItems || []);
+  const saveLines = async () => {
+    setBusy(true);
+    setLinesErr(null);
+    const r = await lensRun('welding', 'invoice-update', { invoiceId: invoice.id, lineItems: lines.map((li) => ({ description: li.description, quantity: Number(li.quantity) || 0, unitPrice: Number(li.unitPrice) || 0, kind: li.kind })) });
+    if (!r.data?.ok) setLinesErr(r.data?.error || 'Could not save the invoice lines.');
+    setBusy(false);
+    if (r.data?.ok) onPaid();
+  };
   const saveDue = async () => {
     setBusy(true);
     setDueErr(null);
@@ -605,12 +618,30 @@ function InvoiceRow({ invoice, onPaid }: { invoice: Invoice; onPaid: () => void 
         <div className="min-w-0">
           <div className="truncate text-[12px] font-medium text-white">{invoice.invoiceNumber} · {invoice.title || invoice.client}</div>
           <div className="text-[10px] text-zinc-400">due {invoice.dueDate}{invoice.overdue ? ' · OVERDUE' : ''}</div>
-          {invoice.lineItems && invoice.lineItems.length > 0 && (
+          {invoice.status === 'paid' && invoice.lineItems && invoice.lineItems.length > 0 && (
             <ul className="mt-1 space-y-0.5 text-[10px] text-zinc-400">
               {invoice.lineItems.map((li, i) => (
                 <li key={i}>{li.description} · {li.quantity} × {fmt(li.unitPrice)}</li>
               ))}
             </ul>
+          )}
+          {invoice.status !== 'paid' && (
+            <div className="mt-1.5 space-y-1">
+              <div className="text-[10px] uppercase tracking-wider text-zinc-400">Invoice lines</div>
+              {lines.map((li, i) => (
+                <div key={i} className="grid grid-cols-[1fr_64px_80px_28px] gap-1">
+                  <input aria-label={`Line ${i + 1} description`} value={li.description} onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, description: e.target.value } : x))} className={`${inputCls}`} />
+                  <input aria-label={`Line ${i + 1} quantity`} type="number" min={0} value={li.quantity} onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, quantity: Number(e.target.value) || 0 } : x))} className={`${inputCls} font-mono`} />
+                  <input aria-label={`Line ${i + 1} unit price`} type="number" min={0} step="0.01" value={li.unitPrice} onChange={(e) => setLines((ls) => ls.map((x, idx) => idx === i ? { ...x, unitPrice: Number(e.target.value) || 0 } : x))} className={`${inputCls} font-mono`} />
+                  <button aria-label={`Remove line ${i + 1}`} type="button" onClick={() => setLines((ls) => ls.filter((_, idx) => idx !== i))} className="rounded border border-zinc-800 text-zinc-400 hover:text-rose-300"><Trash2 className="mx-auto h-3 w-3" /></button>
+                </div>
+              ))}
+              <div className="flex items-center gap-1.5">
+                <button type="button" className={ghostBtn} onClick={() => setLines((ls) => [...ls, { description: '', quantity: 1, unitPrice: 0, kind: 'material' }])}>Add line</button>
+                <button type="button" className={ghostBtn} onClick={saveLines} disabled={busy || !linesChanged}>Save lines</button>
+                {linesErr && <span className="text-[10px] text-rose-400">{linesErr}</span>}
+              </div>
+            </div>
           )}
         </div>
         <div className="flex items-center gap-2">

@@ -40,3 +40,12 @@ export function gainPoints(points: AutoPoint[], from: number, to: number, dbToGa
   if (beats[beats.length - 1] < to) beats.push(to);
   return beats.map((beat) => ({ beat, gain: Math.max(1e-5, dbToGain(valueAtBeat(points, beat))) }));
 }
+
+/** Samples of any lane, passed through `map` (the knob value → the audio parameter's value). */
+export function sampleLane(points: AutoPoint[], from: number, to: number, map: (v: number) => number, step = 0.0625): Array<{ beat: number; value: number }> {
+  if (!(to > from)) return [];
+  const beats = [from];
+  for (let b = from + step; b < to; b += step) beats.push(b);
+  if (beats[beats.length - 1] < to) beats.push(to);
+  return beats.map((beat) => ({ beat, value: map(valueAtBeat(points, beat)) }));
+}

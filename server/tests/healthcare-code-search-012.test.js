@@ -21,6 +21,11 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import registerHealthcareActions from "../domains/healthcare.js";
+import { __setPublicFetchTestTransport } from "../lib/public-fetch.js";
+
+// cpt-search goes through the SSRF-guarded fetchPublicUrl; route its
+// transport to the globalThis.fetch stub this file installs.
+__setPublicFetchTestTransport((url, init) => globalThis.fetch(url, init));
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }

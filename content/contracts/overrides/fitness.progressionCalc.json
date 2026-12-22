@@ -14,7 +14,7 @@
   ],
   "fuzz_cases": [
     { "input": { "artifact": { "data": { "exercises": [{ "name": "squat", "weight": 100, "reps": 5, "rpe": 6 }] } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "exercises": [{ "name": "x", "weight": "1e999", "reps": "Infinity", "rpe": "NaN" }] } } }, "expect": { "ok": true } },
+    { "input": { "artifact": { "data": { "exercises": [{ "name": "x", "weight": "1e999", "reps": "Infinity", "rpe": "NaN" }] } } }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "artifact": { "data": { "exercises": [] } } }, "expect": { "ok": true } },
     { "input": {}, "expect": { "ok": true } }
   ],

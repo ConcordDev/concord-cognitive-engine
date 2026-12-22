@@ -14,6 +14,8 @@
  * skips if already present.
  */
 
+import { materialCounts, consumeMaterial, addInventoryItem } from "./starter-inventory.js";
+
 const STARTER_RECIPES = [
   {
     id: "recipe_wooden_sword",
@@ -267,21 +269,9 @@ export function executeStarterCraft(db, userId, recipeId) {
   const recipe = STARTER_RECIPES.find(r => r.id === recipeId);
   if (!recipe) return { ok: false, error: "recipe_not_found" };
 
-  // Count available materials per type.
-  const have = {};
-  const allMaterials = db.prepare(`
-    SELECT id, data FROM dtus
-    WHERE creator_id = ? AND type = 'material'
-  `).all(userId);
-  const byType = new Map(); // type -> [{ id }]
-  for (const row of allMaterials) {
-    let parsed; try { parsed = JSON.parse(row.data); } catch { continue; }
-    const t = parsed.type;
-    if (!t) continue;
-    if (!byType.has(t)) byType.set(t, []);
-    byType.get(t).push({ id: row.id });
-    have[t] = (have[t] || 0) + 1;
-  }
+  // Count available materials per type from player_inventory (plus any
+  // legacy material DTUs not yet copied there).
+  const have = materialCounts(db, userId);
 
   // Verify all ingredients are available.
   const missing = [];
@@ -299,10 +289,7 @@ export function executeStarterCraft(db, userId, recipeId) {
   try {
     db.transaction(() => {
       for (const ing of recipe.ingredients) {
-        const list = byType.get(ing.type) || [];
-        const consume = list.slice(0, ing.quantity);
-        const stmt = db.prepare("DELETE FROM dtus WHERE id = ?");
-        for (const item of consume) stmt.run(item.id);
+        consumeMaterial(db, userId, ing.type, ing.quantity);
       }
       outputId = `craft_${userId.slice(0, 8)}_${recipe.output.type}_${Date.now()}`;
       const outputType = recipe.output.type === "material" ? "material"
@@ -310,11 +297,16 @@ export function executeStarterCraft(db, userId, recipeId) {
         : recipe.output.type === "armor" ? "armor"
         : recipe.output.type === "weapon" ? "weapon"
         : "item";
-      db.prepare(`INSERT INTO dtus (id, type, title, creator_id, data, created_at)
-                  VALUES (?, ?, ?, ?, ?, ?)`)
-        .run(outputId, outputType, recipe.output.name, userId,
-             JSON.stringify({ ...recipe.output, craftedFrom: recipeId }),
-             Math.floor(Date.now() / 1000));
+      if (outputType === "material") {
+        // A crafted material is a supply: stack it in player_inventory.
+        addInventoryItem(db, userId, "iron_ingot", recipe.output.name, 1);
+      } else {
+        db.prepare(`INSERT INTO dtus (id, type, title, creator_id, data, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?)`)
+          .run(outputId, outputType, recipe.output.name, userId,
+               JSON.stringify({ ...recipe.output, craftedFrom: recipeId }),
+               Math.floor(Date.now() / 1000));
+      }
     })();
   } catch (e) {
     return { ok: false, error: String(e.message || e) };
@@ -327,16 +319,7 @@ export function executeStarterCraft(db, userId, recipeId) {
  * have all materials for.
  */
 export function listStarterRecipesForPlayer(db, userId) {
-  const have = {};
-  if (db && userId) {
-    const allMaterials = db.prepare(`
-      SELECT data FROM dtus WHERE creator_id = ? AND type = 'material'
-    `).all(userId);
-    for (const row of allMaterials) {
-      let parsed; try { parsed = JSON.parse(row.data); } catch { continue; }
-      if (parsed.type) have[parsed.type] = (have[parsed.type] || 0) + 1;
-    }
-  }
+  const have = db && userId ? materialCounts(db, userId) : {};
   return STARTER_RECIPES.map(r => {
     const missing = r.ingredients.filter(ing => (have[ing.type] || 0) < ing.quantity);
     return { ...r, craftable: missing.length === 0, missing };
@@ -352,25 +335,21 @@ export function grantStarterInventoryToUser(db, userId) {
   if (!userId) return { ok: false, error: "user_id_required" };
   const granted = [];
   try {
-    for (const item of STARTER_INVENTORY) {
-      // Check if user has any rows for this resource type.
-      const existing = db.prepare(`SELECT COUNT(*) as n FROM dtus
-                                   WHERE creator_id = ?
-                                     AND type = 'material'
-                                     AND title = ?`).get(userId, item.name);
-      if (existing && existing.n > 0) continue;
-      // Insert N material DTUs.
-      for (let i = 0; i < item.quantity; i++) {
-        const id = `mat_${userId.slice(0, 8)}_${item.type}_${Date.now()}_${i}`;
+    db.transaction(() => {
+      for (const item of STARTER_INVENTORY) {
+        // Idempotent per resource: skip if the account already holds it in
+        // player_inventory or still has legacy material DTUs for it.
+        const inv = db.prepare("SELECT COALESCE(SUM(quantity), 0) AS n FROM player_inventory WHERE user_id = ? AND item_id = ?").get(userId, item.type);
+        if (inv && inv.n > 0) continue;
+        let legacy = 0;
         try {
-          db.prepare(`INSERT INTO dtus (id, type, title, creator_id, data, created_at)
-                      VALUES (?, 'material', ?, ?, ?, ?)`)
-            .run(id, item.name, userId, JSON.stringify({ type: item.type, quantity: 1 }),
-                 Math.floor(Date.now() / 1000));
-        } catch { /* inventory row insertion silent */ }
+          legacy = db.prepare(`SELECT COUNT(*) AS n FROM dtus WHERE creator_id = ? AND type = 'material' AND title = ?`).get(userId, item.name)?.n || 0;
+        } catch { legacy = 0; }
+        if (legacy > 0) continue;
+        addInventoryItem(db, userId, item.type, item.name, item.quantity);
+        granted.push(item);
       }
-      granted.push(item);
-    }
+    })();
   } catch (e) { return { ok: false, error: String(e.message || e) }; }
   return { ok: true, granted };
 }

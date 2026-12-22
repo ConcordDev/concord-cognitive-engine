@@ -77,7 +77,7 @@ vi.mock('@/components/dtu/SaveAsDtuButton', () => ({ SaveAsDtuButton: () => null
 vi.mock('@/components/payment/StripePaymentForm', () => ({ StripePaymentForm: () => null }));
 // Section panels own their own data contracts and tests; stub them to markers.
 const { stub } = vi.hoisted(() => ({
-  stub: (id: string) => ({ default: () => require('react').createElement('div', { 'data-testid': id }) }),
+  stub: (id: string) => ({ default: () => React.createElement('div', { 'data-testid': id }) }),
 }));
 vi.mock('@/components/retail/ProductCatalogPanel', () => ({ ProductCatalogPanel: () => React.createElement('div', { 'data-testid': 'catalog-panel' }) }));
 vi.mock('@/components/retail/CustomersPanel', () => stub('customers-panel'));

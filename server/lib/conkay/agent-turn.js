@@ -80,6 +80,19 @@ const POLICY = [
   "• Be concise and warm, like a sharp colleague: lead with the answer, then the why. No filler, no \"On it\", no describing a tool you did not call.",
 ].join("\n");
 
+/**
+ * The plan's call, marked to run first when the route is a design or FEA ask:
+ * the router has already decided this is a physical thing to build or check,
+ * and the call carries the person's own words. Other routes keep it as a
+ * fallback for a turn where the model calls nothing.
+ */
+const FORCED_ROUTES = new Set(["design", "fea"]);
+export function forcedPlanCall(plan) {
+  const call = plan?.fallbackCall;
+  if (!call?.tool) return call || null;
+  return FORCED_ROUTES.has(plan.route) && /^conkay_(?:build|design)$/.test(call.tool) ? { ...call, force: true } : call;
+}
+
 /** The fixed ConKay tool policy, appended after the persona. */
 export function conkayToolPolicy() {
   return POLICY;

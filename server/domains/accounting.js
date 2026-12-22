@@ -5,6 +5,7 @@ import { guardAnonWrites } from "../lib/lens-authz.js";
 import { requireOwner } from "../lib/lens-authz.js";
 import { getErApiLatest, ERAPI_ATTRIBUTION, ERAPI_ATTRIBUTION_URL } from "../lib/market-feed-sources.js";
 import { assertPayable } from "../lib/money-guards.js";
+import { stripeSecretKey, payeeConnectedAccount, destinationChargeFields, PAYEE_NOT_CONNECTED, PAYEE_NOT_CONNECTED_MESSAGE } from "../lib/stripe.js";
 import { bindWave1 } from "../lib/lens-input-schemas-wave1.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
@@ -867,7 +868,16 @@ export default function registerAccountingActions(registerLensAction) {
     cogs:      { label: "COGS",         normal: "debit"  },
   };
 
-  function seedDefaultCoA(userId, s) {
+  // Cash and bank accounts are the 10xx asset range (1000 Cash, 1010 Checking,
+// …). 1100 is Accounts Receivable: an unpaid invoice is not cash. The old
+// /^1[01]/ test counted it, so once invoices began posting to the journal
+// (Dr 1100 / Cr 4000) every open invoice inflated cash on hand, runway and
+// cash flow, and was counted twice in liquidity (as cash and again as A/R).
+function isCashAccount(a) {
+  return a.category === "asset" && /^10/.test(String(a.code));
+}
+
+function seedDefaultCoA(userId, s) {
     if (s.coa.has(userId)) return;
     const map = new Map();
     const seed = [
@@ -1386,7 +1396,7 @@ export default function registerAccountingActions(registerLensAction) {
     if (!inv) return { ok: false, error: "not found" };
     if (inv.status === "paid") return { ok: false, error: "invoice already paid" };
 
-    const stripeKey = process.env.STRIPE_SECRET_KEY;
+    const stripeKey = stripeSecretKey();
     if (!stripeKey) {
       return {
         ok: false,
@@ -1400,6 +1410,10 @@ export default function registerAccountingActions(registerLensAction) {
     if (!Number.isFinite(amountCents) || amountCents <= 0) {
       return { ok: false, error: "invoice total invalid for Stripe charge" };
     }
+    // The invoice is the user's: it is paid into their connected Stripe
+    // account, not Concord's (lib/stripe.js destinationChargeFields).
+    const payee = payeeConnectedAccount(ctx, userId);
+    if (!payee) return { ok: false, error: PAYEE_NOT_CONNECTED_MESSAGE, code: PAYEE_NOT_CONNECTED };
 
     async function stripePost(path, formBody) {
       const url = `https://api.stripe.com/v1${path}`;
@@ -1450,6 +1464,7 @@ export default function registerAccountingActions(registerLensAction) {
         days_until_due: "30",
         "metadata[concord_user_id]": userId,
         "metadata[concord_invoice_id]": inv.id,
+        ...destinationChargeFields(payee, amountCents),
       });
 
       // 4. Finalize so the URL is live
@@ -1881,7 +1896,7 @@ export default function registerAccountingActions(registerLensAction) {
     const start = params.start ? String(params.start) : today.slice(0, 4) + "-01-01";
     const end = params.end ? String(params.end) : today;
     const coa = s.coa.get(userId);
-    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+    const cashIds = new Set(Array.from(coa.values()).filter(isCashAccount).map(a => a.id));
     if (cashIds.size === 0) {
       // fall back to just account code 1000
       const cash = Array.from(coa.values()).find(a => a.code === "1000");
@@ -1927,7 +1942,7 @@ export default function registerAccountingActions(registerLensAction) {
     const coa = s.coa.get(userId);
     const journal = ensureList(s.journal, userId);
 
-    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+    const cashIds = new Set(Array.from(coa.values()).filter(isCashAccount).map(a => a.id));
     let cashOnHand = 0;
     for (const e of journal) {
       for (const l of e.lines) {
@@ -2495,7 +2510,7 @@ Output the single best account code:`;
     }
     function answerCash() {
       const coa = s.coa.get(userId);
-      const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+      const cashIds = new Set(Array.from(coa.values()).filter(isCashAccount).map(a => a.id));
       let bal = 0;
       for (const e of ensureList(s.journal, userId)) for (const l of e.lines) if (cashIds.has(l.accountId)) bal += (l.debit - l.credit);
       return { intent: "cash_balance", answer: `Cash on hand is $${bal.toFixed(2)}.`, data: { cashOnHand: bal } };
@@ -2524,7 +2539,7 @@ Output the single best account code:`;
     function answerRunway() {
       // reuse runway logic inline (cannot call sibling macros without indirection)
       const coa = s.coa.get(userId);
-      const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+      const cashIds = new Set(Array.from(coa.values()).filter(isCashAccount).map(a => a.id));
       let cash = 0;
       for (const e of ensureList(s.journal, userId)) for (const l of e.lines) if (cashIds.has(l.accountId)) cash += (l.debit - l.credit);
       const cutoff = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
@@ -2845,7 +2860,7 @@ Output the single best account code:`;
     const yearStart = today.slice(0, 4) + "-01-01";
     const coa = s.coa.get(userId);
     const journal = ensureList(s.journal, userId);
-    const cashIds = new Set(Array.from(coa.values()).filter(a => a.category === "asset" && /^1[01]/.test(a.code)).map(a => a.id));
+    const cashIds = new Set(Array.from(coa.values()).filter(isCashAccount).map(a => a.id));
     let cashOnHand = 0, ytdRev = 0, ytdExp = 0;
     for (const e of journal) {
       for (const l of e.lines) {

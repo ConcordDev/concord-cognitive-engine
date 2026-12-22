@@ -80,15 +80,20 @@ export function WikipediaSearchPanel({ domain, title, initialQuery = '', classNa
     <section className={cn('rounded-lg border border-zinc-800 bg-zinc-950/80 overflow-hidden', className)}>
       <header className="flex items-center gap-2 px-3 py-2 border-b border-zinc-800/80 bg-zinc-900/40">
         <Globe2 className="w-4 h-4 text-blue-300" aria-hidden="true" />
-        <h3 className="text-sm font-medium text-zinc-100 flex-1">
+        {/* FIX-desert-003: this was an h3 — the first heading after the
+            lens h1, so every lens using this panel skipped h2. It is a
+            top-level section heading directly under the lens title. */}
+        <h2 className="text-sm font-medium text-zinc-100 flex-1">
           {title || `Wikipedia · ${domain}`}
-        </h3>
+        </h2>
         <span className="text-[10px] text-emerald-400 font-mono">REAL data</span>
+        {/* FIX-desert-003: the refresh control was a 24px icon button —
+            below the 40px touch target. */}
         <button
           type="button"
           onClick={() => void fetchData(query)}
           disabled={loading || !query.trim()}
-          className="p-1 text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-40"
+          className="min-h-11 min-w-11 p-1 text-zinc-400 hover:text-zinc-200 transition-colors disabled:opacity-40"
           aria-label="Refresh"
         >
           <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
@@ -108,7 +113,7 @@ export function WikipediaSearchPanel({ domain, title, initialQuery = '', classNa
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Search Wikipedia…"
             aria-label="Search Wikipedia"
-            className="w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-blue-500/40"
+            className="min-h-11 w-full pl-8 pr-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-blue-500/40"
           />
         </div>
       </div>
@@ -140,7 +145,7 @@ export function WikipediaSearchPanel({ domain, title, initialQuery = '', classNa
                   <a
                     href={r.url || '#'}
                     target="_blank" rel="noopener noreferrer"
-                    className="text-zinc-200 font-medium hover:text-blue-300 leading-snug flex items-center gap-1"
+                    className="min-h-11 text-zinc-200 font-medium hover:text-blue-300 leading-snug flex items-center gap-1"
                   >
                     {r.title}
                     {r.url && <ExternalLink className="w-3 h-3 text-zinc-400 shrink-0" />}

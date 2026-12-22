@@ -24,6 +24,11 @@ export function LogbookPanel() {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ aircraftId: '', date: calendarDateKey(), from: '', to: '', totalHours: '', pic: '', night: '', instrument: '', dayLandings: '1', nightLandings: '0', conditions: 'VFR' as 'VFR' | 'MVFR' | 'IFR' | 'LIFR', remarks: '' });
   const [lastEntry, setLastEntry] = useState<AvLogEntry | null>(null);
+  // FIX-aviation-002 leg 1: the add() guard used to return silently when a
+  // required field was missing — with an empty Fleet the aircraft can
+  // never be selected, so a complete form vanished with no entry, no
+  // error and no confirmation. The refusal now names what is missing.
+  const [formError, setFormError] = useState('');
 
   useEffect(() => { refresh(); }, []);
 
@@ -43,14 +48,28 @@ export function LogbookPanel() {
   }
 
   async function add() {
-    if (!form.aircraftId || !form.date || !form.from.trim() || !form.to.trim() || !form.totalHours) return;
+    // FIX-aviation-002 leg 1: refuse visibly, naming the first missing
+    // field, instead of silently returning. The aircraft leg is the one
+    // the verdict hit: with an empty Fleet there is nothing to select,
+    // so the message says so and points at Fleet.
+    if (!form.aircraftId) {
+      setFormError(aircraft.length === 0
+        ? 'No aircraft in your Fleet yet — add one in Fleet before logging a flight.'
+        : 'Select an aircraft to log this flight.');
+      return;
+    }
+    if (!form.date) { setFormError('Pick a date for this flight.'); return; }
+    if (!form.from.trim()) { setFormError('Enter the departure airport (From).'); return; }
+    if (!form.to.trim()) { setFormError('Enter the arrival airport (To).'); return; }
+    if (!form.totalHours) { setFormError('Enter the total flight time.'); return; }
     try {
       const res = await lensRun({ domain: 'aviation', action: 'logbook-add', input: { ...form, totalHours: Number(form.totalHours), pic: Number(form.pic) || 0, night: Number(form.night) || 0, instrument: Number(form.instrument) || 0, dayLandings: Number(form.dayLandings) || 0, nightLandings: Number(form.nightLandings) || 0 } });
       const entry = (res.data as { result?: { entry?: AvLogEntry } })?.result?.entry;
       if (entry) setLastEntry(entry);
+      setFormError('');
       setForm({ ...form, from: '', to: '', totalHours: '', pic: '', night: '', instrument: '', remarks: '' });
       await refresh();
-    } catch (e) { console.error('[Logbook] add', e); }
+    } catch (e) { console.error('[Logbook] add', e); setFormError('Could not save the flight — try again.'); }
   }
 
   async function remove(id: string) {
@@ -99,6 +118,10 @@ export function LogbookPanel() {
         <button onClick={add} className="px-3 py-1.5 text-xs rounded bg-cyan-500 text-black font-bold hover:bg-cyan-400 inline-flex items-center justify-center gap-1"><Plus className="w-3 h-3" />Log flight</button>
         <input value={form.remarks} onChange={e => setForm({ ...form, remarks: e.target.value })} placeholder="Remarks" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
       </div>
+
+      {formError && (
+        <p role="alert" className="px-4 py-2 text-xs text-rose-300">{formError}</p>
+      )}
 
       {lastEntry && (
         <AviationKeepMenu entry={lastEntry} tail={aircraft.find(a => a.id === lastEntry.aircraftId)?.tail} />

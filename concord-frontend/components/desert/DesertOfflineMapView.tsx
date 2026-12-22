@@ -320,7 +320,7 @@ export default function DesertOfflineMapView({
         <button
           onClick={cacheVisibleArea}
           disabled={caching.active || !online}
-          className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-600 disabled:opacity-50 px-2.5 py-1 text-xs text-white"
+          className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-600 disabled:opacity-50 px-2.5 py-1 text-xs text-white"
           title={!online ? 'Reconnect to cache new tiles' : 'Pre-fetch the visible area for offline use'}
         >
           <Download className="h-3.5 w-3.5" />

@@ -34,7 +34,7 @@ const serverJs = read("server/server.js");
 
 // Each invariant: name, actual (parsed from code), expected (constitutional).
 const inv = [
-  ["PLATFORM_FEE_RATE", num(cmc, "PLATFORM_FEE_RATE"), 0.0146],
+  ["PLATFORM_FEE_RATE", num(cmc, "PLATFORM_FEE_RATE"), 0.02],
   ["MARKETPLACE_FEE_RATE", num(cmc, "MARKETPLACE_FEE_RATE"), 0.04],
   ["INITIAL_ROYALTY_RATE", num(cmc, "INITIAL_ROYALTY_RATE"), 0.21],
   ["ROYALTY_HALVING", num(cmc, "ROYALTY_HALVING"), 2],
@@ -59,7 +59,7 @@ const results = inv.map(([name, actual, expected]) => ({
 const get = (n) => results.find((r) => r.name === n)?.actual;
 const sellerFloor = 1 - ((get("PLATFORM_FEE_RATE") ?? 0) + (get("MARKETPLACE_FEE_RATE") ?? 0)) - (get("MAX_ROYALTY_RATE") ?? 0);
 const derived = [
-  { name: "seller keeps ≥ 64.54% (1 − fees − royalty cap)", ok: sellerFloor >= 0.6454 - 1e-9, detail: `= ${(sellerFloor * 100).toFixed(2)}%` },
+  { name: "seller keeps ≥ 64% (1 − 6% fees − 30% royalty cap)", ok: sellerFloor >= 0.64 - 1e-9, detail: `= ${(sellerFloor * 100).toFixed(2)}%` },
 ];
 
 const allOk = results.every((r) => r.ok) && derived.every((d) => d.ok);

@@ -8,9 +8,13 @@
 // other's stores whole (the two-writer conflict target, scenario 1).
 // This module is the migration machinery: a store can be flipped to
 // RECORD-BACKED, after which it persists as individual records in the
-// lens_records table — one record per top-level field of an object
-// store, one per entry of a root-Map store — each carrying a version
-// and an updated_at.
+// lens_records table — one record per entry of a Map-valued field of
+// an object store (record id m:[field,key], with an mf:<field> marker),
+// one per other top-level field (f:<field>), one per entry of a
+// root-Map store (e:<key>) — each carrying a version and an updated_at.
+// Stores written before per-entry splitting hold whole-field f: records
+// for their Map fields; they still load, and the first sync replaces
+// them with per-entry records under the same version checks.
 //
 // The diff is THREE-WAY: a saver presents its current store, its own
 // last-synced store, and the versions it holds. Only records the
@@ -33,8 +37,9 @@
 // stores in small groups, each with a restart-survival test. A store
 // not in the set never touches this module. Root Set stores and
 // scalar stores persist as a single whole-store record (named bound
-// of the core); per-entry splitting inside a field's own Map is a
-// later refinement, not part of this layer.
+// of the core). A Map-valued field of an object store splits per
+// entry (see the record id scheme above); a field that is not a Map
+// stays one record.
 
 /** Stores flipped to record-backed persistence, batch by batch. */
 export const RECORD_BACKED_LENS_KEYS = new Set([
@@ -466,9 +471,10 @@ const META_RECORD = "$meta";
 /**
  * Split a SERIALIZED store (the shape serializeLensState produces)
  * into records: Map<recordId, dataString>. Record ids carry their
- * shape: "f:<field>" for object-store fields, "e:<jsonKey>" for
- * root-Map entries, "$root" for a whole-store record (root Set or
- * scalar).
+ * shape: "m:[field,key]" for an entry of an object store's Map field
+ * (plus an "mf:<field>" marker), "f:<field>" for other object-store
+ * fields, "e:<jsonKey>" for root-Map entries, "$root" for a
+ * whole-store record (root Set or scalar).
  */
 export function splitSerializedStore(serialized) {
   const out = new Map();
@@ -481,12 +487,29 @@ export function splitSerializedStore(serialized) {
   }
   if (typeof serialized === "object" && !Array.isArray(serialized)) {
     for (const [field, val] of Object.entries(serialized)) {
+      // A Map-valued field (the common Map<userId, X> shape) splits one
+      // record per entry, so two writers touching different entries of
+      // the same field never meet on one record (two-writer scenario 1).
+      // The mf: marker keeps an emptied Map field a Map on rejoin.
+      if (isSerializedMap(val)) {
+        out.set(`mf:${field}`, MAP_FIELD_MARKER);
+        for (const [k, v] of val.entries) {
+          out.set(`m:${JSON.stringify([field, k])}`, JSON.stringify(v));
+        }
+        continue;
+      }
       out.set(`f:${field}`, JSON.stringify(val));
     }
     return out;
   }
   out.set("$root", JSON.stringify(serialized));
   return out;
+}
+
+const MAP_FIELD_MARKER = JSON.stringify({ __type: "Map" });
+
+function isSerializedMap(val) {
+  return !!val && typeof val === "object" && val.__type === "Map" && Array.isArray(val.entries);
 }
 
 /** The shape a serialized store had, recorded in its $meta row so an
@@ -510,9 +533,21 @@ export function joinSerializedStore(records, shape = "object") {
     return { __type: "Map", entries };
   }
   const out = {};
+  const mapFields = new Map(); // field -> entries, for per-entry Map fields
   for (const [id, data] of records || []) {
     if (id.startsWith("f:")) out[id.slice(2)] = JSON.parse(data);
+    else if (id.startsWith("mf:")) {
+      const field = id.slice(3);
+      if (!mapFields.has(field)) mapFields.set(field, []);
+    } else if (id.startsWith("m:")) {
+      const [field, key] = JSON.parse(id.slice(2));
+      if (!mapFields.has(field)) mapFields.set(field, []);
+      mapFields.get(field).push([key, JSON.parse(data)]);
+    }
   }
+  // Per-entry records win over a legacy whole-field f: record for the
+  // same field (a store written before per-entry splitting).
+  for (const [field, entries] of mapFields) out[field] = { __type: "Map", entries };
   return out;
 }
 
@@ -612,6 +647,13 @@ export function createLensRecordStore(db, { now = () => new Date().toISOString()
         continue;
       }
       const baseV = baseVersions.get(recordId);
+      // The table already holds exactly this value (another writer
+      // wrote the same thing): adopt it, nothing to write or report.
+      if (row.data === data) {
+        newRecords.set(recordId, row.data);
+        newVersions.set(recordId, row.version);
+        continue;
+      }
       if (baseV === undefined || baseV !== row.version) {
         conflicts.push({ recordId, baseVersion: baseV ?? null, foundVersion: row.version });
         // Base re-anchors to the table; the saver's divergent value

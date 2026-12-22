@@ -110,7 +110,11 @@ export function PermitsPanel() {
         <input aria-label="Kind (building / fence / business_license / event)" value={form.kind} onChange={e => setForm({ ...form, kind: e.target.value })} placeholder="Kind (building / fence / business_license / event)" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
         <input aria-label="Site address" value={form.siteAddress} onChange={e => setForm({ ...form, siteAddress: e.target.value })} placeholder="Site address" className="col-span-2 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
         <input aria-label="Description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Description" className="col-span-3 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-        <input aria-label="Fee $" type="number" value={form.feeUsd} onChange={e => setForm({ ...form, feeUsd: e.target.value })} placeholder="Fee $" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
+        {/* FIX-government-007: this was type="number", and a number input
+            swallows non-numeric typing to '' — 'abc' never reached the
+            fee validation, so Apply stored $0 in silence. A text input
+            with the decimal keyboard lets the regex below speak. */}
+        <input aria-label="Fee $" type="text" inputMode="decimal" value={form.feeUsd} onChange={e => setForm({ ...form, feeUsd: e.target.value })} placeholder="Fee $" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
         {formError && <p role="alert" className="col-span-4 text-[11px] text-rose-300">{formError}</p>}
         <button onClick={apply} className="col-span-4 px-3 py-1.5 text-xs rounded bg-violet-500 text-white font-bold hover:bg-violet-400 inline-flex items-center justify-center gap-1"><Plus className="w-3 h-3" />Apply for permit</button>
       </div>

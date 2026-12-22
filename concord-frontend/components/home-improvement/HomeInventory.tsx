@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { localDateString } from '@/components/household/household-math';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { MAX_MONEY, moneyOutOfRange } from './hi-shared';
@@ -59,7 +60,7 @@ export function HomeInventory() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const { data } = await lensRun<InventoryResult>(DOMAIN, 'inventory-list', {});
+    const { data } = await lensRun<InventoryResult>(DOMAIN, 'inventory-list', { today: localDateString() });
     if (data.ok && data.result) setResult(data.result);
     else setError(data.error || 'Failed to load inventory');
     setLoading(false);

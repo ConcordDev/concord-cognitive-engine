@@ -29,17 +29,14 @@ const INFRA = [
 // `:id`-style segments are matched with [^/]+ and trailing query is ignored by
 // the caller (it passes req.path, not the querystring).
 const SAFE = [
-  // DTU substrate (catalog / detail / export / verify) — read-only macros + SELECTs.
-  /^\/api\/dtus\/?$/,
-  /^\/api\/dtus\/stats\/?$/,
-  /^\/api\/dtus\/shadow(\/pending)?\/?$/,
-  /^\/api\/dtus\/promotion\/queue\/?$/,
-  /^\/api\/dtus\/[^/]+\/?$/,
-  /^\/api\/dtu_view\/[^/]+\/?$/,
-  /^\/api\/dtu\/[^/]+\/(export|verify-container)\/?$/,
-  /^\/api\/megas\/?$/,
-  /^\/api\/hypers\/?$/,
-  /^\/api\/definitions(\/[^/]+)?\/?$/,
+  // GB-1847: the DTU substrate routes are OUT — the replica skips
+  // initDTUStore, so any read of STATE.dtus is wrong on it (live:
+  // :5050/api/status counts.dtus 1190 vs :5057/:5051 2). They go to the
+  // writer: /api/dtus, /api/dtus/stats, /api/dtus/shadow(/pending),
+  // /api/dtus/promotion/queue, /api/dtus/:id, /api/dtu_view/:id,
+  // /api/dtu/:id/(export|verify-container), /api/megas, /api/hypers,
+  // /api/definitions (its handlers read the DTU store via
+  // userVisibleDTUs -> dtusArray), /api/status (counts.dtus).
   // Worlds — list/detail/quests/relationships/market/directives/rooms.
   // EXCLUDES /nodes, /buildings, /buildings/:id/interior (lazy-seed / activity writes).
   /^\/api\/worlds\/?$/,
@@ -68,12 +65,13 @@ const SAFE = [
   // OUT: /api/metrics + /api/health/capabilities (ensureOrganRegistry /
   // ensureQueues lazy-init), /api/weather (cache-mutating),
   // /api/auth/csrf-token (issues a cookie).
+  // GB-1847: /api/status is OUT — it reads counts.dtus = STATE.dtus?.size
+  // (routes/system.js), wrong on a replica that skips initDTUStore.
   /^\/api\/auth\/me\/?$/,
   /^\/api\/auth\/2fa\/status\/?$/,
   /^\/api\/health\/db\/?$/,
   /^\/api\/health\/ws\/?$/,
   /^\/api\/health\/deep\/?$/,
-  /^\/api\/status\/?$/,
   /^\/api\/llm\/status\/?$/,
   /^\/api\/time\/?$/,
 ];

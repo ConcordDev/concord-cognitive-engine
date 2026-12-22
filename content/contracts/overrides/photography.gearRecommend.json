@@ -20,7 +20,7 @@
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "genre": "portrait", "budget": "medium" } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "genre": "landscape", "budget": "high" } } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "genre": "<script>alert(1)</script>", "budget": "1e999" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "genre": "<script>alert(1)</script>", "budget": "1e999" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS handler. NOT assassin-driven (LENS_ACTIONS only). Authored contract pinned by server/tests/photography-lens-macros.test.js. PhotographyActionPanel sends { artifact: { data: { genre, budget } } } (peeled → handler reads artifact.data.genre/style + artifact.data.budget). Unknown genre falls back to the 'general' recommendation; recommendation.lens/lighting/accessory always present (the component renders all three)."
 }

@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
+import { stemService } from "../lib/studio-stems.js";
 
 const ADAPTIVE_REGIONS = new Set([
   "tavern", "archive", "forge", "market", "tower",
@@ -213,6 +214,25 @@ export default function registerStudioActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+  /**
+   * Save one project without rewriting the whole server state. Autosaves come
+   * every few seconds, and each whole-state save serializes ~28 MB; when one
+   * lands mid-save the server re-serializes atomically and stalls, which is
+   * what shed studio requests with "Server busy". The per-project store
+   * (lib/studio-project-store.js) writes just this project; the snapshot
+   * still carries studioLens and refreshes on the next save of anything else.
+   * When the store is off, not the save owner, or a write fails, this falls
+   * back to the whole-state save, so a project is never left unsaved.
+   */
+  function persistStudioProject(ownerUserId, project) {
+    const store = globalThis._concordStudioProjectStore;
+    if (store && typeof store.persist === "function") {
+      try {
+        if (store.persist(ownerUserId, project, { onFail: saveStudioState })) return;
+      } catch (_e) { /* fall through to the whole-state save */ }
+    }
+    saveStudioState();
+  }
   function studioActor(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
   function nextStudioId(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
   function nowIsoStudio() { return new Date().toISOString(); }
@@ -334,7 +354,7 @@ export default function registerStudioActions(registerLensAction) {
     };
     if (!s.projects.has(userId)) s.projects.set(userId, new Map());
     s.projects.get(userId).set(project.id, project);
-    saveStudioState();
+    persistStudioProject(userId, project);
     return { ok: true, result: { project: publicStudioProject(project) } };
   });
 
@@ -440,10 +460,54 @@ export default function registerStudioActions(registerLensAction) {
     };
   }
 
+  // Generation audit item (1): element-level compose inputs. These helpers
+  // validate + clamp, falling back to the genre default on bad input, so a
+  // bad element-level value never fails the compose — it just doesn't steer.
+  function cleanComposeSteps(value) {
+    if (!Array.isArray(value)) return null;
+    const steps = [...new Set(value.filter((s) => Number.isInteger(s) && s >= 0 && s < 16))].sort((a, b) => a - b);
+    return steps.slice(0, 16);
+  }
+  function clampComposeNum(value, min, max, fallback) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+  function normalizeComposeMixer(mixer) {
+    const m = mixer && typeof mixer === "object" && !Array.isArray(mixer) ? mixer : {};
+    const eq = m.eq && typeof m.eq === "object" ? m.eq : {};
+    const comp = m.compressor && typeof m.compressor === "object" ? m.compressor : {};
+    const levels = m.levels && typeof m.levels === "object" ? m.levels : {};
+    const sat = m.saturation;
+    const satObj = sat && typeof sat === "object" ? sat : {};
+    const drive = clampComposeNum(sat != null && typeof sat !== "object" ? sat : satObj.drive, 0, 1, 0);
+    return {
+      eq: {
+        lowGain: clampComposeNum(eq.lowGain, -24, 24, 0),
+        midGain: clampComposeNum(eq.midGain, -24, 24, 0),
+        highGain: clampComposeNum(eq.highGain, -24, 24, 0),
+      },
+      saturation: { drive, mix: clampComposeNum(satObj.mix, 0, 1, 1) },
+      compressor: {
+        threshold: clampComposeNum(comp.threshold, -60, 0, -12),
+        ratio: clampComposeNum(comp.ratio, 1, 20, 2),
+        attack: clampComposeNum(comp.attack, 0, 1, 0.01),
+        release: clampComposeNum(comp.release, 0, 1, 0.1),
+      },
+      levels: {
+        master: clampComposeNum(levels.master, -60, 6, 0),
+        chords: clampComposeNum(levels.chords, -60, 6, 0),
+        bass: clampComposeNum(levels.bass, -60, 6, 0),
+        melody: clampComposeNum(levels.melody, -60, 6, 0),
+      },
+    };
+  }
+
   function composeSong(params) {
     const genre = COMPOSE_GENRE_DEFAULTS[params.genre] ? params.genre : "lofi";
     const defaults = COMPOSE_GENRE_DEFAULTS[genre];
-    const title = String(params.title || "").trim() || `Untitled ${genre.charAt(0).toUpperCase() + genre.slice(1)}`;
+    const prompt = String(params.prompt || "").trim().slice(0, 200) || null;
+    const title = String(params.title || prompt || "").trim() || `Untitled ${genre.charAt(0).toUpperCase() + genre.slice(1)}`;
     const key = String(params.key || defaults.key).trim();
     const scale = String(params.scale || defaults.scale).trim().toLowerCase();
     let bpm = Number(params.bpm) || defaults.bpm;
@@ -457,6 +521,35 @@ export default function registerStudioActions(registerLensAction) {
     const rootSemi = KEY_SEMITONES[key] ?? 0;
     const progression = COMPOSE_PROGRESSIONS[genre] || COMPOSE_PROGRESSIONS.lofi;
     const scaleIntervals = scaleSemitones(scale);
+
+    // Element-level inputs (generation audit item 1). A kit names a drum
+    // pattern from the COMPOSE_DRUMS table, independent of the song genre;
+    // there is no separate sample library in compose, so the kit IS the
+    // drum-pattern set. Explicit step arrays override the kit per lane.
+    const kit = COMPOSE_DRUMS[params.kit] ? params.kit : genre;
+    const kitPattern = COMPOSE_DRUMS[kit] || COMPOSE_DRUMS.lofi;
+    const drumOverride = params.drums && typeof params.drums === "object" && !Array.isArray(params.drums) ? params.drums : {};
+    // The only synth presets compose knows; a role keeps its default preset
+    // when the caller names one that does not exist.
+    const PRESET_IDS = ["pad-warm", "sub-bass", "saw-lead"];
+    const rolePreset = { chords: "pad-warm", bass: "sub-bass", melody: "saw-lead" };
+    const presetsIn = params.presets && typeof params.presets === "object" && !Array.isArray(params.presets) ? params.presets : {};
+    const presets = {};
+    for (const role of Object.keys(rolePreset)) {
+      presets[role] = PRESET_IDS.includes(presetsIn[role]) ? presetsIn[role] : rolePreset[role];
+    }
+    // Melody octave/range: the range is octave bounds (inclusive). A single
+    // octave reproduces the old fixed-octave-5 behaviour exactly, including
+    // the seeded RNG sequence (no extra draw when the range spans one octave).
+    const melodyOctave = Math.floor(clampComposeNum(params.melodyOctave, 2, 7, 5));
+    const rangeIn = Array.isArray(params.melodyRange) ? params.melodyRange : null;
+    let melodyRange = [melodyOctave, melodyOctave];
+    if (rangeIn && rangeIn.length === 2) {
+      const lo = Math.floor(clampComposeNum(rangeIn[0], 2, 7, melodyOctave));
+      const hi = Math.floor(clampComposeNum(rangeIn[1], 2, 7, melodyOctave));
+      melodyRange = [Math.min(lo, hi), Math.max(lo, hi)];
+    }
+    const mixer = normalizeComposeMixer(params.mixer);
 
     const beatsPerBar = 4;
     const totalBeats = bars * beatsPerBar;
@@ -508,7 +601,7 @@ export default function registerStudioActions(registerLensAction) {
     // Melody track (scale-constrained, rests allowed, resolves to tonic)
     const melodyNotes = [];
     const tonicSemi = (rootSemi + scaleIntervals[0]) % 12;
-    const tonicOctave5 = 5 * 12 + tonicSemi;
+    const tonicPitch = melodyRange[0] * 12 + tonicSemi;
     for (let beat = 0; beat < totalBeats;) {
       const bar = Math.floor(beat / beatsPerBar);
       const isLastBar = bar === bars - 1;
@@ -529,12 +622,16 @@ export default function registerStudioActions(registerLensAction) {
         noteIdx = Math.floor(rng() * scaleIntervals.length);
       }
       const semi = scaleIntervals[noteIdx];
-      const octave = 5;
-      const pitch = (octave + 1) * 12 + ((rootSemi + semi) % 12);
+      // One octave by default (no extra RNG draw, so the old seeded output
+      // is unchanged); a wider range picks the note octave from the seed.
+      const noteOctave = melodyRange[1] === melodyRange[0]
+        ? melodyRange[0]
+        : melodyRange[0] + Math.floor(rng() * (melodyRange[1] - melodyRange[0] + 1));
+      const pitch = (noteOctave + 1) * 12 + ((rootSemi + semi) % 12);
       const length = rng() < 0.6 ? 1 : 0.5;
       melodyNotes.push({
         id: makeNoteId(),
-        pitch: isLastBeat ? tonicOctave5 : Math.max(0, Math.min(127, pitch)),
+        pitch: isLastBeat ? tonicPitch : Math.max(0, Math.min(127, pitch)),
         velocity: 80 + Math.floor(rng() * 40),
         startBeat: beat,
         lengthBeats: Math.min(length, totalBeats - beat),
@@ -543,26 +640,26 @@ export default function registerStudioActions(registerLensAction) {
       beat += length;
     }
 
-    // Drum pattern
-    const drumPattern = COMPOSE_DRUMS[genre] || COMPOSE_DRUMS.lofi;
-    const lanes = [
-      { pad: "kick",  hits: drumPattern.kick || [] },
-      { pad: "snare", hits: drumPattern.snare || [] },
-      { pad: "hat",   hits: drumPattern.hat || [] },
-    ];
+    // Drum pattern: explicit step arrays win per lane, then the named kit,
+    // then the song genre's pattern.
+    const lanes = ["kick", "snare", "hat"].map((pad) => ({
+      pad,
+      hits: cleanComposeSteps(drumOverride[pad]) ?? (kitPattern[pad] || []),
+    }));
 
     const durationSec = (bars * beatsPerBar * 60) / bpm;
 
     const tracks = [
-      { name: "Chords", role: "chords", preset: "pad-warm", notes: chordNotes },
-      { name: "Bass",   role: "bass",   preset: "sub-bass", notes: bassNotes },
-      { name: "Melody", role: "melody", preset: "saw-lead", notes: melodyNotes },
+      { name: "Chords", role: "chords", preset: presets.chords, notes: chordNotes },
+      { name: "Bass",   role: "bass",   preset: presets.bass, notes: bassNotes },
+      { name: "Melody", role: "melody", preset: presets.melody, notes: melodyNotes },
     ];
 
     return {
       title, genre, bpm, key, scale, bars, durationSec,
       tracks,
       drums: { steps: 16, stepBeats: 0.25, lanes },
+      kit, melodyOctave, melodyRange, presets, prompt, mixer,
     };
   }
 
@@ -576,7 +673,7 @@ export default function registerStudioActions(registerLensAction) {
         name: t.name,
         type: "midi",
         color: trackColors[i % trackColors.length],
-        volume: 0,
+        volume: song.mixer?.levels?.[t.role] ?? 0,
         pan: 0,
         mute: false,
         solo: false,
@@ -611,6 +708,20 @@ export default function registerStudioActions(registerLensAction) {
       };
     });
 
+    // The compose mixer (generation audit item 1) steers the master bus:
+    // EQ + compressor params land on the existing inserts, saturation adds a
+    // Master Saturation insert only when a drive is given, and levels set
+    // the master + per-track volumes. Without a mixer the bus is unchanged.
+    const mixer = song.mixer || null;
+    const masterInserts = [
+      { id: "master-eq", type: "eq3", name: "Master EQ", enabled: true, wet: 1, params: mixer ? { ...mixer.eq } : { lowGain: 0, midGain: 0, highGain: 0 } },
+      { id: "master-comp", type: "compressor", name: "Master Comp", enabled: true, wet: 1, params: mixer ? { ...mixer.compressor } : { threshold: -12, ratio: 2, attack: 0.01, release: 0.1 } },
+    ];
+    if (mixer && mixer.saturation && mixer.saturation.drive > 0) {
+      masterInserts.push({ id: "master-sat", type: "overdrive", name: "Master Saturation", enabled: true, wet: 1, params: { drive: mixer.saturation.drive, mix: mixer.saturation.mix } });
+    }
+    masterInserts.push({ id: "master-lim", type: "limiter", name: "Master Limiter", enabled: true, wet: 1, params: { ceiling: -1, release: 0.1 } });
+
     return {
       id: nextStudioId("proj"),
       title: song.title,
@@ -621,12 +732,8 @@ export default function registerStudioActions(registerLensAction) {
       genre: song.genre,
       tracks,
       masterBus: {
-        volume: 0,
-        inserts: [
-          { id: "master-eq", type: "eq3", name: "Master EQ", enabled: true, wet: 1, params: { lowGain: 0, midGain: 0, highGain: 0 } },
-          { id: "master-comp", type: "compressor", name: "Master Comp", enabled: true, wet: 1, params: { threshold: -12, ratio: 2, attack: 0.01, release: 0.1 } },
-          { id: "master-lim", type: "limiter", name: "Master Limiter", enabled: true, wet: 1, params: { ceiling: -1, release: 0.1 } },
-        ],
+        volume: mixer ? mixer.levels.master : 0,
+        inserts: masterInserts,
         metering: { peakL: -60, peakR: -60, rmsL: -60, rmsR: -60, lufs: -14 },
       },
       masteringChain: {
@@ -667,7 +774,7 @@ export default function registerStudioActions(registerLensAction) {
     const rawGenre = String(params.genre || "").toLowerCase().trim();
     const genre = COMPOSE_GENRE_DEFAULTS[rawGenre] ? rawGenre : "lofi";
     const defaults = COMPOSE_GENRE_DEFAULTS[genre];
-    const title = String(params.title || "").trim() || `Untitled ${genre.charAt(0).toUpperCase() + genre.slice(1)}`;
+    const title = String(params.title || "").trim();
     // Accept "C", "c#", "Eb", "E minor", "Am", "F# major" — brains rarely send
     // the bare canonical form. A mode suffix overrides the scale param.
     const rawKey = String(params.key || defaults.key).trim().replace(/♯/g, "#").replace(/♭/g, "b");
@@ -683,7 +790,12 @@ export default function registerStudioActions(registerLensAction) {
     let bars = Number(params.bars) || 8;
     bars = Math.max(4, Math.min(16, bars));
 
-    const song = composeSong({ genre, title, key, scale, bpm, bars, seed: params.seed });
+    const song = composeSong({
+      genre, title, key, scale, bpm, bars, seed: params.seed,
+      drums: params.drums, kit: params.kit, presets: params.presets,
+      melodyOctave: params.melodyOctave, melodyRange: params.melodyRange,
+      mixer: params.mixer, prompt: params.prompt,
+    });
     const daw = buildDawSnapshot(song);
     const created = studioProjectCreateHandler(ctx, null, {
       name: song.title,
@@ -751,7 +863,7 @@ export default function registerStudioActions(registerLensAction) {
       project.rev = currentRev + 1;
     }
     project.updatedAt = nowIsoStudio();
-    saveStudioState();
+    persistStudioProject(resolved.ownerUserId, project);
     return { ok: true, result: { project: publicStudioProject(project, { includeDaw: false }), conflict } };
   });
 
@@ -861,7 +973,7 @@ export default function registerStudioActions(registerLensAction) {
     project.daw = v.daw;
     project.rev = (Number(project.rev) || 0) + 1;
     project.updatedAt = nowIsoStudio();
-    saveStudioState();
+    persistStudioProject(resolved.ownerUserId, project);
     return { ok: true, result: { project: publicStudioProject(project) } };
   });
 
@@ -881,8 +993,36 @@ export default function registerStudioActions(registerLensAction) {
     const resolved = resolveStudioProject(s, ctx, id);
     if (!resolved.ok) return { ok: false, error: "not found" };
     s.projects.get(resolved.ownerUserId).delete(id);
+    // Record the delete so a restart can't bring back a stored copy, and save
+    // the whole state as before (deletes are rare).
+    try { globalThis._concordStudioProjectStore?.remove?.(resolved.ownerUserId, resolved.project); } catch (_e) { /* snapshot save below still runs */ }
     saveStudioState();
     return { ok: true, result: { deleted: id } };
+  });
+
+  // ── Stem split: bring in a finished song, get vocals / drums / bass / other ──
+  //
+  // The song must already be stored for the project (the studio uploads every
+  // imported clip as a WAV). stems-split queues a job; stems-status reports
+  // it, and when it's done lists the new audio files (one per stem) that the
+  // client then lays out as tracks. lib/studio-stems.js has the details.
+
+  registerLensAction("studio", "stems-available", async () => {
+    const r = await stemService().available();
+    return r.ok ? { ok: true, result: { available: true, model: r.model } }
+      : { ok: true, result: { available: false, reason: r.reason, detail: r.detail } };
+  });
+
+  registerLensAction("studio", "stems-split", async (ctx, _artifact, params = {}) => {
+    const r = await stemService().start({
+      userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || ""),
+    });
+    return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
+  });
+
+  registerLensAction("studio", "stems-status", (ctx, _artifact, params = {}) => {
+    const r = stemService().status({ userId: studioActor(ctx), jobId: String(params.jobId || "") });
+    return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
   });
 
   // ── Tracks ──

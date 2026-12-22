@@ -326,13 +326,13 @@ export function StrategiesDeskPanel() {
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && newName.trim() && !createStrategy.isPending) { e.preventDefault(); createStrategy.mutate(); } }}
             placeholder="Strategy name…  ⌘⏎ creates"
-            className="input-lattice w-full"
+            className="input-lattice w-full placeholder:text-gray-400"
           />
           <input
             type="text" value={newDomain}
             onChange={(e) => setNewDomain(e.target.value)}
             placeholder="Subject domain…  e.g. math, language, general"
-            className="input-lattice w-full text-sm"
+            className="input-lattice w-full text-sm placeholder:text-gray-400"
           />
           <p className="text-[11px] text-gray-400 -mt-1">
             Domain groups strategies for best-strategy lookup — the server tunes
@@ -355,7 +355,7 @@ export function StrategiesDeskPanel() {
               type="text" value={curriculumTopic}
               onChange={(e) => setCurriculumTopic(e.target.value)}
               placeholder="Topic to learn…"
-              className="input-lattice w-full"
+              className="input-lattice w-full placeholder:text-gray-400"
             />
             <button
               onClick={() => runCurriculum.mutate()}
@@ -386,7 +386,7 @@ export function StrategiesDeskPanel() {
               onChange={(e) => setStrategySearch(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Escape') { setStrategySearch(''); strategySearchInputRef.current?.blur(); } }}
               placeholder="Filter by name…  / focuses"
-              className="input-lattice w-full text-sm"
+              className="input-lattice w-full text-sm placeholder:text-gray-400"
             />
             {strategyTypes.length > 1 && (
               <div className="flex gap-1 flex-wrap text-xs">

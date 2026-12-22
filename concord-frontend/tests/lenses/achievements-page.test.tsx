@@ -141,8 +141,9 @@ describe('AchievementsLensPage — four UX states', () => {
     // is date-dependent and not a robust thing to pin in a test.
     expect(screen.getByLabelText(/first blood.*earned/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/duel champion.*locked/i)).toBeInTheDocument();
-    // Header reflects real counts (1 earned / 2 visible / 3 total).
-    expect(screen.getByText(/1 \/ 2 earned · 3 total/i)).toBeInTheDocument();
+    // Header reflects real counts (1 earned / 3 listed / 3 total): FIX-achievements-005 lists an
+    // unearned hidden achievement as a locked mystery card so the count is honest.
+    expect(screen.getByText(/1 \/ 3 earned · 3 total in catalog/i)).toBeInTheDocument();
   });
 
   it('a11y: category filter is a labelled nav with aria-pressed state', async () => {

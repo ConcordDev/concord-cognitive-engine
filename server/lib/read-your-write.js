@@ -1,3 +1,4 @@
+// @sync-fs-ok: the floor stamp is a tiny file read while loading state at boot and written on a critical save, where the write must be durable before the save returns.
 // Read-your-write floor for critical state saves (FIX-veterinary-012).
 //
 // The platform's state snapshot is written by three paths: the debounced

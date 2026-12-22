@@ -44,7 +44,7 @@ function Stars({ value }: { value: number }) {
   return (
     <span className="flex items-center gap-0.5">
       {[1, 2, 3, 4, 5].map((n) => (
-        <Star key={n} className={`w-3.5 h-3.5 ${n <= Math.round(value) ? 'text-amber-400 fill-amber-400' : 'text-gray-600'}`} />
+        <Star key={n} className={`w-3.5 h-3.5 ${n <= Math.round(value) ? 'text-[#8A5A00] fill-[#8A5A00]' : 'text-gray-600'}`} />
       ))}
     </span>
   );
@@ -58,8 +58,16 @@ export function ContractorDirectory() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', trade: 'general', phone: '', email: '', license: '', notes: '' });
   const [openPro, setOpenPro] = useState<string | null>(null);
-  const [quoteForm, setQuoteForm] = useState({ project: '', amount: '', scope: '', validUntil: '' });
+  const [quoteForm, setQuoteForm] = useState({ project: '', projectId: '', amount: '', scope: '', validUntil: '' });
+  const [projectOptions, setProjectOptions] = useState<{ id: string; name: string }[]>([]);
   const [reviewForm, setReviewForm] = useState({ rating: '5', text: '', project: '' });
+
+  useEffect(() => {
+    void (async () => {
+      const { data } = await lensRun<{ projects: { id: string; name: string }[] }>(DOMAIN, 'project-list', {});
+      if (data.ok && data.result) setProjectOptions(data.result.projects || []);
+    })();
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,9 +112,9 @@ export function ContractorDirectory() {
     if (!quoteForm.amount) return;
     setBusy(true); setError(null);
     const { data } = await lensRun(DOMAIN, 'pro-quote-add', {
-      proId, project: quoteForm.project, amount: Number(quoteForm.amount), scope: quoteForm.scope, validUntil: quoteForm.validUntil,
+      proId, project: quoteForm.project, projectId: quoteForm.projectId || undefined, amount: Number(quoteForm.amount), scope: quoteForm.scope, validUntil: quoteForm.validUntil,
     });
-    if (data.ok) { setQuoteForm({ project: '', amount: '', scope: '', validUntil: '' }); await load(); }
+    if (data.ok) { setQuoteForm({ project: '', projectId: '', amount: '', scope: '', validUntil: '' }); await load(); }
     else setError(data.error || 'Failed to add quote');
     setBusy(false);
   };
@@ -232,7 +240,10 @@ export function ContractorDirectory() {
                       </div>
                     ))}
                     <div className="grid grid-cols-2 gap-1.5 mt-1.5">
-                      <input value={quoteForm.project} onChange={(e) => setQuoteForm((f) => ({ ...f, project: e.target.value }))} placeholder="Project" className="input-lattice text-xs" />
+                      <select value={quoteForm.projectId} onChange={(e) => { const opt = projectOptions.find((o) => o.id === e.target.value); setQuoteForm((f) => ({ ...f, projectId: e.target.value, project: opt ? opt.name : f.project })); }} className="input-lattice text-xs" aria-label="Project this quote is for">
+                        <option value="">Which project?</option>
+                        {projectOptions.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                      </select>
                       <input value={quoteForm.amount} onChange={(e) => setQuoteForm((f) => ({ ...f, amount: e.target.value }))} type="number" placeholder="Amount $" className="input-lattice text-xs" />
                     </div>
                     <button onClick={() => addQuote(p.id)} disabled={busy || !quoteForm.amount} className="btn-neon w-full text-xs mt-1 disabled:opacity-50">Add Quote</button>

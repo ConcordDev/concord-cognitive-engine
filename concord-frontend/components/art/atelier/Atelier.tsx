@@ -43,6 +43,9 @@ const pieceFromUrl = () => {
 export function Atelier() {
   const [piece, setPiece] = useState<string | null>(() => pieceFromUrl());
   const [pieces, setPieces] = useState<Piece[] | null>(null);
+  // Bumps when a generated image lands on the current canvas as a layer —
+  // the canvas re-fetches so the new layer shows (edit-back).
+  const [genTick, setGenTick] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sell, setSell] = useState<{ canvas: HTMLCanvasElement | null; artwork: { id: string; title: string } } | null>(null);
@@ -115,7 +118,7 @@ export function Atelier() {
     notes: (
       <div className="space-y-4">
         <ArtInspirePanel />
-        <ArtGenerateFromText compact />
+        <ArtGenerateFromText compact artworkId={piece || undefined} onPlaced={() => setGenTick((t) => t + 1)} />
         <PipingProvider><ArtActionPanel /></PipingProvider>
         <ConceptArtBoard />
       </div>
@@ -138,6 +141,7 @@ export function Atelier() {
           onSell={(canvas, artwork) => setSell({ canvas, artwork })}
           side={side}
           colourIn={colourIn}
+          refreshSeq={genTick}
         />
       )}
       {drawer && (

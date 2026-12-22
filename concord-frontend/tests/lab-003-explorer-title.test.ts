@@ -19,7 +19,9 @@ describe('FIX-lab-003 — explorer + title validation', () => {
     expect(page).not.toContain('if (c.key.trim() && c.min && c.max)');
   });
   it('entry title input carries the 200 cap and create states it', () => {
-    expect(eln).toContain('maxLength={200}');
+    // The input's maxLength was deliberately removed (d5e08d7cfc) so an over-long
+    // title reaches create and is refused by name instead of being truncated while typing.
+    expect(eln).toContain('title.trim().length > 200');
     expect(eln).toContain('Entry title must be 200 characters or fewer.');
   });
 });

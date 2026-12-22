@@ -31,6 +31,7 @@ describe('FIX-logistics-008 — the create form records line items', () => {
     fireEvent.change(screen.getByLabelText('Item quantity'), { target: { value: '2' } });
     fireEvent.change(screen.getByPlaceholderText('Origin'), { target: { value: 'Poughkeepsie' } });
     fireEvent.change(screen.getByPlaceholderText('Destination'), { target: { value: 'Albany' } });
+    fireEvent.change(screen.getByPlaceholderText('Weight lbs'), { target: { value: '120' } });
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }));
 
     await vi.waitFor(() => {

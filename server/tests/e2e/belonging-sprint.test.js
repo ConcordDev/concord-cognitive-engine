@@ -21,6 +21,11 @@ import { up as upBosses } from "../../migrations/240_world_bosses.js";
 import { up as upDifficulty } from "../../migrations/241_difficulty_tiers.js";
 import { up as upCascades } from "../../migrations/242_event_cascades.js";
 import { up as upPhotos } from "../../migrations/243_photo_gallery.js";
+// The later photo migrations, so user_photos has the columns savePhoto writes.
+import { up as upPhotoOrganize } from "../../migrations/468_photo_gallery_organize.js";
+import { up as upPhotoMetadata } from "../../migrations/496_photo_metadata.js";
+import { up as upPhotoAltTags } from "../../migrations/504_photo_alt_tags.js";
+import { up as upDarkroom } from "../../migrations/516_darkroom.js";
 
 // Libraries.
 import { claimHouse, placeFurniture, setLockTier, setVisibility } from "../../lib/player-housing.js";
@@ -63,6 +68,10 @@ function bootDb() {
   upDifficulty(db);
   upCascades(db);
   upPhotos(db);
+  upPhotoOrganize(db);
+  upPhotoMetadata(db);
+  upPhotoAltTags(db);
+  upDarkroom(db);
   // Override photo dir for hermetic test.
   process.env.CONCORD_PHOTO_DIR = "/tmp/concord-photos-e2e";
   return db;
@@ -157,9 +166,12 @@ describe("Phase BA-BE — belonging sprint end-to-end", () => {
     // ── BE1 — photo save + share + appear in world feed ──────────────
     const tinyPng = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkAAIAAAoAAv/lxKUAAAAASUVORK5CYII=";
     const photo = await savePhoto(db, "u1", { worldId: "tunya", dataUrl: tinyPng, caption: "Decorated my cottage." });
-    assert.equal(photo.ok, true);
-    const shared = sharePhoto(db, photo.id);
+    assert.equal(photo.ok, true, JSON.stringify(photo));
+    // Sharing mints a kind='photo' DTU that carries the photo's bytes.
+    const STATE = { dtus: new Map() };
+    const shared = await sharePhoto(db, photo.id, { STATE });
     assert.equal(shared.ok, true, shared.error);
+    assert.ok(STATE.dtus.has(shared.dtuId), "the shared photo is a DTU");
     const feed = listPublicPhotosInWorld(db, "tunya");
     assert.equal(feed.length, 1);
   });

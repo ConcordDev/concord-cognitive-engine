@@ -17,11 +17,15 @@ import { isSavedProject, studio, type Section } from './boothApi';
 import { DEFAULT_SECTION_COLOUR, SECTION_COLOURS, SECTION_NAMES } from './sectionColours';
 
 const NAMES = SECTION_NAMES;
+/** How long the strip waits for its sections before offering Retry. */
+export const SECTIONS_TIMEOUT_MS = 15_000;
 
-export function SongSections({ projectId, beatsPerBar, onLoop }: {
+export function SongSections({ projectId, beatsPerBar, onLoop, onSections }: {
   projectId: string;
   beatsPerBar: number;
   onLoop: (start: number, end: number) => void;
+  /** Hears the current list (the lyrics pad follows it). Pending adds are left out. */
+  onSections?: (sections: Section[]) => void;
 }) {
   const [sections, setSections] = useState<Section[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +37,9 @@ export function SongSections({ projectId, beatsPerBar, onLoop }: {
 
   const load = useCallback(async () => {
     if (!saved) { setSections([]); return; }
-    const r = await studio<{ markers: Section[] }>('markers-list', { projectId });
+    setSections(null);
+    setError(null);
+    const r = await studio<{ markers: Section[] }>('markers-list', { projectId }, { timeoutMs: SECTIONS_TIMEOUT_MS });
     if (!r.ok) { setError(r.error || 'Could not load the song sections.'); setSections([]); return; }
     setError(null);
     const list = (r.result?.markers || []).filter((m) => m.kind === 'section');
@@ -41,6 +47,11 @@ export function SongSections({ projectId, beatsPerBar, onLoop }: {
     setSections(list);
   }, [projectId, saved]);
   useEffect(() => { void load(); }, [load]);
+  const tellSections = useRef(onSections);
+  useEffect(() => { tellSections.current = onSections; });
+  useEffect(() => {
+    tellSections.current?.((sections || []).filter((s) => !s.id.startsWith('pending_')));
+  }, [sections]);
 
   const sorted = (list: Section[]) => [...list].sort((a, b) => a.timeBeats - b.timeBeats);
 

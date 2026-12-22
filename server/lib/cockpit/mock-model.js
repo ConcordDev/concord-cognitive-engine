@@ -1,3 +1,4 @@
+// @sync-fs-ok: CI-only mock model file, read once and memoized; refused outright in production.
 // File-driven mock model for CI (CKPT-04). Never loads in production.
 import fs from "node:fs";
 

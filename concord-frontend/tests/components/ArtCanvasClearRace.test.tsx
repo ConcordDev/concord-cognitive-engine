@@ -65,7 +65,6 @@ const EMPTY_ARTWORK = {
 describe('ArtCanvas — clear waits for in-flight stroke commits (FIX-art-009)', () => {
   beforeEach(() => {
     lensRunMock.mockReset();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
   afterEach(() => { vi.restoreAllMocks(); });
 
@@ -96,8 +95,10 @@ describe('ArtCanvas — clear waits for in-flight stroke commits (FIX-art-009)',
     // The commit has been issued and is still in flight.
     await waitFor(() => expect(order).toContain('commit-sent'));
 
-    // Clear is enabled by the optimistic stroke; click it now.
+    // Clear is enabled by the optimistic stroke; click it twice — the
+    // first click arms the in-lens confirm, the second confirms the clear.
     fireEvent.click(getButtonByText(container, 'Clear'));
+    fireEvent.click(getButtonByText(container, 'Confirm clear?'));
 
     // Give any unqueued path a chance to fire — layer-clear must NOT be
     // sent while the commit is unsettled.

@@ -83,9 +83,18 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
     assert.equal(r, "http://cloud-pool-u:11434");
   });
 
+  it("fails closed: a platform key not declared free tier never joins the pool (e7dd8b8c0d)", () => {
+    process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
+    process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
+    const local = pickBrainEndpoint("utility", { includeCloud: true });
+    for (let i = 0; i < 25; i++) noteEndpointStart(local);
+    assert.equal(pickBrainEndpoint("utility", { includeCloud: true }), "http://cloud-pool-u:11434");
+  });
+
   it("saturating the local endpoint's inflight flips the pick to the cloud sentinel", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq"; // e7dd8b8c0d: a platform key is paid until declared free tier
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     assert.equal(local, "http://cloud-pool-u:11434");
     for (let i = 0; i < 25; i++) noteEndpointStart(local);
@@ -97,6 +106,7 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
   it("the cloud sentinel carries the actual configured provider id, not a hardcoded default", () => {
     process.env.CONCORD_PLATFORM_MISTRAL_API_KEY = "test-key";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "mistral";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "mistral"; // e7dd8b8c0d: a platform key is paid until declared free tier
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     for (let i = 0; i < 25; i++) noteEndpointStart(local);
     const r = pickBrainEndpoint("utility", { includeCloud: true });
@@ -106,6 +116,7 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
   it("a failure-penalized local endpoint is starved in favor of cloud, same as it would be vs. another local endpoint", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq"; // e7dd8b8c0d: a platform key is paid until declared free tier
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     // 3 consecutive failures triggers the existing >=3 heavy penalty.
     noteEndpointFinish(local, { ok: false });
@@ -118,6 +129,7 @@ describe("pickBrainEndpoint — includeCloud opt-in (concurrency item b)", () =>
   it("noteEndpointStart/Finish work transparently on a cloud sentinel key", () => {
     process.env.CONCORD_PLATFORM_GROQ_API_KEY = "test-key";
     process.env.CONCORD_PLATFORM_PROVIDER_UTILITY = "groq";
+    process.env.CONCORD_PLATFORM_FREE_TIER_PROVIDERS = "groq"; // e7dd8b8c0d: a platform key is paid until declared free tier
     const local = pickBrainEndpoint("utility", { includeCloud: true });
     for (let i = 0; i < 25; i++) noteEndpointStart(local);
     const cloudPick = pickBrainEndpoint("utility", { includeCloud: true });

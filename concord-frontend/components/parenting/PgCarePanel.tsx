@@ -80,7 +80,7 @@ function FeedingView({ childId }: { childId: string }) {
         entries={entries}
         empty="No feeds logged in the last 7 days."
         render={(e: FeedEntry) => (
-          <span className="text-xs text-zinc-200 capitalize">
+          <span className="text-xs text-[#1C1C1A] capitalize">
             {e.kind}
             {e.amountMl ? ` · ${e.amountMl}ml` : ''}
             {e.durationMin ? ` · ${e.durationMin}m` : ''}
@@ -125,7 +125,7 @@ function DiapersView({ childId }: { childId: string }) {
       <HistoryList
         entries={data?.entries || []}
         empty="No diapers logged in the last 7 days."
-        render={(e: DiaperEntry) => <span className="text-xs text-zinc-200 capitalize">{e.kind}</span>}
+        render={(e: DiaperEntry) => <span className="text-xs text-[#1C1C1A] capitalize">{e.kind}</span>}
       />
     </div>
   );
@@ -173,7 +173,7 @@ function SleepView({ childId }: { childId: string }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-[11px] text-zinc-400">
+      <p className="text-[11px] text-[#4F5A54]">
         Naps and night sleep are logged on the Sleep tab. This list is that record.
       </p>
       {stats && (
@@ -185,15 +185,15 @@ function SleepView({ childId }: { childId: string }) {
         </div>
       )}
       {entries.length === 0 ? (
-        <p className="text-[11px] text-zinc-400 italic py-6 text-center">No sleep logged in the last 7 days.</p>
+        <p className="text-[11px] text-[#4F5A54] italic py-6 text-center">No sleep logged in the last 7 days.</p>
       ) : (
         <ul className="space-y-1">
           {entries.map((e) => (
-            <li key={e.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-1.5">
-              <span className="text-xs text-zinc-200 capitalize">
+            <li key={e.id} className="flex items-center justify-between bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-3 py-1.5">
+              <span className="text-xs text-[#1C1C1A] capitalize">
                 {e.type}{e.durationMin ? ` · ${e.durationMin}m` : ''}
               </span>
-              <span className="text-[10px] text-zinc-400 font-mono">
+              <span className="text-[10px] text-[#4F5A54] font-mono">
                 {sleepClock(e.startAt)}–{sleepClock(e.endAt)}
               </span>
             </li>
@@ -246,31 +246,31 @@ function ActivitiesView({ childId }: { childId: string }) {
   return (
     <div className="space-y-3">
       {error && <ErrorBanner text={error} />}
-      <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300">
+      <section className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3 space-y-2">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A]">
           <ClipboardList className="w-3.5 h-3.5 text-rose-400" /> Log activity
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100 capitalize">
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A] capitalize">
             {ACTIVITY_KINDS.map((k) => <option key={k} value={k}>{k.replace('_', ' ')}</option>)}
           </select>
           <input placeholder="Duration (min)" inputMode="numeric" value={form.durationMin}
             onChange={(e) => setForm({ ...form, durationMin: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
           <button type="button" onClick={log}
             className="flex items-center justify-center gap-1 bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium rounded-lg">
             Log
           </button>
         </div>
         <input placeholder="Note (optional)" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}
-          className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+          className="w-full bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
       </section>
       <HistoryList
         entries={entries}
         empty="No activities logged in the last 7 days."
         render={(e: ActivityEntry) => (
-          <span className="text-xs text-zinc-200 capitalize">
+          <span className="text-xs text-[#1C1C1A] capitalize">
             {e.kind.replace('_', ' ')}{e.durationMin ? ` · ${e.durationMin}m` : ''}{e.note ? ` · ${e.note}` : ''}
           </span>
         )}
@@ -307,11 +307,11 @@ function MedicineView({ childId }: { childId: string }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-[10px] text-zinc-400">Last 14 days. Log a new dose from the Today tab&apos;s quick-log.</p>
+      <p className="text-[10px] text-[#4F5A54]">Last 14 days. Log a new dose from the Today tab&apos;s quick-log.</p>
       <HistoryList
         entries={entries}
         empty="No medicine logged in the last 14 days."
-        render={(e: MedEntry) => <span className="text-xs text-zinc-200">{e.name}{e.dose ? ` · ${e.dose}` : ''}</span>}
+        render={(e: MedEntry) => <span className="text-xs text-[#1C1C1A]">{e.name}{e.dose ? ` · ${e.dose}` : ''}</span>}
       />
     </div>
   );
@@ -351,7 +351,7 @@ function PumpingView() {
 
   return (
     <div className="space-y-3">
-      <p className="text-[10px] text-zinc-400">
+      <p className="text-[10px] text-[#4F5A54]">
         Pumping is tracked per caregiver, not per child — the backend has no child-specific pumping record.
       </p>
       {error && <ErrorBanner text={error} />}
@@ -361,19 +361,19 @@ function PumpingView() {
           <Stat label="ml today" value={data.mlToday} />
         </div>
       )}
-      <section className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
-        <h3 className="text-xs font-semibold text-zinc-300">Log pumping session</h3>
+      <section className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3 space-y-2">
+        <h3 className="text-xs font-semibold text-[#1C1C1A]">Log pumping session</h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
           <input placeholder="Amount ml" inputMode="numeric" value={form.amountMl}
             onChange={(e) => setForm({ ...form, amountMl: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
           <select value={form.side} onChange={(e) => setForm({ ...form, side: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100 capitalize">
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A] capitalize">
             {['left', 'right', 'both'].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           <input placeholder="Duration min" inputMode="numeric" value={form.durationMin}
             onChange={(e) => setForm({ ...form, durationMin: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
         </div>
         <button type="button" onClick={log}
           className="w-full flex items-center justify-center gap-1 bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium rounded-lg py-1.5">
@@ -383,7 +383,7 @@ function PumpingView() {
       <HistoryList
         entries={data?.entries || []}
         empty="No pumping sessions logged in the last 7 days."
-        render={(e: PumpEntry) => <span className="text-xs text-zinc-200">{e.amountMl}ml · {e.side}{e.durationMin ? ` · ${e.durationMin}m` : ''}</span>}
+        render={(e: PumpEntry) => <span className="text-xs text-[#1C1C1A]">{e.amountMl}ml · {e.side}{e.durationMin ? ` · ${e.durationMin}m` : ''}</span>}
       />
     </div>
   );
@@ -392,28 +392,28 @@ function PumpingView() {
 // ── Shared bits ────────────────────────────────────────────────────────
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-2.5 text-center">
-      <p className="text-base font-bold text-zinc-100">{value}</p>
-      <p className="text-[10px] text-zinc-400 uppercase tracking-wide">{label}</p>
+    <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-2.5 text-center">
+      <p className="text-base font-bold text-[#1C1C1A]">{value}</p>
+      <p className="text-[10px] text-[#4F5A54] uppercase tracking-wide">{label}</p>
     </div>
   );
 }
 function PanelLoading() {
-  return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+  return <div className="flex items-center justify-center py-10 text-[#4F5A54]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
 }
 function ErrorBanner({ text }: { text: string }) {
   return <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{text}</div>;
 }
 function HistoryList<T extends { id: string; at: string }>({ entries, empty, render }: { entries: T[]; empty: string; render: (e: T) => ReactNode }) {
   if (entries.length === 0) {
-    return <p className="text-[11px] text-zinc-400 italic py-6 text-center">{empty}</p>;
+    return <p className="text-[11px] text-[#4F5A54] italic py-6 text-center">{empty}</p>;
   }
   return (
     <ul className="space-y-1">
       {entries.map((e) => (
-        <li key={e.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-1.5">
+        <li key={e.id} className="flex items-center justify-between bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-3 py-1.5">
           {render(e)}
-          <span className="text-[10px] text-zinc-400 font-mono">{dateTimeOf(e.at)}</span>
+          <span className="text-[10px] text-[#4F5A54] font-mono">{dateTimeOf(e.at)}</span>
         </li>
       ))}
     </ul>
@@ -432,7 +432,7 @@ export function PgCarePanel({ childId }: { childId: string }) {
           return (
             <button key={s.id} type="button" role="tab" aria-selected={active} onClick={() => setSub(s.id)}
               className={cn('flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-lg whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-rose-500',
-                active ? 'bg-rose-600 text-white' : 'bg-zinc-900 text-zinc-400 hover:text-zinc-200 border border-zinc-800')}>
+                active ? 'bg-rose-600 text-white' : 'bg-[#FBF6EA] text-[#4F5A54] hover:text-[#1C1C1A] border border-[#A9C9BA]')}>
               <Icon className="w-3.5 h-3.5" /> {s.label}
             </button>
           );

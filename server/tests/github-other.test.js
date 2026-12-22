@@ -194,7 +194,9 @@ test("after the TTL a failing upstream serves stale data, flagged (gists 30m TTL
 const here = path.dirname(fileURLToPath(import.meta.url));
 const COMPONENTS = path.resolve(here, "../../concord-frontend/components");
 const CONVERTED_8B = {
-  "code/GithubTrending.tsx": "github-trending",
+  // code/GithubTrending.tsx went with the Code lens Proof redesign
+  // (861613b406); its trending strip now lives on the Proof start screen.
+  "code/proof/StartScreen.tsx": "github-trending",
   "repos/TrendingRepos.tsx": "github-trending",
   "security/SecurityAdvisories.tsx": "github-advisories",
   "bounties/GhsaAdvisories.tsx": "github-advisories",

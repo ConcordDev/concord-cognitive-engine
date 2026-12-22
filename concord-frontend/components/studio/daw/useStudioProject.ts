@@ -104,7 +104,8 @@ export function useStudioProject(initial: DAWProject, initialRev: number) {
   }, []);
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);
   const redo = useCallback(() => dispatch({ type: 'redo' }), []);
-  const saveNow = useCallback(() => saverRef.current?.flush() ?? Promise.resolve(), []);
+  // The person asked: send at once, even while an automatic save is backing off.
+  const saveNow = useCallback(() => saverRef.current?.flush({ user: true }) ?? Promise.resolve(), []);
 
   return useMemo(() => ({
     project, edit, replace, reset, load, undo, redo, saveNow, save,

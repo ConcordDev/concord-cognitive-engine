@@ -136,10 +136,12 @@ const BATCHES = {
     { dom: "hr", act: "turnoverAnalysis", data: { headcount: 100, leaversLast12Months: 10 },
       assert: r => near(r.ratePct, 9.5, 0.1) && r.band === "healthy",
       show: r => `rate=${r.ratePct}% band=${r.band}` },
-    // compensationBenchmark takes { role, location }. senior → base 165;
-    // /engineer/ → ×1.15 = 189.75; remote → ×0.92 = 174.57; round → 175.
+    // compensationBenchmark takes { role, location }. Since Dec 17 it has no
+    // wage data source wired, so it must say so honestly instead of inventing a
+    // market wage: available=false, reason=no_data_source, and no market50.
     { dom: "hr", act: "compensationBenchmark", data: { role: "senior software engineer", location: "remote" },
-      assert: r => near(r.market50, 175, 1), show: r => `market50=${r.market50}` },
+      assert: r => r.available === false && r.reason === "no_data_source" && r.market50 === undefined,
+      show: r => `available=${r.available} reason=${r.reason} market50=${r.market50}` },
   ],
   supplychain: [
     { dom: "supplychain", act: "inventoryOptimize", data: { items: [{ dailyDemand: 10, leadTimeDays: 5, currentStock: 100, orderCost: 50, holdingCost: 2 }] },
@@ -196,8 +198,12 @@ const BATCHES = {
       assert: r => near(numIn(r.populationDensity), 10000) && near(numIn(r.housingDensity), 4000),
       show: r => `popD=${r.populationDensity} houseD=${r.housingDensity}` },
     { dom: "urban-planning", act: "trafficImpact", data: { newHousingUnits: 100, newCommercialSqFt: 10000, currentADT: 5000 },
-      // newTrips=800+100=900; peak=90; %inc=18
-      assert: r => near(r.newDailyTrips, 900) && near(r.peakHourTrips, 90) && near(r.percentIncrease, 18, 0.1),
+      // ITE Trip Generation average weekday rates (server/domains/urbanplanning.js):
+      // housing 100 × 7.32 (LU 220) = 732; commercial 10,000 sq ft × 37.75/1,000
+      // (LU 820) = 377.5 → 378; newTrips = 1110; peak = 10% = 111; %inc =
+      // 1110/5000 = 22.2 → 22. (Pre-fix pin was 8/unit + 0.01/sqft → 900/90/18.)
+      assert: r => near(r.newDailyTrips, 1110) && near(r.housingTrips, 732) && near(r.commercialTrips, 378)
+        && near(r.peakHourTrips, 111) && near(r.percentIncrease, 22, 0.1),
       show: r => `trips=${r.newDailyTrips} peak=${r.peakHourTrips} inc=${r.percentIncrease}%` },
   ],
 

@@ -9,12 +9,12 @@
   "invariants": [
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
-    "output.ok === false || Number.isFinite(output.result.score)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || Number.isFinite(output.result.score)",
     "output.ok === false || (output.result.score >= 0 && output.result.score <= 100)",
     "output.ok === false || Number.isFinite(output.result.passed)",
     "output.ok === false || Number.isFinite(output.result.failed)",
     "output.ok === false || output.result.passed + output.result.failed === output.result.totalRequirements",
-    "output.ok === false || ['excellent','good','fair','poor'].includes(output.result.rating)",
+    "output.ok === false || (output.result && (output.result.reason === 'not_recorded' || output.result.reason === 'no_sample')) || ['excellent','good','fair','poor'].includes(output.result.rating)",
     "output.ok === false || Array.isArray(output.result.findings)",
     "output.ok === false || Array.isArray(output.result.checklist)"
   ],

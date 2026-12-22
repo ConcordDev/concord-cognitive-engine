@@ -86,9 +86,9 @@ export function UserPicker({
             <span
               key={u.userId}
               aria-disabled="true"
-              className="block w-full px-2.5 py-1.5 text-left text-[12px] text-zinc-500"
+              className="block w-full px-2.5 py-1.5 text-left text-[12px] text-zinc-400"
             >
-              {u.displayName || u.username} <span className="text-zinc-500">@{u.username}</span> <span className="text-zinc-400">(you)</span>
+              {u.displayName || u.username} <span className="text-zinc-400">@{u.username}</span> <span className="text-zinc-400">(you)</span>
             </span>
           ) : (
             <button

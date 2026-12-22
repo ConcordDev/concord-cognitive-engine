@@ -422,3 +422,33 @@ test("generate_image and the lens image action never surface macro_uncaught_thro
     }
   });
 });
+
+// Generation audit item (5), 2026-12-08: the chat-agent prompt documented
+// mainly coarse generate entries (studio.compose, art.generate) and did not
+// document the deep macros underneath, so the agent routed element-level
+// asks through compose/generate and the detail was lost. The prompt must
+// name the substrate. Every action named here was verified against
+// server/domains on current main (studio.js, art.js, photos-darkroom.js).
+test("TOOL_SCHEMA_BLOCK documents the deep macros (generation audit item 5)", () => {
+  const block = TOOL_SCHEMA_BLOCK;
+  // The rule: prefer element-level actions over coarse generate entries.
+  assert.ok(block.includes("Drive the exact substrate"), "missing deep-macro guidance lead");
+  assert.ok(block.includes("prefer element-level actions over coarse generate entries"), "missing prefer-substrate rule");
+  // The deep macros named.
+  for (const name of [
+    "midi-notes-add",
+    "drumrack-pad-assign",
+    "clips-create",
+    "clip-slice",
+    "effect-add",
+    "stroke-commit",
+    "layer-add",
+    "edit-save",
+  ]) {
+    assert.ok(block.includes(name), `TOOL_SCHEMA_BLOCK does not name ${name}`);
+  }
+  // The coarse entries it contrasts against, and the from-scratch rule.
+  assert.ok(block.includes("studio.compose"), "missing studio.compose contrast");
+  assert.ok(block.includes("art.generate"), "missing art.generate contrast");
+  assert.ok(block.includes("only compose or generate a new one from scratch"), "missing from-scratch rule");
+});

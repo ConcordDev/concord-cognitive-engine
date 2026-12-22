@@ -369,16 +369,16 @@ export function ProjectWorkshop() {
           <h2 className={ds.heading3}>Project Workshop</h2>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-zinc-800 overflow-hidden">
+          <div className="flex rounded-lg border border-[#A9C9BA] overflow-hidden">
             <button
               onClick={() => setView('mine')}
-              className={cn('px-3 py-1.5 text-xs', view === 'mine' ? 'bg-orange-500/20 text-orange-300' : 'text-zinc-400')}
+              className={cn('px-3 py-1.5 text-xs', view === 'mine' ? 'bg-orange-500/20 text-orange-300' : 'text-[#4F5A54]')}
             >
               My Builds
             </button>
             <button
               onClick={() => setView('browse')}
-              className={cn('px-3 py-1.5 text-xs', view === 'browse' ? 'bg-orange-500/20 text-orange-300' : 'text-zinc-400')}
+              className={cn('px-3 py-1.5 text-xs', view === 'browse' ? 'bg-orange-500/20 text-orange-300' : 'text-[#4F5A54]')}
             >
               Remix Catalog
             </button>
@@ -393,7 +393,7 @@ export function ProjectWorkshop() {
         <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">{err}</div>
       )}
       {loading && (
-        <div className="flex items-center gap-2 text-xs text-zinc-400">
+        <div className="flex items-center gap-2 text-xs text-[#4F5A54]">
           <Loader2 className="h-4 w-4 animate-spin" /> Loading workshop…
         </div>
       )}
@@ -420,7 +420,7 @@ export function ProjectWorkshop() {
             {facets && facets.total > 0 && <FacetPanel facets={facets} onPick={setFilterDiff} active={filterDiff} />}
             <div className="space-y-1.5">
               {filteredProjects.length === 0 && (
-                <div className="rounded border border-dashed border-zinc-800 p-4 text-center text-[11px] text-zinc-400">
+                <div className="rounded border border-dashed border-[#A9C9BA] p-4 text-center text-[11px] text-[#4F5A54]">
                   No projects yet. Start a new build.
                 </div>
               )}
@@ -432,30 +432,30 @@ export function ProjectWorkshop() {
                     'w-full rounded-lg border p-2.5 text-left transition-colors',
                     activeId === p.id
                       ? 'border-orange-500/50 bg-orange-500/10'
-                      : 'border-zinc-800 bg-zinc-950 hover:border-orange-500/30',
+                      : 'border-[#A9C9BA] bg-[#FBF6EA] hover:border-orange-500/30',
                   )}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm text-white">{p.name}</span>
                     {p.id.startsWith('library:') && (
-                      <span className="shrink-0 rounded-full bg-zinc-500/20 px-1.5 py-0.5 text-[9px] text-zinc-300">
+                      <span className="shrink-0 rounded-full bg-[#E6EFE6] px-1.5 py-0.5 text-[9px] text-[#1C1C1A]">
                         Projects
                       </span>
                     )}
                     {p.published && <Globe className="h-3 w-3 shrink-0 text-cyan-400" />}
                   </div>
-                  <div className="mt-1 flex items-center gap-2 text-[10px] text-zinc-400">
-                    <span className={diffColor[p.difficulty] || 'text-zinc-400'}>{p.difficulty}</span>
+                  <div className="mt-1 flex items-center gap-2 text-[10px] text-[#4F5A54]">
+                    <span className={diffColor[p.difficulty] || 'text-[#4F5A54]'}>{p.difficulty}</span>
                     <span>· {p.category}</span>
-                    {p.forkedFrom && <GitFork className="h-3 w-3 text-zinc-400" />}
+                    {p.forkedFrom && <GitFork className="h-3 w-3 text-[#4F5A54]" />}
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6EFE6]">
                     <div
                       className="h-full rounded-full bg-orange-500"
                       style={{ width: `${p.progressPct}%` }}
                     />
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[10px] text-zinc-400">
+                  <div className="mt-1 flex items-center justify-between text-[10px] text-[#4F5A54]">
                     <span>
                       {p.completeSteps}/{p.stepCount} steps
                     </span>
@@ -469,15 +469,15 @@ export function ProjectWorkshop() {
           {/* active project detail */}
           <div>
             {!active && (
-              <div className="rounded-lg border border-dashed border-zinc-800 p-10 text-center text-sm text-zinc-400">
+              <div className="rounded-lg border border-dashed border-[#A9C9BA] p-10 text-center text-sm text-[#4F5A54]">
                 Select a project to open the workshop.
               </div>
             )}
             {active && active.id.startsWith('library:') && (
-              <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-6 text-center space-y-3">
+              <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-6 text-center space-y-3">
                 <p className="text-sm text-white font-medium">{active.name}</p>
-                {active.description && <p className="text-xs text-zinc-400">{active.description}</p>}
-                <p className="text-xs text-zinc-400">
+                {active.description && <p className="text-xs text-[#4F5A54]">{active.description}</p>}
+                <p className="text-xs text-[#4F5A54]">
                   This project lives in the Projects notebook. Bring it into the workshop to add steps and a materials list.
                 </p>
                 <button
@@ -599,7 +599,7 @@ function FacetPanel({
 }) {
   return (
     <div className={cn(ds.panel, 'space-y-2')}>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-zinc-300">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-[#1C1C1A]">
         <Filter className="h-3.5 w-3.5 text-orange-400" /> Browse by difficulty
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -607,7 +607,7 @@ function FacetPanel({
           onClick={() => onPick('all')}
           className={cn(
             'rounded-full px-2 py-0.5 text-[10px]',
-            active === 'all' ? 'bg-orange-500/30 text-orange-200' : 'bg-zinc-800 text-zinc-400',
+            active === 'all' ? 'bg-orange-500/30 text-orange-200' : 'bg-[#E6EFE6] text-[#4F5A54]',
           )}
         >
           all ({facets.total})
@@ -618,20 +618,20 @@ function FacetPanel({
             onClick={() => onPick(d)}
             className={cn(
               'rounded-full px-2 py-0.5 text-[10px]',
-              active === d ? 'bg-orange-500/30 text-orange-200' : 'bg-zinc-800 text-zinc-400',
+              active === d ? 'bg-orange-500/30 text-orange-200' : 'bg-[#E6EFE6] text-[#4F5A54]',
             )}
           >
             {d} ({n})
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-1.5 pt-1 text-[10px] text-zinc-400">
+      <div className="grid grid-cols-2 gap-1.5 pt-1 text-[10px] text-[#4F5A54]">
         <div>
           <div className="mb-0.5 uppercase tracking-wider">Cost bands</div>
           {Object.entries(facets.costBands).map(([k, v]) => (
             <div key={k} className="flex justify-between">
               <span>{k}</span>
-              <span className="text-zinc-300">{v}</span>
+              <span className="text-[#1C1C1A]">{v}</span>
             </div>
           ))}
         </div>
@@ -640,7 +640,7 @@ function FacetPanel({
           {Object.entries(facets.timeBands).map(([k, v]) => (
             <div key={k} className="flex justify-between">
               <span>{k}</span>
-              <span className="text-zinc-300">{v}</span>
+              <span className="text-[#1C1C1A]">{v}</span>
             </div>
           ))}
         </div>
@@ -661,7 +661,7 @@ function RemixCatalog({
 }) {
   if (catalog.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-zinc-800 p-10 text-center text-sm text-zinc-400">
+      <div className="rounded-lg border border-dashed border-[#A9C9BA] p-10 text-center text-sm text-[#4F5A54]">
         No published projects to remix yet. Publish one of your builds to share it.
       </div>
     );
@@ -676,13 +676,13 @@ function RemixCatalog({
               <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] text-cyan-300">yours</span>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 text-[10px] text-zinc-400">
-            <span className={diffColor[c.difficulty] || 'text-zinc-400'}>{c.difficulty}</span>
+          <div className="flex flex-wrap gap-2 text-[10px] text-[#4F5A54]">
+            <span className={diffColor[c.difficulty] || 'text-[#4F5A54]'}>{c.difficulty}</span>
             <span>· {c.category}</span>
             <span>· {c.stepCount} steps</span>
             <span>· {c.bomLineCount} materials</span>
           </div>
-          <div className="flex items-center justify-between text-[10px] text-zinc-400">
+          <div className="flex items-center justify-between text-[10px] text-[#4F5A54]">
             <span>~{c.estimatedHours}h · ${c.materialsCost.toFixed(0)} materials</span>
           </div>
           <button
@@ -726,7 +726,7 @@ function ProjectDetail({
 
   return (
     <div className={cn(ds.panel, 'space-y-3')}>
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-zinc-800 pb-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#A9C9BA] pb-2.5">
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-base font-semibold text-white">{project.name}</h3>
@@ -735,11 +735,11 @@ function ProjectDetail({
             </span>
           </div>
           {project.forkedFrom && (
-            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-zinc-400">
+            <p className="mt-0.5 flex items-center gap-1 text-[10px] text-[#4F5A54]">
               <GitFork className="h-3 w-3" /> remixed from {project.forkedFrom.name}
             </p>
           )}
-          <p className="mt-1 text-xs text-zinc-400">{project.description || 'No description.'}</p>
+          <p className="mt-1 text-xs text-[#4F5A54]">{project.description || 'No description.'}</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={togglePublish} disabled={busy} className={cn(ds.btnSecondary, 'text-xs')}>
@@ -764,7 +764,7 @@ function ProjectDetail({
         <Stat label="To buy" value={`$${project.toBuyCost.toFixed(0)}`} />
       </div>
 
-      <nav className="flex gap-1.5 border-b border-zinc-800 pb-2">
+      <nav className="flex gap-1.5 border-b border-[#A9C9BA] pb-2">
         {([
           { id: 'steps', label: 'Steps', icon: ListChecks },
           { id: 'bom', label: 'Materials', icon: Package },
@@ -777,7 +777,7 @@ function ProjectDetail({
             onClick={() => setTab(t.id)}
             className={cn(
               'flex items-center gap-1.5 rounded px-2.5 py-1 text-xs',
-              tab === t.id ? 'bg-orange-500/20 text-orange-300' : 'text-zinc-400 hover:text-white',
+              tab === t.id ? 'bg-orange-500/20 text-orange-300' : 'text-[#4F5A54] hover:text-white',
             )}
           >
             <t.icon className="h-3.5 w-3.5" /> {t.label}
@@ -796,8 +796,8 @@ function ProjectDetail({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5">
-      <div className="text-[9px] uppercase tracking-wider text-zinc-400">{label}</div>
+    <div className="rounded border border-[#A9C9BA] bg-[#FBF6EA] px-2 py-1.5">
+      <div className="text-[9px] uppercase tracking-wider text-[#4F5A54]">{label}</div>
       <div className="font-mono text-sm text-orange-300">{value}</div>
     </div>
   );
@@ -867,11 +867,11 @@ function StepBuilder({
   return (
     <div className="space-y-3">
       {project.steps.length === 0 && (
-        <p className="text-xs text-zinc-400">No steps yet. Build your illustrated guide below.</p>
+        <p className="text-xs text-[#4F5A54]">No steps yet. Build your illustrated guide below.</p>
       )}
       <ol className="space-y-2">
         {project.steps.map((s, i) => (
-          <li key={s.id} className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
+          <li key={s.id} className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-2.5">
             <div className="flex items-start gap-2.5">
               <button
                 onClick={() => run('step-progress', { projectId: project.id, stepId: s.id }, apply)}
@@ -882,7 +882,7 @@ function StepBuilder({
                 {s.complete ? (
                   <CheckCircle2 className="h-5 w-5 text-green-400" />
                 ) : (
-                  <Circle className="h-5 w-5 text-zinc-600" />
+                  <Circle className="h-5 w-5 text-[#4F5A54]" />
                 )}
               </button>
               <div className="min-w-0 flex-1">
@@ -892,7 +892,7 @@ function StepBuilder({
                       aria-label="Step title"
                       value={editDraft.title}
                       onChange={(e) => setEditDraft((d) => ({ ...d, title: e.target.value }))}
-                      className="w-full rounded border border-orange-600/50 bg-zinc-900 px-2 py-1 text-sm text-white focus:outline-none"
+                      className="w-full rounded border border-orange-600/50 bg-[#FBF6EA] px-2 py-1 text-sm text-white focus:outline-none"
                       placeholder="Step title"
                     />
                     <textarea
@@ -900,7 +900,7 @@ function StepBuilder({
                       value={editDraft.text}
                       onChange={(e) => setEditDraft((d) => ({ ...d, text: e.target.value }))}
                       rows={2}
-                      className="w-full rounded border border-orange-600/50 bg-zinc-900 px-2 py-1 text-xs text-white focus:outline-none"
+                      className="w-full rounded border border-orange-600/50 bg-[#FBF6EA] px-2 py-1 text-xs text-white focus:outline-none"
                       placeholder="Step instructions"
                     />
                     <div className="flex items-center gap-2">
@@ -910,7 +910,7 @@ function StepBuilder({
                         aria-label="Estimated minutes"
                         value={editDraft.estimatedMinutes}
                         onChange={(e) => setEditDraft((d) => ({ ...d, estimatedMinutes: e.target.value }))}
-                        className="w-24 rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-xs text-white focus:outline-none"
+                        className="w-24 rounded border border-[#A9C9BA] bg-[#FBF6EA] px-2 py-1 text-xs text-white focus:outline-none"
                         placeholder="Minutes"
                       />
                       <button
@@ -922,7 +922,7 @@ function StepBuilder({
                       </button>
                       <button
                         onClick={() => setEditingId(null)}
-                        className="text-[11px] text-zinc-400 hover:text-zinc-200"
+                        className="text-[11px] text-[#4F5A54] hover:text-[#1C1C1A]"
                       >
                         Cancel
                       </button>
@@ -934,14 +934,14 @@ function StepBuilder({
                       <span className="rounded bg-orange-500/20 px-1.5 py-0.5 font-mono text-[10px] text-orange-300">
                         {s.order}
                       </span>
-                      <span className={cn('text-sm', s.complete ? 'text-zinc-400 line-through' : 'text-white')}>
+                      <span className={cn('text-sm', s.complete ? 'text-[#4F5A54] line-through' : 'text-white')}>
                         {s.title}
                       </span>
                       {s.estimatedMinutes > 0 && (
-                        <span className="text-[10px] text-zinc-400">~{s.estimatedMinutes} min</span>
+                        <span className="text-[10px] text-[#4F5A54]">~{s.estimatedMinutes} min</span>
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-zinc-400">{s.text}</p>
+                    <p className="mt-1 text-xs text-[#4F5A54]">{s.text}</p>
                   </>
                 )}
                 <div className="mt-1.5 flex flex-wrap gap-2">
@@ -950,7 +950,7 @@ function StepBuilder({
                     <img
                       src={s.photoUrl}
                       alt={`Step ${s.order} guide`}
-                      className="h-20 w-28 rounded border border-zinc-800 object-cover"
+                      className="h-20 w-28 rounded border border-[#A9C9BA] object-cover"
                     />
                   )}
                   {s.resultPhotoUrl && (
@@ -1076,7 +1076,7 @@ function ResultPhotoInput({ onSave }: { onSave: (url: string) => void }) {
       >
         save
       </button>
-      <button onClick={() => setOpen(false)} className="text-[10px] text-zinc-400">
+      <button onClick={() => setOpen(false)} className="text-[10px] text-[#4F5A54]">
         cancel
       </button>
     </div>
@@ -1151,8 +1151,8 @@ function BomEditor({
         </div>
       )}
       {rollup && Object.keys(rollup.bySupplier).length > 0 && (
-        <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-2.5">
-          <div className="mb-1.5 text-[10px] uppercase tracking-wider text-zinc-400">Shopping cost by supplier</div>
+        <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-2.5">
+          <div className="mb-1.5 text-[10px] uppercase tracking-wider text-[#4F5A54]">Shopping cost by supplier</div>
           <ChartKit
             kind="bar"
             height={140}
@@ -1166,7 +1166,7 @@ function BomEditor({
 
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-zinc-800 text-left text-[10px] uppercase tracking-wider text-zinc-400">
+          <tr className="border-b border-[#A9C9BA] text-left text-[10px] uppercase tracking-wider text-[#4F5A54]">
             <th className="py-1.5">Material</th>
             <th>Qty</th>
             <th>Unit $</th>
@@ -1178,15 +1178,15 @@ function BomEditor({
         </thead>
         <tbody>
           {(rollup?.lines || []).map((l) => (
-            <tr key={l.id} className="border-b border-zinc-900">
+            <tr key={l.id} className="border-b border-[#A9C9BA]">
               <td className="py-1.5 text-white">
                 {l.item}
-                {l.supplier && <span className="ml-1 text-[10px] text-zinc-400">· {l.supplier}</span>}
+                {l.supplier && <span className="ml-1 text-[10px] text-[#4F5A54]">· {l.supplier}</span>}
               </td>
-              <td className="text-zinc-400">
+              <td className="text-[#4F5A54]">
                 {l.quantity} {l.unit}
               </td>
-              <td className="text-zinc-400">${l.unitPrice.toFixed(2)}</td>
+              <td className="text-[#4F5A54]">${l.unitPrice.toFixed(2)}</td>
               <td className="font-mono text-orange-300">${(l.lineTotal ?? l.quantity * l.unitPrice).toFixed(2)}</td>
               <td>
                 <button
@@ -1197,7 +1197,7 @@ function BomEditor({
                   {l.owned ? (
                     <CheckCircle2 className="h-4 w-4 text-green-400" />
                   ) : (
-                    <Circle className="h-4 w-4 text-zinc-600" />
+                    <Circle className="h-4 w-4 text-[#4F5A54]" />
                   )}
                 </button>
               </td>
@@ -1210,7 +1210,7 @@ function BomEditor({
                       target="_blank"
                       rel="noopener noreferrer"
                       title={`Search ${lk.retailer}`}
-                      className="text-zinc-400 hover:text-orange-400"
+                      className="text-[#4F5A54] hover:text-orange-400"
                     >
                       <ShoppingCart className="h-3.5 w-3.5" />
                     </a>
@@ -1231,7 +1231,7 @@ function BomEditor({
           ))}
           {(!rollup || rollup.lineCount === 0) && (
             <tr>
-              <td colSpan={7} className="py-3 text-center text-zinc-400">
+              <td colSpan={7} className="py-3 text-center text-[#4F5A54]">
                 No materials yet.
               </td>
             </tr>
@@ -1240,7 +1240,7 @@ function BomEditor({
       </table>
 
       {rollup && rollup.lineCount > 0 && (
-        <p className="text-[11px] text-zinc-400">{rollup.budgetTip}</p>
+        <p className="text-[11px] text-[#4F5A54]">{rollup.budgetTip}</p>
       )}
 
       <div className="rounded-lg border border-orange-500/20 bg-orange-500/5 p-3 space-y-2">
@@ -1320,7 +1320,7 @@ function ToolGate({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+      <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-3 space-y-2">
         <label className={ds.label}>Required tools for this project (comma-separated)</label>
         <input
           className={ds.input}
@@ -1331,7 +1331,7 @@ function ToolGate({
         />
       </div>
 
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+      <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-3 space-y-2">
         <label className={ds.label}>Your tool inventory</label>
         <div className="flex gap-2">
           <input className={ds.input} placeholder="Tool name" aria-label="Tool name" value={invName} onChange={(e) => setInvName(e.target.value)} />
@@ -1350,7 +1350,7 @@ function ToolGate({
           {inventory.map((t, i) => (
             <span
               key={`${t.name}-${i}`}
-              className="flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300"
+              className="flex items-center gap-1 rounded-full bg-[#E6EFE6] px-2 py-0.5 text-[10px] text-[#1C1C1A]"
             >
               {t.name} · {t.condition}
               <button onClick={() => setInventory((p) => p.filter((_, idx) => idx !== i))} aria-label="Remove tool">
@@ -1358,7 +1358,7 @@ function ToolGate({
               </button>
             </span>
           ))}
-          {inventory.length === 0 && <span className="text-[11px] text-zinc-400">No tools added.</span>}
+          {inventory.length === 0 && <span className="text-[11px] text-[#4F5A54]">No tools added.</span>}
         </div>
       </div>
 
@@ -1385,7 +1385,7 @@ function ToolGate({
                   <Circle className="h-3.5 w-3.5 text-red-400" />
                 )}
                 <span className="text-white">{c.tool}</span>
-                <span className="text-zinc-400">
+                <span className="text-[#4F5A54]">
                   {c.owned ? `owned · ${c.condition}` : 'missing'}
                 </span>
               </li>
@@ -1479,7 +1479,7 @@ function CutListPanel({
 
   return (
     <div className="space-y-3">
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+      <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-3 space-y-2">
         <label className={ds.label}>Stock board length (inches)</label>
         <input type="number" className={cn(ds.input, 'w-40')} aria-label="Stock board length (inches)" value={stock} onChange={(e) => setStock(e.target.value)} />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
@@ -1508,7 +1508,7 @@ function CutListPanel({
           {cuts.map((c, i) => (
             <span
               key={`${c.label}-${i}`}
-              className="flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300"
+              className="flex items-center gap-1 rounded-full bg-[#E6EFE6] px-2 py-0.5 text-[10px] text-[#1C1C1A]"
             >
               {c.label}: {c.length}&quot; ×{c.quantity}
               <button onClick={() => setCuts((p) => p.filter((_, idx) => idx !== i))} aria-label="Remove cut">
@@ -1535,11 +1535,11 @@ function CutListPanel({
               const usedPct = Math.max(0, Math.min(100, b.utilization));
               return (
                 <div key={b.board}>
-                  <div className="mb-0.5 flex justify-between text-[10px] text-zinc-400">
+                  <div className="mb-0.5 flex justify-between text-[10px] text-[#4F5A54]">
                     <span>Board {b.board}</span>
                     <span>{usedPct}% used · {b.remaining}&quot; left</span>
                   </div>
-                  <div className="flex h-7 overflow-hidden rounded border border-zinc-700 bg-zinc-900">
+                  <div className="flex h-7 overflow-hidden rounded border border-[#A9C9BA] bg-[#FBF6EA]">
                     {b.cuts.map((c, ci) => {
                       // parse "Label: 40"" → numeric length for proportional width
                       const m = c.match(/:\s*([\d.]+)/);
@@ -1548,7 +1548,7 @@ function CutListPanel({
                       return (
                         <div
                           key={ci}
-                          className="flex items-center justify-center border-r border-zinc-950 bg-orange-500/40 text-[9px] text-orange-100"
+                          className="flex items-center justify-center border-r border-[#A9C9BA] bg-orange-500/40 text-[9px] text-orange-100"
                           style={{ width: `${widthPct}%` }}
                           title={c}
                         >
@@ -1556,13 +1556,13 @@ function CutListPanel({
                         </div>
                       );
                     })}
-                    <div className="flex-1 bg-zinc-800/60" title={`${b.remaining}" offcut`} />
+                    <div className="flex-1 bg-[#E6EFE6]" title={`${b.remaining}" offcut`} />
                   </div>
                 </div>
               );
             })}
           </div>
-          <p className="flex items-center gap-1 text-[11px] text-zinc-400">
+          <p className="flex items-center gap-1 text-[11px] text-[#4F5A54]">
             <ExternalLink className="h-3 w-3" /> {result.wasteTip}
           </p>
         </div>
@@ -1616,7 +1616,7 @@ function InsightsPanel({
   return (
     <div className="space-y-4">
       {/* Cost estimate */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+      <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-3 space-y-2">
         <div className="flex items-center justify-between">
           <h4 className="flex items-center gap-1.5 text-xs font-semibold text-white">
             <Calculator className="h-3.5 w-3.5 text-orange-300" /> Full cost estimate
@@ -1633,15 +1633,15 @@ function InsightsPanel({
               <Stat label="Labor" value={`$${estimate.breakdown.laborCost.toFixed(0)}`} />
               <Stat label="Contingency" value={`$${estimate.breakdown.contingency.toFixed(0)} (${estimate.breakdown.contingencyRate})`} />
             </div>
-            <p className="text-[11px] text-zinc-400">{estimate.budgetTip}</p>
+            <p className="text-[11px] text-[#4F5A54]">{estimate.budgetTip}</p>
           </div>
         ) : (
-          <p className="text-[11px] text-zinc-400 italic">Rolls materials cost + labor ({project.estimatedHours}h) + waste + contingency into one number.</p>
+          <p className="text-[11px] text-[#4F5A54] italic">Rolls materials cost + labor ({project.estimatedHours}h) + waste + contingency into one number.</p>
         )}
       </div>
 
       {/* Safety check */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+      <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-3 space-y-2">
         <div className="flex items-center justify-between">
           <h4 className="flex items-center gap-1.5 text-xs font-semibold text-white">
             <ShieldAlert className="h-3.5 w-3.5 text-orange-300" /> Safety check
@@ -1653,8 +1653,8 @@ function InsightsPanel({
         {safety ? (
           <div className="space-y-1.5">
             <div className="flex items-center gap-3">
-              <span className={cn('text-sm font-bold uppercase', riskTone[safety.riskLevel] || 'text-zinc-300')}>{safety.riskLevel} risk</span>
-              <span className="text-[11px] text-zinc-400">safety score {safety.safetyScore}/100</span>
+              <span className={cn('text-sm font-bold uppercase', riskTone[safety.riskLevel] || 'text-[#1C1C1A]')}>{safety.riskLevel} risk</span>
+              <span className="text-[11px] text-[#4F5A54]">safety score {safety.safetyScore}/100</span>
               <span className={cn('text-[11px]', safety.clearToStart ? 'text-green-400' : 'text-red-400')}>
                 {safety.clearToStart ? 'clear to start' : 'review before starting'}
               </span>
@@ -1662,25 +1662,25 @@ function InsightsPanel({
             {safety.requiredPPE.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {safety.requiredPPE.map((p) => (
-                  <span key={p} className="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300">{p}</span>
+                  <span key={p} className="rounded-full bg-[#E6EFE6] px-2 py-0.5 text-[10px] text-[#1C1C1A]">{p}</span>
                 ))}
               </div>
             )}
             {safety.hazards.length > 0 && (
-              <ul className="list-inside list-disc text-[11px] text-zinc-400">
+              <ul className="list-inside list-disc text-[11px] text-[#4F5A54]">
                 {safety.hazards.map((h, i) => <li key={i}>{h}</li>)}
               </ul>
             )}
           </div>
         ) : (
-          <p className="text-[11px] text-zinc-400 italic">
+          <p className="text-[11px] text-[#4F5A54] italic">
             Derives PPE + hazards from this project&apos;s material list. Add tools in the Tool Gate tab first for tool-based hazards too.
           </p>
         )}
       </div>
 
       {/* Build-time estimate */}
-      <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-3 space-y-2">
+      <div className="rounded-lg border border-[#A9C9BA] bg-[#FBF6EA] p-3 space-y-2">
         <div className="flex items-center justify-between">
           <h4 className="flex items-center gap-1.5 text-xs font-semibold text-white">
             <Clock3 className="h-3.5 w-3.5 text-orange-300" /> Build-time estimate
@@ -1701,10 +1701,10 @@ function InsightsPanel({
               <Stat label="Setup/cleanup" value={buildTime.setupCleanupMinutes === 0 && buildTime.grandTotalMinutes > 0 ? '<1m' : `${buildTime.setupCleanupMinutes}m`} />
               <Stat label="Weekends" value={`${buildTime.weekends}`} />
             </div>
-            <p className="text-[11px] text-zinc-400">{buildTime.tip}</p>
+            <p className="text-[11px] text-[#4F5A54]">{buildTime.tip}</p>
           </div>
         ) : (
-          <p className="text-[11px] text-zinc-400 italic">Adjusts step time for &quot;{project.difficulty}&quot; experience and adds 15% setup/cleanup overhead.</p>
+          <p className="text-[11px] text-[#4F5A54] italic">Adjusts step time for &quot;{project.difficulty}&quot; experience and adds 15% setup/cleanup overhead.</p>
         )}
       </div>
     </div>

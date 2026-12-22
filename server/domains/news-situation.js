@@ -65,14 +65,14 @@ export function registerNewsSituation(registerLensAction, { getNewsState, catego
           const tk = String(h.title || "").trim().toLowerCase();
           if (!h.title || seenUrl.has(h.url) || seenTitle.has(tk)) continue;
           seenUrl.add(h.url); seenTitle.add(tk);
-          raw.push({ id: h.id, kind: "live", title: h.title, url: h.url, source: h.source || h.attribution || "", category: h.category, publishedAt: h.publishedAt || null, text: `${h.title} ${h.snippet || ""} ${h.summary || ""}`, outletCountry: h.sourceCountry || null });
+          raw.push({ id: h.id, kind: "live", title: h.title, url: h.url, source: h.source || h.attribution || "", category: h.category, publishedAt: h.publishedAt || null, summary: h.summary || null, snippet: h.snippet || null, text: `${h.title} ${h.snippet || ""} ${h.summary || ""}`, outletCountry: h.sourceCountry || null });
         }
       });
       const s = getNewsState();
       if (s?.articles) {
         for (const a of s.articles.values()) {
           if (a.url && seenUrl.has(a.url)) continue;
-          raw.push({ id: a.id, kind: "library", title: a.title, url: a.url || null, source: a.source, category: a.topic || "general", publishedAt: a.publishedAt || null, text: `${a.title} ${a.summary || ""}`, outletCountry: null });
+          raw.push({ id: a.id, kind: "library", title: a.title, url: a.url || null, source: a.source, category: a.topic || "general", publishedAt: a.publishedAt || null, summary: a.summary || null, snippet: null, text: `${a.title} ${a.summary || ""}`, outletCountry: null });
         }
       }
 
@@ -90,7 +90,7 @@ export function registerNewsSituation(registerLensAction, { getNewsState, catego
           const k = countryKey(r.outletCountry);
           if (k) { places = [{ key: k, terms: [r.outletCountry] }]; basis = "outlet"; }
         }
-        stories.push({ id: r.id, kind: r.kind, title: r.title, url: r.url, source: r.source, category: r.category, at: new Date(t).toISOString(), t, places, basis, outletCountry: r.outletCountry, tk: tokens(r.title) });
+        stories.push({ id: r.id, kind: r.kind, title: r.title, url: r.url, source: r.source, category: r.category, at: new Date(t).toISOString(), t, places, basis, outletCountry: r.outletCountry, summary: r.summary ?? null, snippet: r.snippet ?? null, tk: tokens(r.title) });
       }
       stories.sort((a, b) => b.t - a.t);
 

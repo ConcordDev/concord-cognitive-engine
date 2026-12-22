@@ -8,6 +8,7 @@
  * The Notebook (Chat lens). Page.tsx is a thin shell; this panel is the app.
  */
 
+import { useGuest, useGuestAction, useRestoredDraft } from '@/lib/guest';
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import Image from 'next/image';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -333,6 +334,17 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
   // Existing state
   const [input, setInput] = useState('');
+  // GB-1536: a guest can read Chat; sending goes to signup with the message kept, and the
+  // message comes back in the box after they sign up (the same stash the chat rail uses).
+  const guest = useGuest();
+  const guestAction = useGuestAction();
+  const restoredDraft = useRestoredDraft();
+  const restoredChat = restoredDraft?.chat;
+  const [restoredFor, setRestoredFor] = useState<string | undefined>(undefined);
+  if (!guest && restoredChat && restoredFor !== restoredChat) {
+    setRestoredFor(restoredChat);
+    setInput((prev) => (prev ? prev : restoredChat));
+  }
   const [selectedConversation, setSelectedConversation] = useState<string | null>(() =>
     loadSessionId()
   );
@@ -775,14 +787,18 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
   // never as other content standing in for the transcript.
   const [threadLoading, setThreadLoading] = useState(false);
   useEffect(() => {
-    if (!selectedConversation) { setThreadLoading(false); return; }
+    if (!selectedConversation) { setLocalMessages([]); setThreadLoading(false); return; }
     if (locallyCreatedSessionRef.current === selectedConversation) {
       locallyCreatedSessionRef.current = null;
       return;
     }
     const saved = loadMessagesForSession<Message>(selectedConversation);
+    // FIX-black-market-006: a thread switch must not leave the previous
+    // thread's messages standing in the pane while this one loads (or,
+    // for a fresh Ask thread, at all). Paint this thread's saved
+    // messages — empty included — before any server hydration.
+    setLocalMessages(saved);
     if (saved.length > 0) {
-      setLocalMessages(saved);
       setThreadLoading(false);
       // Signed out, this device is the record. Signed in, the cache only
       // paints first; the server's copy below is the one that counts.
@@ -846,7 +862,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
     }
   }, [localMessages, selectedConversation]);
 
-  // Feed the server-side thread search index (chat.thread-index) so ⌘K /
+  // Feed the server-side thread search index (chat.thread-index) so ⇧⌘K /
   // "Search chats" (ThreadSearchOverlay -> chat.threads-search) actually has
   // something to search. Previously nothing ever called thread-index, so the
   // overlay always reported "0 threads indexed" no matter how many real
@@ -1272,7 +1288,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
           (systemPrompt ? '\n\n' : '') +
           `Current domain context: ${domainContext}. Use domain-specific knowledge and terminology.`;
         if (domainContext === 'black-market') {
-          systemPrompt += ' Prices in this lens are Sparks only, never real money, dollars, or fiat.';
+          systemPrompt += ' Prices in this lens are Sparks only, never real money, dollars, or fiat. If asked what the prices are denominated in, identify them as Sparks — the lens copy states Sparks only, so do not say the lens data leaves the currency unidentified.';
         }
       }
 
@@ -1793,11 +1809,11 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
     },
     onSuccess: ({ forged, messageId, content }) => {
       const id = forged?.dtu?.id || forged?.id || '';
-      const title = forged?.dtu?.title || forged?.title || 'New DTU created';
+      const title = forged?.dtu?.title || forged?.title || 'New note';
       const forgeMsg: Message = {
         id: `forge-${Date.now()}`,
         role: 'system',
-        content: `Forged to DTU: ${title}`,
+        content: `Saved to your library: ${title}`,
         timestamp: new Date().toISOString(),
         dtuId: id || undefined,
       };
@@ -2025,6 +2041,10 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
   const handleSend = useCallback(() => {
     if (!input.trim() || sendMutation.isPending) return;
+    if (guest) {
+      guestAction(() => {}, { draft: { chat: input } });
+      return;
+    }
 
     // "Read your last answer out loud": speak it here, inside the tap, since
     // iOS Safari only allows speech from a user gesture and the server has no TTS.
@@ -2054,7 +2074,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
     forbiddenRetriedRef.current = false;
     sendMutation.mutate(input);
-  }, [input, sendMutation, executeSlashCommand, localMessages]);
+  }, [input, sendMutation, executeSlashCommand, localMessages, guest, guestAction]);
 
   // Lens-scoped keyboard commands. Send via mod+enter is the power-user
   // shortcut (Enter still sends from inside the textarea); slash focuses
@@ -2066,7 +2086,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
       { id: 'tool-palette', keys: 'mod+.', description: 'Open tool palette', category: 'actions', action: () => setToolPaletteOpen(true), global: true },
       { id: 'toggle-pause', keys: 'mod+shift+p', description: 'Pause / resume Concord initiatives', category: 'actions', action: toggleInitiativesPaused, global: true },
       { id: 'global-search', keys: 'mod+shift+f', description: 'Search across all conversations', category: 'navigation', action: openGlobalSearch, global: true },
-      { id: 'thread-search', keys: 'mod+k', description: 'Open thread search overlay', category: 'navigation', action: () => setThreadSearchOpen(true), global: true },
+      { id: 'thread-search', keys: 'mod+shift+k', description: 'Open thread search overlay', category: 'navigation', action: () => setThreadSearchOpen(true), global: true },
       { id: 'projects-panel', keys: 'mod+shift+o', description: 'Open Projects panel', category: 'navigation', action: () => setProjectsPanelOpen(true), global: true },
     ],
     { lensId: 'chat' }
@@ -2228,6 +2248,10 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
 
   const copyToClipboard = useCallback((text: string, messageId?: string) => {
     navigator.clipboard.writeText(text).then(() => {
+      // FIX-chat-012: success used to show nothing durable — only a 12px
+      // icon swap for 2s on a hover-revealed bar, which the live walk graded
+      // as no confirmation. Surface the same toast the failure branch uses.
+      useUIStore.getState().addToast({ type: 'success', message: 'Copied to clipboard.' });
       if (messageId) {
         setCopiedMessageId(messageId);
         setTimeout(() => setCopiedMessageId(null), 2000);
@@ -2816,11 +2840,11 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
                       'hover:text-[color:var(--nb-blue,#00fff7)] transition-colors flex items-center gap-1',
                       forgeMutation.isPending && 'opacity-50'
                     )}
-                    title="Forge this response into a DTU"
-                    aria-label="Forge to DTU"
+                    title="Save this reply to your library, where it can be cited and reused"
+                    aria-label="Save to library"
                   >
                     <Zap className="w-3 h-3" />
-                    <span className="hidden sm:inline">Forge DTU</span>
+                    <span className="hidden sm:inline">Save to library</span>
                   </button>
                   <ChatDraftInThreadButton
                     dtuId={forgedDtuByMessage[message.id]?.id || ''}

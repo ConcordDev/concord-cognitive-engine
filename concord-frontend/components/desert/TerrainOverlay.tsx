@@ -113,12 +113,12 @@ export function TerrainOverlay() {
               <input
                 value={s.lat}
                 onChange={(e) => update(i, { lat: e.target.value })}
-                className="rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
+                className="min-h-11 rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
               />
               <input
                 value={s.lng}
                 onChange={(e) => update(i, { lng: e.target.value })}
-                className="rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
+                className="min-h-11 rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
               />
               <select aria-label="Soil type"
                 value={s.soil}
@@ -134,22 +134,22 @@ export function TerrainOverlay() {
               <input
                 value={s.slopePercent}
                 onChange={(e) => update(i, { slopePercent: e.target.value })}
-                className="rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
+                className="min-h-11 rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
               />
               <input
                 value={s.duneHeightM}
                 onChange={(e) => update(i, { duneHeightM: e.target.value })}
-                className="rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
+                className="min-h-11 rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
               />
               <input
                 value={s.vegetationCoverPercent}
                 onChange={(e) => update(i, { vegetationCoverPercent: e.target.value })}
-                className="rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
+                className="min-h-11 rounded bg-zinc-950 border border-zinc-800 px-1.5 py-1 text-xs text-white"
               />
               {samples.length > 1 && (
                 <button
                   onClick={() => setSamples((ss) => ss.filter((_, j) => j !== i))}
-                  className="p-1 text-zinc-400 hover:text-red-400"
+                  className="min-h-11 min-w-11 p-1 text-zinc-400 hover:text-red-400"
                   aria-label="Remove sample"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -161,14 +161,14 @@ export function TerrainOverlay() {
         <div className="flex gap-2">
           <button
             onClick={() => setSamples((ss) => [...ss, blank()])}
-            className="flex items-center gap-1 rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-zinc-800 hover:bg-zinc-700 px-2.5 py-1.5 text-xs text-white"
           >
             <Plus className="h-3.5 w-3.5" /> Add sample
           </button>
           <button
             onClick={classify}
             disabled={busy}
-            className="flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
+            className="min-h-11 flex items-center gap-1 rounded bg-amber-700 hover:bg-amber-500 disabled:opacity-50 px-2.5 py-1.5 text-xs text-white"
           >
             <Mountain className="h-3.5 w-3.5" /> Classify overlay
           </button>

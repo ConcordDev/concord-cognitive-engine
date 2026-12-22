@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, ClipboardList, Trash2, ChevronDown } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { CrisisCard } from './CrisisCard';
 import { cn } from '@/lib/utils';
 import { ErrorState } from '@/components/ui';
 
@@ -17,6 +18,7 @@ interface Template { id: string; title: string; modality: string; fieldCount: nu
 interface Worksheet { id: string; templateId: string; title: string; modality: string; responses: Record<string, string | null>; answered: number; totalFields: number; date: string }
 
 export function MhWorksheetsPanel() {
+  const [risk, setRisk] = useState(false);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [worksheets, setWorksheets] = useState<Worksheet[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,6 +56,7 @@ export function MhWorksheetsPanel() {
     const r = await lensRun('mental-health', 'worksheet-save', { templateId: tpl.id, responses });
     if (r.data?.ok === false) { setError(r.data?.error || 'Failed'); setSaving(false); return; }
     setResponses({}); setActiveTpl(null); setError(null);
+    if ((r.data?.result as { riskFlag?: boolean } | undefined)?.riskFlag === true) setRisk(true);
     await refresh();
     setSaving(false);
   };
@@ -73,6 +76,7 @@ export function MhWorksheetsPanel() {
 
   return (
     <div className="space-y-4">
+      {risk && <CrisisCard onDismiss={() => setRisk(false)} />}
       {error && <div className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 
       <section>

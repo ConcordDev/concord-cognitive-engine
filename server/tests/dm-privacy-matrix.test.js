@@ -40,7 +40,7 @@ import assert from "node:assert/strict";
 
 import {
   sendMessage, getMessages, getConversations, markMessagesRead, recallMessage,
-  upsertProfile, setSocialEmitter,
+  upsertProfile, setSocialEmitter, createPost,
 } from "../emergent/social-layer.js";
 import {
   listMessageRequests, acceptMessageRequest, declineMessageRequest, hideMessageForUser,
@@ -67,6 +67,9 @@ function seedPair(STATE) {
   upsertProfile(STATE, A, { displayName: "A" });
   upsertProfile(STATE, B, { displayName: "B" });
   upsertProfile(STATE, C, { displayName: "C" });
+  // The default is People I follow (dossier B7); this matrix covers who can READ,
+  // so B takes messages from everyone.
+  setSocialPreferences(STATE, B, { dmPolicy: "everyone" });
   const sent = sendMessage(STATE, { fromUserId: A, toUserId: B, content: BODY });
   assert.equal(sent.ok, true, "seed send A->B");
   return sent.message;
@@ -300,18 +303,26 @@ describe("SB-11 message lens actions", () => {
 // ── Export surface ──────────────────────────────────────────────────────────
 
 describe("SB-11 export: DM content has no export surface", () => {
-  it("E1 no provider is registered for social or message; a lens export carries no DM body", async () => {
+  it("E1 message has no export provider; the social provider exports the caller's posts and no DM body", async () => {
     const STATE = freshSTATE();
     captureActions(registerSocialActions);
     captureActions(registerMessageActions);
     seedPair(STATE);
-    assert.equal(hasLensExportProvider("social"), false);
+    // FIX-social-002 (1752957d19): the social lens exports the caller's own POSTS through a caller-scoped
+    // provider. Messages stay without any export surface, and the posts export must never pick up a DM.
+    const post = createPost(STATE, { userId: A, content: "a public post by A" });
+    assert.ok(post?.ok !== false, "seed post");
+    assert.equal(hasLensExportProvider("social"), true);
     assert.equal(hasLensExportProvider("message"), false);
     const runMacro = async () => ({ ok: true, artifacts: [] });
     for (const domain of ["social", "message"]) {
-      const out = await collectLensExport({ runMacro, domain, ctx: { actor: { userId: A } } });
-      noBodyNoMeta(out, `E1 ${domain}`);
+      for (const userId of [A, B, C]) {
+        const out = await collectLensExport({ runMacro, domain, ctx: { actor: { userId } } });
+        noBodyNoMeta(out, `E1 ${domain} as ${userId}`);
+      }
     }
+    const aSocial = JSON.stringify(await collectLensExport({ runMacro, domain: "social", ctx: { actor: { userId: A } } }));
+    assert.ok(aSocial.includes("a public post by A"), "the provider ran: A's own post rides A's export");
   });
 });
 
@@ -426,6 +437,7 @@ describe("SB-11 router: social-core /dm routes", () => {
     const { app, STATE } = mount("secured");
     upsertProfile(STATE, A, { displayName: "A" });
     upsertProfile(STATE, B, { displayName: "B" });
+    setSocialPreferences(STATE, B, { dmPolicy: "everyone" });
     await withServer(app, async (base) => {
       const sent = await call(base, "POST", "/api/social/dm", A, { toUserId: B, content: BODY });
       assert.equal(sent.status, 200);

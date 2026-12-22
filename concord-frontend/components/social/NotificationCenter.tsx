@@ -28,6 +28,7 @@ import { getSocket, subscribe, SocketEvent } from '@/lib/realtime/socket';
 
 type NotificationType =
   | 'follow'
+  | 'follow_request'
   | 'like'
   | 'comment'
   | 'citation'
@@ -92,6 +93,11 @@ const NOTIFICATION_CONFIG: Record<
     color: 'text-neon-cyan',
     bgColor: 'bg-neon-cyan/10',
   },
+  follow_request: {
+    icon: UserPlus,
+    color: 'text-amber-300',
+    bgColor: 'bg-amber-300/10',
+  },
   like: {
     icon: Heart,
     color: 'text-neon-pink',
@@ -144,6 +150,7 @@ const FILTER_OPTIONS: Array<{ id: NotificationFilter; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'unread', label: 'Unread' },
   { id: 'follow', label: 'Follows' },
+  { id: 'follow_request', label: 'Requests' },
   { id: 'like', label: 'Likes' },
   { id: 'comment', label: 'Comments' },
   { id: 'citation', label: 'Citations' },
@@ -247,6 +254,23 @@ function NotificationItem({
   const config = NOTIFICATION_CONFIG[notification.type] || NOTIFICATION_CONFIG.system;
   const Icon = config.icon;
   const [showActions, setShowActions] = useState(false);
+  const [requestState, setRequestState] = useState<'idle' | 'busy' | 'approved' | 'denied' | 'error'>('idle');
+  const queryClient = useQueryClient();
+
+  const answerRequest = useCallback(async (action: 'approve' | 'deny') => {
+    if (!notification.actorId) return;
+    setRequestState('busy');
+    try {
+      const res = await api.post(`/api/social/follow-requests/${encodeURIComponent(notification.actorId)}/${action}`, {});
+      if (res.data?.ok === false) throw new Error('failed');
+      setRequestState(action === 'approve' ? 'approved' : 'denied');
+      onMarkRead(notification.id);
+      queryClient.invalidateQueries({ queryKey: ['followers'] });
+    } catch {
+      // Already answered elsewhere, or the request is gone: say so, do not pretend.
+      setRequestState('error');
+    }
+  }, [notification.actorId, notification.id, onMarkRead, queryClient]);
 
   const handleClick = useCallback(() => {
     if (!notification.read) {
@@ -327,6 +351,34 @@ function NotificationItem({
             {/* Target */}
             {notification.targetTitle && (
               <p className="text-xs text-gray-400 mt-0.5 truncate">{notification.targetTitle}</p>
+            )}
+
+            {notification.type === 'follow_request' && (
+              <div className="mt-2 flex items-center gap-2">
+                {requestState === 'approved' && <span className="text-xs text-emerald-300">Approved</span>}
+                {requestState === 'denied' && <span className="text-xs text-gray-400">Declined</span>}
+                {requestState === 'error' && <span className="text-xs text-red-300">This request is no longer open.</span>}
+                {(requestState === 'idle' || requestState === 'busy') && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={requestState === 'busy'}
+                      onClick={(e) => { e.stopPropagation(); void answerRequest('approve'); }}
+                      className="rounded bg-amber-400 px-3 py-1 text-xs font-medium text-black disabled:opacity-60"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={requestState === 'busy'}
+                      onClick={(e) => { e.stopPropagation(); void answerRequest('deny'); }}
+                      className="rounded bg-white/10 px-3 py-1 text-xs text-zinc-100 disabled:opacity-60"
+                    >
+                      Decline
+                    </button>
+                  </>
+                )}
+              </div>
             )}
 
             {/* Tip amount */}
