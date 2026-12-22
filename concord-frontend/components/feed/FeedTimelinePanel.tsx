@@ -19,18 +19,14 @@ import {
   Share,
   Bookmark,
   MoreHorizontal,
-  Image as ImageIcon,
   BarChart3,
   Verified,
   Search,
-  Link2,
   Newspaper,
   Palette,
   Users,
   TrendingUp,
   Eye,
-  Globe,
-  Link,
   Trash2,
   Send,
   Flag,
@@ -51,7 +47,6 @@ import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
 import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
-import { VisionAnalyzeButton } from '@/components/common/VisionAnalyzeButton';
 import { ProvenanceBadge } from '@/components/dtu/ProvenanceBadge';
 import { ReportButton } from '@/components/common/ReportButton';
 import { StoriesBar } from '@/components/social/StoriesBar';
@@ -69,7 +64,7 @@ import { FeedBanner } from '@/components/lens/FeedBanner';
 import { StreakIndicator } from '@/components/social/StreakIndicator';
 import { NotificationCenter } from '@/components/social/NotificationCenter';
 import { DMIndicator } from '@/components/social/DMIndicator';
-import { ShoppingBag, Tag } from 'lucide-react';
+import { ShoppingBag } from 'lucide-react';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -782,11 +777,6 @@ export function FeedTimelinePanel({
     [expandedComments]
   );
 
-  const handleComposeHint = useCallback((hint: string) => {
-    setNewPost((prev) => (prev ? `${prev}\n[${hint}]` : `[${hint}]`));
-    composeRef.current?.focus();
-  }, []);
-
   useEffect(() => {
     const focusCompose = () => {
       if (!composeRef.current) return;
@@ -908,41 +898,6 @@ export function FeedTimelinePanel({
               <div className="flex items-center justify-between pt-3 border-t border-lattice-border">
                 <div className="flex items-center gap-0.5 text-neon-cyan">
                   <button
-                    onClick={() => handleComposeHint('Link')}
-                    className="p-2 rounded-full hover:bg-neon-cyan/10 transition-colors"
-                    title="Attach link"
-                  >
-                    <Link className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => handleComposeHint('Audio')}
-                    className="p-2 rounded-full hover:bg-neon-cyan/10 transition-colors"
-                    title="Attach audio"
-                  >
-                    <Globe className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => handleComposeHint('Image')}
-                    className="p-2 rounded-full hover:bg-neon-cyan/10 transition-colors"
-                    title="Attach image"
-                  >
-                    <ImageIcon className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => handleComposeHint('DTU Link')}
-                    className="p-2 rounded-full hover:bg-neon-cyan/10 transition-colors"
-                    title="Link DTU"
-                  >
-                    <Link2 className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={() => handleComposeHint('Poll')}
-                    className="p-2 rounded-full hover:bg-neon-cyan/10 transition-colors"
-                    title="Add poll"
-                  >
-                    <BarChart3 className="w-5 h-5" />
-                  </button>
-                  <button
                     onClick={() => setShowProductPicker(!showProductPicker)}
                     className={cn(
                       'p-2 rounded-full hover:bg-neon-green/10 transition-colors',
@@ -952,22 +907,6 @@ export function FeedTimelinePanel({
                   >
                     <ShoppingBag className="w-5 h-5" />
                   </button>
-                  <button
-                    onClick={() => handleComposeHint('Link DTU')}
-                    className="p-2 rounded-full hover:bg-neon-purple/10 transition-colors text-neon-purple-bright"
-                    title="Link DTU"
-                  >
-                    <Tag className="w-5 h-5" />
-                  </button>
-                  <VisionAnalyzeButton
-                    domain="feed"
-                    prompt="Describe this image for use as alt text in a social media post. Be concise but descriptive. Also suggest relevant hashtags."
-                    onResult={(res) => {
-                      setNewPost((prev) =>
-                        prev ? `${prev}\n\n[Alt: ${res.analysis}]` : `[Alt: ${res.analysis}]`
-                      );
-                    }}
-                  />
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="flex rounded-full border border-lattice-border overflow-hidden text-xs" role="group" aria-label="Post audience">

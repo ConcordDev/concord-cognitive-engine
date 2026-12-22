@@ -58,10 +58,10 @@ export function calculateFeeMicro(amountMicro, rateBps) {
 // Fee rates in basis points
 export const FEE_RATES_BPS = {
   TOKEN_PURCHASE: 146,        // 1.46%
-  TRANSFER: 146,              // 1.46%
-  WITHDRAWAL: 146,            // 1.46%
-  MARKETPLACE_PURCHASE: 546,  // 4% + 1.46% = 5.46%
-  EMERGENT_TRANSFER: 146,     // 1.46%
+  TRANSFER: 200,              // 2% coin fee
+  WITHDRAWAL: 200,            // 2%
+  MARKETPLACE_PURCHASE: 600,  // 4% + 2% = 6%
+  EMERGENT_TRANSFER: 200,     // 2%
   ROYALTY_PAYOUT: 0,          // 0%
   musicDistribution: 400,     // 4%
   artDistribution: 400,       // 4%

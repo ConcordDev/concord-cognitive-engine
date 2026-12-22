@@ -20,7 +20,7 @@
     { "input": { "artifact": { "data": { "hardnessZone": 6 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": { "hardnessZone": 9 } } }, "expect": { "ok": true } },
     { "input": { "artifact": { "data": {} } }, "expect": { "ok": true } },
-    { "input": { "artifact": { "data": { "hardnessZone": "Infinity" } } }, "expect": { "ok": true } }
+    { "input": { "artifact": { "data": { "hardnessZone": "Infinity" } } }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "Pure compute, reads artifact.data. zone = parseInt(hardnessZone)||7. plan = {spring,summer,fall,winter} each an action-list array; currentSeason derived from the live month index; immediateActions === plan[currentSeason] (the column SeasonalPlanCalendar highlights as 'now'). NaN/Infinity zone → 7 default — never NaN. SeasonalPlanCalendar maps Object.entries(plan) and renders zone/currentSeason/immediateActions EXACTLY."
 }

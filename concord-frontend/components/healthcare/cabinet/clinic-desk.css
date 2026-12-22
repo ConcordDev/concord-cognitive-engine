@@ -1,0 +1,14 @@
+/* The clinic desk — the chart room behind the cabinet: index-tab rail, serif section titles. */
+.cld { position: relative; display: flex; min-height: 640px; border-radius: 22px; overflow: hidden; border: 1px solid rgba(201,154,69,.3); background: linear-gradient(180deg, #131c1f, #0f1618); box-shadow: 0 20px 34px -22px rgba(0,0,0,.8); }
+.cld-rail { width: 12rem; flex-shrink: 0; display: flex; flex-direction: column; background: linear-gradient(180deg, #2b1e15, #1d140d); border-right: 1px solid rgba(201,154,69,.3); }
+.cld-brand { display: flex; align-items: center; gap: 8px; padding: 14px 14px 12px; border-bottom: 1px solid rgba(201,154,69,.25); color: #f0cd87; font-family: var(--cb-font-serif, Georgia, serif); font-weight: 600; font-size: 15px; }
+.cld-group { padding: 12px 14px 4px; font: 500 10px var(--cb-font-mono, ui-monospace, monospace); letter-spacing: .16em; text-transform: uppercase; color: #b79a68; }
+.cld-tab { width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 13px; color: #d8c8ae; background: none; border: 0; border-left: 3px solid transparent; cursor: pointer; transition: background 120ms, color 120ms; }
+.cld-tab:hover { background: rgba(240,205,135,.08); color: #fff3dc; }
+.cld-tab[aria-current='page'] { background: linear-gradient(90deg, rgba(240,205,135,.22), rgba(240,205,135,.04)); color: #fff3dc; border-left-color: #f0cd87; font-weight: 600; }
+.cld-badge { font: 600 10px var(--cb-font-mono, ui-monospace, monospace); padding: 1px 6px; border-radius: 999px; background: #c99a45; color: #2a1608; }
+.cld-badge[data-alert='1'] { background: #e8735f; color: #2a0a05; }
+.cld-title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 14px 18px 10px; border-bottom: 1px solid rgba(201,154,69,.2); }
+.cld-title h2 { margin: 0; font-family: var(--cb-font-serif, Georgia, serif); font-weight: 600; font-size: 1.5rem; color: #f6ecda; }
+.cld-title span { font: 500 11px var(--cb-font-mono, ui-monospace, monospace); letter-spacing: .12em; text-transform: uppercase; color: #b79a68; }
+@media (prefers-reduced-motion: reduce) { .cld-tab { transition: none; } }

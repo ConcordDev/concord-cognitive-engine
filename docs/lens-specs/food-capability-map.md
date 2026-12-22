@@ -3,6 +3,28 @@
 > Derived, not asserted. Every number below has a reproduction command; every
 > classification is backed by a grep or a full read of the file it's about.
 
+## 2026-12-19 — the Counter redesign (read this first)
+
+The rest of this map is the Wave 3 snapshot and is out of date in two ways: the action count
+(`grep -c 'registerLensAction("food"' server/domains/food.js` → 95 now, not 68) and the page
+structure. Food is now one app, `components/food/counter/CounterApp`, under the shared left
+bar and top bar only (no NorthStarFrame, LiveFeed or RealtimeDataPanel in the body). Rooms and
+the actions each one designs a feature around:
+
+| Room | Actions |
+|---|---|
+| Tonight | `meal-plan-week`, `pantry-match` (new), `pantry-list`, `shopping-list-grouped`, `recipe-cook-history` |
+| Recipes | `recipe-list/add/update/delete`, `recipe-import-url`, `recipe-rate`, `recipe-cooked`, `recipe-cook-history`, `recipe-photo-add/list/delete`, `meal-plan-set`, `household-allergens-get/set`, `allergen-check` |
+| Week | `meal-plan-week/set/clear/auto` |
+| List | `shopping-list-grouped`, `shopping-tick`, `shopping-ticks-clear` |
+| Pantry | `pantry-list/add/delete`, `pantry-match` |
+| Diary | `nutrition-day-summary`, `nutrition-log`, `nutrition-entry-update/delete`, `nutrition-goal-set/clear`, `barcode-lookup` |
+| Cook Mode | `recipe-cooked` with `usePantry` |
+
+The restaurant actions (biz-*, review-*, floorplan-*, prep-list-*, waste-*, costing) are reached
+only through the collapsed "Restaurant tools (moving to their own app)" section until the
+Restaurant app exists (`docs/lens-specs/restaurant-product-sheet.md`).
+
 ## Backend surface
 
 ```

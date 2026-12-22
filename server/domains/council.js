@@ -9,6 +9,7 @@
 // macro is the lightweight analytical lens that doesn't pay LLM cost.
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { isAdmin } from "../lib/lens-authz.js";
+import { registerLensExportProvider } from "../lib/lens-export.js";
 function _voiceScoreFromLens(proposalText, lens) {
   const text = String(proposalText || "").toLowerCase();
   const tokens = String(lens || "general governance").toLowerCase().split(/\s+/).filter(t => t.length >= 4);
@@ -221,9 +222,10 @@ export default function registerCouncilActions(registerLensAction) {
     const v = String(value || "");
     return allowed.includes(v) ? v : fallback;
   }
-  function cActorName(ctx, params) {
-    const raw = params?.authorName || params?.actorName || params?.displayName
-      || ctx?.actor?.displayName || ctx?.actor?.username || "";
+  // The name on an audit row comes from the signed-in account, never from the
+  // request: a body field used to win here, so anyone could sign as someone else.
+  function cActorName(ctx, _params) {
+    const raw = ctx?.actor?.displayName || ctx?.actor?.username || "";
     const name = String(raw).trim().slice(0, 80);
     if (name && name.toLowerCase() !== "council chair") return name;
     return cUser(ctx) || cUid(ctx);
@@ -309,13 +311,18 @@ export default function registerCouncilActions(registerLensAction) {
     const quorumMet = eligible > 0 && required > 0 && votesCast > 0 && votesCast >= required;
     return { eligible, votesCast, required, quorumMet, tally };
   }
-  function cPublicProposal(s, proposal) {
+  // Ballots are secret: the caller gets their own choice and the counts, never
+  // who voted what. `viewerId` is the signed-in user, taken from the session.
+  function cPublicProposal(s, proposal, viewerId = null) {
     const q = cProposalQuorum(s, proposal);
-    const votes = { ...(proposal.voters || {}) };
+    const mine = viewerId && proposal.voters && Object.prototype.hasOwnProperty.call(proposal.voters, viewerId)
+      ? { [viewerId]: proposal.voters[viewerId] } : {};
+    const votes = { ...mine };
     return {
       ...proposal,
       votes,
       voters: votes,
+      myVote: viewerId ? (mine[viewerId] ?? null) : null,
       quorumRequired: q.required,
       eligible: q.eligible,
       votesCast: q.votesCast,
@@ -366,6 +373,74 @@ export default function registerCouncilActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+
+  // NT-council-export_nothing-147: council records live in
+  // STATE.councilLens under the "_shared" key — one shared council — so
+  // the generic state leg, which reads per-user-keyed bags, never sees
+  // them: the lens showed a 48-entry Audit Trail while Export reported
+  // nothing to export in both formats. Register a caller-scoped
+  // provider returning the caller's own records only (authorId ===
+  // caller): the shared council's other members' records stay out, as
+  // the export contract requires. Timestamps are already ISO strings.
+  registerLensExportProvider("council", (ctx) => {
+    const userId = cUser(ctx);
+    if (!userId) return [];
+    const s = getCouncilState();
+    if (!s) return [];
+    const own = (arr) => (Array.isArray(arr) ? arr : []).filter((r) => r && r.authorId === userId);
+    const rows = [];
+    for (const e of own(cShared(s.audit))) {
+      rows.push({
+        id: e.id,
+        type: "audit-entry",
+        title: `${e.action || "Noted"}${e.target ? ` — ${e.target}` : ""}`,
+        createdAt: e.timestamp || null,
+        updatedAt: e.timestamp || null,
+        data: { action: e.action, target: e.target, details: e.details, category: e.category, actor: e.actor },
+      });
+    }
+    for (const p of own(cShared(s.proposals))) {
+      rows.push({
+        id: p.id,
+        type: "proposal",
+        title: p.title || "Untitled proposal",
+        createdAt: p.createdAt || null,
+        updatedAt: p.updatedAt || p.createdAt || null,
+        data: { status: p.status, type: p.type, description: p.description },
+      });
+    }
+    for (const m of own(cShared(s.meetings))) {
+      rows.push({
+        id: m.id,
+        type: "meeting",
+        title: m.title || "Untitled meeting",
+        createdAt: m.createdAt || null,
+        updatedAt: m.updatedAt || m.createdAt || null,
+        data: { scheduledAt: m.scheduledAt, status: m.status },
+      });
+    }
+    for (const a of own(cShared(s.actions))) {
+      rows.push({
+        id: a.id,
+        type: "action",
+        title: a.description || "Untitled action",
+        createdAt: a.createdAt || null,
+        updatedAt: a.updatedAt || a.createdAt || null,
+        data: { status: a.status, owner: a.owner, dueDate: a.dueDate, meetingId: a.meetingId },
+      });
+    }
+    for (const d of own(cShared(s.decisions))) {
+      rows.push({
+        id: d.id,
+        type: "decision",
+        title: d.title || "Untitled decision",
+        createdAt: d.createdAt || null,
+        updatedAt: d.createdAt || null,
+        data: { outcome: d.outcome, summary: d.summary, decidedAt: d.decidedAt },
+      });
+    }
+    return rows;
+  });
 
   // ── Meetings: agenda builder + scheduling + attendance/RSVP ──
 
@@ -993,7 +1068,7 @@ export default function registerCouncilActions(registerLensAction) {
       category: "proposal",
     });
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, proposal) } };
+    return { ok: true, result: { proposal: cPublicProposal(s, proposal, cUser(ctx)) } };
   });
 
   registerLensAction("council", "proposal-list", (ctx, _a, _params = {}) => {
@@ -1004,7 +1079,7 @@ export default function registerCouncilActions(registerLensAction) {
     const proposals = cShared(s.proposals).slice()
       .filter((p) => cCanSeeProposal(p, viewerId))
       .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))
-      .map((p) => cPublicProposal(s, p));
+      .map((p) => cPublicProposal(s, p, viewerId));
     return { ok: true, result: { proposals, total: proposals.length, signedIn: true } };
   });
 
@@ -1048,7 +1123,7 @@ export default function registerCouncilActions(registerLensAction) {
     // Votes and authorship stay server-owned. A client blob cannot rewrite them.
     p.updatedAt = cNow();
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, p) } };
+    return { ok: true, result: { proposal: cPublicProposal(s, p, cUser(ctx)) } };
   });
 
   registerLensAction("council", "proposal-vote", (ctx, _a, params = {}) => {
@@ -1067,14 +1142,13 @@ export default function registerCouncilActions(registerLensAction) {
     p.updatedAt = cNow();
     const quorum = cProposalQuorum(s, p);
     cAppendAudit(s, ctx, {
-      authorName: cActorName(ctx, params),
-      action: "Voted",
+      action: "Ballot cast",
       target: p.id,
-      details: choice.replace(/_/g, " "),
+      details: "A ballot was cast",
       category: "vote",
     });
     cSave();
-    return { ok: true, result: { proposal: cPublicProposal(s, p), quorum } };
+    return { ok: true, result: { proposal: cPublicProposal(s, p, userId), quorum } };
   });
 
   registerLensAction("council", "proposal-delete", (ctx, _a, params = {}) => {
@@ -1099,7 +1173,8 @@ export default function registerCouncilActions(registerLensAction) {
     if (gate) return gate;
     const action = String(params.action || "").trim();
     if (!action) return { ok: false, error: "action required" };
-    const entry = cAppendAudit(s, ctx, params);
+    // Who did it comes from the account (cActorName), and the row can't be edited later.
+    const entry = cAppendAudit(s, ctx, { ...params, authorName: undefined, actorName: undefined });
     cSave();
     return { ok: true, result: { entry } };
   });
@@ -1116,34 +1191,14 @@ export default function registerCouncilActions(registerLensAction) {
     return { ok: true, result: { entries, total: entries.length, signedIn: true } };
   });
 
-  registerLensAction("council", "audit-update", (ctx, _a, params = {}) => {
-    const s = getCouncilState();
-    if (!s) return { ok: false, error: "STATE unavailable" };
-    const gate = cNeedUser(ctx);
-    if (gate) return gate;
-    const userId = cUser(ctx);
-    const entry = cShared(s.audit).find((e) => e.id === params.id);
-    if (!entry) return { ok: false, error: "audit entry not found" };
-    if (entry.authorId !== userId) return { ok: false, error: "only the author can edit" };
-    if (params.details !== undefined) entry.details = String(params.details).slice(0, 500);
-    cSave();
-    return { ok: true, result: { entry } };
-  });
-
-  registerLensAction("council", "audit-delete", (ctx, _a, params = {}) => {
-    const s = getCouncilState();
-    if (!s) return { ok: false, error: "STATE unavailable" };
-    const gate = cNeedUser(ctx);
-    if (gate) return gate;
-    const userId = cUser(ctx);
-    const list = cShared(s.audit);
-    const idx = list.findIndex((e) => e.id === params.id);
-    if (idx < 0) return { ok: false, error: "audit entry not found" };
-    if (list[idx].authorId !== userId) return { ok: false, error: "only the author can delete" };
-    list.splice(idx, 1);
-    cSave();
-    return { ok: true, result: { deleted: params.id } };
-  });
+  // The audit trail is append-only: nobody edits or deletes a row, the author included.
+  for (const name of ["audit-update", "audit-delete"]) {
+    registerLensAction("council", name, (ctx) => {
+      const gate = cNeedUser(ctx);
+      if (gate) return gate;
+      return { ok: false, error: "audit_is_append_only", message: "The audit trail can't be edited or deleted." };
+    });
+  }
 
   registerLensAction("council", "budget-simulate", (ctx, _a, params = {}) => {
     const s = getCouncilState();
@@ -1220,6 +1275,6 @@ export default function registerCouncilActions(registerLensAction) {
       category: "budget",
     });
     cSave();
-    return { ok: true, result: { simulation, proposal: cPublicProposal(s, p) } };
+    return { ok: true, result: { simulation, proposal: cPublicProposal(s, p, cUser(ctx)) } };
   });
 }

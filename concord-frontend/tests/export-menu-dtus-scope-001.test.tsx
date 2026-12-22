@@ -6,6 +6,9 @@
 // (leg 1 is the desk's shared-exporter build). The menu now states its
 // scope up front, in the menu itself, on this lens — the ticket's
 // accepted leg 2 — while other lenses keep their descriptions.
+// Since MST-W1-23 the export DOES reach the caller's own vault DTUs (the
+// library leg in server/lib/lens-export.js lists dtu.list mine for domain
+// 'dtus'), so the stated scope is now "vault records and saved items".
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
@@ -37,8 +40,9 @@ describe('FIX-dtus-001 — ExportMenu scope on the DTUs lens', () => {
   it('states the saved-items scope in the menu before any click', () => {
     render(<ExportMenu domain="dtus" />);
     fireEvent.click(screen.getByTitle('Export (Ctrl+E)'));
-    const scoped = screen.getAllByText(/Saved lens items only — DTU vault records are not included/);
-    expect(scoped.length).toBe(2); // JSON + CSV options
+    expect(screen.getByText('Your DTU vault records and saved lens items')).toBeTruthy(); // JSON
+    expect(screen.getByText('One row per vault record and saved item')).toBeTruthy(); // CSV
+    expect(screen.queryByText(/vault records are not included/)).toBeNull();
     expect(screen.queryByText('Full DTU bundle')).toBeNull();
   });
 
@@ -46,6 +50,6 @@ describe('FIX-dtus-001 — ExportMenu scope on the DTUs lens', () => {
     render(<ExportMenu domain="healthcare" />);
     fireEvent.click(screen.getByTitle('Export (Ctrl+E)'));
     expect(screen.getByText('Full DTU bundle')).toBeTruthy();
-    expect(screen.queryByText(/DTU vault records are not included/)).toBeNull();
+    expect(screen.queryByText('Your DTU vault records and saved lens items')).toBeNull();
   });
 });

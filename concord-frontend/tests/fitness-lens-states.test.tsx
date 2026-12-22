@@ -173,15 +173,19 @@ describe('fitness lens (SleepRecovery) — error is distinct from empty', () => 
     const retry = within(view!.getByRole('alert')).getByRole('button', { name: /Retry/i });
     await act(async () => { fireEvent.click(retry); });
     await waitFor(() => expect(view!.queryByRole('alert')).toBeNull());
-    // the recovery-history field contract renders (sleep 7.5h)
-    expect(view!.getByText(/7\.5h/)).toBeInTheDocument();
+    // the recovery-history field contract renders (sleep 7.5h headline)
+    expect(view!.getByText('7.5h')).toBeInTheDocument();
   });
 
   it('POPULATED: a real recovery row renders recovery % + sleep hours', async () => {
     lensRunMock.mockImplementation(() => ok({ days: [REAL_RECOVERY] }));
     let view: ReturnType<typeof render>;
     await act(async () => { view = render(<SleepRecovery />); });
-    await waitFor(() => expect(view!.getByText(/80%/)).toBeInTheDocument());
-    expect(view!.getByText(/7\.5h/)).toBeInTheDocument();
+    // headline figures (exact) — the logged-entries list (FIX-fitness-009)
+    // repeats them inside one row's summary line
+    await waitFor(() => expect(view!.getByText('80%')).toBeInTheDocument());
+    expect(view!.getByText('7.5h')).toBeInTheDocument();
+    expect(view!.getByText('Logged entries')).toBeInTheDocument();
+    expect(view!.getAllByRole('listitem')).toHaveLength(1);
   });
 });

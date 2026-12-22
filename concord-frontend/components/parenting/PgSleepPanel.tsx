@@ -89,7 +89,7 @@ export function PgSleepPanel({ childId }: { childId: string }) {
   };
 
   if (loading) {
-    return <div className="flex items-center justify-center py-10 text-zinc-400"><Loader2 className="w-5 h-5 animate-spin" /></div>;
+    return <div className="flex items-center justify-center py-10 text-[#4F5A54]"><Loader2 className="w-5 h-5 animate-spin" /></div>;
   }
   if (loadError) {
     return <div className="p-4"><ErrorState message={loadError} onRetry={refresh} /></div>;
@@ -99,22 +99,22 @@ export function PgSleepPanel({ childId }: { childId: string }) {
     <div className="space-y-4">
       {/* SweetSpot */}
       {spot && (
-        <div className="bg-gradient-to-br from-indigo-900/50 to-zinc-900/70 border border-indigo-900/50 rounded-xl p-4">
+        <div className="bg-gradient-to-br from-indigo-900/50 to-[#FBF6EA] border border-indigo-900/50 rounded-xl p-4">
           <h3 className="flex items-center gap-1 text-[11px] font-semibold text-indigo-300 uppercase tracking-wide mb-2">
             <Sparkles className="w-3.5 h-3.5" /> SweetSpot nap prediction
           </h3>
           {spot.predictedNap ? (
             <>
-              <p className="text-2xl font-bold text-zinc-100">{timeOf(spot.predictedNap.ideal)}</p>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-2xl font-bold text-[#1C1C1A]">{timeOf(spot.predictedNap.ideal)}</p>
+              <p className="text-xs text-[#4F5A54] mt-0.5">
                 Ideal nap window {timeOf(spot.predictedNap.earliest)} – {timeOf(spot.predictedNap.latest)}
               </p>
-              <p className="text-[10px] text-zinc-400 mt-1.5">
+              <p className="text-[10px] text-[#4F5A54] mt-1.5">
                 Age-based wake window ≈ {spot.wakeWindow.typical} min · based on last wake at {spot.lastWakeAt ? timeOf(spot.lastWakeAt) : '—'}
               </p>
             </>
           ) : (
-            <p className="text-xs text-zinc-400">{spot.note}</p>
+            <p className="text-xs text-[#4F5A54]">{spot.note}</p>
           )}
         </div>
       )}
@@ -129,22 +129,22 @@ export function PgSleepPanel({ childId }: { childId: string }) {
       )}
 
       {/* Log a sleep that has already ended. The start is required and empty. */}
-      <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-3 space-y-2">
+      <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-3 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}
-            className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100">
+            className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]">
             <option value="nap">Nap</option>
             <option value="night">Night sleep</option>
           </select>
-          <label className="flex items-center gap-1 text-[11px] text-zinc-400">
+          <label className="flex items-center gap-1 text-[11px] text-[#4F5A54]">
             Started
             <input type="datetime-local" value={form.startAt}
               onChange={(e) => setForm({ ...form, startAt: e.target.value })}
-              className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+              className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
           </label>
           <input placeholder="Duration (min)" inputMode="numeric" value={form.durationMin}
             onChange={(e) => setForm({ ...form, durationMin: e.target.value })}
-            className="w-28 bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1.5 text-xs text-zinc-100" />
+            className="w-28 bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-2 py-1.5 text-xs text-[#1C1C1A]" />
           <button type="button" onClick={logSleep}
             className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg">
             <Plus className="w-3.5 h-3.5" /> Log
@@ -155,17 +155,17 @@ export function PgSleepPanel({ childId }: { childId: string }) {
 
       {/* History */}
       <section>
-        <h3 className="flex items-center gap-1 text-xs font-semibold text-zinc-300 mb-2">
+        <h3 className="flex items-center gap-1 text-xs font-semibold text-[#1C1C1A] mb-2">
           <Moon className="w-3.5 h-3.5 text-indigo-400" /> Sleep history (7d)
         </h3>
         {history.length === 0 ? (
-          <p className="text-[11px] text-zinc-400 italic py-6 text-center">No sleep logged yet.</p>
+          <p className="text-[11px] text-[#4F5A54] italic py-6 text-center">No sleep logged yet.</p>
         ) : (
           <ul className="space-y-1">
             {history.map((e) => (
-              <li key={e.id} className="flex items-center justify-between bg-zinc-900/70 border border-zinc-800 rounded-lg px-3 py-2">
-                <span className="text-xs text-zinc-200 capitalize">{e.type}</span>
-                <span className="text-[11px] text-zinc-400">
+              <li key={e.id} className="flex items-center justify-between bg-[#FBF6EA] border border-[#A9C9BA] rounded-lg px-3 py-2">
+                <span className="text-xs text-[#1C1C1A] capitalize">{e.type}</span>
+                <span className="text-[11px] text-[#4F5A54]">
                   {Math.floor(e.durationMin / 60)}h {e.durationMin % 60}m · {timeOf(e.startAt)}–{timeOf(e.endAt)}
                 </span>
               </li>
@@ -179,9 +179,9 @@ export function PgSleepPanel({ childId }: { childId: string }) {
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="bg-zinc-900/70 border border-zinc-800 rounded-xl p-2.5 text-center">
-      <p className="text-base font-bold text-zinc-100">{value}</p>
-      <p className="text-[10px] text-zinc-400 uppercase tracking-wide">{label}</p>
+    <div className="bg-[#FBF6EA] border border-[#A9C9BA] rounded-xl p-2.5 text-center">
+      <p className="text-base font-bold text-[#1C1C1A]">{value}</p>
+      <p className="text-[10px] text-[#4F5A54] uppercase tracking-wide">{label}</p>
     </div>
   );
 }

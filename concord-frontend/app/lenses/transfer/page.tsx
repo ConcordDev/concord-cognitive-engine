@@ -78,9 +78,6 @@ export default function TransferLensPage() {
     <LensShell lensId="transfer" asMain={false}>
 
       <DepthBadge lensId="transfer" size="sm" className="ml-2" />
-      {/* FIX-transfer-004: transfer is 'deprecated' in LENS_STATUS_MAP
-          (merge target paper) — surface it like the other deprecated
-          lenses do (docs-014 ruling A). */}
       <NorthStarFrame
         lensId="transfer"
         crumb="Transfer"

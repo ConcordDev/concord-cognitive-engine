@@ -1,3 +1,4 @@
+// @sync-fs-ok: the only sync read is the one-time persisted-snapshot load in _ensureLoaded (guarded by _persistLoaded); persistence writes are async.
 // server/lib/feed-cache.js
 //
 // The single chokepoint for outside data that Concord shows to many users.

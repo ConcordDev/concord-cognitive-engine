@@ -98,7 +98,10 @@ describe("FIX-vault-001 remove a withdrawn submission", () => {
     assert.equal(mySubmissions(db, "u1").submissions.length, 1);
 
     const admitted = postWork();
-    db.prepare(`UPDATE vault_submissions SET status = 'admitted' WHERE id = ?`).run(admitted);
+    // Admission is structurally impossible without a named human curator and their statement
+    // (chk_vault_admission_requires_human, migration 396), so the fixture admits it the real way.
+    db.prepare(`UPDATE vault_submissions SET status = 'admitted', curator_statement = 'Admitted for its light.',
+      curator_statement_by = 'cur1', admitted_by = 'cur1', admitted_by_role = 'founding_curator' WHERE id = ?`).run(admitted);
     const r = removeSubmission(db, admitted, "u1");
     assert.equal(r.ok, false);
     assert.equal(r.reason, "admitted_records_are_permanent");
@@ -115,6 +118,8 @@ describe("FIX-vault-001 remove a withdrawn submission", () => {
     const removed = removeSubmission(db, id, "u1");
     assert.equal(removed.ok, true);
     assert.equal(removed.removed, true);
-    assert.equal(mySubmissions(db, "u1").submissions.length, 2);
+    // Fresh DB per test (beforeEach): the declined work was the caller's only submission, so it is gone.
+    assert.equal(mySubmissions(db, "u1").submissions.length, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM vault_submissions WHERE id = ?").get(id).n, 0);
   });
 });

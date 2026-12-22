@@ -27,10 +27,17 @@ describe("severityAssessment bounds (FIX-cri-008)", () => {
     assert.match(r.message, /affectedCount/);
   });
 
-  it("affectedCount 999999999 refuses (quantity cap)", () => {
-    const r = call("severityAssessment", ctxA, NO_ARTIFACT, { affectedCount: 999999999, scope: "local" });
+  it("affectedCount above the population cap refuses", () => {
+    const r = call("severityAssessment", ctxA, NO_ARTIFACT, { affectedCount: 10000000001, scope: "local" });
     assert.equal(r.ok, false);
     assert.equal(r.error, "invalid_input");
+  });
+
+  it("a real regional/global count (above the old 10,000 form cap) scores", () => {
+    for (const affectedCount of [10001, 2500000, 999999999]) {
+      const r = call("severityAssessment", ctxA, NO_ARTIFACT, { affectedCount, scope: "global" });
+      assert.equal(r.ok, true, `affectedCount ${affectedCount} must score: ${JSON.stringify(r).slice(0, 200)}`);
+    }
   });
 
   it("an in-policy flat assessment still scores", () => {

@@ -39,23 +39,23 @@ describe("NPC creation sprawl (GB-1729)", () => {
   it("repeat completions at the same spot insert exactly one row", async () => {
     const db = stubDb();
     const n = npc();
-    await complete(n, "shelter", { x: 10, y: 20 }, db);
-    await complete(n, "shelter", { x: 10, y: 20 }, db);
-    await complete(n, "shelter", { x: 10, y: 20 }, db);
+    await complete(n, "workshop", { x: 10, y: 20 }, db);
+    await complete(n, "workshop", { x: 10, y: 20 }, db);
+    await complete(n, "workshop", { x: 10, y: 20 }, db);
     assert.equal(db.rows.size, 1);
-    await complete(n, "shelter", { x: 30, y: 40 }, db);
+    await complete(n, "workshop", { x: 30, y: 40 }, db);
     assert.equal(db.rows.size, 2, "a genuinely new spot still builds");
   });
 
   it("the per-NPC cap stops emission", async () => {
     const db = stubDb({ count: NPC_CREATION_CAP });
-    await complete(npc(), "shelter", { x: 1, y: 1 }, db);
+    await complete(npc(), "workshop", { x: 1, y: 1 }, db);
     assert.equal(db.rows.size, 0);
   });
 
   it("the cap count is pinned to the creator index (GB-1748: unhinted it walks the type index over ~1.1M rows)", async () => {
     const db = stubDb();
-    await complete(npc(), "shelter", { x: 5, y: 5 }, db);
+    await complete(npc(), "workshop", { x: 5, y: 5 }, db);
     const countSql = db.sqlSeen.find((s) => /COUNT\(\*\)/.test(s));
     assert.ok(countSql, "a cap count ran");
     assert.match(countSql, /FROM dtus INDEXED BY idx_dtus_creator/);
@@ -72,5 +72,16 @@ describe("NPC creation sprawl (GB-1729)", () => {
     assert.match(seenSql, /structure_type IS NULL OR structure_type != 'shelter'/);
     assert.ok(!seenSql.includes("json_extract"), "no per-row json_extract remains");
     assert.match(seenSql, /LIMIT \?/);
+  });
+});
+
+describe("NPC shelters are no longer saved as DTUs", () => {
+  it("completing a shelter writes no concordia_creation row", async () => {
+    const db = stubDb();
+    const n = npc();
+    await complete(n, "shelter", { x: 10, y: 20 }, db);
+    await complete(n, "shelter", { x: 30, y: 40 }, db);
+    assert.equal(db.rows.size, 0);
+    assert.equal(n.state.buildProgress, 0, "building still completes and resets");
   });
 });

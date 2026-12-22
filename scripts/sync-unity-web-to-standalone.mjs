@@ -31,8 +31,8 @@ if (!fs.existsSync(srcWasm)) {
 }
 
 // *.unityweb are Git LFS objects. A checkout without `git lfs pull` holds
-// ~130-byte pointer files; copying those would ship a broken player. Deploy
-// builds pull the bytes first (deploy.yml). CI jobs that build only to test
+// ~130-byte pointer files; copying those would ship a broken player. A deploy
+// runs `git lfs pull` to get the bytes first. CI jobs that build only to test
 // (Lighthouse, visual regression, playthrough, lint-and-test) set
 // CONCORD_SKIP_UNITY_WEB=1 and skip the copy, saying so.
 const head = fs.readFileSync(srcWasm).subarray(0, 64).toString('utf8');

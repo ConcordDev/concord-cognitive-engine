@@ -227,10 +227,12 @@ describe("Create artifact → DTU E2E loop — Stage 3: a real (simulated) purch
     };
 
     // Aria's real balance, computed the honest way (getBalance applies
-    // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty.
-    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, expectedRoyalty);
+    // CREDIT_ROW_PREDICATE internally) — went up by EXACTLY the royalty net
+    // of the 2% coin fee (spec): 31.50 − 0.63 = 30.87.
+    assert.equal(out.payouts[0].fee, 0.63);
+    assert.equal(Math.round((after.aria - before.aria) * 100) / 100, 30.87);
     // The royalty is debited from the seller (vex) per the constitutional
-    // "seller keeps ≥64.54%" invariant (CLAUDE.md) — distributeRoyalties'
+    // "seller keeps ≥64%" invariant (CLAUDE.md) — distributeRoyalties'
     // ledger row carries from:sellerId — proving this loop's payout isn't a
     // no-cost mint, it's a real transfer out of vex's own proceeds.
     assert.equal(Math.round((after.vex - before.vex) * 100) / 100, -expectedRoyalty);

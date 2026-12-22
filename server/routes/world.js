@@ -80,6 +80,7 @@
  *   GET    /api/world/config/rules-schema   — get rules schema
  */
 
+import { requireSelf } from "../lib/route-authz.js";
 import crypto from "node:crypto";
 import { Router } from "express";
 import logger from "../logger.js";
@@ -1217,7 +1218,7 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
     res.json({ ok: true, inventory: inv });
   }));
 
-  router.post("/sim/inventory/:userId/add", auth, wrap((req, res) => {
+  router.post("/sim/inventory/:userId/add", auth, requireSelf("params"), wrap((req, res) => {
     const userId = req.params.userId;
     // Security: user can only add to their own inventory unless admin
     if (req.user?.id && req.user.id !== userId && req.user.role !== "admin") {
@@ -1267,7 +1268,7 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
   ]);
   const LOADOUT_TO_EQUIP_SLOT = { head: "head", body: "chest", rightHand: "main_hand", leftHand: "off_hand", accessory: "trinket" };
 
-  router.post("/sim/inventory/:userId/equip", auth, wrap(async (req, res) => {
+  router.post("/sim/inventory/:userId/equip", auth, requireSelf("params"), wrap(async (req, res) => {
     const userId = req.params.userId;
     if (req.user?.id && req.user.id !== userId && req.user.role !== "admin") {
       return res.status(403).json({ ok: false, error: "cannot_modify_other_inventory" });
@@ -1315,7 +1316,7 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
     return inv;
   }
 
-  router.delete("/sim/inventory/:userId/item/:itemId", auth, wrap((req, res) => {
+  router.delete("/sim/inventory/:userId/item/:itemId", auth, requireSelf("params"), wrap((req, res) => {
     const userId = req.params.userId;
     if (req.user?.id && req.user.id !== userId && req.user.role !== "admin") {
       return res.status(403).json({ ok: false, error: "cannot_modify_other_inventory" });
@@ -1432,7 +1433,7 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
     res.json({ ok: true, profile });
   }));
 
-  router.post("/sim/progression/:userId/cite", auth, wrap((req, res) => {
+  router.post("/sim/progression/:userId/cite", auth, requireSelf("params"), wrap((req, res) => {
     const { domain, amount } = req.body;
     let profile = simProfiles.get(req.params.userId);
     if (!profile) {
@@ -1455,12 +1456,12 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
 
   // ── Notifications API ────────────────────────────────────────────
 
-  router.get("/sim/notifications/:userId", wrap((req, res) => {
+  router.get("/sim/notifications/:userId", requireSelf("params"), wrap((req, res) => {
     const notifs = simNotifications.get(req.params.userId) || [];
     res.json({ ok: true, notifications: notifs });
   }));
 
-  router.post("/sim/notifications/:userId", auth, wrap((req, res) => {
+  router.post("/sim/notifications/:userId", auth, requireSelf("params"), wrap((req, res) => {
     const userId = req.params.userId;
     if (!simNotifications.has(userId)) simNotifications.set(userId, []);
     const notif = { id: `notif-${Date.now()}`, ...req.body, read: false, timestamp: new Date().toISOString() };
@@ -1471,7 +1472,7 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
     res.json({ ok: true, notification: notif });
   }));
 
-  router.post("/sim/notifications/:userId/read", auth, wrap((req, res) => {
+  router.post("/sim/notifications/:userId/read", auth, requireSelf("params"), wrap((req, res) => {
     const list = simNotifications.get(req.params.userId);
     if (!list) return res.json({ ok: true });
     const { notificationId } = req.body;
@@ -1524,12 +1525,12 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
 
   // ── Social / Friends API ─────────────────────────────────────────
 
-  router.get("/sim/friends/:userId", wrap((req, res) => {
+  router.get("/sim/friends/:userId", requireSelf("params"), wrap((req, res) => {
     const friends = simFriends.get(req.params.userId) || [];
     res.json({ ok: true, friends });
   }));
 
-  router.post("/sim/friends/:userId/add", auth, wrap((req, res) => {
+  router.post("/sim/friends/:userId/add", auth, requireSelf("params"), wrap((req, res) => {
     const userId = req.params.userId;
     if (!simFriends.has(userId)) simFriends.set(userId, []);
     const friend = { userId: req.body.friendId, displayName: req.body.displayName || req.body.friendId, addedAt: new Date().toISOString(), onlineStatus: 'offline' };
@@ -1537,7 +1538,7 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
     res.json({ ok: true, friend });
   }));
 
-  router.delete("/sim/friends/:userId/:friendId", auth, wrap((req, res) => {
+  router.delete("/sim/friends/:userId/:friendId", auth, requireSelf("params"), wrap((req, res) => {
     const list = simFriends.get(req.params.userId);
     if (list) simFriends.set(req.params.userId, list.filter(f => f.userId !== req.params.friendId));
     res.json({ ok: true });
@@ -1817,13 +1818,13 @@ export default function createWorldRoutes({ requireAuth, db = null, emitToUser =
       : readSimPrefs(db, viewer, kind);
   }
 
-  router.get("/sim/accessibility/:userId", wrap((req, res) => {
+  router.get("/sim/accessibility/:userId", requireSelf("params"), wrap((req, res) => {
     const result = ownSimPrefs(req, "accessibility", false);
     if (!result.ok) return res.status(result.status).json(result);
     res.json({ ok: true, settings: result.settings });
   }));
 
-  router.post("/sim/accessibility/:userId", auth, wrap((req, res) => {
+  router.post("/sim/accessibility/:userId", auth, requireSelf("params"), wrap((req, res) => {
     const result = ownSimPrefs(req, "accessibility", true);
     if (!result.ok) return res.status(result.status).json(result);
     res.json({ ok: true, settings: result.settings });

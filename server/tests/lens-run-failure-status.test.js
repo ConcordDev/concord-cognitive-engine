@@ -9,6 +9,12 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { httpStatusForLensFailure, shapeLensRunHttp } from "../lib/lens-run-http.js";
+// Static, not `await import()` inside before(): the harness registers its
+// teardown with a module-scope after(), which only attaches to the file root
+// when the module is evaluated at the file root. Imported from inside a hook,
+// it attached to the first test and its force-exit watchdog ended the process
+// mid-suite, so the later tests never ran and the file still reported pass.
+import { load } from "./depth/_harness.js";
 
 // server.js freezes NODE_ENV and AUTH_MODE at import. The default auth mode
 // is hybrid, which 401s anonymous POST /api/lens/run before the handler.
@@ -132,10 +138,10 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
   let server;
   let port;
   let db;
+  let t;
 
   before(async () => {
-    const { load } = await import("./depth/_harness.js");
-    const t = await load();
+    t = await load();
     db = t.db;
     server = http.createServer(t.app);
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -214,10 +220,8 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
       type: "project",
       title: "Reload Me",
       data: { title: "Reload Me", bpm: 96 },
-      // GB-1536: this suite runs as the anonymous local-first actor, and a
-      // guest's list read only returns public/published rows (create defaults
-      // to private). Mark the draft public so the fresh read can see it; the
-      // lifecycle status is still "draft", asserted below.
+      // Visibility is not the lifecycle status: a public row is still a
+      // "draft", asserted below.
       meta: { status: "draft", visibility: "public" },
     });
     assert.equal(good.status, 200, JSON.stringify(good.body));
@@ -225,10 +229,19 @@ describe("/api/lens/run and artifact create failure status", { timeout: 180000 }
     const id = good.body.artifact?.id;
     assert.ok(id, "draft create returns an artifact id");
 
-    const list = await call("GET", "/api/lens/studio?type=project&limit=100");
-    assert.equal(list.status, 200);
-    assert.equal(list.body.ok, true);
-    const found = (list.body.artifacts || []).find((a) => a.id === id);
+    // The anonymous creator cannot read its own row back over HTTP: a guest
+    // sees only public rows with a real owner, and an "anon"-owned row falls
+    // for guests even when marked public (CB-0594, pinned by
+    // guest-read-privacy.test.js). So the fresh read goes through the same
+    // lens.list macro as a signed-in account, which does see ownerless rows.
+    const list = await t.runMacro(
+      "lens",
+      "list",
+      { domain: "studio", type: "project", limit: 100 },
+      t.makeInternalCtx("lens-run-failure-status-reader"),
+    );
+    assert.equal(list.ok, true);
+    const found = (list.artifacts || []).find((a) => a.id === id);
     assert.ok(found, "created project is listed on a fresh read");
     assert.equal(found.title, "Reload Me");
     assert.equal(found.meta?.status, "draft");

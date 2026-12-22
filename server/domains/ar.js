@@ -653,7 +653,9 @@ export default function registerArActions(registerLensAction) {
         return r ? JSON.parse(r.data_json) : null;
       } catch { /* table absent — fall through to the in-memory buckets */ }
     }
-    for (const b of memMap.values()) for (const v of b.values()) if (v && v.id === id) return v;
+    for (const b of memMap.values()) {
+      for (const v of b.values()) { if (v && v.id === id) return v; }
+    }
     return null;
   }
 

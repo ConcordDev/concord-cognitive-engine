@@ -1,4 +1,3 @@
-'use strict';
 /**
  * FIX-personas-014 — the NPC Packaging form demanded a raw NPC id that no
  * surface listed (any name -> npc_not_found). The fix adds an
@@ -7,10 +6,13 @@
  * form from it. Pristine server.js / page.tsx contain no catalog verb and
  * no picker, so these assertions fail before the fix.
  */
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SERVER = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const PAGE = fs.readFileSync(

@@ -38,6 +38,32 @@ export function requireOwner(ctx, ownerId) {
   return { ok: false, reason: "forbidden" };
 }
 
+/**
+ * Check a stored record against the signed-in caller. The caller always comes
+ * from the session (ctx.actor), never from the request body. A record with no
+ * owner is admin-only, so an ownerless row can't be changed by just anyone.
+ * @param {object} ctx
+ * @param {object|null} record
+ * @param {string} [field] owner field on the record (default "ownerId")
+ */
+export function requireRecordOwner(ctx, record, field = "ownerId") {
+  if (!record) return { ok: false, reason: "not_found" };
+  return requireOwner(ctx, record[field]);
+}
+
+/**
+ * Check the signed-in caller is in a member list (ids or {userId|id} rows).
+ * Admins pass.
+ */
+export function requireMember(ctx, members) {
+  const auth = requireActor(ctx);
+  if (!auth.ok) return auth;
+  if (isAdmin(ctx)) return auth;
+  const ids = (Array.isArray(members) ? members : [...(members || [])])
+    .map((m) => String(m && typeof m === "object" ? (m.userId ?? m.id ?? "") : m));
+  return ids.includes(auth.actorId) ? auth : { ok: false, reason: "forbidden" };
+}
+
 // ── Anonymous-write gate (handler level) ────────────────────────────────────
 // The server.js H1 gate refuses anonymous /api/lens/run calls in secured
 // production, but the handlers themselves fell back to `actor || "anon"` and

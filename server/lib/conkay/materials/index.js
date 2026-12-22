@@ -178,7 +178,10 @@ const FORMULATED = {
 };
 
 export const MATERIALS = Object.freeze({
-  ...Object.fromEntries(Object.entries(GENERAL).map(([id, m]) => [id, Object.freeze(fromGeneral(id, m))])),
+  // An assumed-bounded library entry (blend-d-composite) holds screening values, not
+  // properties of record; Blend D is carried as the formulated usb-blend-d below instead.
+  ...Object.fromEntries(Object.entries(GENERAL).filter(([, m]) => m.status !== "assumed-bounded")
+    .map(([id, m]) => [id, Object.freeze(fromGeneral(id, m))])),
   ...Object.fromEntries(Object.entries(FASTENERS).map(([id, m]) => [id, Object.freeze({ id, basis: "specified minimum", ...m })])),
   ...Object.fromEntries(Object.entries(SPECIFIED).map(([id, m]) => [id, Object.freeze({ id, basis: "specified minimum", ...m })])),
   ...Object.fromEntries(Object.entries(TYPICAL).map(([id, m]) => [id, Object.freeze({ id, basis: "typical", ...m })])),

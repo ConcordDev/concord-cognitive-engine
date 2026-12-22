@@ -1,14 +1,20 @@
 'use client';
 
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import type { AutomationCurve, DAWProject, DAWTrack } from '@/lib/daw/types';
-import { newId } from '@/lib/daw/project';
+import type { AutomationCurve, DAWProject, DAWTrack, EffectType } from '@/lib/daw/types';
+import { automationTargets, writeLanePoint } from '@/lib/daw/automation-targets';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { useBeatFrame } from './engine-hooks';
 import { meterZone } from '../booth/tokens';
+import { NEW_GROUP, groupMembers, isGroupBus, wouldLoop } from '@/lib/daw/groups';
+import { TRIM_MAX, TRIM_MIN, insertSlots, toggleInsert, trimLabel } from '@/lib/daw/channel-strip';
+import { DEVICE_SPECS, newDevice } from './DevicePanel';
 
 export const MASTER_ID = '__master__';
+
+export type AutomationMode = 'read' | 'off' | 'touch' | 'latch';
+const MODES: AutomationMode[] = ['read', 'touch', 'latch', 'off'];
 
 export interface MixerPanelProps {
   project: DAWProject;
@@ -17,8 +23,9 @@ export interface MixerPanelProps {
   onTrack: (id: string, patch: Partial<DAWTrack>, key?: string) => void;
   onMasterVolume: (db: number) => void;
   onToggleMastering: () => void;
-  onAddReturn: (kind: 'reverb' | 'delay' | 'vca') => void;
-  onAutomation: (mode: 'read' | 'off') => void;
+  /** 'group' adds a group bus; with `routeTrackId` that track's Output goes into it. */
+  onAddReturn: (kind: 'reverb' | 'delay' | 'vca' | 'group', routeTrackId?: string) => void;
+  onAutomation: (mode: AutomationMode) => void;
   /** 'console' is the Mix room's full-height desk; 'compact' fits a bottom pane. */
   size?: 'compact' | 'console';
 }
@@ -64,6 +71,8 @@ export function MixerPanel(p: MixerPanelProps) {
     <div key={id} className={cn('bo-metal flex flex-shrink-0 flex-col items-center gap-1 rounded-md border p-1.5', big ? 'w-24' : 'w-20', p.selectedTrackId === id && 'ring-1 ring-[var(--bo-amber)]')} data-testid="studio-mixer-strip">
       <div className="h-1 w-full rounded" style={{ background: color }} />
       <button type="button" onClick={() => p.onSelectTrack(id)} aria-pressed={p.selectedTrackId === id} aria-label={`Select ${name}`} className="bo-scribble w-full truncate px-1 text-center text-sm leading-5" title={`${name}: select to edit its inserts`}>{name}</button>
+      {t && !t.vca && <StripInput track={t} name={name} onTrack={p.onTrack} />}
+      {t && !t.vca && <StripInserts track={t} name={name} onTrack={p.onTrack} onSelect={() => p.onSelectTrack(t.id)} />}
       {t && !t.vca && (
         <input type="range" min={-1} max={1} step={0.01} value={t.pan} onChange={(e) => p.onTrack(t.id, { pan: Number(e.target.value) }, `pan-${t.id}`)} onDoubleClick={() => p.onTrack(t.id, { pan: 0 })} className="h-1 w-full accent-zinc-300" aria-label={`${name} pan`} />
       )}
@@ -98,9 +107,15 @@ export function MixerPanel(p: MixerPanelProps) {
     <div className="flex h-full flex-col" data-testid="studio-mixer">
       <div className="flex min-h-0 flex-1 gap-1.5 overflow-x-auto p-2">
         {tracks.map((t) => strip(t.id, t.name, t.color, t.volume, (v) => p.onTrack(t.id, { volume: v }, `vol-${t.id}`), t.vca ? undefined : (
+          <div className="flex flex-col items-center gap-0.5">
+          {isGroupBus(t) && (() => {
+            const n = groupMembers(p.project, t.id).length;
+            return <span className="text-[9px] text-zinc-400" title={n ? `${n} ${n === 1 ? 'track plays' : 'tracks play'} through this group` : 'Route tracks here with their Output'} data-testid="studio-group-tag">Group · {n} in</span>;
+          })()}
           <div className="flex gap-1">
             <button type="button" onClick={(e) => { e.stopPropagation(); p.onTrack(t.id, { mute: !t.mute }); }} className={cn('h-5 w-6 rounded text-[10px] font-bold', t.mute ? 'bg-amber-500 text-black' : 'bg-white/5 text-zinc-400')} aria-label={`${t.name} mute`}>M</button>
             <button type="button" onClick={(e) => { e.stopPropagation(); p.onTrack(t.id, { solo: !t.solo }); }} className={cn('h-5 w-6 rounded text-[10px] font-bold', t.solo ? 'bg-sky-400 text-black' : 'bg-white/5 text-zinc-400')} aria-label={`${t.name} solo`}>S</button>
+          </div>
           </div>
         ), t))}
         <div className="mx-1 w-px bg-white/10" />
@@ -128,9 +143,16 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
   onAddReturn: MixerPanelProps['onAddReturn'];
   onAutomation: MixerPanelProps['onAutomation'];
 }) {
-  const mode = project.transport.automation === 'off' ? 'off' : 'read';
+  // A bus can't feed one that already feeds it.
+  const reachable = track ? buses.filter((b) => !wouldLoop(project, track.id, b.id)) : [];
+  const groups = reachable.filter((b) => isGroupBus(b));
+  const returns = reachable.filter((b) => !isGroupBus(b));
+  const mode: AutomationMode = MODES.includes(project.transport.automation as AutomationMode) ? project.transport.automation as AutomationMode : 'read';
   const sends = track ? Object.entries(track.sendLevels || {}) : [];
-  const lane = track?.automationLanes.find((l) => l.parameterPath === 'volume');
+  const targets = track ? automationTargets(project, track) : [];
+  const [lanePath, setLanePath] = useState('volume');
+  const target = targets.find((t) => t.path === lanePath) || targets[0];
+  const lane = target ? track?.automationLanes.find((l) => l.parameterPath === target.path) : undefined;
   const setSend = (busId: string, level: number | null, pre?: boolean) => {
     if (!track) return;
     const sendLevels = { ...track.sendLevels };
@@ -140,32 +162,53 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
     onTrack(track.id, { sendLevels, sendPre }, `send-${track.id}`);
   };
   const addPoint = () => {
-    if (!track) return;
-    const beat = Math.max(0, getStudioEngine().getBeat());
-    const points = [...(lane?.points || []), { id: newId('pt'), beat: Math.round(beat * 100) / 100, value: Number.isFinite(track.volume) ? track.volume : 0, curve: 'linear' as AutomationCurve }];
-    const next = lane
-      ? track.automationLanes.map((l) => (l.parameterPath === 'volume' ? { ...l, points } : l))
-      : [...track.automationLanes, { id: newId('lane'), parameterPath: 'volume', parameterName: 'Volume', points, visible: true, color: track.color, min: -60, max: 6 }];
-    onTrack(track.id, { automationLanes: next }, `vol-lane-${track.id}`);
+    if (!track || !target) return;
+    const beat = Math.round(Math.max(0, getStudioEngine().getBeat()) * 100) / 100;
+    onTrack(track.id, { automationLanes: writeLanePoint(track, target, beat, target.value) }, `lane-${track.id}-${target.path}`);
+  };
+  const setPoints = (points: NonNullable<typeof lane>['points'], key: string) => {
+    if (!track || !lane) return;
+    onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane.id ? { ...l, points } : l)) }, key);
   };
   return (
     <div className="flex flex-wrap items-end gap-2 border-t border-white/10 px-2 py-1.5 text-[10px] text-zinc-400">
       <button type="button" onClick={() => onAddReturn('reverb')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add return (Reverb)</button>
       <button type="button" onClick={() => onAddReturn('delay')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add return (Delay)</button>
+      <button type="button" onClick={() => onAddReturn('group')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10" title="A group (sub) bus: route drums or vocals into it with their Output to mix them together" data-testid="studio-add-group">Add group bus</button>
       <button type="button" onClick={() => onAddReturn('vca')} className="rounded bg-white/5 px-2 py-1 text-zinc-200 hover:bg-white/10">Add VCA</button>
       <label className="flex items-center gap-1">
         Automation
-        <select aria-label="Automation mode" value={mode} onChange={(e) => onAutomation(e.target.value === 'off' ? 'off' : 'read')} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100">
+        <select aria-label="Automation mode" value={mode} onChange={(e) => onAutomation(MODES.includes(e.target.value as AutomationMode) ? e.target.value as AutomationMode : 'read')} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100" title="Read plays lanes. Touch writes the knobs you move while the song plays. Latch also holds the last value until you stop.">
           <option value="read">Read</option>
+          <option value="touch">Touch</option>
+          <option value="latch">Latch</option>
           <option value="off">Off</option>
         </select>
       </label>
       {track && !track.vca && (
         <label className="flex items-center gap-1">
           Output
-          <select aria-label={`${track.name} output`} value={buses.some((b) => b.id === track.outputTarget) ? track.outputTarget : 'master'} onChange={(e) => onTrack(track.id, { outputTarget: e.target.value }, `out-${track.id}`)} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100">
+          <select
+            aria-label={`${track.name} output`}
+            value={reachable.some((b) => b.id === track.outputTarget) ? track.outputTarget : 'master'}
+            onChange={(e) => {
+              if (e.target.value === NEW_GROUP) onAddReturn('group', track.id);
+              else onTrack(track.id, { outputTarget: e.target.value }, `out-${track.id}`);
+            }}
+            className="rounded bg-black/40 px-1 py-0.5 text-zinc-100"
+          >
             <option value="master">Master</option>
-            {buses.filter((b) => b.id !== track.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {groups.length > 0 && (
+              <optgroup label="Groups">
+                {groups.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </optgroup>
+            )}
+            {returns.length > 0 && (
+              <optgroup label="Returns">
+                {returns.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </optgroup>
+            )}
+            <option value={NEW_GROUP}>New group bus…</option>
           </select>
         </label>
       )}
@@ -178,12 +221,12 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
           </select>
         </label>
       )}
-      {track && !track.vca && buses.length > 0 && (
+      {track && !track.vca && returns.length > 0 && (
         <label className="flex items-center gap-1">
           Send
           <select aria-label={`${track.name} add send`} value="" onChange={(e) => { if (e.target.value) setSend(e.target.value, track.sendLevels[e.target.value] ?? 0, false); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-100">
             <option value="">Add…</option>
-            {buses.filter((b) => b.id !== track.id).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            {returns.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
         </label>
       )}
@@ -200,32 +243,103 @@ function MixRoute({ project, track, buses, vcas, onTrack, onAddReturn, onAutomat
           </span>
         );
       })}
-      {track && (
-        <span className="flex items-center gap-1">
-          <button type="button" onClick={addPoint} className="rounded bg-white/5 px-1.5 py-0.5 text-zinc-200">Add volume point</button>
+      {track && target && (
+        <span className="flex flex-wrap items-center gap-1" data-testid="studio-mix-lane">
+          <select aria-label={`${track.name} automation lane`} value={target.path} onChange={(e) => setLanePath(e.target.value)} className="max-w-40 rounded bg-black/40 px-1 py-0.5 text-zinc-100">
+            {targets.map((t) => <option key={t.path} value={t.path}>{t.name}</option>)}
+          </select>
+          <button type="button" onClick={addPoint} className="rounded bg-white/5 px-1.5 py-0.5 text-zinc-200" title="Add a point at the playhead with the knob's value">Add point</button>
           {(lane?.points || []).slice().sort((a, b) => a.beat - b.beat).map((pt) => (
             <span key={pt.id} className="flex items-center gap-0.5">
               <span className="tabular-nums">{pt.beat}</span>
-              <input aria-label={`Volume at beat ${pt.beat}`} type="number" step={0.1} value={pt.value} onChange={(e) => {
-                const points = lane!.points.map((x) => (x.id === pt.id ? { ...x, value: Number(e.target.value) } : x));
-                onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane!.id ? { ...l, points } : l)) }, `vol-pt-${pt.id}`);
-              }} className="w-12 rounded bg-black/40 px-0.5 text-zinc-100" />
+              <input aria-label={`${target.name} at beat ${pt.beat}`} type="number" step={target.max - target.min > 4 ? 0.1 : 0.01} min={target.min} max={target.max} value={pt.value} onChange={(e) => {
+                const v = Math.max(target.min, Math.min(target.max, Number(e.target.value)));
+                setPoints(lane!.points.map((x) => (x.id === pt.id ? { ...x, value: v } : x)), `lane-pt-${pt.id}`);
+              }} className="w-14 rounded bg-black/40 px-0.5 text-zinc-100" />
               <select aria-label={`Curve at beat ${pt.beat}`} value={pt.curve === 'step' ? 'step' : 'linear'} onChange={(e) => {
                 const curve: AutomationCurve = e.target.value === 'step' ? 'step' : 'linear';
-                const points = lane!.points.map((x) => (x.id === pt.id ? { ...x, curve } : x));
-                onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane!.id ? { ...l, points } : l)) }, `vol-curve-${pt.id}`);
+                setPoints(lane!.points.map((x) => (x.id === pt.id ? { ...x, curve } : x)), `lane-curve-${pt.id}`);
               }} className="rounded bg-black/40 text-zinc-100">
                 <option value="linear">linear</option>
                 <option value="step">step</option>
               </select>
-              <button type="button" aria-label={`Delete volume point at ${pt.beat}`} onClick={() => {
-                const points = lane!.points.filter((x) => x.id !== pt.id);
-                onTrack(track.id, { automationLanes: track.automationLanes.map((l) => (l.id === lane!.id ? { ...l, points } : l)) }, `vol-del-${pt.id}`);
-              }}>×</button>
+              <button type="button" aria-label={`Delete ${target.name} point at ${pt.beat}`} onClick={() => setPoints(lane!.points.filter((x) => x.id !== pt.id), `lane-del-${pt.id}`)}>×</button>
             </span>
           ))}
         </span>
       )}
+    </div>
+  );
+}
+
+/** Top of a strip: input trim and polarity flip, before the inserts. */
+function StripInput({ track, name, onTrack }: { track: DAWTrack; name: string; onTrack: MixerPanelProps['onTrack'] }) {
+  const trim = Number.isFinite(track.trimDb) ? (track.trimDb as number) : 0;
+  return (
+    <div className="flex w-full items-center gap-1" data-testid="studio-strip-input">
+      <input
+        type="range" min={TRIM_MIN} max={TRIM_MAX} step={0.5}
+        value={Math.max(TRIM_MIN, Math.min(TRIM_MAX, trim))}
+        onChange={(e) => onTrack(track.id, { trimDb: Number(e.target.value) }, `trim-${track.id}`)}
+        onDoubleClick={() => onTrack(track.id, { trimDb: 0 })}
+        className="h-1 min-w-0 flex-1 accent-amber-300"
+        aria-label={`${name} input trim`}
+        aria-valuetext={trimLabel(trim)}
+        title={`Input trim ${trimLabel(trim)} (double-click for 0)`}
+      />
+      <button
+        type="button"
+        onClick={() => onTrack(track.id, { phaseInvert: !track.phaseInvert })}
+        aria-pressed={!!track.phaseInvert}
+        aria-label={`${name} phase invert`}
+        title="Flip polarity (phase)"
+        className={cn('h-4 w-5 flex-shrink-0 rounded text-[10px] leading-4', track.phaseInvert ? 'bg-amber-400 text-black' : 'bg-white/5 text-zinc-400')}
+      >
+        Ø
+      </button>
+    </div>
+  );
+}
+
+/** The strip's insert slots: each device with an on/off light, and a menu to add one. */
+function StripInserts({ track, name, onTrack, onSelect }: { track: DAWTrack; name: string; onTrack: MixerPanelProps['onTrack']; onSelect: () => void }) {
+  const chain = track.effectChain || [];
+  const { shown, more } = insertSlots(chain);
+  return (
+    <div className="flex w-full flex-col gap-0.5" data-testid="studio-strip-inserts">
+      {shown.map((fx) => {
+        const on = fx.enabled !== false;
+        return (
+          <div key={fx.id} className="flex w-full items-center gap-1 rounded bg-black/30 px-0.5" data-testid="studio-strip-insert">
+            <button
+              type="button"
+              onClick={() => onTrack(track.id, { effectChain: toggleInsert(chain, fx.id) })}
+              aria-pressed={on}
+              aria-label={`${name} ${fx.name} on`}
+              title={on ? `Bypass ${fx.name}` : `Turn ${fx.name} on`}
+              className={cn('h-2 w-2 flex-shrink-0 rounded-full', on ? 'bg-emerald-400' : 'bg-zinc-600')}
+            />
+            <button type="button" onClick={onSelect} className={cn('min-w-0 flex-1 truncate text-left text-[9px]', on ? 'text-zinc-200' : 'text-zinc-500 line-through')} title={`Edit ${fx.name}`}>
+              {fx.name}
+            </button>
+          </div>
+        );
+      })}
+      {more > 0 && <button type="button" onClick={onSelect} className="text-left text-[9px] text-zinc-500 hover:text-zinc-300">+{more} more</button>}
+      <select
+        value=""
+        onChange={(e) => {
+          const type = e.target.value as EffectType;
+          if (!type) return;
+          onTrack(track.id, { effectChain: [...chain, newDevice(type)] });
+          onSelect();
+        }}
+        aria-label={`${name} add insert`}
+        className="w-full rounded bg-black/30 px-0.5 text-[9px] text-zinc-400"
+      >
+        <option value="">+ Insert</option>
+        {DEVICE_SPECS.map((d) => <option key={d.type} value={d.type}>{d.name}</option>)}
+      </select>
     </div>
   );
 }

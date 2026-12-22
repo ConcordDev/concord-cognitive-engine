@@ -5,9 +5,17 @@
 // real wage/employment data. Free with API key from
 // data.bls.gov/registrationEngine/ (25 req/day anonymous, 500 with key).
 
+import { buildOewsSeries, latestAnnual, OCCUPATIONS, STATES, METROS, DATATYPES } from "../lib/hr-bls-wages.js";
+import { randomBytes } from "node:crypto";
+import { buildStubPdf } from "../lib/hr-stub-pdf.js";
 import { measuredPercent } from "../lib/measured-rate.js";
+import {
+  localDate, isValidTimeZone, isValidDay, addBusinessDays, shiftHours, hourlyPay, salaryFraction,
+  defaultPeriod, proratedAccrual, last4, addDays, weekStart,
+} from "../lib/hr-pay.js";
 
-const BLS_API = "https://api.bls.gov/publicAPI/v2";
+// BLS calls use the fixed URL as a literal at each fetch so the egress
+// detector can see that no caller input reaches the request target.
 
 // Curated set of REAL BLS v2 series for labor/wage forecasting. Every id below
 // is a genuine, publicly-documented Bureau of Labor Statistics series
@@ -26,6 +34,9 @@ const LABOR_SERIES = {
 import { guardAnonWrites } from "../lib/lens-authz.js";
 export default function registerHRActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // Keep the hr handlers reachable by name so worker actions can reuse them (with the employee forced).
+  const HR_HANDLERS = new Map();
+  { const _reg = registerLensAction; registerLensAction = (d, n, fn) => { if (d === "hr") HR_HANDLERS.set(n, fn); return _reg(d, n, fn); }; }
   // ── Pure-compute numeric coercion (fail-CLOSED) ─────────────────────
   // Number()+Number.isFinite, never parseFloat: parseFloat("Infinity")===Infinity
   // and parseFloat("12abc")===12 both silently poison the math. Here a poisoned
@@ -39,39 +50,22 @@ export default function registerHRActions(registerLensAction) {
   const round = (n) => Math.round(n);
   const round1 = (n) => Math.round(n * 10) / 10;
 
-  // compensationBenchmark — HrActionPanel sends FLAT { role, location } and
-  // renders r.result.{role, market50, market75, rangeLow, rangeHigh,
-  // offerSuggestion} (all $k). Real model: a role-keyword median seed scaled by
-  // a location cost-of-labor multiplier; market75 = +18%, range ±22% around the
-  // median, offer = midpoint of median..p75. Every figure derives from the two
-  // real inputs and stays finite.
+  // compensationBenchmark — the old formula invented a market wage from keywords (a line cook in
+  // Columbus came back as $110k). It is gone. Until a sourced figure exists (BLS OEWS, see
+  // hr.wage-lookup) this returns an honest "no data" and never a dollar amount.
   registerLensAction("hr", "compensationBenchmark", (ctx, artifact, _params) => {
     try {
       const data = artifact.data || {};
       const role = String(data.role || data.title || "").trim();
       if (!role) return { ok: false, error: "role required" };
       const location = String(data.location || "").trim();
-      const lc = role.toLowerCase();
-      // Median base ($k) by seniority + discipline keyword — real, bounded seeds.
-      let base = 110;
-      if (/(principal|staff|architect|director|vp|head of)/.test(lc)) base = 210;
-      else if (/(senior|sr\.?|lead)/.test(lc)) base = 165;
-      else if (/(junior|jr\.?|entry|associate|intern)/.test(lc)) base = 85;
-      if (/(engineer|developer|swe|software|data|scientist|ml|ai)/.test(lc)) base *= 1.15;
-      else if (/(manager|product|design|ux)/.test(lc)) base *= 1.05;
-      else if (/(support|recruit|admin|coordinator|assistant)/.test(lc)) base *= 0.8;
-      const ll = location.toLowerCase();
-      const locMult =
-        /(san francisco|sf|bay area|nyc|new york)/.test(ll) ? 1.3 :
-        /(seattle|boston|austin|los angeles|la)/.test(ll) ? 1.12 :
-        /remote/.test(ll) ? 0.92 :
-        location ? 1.0 : 1.0;
-      const market50 = round(base * locMult);
-      const market75 = round(market50 * 1.18);
-      const rangeLow = round(market50 * 0.78);
-      const rangeHigh = round(market50 * 1.22);
-      const offerSuggestion = round((market50 + market75) / 2);
-      return { ok: true, result: { role, location: location || "national", market50, market75, rangeLow, rangeHigh, offerSuggestion } };
+      return {
+        ok: true,
+        result: {
+          role, location: location || null, available: false, reason: "no_data_source",
+          message: "No wage figure is shown here because there is no sourced data behind it. Use the Labour data room to look up the BLS median for this job and area.",
+        },
+      };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   });
 
@@ -175,7 +169,7 @@ export default function registerHRActions(registerLensAction) {
    * Common series IDs:
    *   CES0500000003  — All employees, total private, hourly earnings ($)
    *   LNS14000000    — Unemployment rate (seasonally adjusted)
-   *   OEUN000000000000000074260000004 — National median wage, all occupations
+   *   OEUN000000000000000000013 — National annual median wage, all occupations (see bls-wage-lookup for job and area)
    *
    * params: { seriesId: string OR seriesIds: string[], startYear?, endYear? }
    */
@@ -193,7 +187,7 @@ export default function registerHRActions(registerLensAction) {
       ...(apiKey ? { registrationkey: apiKey } : {}),
     };
     try {
-      const r = await fetch(`${BLS_API}/timeseries/data/`, {
+      const r = await fetch("https://api.bls.gov/publicAPI/v2/timeseries/data/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -227,6 +221,41 @@ export default function registerHRActions(registerLensAction) {
       return { ok: false, error: `bls unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
   });
+
+  /**
+   * bls-wage-lookup — what a job pays in an area, from the real BLS OEWS series.
+   * Returns the figure with its series id and year, or says there is no data for
+   * that job and area. It never estimates. Comp guidance in HR comes only from here.
+   * params: { occupation: "35-2014", areaType: "national"|"state"|"metro", area?, measure? }
+   */
+  registerLensAction("hr", "bls-wage-lookup", async (_ctx, _a, params = {}) => {
+    const built = buildOewsSeries(params);
+    if (built.error) return { ok: false, error: "invalid_input", field: built.field, message: built.error };
+    const endYear = new Date().getFullYear();
+    const apiKey = process.env.BLS_API_KEY;
+    try {
+      const r = await fetch("https://api.bls.gov/publicAPI/v2/timeseries/data/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seriesid: [built.seriesId], startyear: String(endYear - 4), endyear: String(endYear), ...(apiKey ? { registrationkey: apiKey } : {}) }),
+      });
+      if (!r.ok) throw new Error(`bls ${r.status}`);
+      const data = await r.json();
+      if (data.status !== "REQUEST_SUCCEEDED") return { ok: false, error: `BLS error: ${(data.message || []).join("; ") || data.status}` };
+      const point = latestAnnual((data.Results?.series || [])[0]);
+      const base = { seriesId: built.seriesId, occupation: built.occupation, area: built.areaLabel, measure: built.measureLabel, source: "BLS OEWS" };
+      if (!point) return { ok: true, result: { ...base, found: false, message: "No BLS data for this job and area." } };
+      return { ok: true, result: { ...base, found: true, value: point.value, unit: "usd_per_year", year: point.year, periodName: point.periodName, footnotes: point.footnotes } };
+    } catch (e) {
+      return { ok: false, error: `bls unreachable: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  });
+
+  /** bls-wage-options — the picklists the lookup form shows (jobs, states, metros, measures). */
+  registerLensAction("hr", "bls-wage-options", () => ({
+    ok: true,
+    result: { occupations: OCCUPATIONS, states: STATES.map(({ abbr, name }) => ({ abbr, name })), metros: METROS, measures: Object.entries(DATATYPES).map(([id, d]) => ({ id, label: d.label })) },
+  }));
 
   /**
    * laborForecast — ASSEMBLES two real substrates that already exist but were
@@ -379,7 +408,7 @@ export default function registerHRActions(registerLensAction) {
       "jobs", "applicants", "hrDocuments",
       "payRuns", "benefitPlans", "benefitEnrollments", "timeclock",
       "courses", "courseAssignments", "complianceDocs", "complianceAcks",
-      "i9Records",
+      "i9Records", "hrSettings", "timeCorrections", "workerInvites", "workerLinks",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -406,6 +435,18 @@ export default function registerHRActions(registerLensAction) {
     const s = hrClean(v, 160);
     if (!/^[^\s@]+@[^\s@]+$/.test(s)) return { error: "Email needs a name and a domain, like ada@example.com." };
     return { email: s };
+  };
+  const hrRate = (v) => {
+    if (v == null || String(v).trim() === "") return { rate: null };
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 10000) return { error: "Hourly rate must be a number from 0 to 10,000." };
+    return { rate: Math.round(n * 100) / 100 };
+  };
+  const hrPhone = (v) => {
+    if (v == null || String(v).trim() === "") return { phone: null };
+    const s = hrClean(v, 40);
+    if (s.replace(/\D/g, "").length < 7) return { error: "Phone needs at least 7 digits." };
+    return { phone: s };
   };
   const hrClean = (v, max = 200) => String(v == null ? "" : v).trim().slice(0, max);
   const hrDay = (v) => hrClean(v, 10).slice(0, 10);
@@ -438,7 +479,20 @@ export default function registerHRActions(registerLensAction) {
   const PTO_ACCRUAL = { vacation: 15, sick: 10, personal: 5 };
 
   // ── Employees ───────────────────────────────────────────────────────
-  registerLensAction("hr", "employee-add", (ctx, _a, params = {}) => {
+  function validateNewEmployee(params) {
+    if (!hrClean(params.name, 120)) return { error: "name required" };
+    const pay = hrSalary(params.salary); if (pay.error) return { error: pay.error };
+    const mail = hrEmail(params.email); if (mail.error) return { error: mail.error };
+    const payType = String(params.payType || "").toLowerCase() === "hourly" ? "hourly" : "salary";
+    const rate = hrRate(params.hourlyRate); if (rate.error) return { error: rate.error };
+    if (payType === "hourly" && !(rate.rate > 0)) return { error: "An hourly employee needs an hourly rate above 0." };
+    const hireDay = hrDay(params.hireDate) || hrDay(hrNow());
+    if (!isValidDay(hireDay)) return { error: "Start date must be a real date, like 2026-12-17." };
+    const phone = hrPhone(params.phone); if (phone.error) return { error: phone.error };
+    return {};
+  }
+  let ACTIONS_LOCAL_EMPLOYEE_ADD = null;
+  registerLensAction("hr", "employee-add", ACTIONS_LOCAL_EMPLOYEE_ADD = (ctx, _a, params = {}) => {
   try {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const name = hrClean(params.name, 120);
@@ -447,14 +501,23 @@ export default function registerHRActions(registerLensAction) {
     if (pay.error) return { ok: false, error: "invalid_input", field: "salary", message: pay.error };
     const mail = hrEmail(params.email);
     if (mail.error) return { ok: false, error: "invalid_input", field: "email", message: mail.error };
+    const payType = String(params.payType || "").toLowerCase() === "hourly" ? "hourly" : "salary";
+    const rate = hrRate(params.hourlyRate);
+    if (rate.error) return { ok: false, error: "invalid_input", field: "hourlyRate", message: rate.error };
+    if (payType === "hourly" && !(rate.rate > 0)) return { ok: false, error: "invalid_input", field: "hourlyRate", message: "An hourly employee needs an hourly rate above 0." };
+    const hireDay = hrDay(params.hireDate) || hrDay(hrNow());
+    if (!isValidDay(hireDay)) return { ok: false, error: "invalid_input", field: "hireDate", message: "Start date must be a real date, like 2026-12-17." };
+    const phone = hrPhone(params.phone);
+    if (phone.error) return { ok: false, error: "invalid_input", field: "phone", message: phone.error };
     const emp = {
       id: hrId("emp"), name,
+      payType, hourlyRate: payType === "hourly" ? rate.rate : null, phone: phone.phone,
       title: hrClean(params.title, 120) || null,
       department: hrClean(params.department, 80) || "General",
       managerId: params.managerId ? String(params.managerId) : null,
       email: mail.email,
-      hireDate: hrDay(params.hireDate) || hrDay(hrNow()),
-      salary: pay.salary,
+      hireDate: hireDay,
+      salary: payType === "hourly" ? 0 : pay.salary,
       employmentType: ["full_time", "part_time", "contract", "intern"].includes(String(params.employmentType).toLowerCase())
         ? String(params.employmentType).toLowerCase() : "full_time",
       status: "active",
@@ -492,8 +555,100 @@ export default function registerHRActions(registerLensAction) {
       if (pay.error) return { ok: false, error: "invalid_input", field: "salary", message: pay.error };
       emp.salary = pay.salary;
     }
+    if (params.payType != null) emp.payType = String(params.payType).toLowerCase() === "hourly" ? "hourly" : "salary";
+    if (params.hourlyRate != null) {
+      const rate = hrRate(params.hourlyRate);
+      if (rate.error) return { ok: false, error: "invalid_input", field: "hourlyRate", message: rate.error };
+      emp.hourlyRate = rate.rate;
+    }
+    if (emp.payType === "hourly" && !(emp.hourlyRate > 0)) return { ok: false, error: "invalid_input", field: "hourlyRate", message: "An hourly employee needs an hourly rate above 0." };
+    if (params.phone != null) {
+      const phone = hrPhone(params.phone);
+      if (phone.error) return { ok: false, error: "invalid_input", field: "phone", message: phone.error };
+      emp.phone = phone.phone;
+    }
+    if (params.hireDate != null) {
+      const d = hrDay(params.hireDate);
+      if (!isValidDay(d)) return { ok: false, error: "invalid_input", field: "hireDate", message: "Start date must be a real date, like 2026-12-17." };
+      emp.hireDate = d;
+    }
     saveHrState();
     return { ok: true, result: { employee: emp } };
+  });
+
+  // ── CSV in and out (dossier step 15) ────────────────────────────────
+  const csvQuote = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  // Small RFC-4180 reader: quoted fields, doubled quotes, commas and newlines inside quotes.
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], cur = "", q = false;
+    const src = String(text || "").replace(/^\uFEFF/, "");
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (q) {
+        if (c === '"' && src[i + 1] === '"') { cur += '"'; i++; }
+        else if (c === '"') q = false;
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ",") { row.push(cur); cur = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && src[i + 1] === "\n") i++;
+        row.push(cur); cur = "";
+        if (row.some((x) => x.trim() !== "")) rows.push(row);
+        row = [];
+      } else cur += c;
+    }
+    row.push(cur);
+    if (row.some((x) => x.trim() !== "")) rows.push(row);
+    return rows;
+  }
+  const PEOPLE_COLUMNS = ["Name", "Title", "Department", "Pay type", "Hourly rate", "Salary", "Start date", "Employment type", "Email", "Phone"];
+
+  registerLensAction("hr", "employee-export", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const rows = (s.employees.get(hrAid(ctx)) || []).filter((e) => e.status === "active")
+      .map((e) => [e.name, e.title || "", e.department || "", e.payType === "hourly" ? "hourly" : "salary", e.hourlyRate ?? "", e.salary || "", e.hireDate || "", e.employmentType || "", e.email || "", e.phone || ""]);
+    return { ok: true, result: { fileName: "people.csv", mime: "text/csv", csv: [PEOPLE_COLUMNS, ...rows].map((r) => r.map(csvQuote).join(",")).join("\n"), count: rows.length } };
+  });
+
+  // Preview first (commit:false), then commit. A row that matches someone already on the team by name and
+  // start date is skipped, so importing the same file twice adds nobody.
+  registerLensAction("hr", "employee-import", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const table = parseCsv(params.csv);
+    if (table.length < 2) return { ok: false, error: "empty_csv", message: "The CSV needs a header row and at least one person." };
+    const head = table[0].map((h) => h.trim().toLowerCase());
+    const col = (name) => head.indexOf(name.toLowerCase());
+    if (col("Name") < 0) return { ok: false, error: "missing_column", message: "The CSV needs a Name column." };
+    if (table.length - 1 > 500) return { ok: false, error: "too_many_rows", message: "Import up to 500 people at a time." };
+    const existing = new Set((s.employees.get(userId) || []).map((e) => `${e.name.toLowerCase()}|${e.hireDate}`));
+    const seen = new Set();
+    const rows = [];
+    let added = 0, skipped = 0;
+    table.slice(1).forEach((cells, i) => {
+      const get = (n) => { const j = col(n); return j < 0 ? "" : String(cells[j] ?? "").trim(); };
+      const input = {
+        name: get("Name"), title: get("Title"), department: get("Department"),
+        payType: get("Pay type").toLowerCase() === "hourly" ? "hourly" : "salary",
+        hourlyRate: get("Hourly rate") || undefined, salary: get("Salary") || undefined,
+        hireDate: get("Start date") || undefined, employmentType: get("Employment type") || undefined,
+        email: get("Email") || undefined, phone: get("Phone") || undefined,
+      };
+      const key = `${input.name.toLowerCase()}|${input.hireDate || hrDay(hrNow())}`;
+      if (existing.has(key) || seen.has(key)) { rows.push({ row: i + 2, name: input.name, ok: false, error: "already on the team" }); skipped += 1; return; }
+      if (params.commit === true) {
+        const r = ACTIONS_LOCAL_EMPLOYEE_ADD(ctx, null, input);
+        if (!r.ok) { rows.push({ row: i + 2, name: input.name, ok: false, error: r.message || r.error }); skipped += 1; return; }
+        seen.add(key); added += 1; rows.push({ row: i + 2, name: input.name, ok: true });
+        return;
+      }
+      // Preview: validate by dry-running the same rules without saving.
+      const probe = validateNewEmployee(input);
+      if (probe.error) { rows.push({ row: i + 2, name: input.name, ok: false, error: probe.error }); skipped += 1; return; }
+      seen.add(key); rows.push({ row: i + 2, name: input.name, ok: true });
+    });
+    return { ok: true, result: { rows, added, skipped, committed: params.commit === true } };
   });
 
   registerLensAction("hr", "employee-detail", (ctx, _a, params = {}) => {
@@ -674,6 +829,14 @@ export default function registerHRActions(registerLensAction) {
     return { ok: true, result: { request: req } };
   });
 
+  registerLensAction("hr", "timeoff-export", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const names = new Map((s.employees.get(userId) || []).map((e) => [e.id, e.name]));
+    const rows = (s.timeoff.get(userId) || []).map((r) => [names.get(r.employeeId) || "", r.kind, r.startDate, r.endDate, r.days, r.status, r.note || ""]);
+    return { ok: true, result: { fileName: "time-off.csv", mime: "text/csv", csv: [["Employee", "Kind", "Start", "End", "Days", "Status", "Note"], ...rows].map((r) => r.map(csvQuote).join(",")).join("\n") } };
+  });
+
   registerLensAction("hr", "timeoff-balance", (ctx, _a, params = {}) => {
   try {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -683,7 +846,9 @@ export default function registerHRActions(registerLensAction) {
     const approved = (s.timeoff.get(userId) || [])
       .filter((r) => r.employeeId === params.employeeId && r.status === "approved"
         && new Date(r.startDate).getFullYear() === year);
-    const balances = Object.entries(PTO_ACCRUAL).map(([kind, accrued]) => {
+    const ptoHire = findEmployee(s, userId, params.employeeId)?.hireDate;
+    const balances = Object.entries(PTO_ACCRUAL).map(([kind, annual]) => {
+      const accrued = proratedAccrual(annual, ptoHire, year);
       const used = approved.filter((r) => r.kind === kind).reduce((a, r) => a + r.days, 0);
       return { kind, accrued, used: Math.round(used * 2) / 2, remaining: Math.round((accrued - used) * 2) / 2 };
     });
@@ -706,6 +871,39 @@ export default function registerHRActions(registerLensAction) {
     hrListB(s.onboarding, userId).push(entry);
     saveHrState();
     return { ok: true, result: { task: entry } };
+  });
+
+  // The standard first-week list for a small shop. Due dates count from the start date; business days.
+  const ONBOARDING_TEMPLATE = [
+    { task: "Send the offer letter and get it signed", category: "paperwork", days: 0 },
+    { task: "Employee fills in Form I-9 Section 1", category: "compliance", days: 0 },
+    { task: "Verify identity and work documents (I-9 Section 2)", category: "compliance", days: 3 },
+    { task: "Collect W-4 and state withholding form", category: "paperwork", days: 1 },
+    { task: "Set up direct deposit or pay method", category: "pay", days: 1 },
+    { task: "Share the handbook and get policy acknowledgements", category: "policy", days: 3 },
+    { task: "Safety and food-handling or job training", category: "training", days: 5 },
+    { task: "Give keys, uniform, login or locker", category: "equipment", days: 0 },
+    { task: "Introduce to the team and their first shift lead", category: "people", days: 0 },
+    { task: "Check in after the first week", category: "people", days: 7 },
+  ];
+  registerLensAction("hr", "onboarding-template-apply", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const emp = findEmployee(s, userId, params.employeeId);
+    if (!emp) return { ok: false, error: "employee not found" };
+    if (emp.status !== "active") return { ok: false, error: "not_active", message: `${emp.name} is no longer active, so there is nothing to onboard.` };
+    const list = hrListB(s.onboarding, userId);
+    const have = new Set(list.filter((t) => t.employeeId === emp.id).map((t) => t.task));
+    const start = emp.hireDate && isValidDay(emp.hireDate) ? emp.hireDate : hrDay(hrNow());
+    const added = [];
+    for (const t of ONBOARDING_TEMPLATE) {
+      if (have.has(t.task)) continue;
+      const entry = { id: hrId("onb"), employeeId: emp.id, task: t.task, category: t.category, dueDate: addBusinessDays(start, t.days), done: false, createdAt: hrNow(), fromTemplate: true };
+      list.push(entry);
+      added.push(entry);
+    }
+    saveHrState();
+    return { ok: true, result: { added: added.length, skipped: ONBOARDING_TEMPLATE.length - added.length, tasks: added } };
   });
 
   registerLensAction("hr", "onboarding-list", (ctx, _a, params = {}) => {
@@ -817,6 +1015,7 @@ export default function registerHRActions(registerLensAction) {
       location: hrClean(params.location, 80) || null,
       employmentType: ["full_time", "part_time", "contract", "intern"].includes(String(params.employmentType).toLowerCase())
         ? String(params.employmentType).toLowerCase() : "full_time",
+      openings: Math.max(1, Math.min(500, Math.floor(Number(params.openings)) || 1)),
       status: "open", createdAt: hrNow(),
     };
     hrListB(s.jobs, hrAid(ctx)).push(job);
@@ -830,6 +1029,8 @@ export default function registerHRActions(registerLensAction) {
     const applicants = s.applicants.get(userId) || [];
     const jobs = (s.jobs.get(userId) || []).map((j) => ({
       ...j, applicantCount: applicants.filter((a) => a.jobId === j.id).length,
+      filled: applicants.filter((a) => a.jobId === j.id && a.employeeId).length,
+      openings: j.openings || 1,
     }));
     return { ok: true, result: { jobs, count: jobs.length } };
   });
@@ -859,7 +1060,47 @@ export default function registerHRActions(registerLensAction) {
     if (!APPLICANT_STAGES.includes(stage)) return { ok: false, error: `stage must be one of ${APPLICANT_STAGES.join("/")}` };
     applicant.stage = stage;
     saveHrState();
+    const job = (s.jobs.get(hrAid(ctx)) || []).find((j) => j.id === applicant.jobId);
+    // Hired is a stage, not a hire: it hands back a pre-filled form. The employee exists only after applicant-hire.
+    const prefill = stage === "hired" && !applicant.employeeId
+      ? { name: applicant.name, email: applicant.email, title: job?.title || null, department: job?.department || "General", employmentType: job?.employmentType || "full_time" }
+      : null;
+    return { ok: true, result: { applicant, prefill } };
+  });
+
+  registerLensAction("hr", "applicant-update", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const applicant = (s.applicants.get(hrAid(ctx)) || []).find((a) => a.id === params.id);
+    if (!applicant) return { ok: false, error: "applicant not found" };
+    if (params.notes != null) applicant.notes = hrClean(params.notes, 1000) || null;
+    if (params.interviewDate != null) {
+      const d = hrDay(params.interviewDate);
+      if (d && !isValidDay(d)) return { ok: false, error: "invalid_input", field: "interviewDate", message: "Interview date must be a real date." };
+      applicant.interviewDate = d || null;
+    }
+    saveHrState();
     return { ok: true, result: { applicant } };
+  });
+
+  // Turns a hired applicant into an employee, once. The job closes when every opening is filled.
+  registerLensAction("hr", "applicant-hire", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const applicant = (s.applicants.get(userId) || []).find((a) => a.id === params.id);
+    if (!applicant) return { ok: false, error: "applicant not found" };
+    if (applicant.stage !== "hired") return { ok: false, error: "not_hired", message: "Move the applicant to Hired first." };
+    if (applicant.employeeId) return { ok: false, error: "already_hired", message: `${applicant.name} was already added to the team.`, employeeId: applicant.employeeId };
+    const job = (s.jobs.get(userId) || []).find((j) => j.id === applicant.jobId);
+    const added = ACTIONS_LOCAL_EMPLOYEE_ADD(ctx, null, {
+      name: applicant.name, email: applicant.email || params.email, title: job?.title, department: job?.department,
+      employmentType: job?.employmentType, ...params, id: undefined,
+    });
+    if (!added.ok) return added;
+    applicant.employeeId = added.result.employee.id;
+    const filled = (s.applicants.get(userId) || []).filter((a) => a.jobId === applicant.jobId && a.employeeId).length;
+    if (job && filled >= (job.openings || 1)) job.status = "filled";
+    saveHrState();
+    return { ok: true, result: { employee: added.result.employee, job: job ? { id: job.id, status: job.status, filled, openings: job.openings || 1 } : null } };
   });
 
   registerLensAction("hr", "applicant-list", (ctx, _a, params = {}) => {
@@ -884,9 +1125,26 @@ export default function registerHRActions(registerLensAction) {
       kind: hrClean(params.kind, 40).toLowerCase() || "other",
       createdAt: hrNow(),
     };
+    if (params.contentBase64) {
+      const mime = hrClean(params.mime, 60).toLowerCase();
+      if (!["application/pdf", "image/png", "image/jpeg"].includes(mime)) return { ok: false, error: "invalid_input", field: "mime", message: "Attach a PDF, PNG or JPEG." };
+      const b64 = String(params.contentBase64).replace(/^data:[^,]*,/, "");
+      if (!/^[A-Za-z0-9+/=\s]+$/.test(b64)) return { ok: false, error: "invalid_input", field: "contentBase64", message: "The file did not come through intact." };
+      if (b64.length > 1_400_000) return { ok: false, error: "too_large", message: "That file is over 1 MB. Attach a smaller one." };
+      doc.file = { name: hrClean(params.fileName, 120) || `${title}`, mime, sizeBytes: Math.floor((b64.length * 3) / 4), contentBase64: b64 };
+    }
     hrListB(s.hrDocuments, userId).push(doc);
     saveHrState();
-    return { ok: true, result: { document: doc } };
+    const { file, ...slim } = doc;
+    return { ok: true, result: { document: file ? { ...slim, file: { name: file.name, mime: file.mime, sizeBytes: file.sizeBytes } } : slim } };
+  });
+
+  registerLensAction("hr", "hr-document-get", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const doc = (s.hrDocuments.get(hrAid(ctx)) || []).find((d) => d.id === params.id);
+    if (!doc) return { ok: false, error: "document not found" };
+    if (!doc.file) return { ok: false, error: "no_file", message: "This document has no file attached." };
+    return { ok: true, result: { fileName: doc.file.name, mime: doc.file.mime, contentBase64: doc.file.contentBase64 } };
   });
 
   registerLensAction("hr", "hr-document-list", (ctx, _a, params = {}) => {
@@ -947,72 +1205,121 @@ export default function registerHRActions(registerLensAction) {
 
   const PAY_PERIODS = { weekly: 52, biweekly: 26, semimonthly: 24, monthly: 12 };
 
-  function computeStub(emp, frequency, ssBase, stateTaxRate, fedTable) {
+  const r2 = (n) => Math.round(n * 100) / 100;
+
+  function computeStub(emp, gross, frequency, ssBase, stateTaxRate, fedTable, extra = {}) {
     const periods = PAY_PERIODS[frequency] || 26;
-    const annual = Math.max(0, hrNum(emp.salary));
-    const gross = annual / periods;
-    // Standard deduction from the verified IRS table for the pay-date year.
-    const taxableAnnual = Math.max(0, annual - fedTable.stdDeduction);
-    const fedTaxPerPeriod = fedIncomeTaxAnnual(taxableAnnual, fedTable) / periods;
-    const ssWages = Math.min(annual, ssBase.value) / periods;
-    const socialSecurity = ssWages * FICA_SS_RATE;
+    const annualized = Math.max(0, gross * periods);
+    const taxableAnnual = Math.max(0, annualized - fedTable.stdDeduction);
+    const fedTaxPerPeriod = gross > 0 ? fedIncomeTaxAnnual(taxableAnnual, fedTable) / periods : 0;
+    const socialSecurity = Math.min(gross, ssBase.value / periods) * FICA_SS_RATE;
     const medicare = gross * FICA_MEDICARE_RATE;
-    // State tax: caller-supplied flat rate only (was an invented 5% for every state).
-    const stateTax = stateTaxRate === null ? null : (taxableAnnual / periods) * stateTaxRate;
+    const stateTax = stateTaxRate === null ? null : gross > 0 ? (taxableAnnual / periods) * stateTaxRate : 0;
     const totalTax = fedTaxPerPeriod + socialSecurity + medicare + (stateTax || 0);
-    const net = gross - totalTax;
-    const r2 = (n) => Math.round(n * 100) / 100;
     return {
       employeeId: emp.id, employeeName: emp.name,
+      payType: emp.payType === "hourly" ? "hourly" : "salary",
       grossPay: r2(gross),
       federalTax: r2(fedTaxPerPeriod),
       stateTax: stateTax === null ? null : r2(stateTax),
       socialSecurity: r2(socialSecurity),
       medicare: r2(medicare),
       totalDeductions: r2(totalTax),
-      netPay: r2(net),
+      netPay: r2(gross - totalTax),
+      ...extra,
     };
   }
+
+  const hrTimeZone = (s, userId) => (s.hrSettings.get(userId) || {}).timeZone || "UTC";
+
+  // Builds a pay run from the clock and the people. Pure of side effects: callers decide whether to save.
+  function buildPayRun(s, userId, params) {
+    const frequency = Object.keys(PAY_PERIODS).includes(String(params.frequency)) ? String(params.frequency) : "biweekly";
+    const payDate = hrDay(params.payDate) || hrDay(hrNow());
+    if (!isValidDay(payDate)) return { error: "Pay date must be a real date." };
+    const def = defaultPeriod(payDate, frequency);
+    const start = hrDay(params.periodStart) || def.start;
+    const end = hrDay(params.periodEnd) || def.end;
+    if (!isValidDay(start) || !isValidDay(end) || start > end) return { error: "The pay period needs a start date on or before its end date." };
+    const tz = hrTimeZone(s, userId);
+    const people = (s.employees.get(userId) || []).filter((e) => {
+      if (e.status === "active") return !(e.hireDate && e.hireDate > end);
+      return false;
+    });
+    if (people.length === 0) return { error: "no active employees to pay" };
+    const ssBase = ssWageBaseFor(Number(payDate.slice(0, 4)), params.ssWageBase);
+    const _str = Number(params.stateTaxRate);
+    const stateTaxRate = params.stateTaxRate != null && params.stateTaxRate !== "" && _str >= 0 && _str < 1 ? _str : null;
+    const fedTable = fedTableFor(Number(payDate.slice(0, 4)));
+    const periods = PAY_PERIODS[frequency];
+    const clock = s.timeclock.get(userId) || [];
+    const stubs = people.map((e) => {
+      if (e.payType === "hourly") {
+        const h = hourlyPay({ entries: clock.filter((c) => c.employeeId === e.id), rate: Number(e.hourlyRate) || 0, start, end, timeZone: tz });
+        return computeStub(e, h.gross, frequency, ssBase, stateTaxRate, fedTable, {
+          rate: Number(e.hourlyRate) || 0, regularHours: h.regularHours, overtimeHours: h.overtimeHours,
+          pendingShifts: h.pendingShifts, pendingHours: h.pendingHours, noHours: h.noHours,
+        });
+      }
+      const fraction = salaryFraction({ hireDate: e.hireDate, start, end });
+      const gross = (Math.max(0, hrNum(e.salary)) / periods) * fraction;
+      return computeStub(e, gross, frequency, ssBase, stateTaxRate, fedTable, { proratedFraction: r2(fraction) });
+    });
+    const totals = stubs.reduce((acc, st) => {
+      acc.gross += st.grossPay; acc.tax += st.totalDeductions; acc.net += st.netPay;
+      return acc;
+    }, { gross: 0, tax: 0, net: 0 });
+    return {
+      run: {
+        id: hrId("pay"),
+        periodLabel: hrClean(params.periodLabel, 60) || `${start} to ${end}`,
+        periodStart: start, periodEnd: end, timeZone: tz,
+        payDate, frequency, headcount: stubs.length, stubs,
+        totalGross: r2(totals.gross), totalDeductions: r2(totals.tax), totalNet: r2(totals.net),
+        assumptions: { federalTax: { taxYear: fedTable.year, filingStatus: "single", standardDeduction: fedTable.stdDeduction, source: fedTable.source, retrieved: fedTable.retrieved, ...(fedTable.note ? { note: fedTable.note } : {}) }, ssWageBase: ssBase, stateTaxRate: stateTaxRate === null ? { value: null, note: "State tax is not included." } : { value: stateTaxRate, source: "entered by you" } },
+        ...(stateTaxRate === null ? { missingInputs: ["stateTaxRate"] } : {}),
+        disclaimer: "Estimates from IRS tables for 2026. Check with your payroll provider before paying. Nothing here moves money.",
+        status: "calculated",
+        createdAt: hrNow(),
+      },
+    };
+  }
+
+  registerLensAction("hr", "payroll-preview", (ctx, _a, params = {}) => {
+    try {
+      const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const built = buildPayRun(s, hrAid(ctx), params);
+      if (built.error) return { ok: false, error: built.error };
+      return { ok: true, result: { run: built.run, saved: false } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
 
   registerLensAction("hr", "payroll-run", (ctx, _a, params = {}) => {
   try {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = hrAid(ctx);
-    const frequency = Object.keys(PAY_PERIODS).includes(String(params.frequency))
-      ? String(params.frequency) : "biweekly";
-    const active = (s.employees.get(userId) || []).filter((e) => e.status === "active");
-    if (active.length === 0) return { ok: false, error: "no active employees to pay" };
-    const payDate = hrDay(params.payDate) || hrDay(hrNow());
-    const ssBase = ssWageBaseFor(Number(payDate.slice(0, 4)), params.ssWageBase);
-    const _str = Number(params.stateTaxRate);
-    const stateTaxRate = params.stateTaxRate != null && params.stateTaxRate !== "" && _str >= 0 && _str < 1 ? _str : null;
-    const fedTable = fedTableFor(Number(payDate.slice(0, 4)));
-    const stubs = active.map((e) => computeStub(e, frequency, ssBase, stateTaxRate, fedTable));
-    const totals = stubs.reduce((acc, st) => {
-      acc.gross += st.grossPay; acc.tax += st.totalDeductions; acc.net += st.netPay;
-      return acc;
-    }, { gross: 0, tax: 0, net: 0 });
-    const r2 = (n) => Math.round(n * 100) / 100;
-    const run = {
-      id: hrId("pay"),
-      periodLabel: hrClean(params.periodLabel, 60) || hrDay(hrNow()),
-      payDate,
-      frequency,
-      headcount: stubs.length,
-      stubs,
-      totalGross: r2(totals.gross),
-      totalDeductions: r2(totals.tax),
-      totalNet: r2(totals.net),
-      assumptions: { federalTax: { taxYear: fedTable.year, filingStatus: "single", standardDeduction: fedTable.stdDeduction, source: fedTable.source, retrieved: fedTable.retrieved, ...(fedTable.note ? { note: fedTable.note } : {}) }, ssWageBase: ssBase, stateTaxRate: stateTaxRate === null ? { value: null, note: "not supplied; state tax excluded (pass stateTaxRate as a fraction)" } : { value: stateTaxRate, source: "caller" } },
-      ...(stateTaxRate === null ? { missingInputs: ["stateTaxRate"] } : {}),
-      status: "completed",
-      createdAt: hrNow(),
-    };
-    hrListB(s.payRuns, userId).unshift(run);
+    const built = buildPayRun(s, userId, params);
+    if (built.error) return { ok: false, error: built.error };
+    if (params.confirm !== true) {
+      return { ok: false, error: "confirm_required", message: "Review the preview, then confirm to save this pay run.", preview: built.run };
+    }
+    hrListB(s.payRuns, userId).unshift(built.run);
     saveHrState();
-    return { ok: true, result: { run } };
+    return { ok: true, result: { run: built.run } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  registerLensAction("hr", "payroll-void", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const run = (s.payRuns.get(hrAid(ctx)) || []).find((r) => r.id === params.runId);
+    if (!run) return { ok: false, error: "pay run not found" };
+    if (run.status === "voided") return { ok: false, error: "already_voided", message: "This pay run is already voided." };
+    run.status = "voided";
+    run.voidedAt = hrNow();
+    run.voidReason = hrClean(params.reason, 200) || null;
+    saveHrState();
+    return { ok: true, result: { run } };
+  });
 
   registerLensAction("hr", "payroll-list", (ctx, _a, _params = {}) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1022,7 +1329,8 @@ export default function registerHRActions(registerLensAction) {
       result: {
         runs,
         count: runs.length,
-        ytdPaid: Math.round(runs.reduce((a, r) => a + r.totalNet, 0) * 100) / 100,
+        ytdNet: Math.round(runs.filter((r) => r.status !== "voided").reduce((a, r) => a + r.totalNet, 0) * 100) / 100,
+        ytdPaid: Math.round(runs.filter((r) => r.status !== "voided").reduce((a, r) => a + r.totalNet, 0) * 100) / 100,
       },
     };
   });
@@ -1036,9 +1344,30 @@ export default function registerHRActions(registerLensAction) {
     return {
       ok: true,
       result: {
-        stub: { ...stub, periodLabel: run.periodLabel, payDate: run.payDate, frequency: run.frequency },
+        stub: { ...stub, periodLabel: run.periodLabel, periodStart: run.periodStart, periodEnd: run.periodEnd, payDate: run.payDate, frequency: run.frequency, runStatus: run.status, disclaimer: run.disclaimer },
       },
     };
+  });
+
+  registerLensAction("hr", "payroll-stub-pdf", async (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const run = (s.payRuns.get(hrAid(ctx)) || []).find((r) => r.id === params.runId);
+    if (!run) return { ok: false, error: "pay run not found" };
+    const stub = run.stubs.find((st) => st.employeeId === params.employeeId);
+    if (!stub) return { ok: false, error: "no stub for that employee in this run" };
+    const buf = await buildStubPdf({ stub, run });
+    return { ok: true, result: { fileName: `pay-stub-${stub.employeeName.replace(/[^A-Za-z0-9]+/g, "-")}-${run.payDate}.pdf`, mime: "application/pdf", base64: buf.toString("base64") } };
+  });
+
+  // Pay-run CSV: one row per person, so a payroll provider or an accountant can take it from here.
+  registerLensAction("hr", "payroll-export", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const run = (s.payRuns.get(hrAid(ctx)) || []).find((r) => r.id === params.runId);
+    if (!run) return { ok: false, error: "pay run not found" };
+    const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const head = ["Employee", "Pay type", "Regular hours", "Overtime hours", "Gross", "Federal tax", "State tax", "Social Security", "Medicare", "Net (calculated)", "Period start", "Period end", "Pay date"];
+    const rows = run.stubs.map((t) => [t.employeeName, t.payType, t.regularHours ?? "", t.overtimeHours ?? "", t.grossPay, t.federalTax, t.stateTax ?? "not included", t.socialSecurity, t.medicare, t.netPay, run.periodStart, run.periodEnd, run.payDate]);
+    return { ok: true, result: { fileName: `pay-run-${run.payDate}.csv`, mime: "text/csv", csv: [head, ...rows].map((r) => r.map(q).join(",")).join("\n") } };
   });
 
   // ── Benefits enrollment ─────────────────────────────────────────────
@@ -1129,16 +1458,25 @@ export default function registerHRActions(registerLensAction) {
   });
 
   // ── Time / attendance clock ─────────────────────────────────────────
+  const fmtClock = (iso, tz) => {
+    try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(iso)); } catch { return iso; }
+  };
+
   registerLensAction("hr", "clock-in", (ctx, _a, params = {}) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = hrAid(ctx);
-    if (!findEmployee(s, userId, params.employeeId)) return { ok: false, error: "employee not found" };
+    const emp = findEmployee(s, userId, params.employeeId);
+    if (!emp) return { ok: false, error: "employee not found" };
+    if (emp.status !== "active") return { ok: false, error: "not_active", message: `${emp.name} is no longer active, so they cannot clock in.` };
     const entries = hrListB(s.timeclock, userId);
     const open = entries.find((e) => e.employeeId === String(params.employeeId) && !e.clockOut);
-    if (open) return { ok: false, error: "employee is already clocked in" };
+    if (open) {
+      const at = fmtClock(open.clockIn, hrTimeZone(s, userId));
+      return { ok: false, error: "employee is already clocked in", code: "already_clocked_in", since: open.clockIn, entryId: open.id, message: `${emp.name} has been clocked in since ${at}. Clock out first.` };
+    }
     const entry = {
       id: hrId("clk"), employeeId: String(params.employeeId),
-      clockIn: hrNow(), clockOut: null, hours: 0,
+      clockIn: hrNow(), clockOut: null, hours: 0, breakMinutes: 0, breaks: [], approved: false,
       note: hrClean(params.note, 120) || null,
     };
     entries.push(entry);
@@ -1146,18 +1484,115 @@ export default function registerHRActions(registerLensAction) {
     return { ok: true, result: { entry } };
   });
 
+  const openEntryFor = (s, userId, params) => {
+    const entries = s.timeclock.get(userId) || [];
+    return params.id
+      ? entries.find((e) => e.id === params.id && !e.clockOut)
+      : entries.find((e) => e.employeeId === String(params.employeeId) && !e.clockOut);
+  };
+  const closeBreak = (entry, at) => {
+    const b = (entry.breaks || []).find((x) => !x.end);
+    if (!b) return false;
+    b.end = at;
+    entry.breakMinutes = Math.round(((entry.breaks || []).reduce((a, x) => a + (x.end ? (new Date(x.end) - new Date(x.start)) / 60000 : 0), 0)) * 100) / 100;
+    return true;
+  };
+
   registerLensAction("hr", "clock-out", (ctx, _a, params = {}) => {
     const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = hrAid(ctx);
-    const entries = s.timeclock.get(userId) || [];
-    const entry = params.id
-      ? entries.find((e) => e.id === params.id && !e.clockOut)
-      : entries.find((e) => e.employeeId === String(params.employeeId) && !e.clockOut);
+    const entry = openEntryFor(s, userId, params);
     if (!entry) return { ok: false, error: "no open shift to clock out" };
-    entry.clockOut = hrNow();
-    entry.hours = Math.round(((new Date(entry.clockOut) - new Date(entry.clockIn)) / 3600000) * 100) / 100;
+    const now = hrNow();
+    closeBreak(entry, now); // a break left open ends with the shift
+    entry.clockOut = now;
+    entry.hours = shiftHours(entry);
     saveHrState();
     return { ok: true, result: { entry } };
+  });
+
+  registerLensAction("hr", "break-start", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const entry = openEntryFor(s, hrAid(ctx), params);
+    if (!entry) return { ok: false, error: "no open shift", message: "Clock in before starting a break." };
+    entry.breaks = entry.breaks || [];
+    if (entry.breaks.some((b) => !b.end)) return { ok: false, error: "already_on_break", message: "A break is already running. End it first." };
+    entry.breaks.push({ start: hrNow(), end: null });
+    saveHrState();
+    return { ok: true, result: { entry } };
+  });
+
+  registerLensAction("hr", "break-end", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const entry = openEntryFor(s, hrAid(ctx), params);
+    if (!entry) return { ok: false, error: "no open shift", message: "There is no open shift." };
+    if (!closeBreak(entry, hrNow())) return { ok: false, error: "not_on_break", message: "No break is running." };
+    saveHrState();
+    return { ok: true, result: { entry } };
+  });
+
+  // Missed punch: add a whole shift after the fact. Needs a reason, and stays unapproved (unpaid) until approved.
+  registerLensAction("hr", "timeclock-correct", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    if (!findEmployee(s, userId, params.employeeId)) return { ok: false, error: "employee not found" };
+    const inAt = new Date(params.clockIn);
+    const outAt = new Date(params.clockOut);
+    if (Number.isNaN(inAt.getTime()) || Number.isNaN(outAt.getTime())) return { ok: false, error: "invalid_input", message: "Give a start and end time for the shift." };
+    if (outAt <= inAt) return { ok: false, error: "invalid_input", message: "The shift has to end after it starts." };
+    if ((outAt - inAt) > 24 * 3600000) return { ok: false, error: "invalid_input", message: "A single shift can't be longer than 24 hours." };
+    const reason = hrClean(params.reason, 200);
+    if (!reason) return { ok: false, error: "reason_required", message: "Say why the punch is being added, so the record explains itself." };
+    const brk = Math.max(0, Number(params.breakMinutes) || 0);
+    const entry = {
+      id: hrId("clk"), employeeId: String(params.employeeId),
+      clockIn: inAt.toISOString(), clockOut: outAt.toISOString(), breakMinutes: brk, breaks: [], approved: false,
+      source: "correction", correctionReason: reason, correctedAt: hrNow(), note: null,
+    };
+    entry.hours = shiftHours(entry);
+    hrListB(s.timeclock, userId).push(entry);
+    saveHrState();
+    return { ok: true, result: { entry } };
+  });
+
+  registerLensAction("hr", "timeclock-approve", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const tz = hrTimeZone(s, userId);
+    const all = s.timeclock.get(userId) || [];
+    const ids = Array.isArray(params.ids) ? new Set(params.ids.map(String)) : null;
+    const hit = all.filter((e) => {
+      if (!e.clockOut) return false;
+      if (ids) return ids.has(e.id);
+      if (params.id) return e.id === params.id;
+      if (params.employeeId && e.employeeId !== params.employeeId) return false;
+      const d = localDate(e.clockIn, tz);
+      if (params.from && d < params.from) return false;
+      if (params.to && d > params.to) return false;
+      return !!(params.employeeId || params.from || params.to);
+    });
+    const approve = params.revoke === true ? false : true;
+    for (const e of hit) { e.approved = approve; e.approvedAt = approve ? hrNow() : null; }
+    saveHrState();
+    return { ok: true, result: { changed: hit.length, approved: approve } };
+  });
+
+  registerLensAction("hr", "hr-settings-get", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: { settings: { timeZone: hrTimeZone(s, hrAid(ctx)) } } };
+  });
+  registerLensAction("hr", "hr-settings-set", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const cur = s.hrSettings.get(userId) || {};
+    if (params.timeZone != null) {
+      const tz = hrClean(params.timeZone, 60);
+      if (!isValidTimeZone(tz)) return { ok: false, error: "invalid_input", field: "timeZone", message: "That is not a time zone name. Use one like America/New_York." };
+      cur.timeZone = tz;
+    }
+    s.hrSettings.set(userId, cur);
+    saveHrState();
+    return { ok: true, result: { settings: { timeZone: cur.timeZone || "UTC" } } };
   });
 
   registerLensAction("hr", "timeclock-list", (ctx, _a, params = {}) => {
@@ -1166,19 +1601,180 @@ export default function registerHRActions(registerLensAction) {
     const empName = new Map((s.employees.get(userId) || []).map((e) => [e.id, e.name]));
     let entries = [...(s.timeclock.get(userId) || [])];
     if (params.employeeId) entries = entries.filter((e) => e.employeeId === params.employeeId);
+    const tz = hrTimeZone(s, userId);
     entries = entries
-      .map((e) => ({ ...e, employeeName: empName.get(e.employeeId) || "(unknown)", employeeStatus: hrStatusOf(s, userId, e.employeeId) }))
+      .map((e) => ({ ...e, hours: e.clockOut ? shiftHours(e) : 0, employeeName: empName.get(e.employeeId) || "(unknown)", employeeStatus: hrStatusOf(s, userId, e.employeeId), onBreak: !!(e.breaks || []).find((b) => !b.end) }))
       .sort((a, b) => String(b.clockIn).localeCompare(String(a.clockIn)));
     const totalHours = Math.round(entries.reduce((a, e) => a + (e.hours || 0), 0) * 100) / 100;
     const countsFor = hrCountsFor(s, userId, params.employeeId);
     return {
       ok: true,
       result: {
-        entries,
+        entries, timeZone: tz,
         totalHours,
+        pendingApproval: entries.filter((e) => e.clockOut && !e.approved && countsFor(e)).length,
         openShifts: entries.filter((e) => !e.clockOut && countsFor(e)).length,
       },
     };
+  });
+
+  // Weekly timesheet: hours per person per day for the Monday-Sunday week holding `date`, with weekly overtime.
+  registerLensAction("hr", "timesheet-week", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const tz = hrTimeZone(s, userId);
+    const day = hrDay(params.date) || localDate(hrNow(), tz);
+    if (!isValidDay(day)) return { ok: false, error: "invalid_input", message: "Give a real date." };
+    const start = weekStart(day);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+    const people = (s.employees.get(userId) || []).filter((e) => e.status === "active" || true);
+    const clock = s.timeclock.get(userId) || [];
+    const rows = people.map((e) => {
+      const mine = clock.filter((c) => c.employeeId === e.id && c.clockOut);
+      const perDay = days.map((d) => Math.round(mine.filter((c) => localDate(c.clockIn, tz) === d).reduce((a, c) => a + shiftHours(c), 0) * 100) / 100);
+      const total = Math.round(perDay.reduce((a, b) => a + b, 0) * 100) / 100;
+      return { employeeId: e.id, employeeName: e.name, perDay, total, overtime: Math.round(Math.max(0, total - 40) * 100) / 100 };
+    }).filter((r) => r.total > 0);
+    return { ok: true, result: { weekStart: start, days, timeZone: tz, rows } };
+  });
+
+  registerLensAction("hr", "timeclock-export", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const tz = hrTimeZone(s, userId);
+    const empName = new Map((s.employees.get(userId) || []).map((e) => [e.id, e.name]));
+    const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const rows = (s.timeclock.get(userId) || []).filter((e) => e.clockOut).sort((a, b) => String(a.clockIn).localeCompare(String(b.clockIn)))
+      .filter((e) => !params.employeeId || e.employeeId === params.employeeId)
+      .map((e) => [empName.get(e.employeeId) || "", localDate(e.clockIn, tz), e.clockIn, e.clockOut, e.breakMinutes || 0, shiftHours(e), e.approved ? "yes" : "no", e.source === "correction" ? e.correctionReason : ""]);
+    const head = ["Employee", "Date", "Clock in (UTC)", "Clock out (UTC)", "Break minutes", "Hours", "Approved", "Added by correction"];
+    return { ok: true, result: { fileName: "timesheets.csv", mime: "text/csv", timeZone: tz, csv: [head, ...rows].map((r) => r.map(q).join(",")).join("\n") } };
+  });
+
+  // ── Worker accounts ─────────────────────────────────────────────────
+  // A worker signs in as THEMSELVES with an invite link the owner made for one employee. From then on
+  // every worker action finds the worker through their own account and forces that one employee: there is
+  // no employeeId parameter to point at anyone else, and the owner cannot act as the worker.
+  const INVITE_DAYS = 7;
+
+  registerLensAction("hr", "worker-invite-create", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const emp = findEmployee(s, userId, params.employeeId);
+    if (!emp) return { ok: false, error: "employee not found" };
+    if (emp.status !== "active") return { ok: false, error: "not_active", message: `${emp.name} is no longer active.` };
+    for (const [tok, inv] of s.workerInvites) if (inv.ownerId === userId && inv.employeeId === emp.id && !inv.usedBy) s.workerInvites.delete(tok);
+    const token = randomBytes(24).toString("hex");
+    const expiresAt = new Date(Date.now() + INVITE_DAYS * 86400000).toISOString();
+    s.workerInvites.set(token, { ownerId: userId, employeeId: emp.id, createdAt: hrNow(), expiresAt, usedBy: null });
+    saveHrState();
+    return { ok: true, result: { token, expiresAt, path: `/lenses/hr?invite=${token}`, employeeName: emp.name } };
+  });
+
+  registerLensAction("hr", "worker-access-list", (ctx) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    const emps = s.employees.get(userId) || [];
+    const linked = new Map();
+    for (const [, l] of s.workerLinks) if (l.ownerId === userId) linked.set(l.employeeId, l.linkedAt);
+    const pending = new Set();
+    for (const inv of s.workerInvites.values()) if (inv.ownerId === userId && !inv.usedBy && inv.expiresAt > hrNow()) pending.add(inv.employeeId);
+    return { ok: true, result: { people: emps.filter((e) => e.status === "active").map((e) => ({ employeeId: e.id, name: e.name, hasAccess: linked.has(e.id), linkedAt: linked.get(e.id) || null, invitePending: pending.has(e.id) })) } };
+  });
+
+  registerLensAction("hr", "worker-access-revoke", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = hrAid(ctx);
+    let removed = 0;
+    for (const [uid, l] of [...s.workerLinks]) if (l.ownerId === userId && l.employeeId === params.employeeId) { s.workerLinks.delete(uid); removed += 1; }
+    for (const [tok, inv] of [...s.workerInvites]) if (inv.ownerId === userId && inv.employeeId === params.employeeId) { s.workerInvites.delete(tok); removed += 1; }
+    saveHrState();
+    return { ok: true, result: { removed } };
+  });
+
+  registerLensAction("hr", "worker-claim-invite", (ctx, _a, params = {}) => {
+    const s = getHrState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const me = hrAid(ctx);
+    if (me === "anon") return { ok: false, error: "sign_in_required", message: "Sign in first, then open the invite link again." };
+    const inv = s.workerInvites.get(String(params.token || ""));
+    if (!inv) return { ok: false, error: "invite_invalid", message: "This invite link is not valid. Ask your manager for a new one." };
+    if (inv.usedBy) return { ok: false, error: "invite_used", message: "This invite link was already used. Ask your manager for a new one." };
+    if (inv.expiresAt < hrNow()) return { ok: false, error: "invite_expired", message: "This invite link has expired. Ask your manager for a new one." };
+    if (inv.ownerId === me) return { ok: false, error: "owner_cannot_claim", message: "This invite is for your worker. Send it to them to open on their own account." };
+    if (s.workerLinks.has(me)) return { ok: false, error: "already_linked", message: "This account is already linked to a job." };
+    const emp = findEmployee(s, inv.ownerId, inv.employeeId);
+    if (!emp || emp.status !== "active") return { ok: false, error: "invite_invalid", message: "This invite link is not valid. Ask your manager for a new one." };
+    s.workerLinks.set(me, { ownerId: inv.ownerId, employeeId: inv.employeeId, linkedAt: hrNow() });
+    inv.usedBy = me;
+    saveHrState();
+    return { ok: true, result: { employeeName: emp.name } };
+  });
+
+  // Resolves the calling worker to their one employee. Everything below goes through this.
+  const workerOf = (ctx) => {
+    const s = getHrState(); if (!s) return { error: { ok: false, error: "STATE unavailable" } };
+    const me = hrAid(ctx);
+    const link = s.workerLinks.get(me);
+    if (!link) return { error: { ok: false, error: "not_linked", message: "This account is not linked to a job yet. Open the invite link from your manager." } };
+    const emp = findEmployee(s, link.ownerId, link.employeeId);
+    if (!emp || emp.status !== "active") return { error: { ok: false, error: "not_active", message: "Your access has ended." } };
+    return { s, ownerId: link.ownerId, emp, ownerCtx: { actor: { userId: link.ownerId }, userId: link.ownerId } };
+  };
+
+  registerLensAction("hr", "me-summary", (ctx) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    const { s, ownerId, emp } = w;
+    const tz = hrTimeZone(s, ownerId);
+    const mine = (s.timeclock.get(ownerId) || []).filter((e) => e.employeeId === emp.id);
+    const open = mine.find((e) => !e.clockOut) || null;
+    const week = weekStart(localDate(hrNow(), tz));
+    const weekHours = Math.round(mine.filter((e) => e.clockOut && localDate(e.clockIn, tz) >= week).reduce((a, e) => a + shiftHours(e), 0) * 100) / 100;
+    const recent = mine.filter((e) => e.clockOut).sort((a, b) => String(b.clockIn).localeCompare(String(a.clockIn))).slice(0, 14)
+      .map((e) => ({ id: e.id, clockIn: e.clockIn, clockOut: e.clockOut, hours: shiftHours(e), approved: !!e.approved }));
+    const year = new Date().getFullYear();
+    const approved = (s.timeoff.get(ownerId) || []).filter((r) => r.employeeId === emp.id && r.status === "approved" && new Date(r.startDate).getFullYear() === year);
+    const balances = Object.entries(PTO_ACCRUAL).map(([kind, annual]) => {
+      const accrued = proratedAccrual(annual, emp.hireDate, year);
+      const used = approved.filter((r) => r.kind === kind).reduce((a, r) => a + r.days, 0);
+      return { kind, accrued, used, remaining: Math.round((accrued - used) * 2) / 2 };
+    });
+    const requests = (s.timeoff.get(ownerId) || []).filter((r) => r.employeeId === emp.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).slice(0, 20);
+    const stubs = [];
+    for (const run of s.payRuns.get(ownerId) || []) {
+      if (run.status === "voided") continue;
+      const st = run.stubs.find((x) => x.employeeId === emp.id);
+      if (st) stubs.push({ runId: run.id, payDate: run.payDate, periodStart: run.periodStart, periodEnd: run.periodEnd, net: st.netPay });
+    }
+    return {
+      ok: true,
+      result: {
+        profile: { id: emp.id, name: emp.name, title: emp.title, department: emp.department, email: emp.email, phone: emp.phone || null },
+        timeZone: tz,
+        clock: { open: open ? { since: open.clockIn, onBreak: !!(open.breaks || []).find((b) => !b.end) } : null, weekHours },
+        recentShifts: recent, balances, requests, stubs,
+      },
+    };
+  });
+
+  const asWorker = (name, build) => registerLensAction("hr", name, (ctx, _a, params = {}) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    return HR_HANDLERS.get(build.use)(w.ownerCtx, null, { ...build.pick(params), employeeId: w.emp.id });
+  });
+  asWorker("me-clock-in", { use: "clock-in", pick: () => ({}) });
+  asWorker("me-clock-out", { use: "clock-out", pick: () => ({}) });
+  asWorker("me-break-start", { use: "break-start", pick: () => ({}) });
+  asWorker("me-break-end", { use: "break-end", pick: () => ({}) });
+  asWorker("me-timeoff-request", { use: "timeoff-request", pick: (p) => ({ kind: p.kind, days: p.days, startDate: p.startDate, endDate: p.endDate, note: p.note }) });
+  asWorker("me-update-contact", { use: "self-service-update", pick: (p) => ({ email: p.email, phone: p.phone, address: p.address, emergencyContact: p.emergencyContact }) });
+
+  registerLensAction("hr", "me-stub-pdf", (ctx, _a, params = {}) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    return HR_HANDLERS.get("payroll-stub-pdf")(w.ownerCtx, null, { runId: params.runId, employeeId: w.emp.id });
+  });
+
+  registerLensAction("hr", "me-stub", (ctx, _a, params = {}) => {
+    const w = workerOf(ctx); if (w.error) return w.error;
+    return HR_HANDLERS.get("payroll-stub")(w.ownerCtx, null, { runId: params.runId, employeeId: w.emp.id });
   });
 
   // ── Learning management ─────────────────────────────────────────────
@@ -1424,6 +2020,16 @@ export default function registerHRActions(registerLensAction) {
     const today = hrDay(hrNow());
     let changed = false;
     for (const r of recs) {
+      // Migration: older records kept the whole document number. Keep the last 4 only (idempotent).
+      if (r.documentIdentifier != null) {
+        if (!r.documentLast4) r.documentLast4 = last4(r.documentIdentifier) || null;
+        delete r.documentIdentifier;
+        changed = true;
+      }
+      if (!r.section2DueDate) {
+        const emp = (s.employees.get(userId) || []).find((e) => e.id === r.employeeId);
+        if (emp?.hireDate && isValidDay(emp.hireDate)) { r.section2DueDate = addBusinessDays(emp.hireDate, 3); changed = true; }
+      }
       if ((r.status === "verified" || r.status === "pending") && r.expirationDate && r.expirationDate < today) {
         r.status = "expired";
         changed = true;
@@ -1446,11 +2052,18 @@ export default function registerHRActions(registerLensAction) {
     if (I9_ALWAYS_EXPIRES.has(documentType) && !expirationDate) {
       return { ok: false, error: "this document type requires an expirationDate" };
     }
+    // Only the last 4 of a document number is ever stored. A longer value is refused, not trimmed.
+    const rawId = String(params.documentLast4 ?? params.documentIdentifier ?? "").replace(/\s+/g, "");
+    if (rawId.length > 4) {
+      return { ok: false, error: "invalid_input", field: "documentLast4", message: "Enter only the last 4 characters of the document number. The full number is never stored." };
+    }
+    const emp = findEmployee(s, userId, params.employeeId);
     const record = {
       id: hrId("i9"),
       employeeId: String(params.employeeId),
       documentType,
-      documentIdentifier: hrClean(params.documentIdentifier, 60) || null,
+      documentLast4: rawId || null,
+      section2DueDate: emp?.hireDate && isValidDay(emp.hireDate) ? addBusinessDays(emp.hireDate, 3) : null,
       issuingAuthority: hrClean(params.issuingAuthority, 80) || null,
       section2CompletedBy: hrClean(params.section2CompletedBy, 120) || null,
       status: "pending",
@@ -1656,7 +2269,8 @@ export default function registerHRActions(registerLensAction) {
     const myTimeoff = (s.timeoff.get(userId) || []).filter((r) => r.employeeId === emp.id);
     const approved = myTimeoff.filter((r) => r.status === "approved"
       && new Date(r.startDate).getFullYear() === year);
-    const balances = Object.entries(PTO_ACCRUAL).map(([kind, accrued]) => {
+    const balances = Object.entries(PTO_ACCRUAL).map(([kind, annual]) => {
+      const accrued = proratedAccrual(annual, emp.hireDate, year);
       const used = approved.filter((r) => r.kind === kind).reduce((a, r) => a + r.days, 0);
       return { kind, accrued, used: Math.round(used * 2) / 2, remaining: Math.round((accrued - used) * 2) / 2 };
     });
@@ -1664,6 +2278,7 @@ export default function registerHRActions(registerLensAction) {
       .filter((e) => e.employeeId === emp.id && e.status === "enrolled");
     const myStubs = [];
     for (const run of (s.payRuns.get(userId) || [])) {
+      if (run.status === "voided") continue;
       const st = run.stubs.find((x) => x.employeeId === emp.id);
       if (st) myStubs.push({ ...st, periodLabel: run.periodLabel, payDate: run.payDate, runId: run.id });
     }

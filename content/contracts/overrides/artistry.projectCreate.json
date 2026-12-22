@@ -23,8 +23,8 @@
   ],
   "fuzz_cases": [
     { "input": { "title": "Dune Concepts", "discipline": "concept-art", "tags": ["scifi"], "images": [{ "url": "https://x/1.png", "caption": "wide", "order": 0 }] }, "expect": { "ok": true } },
-    { "input": {}, "expect": { "ok": true } },
-    { "input": { "title": "X", "images": ["https://x/a.png", { "url": "https://x/b.png", "order": "Infinity" }] }, "expect": { "ok": true } },
+    { "input": {}, "expect": { "ok": false } },
+    { "input": { "title": "X", "images": ["https://x/a.png", { "url": "https://x/b.png", "order": "Infinity" }] }, "expect": { "ok": false, "error": "invalid_input" } },
     { "input": { "title": "X", "tags": "boom", "tools": "boom" }, "expect": { "ok": true } }
   ],
   "_note": "LENS_ACTIONS handler (server/domains/artistry.js). 3-arg dispatch via /api/lens/run on key 'artistry.projectCreate' (the SOCIAL surface reads the 3rd `params` arg). The /lenses/artistry ProjectStudio.submit() sends these exact field names; it reads back r.data.result.project. Persistent per-user state on globalThis._concordSTATE.artistryLens.projects (a Map keyed by userId). Empty title defaults to 'Untitled Project' (never blank). A non-array tags/tools/images is normalized to [] via artArr (no throw). image.order is gated by Number.isFinite(Number(order)) — a poisoned 'Infinity' falls back to the array index. When STATE is absent the handler returns {ok:false, state_unavailable} and NEVER throws. Not driven by macro-assassin (LENS_ACTIONS, not MACROS); authored spec pinned by server/tests/artistry-lens-macros.test.js. NOTE: the assassin harness has no STATE, so a bare drive returns {ok:false, state_unavailable} — which is itself an honest, fail-closed terminal shape (the invariants admit ok:false)."

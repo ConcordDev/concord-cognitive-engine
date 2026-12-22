@@ -8,9 +8,10 @@
  * thin shell.
  */
 
-import { useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Heart, Network, Activity, BookOpen } from 'lucide-react';
+import { Heart, BookOpen } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
 import { DepthBadge } from '@/components/lens/DepthBadge';
@@ -19,23 +20,17 @@ import { useLensCommand } from '@/hooks/useLensCommand';
 import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { LiveIndicator } from '@/components/lens/LiveIndicator';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
-import { OrgDesigner } from '@/components/organ/OrgDesigner';
-import { OrgAnalysisPanel } from '@/components/organ/OrgAnalysisPanel';
 import { SelfModelPanel } from '@/components/organ/SelfModelPanel';
 import { AnatomyExplorer } from '@/components/organ/AnatomyExplorer';
 
-type OrganView = 'designer' | 'analysis' | 'self-model' | 'anatomy';
+type OrganView = 'self-model' | 'anatomy';
 
 const VIEWS: { id: OrganView; label: string; keys: string; hint: string; icon: typeof Heart }[] = [
-  { id: 'designer', label: 'Org designer', keys: '1', hint: 'Headcount, HRIS, comp', icon: Network },
-  { id: 'analysis', label: 'Analysis', keys: '2', hint: 'Span / skills / comms', icon: Activity },
-  { id: 'self-model', label: 'Self-model', keys: '3', hint: 'Concord organ registry', icon: Heart },
-  { id: 'anatomy', label: 'Anatomy', keys: '4', hint: 'Wikipedia reference', icon: BookOpen },
+  { id: 'self-model', label: 'Self-model', keys: '1', hint: 'Concord organ registry', icon: Heart },
+  { id: 'anatomy', label: 'Anatomy', keys: '2', hint: 'Wikipedia reference', icon: BookOpen },
 ];
 
 const PANELS: Record<OrganView, ComponentType> = {
-  designer: OrgDesigner,
-  analysis: OrgAnalysisPanel,
   'self-model': SelfModelPanel,
   anatomy: AnatomyExplorer,
 };
@@ -44,7 +39,15 @@ export default function OrganLensPage() {
   useLensNav('organ');
   const { alerts: realtimeAlerts, isLive, lastUpdated } = useRealtimeLens('organ');
   const reduceMotion = useReducedMotion();
-  const [active, setActive] = useState<OrganView>('designer');
+  const [active, setActive] = useState<OrganView>('self-model');
+
+  // Org design (org chart, headcount plans, comp rollup) lives in HR's Back Office on the one
+  // employee store. Old links to the designer or analysis views go there.
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get('view');
+    if (v === 'anatomy') setActive('anatomy');
+    if (v === 'designer' || v === 'analysis') window.location.replace(`/lenses/hr?room=office&sub=${v === 'analysis' ? 'orgcheck' : 'org'}`);
+  }, []);
 
   useLensCommand(
     [
@@ -81,7 +84,7 @@ export default function OrganLensPage() {
       <NorthStarFrame
         lensId="organ"
         crumb="Organ"
-        subtitle="Org design plus Concord's own self-model organ registry"
+        subtitle="Concord's own self-model organ registry and anatomy reference"
         actions={
           <>
             <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} compact />
@@ -100,6 +103,9 @@ export default function OrganLensPage() {
         tabsLabel="Organ views"
         cta={{ label: 'Open self-model', icon: Heart, onClick: () => setActive('self-model'), title: 'Concord organ registry' }}
       >
+        <p className="mt-3 rounded border border-white/10 px-3 py-2 text-sm" role="note">
+          Org design (org chart, headcount plans, comp rollup) moved to <Link href="/lenses/hr?room=office&sub=org" className="underline">HR, Back Office</Link>, where it works on the same people as the time clock and pay.
+        </p>
         <AnimatePresence mode="wait">
           <motion.div key={active} {...motionProps} className="pt-4">
             <Panel />

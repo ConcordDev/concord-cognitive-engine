@@ -12,25 +12,25 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "cc-blob-"));
 const H = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
 describe("blob store", () => {
-  test("content-addressed, idempotent, re-hashed on read", () => {
+  test("content-addressed, idempotent, re-hashed on read", async () => {
     const dir = tmp();
     try {
       const s = createBlobStore(dir);
-      const a = s.put("export const x = 1;\n");
+      const a = await s.put("export const x = 1;\n");
       assert.equal(a.hash, H("export const x = 1;\n"));
-      assert.deepEqual(s.put(Buffer.from("export const x = 1;\n")), a);
-      assert.equal(s.get(a.hash).bytes.toString(), "export const x = 1;\n");
+      assert.deepEqual(await s.put(Buffer.from("export const x = 1;\n")), a);
+      assert.equal((await s.get(a.hash)).bytes.toString(), "export const x = 1;\n");
       fs.writeFileSync(path.join(dir, a.hash.slice(0, 2), a.hash), "export const x = 2;\n");
-      assert.deepEqual(s.get(a.hash), { ok: false, reason: "blob_hash_mismatch" });
-      assert.deepEqual(s.get(H("nothing")), { ok: false, reason: "blob_missing" });
+      assert.deepEqual(await s.get(a.hash), { ok: false, reason: "blob_hash_mismatch" });
+      assert.deepEqual(await s.get(H("nothing")), { ok: false, reason: "blob_missing" });
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
-  test("addresses are validated: no traversal, no short or upper-case hashes", () => {
+  test("addresses are validated: no traversal, no short or upper-case hashes", async () => {
     const dir = tmp();
     try {
       const s = createBlobStore(dir);
       for (const bad of ["../../etc/passwd", "ab", H("x").toUpperCase(), `${H("x")}/..`, ""]) {
-        assert.throws(() => s.get(bad), (e) => e.code === "bad_hash", bad);
+        await assert.rejects(() => s.get(bad), (e) => e.code === "bad_hash", bad);
       }
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });

@@ -248,14 +248,15 @@ export function ExportMenu({ domain }: ExportMenuProps) {
       ]
     : domain === 'dtus'
       ? [
-          // FIX-dtus-001: on the DTUs lens the generic 'Full DTU bundle'
-          // promise was false both ways — this menu exports SAVED LENS
-          // ITEMS, and the vault records the lens lists live in the DTU
-          // store, which no export path reads (the leg-1 build is the
-          // desk's shared-exporter question). State the scope in the
-          // menu itself, before the click.
-          { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Saved lens items only — DTU vault records are not included' },
-          { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'Saved lens items only — DTU vault records are not included' },
+          // FIX-dtus-001: on the DTUs lens the export carries the caller's
+          // own vault DTUs through the library leg in lens-export.js
+          // (MST-W1-23: domain 'dtus' lists dtu.list mine unfiltered,
+          // owner-only) — the earlier 'vault records are not included'
+          // wording predates that leg and is false as of it: the Dec 8
+          // walk downloaded 77 vault items in both formats. State the
+          // true scope in the menu itself, before the click.
+          { id: 'json', label: 'Export as JSON', icon: FileJson, desc: 'Your DTU vault records and saved lens items' },
+          { id: 'csv', label: 'Export as CSV', icon: FileSpreadsheet, desc: 'One row per vault record and saved item' },
         ]
       : domain === 'forum'
         ? [

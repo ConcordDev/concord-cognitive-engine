@@ -35,6 +35,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+// Static import on purpose: the harness's teardown after() only attaches to the
+// file root when the harness is evaluated at the file root (see
+// tests/depth/_harness.js). Imported inside a hook, its force-exit can end the
+// run mid-suite while still reporting a pass.
+import { macroRuntime } from "../depth/_harness.js";
 
 let tmpDir;
 let runMacro, STATE, ctx;
@@ -43,7 +48,6 @@ before(async () => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "concord-e2e-evoasset-gen-"));
   process.env.EVO_ASSET_GEN_DIR = tmpDir;
 
-  const { macroRuntime } = await import("../depth/_harness.js");
   ({ runMacro, STATE, ctx } = await macroRuntime("evo-asset-generate-macro"));
 });
 

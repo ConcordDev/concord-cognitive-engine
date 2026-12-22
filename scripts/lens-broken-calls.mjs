@@ -34,17 +34,25 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// --root=<dir> points the scan at a fixture tree (server/tests/lens-broken-calls-wrappers.test.js).
+const ROOT_ARG = process.argv.find((a) => a.startsWith('--root='))?.slice('--root='.length);
+const ROOT = ROOT_ARG ? path.resolve(ROOT_ARG) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER = path.join(ROOT, 'server');
 const FE = path.join(ROOT, 'concord-frontend');
 const JSON_OUT = process.argv.includes('--json');
 const rd = (f) => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 
+// Test files are fixtures, not buttons: a `.test.tsx` that renders a tool-call card
+// for a made-up macro is not a broken wire. `tests/` dirs were already skipped;
+// colocated test/spec files and `__tests__/` dirs are skipped the same way.
+const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 function walk(d, ext, acc = []) {
   if (!existsSync(d)) return acc;
   let es; try { es = readdirSync(d, { withFileTypes: true }); } catch { return acc; }
   for (const e of es) {
-    if (['node_modules', '.git', 'tests', '.next'].includes(e.name)) continue;
+    if (['node_modules', '.git', 'tests', '__tests__', '.next'].includes(e.name)) continue;
+    if (!e.isDirectory() && TEST_FILE.test(e.name)) continue;
     const p = path.join(d, e.name);
     try { if (e.isDirectory()) walk(p, ext, acc); else if (ext.test(e.name) && existsSync(p)) acc.push(p); } catch { /* skip */ }
   }
@@ -59,6 +67,21 @@ for (const f of walk(SERVER, /\.js$/)) {
   for (const m of s.matchAll(/\bconst\s+(\w+)\s*=\s*(?:registerLensAction|register)\b/g)) aliases.add(m[1]);
   const re = new RegExp('\\b(?:' + [...aliases].join('|') + ')\\(\\s*["\'`]([a-zA-Z0-9_.-]+)["\'`]\\s*,\\s*["\'`]([a-zA-Z0-9_.-]+)["\'`]', 'g');
   let m; while ((m = re.exec(s))) reg.add(m[1] + '.' + m[2]);
+}
+// Macros registered through wrapper helpers — `registerCalc("calc-ph", …)` bound to
+// one domain, `register(domain, "live_arxiv")` with the domain in a variable,
+// `run("profile", …)` — are invisible to the literal pattern above. The dead-macro
+// detector already resolves those wrappers (lib/detectors/dead-macro-call-detector.js
+// buildRegisteredMacroPairs, keyed "domain action"); union its pairs in. A pair it
+// cannot resolve is still reported, so a genuinely unregistered call still fails.
+try {
+  const { buildRegisteredMacroPairs } = await import(path.join(SCRIPT_ROOT, 'server', 'lib', 'detectors', 'dead-macro-call-detector.js'));
+  for (const k of (await buildRegisteredMacroPairs(ROOT)).keys()) {
+    const sp = k.indexOf(' ');
+    if (sp > 0) reg.add(k.slice(0, sp) + '.' + k.slice(sp + 1));
+  }
+} catch (e) {
+  console.error(`(wrapper-registration resolver unavailable: ${e.message}; literal registrations only)`);
 }
 const domains = new Set([...reg].map(x => x.split('.')[0]));
 

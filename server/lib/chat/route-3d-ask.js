@@ -172,3 +172,35 @@ export function fallbackDesignCall(userText, _toolPrompt, failure) {
   if (!user || isOrganic3dAsk(user) || isFreeform3dAsk(user) || !isEngineered3dAsk(user)) return null;
   return { tool: "conkay_design", params: designTextParams(user) };
 }
+
+
+// Sizes the person stated, in mm ("900 mm", "3 ft", "36 in", "1.2 m").
+const SIZE_UNITS = [
+  [/^(?:mm|millimet(?:re|er)s?)$/i, 1], [/^(?:cm|centimet(?:re|er)s?)$/i, 10], [/^(?:m|met(?:re|er)s?)$/i, 1000],
+  [/^(?:in|inch(?:es)?|")$/i, 25.4], [/^(?:ft|feet|foot|')$/i, 304.8],
+];
+export function statedSizesMm(text) {
+  const out = [];
+  const re = /(\d+(?:\.\d+)?)\s*(mm|millimet(?:re|er)s?|cm|centimet(?:re|er)s?|met(?:re|er)s?|m|inch(?:es)?|in|feet|foot|ft|"|')(?![a-z])/gi;
+  let m;
+  while ((m = re.exec(String(text || "")))) {
+    const f = SIZE_UNITS.find(([r]) => r.test(m[2]));
+    const mm = f ? Number(m[1]) * f[1] : NaN;
+    if (Number.isFinite(mm) && mm > 0) out.push(mm);
+  }
+  return out;
+}
+
+/**
+ * A stock concept layout that matches none of the sizes the person gave
+ * (live 2026-12-10: "a 900 mm wall shelf on two brackets" came back as an
+ * 800 x 1200 x 300 mm bookcase). Showing it would present a design the
+ * person did not ask for.
+ */
+export function layoutIgnoresSizes(userText, bbox) {
+  const sizes = statedSizesMm(userText);
+  if (!sizes.length || !bbox) return false;
+  const extents = [bbox.length, bbox.height, bbox.width].map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  if (!extents.length) return false;
+  return !sizes.some((s) => extents.some((e) => Math.abs(e - s) <= Math.max(10, s * 0.05)));
+}

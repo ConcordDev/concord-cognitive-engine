@@ -24,6 +24,7 @@ import { UNITY_IFRAME_ID } from '@/lib/conkay/unity-bridge';
 import { buildUnityIframeSearch, showUnityGatewayDevBadge } from '@/lib/unity-iframe-config';
 import { unityPlayerCandidates } from '@/lib/unity-build-url';
 import { UnityFrame, useReleaseWhenHidden } from '@/components/world/UnityFrame';
+import { useWorldAutoload, setWorldAutoload } from '@/components/world/world-launch-pref';
 
 const WorldOsSurface = dynamic(() => import('@/components/world/WorldOsSurface'), {
   ssr: false,
@@ -128,6 +129,16 @@ export default function WorldUnityShell() {
   // A background tab doesn't keep the player (and its gigabytes) alive: after 5 min
   // hidden it is torn down; Resume reloads it (components/world/UnityFrame.tsx).
   const [released, resume] = useReleaseWhenHidden();
+  // The player is a large download, so it starts only when the visitor asks
+  // (or chose "load automatically next time"). Nothing is fetched before.
+  const autoload = useWorldAutoload();
+  const [entered, setEntered] = useState(false);
+  const [rememberChoice, setRememberChoice] = useState(false);
+  const launched = entered || autoload;
+  const enterWorld = useCallback(() => {
+    if (rememberChoice) setWorldAutoload(true);
+    setEntered(true);
+  }, [rememberChoice]);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,8 +270,41 @@ export default function WorldUnityShell() {
               Resume
             </button>
           </div>
-        ) : status === 'ready' && iframeSrc ? (
+        ) : status === 'ready' && iframeSrc && launched ? (
           <UnityFrame id={UNITY_IFRAME_ID} src={iframeSrc} />
+        ) : status === 'ready' && iframeSrc ? (
+          <div className="absolute inset-0 flex items-center justify-center px-6" data-testid="world-launch-gate">
+            <div className="w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950/90 p-6 text-center shadow-2xl backdrop-blur">
+              <h2 className="text-lg font-semibold text-white">Concordia, the 3D world</h2>
+              <p className="mt-2 text-sm text-zinc-300">
+                This is a large download — hundreds of megabytes the first time you open it on this
+                device. Wi‑Fi recommended.
+              </p>
+              <button
+                type="button"
+                data-testid="world-enter"
+                onClick={enterWorld}
+                className="mt-5 w-full rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-4 py-2.5 text-sm font-medium text-cyan-100 hover:bg-cyan-500/25"
+              >
+                Enter the world
+              </button>
+              <label className="mt-3 flex items-center justify-center gap-2 text-xs text-zinc-400">
+                <input
+                  type="checkbox"
+                  checked={rememberChoice}
+                  onChange={(e) => setRememberChoice(e.target.checked)}
+                />
+                Load automatically next time
+              </label>
+              <button
+                type="button"
+                onClick={openAdvanced}
+                className="mt-4 text-xs text-zinc-400 underline hover:text-zinc-200"
+              >
+                Or open the lighter world tools (no big download)
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
             <p className="text-sm text-zinc-300">{chromeHint}</p>
@@ -336,6 +380,7 @@ export default function WorldUnityShell() {
                   <button
                     type="button"
                     onClick={() => {
+                      if (!launched) { setPanel(null); return; }
                       if (released) resume();
                       setPanel(null);
                       // Refocus game iframe for pointer lock space
@@ -343,7 +388,9 @@ export default function WorldUnityShell() {
                     }}
                     className="w-full rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-left text-sm text-emerald-100 hover:bg-emerald-500/20"
                   >
-                    {released ? (
+                    {!launched ? (
+                      'Back'
+                    ) : released ? (
                       'Resume play'
                     ) : (
                       <>
@@ -377,6 +424,17 @@ export default function WorldUnityShell() {
                     </span>
                   </button>
                 </li>
+                {autoload && (
+                  <li>
+                    <button
+                      type="button"
+                      onClick={() => setWorldAutoload(false)}
+                      className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-left text-sm text-zinc-100 hover:bg-white/10"
+                    >
+                      Ask before loading the world next time
+                    </button>
+                  </li>
+                )}
                 <li>
                   <button
                     type="button"

@@ -220,8 +220,10 @@ describe("plumbing lens — drainSlope (the PlumbCalc drain-slope card)", () => 
 
 describe("plumbing lens — fixtureCount (the PlumbCalc fixture-supply card)", () => {
   it("returns fixtures/totalWSFU/meterSize/supplyLine/note for the EXACT { type, count } shape the component sends", () => {
-    // IPC Table 709.1 (private): toilet 3 x 2 + lavatory 1 x 2 = 6 + 2 = 8 WSFU
-    // 8 ≤ 15 → meter 3/4" ; 8 ≤ 20 → supply 3/4" main
+    // UPC Table 610.3 (WSFU, private): toilet 2.5 x 2 + lavatory 1 x 2 = 5 + 2 = 7
+    // 7 ≤ 15 → meter 3/4" ; 7 ≤ 20 → supply 3/4" main
+    // (IPC Table 709.1 values — toilet 3 — were briefly used here; that is the
+    //  drainage DFU table, not water supply.)
     // (Priors pinned the F4 defects: toilet at 2.5 and `fixtures` counting
     //  ROWS (2) over four fixtures — corrected with Review 4's F4 fix.)
     const r = call("fixtureCount", ctxA, {
@@ -230,14 +232,14 @@ describe("plumbing lens — fixtureCount (the PlumbCalc fixture-supply card)", (
     assert.equal(r.ok, true);
     const res = r.result;
     assert.equal(res.fixtures, 4);
-    assert.equal(res.totalWSFU, 8);
+    assert.equal(res.totalWSFU, 7);
     assert.equal(res.meterSize, '3/4"');
     assert.equal(res.supplyLine, '3/4" main');
     assert.equal(typeof res.note, "string");
   });
 
   it("a big fixture count bumps the meter + supply-line bands", () => {
-    // IPC Table 709.1 (private): shower 2 x 5 + kitchen-sink 2 x 4 +
+    // WSFU (private): shower 2 x 5 + kitchen-sink 2 x 4 +
     // washing-machine 4 x 3 = 10 + 8 + 12 = 30
     // 30 > 15 → 1" meter ; 30 > 20 → 1" main
     const r = call("fixtureCount", ctxA, {
@@ -321,7 +323,7 @@ describe("plumbing lens — fail-closed on poisoned numeric inputs", () => {
     });
     assert.equal(r.ok, true);
     // parseInt("abc")→NaN→`||1`→1 ; NaN→1 ; Infinity → parseInt(Infinity) is NaN → 1
-    // IPC Table 709.1: toilet 3·1 + shower 2·1 + bathtub 2·1 = 7.
+    // UPC Table 610.3 (WSFU): toilet 2.5·1 + shower 2·1 + bathtub 4·1 = 8.5.
     // (The prior pin read 6.5 via the pre-F4 toilet value of 2.5 — the fifth
     //  assertion in this file encoding the walked finding; it sat in the
     //  fail-closed describe, past the fixtureCount describe PR #2148
@@ -331,9 +333,11 @@ describe("plumbing lens — fail-closed on poisoned numeric inputs", () => {
     //  Infinity still sanitise to a count of 1 apiece, exactly as before —
     //  so the set always meant toilet x1 + shower x1 + bathtub x1. What the
     //  pin encoded was the toilet's old 2.5 value, the F4 defect itself;
-    //  under Table 709.1 that same sanitised set reads 3 + 2 + 2 = 7.)
+    //  under Table 709.1 that same sanitised set read 3 + 2 + 2 = 7. 709.1 is
+    //  the drainage DFU table; under the water-supply table, UPC 610.3, it
+    //  reads 2.5 + 2 + 4 = 8.5.)
     assert.ok(Number.isFinite(r.result.totalWSFU), `totalWSFU = ${r.result.totalWSFU} must be finite`);
-    assert.equal(r.result.totalWSFU, 7);
+    assert.equal(r.result.totalWSFU, 8.5);
   });
 
   it("fixtureCount: a non-array fixtures payload is tolerated (treated empty), never crashes", () => {

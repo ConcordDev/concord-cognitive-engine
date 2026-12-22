@@ -5,6 +5,7 @@
 import path from "node:path";
 import express, { Router } from "express";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import logger from "../logger.js";
 import {
   savePhoto,
@@ -22,6 +23,8 @@ import {
 import { importPhoto, ensureDerivatives, ownedRow, cleanExportOptions, exportExif, MAX_IMPORT_BYTES } from "../lib/darkroom/store.js";
 import { renderPhoto } from "../lib/darkroom/render.js";
 import { getRelease, canSee, canDownload, releaseFile, releaseView, listReleases } from "../lib/darkroom/releases.js";
+
+const fileExists = (p) => fsp.access(p).then(() => true, () => false);
 
 export function photoHttpStatus(result) {
   if (result?.ok) return 200;
@@ -131,25 +134,25 @@ export function createPhotosRouter({ db, requireAuth, STATE }) {
 
   // The preview (long edge 2048) and thumbnail the editor and library show.
   // Same gate as the image route: the owner, or anyone for a public photo.
-  for (const kind of ["preview", "thumb"]) {
-    router.get(`/:photoId/${kind}`, async (req, res) => {
+  const serveDerivative = (kind) => async (req, res) => {
       let row;
       try { row = db.prepare("SELECT * FROM user_photos WHERE id = ?").get(req.params.photoId); }
       catch (err) { return send(res, { ok: false, error: err?.message || "query_failed" }); }
       if (!row || (row.visibility !== "public" && row.user_id !== userIdOf(req))) return send(res, { ok: false, error: "not_found" });
       row = await ensureDerivatives(db, row);
       const file = kind === "preview" ? row.preview_path : row.thumb_path;
-      if (!file || !fs.existsSync(file)) return send(res, { ok: false, error: "blob_missing" });
+      if (!file || !(await fileExists(file))) return send(res, { ok: false, error: "blob_missing" });
       res.setHeader("Cache-Control", row.visibility === "public" ? "public, max-age=3600" : "private, max-age=300");
       res.type("image/jpeg");
       res.sendFile(path.resolve(file));
-    });
-  }
+  };
+  router.get("/:photoId/preview", serveDerivative("preview"));
+  router.get("/:photoId/thumb", serveDerivative("thumb"));
 
   // The original file, untouched — owner only.
-  router.get("/:photoId/original", auth, (req, res) => {
+  router.get("/:photoId/original", auth, async (req, res) => {
     const row = ownedRow(db, userIdOf(req), req.params.photoId);
-    if (!row || !row.blob_path || !fs.existsSync(row.blob_path)) return send(res, { ok: false, error: "not_found" });
+    if (!row || !row.blob_path || !(await fileExists(row.blob_path))) return send(res, { ok: false, error: "not_found" });
     res.setHeader("Cache-Control", "private, no-store");
     if (row.mime) res.type(row.mime);
     res.download(path.resolve(row.blob_path), row.original_filename || path.basename(row.blob_path));
@@ -158,7 +161,7 @@ export function createPhotosRouter({ db, requireAuth, STATE }) {
   // Export: the original developed with its saved edit at full (or a chosen) size.
   router.get("/:photoId/export", auth, async (req, res) => {
     const row = ownedRow(db, userIdOf(req), req.params.photoId);
-    if (!row || !row.blob_path || !fs.existsSync(row.blob_path)) return send(res, { ok: false, error: "not_found" });
+    if (!row || !row.blob_path || !(await fileExists(row.blob_path))) return send(res, { ok: false, error: "not_found" });
     const o = cleanExportOptions(req.query || {});
     let edit = {};
     try { edit = row.edit_json ? JSON.parse(row.edit_json) : {}; } catch { edit = {}; }

@@ -2,6 +2,9 @@ import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerActions from "../domains/research.js";
 import { clearExternalFetchCache } from "../lib/external-fetch.js";
+import { useFeedFetchStub } from "./lib/feed-fetch-stub.js";
+
+useFeedFetchStub();
 
 // S4 (F2) — the reader's front door: `reference-pdf` resolves the PDF a
 // library reference should render in-app (attached → arXiv → direct →

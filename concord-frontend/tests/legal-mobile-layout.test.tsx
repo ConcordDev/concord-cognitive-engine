@@ -1,13 +1,19 @@
 /**
  * FIX-legal-010 — Legal at 390px.
  *
- * Three stacked defects: the workbench sub-tab strip was a scroll-edge
- * pill strip (Q&A and Case Law off-screen); the Practice shell's fixed
- * w-44 left rail ate ~half the viewport and clipped the Matters pane
- * and its create form; the page's own "Ask a question" button sat at
- * bottom-8 inside the mobile nav zone. The strip now wraps below sm,
- * ClioShell stacks below sm (rail → full-width horizontal nav strip,
- * main pane full width), and the button sits on the mobile CTA line.
+ * Three stacked defects (old page): the workbench sub-tab strip was a
+ * scroll-edge pill strip (Q&A and Case Law off-screen); the Practice
+ * shell's fixed w-44 left rail ate ~half the viewport and clipped the
+ * Matters pane and its create form; the page's own "Ask a question"
+ * button sat at bottom-8 inside the mobile nav zone.
+ *
+ * Chambers re-pins the first leg (2026-12-11): the five-workbench strip
+ * is now a six-room rail — vertical on desktop, a horizontally
+ * scrollable strip below lg (overflow-x-auto, whitespace-nowrap
+ * buttons), so every room stays reachable at 390px. The Ask button
+ * keeps the mobile CTA line (bottom calc(4rem + safe-area) below lg,
+ * bottom-8 on desktop). The ClioShell leg is unchanged: the Practice
+ * shell still stacks below sm, and its test below is untouched.
  */
 import React from 'react';
 import { render, screen } from '@testing-library/react';
@@ -44,14 +50,14 @@ vi.mock('@/hooks/useRealtimeLens', () => ({
 import LegalLensPage from '@/app/lenses/legal/page';
 import { ClioShell } from '@/components/legal/ClioShell';
 
-describe('FIX-legal-010 — workbench strip at 390px', () => {
-  it('wraps below sm so Q&A and Case Law are visible', () => {
+describe('FIX-legal-010 — Chambers room rail at 390px', () => {
+  it('scrolls horizontally below lg so all six rooms stay reachable', () => {
     render(<LegalLensPage />);
-    const nav = screen.getByRole('navigation', { name: 'Legal workbench' });
-    expect(nav.className).toContain('flex-wrap');
-    expect(nav.className).toContain('sm:flex-nowrap');
-    for (const label of ['Practice', 'Analyzer', 'Docket', 'Q&A', 'Case Law']) {
-      expect(screen.getByRole('button', { name: new RegExp(label.replace('&', '\\&')) })).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: 'Chambers rooms' });
+    expect(nav.className).toContain('overflow-x-auto');
+    expect(nav.className).toContain('lg:flex-col');
+    for (const label of ['Matters', 'Time & Trust', 'Contracts', 'Research', 'Docket', 'Intake & Conflicts']) {
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
     const ask = screen.getByRole('button', { name: /Ask a question/ });
     expect(ask.className).toContain('bottom-[calc(4rem+env(safe-area-inset-bottom,0px))]');

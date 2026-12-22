@@ -1,30 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-/**
- * Mail lens: a full email client over the user's own Gmail (conversations,
- * search, labels, drafts, attachments, reply / reply-all / forward, undo
- * send, Gmail keyboard shortcuts) with Concord player mail as one mailbox.
- */
-
-import { useState } from 'react';
-import { Pencil } from 'lucide-react';
-import { LensShell } from '@/components/lens/LensShell';
-import { NorthStarFrame } from '@/components/lens/NorthStarFrame';
-import { MailClient } from '@/components/mail/client/MailClient';
-
-export default function MailLensPage() {
-  const [composeSignal, setComposeSignal] = useState(0);
-
-  return (
-    <LensShell lensId="mail" asMain={false}>
-      <NorthStarFrame
-        lensId="mail"
-        crumb="Mail"
-        subtitle="Your Gmail, threaded and searchable, plus Concord player mail."
-        cta={{ label: 'Compose', icon: Pencil, onClick: () => setComposeSignal((n) => n + 1), title: 'Compose (C)' }}
-      >
-        <MailClient composeSignal={composeSignal} />
-      </NorthStarFrame>
-    </LensShell>
-  );
+// Mail lives inside Messages as the Gmail tab.
+export default function MailRedirect() {
+  redirect('/lenses/message?view=gmail');
 }

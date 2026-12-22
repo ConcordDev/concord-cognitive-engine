@@ -19,6 +19,8 @@ const mockApiGet = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   api: { get: (...args: unknown[]) => mockApiGet(...args) },
   default: { get: (...args: unknown[]) => mockApiGet(...args) },
+  // Lens macros the shell/panels load on mount answer 'not available'.
+  lensRun: vi.fn(async () => ({ data: { ok: false } })),
 }));
 
 // --- offline queue (dynamic import in the mount effect) --------------------

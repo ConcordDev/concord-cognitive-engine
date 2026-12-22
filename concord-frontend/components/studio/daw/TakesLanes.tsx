@@ -70,7 +70,7 @@ export function TakesLanes(p: TakesLanesProps) {
       </div>
       {takes.length === 0 && (
         <div className="flex border-b border-white/5 text-[10px] text-zinc-600" style={{ height: LANE_H }}>
-          <div className="sticky left-0 border-r border-white/5 bg-[var(--bo-panel)] px-2 leading-9" style={{ width: p.headerWidth }}>No takes yet</div>
+          <div className="sticky left-0 z-10 border-r border-white/5 bg-[var(--bo-panel)] px-2 leading-9" style={{ width: p.headerWidth }}>No takes yet</div>
         </div>
       )}
       {takes.map((take) => {

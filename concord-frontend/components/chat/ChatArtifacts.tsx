@@ -76,7 +76,12 @@ function meshSizeCaption(a: ChatArtifact): string {
 
 const SAFE_SRC = /^(?:https?:\/\/|\/|data:(?:image|audio)\/)/i;
 
-export function ChatArtifacts({ artifacts }: { artifacts?: ChatArtifact[] }) {
+export function ChatArtifacts({ artifacts, onShowMesh }: {
+  artifacts?: ChatArtifact[];
+  /** A host with its own 3D table (the ConKay Workshop) shows the model there: the reply carries a
+   *  compact card that puts it back on the table instead of a second, smaller viewer. */
+  onShowMesh?: (a: ChatArtifact) => void;
+}) {
   const list = Array.isArray(artifacts) ? artifacts.filter(Boolean).slice(0, 6) : [];
   if (list.length === 0) return null;
   return (
@@ -144,6 +149,22 @@ export function ChatArtifacts({ artifacts }: { artifacts?: ChatArtifact[] }) {
         }
         const meshUrl = typeof a.url === 'string' && /^\/api\/media\/[^/]+\/stream$/.test(a.url) ? a.url : '';
         const meshPositions = Array.isArray(a.positions) && Array.isArray(a.indices) && a.positions.length >= 9;
+        if (kind === 'mesh' && (meshPositions || meshUrl) && onShowMesh) {
+          return (
+            <div key={i} data-testid="mesh-table-card" className="flex max-w-md items-center gap-3 rounded-lg bg-white/[0.04] px-3 py-2 ring-1 ring-white/10">
+              <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-sky-400/10 text-sky-300">◇</span>
+              <div className="min-w-0 flex-1 text-[11px] leading-snug">
+                <div className="truncate font-medium text-[color:var(--nb-ink,#f4f4f5)]">{a.title || '3D model'}</div>
+                <div className="truncate text-[color:var(--nb-muted,#a1a1aa)]">
+                  {meshSizeCaption(a).replace(/ · $/, '')}
+                  {a.pass === true ? ' · passes' : a.pass === false ? ' · fails the check' : ''}
+                </div>
+              </div>
+              <button type="button" data-testid="mesh-show-on-table" onClick={() => onShowMesh(a)}
+                className="shrink-0 rounded-md px-2 py-1 text-[11px] text-sky-300 ring-1 ring-sky-400/30 hover:bg-sky-400/10">Show on the table</button>
+            </div>
+          );
+        }
         if (kind === 'mesh' && (meshPositions || meshUrl)) {
           return (
             <div key={i} className="max-w-md space-y-1">

@@ -50,3 +50,30 @@ describe('streamConKayAgent done parsing', () => {
     expect(done.confidence).toBeUndefined();
   });
 });
+
+describe('streamConKayAgent build stages (K3)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('hands each tool_progress stage to onToolProgress, in order, and never as a token', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => sseResponse([
+      'event: tool_progress\ndata: {"tool":"conkay_build","stage":"planning"}\n\n',
+      'event: tool_progress\ndata: {"tool":"conkay_build","stage":"planned","parts":3}\n\n',
+      'event: tool_progress\ndata: {"tool":"conkay_build","stage":"checked","partStatus":{"BOARD":"pass"}}\n\n',
+      'event: done\ndata: {"ok":true}\n\n',
+    ])));
+    const stages: unknown[] = [];
+    const tokens: string[] = [];
+    const done = await streamConKayAgent({
+      message: 'q', history: [], persona: 'p',
+      onToken: (t) => tokens.push(t), onToolCall: () => {},
+      onToolProgress: (p) => stages.push(p),
+    });
+    expect(done.ok).toBe(true);
+    expect(tokens).toEqual([]);
+    expect(stages).toEqual([
+      { tool: 'conkay_build', stage: 'planning' },
+      { tool: 'conkay_build', stage: 'planned', parts: 3 },
+      { tool: 'conkay_build', stage: 'checked', partStatus: { BOARD: 'pass' } },
+    ]);
+  });
+});

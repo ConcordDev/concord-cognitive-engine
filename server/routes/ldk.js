@@ -30,10 +30,18 @@ import { registerUserLens } from "../lib/lens-manifest.js";
  * @param {object} deps
  * @param {string[]} deps.ALL_LENS_DOMAINS   — Live reference to the domain array
  * @param {Function} deps.registerLensAction  — Server's registerLensAction function
+ * @param {Function} [deps.requireRole]       — RBAC middleware factory; publish is owner/admin only
  * @returns {import('express').Router}
  */
 export default function createLDKRouter(deps = {}) {
   const router = Router();
+
+  // Publishing writes a handler into server/domains and imports it into the
+  // running server, so it runs code. Only an owner or admin may do that. If no
+  // role gate was supplied, publishing is refused outright (fail closed).
+  const publishGate = typeof deps.requireRole === "function"
+    ? deps.requireRole("owner", "admin")
+    : (_req, res) => res.status(403).json({ ok: false, error: "Insufficient permissions", requiredRoles: ["owner", "admin"] });
 
   // ── POST /api/ldk/generate — generate lens template from config ───────────
   // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
@@ -126,8 +134,8 @@ export default function createLDKRouter(deps = {}) {
   });
 
   // ── POST /api/ldk/publish — publish a new lens ───────────────────────────
-  // AUTH: prod-write-mw — productionWriteAuthMiddleware (server.js:5808) enforces req.user for all writes in production
-  router.post("/publish", async (req, res) => {
+  // AUTH: requireRole("owner", "admin") — publishing writes and loads server code
+  router.post("/publish", publishGate, async (req, res) => {
     try {
       const lensData = req.body || {};
       if (!lensData.domain) {

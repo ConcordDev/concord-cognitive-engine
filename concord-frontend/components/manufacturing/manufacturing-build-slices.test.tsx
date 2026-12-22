@@ -48,7 +48,7 @@ describe('WorkOrderBoard — active count + production recording', () => {
       { id: 'wo_live', number: 'WO-LIVE', product: 'Bracket-12', quantity: 25, quantityProduced: 0, priority: 'medium', status: 'in_progress', dueDate: null },
     ];
     post.mockImplementation(async (_url: string, body: Body) => {
-      if (body.action === 'work-orders') return ok({ orders, source: 'wired-feed', notes: null });
+      if (body.action === 'work-orders') return ok({ orders, source: 'entered-by-hand', notes: null });
       if (body.action === 'work-order-update') return ok({ order: orders[1] });
       throw new Error(`unexpected ${body.action}`);
     });
@@ -73,7 +73,7 @@ describe('OEEDashboard — null performance', () => {
       if (body.action === 'oee-status') {
         return ok({
           machines: [{ id: 'M1', name: 'Mill', line: 'Cell A', status: 'running', availability: 100, performance: null, quality: null, oee: null, lastDowntimeReason: null }],
-          source: 'wired-feed',
+          source: 'entered-by-hand',
           notes: null,
         });
       }
@@ -94,7 +94,7 @@ describe('QualitySPC — spec honesty', () => {
         return ok({
           product: 'PR5MF',
           samples: [{ at: '2026-11-01T00:00:00.000Z', value: 11 }],
-          source: 'wired-feed',
+          source: 'entered-by-hand',
           cpk: specSource === 'samples' ? 0.94 : 1,
           ppm: 0,
           inControl: true,

@@ -115,8 +115,8 @@ describe('committed Unity WebGL player', () => {
     expect(fs.readFileSync(index, 'utf8')).toContain('concordia.loader.js');
     expect(fs.existsSync(wasm), 'concordia.wasm.unityweb missing from public/').toBe(true);
     // *.unityweb is a Git LFS object. A checkout without `git lfs pull` holds
-    // the pointer, which declares the real size; the deploy image pulls the
-    // bytes (deploy.yml). Either way the committed player must be the real one.
+    // the pointer, which declares the real size; a deploy runs `git lfs pull`
+    // to get the bytes. Either way the committed player must be the real one.
     const head = fs.readFileSync(wasm).subarray(0, 200).toString('utf8');
     const lfsSize = head.startsWith('version https://git-lfs.github.com/spec/v1')
       ? Number(/^size (\d+)$/m.exec(head)?.[1] ?? 0)

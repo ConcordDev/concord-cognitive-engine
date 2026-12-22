@@ -57,8 +57,8 @@ describe("ledger conservation (no money printing)", () => {
     const after = { a: getBalance(db, "alice").balance, b: getBalance(db, "bob").balance, p: getBalance(db, PLATFORM_ACCOUNT_ID).balance };
 
     assert.equal(r2(after.a - before.a), -100);        // sender −100
-    assert.equal(r2(after.b - before.b), 98.54);       // recipient +net (NOT 197.08)
-    assert.equal(r2(after.p - before.p), 1.46);        // platform +fee
+    assert.equal(r2(after.b - before.b), 98);          // recipient +net (NOT 196)
+    assert.equal(r2(after.p - before.p), 2);           // platform +2% coin fee
     // Conservation: what alice lost == what bob + platform gained.
     assert.equal(r2(before.a - after.a), r2((after.b - before.b) + (after.p - before.p)));
   });
@@ -71,8 +71,8 @@ describe("ledger conservation (no money printing)", () => {
     const after = { buyer: getBalance(db, "buyer").balance, seller: getBalance(db, "seller").balance, p: getBalance(db, PLATFORM_ACCOUNT_ID).balance };
 
     assert.equal(r2(after.buyer - before.buyer), -100);   // buyer −100
-    assert.equal(r2(after.seller - before.seller), 94.54);// seller +net (NOT 189.08)
-    assert.equal(r2(after.p - before.p), 5.46);           // platform +5.46% fee
+    assert.equal(r2(after.seller - before.seller), 94); // seller +net (NOT 188)
+    assert.equal(r2(after.p - before.p), 6);              // platform +6% fee
     assert.equal(r2(before.buyer - after.buyer), r2((after.seller - before.seller) + (after.p - before.p)));
   });
 

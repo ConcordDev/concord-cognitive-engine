@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
+import { stemService } from "../lib/studio-stems.js";
 
 const ADAPTIVE_REGIONS = new Set([
   "tavern", "archive", "forge", "market", "tower",
@@ -213,6 +214,25 @@ export default function registerStudioActions(registerLensAction) {
       try { globalThis._concordSaveStateDebounced(); } catch (_e) { /* best effort */ }
     }
   }
+  /**
+   * Save one project without rewriting the whole server state. Autosaves come
+   * every few seconds, and each whole-state save serializes ~28 MB; when one
+   * lands mid-save the server re-serializes atomically and stalls, which is
+   * what shed studio requests with "Server busy". The per-project store
+   * (lib/studio-project-store.js) writes just this project; the snapshot
+   * still carries studioLens and refreshes on the next save of anything else.
+   * When the store is off, not the save owner, or a write fails, this falls
+   * back to the whole-state save, so a project is never left unsaved.
+   */
+  function persistStudioProject(ownerUserId, project) {
+    const store = globalThis._concordStudioProjectStore;
+    if (store && typeof store.persist === "function") {
+      try {
+        if (store.persist(ownerUserId, project, { onFail: saveStudioState })) return;
+      } catch (_e) { /* fall through to the whole-state save */ }
+    }
+    saveStudioState();
+  }
   function studioActor(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
   function nextStudioId(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
   function nowIsoStudio() { return new Date().toISOString(); }
@@ -334,7 +354,7 @@ export default function registerStudioActions(registerLensAction) {
     };
     if (!s.projects.has(userId)) s.projects.set(userId, new Map());
     s.projects.get(userId).set(project.id, project);
-    saveStudioState();
+    persistStudioProject(userId, project);
     return { ok: true, result: { project: publicStudioProject(project) } };
   });
 
@@ -843,7 +863,7 @@ export default function registerStudioActions(registerLensAction) {
       project.rev = currentRev + 1;
     }
     project.updatedAt = nowIsoStudio();
-    saveStudioState();
+    persistStudioProject(resolved.ownerUserId, project);
     return { ok: true, result: { project: publicStudioProject(project, { includeDaw: false }), conflict } };
   });
 
@@ -953,7 +973,7 @@ export default function registerStudioActions(registerLensAction) {
     project.daw = v.daw;
     project.rev = (Number(project.rev) || 0) + 1;
     project.updatedAt = nowIsoStudio();
-    saveStudioState();
+    persistStudioProject(resolved.ownerUserId, project);
     return { ok: true, result: { project: publicStudioProject(project) } };
   });
 
@@ -973,8 +993,36 @@ export default function registerStudioActions(registerLensAction) {
     const resolved = resolveStudioProject(s, ctx, id);
     if (!resolved.ok) return { ok: false, error: "not found" };
     s.projects.get(resolved.ownerUserId).delete(id);
+    // Record the delete so a restart can't bring back a stored copy, and save
+    // the whole state as before (deletes are rare).
+    try { globalThis._concordStudioProjectStore?.remove?.(resolved.ownerUserId, resolved.project); } catch (_e) { /* snapshot save below still runs */ }
     saveStudioState();
     return { ok: true, result: { deleted: id } };
+  });
+
+  // ── Stem split: bring in a finished song, get vocals / drums / bass / other ──
+  //
+  // The song must already be stored for the project (the studio uploads every
+  // imported clip as a WAV). stems-split queues a job; stems-status reports
+  // it, and when it's done lists the new audio files (one per stem) that the
+  // client then lays out as tracks. lib/studio-stems.js has the details.
+
+  registerLensAction("studio", "stems-available", async () => {
+    const r = await stemService().available();
+    return r.ok ? { ok: true, result: { available: true, model: r.model } }
+      : { ok: true, result: { available: false, reason: r.reason, detail: r.detail } };
+  });
+
+  registerLensAction("studio", "stems-split", async (ctx, _artifact, params = {}) => {
+    const r = await stemService().start({
+      userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || ""),
+    });
+    return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
+  });
+
+  registerLensAction("studio", "stems-status", (ctx, _artifact, params = {}) => {
+    const r = stemService().status({ userId: studioActor(ctx), jobId: String(params.jobId || "") });
+    return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
   });
 
   // ── Tracks ──

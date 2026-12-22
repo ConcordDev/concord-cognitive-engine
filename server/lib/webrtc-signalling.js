@@ -31,8 +31,16 @@
 export function attachWebRTCSignalling(io) {
   if (!io || typeof io.on !== "function") return;
   io.on("connection", (socket) => {
+    // Huddle rooms (ids start "huddle:") are for members of the huddle's conversation only.
+    // The messages domain publishes the check; a missing check means no huddle room opens.
+    const huddleOk = (visitId) => {
+      if (typeof visitId !== "string" || !visitId.startsWith("huddle:")) return true;
+      const auth = globalThis.__concordHuddleAuthorize;
+      return typeof auth === "function" && !!auth(visitId, socket.data?.userId);
+    };
     socket.on("webrtc:join", ({ visitId } = {}) => {
       if (!visitId) return;
+      if (!huddleOk(visitId)) return socket.emit("webrtc:denied", { visitId });
       const room = `webrtc:${visitId}`;
       socket.join(room);
       // Tell the joiner who's already in the room so they can initiate
@@ -54,6 +62,11 @@ export function attachWebRTCSignalling(io) {
     const relay = (event) => ({ visitId, sdp, candidate, target } = {}) => {
       if (!visitId) return;
       const room = `webrtc:${visitId}`;
+      // In a huddle you can only signal from inside the room, and only to someone who is in it too.
+      if (typeof visitId === "string" && visitId.startsWith("huddle:")) {
+        if (!socket.rooms.has(room)) return;
+        if (target && !io.sockets.adapter.rooms.get(room)?.has(target)) return;
+      }
       const payload = { visitId, fromPeerId: socket.id };
       if (sdp !== undefined) payload.sdp = sdp;
       if (candidate !== undefined) payload.candidate = candidate;

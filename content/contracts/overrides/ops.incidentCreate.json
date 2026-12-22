@@ -18,7 +18,7 @@
   "fuzz_cases": [
     { "input": {}, "expect": { "ok": false, "error": "title required" } },
     { "input": { "title": "Checkout 5xx", "severity": "sev1" }, "expect": { "ok": true } },
-    { "input": { "title": "Bad sev", "severity": "nope" }, "expect": { "ok": true } }
+    { "input": { "title": "Bad sev", "severity": "nope" }, "expect": { "ok": false } }
   ],
   "_note": "Opens a new incident in the 'triggered' state into per-user STATE.opsLens.incidents keyed by ctx.actor.userId — STATE-backed, the assassin's owner actor writes a fresh row (NEVER no_db). Empty title fails-closed. An out-of-vocab severity defaults to sev3 (still ok:true). title is a string; no numeric inputs to poison."
 }

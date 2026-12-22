@@ -52,11 +52,12 @@ describe('platform-004 — refresh reports its outcome', () => {
 });
 
 describe('logistics-008 — the CTA opens the form; the form sends the date', () => {
-  const page = read('app/lenses/logistics/page.tsx');
+  // The logistics route is one place in the Operations app now; the CTA lives there.
+  const page = read('components/operations/OperationsApp.tsx');
   const panel = read('components/logistics/ShipmentsPanel.tsx');
   it('the CTA bumps the create signal while switching tabs', () => {
-    expect(page).toContain('setCreateSignal((n) => n + 1)');
-    expect(page).toContain('<ShipmentsPanel createSignal={createSignal} onDataChanged={refreshSummary} />');
+    expect(page).toContain('setCreateShipment((n) => n + 1)');
+    expect(page).toContain('<ShipmentsPanel createSignal={c.createShipment} onDataChanged={c.refresh} />');
   });
   it('the panel opens its form when the signal fires', () => {
     expect(panel).toContain('if (createSignal && createSignal > 0) setCreating(true)');

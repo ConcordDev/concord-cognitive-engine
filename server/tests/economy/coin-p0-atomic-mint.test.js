@@ -10,7 +10,7 @@
  * Run: node --test server/tests/economy/coin-p0-atomic-mint.test.js
  */
 
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 
@@ -136,6 +136,11 @@ describe("P0: clawback burn is atomic with the coin reversal", () => {
 });
 
 describe("P0: manual withdrawal processing burns the paid-out coin", () => {
+  // Processing needs a payout rail (#3167); a test-mode key stands for one.
+  let savedKey;
+  before(() => { savedKey = process.env.STRIPE_SECRET_KEY; process.env.STRIPE_SECRET_KEY = "sk_test_payoutRailConfigured123"; });
+  after(() => { if (savedKey === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = savedKey; });
+
   function seedEarnedWithdrawal(db, userId, amount, net) {
     const ts = new Date(Date.now() - 30 * 86400_000).toISOString().replace("T", " ").replace("Z", "");
     db.prepare(`INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, fee, net, status, metadata_json, created_at)

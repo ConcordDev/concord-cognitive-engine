@@ -3,10 +3,13 @@
 // out the calculator's single mobile grid column and clips the panel (and the
 // 'Size pipe' button) at 390px. With flex-wrap the row's min-content is its
 // widest single swatch, so the panel fits and every swatch stays visible.
-const test = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import test from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '../../concord-frontend/components/plumbing/PlumbCalc.tsx'),

@@ -502,10 +502,13 @@ export default function registerDxPlatformActions(register, { selectBrain: injec
         const { handle: brain } = await select("subconscious", { callerId: "dx-platform:chat-with-codebase" });
         return brain.generate(prompt, { maxTokens: 600 });
       })();
+      // Clear the bound once the race settles, so a fast answer (or a
+      // fast failure) does not leave a 15s timer holding the process.
+      let boundTimer = null;
       const text = await Promise.race([
         attempt,
-        new Promise((resolve) => { setTimeout(() => resolve(null), 15000); }),
-      ]);
+        new Promise((resolve) => { boundTimer = setTimeout(() => resolve(null), 15000); }),
+      ]).finally(() => { if (boundTimer) clearTimeout(boundTimer); });
       if (typeof text === "string" && text.trim()) {
         // The brain may answer as JSON {"answer": "..."} or as plain text.
         const jsonMatch = text.match(/\{[\s\S]*\}/);

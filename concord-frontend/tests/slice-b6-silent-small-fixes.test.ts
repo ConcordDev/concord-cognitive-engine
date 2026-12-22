@@ -66,7 +66,7 @@ describe('batch 2 — outcomes that used to vanish', () => {
   });
   it('home-improvement-012: a tracked seasonal suggestion shows its state', () => {
     const src = read('components/home-improvement/MaintenanceReminders.tsx');
-    expect(src).toContain('reminders.some((r) => r.task === t)');
+    expect(src).toContain('reminders.find((r) => r.task === t)');
     expect(src).toContain('tracked</span>');
   });
 });
@@ -271,12 +271,11 @@ describe('batch 8 — scopes, queues, rosters and refusals', () => {
   });
 });
 
-describe('batch 9 — deprecated lenses say so; background polls respect the tab', () => {
-  it('commonsense-002 + grounding-007 + inference-010: the shell renders the taxonomy deprecation notice', () => {
+describe('batch 9 — no deprecation notice on lens screens; background polls respect the tab', () => {
+  it('owner ruling Dec 17, 2026: the shell renders no deprecation or merge notice', () => {
     const src = read('components/lens/LensShell.tsx');
-    expect(src).toContain("statusEntry?.status === 'deprecated'");
-    expect(src).toContain('getLensStatus');
-    expect(src).toContain('scheduled to merge into the');
+    expect(src).not.toContain("statusEntry?.status === 'deprecated'");
+    expect(src).not.toContain('scheduled to merge into the');
   });
   it('foundry-006 (poll leg): BuilderStudio presence pings pause in a hidden tab', () => {
     expect(read('components/foundry/BuilderStudio.tsx')).toContain("document.visibilityState !== 'visible'");

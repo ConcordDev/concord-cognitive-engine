@@ -1413,10 +1413,13 @@ export default function registerInsuranceActions(register) {
       return { ok: false, error: "self_pact_blocked: beneficiary cannot equal insured" };
     }
     if (typeof ctx?.db?.prepare === "function") {
+      let userById = null;
+      try { userById = ctx.db.prepare("SELECT id FROM users WHERE id = ?"); } catch { userById = null; }
       for (const b of beneficiaries) {
         let row = true;
-        try { row = ctx.db.prepare("SELECT id FROM users WHERE id = ?").get(b.userId); }
-        catch { row = true; }
+        if (userById) {
+          try { row = userById.get(b.userId); } catch { row = true; }
+        }
         if (!row) return { ok: false, error: "beneficiary_unresolved" };
       }
     }

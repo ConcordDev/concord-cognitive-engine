@@ -665,6 +665,22 @@ export const MACRO_INPUT_HINTS = {
       "optional": true
     }
   ],
+  "fishing.catch-annotate": [
+    {
+      "name": "catchId",
+      "optional": false
+    },
+    {
+      "name": "note",
+      "optional": false
+    }
+  ],
+  "fishing.catch-delete": [
+    {
+      "name": "catchId",
+      "optional": false
+    }
+  ],
   "fishing.catches": [
     {
       "name": "userId",
@@ -750,7 +766,11 @@ export const MACRO_INPUT_HINTS = {
     },
     {
       "name": "url",
-      "optional": false
+      "optional": true
+    },
+    {
+      "name": "dataUrl",
+      "optional": true
     },
     {
       "name": "tags",
@@ -1017,6 +1037,24 @@ export const MACRO_INPUT_HINTS = {
       "optional": false
     }
   ],
+  "garage.update": [
+    {
+      "name": "vehicleId",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "optional": true
+    },
+    {
+      "name": "spec",
+      "optional": true
+    },
+    {
+      "name": "capacity",
+      "optional": true
+    }
+  ],
   "housing.claim": [
     {
       "name": "landClaimId",
@@ -1067,6 +1105,16 @@ export const MACRO_INPUT_HINTS = {
       "optional": false
     }
   ],
+  "housing.rename": [
+    {
+      "name": "houseId",
+      "optional": false
+    },
+    {
+      "name": "name",
+      "optional": false
+    }
+  ],
   "housing.set_live_visits": [
     {
       "name": "houseId",
@@ -1091,13 +1139,9 @@ export const MACRO_INPUT_HINTS = {
       "optional": false
     }
   ],
-  "housing.set_visibility": [
+  "housing.unclaim": [
     {
       "name": "houseId",
-      "optional": false
-    },
-    {
-      "name": "visibility",
       "optional": false
     }
   ],
@@ -1231,7 +1275,31 @@ export const MACRO_INPUT_HINTS = {
       "optional": true
     }
   ],
+  "mail.archive": [
+    {
+      "name": "id",
+      "optional": false
+    },
+    {
+      "name": "archived",
+      "optional": false
+    },
+    {
+      "name": "userId",
+      "optional": true
+    }
+  ],
   "mail.claim": [
+    {
+      "name": "id",
+      "optional": false
+    },
+    {
+      "name": "userId",
+      "optional": true
+    }
+  ],
+  "mail.decline": [
     {
       "name": "id",
       "optional": false
@@ -1248,6 +1316,42 @@ export const MACRO_INPUT_HINTS = {
     },
     {
       "name": "userId",
+      "optional": true
+    }
+  ],
+  "mail.draft-get": [
+    {
+      "name": "userId",
+      "optional": true
+    }
+  ],
+  "mail.draft-save": [
+    {
+      "name": "toUserId",
+      "optional": true
+    },
+    {
+      "name": "subject",
+      "optional": true
+    },
+    {
+      "name": "body",
+      "optional": true
+    },
+    {
+      "name": "attachmentCc",
+      "optional": true
+    },
+    {
+      "name": "codCc",
+      "optional": true
+    },
+    {
+      "name": "attachmentDtuIds",
+      "optional": true
+    },
+    {
+      "name": "attachmentTitles",
       "optional": true
     }
   ],
@@ -1322,6 +1426,40 @@ export const MACRO_INPUT_HINTS = {
     },
     {
       "name": "limit",
+      "optional": true
+    }
+  ],
+  "mail.star": [
+    {
+      "name": "id",
+      "optional": false
+    },
+    {
+      "name": "starred",
+      "optional": false
+    },
+    {
+      "name": "userId",
+      "optional": true
+    }
+  ],
+  "mail.trash": [
+    {
+      "name": "id",
+      "optional": false
+    },
+    {
+      "name": "userId",
+      "optional": true
+    }
+  ],
+  "mail.unread": [
+    {
+      "name": "id",
+      "optional": false
+    },
+    {
+      "name": "userId",
       "optional": true
     }
   ],
@@ -1426,6 +1564,16 @@ export const MACRO_INPUT_HINTS = {
     }
   ],
   "quests.active": [
+    {
+      "name": "userId",
+      "optional": true
+    },
+    {
+      "name": "worldId",
+      "optional": true
+    }
+  ],
+  "quests.available": [
     {
       "name": "userId",
       "optional": true
@@ -1685,6 +1833,12 @@ export const MACRO_INPUT_HINTS = {
     {
       "name": "note",
       "optional": true
+    }
+  ],
+  "sessions.remove": [
+    {
+      "name": "sessionId",
+      "optional": false
     }
   ],
   "sessions.rename": [

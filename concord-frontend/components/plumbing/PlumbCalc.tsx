@@ -366,7 +366,7 @@ function FixtureSupplyCalc() {
             {result.note && <div className="col-span-4 rounded border border-zinc-800 bg-zinc-950/60 px-2 py-1 font-mono text-[10px] text-zinc-400">{result.note}</div>}
             {result.breakdown && result.breakdown.length > 0 && (
               <div className="col-span-4 rounded border border-cyan-500/15 bg-zinc-950/40 px-2 py-1.5">
-                <div className="mb-1 text-[9px] uppercase tracking-wider text-zinc-400">Per-fixture basis (IPC Table 709.1)</div>
+                <div className="mb-1 text-[9px] uppercase tracking-wider text-zinc-400">Per-fixture basis (UPC Table 610.3)</div>
                 <ul className="space-y-0.5 font-mono text-[10px] text-cyan-100/80">
                   {result.breakdown.map((b, i) => (
                     <li key={i} className="flex justify-between"><span>{b.type} × {b.count}</span><span>{b.wsfuEach} WSFU each = {b.subtotal}</span></li>

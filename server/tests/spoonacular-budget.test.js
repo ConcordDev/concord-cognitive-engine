@@ -94,8 +94,34 @@ test("food.meal-plan-generate builds the plan from the cached Spoonacular week",
     const r = await run(c, null, { days: 1, startDate: "2026-10-28" });
     assert.equal(r.ok, true);
     await run(c, null, { days: 1, startDate: "2026-10-29" });
-    assert.equal(kit.calls.length, 1); // second request reuses the cached week
-    assert.ok(kit.calls[0].url.includes("mealplanner/generate"));
+    // The week is generated once; the plan also looks up the week's
+    // recipes in one bulk call. The second request reuses both.
+    const urls = kit.calls.map((call) => call.url);
+    assert.equal(urls.filter((u) => u.includes("mealplanner/generate")).length, 1);
+    assert.equal(urls.filter((u) => u.includes("recipes/informationBulk")).length, 1);
+    assert.equal(kit.calls.length, 2);
+  } finally {
+    delete globalThis._concordSTATE;
+  }
+});
+
+test("FIX-food-003: each Spoonacular meal gets its own nutrition from the bulk lookup; a meal it omits stays null", async () => {
+  teardownFoodFeedTest();
+  const bulk = [
+    { id: 1, nutrition: { nutrients: [{ name: "Calories", amount: 312.4 }, { name: "Protein", amount: 11.2 }, { name: "Carbohydrates", amount: 50.6 }, { name: "Fat", amount: 7.1 }] } },
+    { id: 2, nutrition: { nutrients: [{ name: "Calories", amount: 180 }, { name: "Protein", amount: 6 }, { name: "Carbohydrates", amount: 22 }, { name: "Fat", amount: 5 }] } },
+  ];
+  kit = setupFoodFeedTest((url) => (url.includes("informationBulk") ? res(bulk) : res(plan, { headers: quotaHeaders })));
+  globalThis._concordSTATE = {};
+  try {
+    const actions = await loadActions("../domains/food.js");
+    const r = await actions.get("food.meal-plan-generate")({ actor: { userId: "u3" }, userId: "u3" }, null, { days: 1, startDate: "2026-10-28" });
+    assert.equal(r.ok, true);
+    const meals = r.result?.meals ?? r.result?.plan?.meals ?? r.meals;
+    const byId = Object.fromEntries(meals.map((m) => [m.recipeId, m]));
+    assert.deepEqual([byId[1].calories, byId[1].protein, byId[1].carbs, byId[1].fat], [312, 11, 51, 7]);
+    assert.equal(byId[2].calories, 180);
+    assert.equal(byId[3].calories, null); // not in the bulk response: honest absence, not a share of the day total
   } finally {
     delete globalThis._concordSTATE;
   }

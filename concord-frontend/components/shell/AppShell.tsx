@@ -1,7 +1,7 @@
 'use client';
 
 import { useGuest } from '@/lib/guest';
-import { isFullHeightLens } from '@/lib/full-height-lenses';
+import { showsLegalFooter, showsPlayerBar } from '@/lib/lens-chrome';
 import { TOGGLE_SESSIONS_EVENT } from './RailAccount';
 import { PanelRight } from 'lucide-react';
 import { useState, useEffect, useSyncExternalStore } from 'react';
@@ -16,6 +16,7 @@ import { installOverlayKeyboard } from '@/lib/a11y/overlay-keyboard';
 import dynamic from 'next/dynamic';
 import { useDiegetic } from '@/hooks/useDiegetic';
 import { useWorldHudHidden } from '@/hooks/useWorldHudHidden';
+import { Rail } from './Rail';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { useUIStore } from '@/store/ui';
@@ -43,6 +44,7 @@ import { useEverTrue } from '@/hooks/useEverTrue';
 import { useRouter } from 'next/navigation';
 import { useSessionStore } from '@/store/sessions';
 import { useMusicStore } from '@/lib/music/store';
+import { isAudible } from '@/lib/music/now-playing-visibility';
 import { useEventRouter } from '@/lib/event-router';
 import { useSocialNotificationToast } from '@/hooks/useSocialNotificationToast';
 import { useChannelInboundToast } from '@/hooks/useChannelInboundToast';
@@ -179,7 +181,6 @@ export function AppShell({ children }: AppShellProps) {
   // full "this had zero frontend consumer" history.
   useChannelInboundToast();
 
-  const sidebarCollapsed = useUIStore((s) => s.sidebarCollapsed);
   const commandPaletteOpen = useUIStore((s) => s.commandPaletteOpen);
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
   const fullPageMode = useUIStore((s) => s.fullPageMode);
@@ -220,6 +221,35 @@ export function AppShell({ children }: AppShellProps) {
   // waveform/canvas visualizer code.
   const hasNowPlayingTrack = useMusicStore((s) => !!s.nowPlaying.track);
   const nowPlayingEverActive = useEverTrue(hasNowPlayingTrack);
+  // Inside a lens (Studio included), a paused track left over from earlier
+  // listening is noise over the lens's own work, so the bar shows there
+  // only while music is actually playing. The music lens itself and the
+  // pages outside the lenses keep it whenever a track is loaded
+  // (lib/lens-chrome.ts).
+  const nowPlayingAudible = useMusicStore((s) => isAudible(s.nowPlaying.playbackState));
+  const showNowPlaying = nowPlayingEverActive && showsPlayerBar(pathname, nowPlayingAudible);
+  // While the bar is hidden it is unmounted, so its player-event sync is
+  // gone. Music can still start without it (a headphone or lock-screen play
+  // key goes straight to the player), so keep listening for 'play' here and
+  // flip the store to playing; that brings the bar back, and its own sync
+  // takes over from there. Imported lazily so the shell never pulls in the
+  // player for sessions that have not played anything.
+  const setNowPlayingState = useMusicStore((s) => s.setPlaybackState);
+  useEffect(() => {
+    if (!nowPlayingEverActive || showNowPlaying) return;
+    let unsub: (() => void) | undefined;
+    let cancelled = false;
+    void import('@/lib/music/player').then(({ getPlayer }) => {
+      if (cancelled) return;
+      const player = getPlayer();
+      if (player.getPlaybackState() === 'playing') setNowPlayingState('playing');
+      unsub = player.on('play', () => setNowPlayingState('playing'));
+    });
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
+  }, [nowPlayingEverActive, showNowPlaying, setNowPlayingState]);
 
   useEffect(() => {
     // WebSocket is connected in Providers.tsx — no duplicate connectSocket() here.
@@ -281,7 +311,7 @@ export function AppShell({ children }: AppShellProps) {
     return () => { cancelled = true; };
   }, [pathname, router]);
 
-  // Sidebar rail's sessions button (RailAccount) toggles the session sidebar.
+  // The sessions button (Topbar trailing; RailAccount in the phone drawer) toggles the session sidebar.
   useEffect(() => {
     const toggle = () => setSessionSidebarOpen((prev) => !prev);
     window.addEventListener(TOGGLE_SESSIONS_EVENT, toggle);
@@ -311,16 +341,6 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [commandPaletteOpen, setCommandPaletteOpen]);
 
-  if (!mounted) {
-    // Keep children in the tree during hydration so first paint is the
-    // page (not an empty main). Chrome waits until mounted.
-    return (
-      <div className="flex app-viewport-h overflow-hidden bg-lattice-void">
-        <main id="main-content" role="main" className="flex-1">{children}</main>
-      </div>
-    );
-  }
-
   // Full page mode OR standalone route OR diegetic (in-world station) frame:
   // render children without shell chrome.
   // GB-1536: guests are NOT standalone — a signed-out visitor on any
@@ -328,12 +348,24 @@ export function AppShell({ children }: AppShellProps) {
   // the guest banner; read-only is enforced at the action layer, not
   // by hiding the chrome.
   const isStandalone = STANDALONE_PREFIXES.some((p) => pathname.startsWith(p));
-  if (fullPageMode || isStandalone || diegetic) {
+  if (mounted && (fullPageMode || isStandalone || diegetic)) {
     return <>{children}</>;
   }
 
+  // During hydration (mounted === false) this renders the SAME tree with the
+  // chrome left out, so the page keeps its place when the chrome arrives.
+  // An earlier version returned a different wrapper before mount, and the
+  // flip to the full shell remounted the whole page. When that happened
+  // while streamed Suspense content was still arriving, the E2E suite saw
+  // the page twice in the DOM (one copy hidden, later in document order,
+  // which matches a streamed segment left behind in <body>), and strict-mode
+  // locators broke (bd-new on Binder, the chat composer). Keep every
+  // chrome element behind `mounted &&` in its own slot, never as an early
+  // return with a different wrapper.
   return (
     <div className="flex app-viewport-h overflow-hidden bg-lattice-void">
+      {mounted && (
+      <>
       <ConnectionStatus />
       {/*
         FE-013: Skip-to-content link for keyboard navigation.
@@ -363,17 +395,21 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      <Sidebar />
+      {/* Desktop: the rail. Phones: the drawer. */}
+      <Rail />
+      <Sidebar mobileOnly />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}
+      </>
+      )}
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Desktop uses the sidebar rail (RailAccount) — no top bar, per the
-            lens north stars. Mobile keeps it: it holds the menu button.
-            GB-1536: guests keep the Topbar at every width — it carries
-            their Log in / Sign up, and they have no RailAccount. */}
-        <div className={guest ? undefined : 'lg:hidden'}>
+        {/* The lens bar, at every width (concept A + B, 2026-12-10): the
+            rail navigates, the bar carries the open lens's identity, its
+            own strip (LensBarSlot), ask/jump, and the account. */}
+        {mounted && (
+        <div>
         <Topbar
             trailing={
               <>
@@ -392,27 +428,30 @@ export function AppShell({ children }: AppShellProps) {
             }
           />
         </div>
+        )}
         {/* CB-1594: the guest banner duplicated the Topbar's Log in / Sign up
             and was clipped by the sidebar; the Topbar carries them alone. */}
-        <OperatorErrorBanner />
+        {mounted && <OperatorErrorBanner />}
 
         <main
           id="main-content"
           role="main"
           tabIndex={-1}
           className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad focus-visible:ring-inset focus-visible:ring-offset-0 ${
-            sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+            'lg:ml-16'
           }`}
-          style={installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
+          style={mounted && installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
         >
           <LensErrorBoundary name="Main Content">{children}</LensErrorBoundary>
-          {/* Phase P — shared legal footer. Lives outside the world
-              lens (whose pathname-based exclusion happens above) and
-              shows Terms / Privacy / DMCA. */}
-          {!isFullHeightLens(pathname) && <LegalFooter />}
+          {/* Phase P — shared legal footer (Terms / Privacy / DMCA).
+              Shown on the pages outside the lenses; inside a lens the
+              lens owns the screen (lib/lens-chrome.ts). */}
+          {mounted && showsLegalFooter(pathname) && <LegalFooter />}
         </main>
       </div>
 
+      {mounted && (
+      <>
       <CommandPalette />
       <Toasts />
       {!worldHudHidden && <SystemStatus />}
@@ -435,8 +474,10 @@ export function AppShell({ children }: AppShellProps) {
       {quickCaptureEverOpened && (
         <QuickCapture isOpen={quickCapture.isOpen} onClose={quickCapture.close} />
       )}
-      {nowPlayingEverActive && <NowPlayingBar />}
+      {showNowPlaying && <NowPlayingBar />}
       <MobileNav />
+      </>
+      )}
     </div>
   );
 }

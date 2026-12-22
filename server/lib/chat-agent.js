@@ -119,6 +119,7 @@ export const TOOL_REQUIRED_PARAMS = {
   conkay_build_uncertainty: ["buildId"],
   conkay_solve:      ["solver_id"],
   conkay_solver_list: [],
+  conkay_engine_list: [],
   conkay_ir_schema:  [],
   conkay_compile_brief: [],
   run_python:        ["code"],
@@ -340,6 +341,8 @@ Available tools (with one working example each):
   Example: [TOOL_CALL: {"tool": "conkay_ir_schema", "params": {}}]
 - conkay_solver_list: List ConKay solvers (id, domain, fidelity). Params: {"domain": "optional filter"}
   Example: [TOOL_CALL: {"tool": "conkay_solver_list", "params": {"domain": "mass"}}]
+- conkay_engine_list: List ConKay external engines (id, pinned version, licence, present on this host). An absent engine means its solver tiers return NOT_COMPUTED engine_unavailable. Params: {}
+  Example: [TOOL_CALL: {"tool": "conkay_engine_list", "params": {}}]
 - conkay_solve: Run one ConKay solver against a Design IR (same path as Concord MCP). Quantities need units (or bare SI); stated mass needs massSource (auto-filled if missing). Params: {"solver_id": "mass.budget", "ir": { ... }}
   Example: [TOOL_CALL: {"tool": "conkay_solve", "params": {"solver_id": "mass.budget", "ir": {"design":{"id":"d1"},"nodes":[{"id":"P1","kind":"Part","props":{"mass":"1.5 kg","massSource":"caller assumption"}}],"edges":[],"loadCases":[],"requirements":[]}}}]
 - conkay_compile_brief: Turn a short design sentence into Design IR so you do not invent node kinds. A robot brief becomes Joint, Actuator and Limb nodes. Missing foot width or link mass stays missing. Then pass ir to conkay_solve. Params: {"brief": "the design in words"} (text is an alias)
@@ -1355,7 +1358,13 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
         const { buildFromBrief, saveBuild, buildToolSummary } = await import("./conkay/build/index.js");
         const answers = (Array.isArray(call.params.answers) ? call.params.answers : []).filter((a) => a?.answer).slice(0, 12)
           .map((a) => ({ ask: String(a.ask || "").slice(0, 400), answer: String(a.answer).slice(0, 1000) }));
-        const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null });
+        // Live stages (planning → planned → shape → checked), each fired by the
+        // real step finishing, so the Workshop can show the parts as they're
+        // planned and colour them as the solvers report.
+        const onStage = typeof ctx?.onToolProgress === "function"
+          ? (stage, payload) => ctx.onToolProgress({ tool: "conkay_build", stage, ...payload })
+          : null;
+        const result = await buildFromBrief({ brief, answers, db: ctx?.db || null, userId: ctx?.userId || null, onStage });
         const id = saveBuild(ctx?.db || null, { userId: ctx?.userId || null, brief, answers, result });
         if (!result.ok) {
           return { tool: call.tool, ok: false, terminal: result.error === "no_model", error: result.message || result.error,
@@ -1517,6 +1526,15 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             if (asm) {
               const refused = refuseSubstitute(`${asm.kind} ${asm.mesh?.kind || ""}`);
               if (refused) return refused;
+              const { layoutIgnoresSizes } = await import("./chat/route-3d-ask.js");
+              if (layoutIgnoresSizes(userAsk || text, asm.bbox_mm)) {
+                const b = asm.bbox_mm;
+                return {
+                  tool: call.tool, ok: false, reason: "layout_ignores_sizes",
+                  error: `The stock ${asm.kind.replace(/-/g, " ")} layout is ${b.length} x ${b.height} x ${b.width} mm, which is not the size asked for, so it was not shown.`,
+                  retryHint: "Call conkay_build with the person's request in their own words and units: it plans the real parts at their sizes and runs the solvers.",
+                };
+              }
               const { mesh, ...rest } = asm;
               return {
                 tool: call.tool, ok: true, key: `conkay_design.concept-${asm.kind}`,
@@ -1580,6 +1598,23 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
           ...(bridge || {}),
           via: "mcp_execution_bridge",
           ...(bridge?.ok ? {} : { error: String(bridge?.error || bridge?.reason || "conkay_solver_list failed") }),
+        };
+      }
+      case "conkay_engine_list": {
+        const { conkayEngineListMcp } = await import("./mcp-execution-bridge.js");
+        const actor = withAskGrant(ctx?.actor || (ctx?.userId ? { userId: ctx.userId, id: ctx.userId } : null));
+        const bridge = await conkayEngineListMcp(
+          ctx?.db || null,
+          {},
+          ctx?.STATE || ctx?.state || null,
+          { actor, req: ctx?.req || null },
+        );
+        return {
+          tool: call.tool,
+          ok: !!bridge?.ok,
+          ...(bridge || {}),
+          via: "mcp_execution_bridge",
+          ...(bridge?.ok ? {} : { error: String(bridge?.error || bridge?.reason || "conkay_engine_list failed") }),
         };
       }
       case "conkay_ir_schema": {
@@ -2254,6 +2289,16 @@ export function formatToolResults(results) {
   return results.map(r => {
     if (r && r.repeated) return `[TOOL_RESULT: ${r.tool}] ${r.note}`;
     if (!r.ok) {
+      // FIX-system-003: a permission failure must not hand the model the
+      // raw tool name — it echoes it into the user-facing answer ("I
+      // couldn't complete run_lens_action: Insufficient permissions").
+      // The refusal is honest (the lens is gated), so replace the tool
+      // name and the internal error with a plain-language refusal the
+      // model can explain. Retrying cannot help a permission denial, so
+      // no tool name, valid-actions list, or retry hint is needed.
+      if (String(r.error || "") === "Insufficient permissions") {
+        return "[TOOL_RESULT] This action is not available to your account — you do not have permission for it. Explain the refusal in plain language; do not name the tool or repeat its internal error.";
+      }
       // Param-validator error: include the worked example so the model
       // self-corrects next turn instead of giving up.
       let line = `[TOOL_RESULT: ${r.tool}] Error: ${r.error}`;
@@ -2369,7 +2414,7 @@ export function formatToolResults(results) {
     if (r.tool === "conkay_compile_brief") {
       return `[TOOL_RESULT: conkay_compile_brief] architecture=${r.architecture || "?"}. Pass ir to conkay_solve. Do not invent missing sizes.\nwarnings: ${JSON.stringify(r.warnings || [])}\n${JSON.stringify(r.ir).slice(0, 8000)}`;
     }
-    if (r.tool === "conkay_solve" || r.tool === "conkay_ir_schema" || r.tool === "conkay_solver_list") {
+    if (r.tool === "conkay_solve" || r.tool === "conkay_ir_schema" || r.tool === "conkay_solver_list" || r.tool === "conkay_engine_list") {
       return `[TOOL_RESULT: ${r.tool}] ${JSON.stringify(r).slice(0, 6000)}`;
     }
     return `[TOOL_RESULT: ${r.tool}] ${JSON.stringify(r).slice(0, 2000)}`;
@@ -2729,6 +2774,8 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
   }
   const ctx = {
     db,
+    // Mid-tool progress from a long tool (conkay_build stages) to the stream.
+    onToolProgress: (payload) => emit("tool_progress", payload),
     // Tests inject a fixed OpenStax lookup; production uses openstax-lookup.js.
     ...(typeof opts.textbookLookup === "function" ? { textbookLookup: opts.textbookLookup } : {}),
     // Original user sentence — create_dtu reads this to keep an explicit
@@ -2825,6 +2872,16 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     // Tool use is the default for asks that need one (ConKay: web search,
     // design/FEA, music). When the model answers the first turn from memory
     // instead, run the caller's planned call and continue from its result.
+    // A forced call (ConKay: a physical brief the router has classified as a
+    // build) runs on the first turn whatever the model chose. Live 2026-12-10:
+    // the model skipped conkay_build for a shelf brief, reached for a
+    // single-part sizer, and the person got a stock bookcase instead of
+    // their 900 mm shelf. The brief is the person's own words, so the
+    // planned call is the faithful one.
+    if (turn === 0 && allToolCalls.length === 0 && opts.fallbackCall?.tool && opts.fallbackCall.force
+      && !calls.some((c) => c?.tool === opts.fallbackCall.tool)) {
+      calls.length = 0;
+    }
     if (calls.length === 0 && turn === 0 && allToolCalls.length === 0 && opts.fallbackCall?.tool) {
       calls.push({ tool: String(opts.fallbackCall.tool), params: opts.fallbackCall.params || {} });
       r = { ...r, text: `[TOOL_CALL: ${JSON.stringify({ tool: opts.fallbackCall.tool, params: opts.fallbackCall.params || {} })}]` };

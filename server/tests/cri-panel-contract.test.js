@@ -49,7 +49,9 @@ describe("cri-004 — panel contract", () => {
   });
 
   it("severity derives factors from flat panel fields instead of defaulting", () => {
-    const r = actions.get("cri:severityAssessment")(ctx, art({ scope: "global", affectedCount: 25000 }), { scope: "global", affectedCount: 25000 });
+    // 10000 is the GB-1539 quantity ceiling (founder ruling; the panel mirrors it) and the top of the impact
+    // ladder (>= 10000 is catastrophic). Above it the action refuses — pinned in bounds-cri-severity.test.js.
+    const r = actions.get("cri:severityAssessment")(ctx, art({ scope: "global", affectedCount: 10000 }), { scope: "global", affectedCount: 10000 });
     assert.equal(r.ok, true);
     assert.equal(r.result.factors.scope.score, 5);
     assert.equal(r.result.factors.impact.score, 5);

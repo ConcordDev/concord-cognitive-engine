@@ -83,6 +83,8 @@ export async function streamConKayAgent(args: {
   onArtifact?: (artifact: Record<string, unknown>) => void;
   /** A cockpit progress event. Never a token. */
   onCockpit?: (e: CockpitEvent) => void;
+  /** A stage inside a long tool (conkay_build: planning, planned, shape, checked). */
+  onToolProgress?: (p: Record<string, unknown>) => void;
 }): Promise<AgentDone> {
   const res = await fetch(`${getApiBase()}/api/chat-agent/stream`, {
     method: 'POST',
@@ -110,6 +112,7 @@ export async function streamConKayAgent(args: {
       if (event === 'token') args.onToken(String((data as { chunk?: unknown }).chunk ?? ''));
       else if (event === 'tool_call') args.onToolCall(data as AgentToolCall);
       else if (event === 'artifact') args.onArtifact?.(data);
+      else if (event === 'tool_progress') args.onToolProgress?.(data);
       else if (event.startsWith('cockpit:')) args.onCockpit?.({ ...data, event, runId: data.runId ? String(data.runId) : undefined });
       else if (event === 'done') {
         done = {

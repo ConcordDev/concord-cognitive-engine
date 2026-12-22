@@ -28,7 +28,7 @@ vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRunMock(.
 
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 const sent = () => lensRunMock.mock.calls.map((c) => actionOf(c));
-const TAB_RE = /^(Accounts|Media|Calendar|AI Assist|Style|Analytics)$/;
+const TAB_RE = /^(Accounts|Media|Calendar|Hooks & rewrite|Style|Analytics)$/;
 const goTab = async (name: string) => { const b = screen.getAllByRole('button').find((x) => (x.textContent || '').trim() === name); if (b) await act(async () => { fireEvent.click(b); await new Promise((r) => setTimeout(r, 25)); }); };
 const mount = async () => { const { ThreadStudio } = await import('../ThreadStudio'); const v = render(<ThreadStudio />); await settle(); return v; };
 afterEach(() => cleanup());
@@ -42,7 +42,7 @@ describe('ThreadStudio', () => {
   it('walks every tab and exercises its controls', { timeout: 120000 }, async () => {
     const v = await mount();
     expect(sent()).toContain('draft-list');
-    for (const t of ['Accounts', 'Media', 'Calendar', 'AI Assist', 'Style', 'Analytics']) {
+    for (const t of ['Accounts', 'Media', 'Calendar', 'Hooks & rewrite', 'Style', 'Analytics']) {
       await goTab(t);
       await exercise({ passes: 2, text: 'Launch day thread with a long enough body to rewrite.', skip: new RegExp(`${TAB_RE.source}|delete|remove|disconnect|trash|discard|cancel|close|dismiss|clear|^×$`, 'i') });
       await settle();
@@ -85,7 +85,7 @@ describe('ThreadStudio', () => {
   it('shows empty and failing states for every tab', { timeout: 90000 }, async () => {
     lensRunMock.mockImplementation(async () => ({ data: { ok: false, error: 'thread backend offline' } }));
     const v = await mount();
-    for (const t of ['Accounts', 'Media', 'Calendar', 'AI Assist', 'Style', 'Analytics']) {
+    for (const t of ['Accounts', 'Media', 'Calendar', 'Hooks & rewrite', 'Style', 'Analytics']) {
       await goTab(t);
       await exercise({ passes: 1, text: 'draft text', skip: new RegExp(`${TAB_RE.source}|delete|remove|cancel|close|^×$`, 'i') });
     }

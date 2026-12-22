@@ -1,13 +1,15 @@
-'use strict';
 /**
  * FIX-household-003 — Escape must close the Household editor (create/edit)
  * modal from any focus context. Pristine HouseholdHome.tsx contains no
  * 'Escape' handling at all, so these assertions fail before the fix.
  */
-const { test } = require('node:test');
-const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
+import { test } from 'node:test';
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', '..', 'concord-frontend', 'components', 'household', 'HouseholdHome.tsx'),

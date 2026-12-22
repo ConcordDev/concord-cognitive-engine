@@ -75,14 +75,14 @@ export const LENS_IDENTITIES: Record<string, LensIdentity> = {
     vibe: "bloomberg-clean",
   },
   legal: {
-    accent: "#9B978F",
-    secondaryAccent: "#E8A44C",
+    accent: "#D46A86",
+    secondaryAccent: "#16161A",
     icon: "\u{2696}\u{FE0F}",
-    gradient: "linear-gradient(135deg, #9B978F11, #E8A44C11)",
+    gradient: "linear-gradient(135deg, #D46A8611, #16161A11)",
     contentLayout: "document",
     cardStyle: "document",
     emptyState: "No documents yet. Create one to get started.",
-    vibe: "law-firm-modern",
+    vibe: "chambers",
   },
   trades: {
     accent: "#E87D3E",

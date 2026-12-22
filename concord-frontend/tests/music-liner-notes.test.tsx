@@ -185,13 +185,25 @@ describe('player mapping and formatting', () => {
 });
 
 describe('cover fallback', () => {
-  it('a cover that fails to load becomes the tinted initial, not a broken image', async () => {
+  it('a cover that fails to load becomes the generated cover, not a broken image', async () => {
     const { Cover } = await import('@/components/music/liner/parts');
     render(<Cover url="/api/artifact/gone/stream" title="Paper Moons" />);
     const img = screen.getByAltText('Cover of Paper Moons');
     fireEvent.error(img);
     expect(screen.queryByAltText('Cover of Paper Moons')).toBeNull();
-    expect(screen.getByText('P')).toBeTruthy();
+    expect(screen.getByTestId('generated-cover').textContent).toContain('Paper Moons');
   });
 });
 
+
+describe('GeneratedCover — stand-in art for a release with no cover', () => {
+  it('is the same art for the same title and different for another', async () => {
+    const { GeneratedCover } = await import('@/components/music/liner/parts');
+    const a = render(<GeneratedCover title="Demons and Distractions" />).container.innerHTML;
+    const b = render(<GeneratedCover title="Demons and Distractions" />).container.innerHTML;
+    const c = render(<GeneratedCover title="Night Bus" />).container.innerHTML;
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+    expect(a).toContain('Demons and Distractions');
+  });
+});

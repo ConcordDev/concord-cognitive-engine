@@ -4,9 +4,10 @@
 
 import { randomUUID } from "crypto";
 import { validateAmount, validateBalance } from "./validators.js";
-import { calculateFee, PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { calculateFee, PLATFORM_ACCOUNT_ID, minWithdrawCoins } from "./fees.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { burnCoins } from "./coin-service.js";
+import { isStripeSecretConfigured } from "../lib/stripe.js";
 
 function uid() {
   return "wd_" + randomUUID().replace(/-/g, "").slice(0, 16);
@@ -104,6 +105,11 @@ const MAX_WITHDRAW_PER_DAY = Number(process.env.MAX_WITHDRAW_TOKENS_PER_DAY) || 
 export function requestWithdrawal(db, { userId, amount }) {
   const amountCheck = validateAmount(amount);
   if (!amountCheck.ok) return amountCheck;
+  // Spec D8: the minimum cash-out is 15 coin, on every path (not only the route).
+  const minCoins = minWithdrawCoins();
+  if (amount < minCoins) {
+    return { ok: false, error: "below_minimum_withdrawal", min: minCoins };
+  }
 
   let usedToday = 0;
   try {
@@ -200,6 +206,14 @@ export function processWithdrawal(db, { withdrawalId, requestId, ip }) {
   const wd = db.prepare("SELECT * FROM economy_withdrawals WHERE id = ?").get(withdrawalId);
   if (!wd) return { ok: false, error: "withdrawal_not_found" };
   if (wd.status !== "approved") return { ok: false, error: "withdrawal_not_approved", currentStatus: wd.status };
+
+  // A cash-out is money leaving Concord. With no payout rail (Stripe off) this
+  // used to debit the creator and mark the withdrawal 'complete' with nothing
+  // sent. Refuse instead; the withdrawal stays approved and the coin stays put.
+  // With Stripe on, payouts go through processStripeWithdrawal.
+  if (!isStripeSecretConfigured()) {
+    return { ok: false, error: "payouts_not_configured", detail: "No payout rail is configured, so no money can be sent." };
+  }
 
   // Re-check balance at processing time
   const balCheck = validateBalance(db, wd.user_id, wd.amount);

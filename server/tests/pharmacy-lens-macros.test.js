@@ -325,12 +325,12 @@ describe("pharmacy lens — days-supply + adherence math (real STATE round-trip)
     assert.equal(log.result.quantityRemaining, 29); // 30 - 1
     const rep = await call("adherence-report", ctxA, { days: 30 });
     assert.equal(rep.ok, true);
-    // 1 taken of 30 scheduled (1/day × 30) → ~3%
+    // schedule is new today: 1 taken of 1 scheduled → 100% (was 1/30 = 3%, P5)
     const perMed = rep.result.perMed.find((m) => m.medId === medId);
     assert.ok(perMed);
-    assert.equal(perMed.scheduled, 30);
+    assert.equal(perMed.scheduled, 1);
     assert.equal(perMed.taken, 1);
-    assert.equal(perMed.pct, 3); // round(1/30*100)
+    assert.equal(perMed.pct, 100);
     assert.equal(typeof rep.result.overall, "number");
   });
 

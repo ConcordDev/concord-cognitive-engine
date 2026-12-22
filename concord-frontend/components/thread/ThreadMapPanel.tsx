@@ -600,7 +600,7 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
 
   return (
     <>
-    <div data-lens-theme="thread" className="h-[calc(100vh-4rem)] flex flex-col">
+    <div data-lens-theme="thread" className="h-[calc(100vh-8rem)] min-h-[520px] flex flex-col">
       <header className="flex items-center justify-end p-3 border-b border-lattice-border gap-4">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-1 bg-lattice-surface rounded-lg p-1">
@@ -652,8 +652,10 @@ export function ThreadMapPanel({ onOpenComposer }: { onOpenComposer?: () => void
         </div>
       )}
 
-      <div className="flex-1 flex overflow-hidden">
-        <aside className="w-72 border-r border-lattice-border flex flex-col bg-lattice-surface/50">
+      {/* Inside Social the Map lives in the 600px centre column: the thread list sits above the
+          detail instead of beside it, so neither is squeezed (dossier S13). */}
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <aside className="w-full max-h-52 shrink-0 border-b border-lattice-border flex flex-col bg-lattice-surface/50">
           <div className="p-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />

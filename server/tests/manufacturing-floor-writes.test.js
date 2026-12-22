@@ -78,7 +78,7 @@ describe("manufacturing floor writes (INC-62)", () => {
 
     const mine = call("oee-status", acct1, {});
     assert.equal(mine.ok, true);
-    assert.equal(mine.result.source, "wired-feed");
+    assert.equal(mine.result.source, "entered-by-hand");
     assert.equal(mine.result.machines.length, 1);
     assert.equal(mine.result.machines[0].id, "CNC-01");
     assert.equal(mine.result.notes, null);
@@ -150,7 +150,7 @@ describe("manufacturing floor writes (INC-62)", () => {
     assert.equal(saves, 1);
 
     const mine = call("work-orders", acct1, {});
-    assert.equal(mine.result.source, "wired-feed");
+    assert.equal(mine.result.source, "entered-by-hand");
     assert.equal(mine.result.orders.length, 1);
     assert.equal(mine.result.orders[0].id, id);
 
@@ -204,7 +204,7 @@ describe("manufacturing floor writes (INC-62)", () => {
 
     const chart = call("spc-chart", acct1, { product: "Bracket-12" });
     assert.equal(chart.ok, true);
-    assert.equal(chart.result.source, "wired-feed");
+    assert.equal(chart.result.source, "entered-by-hand");
     assert.equal(chart.result.samples.length, 5);
     assert.equal(chart.result.samples[0].subgroup, "A");
     assert.equal(chart.result.centerLine, 10);
@@ -237,31 +237,18 @@ describe("manufacturing floor writes (INC-62)", () => {
     assert.equal(call("spc-chart", acct1, { product: "Bracket-12" }).result.source, "empty");
   });
 
-  it("every manufacturing.<action> named in a notes string is registered", () => {
-    const named = actionsNamedInNoteStrings(domainSrc);
-    assert.ok(named.length >= 4, `notes scanner found ${named.join(", ") || "nothing"}`);
-    for (const action of named) {
-      assert.ok(ACTIONS.has(`manufacturing.${action}`), `notes name manufacturing.${action}, which is not registered`);
-    }
-    assert.ok(named.includes("machine-register"));
-    assert.ok(named.includes("work-order-create"));
-    assert.ok(named.includes("spc-sample-log"));
-    assert.ok(named.includes("iot-reading-ingest"));
-
+  it("empty-state notes are plain words, never action names (dossier S8)", () => {
     const liveNotes = [
       call("oee-status", acct1, {}).result.notes,
       call("work-orders", acct1, {}).result.notes,
       call("spc-chart", acct1, { product: "Unset" }).result.notes,
       call("iot-machine-state", acct1, { machineId: "none" }).result.notes,
     ];
-    const live = new Set();
     for (const note of liveNotes) {
       assert.equal(typeof note, "string");
-      for (const a of String(note).matchAll(/manufacturing\.([a-z0-9-]+)/g)) live.add(a[1]);
+      assert.ok(note.length > 10);
+      assert.doesNotMatch(note, /manufacturing\.|iot-reading-ingest|machine-register|work-order-create|spc-sample-log/);
     }
-    assert.ok(live.size >= 3);
-    for (const action of live) {
-      assert.ok(ACTIONS.has(`manufacturing.${action}`), `live notes name manufacturing.${action}, which is not registered`);
-    }
+    assert.deepEqual(actionsNamedInNoteStrings(domainSrc), [], "no notes string may name an action");
   });
 });

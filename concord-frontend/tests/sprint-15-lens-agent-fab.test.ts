@@ -65,6 +65,8 @@ const LENS_SOURCE_OVERRIDE: Record<string, string> = {
   code: 'components/code/proof/ProofApp.tsx',
   music: 'components/music/liner/LinerNotesApp.tsx',
   marketplace: 'components/marketplace/MarketplaceApp.tsx',
+  // Chambers (2026-12): legal/page.tsx is a thin wrapper; the shell mounts the FAB.
+  legal: 'components/legal/chambers/ChambersShell.tsx',
 };
 
 describe.each(LENSES_TO_CHECK)('Sprint 15 — %s lens mounts LensAgentFab', (lens) => {

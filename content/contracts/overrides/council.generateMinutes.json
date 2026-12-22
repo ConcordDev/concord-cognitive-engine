@@ -26,7 +26,7 @@
     { "input": {}, "expect": { "ok": true } },
     { "input": { "title": "Q3 Session", "agenda": [{ "topic": "Budget", "status": "discussed" }], "attendees": ["Alice", "Bob"], "decisions": [{ "text": "Adopt policy", "votedBy": "council", "passed": true }], "actionItems": [{ "task": "Draft", "assignee": "Alice", "dueDate": "2026-07-01" }] }, "expect": { "ok": true } },
     { "input": { "agenda": ["Plain string item"], "decisions": ["Plain decision"] }, "expect": { "ok": true } },
-    { "input": { "title": 1e999, "attendees": "nope" }, "expect": { "ok": true } }
+    { "input": { "title": 1e999, "attendees": "nope" }, "expect": { "ok": false, "error": "invalid_input" } }
   ],
   "_note": "LENS_ACTIONS handler. Dispatch key 'council.generateMinutes'. CouncilActionPanel sends {title,agenda,attendees,decisions}; returns {title,date,attendees(COUNT),agendaItems:[{item,topic,status}],decisions:[{decision,votedBy,passed}],actionItems:[{task,assignee,dueDate}]}. attendees in the RETURN is a count (.length), not a list. agenda/decisions entries tolerate plain strings or {topic}/{text} objects. Defaults title + today's date. Pinned by server/tests/council-lens-macros.test.js."
 }

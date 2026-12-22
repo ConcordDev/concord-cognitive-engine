@@ -55,6 +55,10 @@ describe("artifact-layer bounds over HTTP (FIX-agents-004 / FIX-ux-suite-008)", 
       env: {
         ...process.env,
         NODE_ENV: "production",
+        // This probe needs a bound port. A job that sets CONCORD_NO_LISTEN=true
+        // for in-process tests (audits.yml does) would otherwise pass it down
+        // through ...process.env and the child never listens.
+        CONCORD_FORCE_LISTEN: "true",
         PORT: String(PORT),
         DATA_DIR: dataDir,
         JWT_SECRET: "bounds-pin-jwt-secret-at-least-32-chars!!",

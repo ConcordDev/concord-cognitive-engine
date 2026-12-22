@@ -15,6 +15,7 @@
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { buildToricCode, syndromeOf, sampleBitFlipError, xorEdgeSets, isHomologicallyTrivial } from "../lib/simulation/qec-surface-code.js";
 import { runBitFlipTrial, runDepolarizingTrial, sweepLogicalErrorRate, unionFindDecode } from "../lib/simulation/qec-decoder.js";
+import { simulateCircuit as computeSimulate, circuitDepth as computeDepth } from "../lib/compute/quantum-compute.js";
 
 export default function registerQuantumActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -453,9 +454,27 @@ export default function registerQuantumActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // ─── Flat gate spec (back-compat) ───────────────────────────────────
+  // Two input shapes reach simulateCircuit/analyzeCircuit. The lens sends
+  // { circuit: { qubits, gates:[{ gate, targets, controls }] } } and gets the
+  // rich result below (statevector + Bloch + measurements). Older callers send
+  // the FLAT spec { qubits, gates:[{ type, target, control, control2, theta }] }
+  // that server.js's inline handlers used to serve; those inline handlers
+  // shadowed these ones (FIX-quantum-003), so the flat spec is answered here by
+  // the same compute module, with the same result shape, instead of breaking.
+  function flatSpec(artifact, params) {
+    if (params?.circuit || artifact?.data?.circuit) return null;
+    const p = { qubits: 2, ...artifact?.data, ...params };
+    // Only a spec that actually carries gates; an empty request still gets
+    // the domain's honest "No circuit data" refusal.
+    return Array.isArray(p.gates) ? p : null;
+  }
+
   // ─── Macro: simulateCircuit ─────────────────────────────────────────
   registerLensAction("quantum", "simulateCircuit", (_ctx, artifact, params) => {
     try {
+      const flat = flatSpec(artifact, params);
+      if (flat) return computeSimulate(flat);
       const circuit = params?.circuit || artifact?.data?.circuit;
       if (!circuit) return { ok: false, error: "No circuit data. Expected { qubits, gates }." };
       const sim = applyCircuit(circuit);
@@ -518,6 +537,8 @@ export default function registerQuantumActions(registerLensAction) {
   // ─── Macro: analyzeCircuit ──────────────────────────────────────────
   registerLensAction("quantum", "analyzeCircuit", (_ctx, artifact, params) => {
     try {
+      const flat = flatSpec(artifact, params);
+      if (flat) return { ok: true, depth: computeDepth(flat.gates), ...computeSimulate(flat) };
       const circuit = params?.circuit || artifact?.data?.circuit;
       if (!circuit) return { ok: false, error: "No circuit data." };
       const nQubits = Math.max(1, Math.floor(Number(circuit.qubits) || 1));

@@ -202,21 +202,21 @@ describe("Balances", () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe("Fees", () => {
-  it("calculates 1.46% fee on transfers", () => {
+  it("calculates 2% fee on transfers", () => {
     const { fee, net } = calculateFee("TRANSFER", 100);
-    assert.equal(fee, 1.46);
-    assert.equal(net, 98.54);
+    assert.equal(fee, 2);
+    assert.equal(net, 98);
   });
 
-  it("calculates 5.46% combined fee on marketplace (1.46% universal + 4% marketplace)", () => {
+  it("calculates 6% combined fee on marketplace (2% coin fee + 4% marketplace)", () => {
     const { fee, net } = calculateFee("MARKETPLACE_PURCHASE", 200);
-    assert.equal(fee, 10.92); // 5.46% of 200
-    assert.equal(net, 189.08);
+    assert.equal(fee, 12); // 6% of 200
+    assert.equal(net, 188);
   });
 
-  it("returns zero fee for royalty payouts", () => {
+  it("takes the 2% coin fee on royalty payouts", () => {
     const { fee } = calculateFee("ROYALTY_PAYOUT", 50);
-    assert.equal(fee, 0);
+    assert.equal(fee, 1);
   });
 });
 
@@ -293,7 +293,7 @@ describe("Atomic Transfers", () => {
     assert.equal(result.error, "insufficient_balance");
   });
 
-  it("marketplace purchase: buyer→seller with 5.46% combined fee", () => {
+  it("marketplace purchase: buyer→seller with 6% combined fee", () => {
     executePurchase(db, { userId: "buyer-mp", amount: 500 });
 
     const result = executeMarketplacePurchase(db, {
@@ -304,8 +304,8 @@ describe("Atomic Transfers", () => {
     });
 
     assert.ok(result.ok);
-    assert.equal(result.fee, 5.46); // 5.46% of 100 (1.46% universal + 4% marketplace)
-    assert.equal(result.net, 94.54);
+    assert.equal(result.fee, 6); // 6% of 100 (2% coin fee + 4% marketplace)
+    assert.equal(result.net, 94);
   });
 });
 
@@ -411,13 +411,42 @@ describe("Withdrawal Workflow", () => {
     const approve = approveWithdrawal(db, { withdrawalId: req.withdrawal.id, reviewerId: "admin" });
     assert.ok(approve.ok);
 
-    // Process
-    const process = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
-    assert.ok(process.ok);
+    // Process (a payout rail is configured)
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    process.env.STRIPE_SECRET_KEY = "sk_test_lifecycleRailConfigured123";
+    let processed;
+    try {
+      processed = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
+    } finally {
+      if (priorKey === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = priorKey;
+    }
+    assert.ok(processed.ok);
 
     // Balance decreased
     const { balance } = getBalance(db, "wd-user");
     assert.ok(balance < startBalance);
+  });
+
+  it("with no payout rail (Stripe off), processing refuses and nothing moves", () => {
+    seedEarned("norail-user", 500);
+    const startBalance = getBalance(db, "norail-user").balance;
+    const req = requestWithdrawal(db, { userId: "norail-user", amount: 100 });
+    assert.ok(req.ok, `request failed: ${req.error}`);
+    assert.ok(approveWithdrawal(db, { withdrawalId: req.withdrawal.id, reviewerId: "admin" }).ok);
+
+    const priorKey = process.env.STRIPE_SECRET_KEY;
+    delete process.env.STRIPE_SECRET_KEY;
+    let r;
+    try {
+      r = processWithdrawal(db, { withdrawalId: req.withdrawal.id });
+    } finally {
+      if (priorKey !== undefined) process.env.STRIPE_SECRET_KEY = priorKey;
+    }
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "payouts_not_configured");
+    assert.equal(getBalance(db, "norail-user").balance, startBalance, "no debit without a payout");
+    const row = db.prepare("SELECT status FROM economy_withdrawals WHERE id = ?").get(req.withdrawal.id);
+    assert.equal(row.status, "approved", "never marked complete with nothing sent");
   });
 
   it("withdrawal hold: pending withdrawal reduces available EARNED balance for new withdrawals", () => {

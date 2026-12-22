@@ -19,6 +19,8 @@ import { DesignGraph } from "../graph/design-graph.js";
 
 const MAX_REPAIRS = 3;
 const MAX_LOOKUPS = 4;
+const MAX_CONTINUATIONS = 2;
+const MAX_REPLY_CHARS = 40000;
 
 const SYSTEM = [
   "You are Kay, ConKay's design engineer. You turn what a person wants built into a design graph that ConKay's solvers check.",
@@ -36,21 +38,72 @@ const SYSTEM = [
   "- Give parts positions so the assembly is laid out; z is up.",
 ].join("\n");
 
-function extractJson(text) {
-  const s = String(text || "");
-  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
-  const body = fence ? fence[1] : s;
-  const a = body.indexOf("{");
-  if (a < 0) return null;
+// Reasoning models can wrap the answer in a thinking block; a brace inside
+// that block (or in a sentence before the JSON) used to be taken as the
+// start of the plan, and every attempt failed as "reply was not JSON".
+const THINK_RE = /<(think|thinking|reasoning|analysis)>[\s\S]*?<\/\1>/gi;
+
+function stripThinking(text) {
+  let s = String(text || "").replace(THINK_RE, "");
+  // An opening tag that never closed: the answer is whatever follows the
+  // last closing tag, or nothing usable at all.
+  const open = /<(think|thinking|reasoning|analysis)>/i.exec(s);
+  if (open) s = s.slice(0, open.index);
+  return s;
+}
+
+/** Balanced-brace object starting at index a; returns { end } or null when it never closes. */
+function balancedEnd(body, a) {
   let depth = 0, inStr = false, esc = false;
   for (let i = a; i < body.length; i++) {
     const c = body[i];
     if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
     if (c === '"') inStr = true;
     else if (c === "{") depth++;
-    else if (c === "}" && --depth === 0) { try { return JSON.parse(body.slice(a, i + 1)); } catch { return null; } }
+    else if (c === "}" && --depth === 0) return i;
   }
-  return null;
+  return -1;
+}
+
+/**
+ * The plan object in a model reply. Tries fenced blocks first, then every
+ * top-level object in the text, and prefers one that carries an `ir` (or
+ * nodes) over any other object that happens to parse.
+ */
+export function extractJson(text) {
+  const s = stripThinking(text);
+  const bodies = [];
+  const fenceRe = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let m;
+  while ((m = fenceRe.exec(s))) bodies.push(m[1]);
+  bodies.push(s);
+  let fallback = null;
+  for (const body of bodies) {
+    let unclosed = false;
+    for (let a = body.indexOf("{"); a >= 0; a = body.indexOf("{", a + 1)) {
+      const end = balancedEnd(body, a);
+      // An object that never closes may hold everything after it (a cut-off
+      // plan): from here on only an object that is itself a plan counts,
+      // never one of its inner parts.
+      if (end < 0) { unclosed = true; continue; }
+      let obj = null;
+      try { obj = JSON.parse(body.slice(a, end + 1)); } catch { continue; }
+      if (!obj || typeof obj !== "object" || Array.isArray(obj)) continue;
+      if (obj.ir || Array.isArray(obj.nodes)) return obj;
+      if (!fallback && !unclosed) fallback = obj;
+      a = end; // skip past this object; nested braces are not separate candidates
+    }
+  }
+  return fallback;
+}
+
+/** True when the reply opened a JSON object and stopped before closing it (cut off by the token limit). */
+export function looksTruncated(text) {
+  const s = stripThinking(text);
+  const fence = /```(?:json)?\s*([\s\S]*)$/i.exec(s);
+  const body = fence ? fence[1].replace(/```\s*$/, "") : s;
+  const a = body.indexOf("{");
+  return a >= 0 && balancedEnd(body, a) < 0;
 }
 
 /** Compile a planned IR the same way openDesign will; returns { ok, ir (solver-ready), source (as written), errors, warnings }. */
@@ -88,13 +141,30 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
   let lookedUp = false;
   let plan = null;
   let lastErrors = [];
+  let lastReply = null;
   while (attempts < 1 + MAX_REPAIRS + 1) {
     attempts += 1;
     const r = await chat(messages);
     if (!r?.ok) return { ok: false, error: "no_model", message: "I can't reach my language model right now, so I can't plan this design yet. Try again in a minute.", detail: r?.error || null };
-    plan = extractJson(r.text);
-    messages.push({ role: "assistant", content: String(r.text || "").slice(0, 12000) });
-    if (!plan) { messages.push({ role: "user", content: "That was not one JSON object. Reply with only the JSON object described." }); lastErrors = ["reply was not JSON"]; continue; }
+    // A whole design graph is long. When the reply was cut off mid-object,
+    // ask for the rest and join it on, instead of starting over and being
+    // cut off at the same place again.
+    let replyText = String(r.text || "");
+    for (let more = 0; more < MAX_CONTINUATIONS && !extractJson(replyText) && looksTruncated(replyText); more++) {
+      const cont = await chat([...messages,
+        { role: "assistant", content: replyText.slice(-MAX_REPLY_CHARS) },
+        { role: "user", content: "Your reply was cut off. Continue exactly where it stopped: no repetition, no other text." }]);
+      if (!cont?.ok || !cont.text) break;
+      replyText += stripThinking(cont.text).replace(/^\s*```(?:json)?\s*/i, "");
+    }
+    plan = extractJson(replyText);
+    messages.push({ role: "assistant", content: replyText.slice(0, MAX_REPLY_CHARS) });
+    if (!plan) {
+      lastReply = replyText;
+      messages.push({ role: "user", content: "That was not one JSON object. Reply with only the JSON object described, with no other text before or after it." });
+      lastErrors = [looksTruncated(replyText) ? "reply was cut off before the JSON closed" : "reply was not JSON"];
+      continue;
+    }
     // Textbook lookups once: run them, hand the passages back, let the model place the values.
     const asks = Array.isArray(plan.lookups) ? plan.lookups.filter((l) => l?.query).slice(0, MAX_LOOKUPS) : [];
     if (asks.length && !lookedUp && typeof lookup === "function") {
@@ -125,6 +195,11 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
     if (attempts > MAX_REPAIRS) break;
     const fmt = formatIrErrors(checked.errors, checked.warnings || []);
     messages.push({ role: "user", content: `The compiler rejected the design graph:\n${checked.errors.slice(0, 12).map((e) => `- ${e}`).join("\n")}${fmt?.hints?.length ? `\nHints:\n${fmt.hints.map((h) => `- ${h}`).join("\n")}` : ""}\nFix these and reply with the full JSON object.` });
+  }
+  // The raw tail of the last unreadable reply goes to the server log (not to
+  // the person) so the next "not JSON" failure can be diagnosed.
+  if (lastReply) {
+    try { console.warn("[conkay.build] plan reply unreadable", JSON.stringify({ errors: lastErrors, chars: lastReply.length, head: lastReply.slice(0, 300), tail: lastReply.slice(-300) })); } catch { /* logging only */ }
   }
   return { ok: false, error: "plan_invalid", message: "I couldn't turn that into a design graph the solvers accept.", errors: lastErrors, attempts, sources };
 }

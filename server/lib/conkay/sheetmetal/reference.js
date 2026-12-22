@@ -1,3 +1,4 @@
+// @sync-fs-ok: the bundled reference table file is read once and cached for the process (reload only on explicit request).
 // server/lib/conkay/sheetmetal/reference.js
 //
 // Public-domain reference tables for sheet-metal bend radii, loaded AFTER the

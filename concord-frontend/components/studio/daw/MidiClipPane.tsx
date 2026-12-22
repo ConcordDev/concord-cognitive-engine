@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DAWClip, DAWProject, DAWTrack, MIDINote } from '@/lib/daw/types';
-import { isDrumInstrument, DRUM_LANES } from '@/lib/daw/presets';
-import { patternToNotes } from '@/lib/daw/drum-steps';
+import { isDrumInstrument } from '@/lib/daw/presets';
+import { patternToNotes, rowForPitch } from '@/lib/daw/drum-steps';
 import { encodeMidiFile } from '@/lib/daw/midi-file';
 import { arpeggiate, midiExtrasFromClip } from '@/lib/daw/beat-tools';
 import { noteFromMidi, sustainFromMidi } from '@/lib/daw/midi-messages';
 import { newId } from '@/lib/daw/project';
+import { drumRowsFor } from '@/lib/daw/note-edit';
 import { PianoRoll } from './PianoRoll';
 import { StepGrid } from './StepGrid';
 import * as ops from './ops';
@@ -38,6 +39,9 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
   const held = useRef(new Map<number, { start: number; velocity: number }>());
   const waiting = useRef(new Set<number>());
   const pedal = useRef(false);
+  const pattern = clip.patternId ? project.drumPatterns?.[clip.patternId] : undefined;
+  // Every drum row the clip can use, so hits on a renamed or added pad are not hidden in Notes view.
+  const drumRows = useMemo(() => (drums ? drumRowsFor(pattern, clip.midiNotes || []) : undefined), [drums, pattern, clip.midiNotes]);
   const live = useRef({ project, track, clip, playing });
   useEffect(() => {
     live.current = { project, track, clip, playing };
@@ -79,7 +83,7 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
       const at = place(getBeat(), cl);
       if (at == null) return;
       if (pattern) {
-        const row = DRUM_LANES.findIndex((l) => l.pitch === msg.pitch);
+        const row = rowForPitch(pattern, msg.pitch);
         if (row < 0) return;
         const step = Math.round(at / (pattern.resolution || 0.25));
         if (step < 0 || step >= pattern.steps) return;
@@ -131,7 +135,6 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
   };
 
   const download = () => {
-    const pattern = clip.patternId ? project.drumPatterns?.[clip.patternId] : undefined;
     const drawn = pattern ? patternToNotes(pattern, 0) : (clip.midiNotes || []);
     const notes = !pattern && clip.arp?.enabled ? arpeggiate(drawn, clip.arp, clip.id) : drawn;
     const bytes = encodeMidiFile(notes, project.bpm || 120, 480, pattern ? undefined : midiExtrasFromClip(clip));
@@ -146,7 +149,7 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-white/5 px-2 py-1 text-[11px]">
+      <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-white/5 px-2 py-1 pr-8 text-[11px]">
         {drums && (
           <>
             <button type="button" aria-pressed={view === 'steps'} className="rounded px-2 py-0.5 text-zinc-200" onClick={() => setView('steps')}>Steps</button>
@@ -166,7 +169,7 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
       </div>
       <div className="min-h-0 flex-1">
         {drums && view === 'steps' ? (
-          <StepGrid project={project} track={track} clip={clip} onEdit={onEdit} />
+          <StepGrid project={project} track={track} clip={clip} onEdit={onEdit} onAudition={onAudition} />
         ) : (
           <PianoRoll
             key={clip.id}
@@ -175,6 +178,8 @@ export function MidiClipPane({ project, track, clip, playing, getBeat, onEdit, o
             songKey={project.key}
             songScale={project.scale}
             scaleMask={project.scaleMask}
+            drumRows={drumRows}
+            timeSignature={project.timeSignature}
             onChange={(notes, key) => onEdit((p) => ops.setNotes(p, clip.id, notes), key)}
             onClipChange={(patch) => onEdit((p) => ops.mapClip(p, clip.id, (c) => ({ ...c, ...patch })))}
             onAudition={onAudition}

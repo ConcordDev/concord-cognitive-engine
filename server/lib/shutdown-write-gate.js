@@ -1,3 +1,4 @@
+// @sync-fs-ok: spills writes that race the DB close during shutdown (async I/O may never run) and replays them once at boot.
 // Writes that race the shutdown DB close.
 //
 // On SIGTERM the server stops accepting, drains requests and feed writes,

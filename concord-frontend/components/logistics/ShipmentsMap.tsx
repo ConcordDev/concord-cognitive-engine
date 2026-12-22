@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { OSM_STYLE, toLngLat, esc } from '@/lib/maplibre/osm';
+import { hasWebGL2, MAP_NEEDS_WEBGL } from '@/lib/maplibre/webgl';
 
 // Swapped off react-leaflet (Hippocratic-2.1) → MapLibre GL (BSD-3). Props unchanged.
 
@@ -69,6 +70,7 @@ const STATUS_COLOUR: Record<string, string> = {
 
 export function ShipmentsMap({ shipments, className }: { shipments: Array<{ id: string; trackingNumber: string | null; reference?: string; origin: string; destination: string; status: string; mode: string }>; className?: string }) {
   const [mounted, setMounted] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
   useEffect(() => setMounted(true), []);
 
   const routes = useMemo<ShipmentRoute[]>(() => shipments.map(s => {
@@ -83,13 +85,21 @@ export function ShipmentsMap({ shipments, className }: { shipments: Array<{ id: 
 
   useEffect(() => {
     if (!mounted || !containerRef.current || routes.length === 0) return;
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: OSM_STYLE,
-      center: toLngLat([39.8, -98.5]),
-      zoom: 4,
-      attributionControl: { compact: true },
-    });
+    if (!hasWebGL2()) { setMapFailed(true); return; }
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style: OSM_STYLE,
+        center: toLngLat([39.8, -98.5]),
+        zoom: 4,
+        attributionControl: { compact: true },
+      });
+    } catch (e) {
+      console.warn('[ShipmentsMap] map could not start', e);
+      setMapFailed(true);
+      return;
+    }
     mapRef.current = map;
 
     const draw = () => {
@@ -150,6 +160,14 @@ export function ShipmentsMap({ shipments, className }: { shipments: Array<{ id: 
     return (
       <div className={className} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '11px', background: 'rgba(34, 211, 238, 0.05)' }}>
         Add shipments with recognisable city names (e.g. &quot;Austin, TX → Boston, MA&quot;) to plot routes.
+      </div>
+    );
+  }
+
+  if (mapFailed) {
+    return (
+      <div role="status" className={className} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '11px', background: 'rgba(34, 211, 238, 0.05)', padding: '0 12px', textAlign: 'center' }}>
+        {MAP_NEEDS_WEBGL}
       </div>
     );
   }

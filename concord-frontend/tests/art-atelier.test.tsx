@@ -101,12 +101,12 @@ describe('putting a piece on sale', () => {
     fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ dtuId: 'dtu_img1' }) });
     route({
       'house-lots-for-piece': () => ({ lots: [] }),
-      'house-terms': () => ({ combinedRate: 0.0546, balance: 10 }),
+      'house-terms': () => ({ combinedRate: 0.06, balance: 10 }),
       'house-consign': () => ({ lot: { id: 'mel_lot9a2b', title: 'Harbour', price: 20, free: false, status: 'active', sold: 0 } }),
     });
     render(<SellDialog canvas={document.createElement('canvas')} artwork={{ id: 'art_a', title: 'Harbour' }} onClose={() => {}} />);
     fireEvent.change(screen.getByTestId('at-sell-price'), { target: { value: '20' } });
-    expect(await screen.findByText('18.91 CC')).toBeTruthy(); // 20 less the 5.46% fee
+    expect(await screen.findByText('18.80 CC')).toBeTruthy(); // 20 less the 6% fee (1.20)
     fireEvent.click(screen.getByTestId('at-sell-go'));
     await waitFor(() => expect(screen.getByTestId('at-sold-ok').textContent).toMatch(/Lot 9A2B at 20 CC/));
     const [url, init] = fetchSpy.mock.calls[0];
@@ -118,7 +118,7 @@ describe('putting a piece on sale', () => {
 
   it('a failed upload is said plainly and nothing is consigned', async () => {
     fetchSpy.mockResolvedValue({ ok: false, json: async () => ({ error: 'Upload too large' }) });
-    route({ 'house-lots-for-piece': () => ({ lots: [] }), 'house-terms': () => ({ combinedRate: 0.0546, balance: 10 }) });
+    route({ 'house-lots-for-piece': () => ({ lots: [] }), 'house-terms': () => ({ combinedRate: 0.06, balance: 10 }) });
     render(<SellDialog canvas={document.createElement('canvas')} artwork={{ id: 'art_a', title: 'Harbour' }} onClose={() => {}} />);
     fireEvent.click(screen.getByTestId('at-sell-go'));
     await waitFor(() => expect(screen.getByTestId('at-sell-error').textContent).toBe('Upload too large'));

@@ -15,6 +15,10 @@ import { registerServerCleanExit } from "../lib/server-clean-exit.js";
 
 process.env.EMBEDDINGS_ENABLED = "false";
 process.env.CONCORD_NO_LISTEN = process.env.CONCORD_NO_LISTEN || "true";
+// This file pins the Stripe-off path. An empty key counts as "off", and
+// server.js's dotenv load never overrides a variable that is already set, so
+// a key in a developer's server/.env can't leak in and turn Connect checks on.
+process.env.STRIPE_SECRET_KEY = "";
 
 const mod = await import("../../server.js");
 const { __TEST__ } = mod;
@@ -57,6 +61,15 @@ function earn(userId, amount, daysAgo) {
   assert.equal(minted.ok, true, JSON.stringify(minted));
 }
 
+/** Processing needs a payout rail (#3167); a test-mode key stands for one. */
+function withPayoutRail(fn) {
+  const saved = process.env.STRIPE_SECRET_KEY;
+  process.env.STRIPE_SECRET_KEY = "sk_test_payoutRailConfigured123";
+  try { return fn(); } finally {
+    if (saved === undefined) delete process.env.STRIPE_SECRET_KEY; else process.env.STRIPE_SECRET_KEY = saved;
+  }
+}
+
 describe("P0 — bought coin cannot be cashed out through the live withdraw route", () => {
   before(() => {
     executePurchase(db, { userId: "coin_buyer", amount: 100, metadata: { source: "test" }, refId: "p0_buy_1" });
@@ -95,7 +108,7 @@ describe("P0 — bought coin cannot be cashed out through the live withdraw rout
   it("processing re-checks earned coin: an approved withdrawal of bought coin is refused", () => {
     db.prepare(`INSERT INTO economy_withdrawals (id, user_id, amount, fee, net, status, created_at, updated_at)
                 VALUES ('wd_bought', 'coin_buyer', 50, 1, 49, 'approved', datetime('now'), datetime('now'))`).run();
-    const r = processWithdrawal(db, { withdrawalId: "wd_bought" });
+    const r = withPayoutRail(() => processWithdrawal(db, { withdrawalId: "wd_bought" }));
     assert.equal(r.ok, false);
     assert.equal(r.error, "insufficient_earned_balance_at_processing");
     const wd = db.prepare("SELECT status FROM economy_withdrawals WHERE id = 'wd_bought'").get();
@@ -105,7 +118,7 @@ describe("P0 — bought coin cannot be cashed out through the live withdraw rout
   it("processing a covered withdrawal still works (its own claim is not counted against it)", () => {
     const wd = db.prepare("SELECT id FROM economy_withdrawals WHERE user_id = 'coin_creator'").get();
     db.prepare("UPDATE economy_withdrawals SET status = 'approved' WHERE id = ?").run(wd.id);
-    const r = processWithdrawal(db, { withdrawalId: wd.id });
+    const r = withPayoutRail(() => processWithdrawal(db, { withdrawalId: wd.id }));
     assert.equal(r.ok, true, JSON.stringify(r));
   });
 });

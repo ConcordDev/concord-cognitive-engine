@@ -937,7 +937,35 @@ export default function registerTickActions(registerLensAction) {
         }
       }
       if (durations.length === 0) {
-        return { ok: true, result: { message: "No latency samples in window.", buckets: [], percentiles: {}, sampleCount: 0, source } };
+        // TK-003 follow-up (Review 5 re-walk dossier 8701, 2026-12-10):
+        // the histogram returned sampleCount 0 with source
+        // "recorded-samples" and no indication of why — a silent empty
+        // that three re-walks could not distinguish from a stale build
+        // or a dead governor. The empty result now names the cause.
+        // The registry is reachable (its dynamic import resolved) but
+        // no dispatch has ever been recorded in this process since
+        // restart, so legs 2 and 3 never had anything to read: the
+        // governor has not dispatched here. The sample itself still
+        // needs a live governor dispatch; this is the diagnosability
+        // half — the next walk can tell a dead governor from a stale
+        // build at a glance. source "none": no leg produced a sample.
+        const registryAvailable = heartbeatRegistry != null;
+        const dispatch = registryAvailable
+          ? heartbeatRegistry.getLastTickDispatch?.()
+          : null;
+        return {
+          ok: true,
+          result: {
+            message: "No latency samples in window.",
+            buckets: [],
+            percentiles: {},
+            sampleCount: 0,
+            source: "none",
+            reason: registryAvailable ? "governor-dispatch-none" : "registry-unavailable",
+            registryAvailable,
+            dispatchAt: dispatch?.at ?? null,
+          },
+        };
       }
       // Fixed buckets relative to the 15s governor budget.
       const edges = [0, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 15000, Infinity];

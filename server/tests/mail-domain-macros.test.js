@@ -51,12 +51,26 @@ describe("mail.* domain macros (real migrated DB)", () => {
   });
   afterEach(() => { try { db.close(); } catch { /* noop */ } });
 
+  it("the acting user is the session user; a forged input.userId is ignored (messages FIX-001)", async () => {
+    await reg.run("send", u1, { toUserId: "u2", subject: "Hi", body: "hello", userId: "u2", fromUserId: "u2" });
+    const sent = await reg.run("sent", u2, { userId: "u1" });
+    assert.equal((sent.mail || sent.items || sent.result?.mail || []).length ?? 0, 0, "u2 must not see u1's sent mail by forging userId");
+    const inbox = await reg.run("list", u1, { userId: "u2" });
+    const rows = inbox.mail || inbox.items || inbox.result?.mail || [];
+    assert.equal(rows.length, 0, "u1's own inbox is empty; forged userId=u2 must not read u2's inbox");
+  });
+
   it("registers the full mail macro surface", () => {
     // "delete" joins the surface with the mail full build (S4): the
     // sender-side removal of their own sent copy. "draft-get"/"draft-save"
     // join with FIX-mail-002 (compose draft autosave). "decline" joins
     // with FIX-mail-014 (the recipient's return-to-sender answer to COD).
-    assert.deepEqual(reg.names.sort(), ["claim", "decline", "delete", "draft-get", "draft-save", "get", "list", "read", "send", "sent"]);
+    // "archive"/"star"/"unread"/"trash" join with FIX-mail-013 (inbox
+    // triage on a received mail).
+    assert.deepEqual(reg.names.sort(), [
+      "archive", "claim", "decline", "delete", "draft-get", "draft-save", "get",
+      "list", "read", "send", "sent", "star", "trash", "unread",
+    ]);
   });
 
   it("send → list → claim full envelope upholds the contract invariants", async () => {

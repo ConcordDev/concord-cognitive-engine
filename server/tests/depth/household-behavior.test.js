@@ -49,13 +49,32 @@ describe("household — pure calc contracts", () => {
     assert.ok(od.daysOverdue > 1000, "stale item is thousands of days overdue");
   });
 
-  it("maintenanceCheck: an item never completed is flagged never-completed", async () => {
+  it("maintenanceCheck: an item with no date is 'no-date', not overdue (Home step 2)", async () => {
     const r = await lensRun("household", "maintenanceCheck", {
       data: { maintenanceItems: [{ name: "Service furnace", intervalDays: 365 }] },
     });
-    const od = r.result.overdue.find((x) => x.name === "Service furnace");
-    assert.equal(od.status, "never-completed");
-    assert.equal(od.daysOverdue, null);
+    assert.equal(r.result.overdueCount, 0);
+    const nd = r.result.noDate.find((x) => x.name === "Service furnace");
+    assert.equal(nd.status, "no-date");
+  });
+
+  it("maintenanceCheck: a job due in 3 days is due soon, one 2 days past is '2 days overdue' (Home step 2)", async () => {
+    const r = await lensRun("household", "maintenanceCheck", {
+      data: { maintenanceItems: [
+        { name: "Filter", nextDue: "2026-12-20" },
+        { name: "Smoke alarm", dueDate: "2026-12-15" },
+        { name: "Gutters", lastDone: "2026-12-01", intervalDays: 30 },
+      ] },
+      params: { today: "2026-12-17" },
+    });
+    assert.equal(r.result.overdueCount, 1);
+    assert.equal(r.result.overdue[0].name, "Smoke alarm");
+    assert.equal(r.result.overdue[0].daysOverdue, 2);
+    const filter = r.result.upcoming.find((x) => x.name === "Filter");
+    assert.equal(filter.daysUntil, 3);
+    const gutters = r.result.upcoming.find((x) => x.name === "Gutters"); // due 2026-12-31 = 14 days
+    assert.equal(gutters.nextDue, "2025-12-31".replace("2025", "2026"));
+    assert.equal(gutters.daysUntil, 14);
   });
 
   it("maintenanceDue: rejects nothing but reports current vs overdue split by lastServiceDate", async () => {

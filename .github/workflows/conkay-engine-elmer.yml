@@ -28,5 +28,6 @@ jobs:
           CONKAY_ENGINE_ELMER_BIN: /opt/concord-engines/elmer/bin/python
           CONKAY_ELMER_TESTS: /usr/share/elmerfem/tests
         run: |
+          set -o pipefail  # a failing test fails the lane, not only a skipped one
           node --test server/tests/conkay/engines/elmer.test.js 2>&1 | tee /tmp/engine-tests.log
           grep -q "ℹ skipped 0" /tmp/engine-tests.log

@@ -48,7 +48,7 @@ function seedEmployee(ctx, overrides = {}) {
 describe("hr — payroll run", () => {
   it("payroll-run computes real gross/net from salary on record", () => {
     seedEmployee(ctxA, { salary: 104000 });
-    const r = call("payroll-run", ctxA, { frequency: "biweekly", periodLabel: "PP-01" });
+    const r = call("payroll-run", ctxA, { frequency: "biweekly", periodLabel: "PP-01", confirm: true });
     assert.equal(r.ok, true);
     assert.equal(r.result.run.headcount, 1);
     const stub = r.result.run.stubs[0];
@@ -70,7 +70,7 @@ describe("hr — payroll run", () => {
 
   it("payroll-list and payroll-stub round-trip", () => {
     const emp = seedEmployee(ctxA, { salary: 78000 });
-    const run = call("payroll-run", ctxA, {}).result.run;
+    const run = call("payroll-run", ctxA, { confirm: true }).result.run;
     const list = call("payroll-list", ctxA);
     assert.equal(list.ok, true);
     assert.equal(list.result.count, 1);
@@ -246,7 +246,7 @@ describe("hr — self-service portal", () => {
     const emp = seedEmployee(ctxA, { salary: 90000 });
     const plan = call("benefit-plan-add", ctxA, { name: "HMO", category: "medical", monthlyCost: 300 }).result.plan;
     call("benefit-enroll", ctxA, { employeeId: emp.id, planId: plan.id });
-    call("payroll-run", ctxA, {});
+    call("payroll-run", ctxA, { confirm: true });
     const r = call("self-service-summary", ctxA, { employeeId: emp.id });
     assert.equal(r.ok, true);
     assert.equal(r.result.profile.id, emp.id);
@@ -299,7 +299,7 @@ describe("hr — workforce analytics", () => {
 describe("hr — per-user isolation", () => {
   it("INVARIANT: payroll/benefits/courses scoped per-user", () => {
     const empA = seedEmployee(ctxA, { salary: 60000 });
-    call("payroll-run", ctxA, {});
+    call("payroll-run", ctxA, { confirm: true });
     call("course-add", ctxA, { title: "A-only course" });
     const bRuns = call("payroll-list", ctxB);
     const bCourses = call("course-list", ctxB);
@@ -316,7 +316,7 @@ describe("hr — I-9 / E-Verify employment eligibility", () => {
   it("i9-add creates a pending record for a real document type", () => {
     const emp = seedEmployee(ctxA);
     const r = call("i9-add", ctxA, {
-      employeeId: emp.id, documentType: "us_passport", documentIdentifier: "X1234567",
+      employeeId: emp.id, documentType: "us_passport", documentLast4: "4567",
     });
     assert.equal(r.ok, true);
     assert.equal(r.result.record.status, "pending");

@@ -3,14 +3,16 @@
 /**
  * HuddlePanel — live audio/video huddles in a channel (Slack Huddles parity).
  *
- * Wires message.huddle-{start,join,leave,end,list}. Real WebRTC capture is
- * acquired locally (getUserMedia) so the user sees their own audio/video
- * stream; the macro layer tracks huddle membership + lifecycle state.
+ * Wires message.huddle-{start,join,leave,end,list}. Members of the conversation
+ * see the same huddle; joining opens a real WebRTC call between them, signalled
+ * through a room only members can enter.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Phone, Loader2, Radio } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Phone, Loader2, Radio } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useSmartPolling } from '@/hooks/useSmartPolling';
+import { TelehealthVideoCall } from '@/components/healthcare/TelehealthVideoCall';
 
 interface HuddleParticipant { handle: string; joinedAt: string; muted: boolean; video: boolean }
 interface Huddle {
@@ -33,12 +35,9 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [activeMode, setActiveMode] = useState<'audio' | 'video'>('audio');
   const [topic, setTopic] = useState('');
   const [mode, setMode] = useState<'audio' | 'video'>('audio');
-  const [micOn, setMicOn] = useState(true);
-  const [camOn, setCamOn] = useState(false);
-  const streamRef = useRef<MediaStream | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -51,28 +50,7 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
   }, [channelId]);
 
   useEffect(() => { void load(); }, [load]);
-
-  const stopMedia = useCallback(() => {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-  }, []);
-
-  useEffect(() => () => stopMedia(), [stopMedia]);
-
-  async function acquireMedia(wantVideo: boolean) {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: wantVideo });
-      streamRef.current = stream;
-      if (videoRef.current) videoRef.current.srcObject = stream;
-      setMicOn(true);
-      setCamOn(wantVideo);
-      return true;
-    } catch {
-      setError('Microphone/camera permission denied — joined as listener only.');
-      return false;
-    }
-  }
+  useSmartPolling(load, 6000, { enabled: true, immediate: false });
 
   async function startHuddle() {
     setBusy(true);
@@ -82,7 +60,7 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
       if (!r.data?.ok) { setError(r.data?.error ?? 'could not start huddle'); return; }
       const h = r.data.result?.huddle as Huddle;
       setActiveId(h.id);
-      await acquireMedia(mode === 'video');
+      setActiveMode(mode);
       setTopic('');
       await load();
     } finally {
@@ -97,7 +75,7 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
       const r = await lensRun('message', 'huddle-join', { huddleId: h.id });
       if (!r.data?.ok) { setError(r.data?.error ?? 'could not join'); return; }
       setActiveId(h.id);
-      await acquireMedia(h.mode === 'video');
+      setActiveMode(h.mode);
       await load();
     } finally {
       setBusy(false);
@@ -109,7 +87,6 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
     setBusy(true);
     try {
       await lensRun('message', 'huddle-leave', { huddleId: activeId });
-      stopMedia();
       setActiveId(null);
       await load();
     } finally {
@@ -121,20 +98,11 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
     setBusy(true);
     try {
       await lensRun('message', 'huddle-end', { huddleId: id });
-      if (activeId === id) { stopMedia(); setActiveId(null); }
+      if (activeId === id) setActiveId(null);
       await load();
     } finally {
       setBusy(false);
     }
-  }
-
-  function toggleMic() {
-    const track = streamRef.current?.getAudioTracks()[0];
-    if (track) { track.enabled = !track.enabled; setMicOn(track.enabled); }
-  }
-  function toggleCam() {
-    const track = streamRef.current?.getVideoTracks()[0];
-    if (track) { track.enabled = !track.enabled; setCamOn(track.enabled); }
   }
 
   const live = huddles.filter((h) => h.status === 'live');
@@ -150,23 +118,7 @@ export function HuddlePanel({ channelId, channelName }: { channelId: string; cha
       {error && <div className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded px-2 py-1">{error}</div>}
 
       {activeId ? (
-        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/[0.06] p-3 space-y-2">
-          <div className="text-xs font-semibold text-emerald-200">You are in a huddle</div>
-          {camOn && (
-            <video ref={videoRef} autoPlay muted playsInline className="w-full max-h-48 rounded bg-black object-cover" />
-          )}
-          <div className="flex items-center gap-2">
-            <button onClick={toggleMic} className="p-2 rounded bg-white/5 hover:bg-white/10 text-gray-200" title={micOn ? 'Mute' : 'Unmute'}>
-              {micOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4 text-rose-400" />}
-            </button>
-            <button onClick={toggleCam} className="p-2 rounded bg-white/5 hover:bg-white/10 text-gray-200" title={camOn ? 'Stop video' : 'Start video'}>
-              {camOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4 text-gray-400" />}
-            </button>
-            <button onClick={leaveHuddle} disabled={busy} className="ml-auto px-3 py-1.5 text-xs rounded bg-rose-600 hover:bg-rose-500 text-white inline-flex items-center gap-1 disabled:opacity-50">
-              <PhoneOff className="w-3 h-3" /> Leave
-            </button>
-          </div>
-        </div>
+        <TelehealthVideoCall key={activeId} visitId={`huddle:${activeId}`} audioOnly={activeMode === 'audio'} title="Huddle" onEnd={() => void leaveHuddle()} />
       ) : (
         <div className="rounded-lg border border-white/10 bg-white/[0.03] p-3 space-y-2">
           <div className="text-xs font-semibold text-gray-300">Start a huddle</div>

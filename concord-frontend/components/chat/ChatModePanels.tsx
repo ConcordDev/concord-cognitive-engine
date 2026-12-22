@@ -603,21 +603,21 @@ export function ResponseActions({ mode, responseContent, currentLens, onSendMess
                     : '';
                 if (!id) {
                   setForgedDtuId('');
-                  setForgeNote('Forge did not return a DTU id, so this cannot be drafted in Thread.');
+                  setForgeNote('Saving did not return an id, so this cannot be drafted in Thread.');
                   return;
                 }
                 setForgedDtuId(id);
               } catch (e) {
                 setForgedDtuId('');
-                setForgeNote(`Not forged. ${e instanceof Error ? e.message : 'Forge failed.'}`);
+                setForgeNote(`Not saved. ${e instanceof Error ? e.message : 'Save failed.'}`);
               }
             })();
           }}
           className="flex items-center gap-1 px-2 py-1 rounded text-[10px] text-[color:var(--nb-red,rgba(168,85,247,0.6))] hover:text-[color:var(--nb-red,#a855f7)] hover:bg-[var(--nb-red-soft,rgba(168,85,247,0.1))] transition-colors"
-          title="Promote this exchange to a permanent DTU"
+          title="Save this exchange to your library"
         >
           <Hammer className="w-2.5 h-2.5" />
-          Forge DTU
+          Save to library
         </button>
       )}
       {onForgeDTU && (

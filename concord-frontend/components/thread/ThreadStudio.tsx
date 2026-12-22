@@ -6,7 +6,7 @@
  *  - Accounts   → account-connect / list / update / disconnect
  *  - Media      → media-attach / list / reorder / remove (drag-reorder)
  *  - Calendar   → queue-calendar (week/month grid of scheduled threads)
- *  - AI Assist  → ai-suggest-hook / ai-rewrite
+ *  - Hooks & rewrite → ai-suggest-hook / ai-rewrite (rule-based templates, no AI model)
  *  - Style      → cta-templates / restyle-preview (numbering + CTA)
  *  - Analytics  → publish-to-account / engagement-sync / engagement-report
  *
@@ -35,6 +35,8 @@ import {
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
+
+import { platformLabel } from '@/lib/social-platforms';
 
 const PLATFORMS = ['x', 'threads', 'linkedin', 'bluesky', 'mastodon'];
 const NUMBERING = ['slash', 'emoji', 'none', 'paren'];
@@ -86,7 +88,7 @@ export function ThreadStudio() {
     { id: 'accounts', label: 'Accounts', icon: Users },
     { id: 'media', label: 'Media', icon: ImageIcon },
     { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-    { id: 'ai', label: 'AI Assist', icon: Sparkles },
+    { id: 'ai', label: 'Hooks & rewrite', icon: Sparkles },
     { id: 'style', label: 'Style', icon: Hash },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   ];
@@ -148,7 +150,7 @@ function AccountsTab() {
     const r = await lensRun('thread', 'account-connect', input);
     setBusy(false);
     if (r.data?.ok) { setHandle(''); setAppPassword(''); setAccessToken(''); await refresh(); }
-    else setErr(r.data?.error === 'invalid_credentials' ? `${platform} rejected those credentials` : (r.data?.error || 'connect failed'));
+    else setErr(r.data?.error === 'invalid_credentials' ? `${platformLabel(platform)} rejected those credentials` : (r.data?.error || 'connect failed'));
   }
   async function disconnect(id: string) {
     await lensRun('thread', 'account-disconnect', { id });
@@ -169,7 +171,7 @@ function AccountsTab() {
         <div className="flex flex-wrap gap-1.5">
           <select value={platform} onChange={e => { setPlatform(e.target.value); setErr(''); }} aria-label="Platform"
             className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200">
-            {PLATFORMS.map(p => <option key={p} value={p}>{p}</option>)}
+            {PLATFORMS.map(p => <option key={p} value={p}>{platformLabel(p)}</option>)}
           </select>
           {platform === 'mastodon' ? (
             <>
@@ -189,7 +191,7 @@ function AccountsTab() {
         <p className="text-[10px] text-zinc-400 mt-1">
           {platform === 'bluesky' && 'Create an app password in Bluesky → Settings → Privacy and security → App passwords. Concord checks it with Bluesky, stores it encrypted, and posts threads for you.'}
           {platform === 'mastodon' && 'In your instance go to Preferences → Development → New application with the write:statuses and read:statuses scopes, then paste its access token. Concord checks it and posts threads for you.'}
-          {!API_PLATFORMS.includes(platform) && `${platform} doesn't let personal accounts post through its API without an approved developer app, so Concord prepares each post for you to copy and paste. It never claims to have posted.`}
+          {!API_PLATFORMS.includes(platform) && `${platformLabel(platform)} doesn't let personal accounts post through its API without an approved developer app, so Concord prepares each post for you to copy and paste. It never claims to have posted.`}
         </p>
         {err && <ErrLine msg={err} />}
       </div>
@@ -198,7 +200,7 @@ function AccountsTab() {
           {accounts.map(a => (
             <li key={a.id} className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/40 px-2.5 py-1.5">
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-zinc-100 truncate">@{a.handle} <span className="text-zinc-400 font-normal">· {a.platform}</span></p>
+                <p className="text-xs font-semibold text-zinc-100 truncate">@{a.handle} <span className="text-zinc-400 font-normal">· {platformLabel(a.platform)}</span></p>
                 <p className="text-[10px] text-zinc-400">{a.publishMode === 'api' ? 'Posts directly' : 'Copy & paste'}</p>
               </div>
               <span className={cn('text-[10px] px-1.5 py-0.5 rounded',
@@ -394,7 +396,7 @@ function CalendarTab() {
                 {c.items.map(it => (
                   <div key={it.id} className="mt-0.5 rounded bg-sky-600/30 px-1 py-0.5">
                     <p className="text-[9px] text-zinc-100 truncate">{it.title}</p>
-                    <p className="text-[8px] text-zinc-400">{new Date(it.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {it.platform}</p>
+                    <p className="text-[8px] text-zinc-400">{new Date(it.scheduledAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {platformLabel(it.platform)}</p>
                   </div>
                 ))}
               </div>
@@ -406,7 +408,7 @@ function CalendarTab() {
   );
 }
 
-/* ───────────────────────── AI Assist ───────────────────────── */
+/* ───────────────────── Hooks & rewrite (rule-based) ───────────────────── */
 function AiTab() {
   const [content, setContent] = useState('');
   const [hooks, setHooks] = useState<Hook[]>([]);
@@ -450,6 +452,7 @@ function AiTab() {
         placeholder="Paste thread text — get a stronger hook or a tighter rewrite…"
         aria-label="Thread text to rewrite"
         className="w-full bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-sm text-zinc-100 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+      <p className="text-[10px] text-zinc-400">These are rule-based templates (hook patterns, tighten, punchier, expand). No AI model writes or rewrites your text.</p>
       <div className="flex flex-wrap gap-1.5">
         <button onClick={suggestHooks} disabled={busy || !content.trim()}
           className="px-2 py-1 text-xs rounded bg-sky-600 hover:bg-sky-500 text-white inline-flex items-center gap-1 disabled:opacity-40">
@@ -640,7 +643,7 @@ function AnalyticsTab({ drafts, onChange }: { drafts: DraftMeta[]; onChange: () 
           <select value={accountId} onChange={e => setAccountId(e.target.value)}
             className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-xs text-zinc-200" aria-label="Account">
             <option value="">— account —</option>
-            {accounts.map(a => <option key={a.id} value={a.id}>@{a.handle} · {a.platform}{a.publishMode === 'api' ? '' : ' (copy & paste)'}</option>)}
+            {accounts.map(a => <option key={a.id} value={a.id}>@{a.handle} · {platformLabel(a.platform)}{a.publishMode === 'api' ? '' : ' (copy & paste)'}</option>)}
           </select>
           <button onClick={publish} disabled={busy} className="px-2 py-1 text-xs rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white inline-flex items-center gap-1">
             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}{accounts.find(a => a.id === accountId)?.publishMode === 'api' ? 'Post thread' : 'Prepare'}
@@ -673,7 +676,7 @@ function AnalyticsTab({ drafts, onChange }: { drafts: DraftMeta[]; onChange: () 
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold text-zinc-100 truncate">{t.title}</p>
                   <p className="text-[10px] text-zinc-400">
-                    @{t.handle} · {t.platform} · {t.postCount} posts
+                    @{t.handle} · {platformLabel(t.platform)} · {t.postCount} posts
                     {t.method === 'api' && t.status === 'published' && ' · posted via API'}
                     {t.postedManually && ' · you posted it'}
                     {t.posts?.[0]?.url && <> · <a href={t.posts[0].url} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">view</a></>}
@@ -753,7 +756,7 @@ function SyncModal({ thread, onClose, onDone }: { thread: PublishedThread; onClo
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
       <div className="w-full max-w-md rounded-lg border border-zinc-800 bg-zinc-950 p-3" onClick={e => e.stopPropagation()} role="button" tabIndex={0} onKeyDown={activateOnEnterOrSpace}>
         <p className="text-sm font-bold text-zinc-100 mb-2">Sync engagement · {thread.title}</p>
-        <p className="text-[10px] text-zinc-400 mb-2">Enter the per-post numbers shown in {thread.platform}&apos;s own analytics.</p>
+        <p className="text-[10px] text-zinc-400 mb-2">Enter the per-post numbers shown in {platformLabel(thread.platform)}&apos;s own analytics.</p>
         <div className="space-y-1 max-h-64 overflow-y-auto">
           {rows.map((row, i) => (
             <div key={i} className="flex items-center gap-1">

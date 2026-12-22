@@ -89,7 +89,9 @@ interface LensCheck {
     nonStub: boolean;
   };
   score: number;
-  tier: 'PRODUCTION-GRADE' | 'SHIPPABLE' | 'STUB';
+  tier: 'PRODUCTION-GRADE' | 'SHIPPABLE' | 'STUB' | 'REDIRECT';
+  /** For tier REDIRECT: the lens the retired route forwards to. */
+  redirectsTo?: string;
 }
 
 function discoverLenses(): string[] {
@@ -153,6 +155,30 @@ function gatherSources(pagePath: string): { sources: Map<string, string>; trunca
   return { sources, truncated };
 }
 
+const REDIRECT_RE = /\b(?:router\.replace|router\.push|redirect|permanentRedirect)\(\s*['"`]\/lenses\/([a-z0-9-]+)[^'"`]*['"`]/;
+
+/**
+ * A retired lens route that only forwards to another lens (e.g. Law, folded
+ * into Chambers at /lenses/legal) has no lens body to grade: scoring it
+ * against the ten experiential checks reports a stub that does not exist.
+ * It counts as REDIRECT only when ALL of these hold, so the exemption can't
+ * be used to hide a real thin lens:
+ *   - page.tsx imports no local file (no lens UI anywhere in its surface);
+ *   - it redirects to a literal /lenses/<target> path;
+ *   - <target> is a different lens that exists, and is graded on its own.
+ * Anything else is graded as a lens, as before.
+ */
+function redirectTarget(lensId: string, sources: Map<string, string>): string | null {
+  if (sources.size !== 1) return null;
+  const src = [...sources.values()][0];
+  const m = REDIRECT_RE.exec(src);
+  if (!m) return null;
+  const target = m[1];
+  if (target === lensId) return null;
+  if (!existsSync(join(LENSES_DIR, target, 'page.tsx'))) return null;
+  return target;
+}
+
 function checkLens(lensId: string): LensCheck {
   const { sources, truncated } = gatherSources(join(LENSES_DIR, lensId, 'page.tsx'));
   const src = [...sources.values()].join('\n');
@@ -171,6 +197,10 @@ function checkLens(lensId: string): LensCheck {
     nonStub: loc >= 100,
   };
   const score = Object.values(checks).filter(Boolean).length;
+  const redirectsTo = redirectTarget(lensId, sources);
+  if (redirectsTo) {
+    return { lensId, loc, filesScanned: sources.size, truncated, checks, score, tier: 'REDIRECT', redirectsTo };
+  }
   const tier = score >= 8 ? 'PRODUCTION-GRADE' : score >= 5 ? 'SHIPPABLE' : 'STUB';
   return { lensId, loc, filesScanned: sources.size, truncated, checks, score, tier };
 }
@@ -185,7 +215,7 @@ if (jsonOutput) {
   process.exit(0);
 }
 
-const tally = { 'PRODUCTION-GRADE': 0, SHIPPABLE: 0, STUB: 0 };
+const tally = { 'PRODUCTION-GRADE': 0, SHIPPABLE: 0, STUB: 0, REDIRECT: 0 };
 for (const r of results) tally[r.tier]++;
 
 console.log('\nProduction-Grade Per-Lens Gate — Sprint 17');
@@ -196,14 +226,16 @@ console.log(`Discovered ${results.length} lenses\n`);
 console.log('Score | Tier              | Lens');
 console.log('------|-------------------|----------------');
 for (const r of results.sort((a, b) => b.score - a.score || a.lensId.localeCompare(b.lensId))) {
-  const tierIcon = r.tier === 'PRODUCTION-GRADE' ? '✓' : r.tier === 'SHIPPABLE' ? '~' : '✗';
-  console.log(`${r.score}/10  | ${tierIcon} ${r.tier.padEnd(16)} | ${r.lensId}`);
+  const tierIcon = r.tier === 'PRODUCTION-GRADE' ? '✓' : r.tier === 'SHIPPABLE' ? '~' : r.tier === 'REDIRECT' ? '→' : '✗';
+  const note = r.tier === 'REDIRECT' ? ` (redirects to ${r.redirectsTo}, graded there)` : '';
+  console.log(`${r.score}/10  | ${tierIcon} ${r.tier.padEnd(16)} | ${r.lensId}${note}`);
 }
 
 console.log('\n' + '═'.repeat(60));
 console.log(`PRODUCTION-GRADE: ${tally['PRODUCTION-GRADE']}`);
 console.log(`SHIPPABLE:        ${tally.SHIPPABLE}`);
 console.log(`STUB:             ${tally.STUB}`);
+console.log(`REDIRECT:         ${tally.REDIRECT}  (retired routes that only forward to another lens; not graded)`);
 console.log('═'.repeat(60));
 
 const truncatedCount = results.filter(r => r.truncated).length;

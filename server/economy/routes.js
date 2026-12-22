@@ -498,7 +498,7 @@ export function registerEconomyRoutes(app, db, opts = {}) {
         });
       }
 
-      if (!result.ok) return res.status(400).json(result);
+      if (!result.ok) return res.status(result.error === "payouts_not_configured" ? 503 : 400).json(result);
       res.json(result);
     } catch (err) {
 
