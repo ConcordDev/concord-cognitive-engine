@@ -67,6 +67,16 @@ Before each public submission, show the version, intended uses and credits, and 
 
 Make the recovery path part of the product: **“Private copy saved. To sell this recording, add permission from the rightsholder.”** Keep the draft and filled fields. Let the creator reuse evidence within its documented scope, see what is pending, and appeal. Use an approved identity check or documented human review, not the opt-in badge. Identity assurance, evidence retention, disputed rights and takedown treatment need policy/legal approval and a staffed review owner before launch. Label a reviewed grant **Distribution permission reviewed**, with its scope; **Identity checked** and **Claim checked** mean different things. A similarity match is not a public badge.
 
+### Music pilot: separate the offer from the purchase
+
+The current [Music release handlers](../server/domains/music-releases.js) show where to test that distinction:
+
+| Boundary today | Required pilot behavior |
+|---|---|
+| `release-publish` checks the uploader of each track and can add `marketplace_sale` to the new release DTU before calling `marketplace.list`. | Check distribution authority for the exact track versions, cover and offered uses before publication. The scope added by the publishing workflow is not independent evidence. If the cover lacks permission, keep the draft private and identify the missing grant. |
+| `release-buy` calls `marketplace.purchaseWithRoyalties` before recording the release owner, granting each track and saving Music state. | Bind one checkout ID to the buyer, accepted price, terms and versioned track list. Interrupt immediately after payment and again midway through track grants. After restart, reconcile against the original transaction and retry only missing grants. Require one charge, one royalty allocation and access to every purchased track. Show pending fulfillment until complete; route unrecoverable failures to refund review. |
+| `library-purchases` filters for published releases, and `release-play` also checks publication status. | Withdraw the offer and restart. A new visitor cannot buy or use the withdrawn preview. A prior buyer can still find the receipt and reopen the purchased version while their grant remains valid. Test a separate rights hold: if playback must stop, retain the receipt and explain the restriction and remedy. |
+
 ### What opening the product feels like
 
 The front shows the work kind, title, credited maker (and “distributed by” if different), what was actually checked, the price and a plain-language license: **“Listen to every track. Stems and remix rights not included.”** Use the real playable preview for locked media, or an authorized excerpt/sample for a document or dataset. One explicit tap plays/opens free or already licensed work; buying shows the total and named rights before confirmation. Honor offers that allow full free streaming with paid upgrades. Never substitute a full master for a missing preview: request a cleared preview before featuring the offer, or state its absence.
