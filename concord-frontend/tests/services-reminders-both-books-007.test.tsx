@@ -85,7 +85,7 @@ vi.mock('framer-motion', () => ({
   useReducedMotion: () => false,
 }));
 
-import ServicesLensPage from '@/app/lenses/services/page';
+import { ServicesWorkspace as ServicesLensPage } from '@/components/services/ServicesWorkspace';
 
 beforeEach(() => { lensRunImpl.mockClear(); });
 

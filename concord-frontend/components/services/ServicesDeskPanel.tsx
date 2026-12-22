@@ -362,7 +362,7 @@ export function ServicesDeskPanel() {
     }, 0);
 
     const noShowRate = (() => {
-      if (appointments.length === 0) return 0;
+      if (appointments.length === 0) return null;
       const noShows = appointments.filter(i => i.meta.status === 'no_show').length;
       return Math.round((noShows / appointments.length) * 100);
     })();
@@ -734,7 +734,7 @@ export function ServicesDeskPanel() {
         </div>
         <div className={ds.panel}>
           <div className="flex items-center gap-2 mb-2"><AlertTriangle className="w-5 h-5 text-red-400" /><span className={ds.textMuted}>No-Show Rate</span></div>
-          <p className={cn('text-3xl font-bold', dashboardStats.noShowRate > 10 ? 'text-red-400' : 'text-white')}>{dashboardStats.noShowRate}%</p>
+          <p className={cn(dashboardStats.noShowRate === null ? 'text-base font-medium text-gray-400' : 'text-3xl font-bold', dashboardStats.noShowRate !== null && dashboardStats.noShowRate > 10 ? 'text-red-400' : 'text-white')}>{dashboardStats.noShowRate === null ? 'No bookings yet' : `${dashboardStats.noShowRate}%`}</p>
           <p className={ds.textMuted}>All-time average</p>
         </div>
         <div className={ds.panel}>
@@ -902,14 +902,14 @@ export function ServicesDeskPanel() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <Activity className="w-5 h-5 text-green-400" />
           <div>
-            <p className="text-lg font-bold text-white">{appointments.filter(a => a.meta.status !== 'cancelled' && a.meta.status !== 'no_show').length}</p>
+            <p className="text-lg font-bold text-white">{appointments.filter(a => a.meta.status !== 'cancelled' && a.meta.status !== 'no_show').length + suiteBookings.filter(b => b.status === 'booked').length}</p>
             <p className="text-xs text-gray-400">Active bookings</p>
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 2 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <TrendingUp className="w-5 h-5 text-blue-400" />
           <div>
-            <p className="text-lg font-bold text-white">{dashboardStats.noShowRate > 0 ? `${(100 - dashboardStats.noShowRate).toFixed(0)}%` : '100%'}</p>
+            <p className="text-lg font-bold text-white">{dashboardStats.noShowRate === null ? 'No bookings yet' : `${(100 - dashboardStats.noShowRate).toFixed(0)}%`}</p>
             <p className="text-xs text-gray-400">Show-up rate</p>
           </div>
         </motion.div>
@@ -1017,7 +1017,9 @@ export function ServicesDeskPanel() {
                       <div className="mt-2 space-y-1 text-sm text-gray-300">
                         <p>{b.service} · {b.staff}</p>
                         <p>{b.date} at {b.time} · {b.duration} min · ${b.price}</p>
-                        <p><span className={ds.badge('purple-400')}>{b.source === 'self-booking' ? 'Self-booking' : b.source === 'waitlist' ? 'Waitlist' : 'Booking grid'}</span></p>
+                        {b.contact?.phone && <p>{b.contact.phone}</p>}
+                        {b.contact?.email && <p className="break-all">{b.contact.email}</p>}
+                        <p><span className={ds.badge('purple-400')}>{b.source === 'booking-link' ? 'Booking link' : b.source === 'self-booking' ? 'Self-booking' : b.source === 'waitlist' ? 'Waitlist' : 'Booking grid'}</span></p>
                       </div>
                     </div>
                   ))}</div>
