@@ -24,7 +24,7 @@ export function dialString(phone: string): string {
   return phone.replace(/[^0-9+]/g, '');
 }
 
-export function CrisisCard({ onDismiss, initialCountry = 'US' }: { onDismiss: () => void; initialCountry?: Country }) {
+export function CrisisCard({ onDismiss, initialCountry = 'US', asked = false }: { onDismiss: () => void; initialCountry?: Country; /** The person pressed Get help now themselves (no risk words were detected). */ asked?: boolean }) {
   const [country, setCountry] = useState<Country>(initialCountry);
   const [line, setLine] = useState<Hotline | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -67,7 +67,7 @@ export function CrisisCard({ onDismiss, initialCountry = 'US' }: { onDismiss: ()
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 font-medium text-emerald-100">
           <HeartHandshake className="h-4 w-4" aria-hidden="true" />
-          It sounds like things are really hard right now.
+          {asked ? 'Help is here whenever you want it.' : 'It sounds like things are really hard right now.'}
         </div>
         <button type="button" onClick={onDismiss} aria-label="Dismiss support card"
           className="rounded p-1 text-emerald-200/80 hover:bg-emerald-900/40">
@@ -75,7 +75,7 @@ export function CrisisCard({ onDismiss, initialCountry = 'US' }: { onDismiss: ()
         </button>
       </div>
       <p id="mh-crisis-card-body" className="mt-2 text-emerald-100/90">
-        You don&apos;t have to go through this alone. What you wrote is saved. If you can, reach out to someone now.
+        {asked ? "You don't have to be in a crisis to call. These lines are free and open now." : "You don't have to go through this alone. What you wrote is saved. If you can, reach out to someone now."}
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1" role="group" aria-label="Country for crisis lines">

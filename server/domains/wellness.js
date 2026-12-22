@@ -60,6 +60,7 @@ function badRangedField(input, key, { min = -1e6, max = 1e6 } = {}) {
 }
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { riskCheck } from "../lib/risk-check.js";
 export default function registerWellnessMacros(_register) {
   _register = guardAnonWrites(_register); // anonymous callers can read, not write (lib/lens-authz.js)
   // Canonical (ctx, input) handlers below read a FLAT body (`input.minutesAsleep`,
@@ -333,7 +334,7 @@ export default function registerWellnessMacros(_register) {
       if (input.note !== undefined) entry.note = String(input.note || '');
       if (input.date !== undefined) entry.date = String(input.date || entry.date);
       saveWell();
-      return { ok: true, result: { entry } };
+      return { ok: true, result: { entry, riskFlag: riskCheck(input.note !== undefined ? entry.note : "").flag } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   }, { note: "edit one of the caller's metric entries (value/note/date)" });
 
@@ -523,7 +524,7 @@ export default function registerWellnessMacros(_register) {
       };
       listWl(s.moods, userId).push(entry);
       saveWell();
-      return { ok: true, result: { entry } };
+      return { ok: true, result: { entry, riskFlag: riskCheck(entry.note).flag } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   }, { note: "log a Daylio-style mood entry with optional activities" });
 
@@ -1056,7 +1057,7 @@ export default function registerWellnessMacros(_register) {
       seq.record++;
       listWl(s.thoughtRecords, userId).push(record);
       saveWell();
-      return { ok: true, result: { record } };
+      return { ok: true, result: { record, riskFlag: riskCheck([record.situation, record.automaticThought, record.evidenceFor, record.evidenceAgainst, record.reframe]).flag } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   }, { note: "create a guided CBT thought record; computes before→after relief" });
 
@@ -1124,7 +1125,7 @@ export default function registerWellnessMacros(_register) {
         ? Math.round(record.intensityBefore - record.intensityAfter)
         : null;
       saveWell();
-      return { ok: true, result: { record } };
+      return { ok: true, result: { record, riskFlag: riskCheck([record.situation, record.automaticThought, record.evidenceFor, record.evidenceAgainst, record.reframe]).flag } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
   }, { note: "edit one of the caller's CBT thought records" });
 

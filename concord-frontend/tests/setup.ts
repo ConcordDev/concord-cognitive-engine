@@ -89,6 +89,8 @@ vi.mock('next/font/google', () => {
     Share_Tech_Mono: face('Share Tech Mono'),
     // Music — Liner Notes (components/music/liner/linerFonts.ts)
     Fraunces: face('Fraunces'),
+    // Mind — The Cairn (components/mind/cairn/cairnFonts.ts)
+    Recursive: face('Recursive'),
     Inter_Tight: face('Inter Tight'),
     IBM_Plex_Mono: face('IBM Plex Mono'),
     // Healthcare — the Medicine Cabinet (components/healthcare/cabinet/cabinetFonts.ts)

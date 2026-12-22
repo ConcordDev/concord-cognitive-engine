@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Wind, Play, Pause, RotateCcw, Loader2 } from 'lucide-react';
+import { Wind, Play, Pause, RotateCcw, Loader2, Maximize2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +27,7 @@ const PHASE_SCALE: Record<string, number> = { inhale: 1, hold: 1, exhale: 0.45 }
 const PHASE_COLOR: Record<string, string> = { inhale: '#34d399', hold: '#a78bfa', exhale: '#60a5fa' };
 
 export function BreathingVisual({ onPractice }: { onPractice?: () => void }) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [pattern, setPattern] = useState<'box' | '478' | 'coherent'>('box');
   const [cycles, setCycles] = useState(6);
   const [spec, setSpec] = useState<BreathSpec | null>(null);
@@ -116,11 +117,15 @@ export function BreathingVisual({ onPractice }: { onPractice?: () => void }) {
   const transitionSec = phase?.sec ?? 1;
 
   return (
-    <div className="rounded-2xl border border-emerald-900/40 bg-gradient-to-b from-emerald-950/20 to-zinc-950/60 p-4">
+    <div ref={rootRef} className="rounded-2xl border border-emerald-900/40 bg-gradient-to-b from-emerald-950/20 to-zinc-950/60 p-4 overflow-y-auto">
       <div className="flex items-center gap-2 mb-3">
         <Wind className="w-4 h-4 text-emerald-300" />
         <h3 className="text-sm font-bold text-zinc-100">Animated Breathing</h3>
         <span className="text-[11px] text-zinc-400">{spec.name}</span>
+        <button type="button" onClick={() => { void rootRef.current?.requestFullscreen?.(); }}
+          className="ml-auto min-h-[44px] min-w-[44px] grid place-items-center text-zinc-300" aria-label="Full screen">
+          <Maximize2 className="w-4 h-4" />
+        </button>
       </div>
 
       <div className="flex flex-wrap gap-1.5 mb-3">
