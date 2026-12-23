@@ -916,7 +916,9 @@ export const LENS_MANIFESTS: LensManifest[] = [
     artifacts: ['listing', 'purchase', 'review', 'license', 'provenance_record'],
     macros: { list: 'lens.marketplace.list', get: 'lens.marketplace.get', create: 'lens.marketplace.create', update: 'lens.marketplace.update', delete: 'lens.marketplace.delete', run: 'lens.marketplace.run', export: 'lens.marketplace.export' },
     exports: ['json', 'csv', 'pdf'],
-    actions: ['buy', 'sell', 'review', 'verify_artifact_hash', 'issue_license', 'distribute_royalties', 'validate_listing', 'provenance_check'],
+    // Market Hall (2026-12-23): money is off — no buy/checkout/royalty
+    // actions are offered while purchases are closed.
+    actions: ['list', 'publish', 'review', 'validate_listing', 'provenance_check'],
     category: 'finance',
     dataTier: 'REAL_LIVE',
     // 'market:trade' dropped 2026-07-25 (dead-subscription audit, Class D):
@@ -925,14 +927,14 @@ export const LENS_MANIFESTS: LensManifest[] = [
     realtimeEvents: ['marketplace:purchase', 'market:listing', 'creative_registry:update'],
     emptyState: {
       headline: 'No listings yet.',
-      caption: 'List a DTU you minted, or browse what creators have published. Royalty cascade pays ancestors automatically.',
-      firstActionLabel: 'List your first DTU',
+      caption: 'Purchases are not open yet — listings and orders are a record here. Free listings stay free.',
+      firstActionLabel: 'Make a draft listing',
     },
     firstRunGuide: {
       steps: [
-        { caption: 'The creator grid puts artwork up front. Click any tile for provenance + price + license terms.' },
-        { caption: 'Buying mints a license + cascades royalties up the lineage chain (95% to creators, 30% cap to ancestors, seller keeps ≥64.54%).' },
-        { caption: 'Selling: hit the "Mint" action on any DTU you own and set a tier price. Citations from your DTU pay you forever.' },
+        { caption: 'The hall arcade shows published listings on stall shelves. Drafts stay in the back room with no public views.' },
+        { caption: 'Purchases are not open yet — there is no cart or checkout, and no amounts are shown. Free listings stay free.' },
+        { caption: 'A listing goes on the shelf only when publishing is confirmed. Orders are records of sales you handled offline.' },
       ],
     },
   },
