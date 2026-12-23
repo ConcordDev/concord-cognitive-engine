@@ -23,8 +23,8 @@ export interface ClimateShellProps {
   ytdScope1: number;
   ytdScope2: number;
   ytdScope3: number;
-  lastYearTotal: number;
-  yoyPct: number;
+  priorSamePeriodTonnes?: number;
+  yoyPct: number | null;
   activityCount: number;
   supplierCount: number;
   supplierResponseRate: number;
@@ -32,8 +32,7 @@ export interface ClimateShellProps {
   activeTargets: number;
   activeProjects: number;
   recsRetiredMwh: number;
-  offsetsRetiredTonnes: number;
-  netEmissionsTonnes: number;
+  creditsRetiredThisYearTonnes: number;
   scopeMonthly?: Array<{ month: string; scope1: number; scope2: number; scope3: number }>;
   topTargets?: Array<{ id: string; name: string; baseYear: number; targetYear: number; reductionPct: number; onTrack: boolean; achievedPct: number; expectedPct: number }>;
   className?: string;
@@ -42,24 +41,23 @@ export interface ClimateShellProps {
 export function ClimateShell({
   currentYear, ytdTotalCo2eTonnes, ytdScope1, ytdScope2, ytdScope3,
   yoyPct, supplierCount, supplierResponseRate, supplierReportedTonnes,
-  activeTargets, activeProjects, recsRetiredMwh, offsetsRetiredTonnes,
-  netEmissionsTonnes,
+  activeTargets, activeProjects, recsRetiredMwh, creditsRetiredThisYearTonnes,
   scopeMonthly = [], topTargets = [], className,
 }: ClimateShellProps) {
   const total = Math.max(0.01, ytdTotalCo2eTonnes);
   const s1Pct = (ytdScope1 / total) * 100;
   const s2Pct = (ytdScope2 / total) * 100;
   const s3Pct = (ytdScope3 / total) * 100;
-  const yoyDown = yoyPct < 0;
+  const yoyDown = (yoyPct ?? 0) < 0;
   return (
     <div className={cn('flex flex-col gap-3 p-4 bg-[#0d1117] text-gray-100', className)}>
       {/* Metric strip */}
       <div className="grid grid-cols-5 gap-2">
-        <Metric icon={Leaf} label={`${currentYear} YTD`} value={`${ytdTotalCo2eTonnes.toLocaleString(undefined, { maximumFractionDigits: 0 })} tCO₂e`} caption={`${yoyDown ? '↓' : '↑'} ${Math.abs(yoyPct).toFixed(1)}% YoY`} tone={yoyDown ? 'emerald' : 'rose'} />
+        <Metric icon={Leaf} label={`${currentYear} YTD`} value={`${ytdTotalCo2eTonnes.toLocaleString(undefined, { maximumFractionDigits: 0 })} tCO₂e`} caption={yoyPct == null ? 'gross · no like-for-like YoY yet' : `${yoyDown ? '↓' : '↑'} ${Math.abs(yoyPct).toFixed(1)}% vs same dates last year`} tone={yoyDown ? 'emerald' : 'rose'} />
         <Metric icon={Factory} label="Scope 1" value={`${ytdScope1.toFixed(0)} t`} caption={`${s1Pct.toFixed(0)}% of total`} tone="rose" />
         <Metric icon={Zap} label="Scope 2" value={`${ytdScope2.toFixed(0)} t`} caption={`${s2Pct.toFixed(0)}% of total`} tone="amber" />
         <Metric icon={Plane} label="Scope 3" value={`${ytdScope3.toFixed(0)} t`} caption={`${s3Pct.toFixed(0)}% of total`} tone="cyan" />
-        <Metric icon={Leaf} label="Net after offsets" value={`${netEmissionsTonnes.toFixed(0)} t`} caption={`${offsetsRetiredTonnes.toFixed(0)} t retired`} tone="emerald" />
+        <Metric icon={Leaf} label="Credits retired (separate)" value={`${creditsRetiredThisYearTonnes.toFixed(0)} t`} caption="reported separately, never subtracted" tone="emerald" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -160,8 +158,8 @@ export function ClimateShell({
                 <div className="text-lg font-mono tabular-nums text-emerald-300">{recsRetiredMwh.toFixed(0)} MWh</div>
               </div>
               <div className="rounded bg-white/[0.03] p-2">
-                <div className="text-[10px] uppercase tracking-wider text-amber-300">Offsets retired</div>
-                <div className="text-lg font-mono tabular-nums text-amber-300">{offsetsRetiredTonnes.toFixed(0)} t</div>
+                <div className="text-[10px] uppercase tracking-wider text-amber-300">Credits retired this year (separate, never subtracted)</div>
+                <div className="text-lg font-mono tabular-nums text-amber-300">{creditsRetiredThisYearTonnes.toFixed(0)} t</div>
               </div>
             </div>
           </section>

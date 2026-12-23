@@ -778,7 +778,7 @@ function EnvironmentPreview() {
         const enriched: Array<Record<string, unknown>> = [];
         for (const tgt of list.slice(0, 3)) {
           const p = await lensRun({ domain: 'environment', action: 'targets-progress', input: { id: tgt.id } }).catch(() => null);
-          const prog = p?.data?.result as { reductionAchievedPct?: number; expectedReductionPct?: number; onTrack?: boolean } | undefined;
+          const prog = p?.data?.result as { reductionAchievedPct?: number; expectedReductionPct?: number; onTrack?: boolean | null } | undefined;
           enriched.push({ ...tgt, achievedPct: prog?.reductionAchievedPct || 0, expectedPct: prog?.expectedReductionPct || 0, onTrack: prog?.onTrack || false });
         }
         setTargets(enriched);
@@ -794,8 +794,8 @@ function EnvironmentPreview() {
       ytdScope1={(d?.ytdScope1 as number) || 0}
       ytdScope2={(d?.ytdScope2 as number) || 0}
       ytdScope3={(d?.ytdScope3 as number) || 0}
-      lastYearTotal={(d?.lastYearTotal as number) || 0}
-      yoyPct={(d?.yoyPct as number) || 0}
+      priorSamePeriodTonnes={(d?.priorSamePeriodTonnes as number) || 0}
+      yoyPct={(d?.yoyPct as number | null) ?? null}
       activityCount={(d?.activityCount as number) || 0}
       supplierCount={(d?.supplierCount as number) || 0}
       supplierResponseRate={(d?.supplierResponseRate as number) || 0}
@@ -803,8 +803,7 @@ function EnvironmentPreview() {
       activeTargets={(d?.activeTargets as number) || 0}
       activeProjects={(d?.activeProjects as number) || 0}
       recsRetiredMwh={(d?.recsRetiredMwh as number) || 0}
-      offsetsRetiredTonnes={(d?.offsetsRetiredTonnes as number) || 0}
-      netEmissionsTonnes={(d?.netEmissionsTonnes as number) || 0}
+      creditsRetiredThisYearTonnes={(d?.creditsRetiredThisYearTonnes as number) || 0}
       topTargets={targets.map(t => ({
         id: String(t.id || ''),
         name: String(t.name || ''),

@@ -5,7 +5,7 @@ import { Zap, Plus, Loader2, Award } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
-interface REC { id: string; mwh: number; tech: string; vintage: string; registry: string; certificateNumber: string; pricePerMwhUsd: number; status: 'purchased' | 'retired'; retiredAt: string | null; retirementReason?: string; purchasedAt: string }
+interface REC { id: string; mwh: number; tech: string; vintage: string; registry: string; certificateNumber: string; pricePerMwhUsd: number; status: 'recorded' | 'retired'; retiredAt: string | null; retirementReason?: string; purchasedAt: string }
 
 export function RECsLedger() {
   const [recs, setRecs] = useState<REC[]>([]);
@@ -33,7 +33,7 @@ export function RECsLedger() {
   }
 
   async function retire(id: string) {
-    const reason = prompt('Retirement reason (e.g. Scope 2 market-based)?') || 'voluntary';
+    const reason = prompt('Retirement reason (recorded by you, not checked)?') || 'voluntary';
     try {
       const r = await lensRun({ domain: 'environment', action: 'recs-retire', input: { id, reason } });
       if (r.data?.ok === false) alert(r.data?.error);
@@ -61,7 +61,7 @@ export function RECsLedger() {
           <option>WREGIS</option><option>M-RETS</option><option>PJM-GATS</option><option>NEPOOL-GIS</option><option>ERCOT</option><option>NAR</option>
         </select>
         <input type="number" step="0.01" value={form.pricePerMwhUsd} onChange={e => setForm({ ...form, pricePerMwhUsd: e.target.value })} placeholder="$/MWh" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-        <button onClick={purchase} className="px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400 inline-flex items-center justify-center gap-1"><Plus className="w-3 h-3" />Log purchase</button>
+        <button onClick={purchase} className="px-3 py-1.5 text-xs rounded bg-amber-500 text-black font-bold hover:bg-amber-400 inline-flex items-center justify-center gap-1"><Plus className="w-3 h-3" />Record REC purchase made elsewhere</button>
         <input value={form.certificateNumber} onChange={e => setForm({ ...form, certificateNumber: e.target.value })} placeholder="Certificate # from your tracking registry (optional)" className="col-span-full px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
         <p className="col-span-full text-[10px] text-gray-400">Concord does not sell or verify RECs. Log certificates you bought elsewhere; entries are self-reported.</p>
       </div>
@@ -69,7 +69,7 @@ export function RECsLedger() {
         {loading ? (
           <div className="flex items-center justify-center py-6 text-xs text-gray-400"><Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading…</div>
         ) : recs.length === 0 ? (
-          <div className="px-3 py-10 text-center text-xs text-gray-400"><Zap className="w-6 h-6 mx-auto mb-2 opacity-30" />No RECs yet. Buy and retire RECs to reduce market-based Scope 2 emissions.</div>
+          <div className="px-3 py-10 text-center text-xs text-gray-400"><Zap className="w-6 h-6 mx-auto mb-2 opacity-30" />No RECs recorded yet. Record RECs bought elsewhere — reported alongside Scope 2; no market-based Scope 2 total is computed from them.</div>
         ) : (
           <ul className="divide-y divide-white/5">
             {recs.map(r => (
@@ -80,7 +80,7 @@ export function RECsLedger() {
                   <div className="text-[10px] text-gray-400">{r.mwh.toFixed(0)} MWh · {r.tech} · {r.registry} · vintage {r.vintage}{r.retirementReason && ` · ${r.retirementReason}`}</div>
                 </div>
                 {r.pricePerMwhUsd > 0 && <span className="text-[10px] text-gray-400 font-mono">${(r.mwh * r.pricePerMwhUsd).toFixed(0)}</span>}
-                {r.status === 'purchased' ? (
+                {r.status !== 'retired' ? (
                   <button onClick={() => retire(r.id)} className="px-2 py-0.5 text-[10px] rounded bg-emerald-500/30 text-emerald-300 hover:bg-emerald-500/50">Retire</button>
                 ) : (
                   <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">retired</span>

@@ -107,7 +107,7 @@ describe("environment — EPA emission factors (exact published constants)", () 
   it("emission-factors-list: scope-2 electricity factors are catalogued", async () => {
     const r = await lensRun("environment", "emission-factors-list", {});
     assert.equal(r.ok, true);
-    assert.ok(r.result.factors.some((f) => f.key === "electricity_kwh_us_avg" && f.co2e === 0.371));
+    assert.ok(r.result.factors.some((f) => f.key === "electricity_kwh_us_avg" && f.co2e === 0.375)); // eGRID2022 US total-output CO2e 827.5 lb/MWh (corrected 2026-12-23; was 0.371)
     assert.ok(r.result.scopes.scope2 >= 1);
   });
 });
@@ -116,13 +116,13 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("environment-crud"); });
 
-  it("activities-log: 1000 kWh US-avg electricity = 0.371 t CO2e; reads back in list", async () => {
+  it("activities-log: 1000 kWh US-avg electricity = 0.375 t CO2e; reads back in list", async () => {
     const log = await lensRun("environment", "activities-log", {
       params: { factorKey: "electricity_kwh_us_avg", amount: 1000, date: "2026-03-01", facility: "HQ" },
     }, ctx);
     assert.equal(log.ok, true);
-    assert.equal(log.result.activity.co2eKg, 371);       // 1000 × 0.371
-    assert.equal(log.result.activity.co2eTonnes, 0.37);  // 371/1000 rounded
+    assert.equal(log.result.activity.co2eKg, 375);       // 1000 × 0.375 (eGRID2022)
+    assert.equal(log.result.activity.co2eTonnes, 0.38);  // 375/1000 rounded
     assert.equal(log.result.activity.scope, 2);
     const id = log.result.activity.id;
 
@@ -154,11 +154,12 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
   });
 
   it("footprint-breakdown: per-scope rollup matches the logged activity for the year", async () => {
-    // the 2026 electricity activity logged above (0.37 t, scope 2) is the only 2026 row
+    // the 2026 electricity activity logged above (0.38 t at the corrected
+    // eGRID2022 US factor 0.375, scope 2) is the only 2026 row
     const r = await lensRun("environment", "footprint-breakdown", { params: { year: "2026" } }, ctx);
     assert.equal(r.ok, true);
-    assert.equal(r.result.byScope.scope2, 0.37);
-    assert.equal(r.result.totalTonnes, 0.37);
+    assert.equal(r.result.byScope.scope2, 0.38);
+    assert.equal(r.result.totalTonnes, 0.38);
     assert.equal(r.result.scopeShare.scope2, 100);       // sole contributor this year
   });
 
@@ -177,7 +178,7 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
     assert.equal(r.result.errorCount, 2);
     assert.equal(r.result.totalTonnesImported, 1.02);
     assert.ok(r.result.errors.some((e) => e.error.includes("unknown factor key")));
-    assert.ok(r.result.errors.some((e) => e.error.includes("date must be YYYY-MM-DD")));
+    assert.ok(r.result.errors.some((e) => e.error.includes("real calendar date"))); // date validation wording, 2026-12-23
   });
 
   it("scenario-model: a 100 t/yr project on a flat 1000 t baseline cuts the final year by 10%", async () => {
@@ -197,7 +198,7 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
     const buy = await lensRun("environment", "recs-purchase", { params: { mwh: 50, tech: "wind", registry: "WREGIS" } }, ctx);
     assert.equal(buy.ok, true);
     assert.equal(buy.result.rec.mwh, 50);
-    assert.equal(buy.result.rec.status, "purchased");
+    assert.equal(buy.result.rec.status, "recorded"); // record-only purchase (2026-12-23)
     const id = buy.result.rec.id;
 
     const retire = await lensRun("environment", "recs-retire", { params: { id } }, ctx);
@@ -273,8 +274,9 @@ describe("environment — targets / projects / RECs / offsets lifecycle (shared 
   before(async () => { ctx = await depthCtx("environment-lifecycle"); });
 
   it("targets-create then targets-list returns it; targets-progress computes on-track against a base year", async () => {
-    // base 2020, target 2030, 50% reduction off 1000t. With no current-year activity,
-    // currentEmissions = 0, so reductionAchieved = 100% which beats expected → onTrack.
+    // Updated 2026-12-23: no base-year logged activity means no
+    // like-for-like comparison, so no on-track verdict is manufactured
+    // from a partial year vs a full-year entered baseline.
     const t = await lensRun("environment", "targets-create", {
       params: { name: "Track-50", baseYear: 2020, targetYear: 2030, baseCo2eTonnes: 1000, reductionPct: 50, scopes: [1, 2] },
     }, ctx);
@@ -288,8 +290,9 @@ describe("environment — targets / projects / RECs / offsets lifecycle (shared 
     assert.equal(prog.ok, true);
     assert.equal(prog.result.target.id, id);
     assert.equal(prog.result.currentEmissions, 0);          // no current-year activity in this ctx
-    assert.equal(prog.result.reductionAchievedPct, 100);    // (1000−0)/1000*100
-    assert.equal(prog.result.onTrack, true);
+    assert.equal(prog.result.reductionAchievedPct, null);   // not like-for-like → no %
+    assert.equal(prog.result.onTrack, null);
+    assert.equal(prog.result.comparison.likeForLike, false);
     assert.equal(prog.result.gapToTarget, -500);            // 0 − 500 target
   });
 
@@ -338,7 +341,7 @@ describe("environment — targets / projects / RECs / offsets lifecycle (shared 
     assert.equal(buy.ok, true);
     assert.equal(buy.result.rec.tech, "solar");
     assert.equal(buy.result.rec.registry, "M-RETS");
-    assert.equal(buy.result.rec.status, "purchased");
+    assert.equal(buy.result.rec.status, "recorded"); // record-only purchase (2026-12-23)
 
     const list = await lensRun("environment", "recs-list", {}, ctx);
     assert.ok(list.result.recs.some((x) => x.id === buy.result.rec.id));
@@ -361,7 +364,7 @@ describe("environment — targets / projects / RECs / offsets lifecycle (shared 
     }, ctx);
     assert.equal(buy.ok, true);
     assert.equal(buy.result.offset.tonnes, 100);
-    assert.equal(buy.result.offset.status, "purchased");
+    assert.equal(buy.result.offset.status, "recorded"); // record-only purchase (2026-12-23)
     const id = buy.result.offset.id;
 
     const list = await lensRun("environment", "offsets-list", {}, ctx);
@@ -388,7 +391,7 @@ describe("environment — targets / projects / RECs / offsets lifecycle (shared 
   });
 });
 
-describe("environment — activity verification + audit trail + reporting (shared ctx)", () => {
+describe("environment — activity self-review + audit trail + reporting (shared ctx)", () => {
   let ctx;
   let activityId;
   before(async () => {
@@ -403,37 +406,38 @@ describe("environment — activity verification + audit trail + reporting (share
     }, ctx);
   });
 
-  it("activity-set-verification: logs the status transition into the activity audit trail; rejects a bad status", async () => {
+  it("activity-set-verification: self-review transition into the audit trail; rejects a bad status", async () => {
+    // Updated 2026-12-23: legacy "verified" input lands as
+    // self_reviewed — Concord does not verify records.
     const v = await lensRun("environment", "activity-set-verification", {
-      params: { id: activityId, status: "verified", verifier: "Auditor Co", note: "matched fuel receipts" },
+      params: { id: activityId, status: "verified", note: "matched fuel receipts" },
     }, ctx);
     assert.equal(v.ok, true);
-    assert.equal(v.result.activity.verificationStatus, "verified");
-    assert.equal(v.result.activity.verifier, "Auditor Co");
+    assert.equal(v.result.activity.reviewStatus, "self_reviewed");
     assert.ok(Array.isArray(v.result.activity.auditTrail));
     const last = v.result.activity.auditTrail[v.result.activity.auditTrail.length - 1];
-    assert.equal(last.action, "verification_change");
-    assert.equal(last.from, "unverified");
-    assert.equal(last.to, "verified");
+    assert.equal(last.action, "review_change");
+    assert.equal(last.from, "not_reviewed");
+    assert.equal(last.to, "self_reviewed");
 
     const bad = await lensRun("environment", "activity-set-verification", { params: { id: activityId, status: "wibble" } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.match(bad.result.error, /status must be unverified/);
+    assert.match(bad.result.error, /status must be not_reviewed/);
 
     const noAct = await lensRun("environment", "activity-set-verification", { params: { id: "env-nope", status: "verified" } }, ctx);
     assert.equal(noAct.result.ok, false);
     assert.match(noAct.result.error, /activity not found/);
   });
 
-  it("audit-trail: surfaces the logged + verification events and a status rollup", async () => {
+  it("audit-trail: surfaces the logged + review events and a status rollup", async () => {
     const r = await lensRun("environment", "audit-trail", {}, ctx);
     assert.equal(r.ok, true);
     assert.equal(r.result.totalActivities, 2);
-    // the verified diesel row contributes a 'logged' event AND a 'verification_change' event
+    // the self-reviewed diesel row contributes a 'logged' event AND a 'review_change' event
     assert.ok(r.result.events.some((e) => e.action === "logged" && e.activityId === activityId));
-    assert.ok(r.result.events.some((e) => e.action === "verification_change" && e.to === "verified"));
-    assert.equal(r.result.statusRollup.verified, 1);
-    assert.equal(r.result.statusRollup.unverified, 1);
+    assert.ok(r.result.events.some((e) => e.action === "review_change" && e.to === "self_reviewed"));
+    assert.equal(r.result.statusRollup.self_reviewed, 1);
+    assert.equal(r.result.statusRollup.not_reviewed, 1);
   });
 
   it("audit-trail: scoped to a single activity id; unknown id is rejected", async () => {
@@ -453,14 +457,14 @@ describe("environment — activity verification + audit trail + reporting (share
     const y2025 = r.result.series.find((row) => row.year === "2025");
     assert.ok(y2024);
     assert.ok(y2025);
-    // diesel 200gal × 10.21 = 2042 kg = 2.04 t; electricity 1000kWh × 0.371 = 0.371 t = 0.37 t
+    // diesel 200gal × 10.21 = 2042 kg = 2.04 t; electricity 1000kWh × 0.375 = 0.38 t (eGRID2022)
     assert.equal(y2024.actual, 2.04);
-    assert.equal(y2025.actual, 0.37);
-    // YoY 2024→2025: (0.37 − 2.04)/2.04 × 100 ≈ −81.86
-    assert.equal(y2025.yoyPct, -81.86);
+    assert.equal(y2025.actual, 0.38);
+    // YoY 2024→2025: (0.38 − 2.04)/2.04 × 100 ≈ −81.37
+    assert.equal(y2025.yoyPct, -81.37);
   });
 
-  it("inventory-report: GHG-Protocol report rolls scope totals + net of retired offsets", async () => {
+  it("inventory-report: GHG-Protocol report rolls gross scope totals; credits separate, never netted", async () => {
     const r = await lensRun("environment", "inventory-report", { params: { year: "2024", organization: "Plant A Inc" } }, ctx);
     assert.equal(r.ok, true);
     const rep = r.result.report;
@@ -471,31 +475,35 @@ describe("environment — activity verification + audit trail + reporting (share
     assert.equal(rep.scopes.scope1.totalTonnes, 2.04);
     assert.equal(rep.scopes.scope1.lineItemCount, 1);
     assert.equal(rep.summary.grossEmissionsTonnes, 2.04);
-    assert.equal(rep.summary.netEmissionsTonnes, 2.04);   // no retired offsets in this ctx
-    assert.equal(rep.summary.verifiedLineItems, 1);       // the diesel row was verified above
-    assert.equal(rep.summary.verifiedPct, 100);
+    assert.equal("netEmissionsTonnes" in rep.summary, false); // credits never subtracted (2026-12-23)
+    assert.equal(rep.summary.selfReviewedLineItems, 1);       // the diesel row was self-reviewed above
+    assert.equal(rep.summary.selfReviewedPct, 100);
   });
 });
 
 describe("environment — activities-delete round-trip", () => {
-  it("activities-delete removes a logged activity; deleting again reports not-found", async () => {
+  it("activities-delete voids a logged activity (kept, marked); voiding again is refused", async () => {
+    // Updated 2026-12-23: delete no longer makes a record vanish —
+    // it voids it, kept in list + audit, excluded from totals.
     const ctx = await depthCtx("environment-delete");
     const log = await lensRun("environment", "activities-log", {
       params: { factorKey: "diesel_gallon", amount: 10, date: "2026-01-01" },
     }, ctx);
     const id = log.result.activity.id;
 
-    const del = await lensRun("environment", "activities-delete", { params: { id } }, ctx);
+    const del = await lensRun("environment", "activities-delete", { params: { id, reason: "entered twice" } }, ctx);
     assert.equal(del.ok, true);
-    assert.equal(del.result.deleted, true);
+    assert.equal(del.result.voided, true);
     assert.equal(del.result.id, id);
 
     const list = await lensRun("environment", "activities-list", {}, ctx);
-    assert.ok(!list.result.activities.some((a) => a.id === id));
+    const kept = list.result.activities.find((a) => a.id === id);
+    assert.ok(kept, "voided record is kept, not vanished");
+    assert.equal(kept.status, "void");
 
     const again = await lensRun("environment", "activities-delete", { params: { id } }, ctx);
     assert.equal(again.result.ok, false);
-    assert.match(again.result.error, /activity not found/);
+    assert.match(again.result.error, /already void/);
   });
 });
 
