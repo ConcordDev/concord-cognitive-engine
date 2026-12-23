@@ -54,6 +54,12 @@ vi.mock('next/font/google', () => {
     Gloock: face('Gloock'),
     Onest: face('Onest'),
     Geist_Mono: face('Geist Mono'),
+    // Sports — the Hand-Turned Scoreboard (components/sports/app/shell/scoreboardFonts.ts)
+    Sofia_Sans: face('Sofia Sans'),
+    Sofia_Sans_Condensed: face('Sofia Sans Condensed'),
+    Sofia_Sans_Extra_Condensed: face('Sofia Sans Extra Condensed'),
+    // Sports — team pages (components/sports/app/team/teamFonts.ts)
+    Graduate: face('Graduate'),
     // Board — the Cork Wall (components/board/wall/wallFonts.ts)
     Reenie_Beanie: face('Reenie Beanie'),
     Nunito_Sans: face('Nunito Sans'),
@@ -100,6 +106,9 @@ vi.mock('next/font/google', () => {
     Geist_Mono: face('Geist Mono'),
     // News — The Situation Room (components/news/room/roomFonts.ts)
     Barlow: face('Barlow'),
+    Saira_Condensed: face('Saira Condensed'),
+    Albert_Sans: face('Albert Sans'),
+    Spline_Sans_Mono: face('Spline Sans Mono'),
     Barlow_Condensed: face('Barlow Condensed'),
     Azeret_Mono: face('Azeret Mono'),
     // Market — The Auction House (components/market/house/houseFonts.ts)
@@ -122,6 +131,11 @@ vi.mock('next/font/google', () => {
     Sometype_Mono: face('Sometype Mono'),
     // Operations — the Departure Board (components/operations/app/departureFonts.ts)
     Archivo_Narrow: face('Archivo Narrow'),
+    // Fitness, Paper, Finance and Welding looks (components/lens/skins/*.ts)
+    Anton: face('Anton'),
+    Rubik: face('Rubik'),
+    Roboto_Mono: face('Roboto Mono'),
+    Besley: face('Besley'),
   };
 });
 

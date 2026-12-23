@@ -36,11 +36,11 @@ export default function PublicInvitePage() {
     try {
       const res = await fetch(`/api/calendar/invite/${encodeURIComponent(token)}`);
       const data = await res.json();
-      if (!res.ok || !data.ok) { setError(data.error || 'This invite link is not valid.'); return; }
-      setEvent(data.result.event);
-      setGuest(data.result.invite?.guest || '');
-      setRsvp(data.result.invite?.rsvp || 'pending');
-      setRespondedAt(data.result.invite?.respondedAt || null);
+      if (!res.ok || !data.ok || !data.result?.event) { setError(data.error || 'This invite link is not valid.'); return; }
+      setEvent(data.result?.event);
+      setGuest(data.result?.invite?.guest || '');
+      setRsvp(data.result?.invite?.rsvp || 'pending');
+      setRespondedAt(data.result?.invite?.respondedAt || null);
     } catch { setError('Network error. Please try again.'); }
     finally { setLoading(false); }
   }, [token]);
@@ -55,9 +55,9 @@ export default function PublicInvitePage() {
         body: JSON.stringify({ rsvp: value }),
       });
       const data = await res.json();
-      if (!res.ok || !data.ok) { setError(data.error || 'Your answer could not be saved.'); return; }
-      setRsvp(data.result.invite.rsvp);
-      setRespondedAt(data.result.invite.respondedAt || null);
+      if (!res.ok || !data.ok || !data.result?.invite) { setError(data.error || 'Your answer could not be saved.'); return; }
+      setRsvp(data.result?.invite?.rsvp);
+      setRespondedAt(data.result?.invite?.respondedAt || null);
     } catch { setError('Network error. Please try again.'); }
     finally { setBusy(false); }
   }

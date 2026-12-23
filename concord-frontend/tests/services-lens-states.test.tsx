@@ -122,7 +122,7 @@ vi.mock('lucide-react', async (importOriginal) => {
   });
 });
 
-import ServicesLensPage from '@/app/lenses/services/page';
+import { ServicesWorkspace as ServicesLensPage } from '@/components/services/ServicesWorkspace';
 import { lensRun } from '@/lib/api/client';
 
 const lensRunMock = vi.mocked(lensRun);

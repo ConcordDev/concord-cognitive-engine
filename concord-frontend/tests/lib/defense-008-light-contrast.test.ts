@@ -5,11 +5,8 @@
  * light" half does NOT reproduce — surfaces render light (#fafafa page).
  * The secondary-text half REPRODUCES:
  *   - "No brief open." description paragraph: #a1a1aa on #fafafa = 2.46:1
- *   - data-tier banner bold text: #065f46 on sage #97a8a4 = 3.09:1
- *     (confirms the filed 3.11:1 within 0.02)
- *   - data-tier banner regular text: ~#576e4e on #97a8a4 = 2.26:1
- *   - "Workspace" pill (DepthBadge, live tone): #fafafa on #657e78 = 4.18:1
- * Top-bar "Defense" label passes (4.63:1); no fix needed there.
+ *   - the live data-tier banner and pill it also covered are gone
+ *     (2026-12-22); only the simulated-lens notice remains
  *
  * These pins read app/globals.css and the DepthBadge source the way the
  * browser cascade does and compute WCAG ratios — no guessing, no pixels.
@@ -62,28 +59,11 @@ describe('FIX-defense-008 light-theme secondary text', () => {
     expect(ratio!).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('light-theme banner text clears AA on the banner sage (data-tier banner)', () => {
-    // DepthTierBanner live tone: bg-emerald-950/40 (unflipped) over the
-    // #fafafa page = #97a8a4; text is text-emerald-100, light #065f46 = 3.09:1.
-    // A banner-specific light rule (if present) wins the cascade over the
-    // global emerald-100 rule; otherwise the global rule governs.
-    const bannerRule = /\.depth-tier-banner[^{]*\{[^}]*color:\s*(#[0-9a-f]{6})/i.exec(css);
-    const text = bannerRule ? bannerRule[1].toLowerCase() : lightTextColor('text-emerald-100');
-    const bg = over('#022c22', 0.4, '#fafafa');
-    expect(bg).toBe('#97a8a4');
-    const ratio = contrastRatio(text, bg);
-    expect(ratio).not.toBeNull();
-    expect(ratio!).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it('light-theme Workspace pill clears AA (DepthBadge, live tone)', () => {
-    // Pill bg is bg-emerald-950/60 (unflipped) over #fafafa = #657e78;
-    // pill text measured white #fafafa = 4.18:1. The tone class carries the
-    // opacity; the cure darkens the pill bg (higher opacity) so white clears.
-    const tone = /live:\s*'bg-emerald-950\/(\d+)\s+text-emerald-200/.exec(badge);
-    if (!tone) throw new Error('live DepthBadge tone class not found');
-    const bg = over('#022c22', Number(tone[1]) / 100, '#fafafa');
-    const ratio = contrastRatio('#fafafa', bg);
+  it('light-theme simulated-lens notice clears AA on its amber bar', () => {
+    const tone = /'bg-amber-950\/(\d+)\s+text-amber-100/.exec(badge);
+    const rule = /\[data-theme="light"\] \.depth-tier-banner[^{]*\{[^}]*color:\s*(#[0-9a-f]{6})/i.exec(css);
+    if (!tone || !rule) throw new Error('notice tone or light rule not found');
+    const ratio = contrastRatio(rule[1].toLowerCase(), over('#451a03', Number(tone[1]) / 100, '#fafafa'));
     expect(ratio).not.toBeNull();
     expect(ratio!).toBeGreaterThanOrEqual(4.5);
   });

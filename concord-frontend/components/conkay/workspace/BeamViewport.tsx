@@ -7,7 +7,7 @@
  * elements the FEA model uses (one per solver member).
  *
  * Its look is a pure function of real state:
- *  - unsolved / inputs edited since the solve → an open cyan wireframe;
+ *  - unsolved / inputs edited since the solve → an open steel wireframe;
  *  - a solve returns → the beam "materialises" (fill rises from wire to
  *    solid) coloured by each member's utilization exactly as
  *    engineering.beamStudy returned it; members over 100 % get red edges;
@@ -60,7 +60,7 @@ interface Props {
   callouts?: BeamCallouts | null;
 }
 
-const ARC = '#59e3ff';
+const ARC = '#c7d0db'; // Proving Ground steel; orange is load/active only
 const ARC_EDGE = '#9af1ff';
 const FAIL = '#ff4f61';
 const LOAD = '#ffb547';
@@ -372,7 +372,7 @@ export default function BeamViewport({ dims, support, utilization, view, display
         <OrbitControls makeDefault enableDamping dampingFactor={0.12} minDistance={1.2} maxDistance={30} />
         <CameraRig view={view} radius={radius} shiftX={shiftX} />
         <GizmoHelper alignment="bottom-left" margin={[56, 56]}>
-          <GizmoViewport axisColors={['#ff4f61', '#7af5c4', '#59e3ff']} labelColor="#03060a" />
+          <GizmoViewport axisColors={['#e5484d', '#3ecf6e', '#f2762e']} labelColor="#03060a" />
         </GizmoHelper>
         <EffectComposer multisampling={0}>
           <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.25} luminanceSmoothing={0.3} radius={0.7} />

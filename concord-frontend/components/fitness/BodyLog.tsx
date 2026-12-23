@@ -82,7 +82,7 @@ export function BodyLog() {
         <button onClick={save} disabled={busy} className="min-h-[44px] px-5 rounded-lg border border-white/50 text-sm disabled:opacity-40">{busy ? 'Saving…' : 'Save'}</button>
         {saved && <span role="status" className="text-sm">Saved</span>}
       </div>
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+      {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
       {loading ? <p className="text-sm flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
         : list.length === 0 ? <p className="text-sm opacity-80">No readings yet. Pick a measurement above and save your first.</p>
         : (

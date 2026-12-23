@@ -209,7 +209,7 @@ describe('InitiativeChip', () => {
 
   // ── Metadata rendering ──────────────────────────────────────────
 
-  it('shows CRETI score metadata for substrateDiscovery', () => {
+  it('shows the quality score metadata for substrateDiscovery', () => {
     render(
       <InitiativeChip
         {...defaultProps}
@@ -219,7 +219,7 @@ describe('InitiativeChip', () => {
         })}
       />
     );
-    expect(screen.getByText('CRETI: 16')).toBeInTheDocument();
+    expect(screen.getByText('Quality: 16')).toBeInTheDocument();
     expect(screen.getByText(/Domain: healthcare/)).toBeInTheDocument();
     expect(screen.getByText('+2 more')).toBeInTheDocument();
   });

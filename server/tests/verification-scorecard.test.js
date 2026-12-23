@@ -62,6 +62,11 @@ import { initFeedManager, registerFeed, listFeeds, getFeedHealthDashboard, start
 // ── Shield ───────────────────────────────────────────────────────────────────
 import { createThreatDTU, createFirewallRuleDTU, getShieldState, THREAT_SUBTYPES, SCAN_MODES } from "../lib/concord-shield.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEST_DB_PATH = path.join(__dirname, ".verification_scorecard.db");
 

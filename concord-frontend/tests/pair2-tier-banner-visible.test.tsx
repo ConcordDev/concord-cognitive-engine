@@ -1,15 +1,7 @@
-// Pair 2 banner-bar build — the tier sentence must render as VISIBLE
-// text in a banner bar, not only in the DepthBadge pill's hover tooltip
-// and aria-label. Evidence: Review 2's batch checks of 2026-12-03
-// (sub-worlds · lfg · suffering) each found the pill standing and the
-// tier sentence present only in the accessibility layer, with no
-// visible banner bar anywhere on the page.
-//
-// These tests render the real lenses layout (real DepthBadge +
-// DepthTierBanner + manifest) and assert the sentence is visible text
-// in the banner element. On the pre-fix build there is no banner
-// element at all — the caption exists only as a title attribute and an
-// aria-label — so every banner assertion here fails.
+// The data-tier label (owner, 2026-12-22): real-data lenses carry no "Live",
+// "Real" or "Workspace" chip or bar — on every page it was clutter. A
+// simulated lens still says so in one visible line, so nobody mistakes it
+// for real data. Renders the real layout, badge and manifest.
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
@@ -56,40 +48,20 @@ function PageWithOwnBadge({ lens }: { lens: string }) {
   );
 }
 
-describe('Pair 2 banner-bar — tier sentence renders as visible banner text', () => {
+describe('data-tier label: only simulated lenses say anything', () => {
   beforeEach(() => {
     state.diegetic = false;
   });
 
-  it('lfg: banner bar carries the Live tier sentence as visible text', () => {
-    state.pathname = '/lenses/lfg';
-    render(<LensLayout><PageWithOwnBadge lens="lfg" /></LensLayout>);
-    const banner = screen.getByTestId('depth-tier-banner');
-    expect(banner.textContent).toContain('Live.');
-    expect(banner.textContent).toContain('Live group requests posted by players');
-    expect(banner.textContent).toContain('an empty board means nobody is looking right now');
-    // Header position: the banner is not inside the page content, and
-    // the per-page badge does not produce a second banner.
-    expect(screen.getByTestId('page').contains(banner)).toBe(false);
-    expect(screen.queryAllByTestId('depth-tier-banner')).toHaveLength(1);
-  });
-
-  it('sub-worlds: banner bar carries the platform-store sentence', () => {
-    state.pathname = '/lenses/sub-worlds';
-    render(<LensLayout><PageWithOwnBadge lens="sub-worlds" /></LensLayout>);
-    const banner = screen.getByTestId('depth-tier-banner');
-    expect(banner.textContent).toContain('Live.');
-    expect(banner.textContent).toContain('Worlds here are real records in the platform store');
-    expect(screen.queryAllByTestId('depth-tier-banner')).toHaveLength(1);
-  });
-
-  it('suffering: generic real-data boilerplate gets no bar; the toolbar chip still discloses it', () => {
-    state.pathname = '/lenses/suffering';
-    render(<LensLayout><PageWithOwnBadge lens="suffering" /></LensLayout>);
-    expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
-    const chip = screen.getByLabelText(/^Data tier: Real\. Real but static \/ open-access dataset\.$/);
-    expect(chip.textContent).toContain('Real');
-  });
+  for (const lens of ['lfg', 'sub-worlds', 'suffering', 'finance', 'paper', 'studio']) {
+    it(`${lens}: a real-data lens shows no tier chip or bar`, () => {
+      state.pathname = `/lenses/${lens}`;
+      render(<LensLayout><PageWithOwnBadge lens={lens} /></LensLayout>);
+      expect(screen.getByTestId('page')).toBeTruthy();
+      expect(screen.queryByTestId('depth-tier-banner')).toBeNull();
+      expect(screen.queryByLabelText(/^Data tier/)).toBeNull();
+    });
+  }
 
   it('careers: a simulated lens always shows the bar, so nobody mistakes it for real data', () => {
     state.pathname = '/lenses/careers';
@@ -97,6 +69,9 @@ describe('Pair 2 banner-bar — tier sentence renders as visible banner text', (
     const banner = screen.getByTestId('depth-tier-banner');
     expect(banner.textContent).toContain('Simulated.');
     expect(banner.textContent).toContain('Not real data.');
+    // Once, in the header: the page's own badge adds nothing.
+    expect(screen.getByTestId('page').contains(banner)).toBe(false);
+    expect(screen.queryByLabelText(/^Data tier/)).toBeNull();
   });
 
   it('an unaudited lens (no tier info) renders no banner', () => {
@@ -106,7 +81,7 @@ describe('Pair 2 banner-bar — tier sentence renders as visible banner text', (
   });
 
   it('diegetic (in-world) layout stays chrome-less: no banner', () => {
-    state.pathname = '/lenses/lfg';
+    state.pathname = '/lenses/careers';
     state.diegetic = true;
     render(<LensLayout><div data-testid="page" /></LensLayout>);
     expect(screen.queryByTestId('depth-tier-banner')).toBeNull();

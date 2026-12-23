@@ -14,7 +14,7 @@ import { LensErrorBoundary } from '@/components/common/LensErrorBoundary';
 import { RepairBoundary } from '@/components/RepairBoundary';
 import { QuickCapture } from '@/components/common/QuickCapture';
 import { LensToolbar } from '@/components/lens/LensToolbar';
-import { DepthBadge, DepthBadgeHostContext, DepthTierBanner } from '@/components/lens/DepthBadge';
+import { DepthBadgeHostContext, DepthTierBanner } from '@/components/lens/DepthBadge';
 import { ActivityTimeline } from '@/components/common/ActivityTimeline';
 import DomainAssistant from '@/components/common/DomainAssistant';
 import { CrossDomainConnections } from '@/components/common/CrossDomainConnections';
@@ -104,22 +104,17 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
   return (
     <DepthBadgeHostContext.Provider value={true}>
     <div className="flex flex-col h-full min-h-0">
-      {/* One quiet header row (lens north stars): lens label + data tier +
-          workspace tabs on the left; share / export / ⋯ tools on the right. */}
+      {/* One quiet header row (lens north stars): workspace tabs on the left; share / export / ⋯ tools on the right. */}
       <div className="flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
         {/* No lens name here: the shell's lens bar carries it (with the
             lens's artwork mark) at every width, so it would only repeat. */}
-        <DepthBadge lensId={slug} size="sm" inToolbar />
         <div className="min-w-0 flex-1">
           <CoreLensNavWrapper />
         </div>
         <LensToolbar domain={slug} domainLabel={label} />
       </div>
 
-      {/* Visible tier banner bar: the pill above shows the tier label;
-          this bar prints the tier sentence itself as visible text
-          (Pair 2 banner-bar build — the sentence previously reached
-          sighted users only as the pill's hover tooltip). */}
+      {/* Simulated lenses only: one line saying so. */}
       <DepthTierBanner lensId={slug} />
 
       {/* Main lens content — per-lens Suspense boundary.
@@ -189,13 +184,8 @@ function DiegeticLensLayout({ children }: { children: React.ReactNode }) {
 
 /**
  * Full-bleed layout — a lens that owns the whole viewport (its own transport,
- * panels, and chrome) but is still a web landing surface, so the platform
- * chrome rule applies: the data-tier banner paints in the standard header
- * position (S12), fed by the same manifest source as every other lens.
- * Only the header row is added — no toolbar, tool panels, cross-lens panels,
- * or activity timeline. The host context suppresses per-page badges, so the
- * chip appears exactly once, in the header, on the landing and every
- * working surface alike.
+ * panels, and chrome). No toolbar, tool panels, cross-lens panels, or
+ * activity timeline; only a simulated lens's notice would appear above it.
  */
 function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
   const { slug } = useLensMeta();
@@ -205,9 +195,6 @@ function FullBleedLensLayout({ children }: { children: React.ReactNode }) {
       <RepairBoundary lens={slug || 'unknown'}>
         <DepthBadgeHostContext.Provider value={true}>
           <div className="flex flex-col h-full min-h-0">
-            <div className="flex h-12 flex-shrink-0 items-center gap-3 px-4">
-              <DepthBadge lensId={slug} size="sm" inToolbar />
-            </div>
             <DepthTierBanner lensId={slug} />
             <LensStateProvider domain={slug} className="flex-1 min-h-0">
               <Suspense
@@ -251,8 +238,7 @@ export default function LensLayout({ children }: { children: React.ReactNode }) 
 
   // Studio is a full-screen music app with its own transport and panels, so
   // it renders without the generic lens chrome (tool panels, cross-lens
-  // panels, activity timeline) — but its landing is a web surface, so the
-  // tier banner still paints in the standard header position (S12).
+  // panels, activity timeline).
   if (FULL_BLEED_LENSES.has(lensName)) {
     return <FullBleedLensLayout>{children}</FullBleedLensLayout>;
   }

@@ -39,6 +39,7 @@ import { useRealtimeLens } from '@/hooks/useRealtimeLens';
 import { PriceFeedProvider, priceFeedLabel, useSharedPriceFeed, type PriceFeedStatus } from '@/lib/finance/price-feed';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
+import { passbookSkin } from '@/components/lens/skins/passbook';
 import { SnapshotModal } from '@/components/finance/SnapshotModal';
 import { SnapshotHistory } from '@/components/finance/SnapshotHistory';
 import {
@@ -249,7 +250,8 @@ function FinanceTerminal() {
 
   return (
     <LensShell lensId="finance" asMain={false}>
-      <div data-lens-theme="finance" className="relative min-h-full space-y-5 px-8 pb-28 pt-6 text-gray-200">
+      <div className={passbookSkin}>
+      <div data-lens-theme="finance" className="relative min-h-full space-y-5 px-4 pb-36 sm:px-8 md:pb-28 pt-6 text-gray-200">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Finance</h1>
@@ -345,7 +347,7 @@ function FinanceTerminal() {
           onClick={() => { priceFeed?.reload(); void loadDashboard(true); }}
           disabled={refreshing}
           title="Refresh dashboard (R)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] right-[4.75rem] z-30 inline-flex min-h-11 items-center md:bottom-8 lg:right-8 gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300 disabled:opacity-60"
         >
           <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
           {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -357,6 +359,7 @@ function FinanceTerminal() {
           <SnapshotModal onClose={() => setShowSnapshot(false)} onRecorded={() => loadDashboard(true)} />
         )}
       </AnimatePresence>
+      </div>
     </LensShell>
   );
 }

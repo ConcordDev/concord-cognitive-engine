@@ -176,7 +176,7 @@ export default function HistoryLensPage() {
               <div className="rounded-2xl border border-white/10 bg-[#111] p-4">
                 <WikipediaExplorer />
               </div>
-              <LensFeedButton domain="history" label="Ingest today's On This Day events as DTUs" />
+              <LensFeedButton domain="history" label="On this day in history" />
             </div>
           )}
 

@@ -111,7 +111,7 @@ export function WorkoutPlanner({ onSavePlan }: WorkoutPlannerProps) {
           {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
           Generate plan
         </button>
-        {error && <p className="text-xs text-red-400 mt-2">{error}</p>}
+        {error && <p className="text-xs text-rose-400 mt-2">{error}</p>}
       </div>
       {plan && (
         <div className="px-4 pb-4 space-y-4 border-t border-white/10 pt-4">

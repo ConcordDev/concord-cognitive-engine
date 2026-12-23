@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Repeat, Loader2, Trash2, Plus, Receipt, Pause, Play } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Period { id: string; amount: number; hoursUsed: number; includedHours: number; overageHours: number; billedAt: string; status: string; invoiceId?: string; invoiceNumber?: string }
@@ -36,7 +37,7 @@ export function RetainerManager() {
     queryKey: ['consulting', 'retainers'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'retainer-list', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load retainers');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load retainers');
     const res = r.data?.result as { retainers?: Retainer[]; mrr?: number } | null;
       return { retainers: res?.retainers || [], mrr: res?.mrr || 0 };
     },
@@ -52,23 +53,23 @@ export function RetainerManager() {
       monthlyAmount: Number(form.monthlyAmount), cadence: form.cadence,
       includedHours: form.includedHours ? Number(form.includedHours) : 0,
     });
-    if (!r.data?.ok) { setError(r.data?.error || 'Failed'); return; }
+    if (!r.data?.ok) { setError(r.data?.message || r.data?.error || 'Failed'); return; }
     setForm({ client: '', label: '', monthlyAmount: '', cadence: 'monthly', includedHours: '' });
     setOpen(false);
     await refetch();
   }
   async function bill(id: string) {
-    await lensRun('consulting', 'retainer-bill', { id, hoursUsed: billHours ? Number(billHours) : 0 });
+    if (!(await act('retainer-bill', { id, hoursUsed: billHours ? Number(billHours) : 0 }))) return;
     setBillHours('');
     await refetch();
   }
   async function toggleStatus(r: Retainer) {
     const next = r.status === 'active' ? 'paused' : 'active';
-    await lensRun('consulting', 'retainer-update', { id: r.id, status: next });
+    if (!(await act('retainer-update', { id: r.id, status: next }))) return;
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'retainer-delete', { id });
+    if (!(await act('retainer-delete', { id }))) return;
     await refetch();
   }
 
@@ -143,7 +144,7 @@ export function RetainerManager() {
                 className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
               <input value={form.monthlyAmount} onChange={e => setForm({ ...form, monthlyAmount: e.target.value })} placeholder="Amount per period ($)"
                 className="w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
-              <select aria-label="Billing cadence" onChange={e => setForm({ ...form, cadence: e.target.value })}
+              <select aria-label="Billing cadence" value={form.cadence} onChange={e => setForm({ ...form, cadence: e.target.value })}
                 className="min-h-11 w-full bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>

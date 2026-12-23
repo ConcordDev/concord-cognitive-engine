@@ -4,8 +4,11 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { worldEcosystemPercent } from "../lib/ecosystem/score-engine.js";
+import { registerLocalLensActions } from "../lib/concord-local/lens-actions.js";
 export default function registerAnalyticsActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
+  // Concord Local: data analysis in place (aggregates only, raw rows stay local).
+  registerLocalLensActions(registerLensAction, { domain: "analytics", lensId: "analytics", kind: "data" });
   // Fail-CLOSED numeric coercion. parseFloat("1e999")/parseFloat("Infinity")
   // both return Infinity (truthy → a bare `|| 0` does NOT catch them), which
   // then poisons mean/stdDev/slope/forecast to Infinity → JSON-serialised as

@@ -93,7 +93,7 @@ describe('ConsultingDeskPanel — F3/F4 practice-store records', () => {
 
   it('header shows collected revenue from the practice store, not $0', async () => {
     const { getByText } = render(wrap(<ConsultingDeskPanel mode="timesheets" />));
-    await waitFor(() => expect(getByText('$221.1')).toBeInTheDocument());
+    await waitFor(() => expect(getByText('$221.10')).toBeInTheDocument());
     expect(getByText('$50')).toBeInTheDocument();
   });
 

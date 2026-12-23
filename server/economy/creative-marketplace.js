@@ -18,6 +18,7 @@ import { randomUUID, createHash } from "crypto";
 import { alternativeMusicDenial } from "../lib/dtu-product.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "./fees.js";
+import { assertPaidPurchaseAllowed } from "./money-gate.js";
 import { distributeFee } from "./fee-split.js";
 import { economyAudit } from "./audit.js";
 import { validateBalance } from "./validators.js";
@@ -631,6 +632,11 @@ export function purchaseArtifact(db, {
 
   const price = tierPrice;
   if (!price || price < 0) return { ok: false, error: "invalid_price" };
+
+  // Money-off hard gate (money-gate.js): this rail settles directly via
+  // recordTransactionBatch, so it gates here, before balance/settlement.
+  const moneyGate = assertPaidPurchaseAllowed(price);
+  if (!moneyGate.ok) return moneyGate;
 
   // Validate buyer has sufficient balance before proceeding
   const balanceCheck = validateBalance(db, buyerId, price);

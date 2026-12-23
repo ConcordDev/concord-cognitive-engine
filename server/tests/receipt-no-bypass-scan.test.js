@@ -124,3 +124,16 @@ describe("receipt signing bypass scan", () => {
     for (const [f, why] of Object.entries(KNOWN_UNGATED)) assert.ok(typeof why === "string" && why.length > 20, f);
   });
 });
+
+describe("custody countersignature", () => {
+  const body = { receiptSchema: "concord-local-tier1-server-receipt/1", attestedBy: "client", serverStatement: "Concord did not read this file.", ok: true };
+  it("signs only a listed schema that says who attested and what Concord did not do", async () => {
+    const { countersignCustody } = await import("../lib/receipts/declarations.js");
+    assert.equal(typeof countersignCustody(body).signature.digest, "string");
+    assert.throws(() => countersignCustody({ ...body, receiptSchema: "concord-calc-receipt/4" }), /not a custody receipt/);
+    assert.throws(() => countersignCustody({ ...body, receiptSchema: "toString" }), /not a custody receipt/);
+    assert.throws(() => countersignCustody({ ...body, attestedBy: "concord" }), /attestedBy/);
+    assert.throws(() => countersignCustody({ ...body, serverStatement: "Verified." }), /what Concord did not do/);
+    assert.throws(() => countersignCustody({ ...body, verdict: "PASS" }), /needs a declaration/);
+  });
+});

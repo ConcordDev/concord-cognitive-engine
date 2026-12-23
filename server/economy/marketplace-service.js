@@ -7,6 +7,7 @@
 
 import { createHash, randomUUID } from "crypto";
 import { executeMarketplacePurchase } from "./transfer.js";
+import { assertPaidPurchaseAllowed } from "./money-gate.js";
 import { distributeRoyalties } from "./royalty-cascade.js";
 import { createPurchase, transitionPurchase, recordSettlement } from "./purchases.js";
 import { economyAudit } from "./audit.js";
@@ -203,6 +204,11 @@ export function purchaseListing(db, { buyerId, listingId, refId, requestId, ip }
   if (Number(listing.price) === 0) {
     return fulfillFreeListing(db, { buyerId, listing, purchaseId, requestId, ip });
   }
+
+  // Money-off hard gate (money-gate.js): paid listings refuse before a
+  // purchase row or any ledger row exists. Free listings returned above.
+  const moneyGate = assertPaidPurchaseAllowed(Number(listing.price));
+  if (!moneyGate.ok) return moneyGate;
 
   // 1. Create purchase record
   createPurchase(db, {

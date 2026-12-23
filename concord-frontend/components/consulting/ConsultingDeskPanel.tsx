@@ -11,12 +11,14 @@ import { motion } from 'framer-motion';
 import { useLensData, LensItem } from '@/lib/hooks/use-lens-data';
 import { useRunArtifact } from '@/lib/hooks/use-lens-artifacts';
 import { lensRun } from '@/lib/api/client';
+import { showToast } from '@/components/common/Toasts';
 import { ds } from '@/lib/design-system';
 import { cn } from '@/lib/utils';
 import {
   Lightbulb, Briefcase, FileText, Users, Clock, DollarSign, Plus, Search, X,
   Trash2, Target, TrendingUp, ArrowRight, BookOpen, Star, Zap,
 } from 'lucide-react';
+import { usd } from './money';
 import {
   type ModeTab, type Status, type ConsultingArtifact,
   STATUS_CONFIG, ENGAGEMENT_TYPES, ARTIFACT_TABS,
@@ -207,19 +209,14 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
       endDate: formEndDate,
       scope: formScope,
     };
-    if (editingItem)
-      await update(editingItem.id, {
-        title: formName,
-        data,
-        meta: { tags: [], status: formStatus, visibility: 'private' },
-      });
-    else
-      await create({
-        title: formName,
-        data,
-        meta: { tags: [], status: formStatus, visibility: 'private' },
-      });
-    setEditorOpen(false);
+    const input = { title: formName, data, meta: { tags: [], status: formStatus, visibility: 'private' } };
+    try {
+      const saved = (await (editingItem ? update(editingItem.id, input) : create(input))) as { ok?: boolean; error?: string } | undefined;
+      if (saved?.ok === false) throw new Error(saved.error);
+      setEditorOpen(false);
+    } catch (e) {
+      showToast('error', `Not saved. ${e instanceof Error ? e.message : ''}`.trim());
+    }
   };
 
   const renderDashboard = () => {
@@ -230,7 +227,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
         <div className={ds.panel}>
           <DollarSign className="w-5 h-5 text-green-400 mb-2" />
           <p className={ds.textMuted}>Total Revenue</p>
-          <p className="text-xl font-bold text-white">${(practice?.collected || 0).toLocaleString()}</p>
+          <p className="text-xl font-bold text-white">{usd(practice?.collected)}</p>
         </div>
         <div className={ds.panel}>
           <Clock className="w-5 h-5 text-blue-400 mb-2" />
@@ -245,7 +242,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
         <div className={ds.panel}>
           <TrendingUp className="w-5 h-5 text-cyan-400 mb-2" />
           <p className={ds.textMuted}>Outstanding</p>
-          <p className="text-xl font-bold text-white">${(practice?.outstanding || 0).toLocaleString()}</p>
+          <p className="text-xl font-bold text-white">{usd(practice?.outstanding)}</p>
         </div>
       </div>
     );
@@ -471,7 +468,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
                   <div className="min-w-0">
                     <p className="text-white font-medium truncate">{p.title}</p>
                     <p className={ds.textMuted}>
-                      {p.client} · ${(p.value || 0).toLocaleString()} · {p.sectionCount ?? 0} sections ·{' '}
+                      {p.client} · {usd(p.value)} · {p.sectionCount ?? 0} sections ·{' '}
                       {p.completeness ?? 0}% complete · {p.status}
                     </p>
                     {p.signature && (
@@ -567,7 +564,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
                 </div>
                 <div className="flex items-center gap-2">
                   {d.totalFee && (
-                    <span className="text-xs text-green-400">${d.totalFee.toLocaleString()}</span>
+                    <span className="text-xs text-green-400">{usd(d.totalFee)}</span>
                   )}
                   <span
                     className={`text-xs px-2 py-0.5 rounded-full bg-${sc.color}/20 text-${sc.color}`}
@@ -586,7 +583,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      remove(item.id);
+                      remove(item.id).catch((err: unknown) => showToast('error', `Not deleted. ${err instanceof Error ? err.message : ''}`.trim()));
                     }}
                     className={ds.btnGhost}
                   aria-label="Delete">
@@ -647,7 +644,7 @@ export function ConsultingDeskPanel({ mode }: { mode: ModeTab | 'dashboard' }) {
       )}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { icon: DollarSign, label: 'Total Revenue', value: `$${totalRevenue.toLocaleString()}`, color: 'text-green-400' },
+          { icon: DollarSign, label: 'Total Revenue', value: usd(totalRevenue), color: 'text-green-400' },
           { icon: Clock, label: 'Billed Hours', value: totalHours.toLocaleString(), color: 'text-blue-400' },
           { icon: Briefcase, label: 'Active Engagements', value: activeCount, color: 'text-purple-400' },
           { icon: Star, label: 'Outstanding', value: `$${outstanding.toLocaleString()}`, color: 'text-amber-400' },

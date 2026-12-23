@@ -1,13 +1,11 @@
 'use client';
 
-import { LensShell } from '@/components/lens/LensShell';
-import { ConsultingWorkspace } from '@/components/consulting/ConsultingWorkspace';
+import { redirect } from 'next/navigation';
 
+/**
+ * Consulting is rooms of Projects now (Pipeline, People, Time & billing, Portal). The old
+ * address keeps working and opens the billing room.
+ */
 export default function ConsultingLensPage() {
-
-  return (
-    <LensShell lensId="consulting" asMain={false}>
-      <ConsultingWorkspace />
-    </LensShell>
-  );
+  redirect('/lenses/projects?room=billing');
 }

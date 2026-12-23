@@ -1,5 +1,6 @@
 'use client';
 
+import { AiLeftMeter } from '@/components/ai/AiLeftMeter';
 import { getApiBase } from '@/lib/api/base';
 import { shouldIgnoreLensHotkey } from '@/lib/a11y/editable-target';
 import { artifactKey, parseSseBuffer, stripToolCallLeak } from '@/lib/conkay/agent-stream';
@@ -2111,6 +2112,7 @@ export function ConKayOverlay() {
 
       {/* command bar */}
       <form onSubmit={onSubmitForm} className="px-5 pb-5 pt-2">
+        <AiLeftMeter className="mb-2" />
         <div className="ws-glass ws-corners mx-auto flex max-w-2xl items-center gap-2 rounded-full py-1.5 pl-1.5 pr-2">
           {voice.supported && (
             <button type="button" onClick={() => setMuted((x) => !x)}

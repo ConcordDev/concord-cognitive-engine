@@ -3,8 +3,8 @@
 ## Reviewed release pilot (off by default)
 
 This is the **Music-only** implementation slice of #3342, not a platform-wide
-rights guarantee. Apply migrations `541_dtu_music_products.js` and
-`542_music_review_appeals.js` before starting.
+rights guarantee. Apply migrations `546_dtu_music_products.js` and
+`547_music_review_appeals.js` before starting.
 `CONCORD_DTU_MUSIC_PILOT=1` is for an isolated pilot instance, not a production
 cutover. The flag changes which catalogue is visible: unreviewed releases are
 excluded from Music discovery and new sales; existing buyers can still open

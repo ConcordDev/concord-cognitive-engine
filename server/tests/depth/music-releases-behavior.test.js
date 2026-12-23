@@ -24,6 +24,11 @@ const media = (id) => getMediaDTU(STATE, id).mediaDTU;
 import { viewerMayStreamFull, pricedCreateOrCommercial } from "../../lib/media-preview-window.js";
 import { artistKeyFor } from "../../domains/music-releases.js";
 
+// Settlement subject: paid purchases must settle here, so money is
+// explicitly ON for this file only (economy/money-gate.js; default OFF).
+process.env.CONCORD_MONEY_LIVE = "1";
+
+
 let STATE;
 function upload(authorId, title, { mediaType = "audio", duration = 180 } = {}) {
   const r = createMediaDTU(STATE, { authorId, title, mediaType, mimeType: mediaType === "audio" ? "audio/wav" : "video/mp4", duration, privacy: "private" });

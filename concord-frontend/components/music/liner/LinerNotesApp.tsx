@@ -9,13 +9,14 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Disc3, Library, Mic2, Search, ArrowLeft } from 'lucide-react';
+import { Disc3, Library, Mic2, Radio, Search, ArrowLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import LensAgentFab from '@/components/lens/LensAgentFab';
 import { linerFontVars } from './linerFonts';
 import { ListenNow } from './ListenNow';
 import { SearchView } from './SearchView';
 import { LibraryView, type LibraryTab } from './LibraryView';
+import { MusicRadioPanel } from '@/components/music/MusicRadioPanel';
 import { ForArtists } from './ForArtists';
 import { ReleasePage } from './ReleasePage';
 import { ArtistPage } from './ArtistPage';
@@ -23,16 +24,17 @@ import { usePlayCounter } from './play';
 import type { ArtistCard } from './linerApi';
 import './linernotes.css';
 
-type View = 'listen' | 'search' | 'library' | 'artists' | 'release' | 'artist';
+type View = 'listen' | 'search' | 'library' | 'radio' | 'artists' | 'release' | 'artist';
 export interface Nav { v: View; id?: string; h?: string; k?: string; q?: string; t?: string }
 
 const ROOT: Array<{ v: View; label: string; icon: typeof Disc3 }> = [
   { v: 'listen', label: 'Listen Now', icon: Disc3 },
   { v: 'search', label: 'Search', icon: Search },
   { v: 'library', label: 'Library', icon: Library },
+  { v: 'radio', label: 'Radio', icon: Radio },
   { v: 'artists', label: 'For Artists', icon: Mic2 },
 ];
-const VIEWS = new Set<View>(['listen', 'search', 'library', 'artists', 'release', 'artist']);
+const VIEWS = new Set<View>(['listen', 'search', 'library', 'radio', 'artists', 'release', 'artist']);
 
 export function navFromSearch(search: string): Nav {
   const p = new URLSearchParams(search);
@@ -53,8 +55,10 @@ export function searchFromNav(nav: Nav, current: string): string {
   return s ? `?${s}` : '';
 }
 
+const noop = () => {}; // the radio panel refreshes itself
+
 export function LinerNotesApp() {
-  const [nav, setNav] = useState<Nav>(() => (typeof window === 'undefined' ? { v: 'listen' } : navFromSearch(window.location.search)));
+  const [nav, setNav] = useState<Nav>({ v: 'listen' });
   const [bump, setBump] = useState(0);
 
   const go = useCallback((next: Nav, replace = false) => {
@@ -64,11 +68,13 @@ export function LinerNotesApp() {
       if (replace) window.history.replaceState(window.history.state, '', url);
       else window.history.pushState(window.history.state, '', url);
     } catch { /* noop */ }
-    if (!replace) document.getElementById('ln-main')?.scrollTo({ top: 0 });
+    if (!replace) document.getElementById('ln-main')?.scrollTo?.({ top: 0 });
   }, []);
 
+  // The server can't see the address, so it draws Listen Now; read the real room straight after.
   useEffect(() => {
     const onPop = () => setNav(navFromSearch(window.location.search));
+    if (window.location.search) onPop();
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -114,7 +120,14 @@ export function LinerNotesApp() {
         )}
         {nav.v === 'listen' && <ListenNow onRelease={openRelease} onArtist={openArtist} onForArtists={() => go({ v: 'artists' })} />}
         {nav.v === 'search' && <SearchView initial={nav.q || ''} onQuery={onQuery} onRelease={openRelease} onArtist={openArtist} />}
-        {nav.v === 'library' && <LibraryView initialTab={(['purchases', 'songs', 'playlists', 'recent', 'replay', 'sound'].includes(nav.t || '') ? nav.t : 'purchases') as LibraryTab} onTab={(t) => go({ v: 'library', t }, true)} onRelease={openRelease} onArtist={openArtist} />}
+        {nav.v === 'library' && <LibraryView initialTab={(['purchases', 'songs', 'tracks', 'playlists', 'recent', 'replay', 'sound'].includes(nav.t || '') ? nav.t : 'purchases') as LibraryTab} onTab={(t) => go({ v: 'library', t }, true)} onRelease={openRelease} onArtist={openArtist} />}
+        {nav.v === 'radio' && (
+          <div className="px-4 pb-16 pt-8 sm:px-8" data-testid="music-radio">
+            <p className="ln-eyebrow">Radio</p>
+            <h1 className="ln-serif mb-5 mt-1 text-4xl">Let it play</h1>
+            <div className="ln-panels"><MusicRadioPanel onChange={noop} /></div>
+          </div>
+        )}
         {nav.v === 'artists' && <ForArtists onRelease={openRelease} onArtist={openArtist} focusId={nav.id || null} onFocus={(id) => go({ v: 'artists', id: id || undefined }, true)} />}
         {nav.v === 'release' && nav.id && <ReleasePage key={nav.id} id={nav.id} onArtist={openArtist} onRelease={openRelease} refreshKey={bump} />}
         {nav.v === 'artist' && <ArtistPage key={nav.h || nav.k} artist={artistParams} onRelease={openRelease} onArtist={openArtist} refreshKey={bump} />}

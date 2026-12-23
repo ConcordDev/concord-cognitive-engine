@@ -265,16 +265,16 @@ describe('LensContextPanel', () => {
 describe('LensFeedButton', () => {
   it('pulls a feed in full and compact forms and reports a failure', async () => {
     const full = render(<LensFeedButton domain="seismology" label="Pull quakes" />);
-    await press(/Pull feed/);
-    expect(full.container.textContent).toMatch(/Ingested 3 new DTUs from USGS — saved to My Vault · 2 already seen/);
+    await press(/Get latest/);
+    expect(full.container.textContent).toMatch(/Saved 3 new items from USGS to My Vault · 2 already there/);
     cleanup();
     const compact = render(<LensFeedButton domain="seismology" compact />);
-    await press(/Pull feed/);
+    await press(/Get latest/);
     expect(compact.container.textContent).toMatch(/\+3/);
     cleanup();
     lensRunMock.mockImplementation(async () => ({ data: { ok: false, error: 'source down' } }));
     const bad = render(<LensFeedButton domain="seismology" compact />);
-    await press(/Pull feed/);
+    await press(/Get latest/);
     expect(bad.container.textContent).toMatch(/source down|Feed unavailable/);
   });
 });

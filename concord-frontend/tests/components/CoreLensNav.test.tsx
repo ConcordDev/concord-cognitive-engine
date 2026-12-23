@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 // Mock next/navigation
 const mockPathname = vi.fn().mockReturnValue('/lenses/chat');
@@ -80,6 +80,7 @@ describe('CoreLensNav', () => {
     mockPathname.mockReturnValue('/lenses/finance');
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
     expect(screen.getByText('Chat')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More in Chat' }));
     expect(screen.getAllByRole('link')[0]).toHaveTextContent('Chat');
   });
 
@@ -104,7 +105,7 @@ describe('CoreLensNav', () => {
     mockPathname.mockReturnValue('/lenses/chat');
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
 
-    expect(screen.queryByText('Chat')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Chat', hidden: true })).toBeNull();
 
     const financeLink = screen.getByText('Finance').closest('a');
     expect(financeLink).not.toHaveAttribute('aria-current');
@@ -113,6 +114,7 @@ describe('CoreLensNav', () => {
   it('renders text-only pill tabs (lens north stars: no per-tab icons)', () => {
     render(<CoreLensNav coreLensId={'chat' as CoreLensId} />);
     expect(screen.queryAllByTestId('mock-icon')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'More in Chat' }));
     // 3 tabs (chat, finance, health) minus the active one (chat)
     expect(screen.getAllByRole('link')).toHaveLength(2);
   });

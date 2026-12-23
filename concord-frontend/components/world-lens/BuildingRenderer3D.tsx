@@ -35,6 +35,18 @@ export interface BuildingDTU {
    *  silhouette feature (lib/world-lens/building-silhouette.ts). Absent for
    *  player-designed structural DTUs, which keep the legacy structural render. */
   building_type?: string;
+  /** Per-design ConKay spawn (inhabit.spawn): the design's own GLB,
+   * served hash-verified at glbUrl, 1 GLB unit = 1 mm
+   * (glbMetersPerUnit 0.001). When present this outranks every
+   * archetype/procedural path — a spawned design renders as itself,
+   * never as a tavern substitute. Load failure falls back to the
+   * envelope box, labelled in userData. */
+  conkay?: {
+    designId?: string; artifactId?: string; revision?: number;
+    manifestHash?: string; engineeringVerdictStatus?: string;
+    verdictLabel?: string; glbUrl?: string | null;
+    glbMetersPerUnit?: number | null;
+  };
   /** Structural elements specification */
   structure: {
     columns: { count: number; spacing: number; radius: number };
@@ -192,6 +204,41 @@ export default function BuildingRenderer3D({
         if (typeof console !== 'undefined') console.warn('[BuildingRenderer3D] cel-shade skipped, building still renders', err);
       }
     };
+
+    // Per-design ConKay GLB first: a spawned artifact is its own mesh
+    // at true scale. No archetype substitution, ever; failure renders
+    // the envelope box below with the fallback labelled.
+    const conkayGlbUrl = (dtu as { conkay?: { glbUrl?: string | null; glbMetersPerUnit?: number | null } }).conkay?.glbUrl;
+    if (conkayGlbUrl) {
+      try {
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const loader = new GLTFLoader();
+        const scene = await new Promise<InstanceType<typeof THREE.Group>>((resolve, reject) => {
+          loader.load(conkayGlbUrl, (gltf: { scene: InstanceType<typeof THREE.Group> }) => resolve(gltf.scene),
+            undefined, (err: unknown) => reject(err));
+        });
+        const mpu = (dtu as { conkay?: { glbMetersPerUnit?: number | null } }).conkay?.glbMetersPerUnit ?? 0.001;
+        scene.scale.setScalar(mpu);
+        scene.name = `building_${dtu.id}`;
+        scene.userData = { buildingId: dtu.id, dtuName: dtu.name, conkayDesignGlb: true,
+          verdictStatus: (dtu as { conkay?: { engineeringVerdictStatus?: string } }).conkay?.engineeringVerdictStatus ?? null };
+        celShadeBuilding(scene);
+        return scene;
+      } catch (err) {
+        if (typeof console !== 'undefined') console.warn('[BuildingRenderer3D] per-design ConKay GLB failed, envelope fallback (labelled)', err);
+        const fallback = new THREE.Group();
+        fallback.name = `building_${dtu.id}`;
+        fallback.userData = { buildingId: dtu.id, dtuName: dtu.name,
+          conkayGlbFallback: 'envelope box — per-design GLB failed to load; no archetype substituted' };
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(dtu.dimensions.width, dtu.dimensions.height, dtu.dimensions.depth),
+          new THREE.MeshStandardMaterial({ color: 0x8a7a68, roughness: 0.85, transparent: true, opacity: 0.55 }),
+        );
+        box.position.y = dtu.dimensions.height / 2;
+        fallback.add(box);
+        return fallback;
+      }
+    }
 
     // Phase A2: if the DTU has a recognised archetype (tavern / archive /
     // forge / market / tower / restaurant) AND faction visual heraldry,

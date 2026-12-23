@@ -48,7 +48,7 @@ export function MobileNav() {
     <nav
       role="navigation"
       aria-label="Mobile navigation"
-      className="fixed bottom-0 left-0 right-0 z-50 md:hidden border-t border-white/[0.07] bg-[rgba(12,9,28,0.9)] backdrop-blur-xl"
+      className="shell-dark fixed bottom-0 left-0 right-0 z-50 md:hidden border-t border-white/[0.07] bg-[rgba(12,9,28,0.9)] backdrop-blur-xl"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
       {/* Facet highlight along the bar's top edge. */}

@@ -263,11 +263,17 @@ export async function importEnvelope(db, envelope, opts = {}) {
         sourceCreator: dtu.creator_id,
         importedMetadata: dtu.meta_json,
       } : dtu.meta_json;
-      db.prepare(`
+      // A person's import is private and theirs; a whole-instance restore keeps the recorded creator.
+      const insert = opts.importerId ? db.prepare(`
         INSERT INTO dtus (id, type, title, creator_id, data,
-                          skill_level, total_experience, created_at${opts.importerId ? ", visibility, owner_user_id" : ""})
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?${opts.importerId ? ", 'private', ?" : ""})
-      `).run(
+                          skill_level, total_experience, created_at, visibility, owner_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'private', ?)
+      `) : db.prepare(`
+        INSERT INTO dtus (id, type, title, creator_id, data,
+                          skill_level, total_experience, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      insert.run(
         dtu.id, dtu.kind, dtu.title, opts.importerId || dtu.creator_id,
         typeof metadata === "string" ? metadata : JSON.stringify(metadata || {}),
         dtu.skill_level || 1, dtu.total_experience || 0,

@@ -36,6 +36,16 @@ describe("E0 — client config dials", () => {
     assert.equal(c.poll.driftAlertMs, 8000);
   });
 
+  it("tells the site paid sales are off unless the switch is exactly 1", async () => {
+    saved.CONCORD_MONEY_LIVE = process.env.CONCORD_MONEY_LIVE;
+    for (const v of [undefined, "", "0", "true"]) {
+      if (v === undefined) delete process.env.CONCORD_MONEY_LIVE; else process.env.CONCORD_MONEY_LIVE = v;
+      assert.equal((await freshGetConfig()).flags.moneyLive, false);
+    }
+    process.env.CONCORD_MONEY_LIVE = "1";
+    assert.equal((await freshGetConfig()).flags.moneyLive, true);
+  });
+
   it("ignores a non-positive / garbage env value (keeps the default)", async () => {
     saved.CONCORD_POLL_RESTAURANT_MS = process.env.CONCORD_POLL_RESTAURANT_MS;
     process.env.CONCORD_POLL_RESTAURANT_MS = "not-a-number";

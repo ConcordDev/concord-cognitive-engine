@@ -96,7 +96,7 @@ describe('accessible names & labels (CB-0440)', () => {
   });
 
   it('shared export button (compact) and lattice repos filter are named', () => {
-    expect(read('components/lens/DTUExportButton.tsx')).toContain('aria-label={`Export ${domain} data as .dtu`}');
+    expect(read('components/lens/DTUExportButton.tsx')).toContain('aria-label={`Download ${domain} data`}');
     expect(read('components/lattice/LatticeRepos.tsx')).toContain('aria-label="Filter by topic"');
   });
 

@@ -47,7 +47,7 @@ export function LensTitle() {
           {displayName}
         </h1>
         {family && (
-          <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-500 lg:inline">
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-400 lg:inline">
             {family}
           </span>
         )}

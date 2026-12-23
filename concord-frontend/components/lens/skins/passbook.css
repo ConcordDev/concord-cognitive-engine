@@ -1,0 +1,64 @@
+/*
+ * Finance: The Passbook. A savings book on green banknote paper: engraved wave
+ * lines behind the heading, ruled entries, printer's plum for the one action.
+ * Green and red are kept for money up and money down.
+ */
+
+.skin-passbook {
+  --sk-ground: #e6efe3;
+  --sk-card: #f7faf4;
+  --sk-card-2: #edf4ea;
+  --sk-field: #fbfdf9;
+  --sk-rule: #bccdb9;
+  --sk-rule-2: #8ea68b;
+  --sk-text: #1d2b22;
+  --sk-muted: #4c5f51;
+  --sk-accent: #6b2450;
+  --sk-on-accent: #ffffff;
+  --sk-accent-text: #6b2450;
+  --sk-good: #1c6a3d;
+  --sk-warn: #7d5200;
+  --sk-bad: #a3271f;
+  --lattice-void-rgb: 247 250 244; --lattice-deep-rgb: 247 250 244; --lattice-surface-rgb: 247 250 244; --lattice-elevated-rgb: 237 244 234;
+  --lattice-bg-rgb: 247 250 244; --lattice-base-rgb: 247 250 244; --lattice-border-rgb: 188 205 185; --lattice-edge-rgb: 188 205 185; --lattice-text-rgb: 29 43 34;
+  --sk-display: var(--pb-display, 'Besley', Georgia), serif;
+  --sk-ui: var(--pb-ui, 'Public Sans'), system-ui, sans-serif;
+  --sk-mono: var(--pb-mono, 'DM Mono'), ui-monospace, monospace;
+  --sk-heading: var(--sk-display);
+}
+
+@media (prefers-color-scheme: dark) {
+  .skin-passbook {
+    --sk-ground: #141b16;
+    --sk-card: #1c251f;
+    --sk-card-2: #253029;
+    --sk-field: #171f1a;
+    --sk-rule: #334238;
+    --sk-rule-2: #54685a;
+    --sk-text: #e6efe3;
+    --sk-muted: #a5b5a8;
+    --sk-accent: #e2a1c8;
+    --sk-on-accent: #2b0c1f;
+    --sk-accent-text: #e8b0d1;
+    --sk-good: #7fce9b;
+    --sk-warn: #e4b862;
+    --sk-bad: #f39a90;
+    --lattice-void-rgb: 28 37 31; --lattice-deep-rgb: 28 37 31; --lattice-surface-rgb: 28 37 31; --lattice-elevated-rgb: 37 48 41;
+    --lattice-bg-rgb: 28 37 31; --lattice-base-rgb: 28 37 31; --lattice-border-rgb: 51 66 56; --lattice-edge-rgb: 51 66 56; --lattice-text-rgb: 230 239 227;
+  }
+}
+
+/* Engraved waves, like the inside cover of a bank book. */
+.skin-passbook > [data-lens-theme] {
+  background-image:
+    repeating-radial-gradient(ellipse 90px 26px at 50% 0, transparent 0 8px, color-mix(in srgb, var(--sk-rule-2) 34%, transparent) 8px 9px);
+  background-size: 120px 34px; background-repeat: repeat-x; background-position: 0 0;
+  padding-top: 3.25rem;
+}
+.skin-passbook h1 { font-size: clamp(2.5rem, 5vw, 3.75rem) !important; font-weight: 700; letter-spacing: -0.01em; }
+/* Tabs cut into the edge of the book. */
+.skin-passbook nav[aria-label="Books"] { border-radius: 0; border-width: 0 0 2px; border-color: var(--sk-text) !important; background: none !important; padding: 0; gap: 4px; }
+.skin-passbook nav[aria-label="Books"] > * { border-radius: 8px 8px 0 0; border: 1px solid var(--sk-rule-2); border-bottom: 0; background: var(--sk-card-2) !important; }
+.skin-passbook nav[aria-label="Books"] > [aria-current="page"] { background: var(--sk-text) !important; color: var(--sk-ground) !important; }
+.skin-passbook :is(.rounded-xl, .rounded-2xl, .rounded-lg, .rounded-md) { border-radius: 3px; }
+.skin-passbook tbody tr:nth-child(even) { background: var(--sk-card-2); }

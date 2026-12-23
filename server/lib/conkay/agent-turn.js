@@ -12,6 +12,7 @@
 // ConKay engineering cases (design → conkay_design, FEA on "it" → the last
 // design brief).
 
+import { HOLLOW_SECTION_RE, STARTS_NEW_RE } from "./ask-words.js";
 import { chatAgentRoute, routeHint, webAgentMessage, realMusicTerm, isTextbookAsk, CODE_TEST_RE, continueAgentMessage, deterministicRouteReply, confirmedAsk, OWN_DATA_RE } from "../chat/agent-route.js";
 import { conceptKind } from "./concept-assembly.js";
 
@@ -63,8 +64,11 @@ const DESIGN_HINT = "This is a ConKay design ask. Call conkay_design with the us
 const BUILD_HINT = "This is a ConKay build. Call conkay_build with the user's request in their own words and units (and any answers they gave). Kay plans the parts and every check that applies, ConKay's solvers run them, and a 3D model is shown below your reply. Report what was checked with the tool's numbers and pass/fail, what was NOT checked and why, the assumptions, and any questions it returned (ask the blocking ones). Never state a number the tool did not return.";
 // Fast paths: the fixed robot / car / plain-beam tools. Anything else is a general build.
 const FAST_PATH_RE = /\b(?:car|truck|vehicle|sedan|suv|go-?kart|i[- ]?beam|cantilever|joist|steel\s+beam|beam\s+\d)\b/i;
+/** A change to what is already on the table. */
+export const CHANGE_RE = /^\s*(?:(?:now|ok(?:ay)?|please|can\s+you|could\s+you|let'?s)[,\s]+)*(?:make\s+(?:it|the|them)|change|add|remove|delete|swap|replace|use|switch|move|widen|lengthen|shorten|thicken|raise|lower|strengthen|stiffen|lighten|fix)\b/i;
 export function designCall(text) {
   const t = String(text || "");
+  if (HOLLOW_SECTION_RE.test(t) && !/\b(?:car|truck|vehicle|sedan|suv|go-?kart)\b/i.test(t) && !ROBOT_RE.test(t)) return { tool: "conkay_build", params: { brief: t.slice(0, 4000) } };
   if (ROBOT_RE.test(t) || FAST_PATH_RE.test(t)) return { tool: "conkay_design", params: designTextParams(t) };
   return { tool: "conkay_build", params: { brief: t.slice(0, 4000) } };
 }

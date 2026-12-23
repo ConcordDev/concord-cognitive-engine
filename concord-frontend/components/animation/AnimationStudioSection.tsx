@@ -116,7 +116,7 @@ export function AnimationStudioSection({ onOpenScreening }: { onOpenScreening?: 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <input id="anim-new-title" placeholder="Title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
                   className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]" />
-                <select aria-label="Canvas preset" onChange={(e) => setForm({ ...form, preset: Number(e.target.value) })}
+                <select value={form.preset} aria-label="Canvas preset" onChange={(e) => setForm({ ...form, preset: Number(e.target.value) })}
                   className="min-h-11 bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]">
                   {presets.length === 0
                     ? <option value={0}>Loading presets…</option>

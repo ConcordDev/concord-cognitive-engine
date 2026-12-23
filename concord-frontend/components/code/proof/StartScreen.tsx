@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, GitBranch, Lock, Plus, Star, Trash2, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ago, call, code, type Project, type WorkspaceSummary } from './proofApi';
+import { CodeLocalSection } from '@/components/concord-local/LensLocalSections';
 
 interface RepoRow { id: number; fullName: string; name: string; private: boolean; description: string }
 interface Trending { full_name: string; description?: string; stargazers_count: number; language?: string; html_url: string }
@@ -118,6 +119,11 @@ export function StartScreen({ onOpen }: { onOpen: (projectId: string) => void })
             <ImportPanel onOpen={onOpen} />
             <TrendingCard onOpen={onOpen} />
           </div>
+        </div>
+
+        {/* Concord Local: bind a granted folder and work on the real repo. */}
+        <div className="mt-10 min-w-0">
+          <CodeLocalSection />
         </div>
       </div>
     </div>

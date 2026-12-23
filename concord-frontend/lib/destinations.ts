@@ -52,7 +52,7 @@ export const DESTINATIONS: DestinationDef[] = [
   // HR is its own product (The Punch Clock), not a tab inside Projects.
   { id: 'hr', name: 'HR', icon: Users, group: 'work' },
   { id: 'projects', name: 'Projects', icon: FolderKanban, group: 'work',
-    absorbs: ['consulting', 'careers', 'services', 'supplychain', 'manufacturing', 'ops'] },
+    absorbs: ['careers', 'supplychain', 'manufacturing', 'ops'] },  // consulting and services redirect into Projects rooms
   { id: 'analytics', name: 'Analytics', icon: BarChart3, group: 'work',
     // attention folded under the reflection host (lib/lens-hosts) — one home.
     absorbs: ['forecast', 'inference', 'ml', 'hypothesis', 'neuro'] },
@@ -68,7 +68,7 @@ export const DESTINATIONS: DestinationDef[] = [
   { id: 'crypto', name: 'Crypto', icon: Coins, group: 'create' },
   // Knowledge
   { id: 'research', name: 'Research', icon: BookOpen, group: 'knowledge',
-    absorbs: ['paper', 'science', 'philosophy', 'linguistics', 'history', 'mentorship', 'debate', 'answers', 'reasoning', 'grounding', 'translation'] },
+    absorbs: ['science', 'linguistics', 'history', 'mentorship', 'answers', 'translation'] },
   { id: 'lab', name: 'Lab', icon: FlaskConical, group: 'knowledge',
     absorbs: ['physics', 'chem', 'quantum', 'materials', 'math', 'engineering', 'robotics', 'astronomy', 'space', 'geology', 'ocean', 'environment', 'energy', 'aviation', 'mining', 'forestry', 'agriculture', 'landscaping', 'desert', 'telecommunications'] },
   // Frontier's ten engines (lib/frontier-engines.ts) are workspace TABS

@@ -1,0 +1,62 @@
+/*
+ * Welding: The Job Box. A steel gang box on a concrete floor, safety yellow as
+ * the only action colour. The look Trades takes (Welding is one of its kits):
+ * docs/lens-dossiers/trades.md, section 4.
+ */
+
+.skin-jobbox {
+  --sk-ground: #c9c6bf;
+  --sk-card: #f4f2ee;
+  --sk-card-2: #e6e3dc;
+  --sk-field: #fbfaf7;
+  --sk-rule: #aeb0ae;
+  --sk-rule-2: #7c848b;
+  --sk-text: #111315;
+  --sk-muted: #4a5056;
+  --sk-accent: #ffc814;
+  --sk-on-accent: #111315;
+  --sk-accent-text: #41474d;
+  --sk-good: #1a5a2d;
+  --sk-warn: #6b4400;
+  --sk-bad: #951f1f;
+  --lattice-void-rgb: 244 242 238; --lattice-deep-rgb: 244 242 238; --lattice-surface-rgb: 244 242 238; --lattice-elevated-rgb: 230 227 220;
+  --lattice-bg-rgb: 244 242 238; --lattice-base-rgb: 244 242 238; --lattice-border-rgb: 174 176 174; --lattice-edge-rgb: 174 176 174; --lattice-text-rgb: 17 19 21;
+  --sk-steel: #40474d; --sk-steel-2: #525a61;
+  --sk-display: var(--jb-display, 'Barlow Condensed', Impact), sans-serif;
+  --sk-ui: var(--jb-ui, 'Barlow'), system-ui, sans-serif;
+  --sk-mono: var(--jb-mono, 'JetBrains Mono'), ui-monospace, monospace;
+  --sk-heading: var(--sk-display);
+}
+
+@media (prefers-color-scheme: dark) {
+  .skin-jobbox {
+    --sk-ground: #111315;
+    --sk-card: #1d2023;
+    --sk-card-2: #292d31;
+    --sk-field: #15181a;
+    --sk-rule: #3f464c;
+    --sk-rule-2: #69737b;
+    --sk-text: #f4f2ee;
+    --sk-muted: #c9c6bf;
+    --sk-accent: #ffc814;
+    --sk-on-accent: #111315;
+    --sk-accent-text: #ffd95a;
+    --sk-good: #74cf8c;
+    --sk-warn: #ffc05c;
+    --sk-bad: #ff938b;
+    --lattice-void-rgb: 29 32 35; --lattice-deep-rgb: 29 32 35; --lattice-surface-rgb: 29 32 35; --lattice-elevated-rgb: 41 45 49;
+    --lattice-bg-rgb: 29 32 35; --lattice-base-rgb: 29 32 35; --lattice-border-rgb: 63 70 76; --lattice-edge-rgb: 63 70 76; --lattice-text-rgb: 244 242 238;
+  }
+}
+
+/* The lid: steel, riveted, with a hazard edge. */
+.skin-jobbox::before {
+  content: ""; display: block; height: 10px;
+  background: repeating-linear-gradient(-45deg, var(--sk-accent) 0 14px, #111315 14px 28px);
+}
+.skin-jobbox h1 { font-size: clamp(2.75rem, 6vw, 4.25rem) !important; line-height: 1; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+.skin-jobbox :is(h2, h3) { font-weight: 600; }
+.skin-jobbox nav[aria-label="Welding views"] { border-radius: 6px; border-width: 0; background: var(--sk-steel) !important; padding: 5px; }
+.skin-jobbox nav[aria-label="Welding views"] > button { border-radius: 3px; color: #f4f2ee !important; background: none !important; font-weight: 600; }
+.skin-jobbox nav[aria-label="Welding views"] > [aria-current="page"] { background: var(--sk-accent) !important; color: var(--sk-on-accent) !important; }
+.skin-jobbox :is(.rounded-xl, .rounded-2xl) { border-radius: 8px; }

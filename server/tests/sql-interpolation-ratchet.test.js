@@ -90,6 +90,16 @@ const SQL_INTERP = /db\.(prepare|exec)\(\s*`[^`]*\$\{/g;
 // "?"-count placeholder strings; every VALUE is bound. Per-file tracings sit at their
 // entries below. Inventory total moves 301 -> 360.
 const REVIEWED = {
+  // ── Reviewed 2026-12-22 (ConKay proving ground); no request data reaches SQL text.
+  // lib/conkay/inhabit/spawn.js (2) — UPDATE joins fixed "col = ?" literals gated by a schema probe;
+  // INSERT names are the keys of a literal object filtered to real columns. Every value bound.
+  "lib/conkay/inhabit/spawn.js": 2,
+  // lib/conkay/nextgen/store.js (1) — `table` is RESOURCE_TABLES[type], a two-literal map; unknown types
+  // return before the query; id bound.
+  "lib/conkay/nextgen/store.js": 1,
+  // lib/conkay/nextgen/turn-ledger.js (1) — `where` joins the literals "user_id = ?" / "design_id = ?";
+  // both values and the limit are bound.
+  "lib/conkay/nextgen/turn-ledger.js": 1,
   // domains/collab.js (2) — NEW to the inventory under the widened scanner (2026-12-03): `cols` is a ternary over two fixed column lists; the second site's fragment is ", archived_at" gated on a schema probe; ids bound.
   "domains/collab.js": 2,
   // domains/commonsense.js (1) — NEW under the widened scanner (2026-12-03): `columns` is the fixed base column names plus schema-probed optional columns (flagged / finding_at / exception_at literals); userId bound.

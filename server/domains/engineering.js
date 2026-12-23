@@ -35,7 +35,7 @@ import { meshToSTL } from '../lib/asset-gen/stl-export.js';
 // unsurfaced" section, now closed). Named imports mirror how server.js's
 // structuralCheck/electricalCheck combinators already consume this module's
 // other named exports (eng.columnBuckling, eng.voltageDrop, …).
-import { boltedConnection, transformerSizing, sectionProperties, columnBuckling } from '../lib/compute/engineering-compute.js';
+import { boltedConnection, transformerSizing, sectionProperties, columnBuckling, steelColumnStrength } from '../lib/compute/engineering-compute.js';
 // checkThermalGate is the thermal-stress cross-check adapter (Wave E,
 // Cross-System Multi-Physics CAD): given the SAME nodes/members/loads/
 // supports model shape this file's own `runFEA` action already accepts
@@ -184,8 +184,36 @@ const MATERIAL_LIBRARY = {
 
 // Caller spellings that name a library entry (the desk's run: 'polyethylene'
 // was rejected as unknown). Resolved at both lookup sites.
-const MATERIAL_ALIASES = { polyethylene: 'hdpe' };
-const resolveMaterialId = (id) => MATERIAL_ALIASES[id] || id;
+const MATERIAL_ALIASES = {
+  polyethylene: 'hdpe',
+  a36: 'steel-a36', 'astm a36': 'steel-a36', 'a36 steel': 'steel-a36',
+  'a36 structural steel': 'steel-a36', 'astm a36 structural steel': 'steel-a36',
+  'steel a36': 'steel-a36', a992: 'steel-a992', 'astm a992': 'steel-a992',
+  '4140': 'steel-4140', 'aisi 4140': 'steel-4140', 'aisi 4140 alloy steel': 'steel-4140',
+  '6061': 'aluminum-6061-t6', '6061-t6': 'aluminum-6061-t6', 'aluminum 6061': 'aluminum-6061-t6',
+  'aluminum 6061-t6': 'aluminum-6061-t6', '7075': 'aluminum-7075-t6',
+  '304': 'stainless-304', 'stainless 304': 'stainless-304', 'stainless steel 304': 'stainless-304',
+  concrete: 'concrete-30mpa', 'concrete 30 mpa': 'concrete-30mpa', 'concrete (30 mpa)': 'concrete-30mpa',
+  titanium: 'titanium-ti6al4v', abs: 'abs-plastic', pla: 'pla-plastic',
+};
+/** Caller spellings ("ASTM A36 Structural Steel") resolve to library ids;
+ *  unknown names refuse with near matches, never a silent substitution. */
+export function resolveMaterialId(raw) {
+  const key = String(raw || '').trim().toLowerCase().replace(/[_]+/g, '-').replace(/\s+/g, ' ');
+  if (MATERIAL_LIBRARY[key]) return key;
+  if (MATERIAL_ALIASES[key]) return MATERIAL_ALIASES[key];
+  const spaced = key.replace(/-/g, ' ');
+  if (MATERIAL_ALIASES[spaced]) return MATERIAL_ALIASES[spaced];
+  const byLabel = Object.entries(MATERIAL_LIBRARY).find(([, m]) => m.label.toLowerCase() === key);
+  return byLabel ? byLabel[0] : key;
+}
+export function unknownMaterialError(raw) {
+  const key = String(raw || '').toLowerCase();
+  const near = Object.entries(MATERIAL_LIBRARY)
+    .filter(([id, m]) => id.split('-').some((t) => t.length > 2 && key.includes(t)) || m.label.toLowerCase().split(/[^a-z0-9]+/).some((t) => t.length > 2 && key.includes(t)))
+    .map(([id, m]) => `${id} (${m.label})`).slice(0, 4);
+  return `unknown material: ${raw}${near.length ? `. Near matches: ${near.join(', ')}` : `. Use one of: ${Object.keys(MATERIAL_LIBRARY).join(', ')}`}`;
+}
 
 // ── Parametric primitives — geometry + section properties ──────────────────
 // Returns volume (m³), mass (kg), surface area, and section props where
@@ -418,12 +446,44 @@ export function beamRequiredSafetyFactor(data = {}) {
   return { value: null, source: null, note: null };
 }
 
+/**
+ * Material provenance for the beam API: never a silent default. An explicit
+ * material is stated (or carried, when the caller says it carried it from a
+ * previous study); a carriedMaterial/previousMaterial with no material is
+ * used and announced as carried; neither defaults to A992 only as an
+ * explicitly announced assumption (materialAssumed + note + warning).
+ */
+export function beamMaterialChoice(data = {}) {
+  const explicit = egClean(data.material || '', 40);
+  const carried = egClean(data.carriedMaterial || data.previousMaterial || '', 40);
+  if (explicit) {
+    const isCarried = data.materialCarried === true;
+    return {
+      matId: explicit, materialAssumed: false, materialCarried: isCarried,
+      materialNote: isCarried
+        ? `material carried from the previous study: ${explicit} — not restated in this request`
+        : `material stated: ${explicit}`,
+    };
+  }
+  if (carried) {
+    return {
+      matId: carried, materialAssumed: false, materialCarried: true,
+      materialNote: `material carried from the previous study: ${carried} — not stated in this request`,
+    };
+  }
+  return {
+    matId: 'steel-a992', materialAssumed: true, materialCarried: false,
+    materialNote: 'material not stated; ASTM A992 steel assumed for this study — send material to make it a design input',
+  };
+}
+
 export function solveBeamStudy(data = {}, { onStage } = {}) {
-  const matId = egClean(data.material || 'steel-a992', 40);
+  const choice = beamMaterialChoice(data);
+  const matId = choice.matId;
   const mat = MATERIAL_LIBRARY[resolveMaterialId(matId)];
-  if (!mat) return { ok: false, error: `unknown material: ${matId}` };
+  if (!mat) return { ok: false, error: unknownMaterialError(matId) };
   const study = buildBeamStudy({ dims: data.dims, material: mat, support: data.support, loadN: data.loadN, segments: data.segments });
-  if (!study.ok) return { ok: false, error: study.error };
+  if (!study.ok) return { ok: false, error: study.error, ...(study.code ? { code: study.code } : {}) };
   const t0 = Date.now();
   const fea = runFEA({ ...study.model, onStage });
   const elapsedMs = Date.now() - t0;
@@ -434,6 +494,9 @@ export function solveBeamStudy(data = {}, { onStage } = {}) {
   // from the hand calc and the FEA, the lower governs, PASS/FAIL with margin.
   const sfReq = beamRequiredSafetyFactor(data);
   if (sfReq.note) summary.warnings = [...(summary.warnings || []), sfReq.note];
+  if (choice.materialAssumed || choice.materialCarried) {
+    summary.warnings = [...(summary.warnings || []), choice.materialNote];
+  }
   summary.safetyCheck = safetyCheck(
     { safetyFactor: sfReq.value ?? undefined, safetyFactorSource: sfReq.source, material: null },
     { applicable: true, maxStressPa: study.handCheck.maxStressMPa * 1e6, allowablePa: mat.yield * 1e6 },
@@ -445,7 +508,10 @@ export function solveBeamStudy(data = {}, { onStage } = {}) {
     result: {
       elapsedMs,
       dims: study.dims, support: study.support, loadN: study.loadN, loadNode: study.loadNode,
-      material: { id: matId, label: mat.label, E: mat.E, yield: mat.yield },
+      material: { id: resolveMaterialId(matId), label: mat.label, E: mat.E, yield: mat.yield },
+      materialAssumed: choice.materialAssumed,
+      materialCarried: choice.materialCarried,
+      materialNote: choice.materialNote,
       // Five-gap 5: provenance in the RS-01 vocabulary — the material
       // properties carry the library entry's own status (the gap-1 entries
       // carry theirs; the older entries are handbook values, default-cited),
@@ -475,16 +541,17 @@ export function solveBeamSweep(data = {}) {
   if (!SWEEP_PARAMS.includes(param)) return { ok: false, error: `param must be one of ${SWEEP_PARAMS.join(', ')}` };
   const values = (Array.isArray(data.values) ? data.values : []).map(Number).filter((v) => Number.isFinite(v) && v > 0);
   if (values.length < 2 || values.length > 12) return { ok: false, error: 'values: 2 to 12 positive numbers' };
-  const matId = egClean(data.material || 'steel-a992', 40);
+  const choice = beamMaterialChoice(data);
+  const matId = choice.matId;
   const mat = MATERIAL_LIBRARY[resolveMaterialId(matId)];
-  if (!mat) return { ok: false, error: `unknown material: ${matId}` };
+  if (!mat) return { ok: false, error: unknownMaterialError(matId) };
   const t0 = Date.now();
   const rows = [];
   for (const value of values) {
     const dims = param === 'loadN' ? data.dims : { ...(data.dims || {}), [param]: value };
     const loadN = param === 'loadN' ? value : data.loadN;
     const study = buildBeamStudy({ dims, material: mat, support: data.support, loadN, segments: data.segments });
-    if (!study.ok) { rows.push({ value, ok: false, error: study.error }); continue; }
+    if (!study.ok) { rows.push({ value, ok: false, error: study.error, ...(study.code ? { code: study.code } : {}) }); continue; }
     const fea = runFEA(study.model);
     if (!fea.ok) { rows.push({ value, ok: false, error: fea.error || 'FEA solve failed' }); continue; }
     const sum = summarizeBeamStudy(study, fea, mat);
@@ -504,7 +571,9 @@ export function solveBeamSweep(data = {}) {
     ? passing.reduce((a, b) => (b.areaMm2 < a.areaMm2 ? b : a)).value
     : null;
   return {
-    ok: true, param, elapsedMs, material: { id: matId, label: mat.label }, rows, lightestPassing,
+    ok: true, param, elapsedMs, material: { id: resolveMaterialId(matId), label: mat.label },
+    materialAssumed: choice.materialAssumed, materialCarried: choice.materialCarried, materialNote: choice.materialNote,
+    rows, lightestPassing,
     solvedCount: solved.length, passingCount: passing.length,
   };
 }
@@ -1305,7 +1374,7 @@ export default function registerEngineeringActions(registerLensAction) {
     try {
       const data = { ...(artifact?.data || {}), ...(params || {}) };
       const solved = solveBeamStudy(data, { onStage: ctx?.emitMacroStage });
-      if (!solved.ok) return { ok: false, error: solved.error };
+      if (!solved.ok) return { ok: false, error: solved.error, ...(solved.code ? { code: solved.code } : {}) };
       const { matId, study, fea, summary, elapsedMs, result } = solved;
       const name = egClean(data.name || 'I-beam study', 80);
       const updatedAt = new Date().toISOString();
@@ -1364,7 +1433,7 @@ export default function registerEngineeringActions(registerLensAction) {
     try {
       const data = { ...(artifact?.data || {}), ...(params || {}) };
       const sweep = solveBeamSweep(data);
-      if (!sweep.ok) return { ok: false, error: sweep.error };
+      if (!sweep.ok) return { ok: false, error: sweep.error, ...(sweep.code ? { code: sweep.code } : {}) };
       let jobId = null;
       const s = engState();
       if (s) {
@@ -1374,7 +1443,7 @@ export default function registerEngineeringActions(registerLensAction) {
         if (jobs.length > 50) jobs.length = 50;
         persist();
       }
-      return { ok: true, result: { jobId, param: sweep.param, elapsedMs: sweep.elapsedMs, material: sweep.material, rows: sweep.rows, lightestPassing: sweep.lightestPassing } };
+      return { ok: true, result: { jobId, param: sweep.param, elapsedMs: sweep.elapsedMs, material: sweep.material, materialAssumed: sweep.materialAssumed, materialCarried: sweep.materialCarried, materialNote: sweep.materialNote, rows: sweep.rows, lightestPassing: sweep.lightestPassing } };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
@@ -2214,13 +2283,13 @@ export default function registerEngineeringActions(registerLensAction) {
         : (loadN != null ? loadN / 4448.2216152605 : null);
 
       let axialUtilizationEuler = null;
-      let factorOfSafety = null;
+      let eulerRatio = null;
       if (loadKips != null && loadKips > 0 && pcrKips > 0) {
         axialUtilizationEuler = loadKips / pcrKips;
-        factorOfSafety = pcrKips / loadKips;
+        eulerRatio = pcrKips / loadKips;
       } else if (loadN != null && loadN > 0 && pcrN > 0) {
         axialUtilizationEuler = loadN / pcrN;
-        factorOfSafety = pcrN / loadN;
+        eulerRatio = pcrN / loadN;
       }
 
       // Optional: pure-axial FEA column for honesty contrast (stress util ≠ Euler util).
@@ -2266,7 +2335,31 @@ export default function registerEngineeringActions(registerLensAction) {
         }
       }
 
-      const passBuckling = axialUtilizationEuler == null ? null : axialUtilizationEuler <= 1;
+      // Euler ignores yielding, so it can fail a column but never pass one.
+      // A pass and a factor of safety need the AISC E3 strength (area + Fy).
+      const inPerM = 1 / 0.0254;
+      const strength = steelColumnStrength(hasSi ? {
+        loadKips: loadKips ?? undefined,
+        lengthFt: Number(data.lengthM) / 0.3048,
+        modulusE: Number(data.E_Pa ?? data.E) / 6894.757293168,
+        momentI: Number(data.I_m4 ?? data.I) * inPerM ** 4,
+        area: (data.A_m2 ?? data.area) == null ? undefined : Number(data.A_m2 ?? data.area) * inPerM ** 2,
+        yieldKsi: data.yieldPa == null ? undefined : Number(data.yieldPa) / 6894757.293168,
+        kFactor: K,
+      } : {
+        loadKips: loadKips ?? undefined,
+        lengthFt: data.lengthFt,
+        modulusE: data.modulusE ?? data.E_psi ?? data.elasticModulus,
+        momentI: data.momentI ?? data.I_in4,
+        area: data.area,
+        yieldKsi: data.yieldKsi,
+        kFactor: K,
+      });
+      const hasStrength = !strength.error;
+      const factorOfSafety = hasStrength ? strength.factorOfSafety : null;
+      let passBuckling = null;
+      if (axialUtilizationEuler != null && axialUtilizationEuler > 1) passBuckling = false;
+      else if (axialUtilizationEuler != null && hasStrength) passBuckling = loadKips <= strength.allowableKips;
 
       return {
         ok: true,
@@ -2281,10 +2374,14 @@ export default function registerEngineeringActions(registerLensAction) {
           loadN: loadN,
           loadKips: loadKips,
           axialUtilizationEuler,
+          eulerRatio,
           factorOfSafety,
-          factorOfSafetyNote: factorOfSafety == null
+          factorOfSafetyNote: axialUtilizationEuler == null
             ? 'no positive axial load supplied — factor of safety not computed; Pcr is the load-independent Euler critical load'
-            : null,
+            : hasStrength
+              ? null
+              : `factor of safety not computed: give the steel area and yield strength. Pcr is an elastic limit, not a safe load (${strength.error})`,
+          steelStrength: hasStrength ? strength : null,
           passBuckling,
           feaAxialUtilization,
           feaContrast,
@@ -2293,7 +2390,6 @@ export default function registerEngineeringActions(registerLensAction) {
             note: 'Closed-form Euler critical load. Not an FEA eigenvalue buckling mode. Axial utilization is P/Pcr, distinct from FEA σ/σ_allow utilization.',
             not: [
               'fea_eigenvalue_buckling',
-              'AISC_E_factor_design',
               'local_or_LTB_buckling',
             ],
           },
@@ -2319,6 +2415,7 @@ export default function registerEngineeringActions(registerLensAction) {
         boltGrade: data.boltGrade,
         numBolts: data.numBolts,
         loadType: data.loadType,
+        threads: data.threads,
       });
       if (r.error) return { ok: false, error: r.error, inputs: r.inputs };
       return { ok: true, result: r };
