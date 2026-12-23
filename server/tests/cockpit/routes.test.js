@@ -52,6 +52,18 @@ test("flag off: 404 cockpit_disabled", async () => {
   } finally { t.close(); }
 });
 
+test("catalog search has a per-person ceiling that other people's searches do not use up", async () => {
+  const t = await makeApp();
+  try {
+    const url = "/api/cockpit/capabilities?q=recipe";
+    const seen = [];
+    for (let i = 0; i < 31; i++) seen.push((await t.call("GET", url, null, "operator")).status);
+    assert.deepEqual([...new Set(seen.slice(0, 30))], [200]);
+    assert.equal(seen[30], 429);
+    assert.equal((await t.call("GET", url)).status, 403);
+  } finally { t.close(); }
+});
+
 test("catalog retains transport identity and never grants execution; dashboard respects caller scope", async () => {
   const t = await makeApp();
   try {

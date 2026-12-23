@@ -1,4 +1,5 @@
 // Cockpit HTTP surface (GB-1500): failure counts (CKPT-01) and runs (CKPT-15).
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { failureCounts, runMetrics } from "../lib/cockpit/telemetry.js";
 import { searchCatalog } from "../lib/runtime/tool-catalog.js";
 import { cockpitFlag } from "../lib/cockpit/flags.js";
@@ -41,7 +42,13 @@ export function publicStep(step) {
  *           lensActions?: Map, planDeps?: object }} deps
  */
 export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = null, planDeps = null, catalogSources = null }) {
-  app.get("/api/cockpit/capabilities", async (req, res) => {
+  // The search walks the whole action catalogue, so it has its own per-person ceiling.
+  const searchLimit = rateLimit({
+    windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req) => (req.user?.id ? `u:${req.user.id}` : ipKeyGenerator(req.ip || "")),
+    message: { ok: false, error: "too_many_requests" },
+  });
+  app.get("/api/cockpit/capabilities", searchLimit, async (req, res) => {
     if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     if (!ADMIN_ROLES.has(String(req.user.role || "").toLowerCase())) return res.status(403).json({ ok: false, error: "admin_required" });
     const query = String(req.query.q || "").trim();
