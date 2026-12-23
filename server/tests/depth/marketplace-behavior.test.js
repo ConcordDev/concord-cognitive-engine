@@ -421,9 +421,12 @@ describe("marketplace — analytics + search visibility (wave 10 top-up)", () =>
 });
 
 describe("marketplace — reviews + saved searches + promotions (wave 10 top-up)", () => {
-  let ctx, sellerId, listingId;
+  let ctx, reviewerCtx, sellerId, listingId;
   before(async () => {
     ctx = await depthCtx("marketplace-t10-reviews");
+    // Market Hall honesty: sellers cannot review their own shop/listings,
+    // so reviews in this suite come from a distinct reviewer.
+    reviewerCtx = await depthCtx("marketplace-t10-reviewer");
     sellerId = ctx.actor.userId;
     const c = await lensRun("marketplace", "listings-create", { params: { title: "Beeswax Candle", priceUsd: 14, kind: "physical_good" } }, ctx);
     listingId = c.result.listing.id;
@@ -431,7 +434,7 @@ describe("marketplace — reviews + saved searches + promotions (wave 10 top-up)
   });
 
   it("reviews-create on a listing → reviews-list computes avg rating + distribution", async () => {
-    const r = await lensRun("marketplace", "reviews-create", { params: { targetType: "listing", sellerId, targetId: listingId, rating: 4, title: "nice", body: "warm glow" } }, ctx);
+    const r = await lensRun("marketplace", "reviews-create", { params: { targetType: "listing", sellerId, targetId: listingId, rating: 4, title: "nice", body: "warm glow" } }, reviewerCtx);
     assert.equal(r.result.review.rating, 4);
     assert.equal(r.result.review.targetId, listingId);
 
@@ -442,7 +445,7 @@ describe("marketplace — reviews + saved searches + promotions (wave 10 top-up)
   });
 
   it("reviews-create: a rating outside 1-5 is rejected", async () => {
-    const bad = await lensRun("marketplace", "reviews-create", { params: { targetType: "listing", sellerId, targetId: listingId, rating: 9 } }, ctx);
+    const bad = await lensRun("marketplace", "reviews-create", { params: { targetType: "listing", sellerId, targetId: listingId, rating: 9 } }, reviewerCtx);
     assert.equal(bad.result.ok, false);
     assert.match(bad.result.error, /rating must be 1-5/);
   });
@@ -594,8 +597,10 @@ describe("marketplace — storefront-shop public profile (wave 10 top-up)", () =
   it("storefront-shop returns the shop profile + only published listings + shop-review average", async () => {
     // a draft listing must NOT appear in the public storefront
     await lensRun("marketplace", "listings-create", { params: { title: "Hidden WIP", priceUsd: 99 } }, ctx);
-    // seed two shop reviews → avg 4.5
-    await lensRun("marketplace", "reviews-create", { params: { targetType: "shop", sellerId, rating: 4 } }, ctx);
+    // seed two shop reviews → avg 4.5 (reviewers are not the seller:
+    // self-review is refused since the Market Hall honesty fix)
+    const ctx3 = await depthCtx("marketplace-t10-storefront-shop-reviewer1");
+    await lensRun("marketplace", "reviews-create", { params: { targetType: "shop", sellerId, rating: 4 } }, ctx3);
     // a second reviewer (distinct ctx user) so the "already reviewed" guard doesn't block
     const ctx2 = await depthCtx("marketplace-t10-storefront-shop-reviewer2");
     await lensRun("marketplace", "reviews-create", { params: { targetType: "shop", sellerId, rating: 5 } }, ctx2);

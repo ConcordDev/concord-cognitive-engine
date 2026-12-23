@@ -393,10 +393,22 @@ export default function registerMarketplaceActions(registerLensAction) {
 
   registerLensAction("marketplace", "analytics-track-view", (ctx, _a, params = {}) => {
     const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = aidS(ctx);
     const listingId = String(params.listingId || "");
     if (!listingId) return { ok: false, error: "listingId required" };
-    const map = mapBS(s.views, userId);
+    // Market Hall honesty: a draft has no public views, and a view
+    // credits the seller's bucket — never the viewer's. sellerId may
+    // be omitted by older callers; then the owner is found by scan.
+    let sellerId = String(params.sellerId || "");
+    let listing = sellerId ? arrayB(s.listings, sellerId).find(l => l.id === listingId) : null;
+    if (!listing) {
+      for (const [sid, list] of s.listings) {
+        const found = list.find(l => l.id === listingId);
+        if (found) { listing = found; sellerId = sid; break; }
+      }
+    }
+    if (!listing) return { ok: false, error: "listing not found" };
+    if (listing.status !== 'published') return { ok: false, error: "listing is not published — drafts have no public views" };
+    const map = mapBS(s.views, sellerId);
     if (!map.has(listingId)) map.set(listingId, { views: 0, visits: 0, ts: [] });
     const v = map.get(listingId);
     v.views++;
@@ -419,11 +431,11 @@ export default function registerMarketplaceActions(registerLensAction) {
     let views = 0, visits = 0;
     for (const v of viewsMap.values()) {
       views += v.ts.filter(t => t >= cutoff).length;
-      // approximate visits = views * 0.7 if not tracked separately
+      // Market Hall honesty: visits are only the unique visits that
+      // were actually tracked — never approximated from views.
       visits += v.visits || 0;
     }
-    if (visits === 0) visits = Math.round(views * 0.7);
-    const conversionRate = visits > 0 ? Math.round((orders.length / visits) * 10000) / 100 : 0;
+    const conversionRate = visits > 0 ? Math.round((orders.length / visits) * 10000) / 100 : null;
     const aov = orders.length > 0 ? Math.round((revenue / orders.length) * 100) / 100 : 0;
 
     // 28-day series for sparkline
@@ -862,6 +874,8 @@ export default function registerMarketplaceActions(registerLensAction) {
     if (!targetType) return { ok: false, error: "targetType must be listing or shop" };
     const sellerId = String(params.sellerId || "").trim();
     if (!sellerId) return { ok: false, error: "sellerId required" };
+    // Market Hall honesty: nobody reviews their own shop or listing.
+    if (sellerId === userId) return { ok: false, error: "you cannot review your own shop" };
     const rating = Number(params.rating);
     if (!(rating >= 1 && rating <= 5)) return { ok: false, error: "rating must be 1-5" };
     const targetId = String(params.targetId || (targetType === 'shop' ? sellerId : ""));
