@@ -92,4 +92,19 @@ describe("agent accounts", () => {
     assert.equal(aiAllowanceFor(db, "ana").percentLeft, 50);
     assert.equal(aiAllowanceFor(db, "bot").percentLeft, 50);
   });
+
+  it("one person cannot flood agent changes, and does not use up anyone else's", async () => {
+    const { default: express } = await import("express");
+    const { default: router } = await import("../routes/agent-accounts.js");
+    const app = express();
+    db.exec("ALTER TABLE users ADD COLUMN last_login_at TEXT; CREATE TABLE api_keys (id TEXT, user_id TEXT, last_used_at TEXT)");
+    app.use("/a", router({ db, requireAuth: (req, _res, next) => { req.user = { id: req.headers["x-user"] }; next(); } }));
+    const srv = await new Promise((ok) => { const x = app.listen(0, "127.0.0.1", () => ok(x)); });
+    try {
+      const get = async (user) => (await fetch(`http://127.0.0.1:${srv.address().port}/a`, { headers: { "x-user": user } })).status;
+      for (let i = 0; i < 30; i++) assert.equal(await get("ana"), 200);
+      assert.equal(await get("ana"), 429);
+      assert.equal(await get("ben"), 200);
+    } finally { srv.closeAllConnections?.(); await new Promise((ok) => srv.close(ok)); }
+  });
 });

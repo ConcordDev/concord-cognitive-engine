@@ -10,12 +10,18 @@
 
 import express from "express";
 import crypto from "node:crypto";
+import rateLimit from "express-rate-limit";
 import { MAX_AGENTS, AGENT_SUFFIX } from "../lib/agent-accounts.js";
 import { scanUsername } from "../lib/content-guard.js";
 
 export default function createAgentAccountsRouter({ db, requireAuth, AuthDB, hashPassword, generateApiKey, hashApiKey, bustUserCache, auditLog }) {
   const router = express.Router();
   router.use(requireAuth);
+  // Per person: every new agent or new access hashes a password, which is slow by design.
+  router.use(rateLimit({
+    windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => String(req.user.id),
+    message: { ok: false, error: "too_many_requests", message: "Too many changes at once. Try again in a minute." },
+  }));
 
   const mine = (req) => db.prepare("SELECT id, username, agent_can_contact, is_active FROM users WHERE id = ? AND agent_owner_id = ?").get(req.params.id, req.user.id);
   const revokeKeys = (id) => { for (const k of AuthDB.getApiKeysByUser(id)) AuthDB.deleteApiKey(k.id, id); };
