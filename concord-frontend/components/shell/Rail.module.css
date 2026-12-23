@@ -77,6 +77,8 @@
 .heading button { background: #ffffff08; border: var(--edge); }
 .search { margin-top: 18px; border: var(--edge); border-radius: 14px; padding: 0 6px 0 14px; background: #04070c88; }
 .search input { width: 100%; min-width: 0; background: transparent; height: 46px; outline: none; font-size: 16px; color: #fff; }
+/* The whole field shows focus (below), so the bare input doesn't draw a second box. */
+.search input:focus-visible { outline: none !important; box-shadow: none !important; }
 .search input::placeholder { color: #b9bfca; }
 .search:focus-within { border-color: var(--ivory); }
 .label { color: #c3c9d2; justify-content: space-between; font-size: 14px; font-weight: 500; margin: 20px 0 10px; }
