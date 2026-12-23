@@ -41,7 +41,8 @@ import { checkAutoHide, createModerationDTU } from "../lib/content-guard.js";
  * @returns {Router}
  */
 export function createModerationRouter(deps) {
-  const { STATE, requireAuth, requireRole, asyncHandler } = deps;
+  const { STATE, requireAuth, requireRole, asyncHandler, saveState = () => {} } = deps;
+  if (!STATE) throw new Error("moderation routes need STATE: without it every report fails");
   const router = Router();
 
   // ── User Reporting ───────────────────────────────────────────────────────
@@ -76,6 +77,7 @@ export function createModerationRouter(deps) {
     });
 
     if (!result.ok) return res.status(400).json(result);
+    saveState();
 
     // Check if auto-hide threshold is reached
     const autoHide = checkAutoHide(STATE, contentId);
@@ -123,6 +125,7 @@ export function createModerationRouter(deps) {
     });
 
     if (!result.ok) return res.status(400).json(result);
+    saveState();
     res.json(result);
   }));
 
@@ -186,6 +189,7 @@ export function createModerationRouter(deps) {
       contentType: "appeal",
       severity: "medium",
     });
+    saveState();
 
     res.json({ ok: true, appealId: result.report?.id, message: "Appeal submitted for manual review" });
   }));

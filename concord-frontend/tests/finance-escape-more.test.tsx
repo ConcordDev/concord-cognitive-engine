@@ -24,29 +24,33 @@ vi.mock('@/components/lens/LensShell', () => ({
 }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => undefined }));
 vi.mock('@/lib/api/client', () => ({
-  lensRun: vi.fn(async (_domain: string, action: string) => {
-    const ok = (result: unknown) => ({ data: { ok: true, result, error: null } });
-    switch (action) {
-      case 'accounts-list': return ok({ accounts: [], count: 0, totalAssets: 0, totalLiabilities: 0, netWorth: 0 });
-      case 'envelopes-list': return ok({ envelopes: [], month: '2026-12', monthlyIncome: 0 });
-      case 'bills-list': return ok({ bills: [] });
-      case 'bill-reminders': return ok({ reminders: [] });
-      case 'goals-list': return ok({ goals: [] });
-      case 'holdings-list': return ok({ holdings: [], totalValue: 0 });
-      case 'transactions-list': return ok({ transactions: [], count: 0 });
-      case 'net-worth-history': return ok({ snapshots: [], total: 0 });
-      default: return ok({});
-    }
+  lensRun: vi.fn(async ({ name }: { name: string }) => {
+    const empty: Record<string, unknown> = {
+      'accounts-list': { accounts: [], worth: { assets: 0, debts: 0, netWorth: 0, cash: 0, invested: 0, credit: 0, loans: 0, holdingsValue: 0, holdingsCounted: true, otherCurrencies: [] } },
+      'envelopes-list': { envelopes: [], month: '2026-12', monthlyIncome: 0, payDay: null, spentByDay: [], outside: [], outsideTotal: 0, totals: { planned: 0, carriedIn: 0, spent: 0, remaining: 0 } },
+      'bills-list': { bills: [], calendar: [], monthlyTotal: 0 },
+      'goals-list': { goals: [] },
+      'holdings-list': { holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, allocation: [], insideAccounts: false },
+      'transactions-list': { transactions: [], count: 0, matched: 0, totalSpend: 0, totalIncome: 0, categories: [] },
+      'net-worth-history': { snapshots: [] },
+      'subscriptions-detect': { subscriptions: [], monthlyTotal: 0, yearlyTotal: 0, liveCount: 0 },
+      'cashflow-forecast': { series: [{ date: '2026-12-23', balance: 0, credit: 0, debit: 0 }], startBalance: 0, finalBalance: 0, lowestBalance: 0, lowestDate: '2026-12-23', needsPayDay: false, basis: [], cashOnRecord: 0 },
+      'finance-insights': { insights: [], preferences: {} },
+    };
+    return { data: { ok: true, result: empty[name] ?? {} } };
   }),
 }));
 
 import FinancePage from '@/app/lenses/finance/page';
+import { KeyboardProvider } from '@/lib/keyboard';
+
+const show = () => render(<KeyboardProvider><FinancePage /></KeyboardProvider>);
 
 const ROOMS = ['Overview', 'Budgets', 'Bills', 'Goals', 'Investments', 'Subscriptions', 'Estimates'];
 
 describe('finance — Envelope Desk rooms, no hidden More panel', () => {
   it('all seven rooms are visible once, with no More toggle', async () => {
-    render(<FinancePage />);
+    show();
     for (const room of ROOMS) {
       expect(await screen.findByRole('button', { name: new RegExp(`^${room}$`) })).toBeTruthy();
     }
@@ -55,16 +59,16 @@ describe('finance — Envelope Desk rooms, no hidden More panel', () => {
   });
 
   it('choosing a room switches to it and rooms stay visible', async () => {
-    render(<FinancePage />);
+    show();
     fireEvent.click(await screen.findByRole('button', { name: /^Bills$/ }));
-    expect(await screen.findByText(/Cash-flow forecast — Estimate/)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Add your first bill' })).toBeTruthy();
     for (const room of ROOMS) {
       expect(screen.getByRole('button', { name: new RegExp(`^${room}$`) })).toBeTruthy();
     }
   });
 
   it('Escape is a no-op that hides nothing', async () => {
-    render(<FinancePage />);
+    show();
     const bills = await screen.findByRole('button', { name: /^Bills$/ });
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('button', { name: /^Bills$/ })).toBe(bills);
