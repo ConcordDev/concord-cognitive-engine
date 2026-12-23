@@ -1,9 +1,13 @@
 // server/domains/marketplace.js
-import { guardAnonWrites } from "../lib/lens-authz.js";
+import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { checkTitle, checkText, checkMoney, checkQuantity, firstBoundsFailure } from "../lib/bounds.js";
 import { executeMarketplacePurchase } from "../economy/transfer.js";
 import { calculateFee } from "../economy/fees.js";
 import { moneyOrNull, badNumber } from "../lib/finite-input.js";
+import {
+  cleanFiles, cleanPhotos, countOrNull, countView, fileCard, FILE_PREFIX, findPublished, hasReceivedFrom, heldListings, isDigital,
+  onShelf, postBy, restock, shopOpen, sumDays, tell, variationOf, viewDays, wordsRefused,
+} from "../lib/market-hall.js";
 
 export default function registerMarketplaceActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -107,6 +111,11 @@ export default function registerMarketplaceActions(registerLensAction) {
   function aidS(ctx) { return ctx?.actor?.userId || ctx?.userId || "anon"; }
   function uidS(p) { return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`; }
   function isoS() { return new Date().toISOString(); }
+  function nameOf(ctx) { return String(ctx?.actor?.displayName || ctx?.actor?.username || "").split('@')[0].slice(0, 80); }
+  function callLens(ctx, key, params) {
+    const fn = globalThis.__concordLensActions?.get?.(key);
+    return typeof fn === "function" ? fn(ctx, { id: null, data: params, meta: {} }, params) : null;
+  }
   function dayS() { return new Date().toISOString().slice(0, 10); }
   function arrayB(map, k) { if (!map.has(k)) map.set(k, []); return map.get(k); }
   function mapBS(map, k) { if (!map.has(k)) map.set(k, new Map()); return map.get(k); }
@@ -154,6 +163,13 @@ export default function registerMarketplaceActions(registerLensAction) {
       s.shops.set(userId, { id: uidS("shop"), ownerId: userId, name: 'New shop', slug: userId, tagline: '', bio: '', currency: 'CC', country: '', bannerUrl: '', avatarUrl: '', socials: { web: '', instagram: '', twitter: '' }, policies: { shipping: '', returns: '', custom: '' }, active: true, createdAt: isoS() });
     }
     const shop = s.shops.get(userId);
+    if (typeof params.name === 'string' && !params.name.trim()) return { ok: false, error: "your shop needs a name" };
+    const refused = wordsRefused(params.name, params.tagline, params.bio, params.policies?.shipping, params.policies?.returns);
+    if (refused) return refused;
+    if (params.bannerUrl) {
+      const banner = cleanPhotos(globalThis._concordSTATE, userId, [params.bannerUrl]);
+      if (banner.error || !banner.images.length) return { ok: false, error: banner.error || "the banner must be a photo of yours or a web address" };
+    }
     for (const k of ['name','tagline','bio','currency','country','bannerUrl','avatarUrl','slug']) {
       if (typeof params[k] === 'string') shop[k] = params[k];
     }
@@ -174,11 +190,13 @@ export default function registerMarketplaceActions(registerLensAction) {
 
   registerLensAction("marketplace", "listings-list", (ctx, _a, params = {}) => {
     const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    extendStore(s);
+    const held = heldListings(globalThis._concordSTATE);
     const userId = aidS(ctx);
     const status = ['published','draft','archived','all'].includes(params.status) ? params.status : 'all';
     let list = arrayB(s.listings, userId);
     if (status !== 'all') list = list.filter(l => l.status === status);
-    return { ok: true, result: { listings: list.slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')) } };
+    return { ok: true, result: { listings: list.map(l => (l.held || held.has(l.id) ? { ...l, held: l.held || "Reported by several people. A moderator is looking at it." } : l)).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')) } };
   });
 
   registerLensAction("marketplace", "listings-create", (ctx, _a, params = {}) => {
@@ -201,6 +219,10 @@ export default function registerMarketplaceActions(registerLensAction) {
     );
     if (badListing) return badListing;
     if (moneyOrNull(params.shippingCostUsd, 0) === null) return badNumber("shippingCostUsd", "must be a finite amount >= 0");
+    const photos = cleanPhotos(globalThis._concordSTATE, userId, params.images);
+    if (photos.error) return { ok: false, error: photos.error };
+    const attached = cleanFiles(globalThis._concordSTATE, userId, params.files);
+    if (attached.error) return { ok: false, error: attached.error };
     const seq = ensureSeqS(s, userId);
     const listing = {
       id: uidS("lst"),
@@ -213,8 +235,10 @@ export default function registerMarketplaceActions(registerLensAction) {
       currency: String(params.currency || 'CC'),
       description: String(params.description || ""),
       tags: Array.isArray(params.tags) ? params.tags.map(String).slice(0, 13) : [],
-      images: Array.isArray(params.images) ? params.images.map(String).slice(0, 10) : [],
-      stockQty: Number.isFinite(Number(params.stockQty)) ? Number(params.stockQty) : null, // null = unlimited (digital)
+      images: photos.images,
+      files: attached.files,
+      stockQty: countOrNull(params.stockQty), // null = not counted
+      shippingProfileId: String(params.shippingProfileId || ""),
       shippingCostUsd: Number(params.shippingCostUsd) || 0,
       status: 'draft',
       createdAt: isoS(),
@@ -239,12 +263,23 @@ export default function registerMarketplaceActions(registerLensAction) {
       params.stockQty != null ? checkQuantity("stockQty", params.stockQty) : null,
     );
     if (badUpdate) return badUpdate;
-    for (const k of ['title','description','currency']) if (typeof params[k] === 'string') l[k] = params[k];
-    if (Number.isFinite(Number(params.priceUsd))) l.priceUsd = Number(params.priceUsd);
+    if (typeof params.title === 'string' && !params.title.trim()) return { ok: false, error: "title required" };
+    const photos = Array.isArray(params.images) ? cleanPhotos(globalThis._concordSTATE, userId, params.images) : null;
+    if (photos?.error) return { ok: false, error: photos.error };
+    const attached = Array.isArray(params.files) ? cleanFiles(globalThis._concordSTATE, userId, params.files) : null;
+    if (attached?.error) return { ok: false, error: attached.error };
+    if (l.status === 'published') {
+      const refused = wordsRefused(params.title, params.description, ...(Array.isArray(params.tags) ? params.tags : []));
+      if (refused) return refused;
+      if (!(attached?.files ?? l.files ?? []).length && isDigital({ kind: LISTING_KINDS.includes(params.kind) ? params.kind : l.kind }) && Number(params.priceUsd ?? l.priceUsd) === 0) return { ok: false, error: "a free download on the shelf needs its file. Move it to the back room first" };
+    }
+    for (const k of ['title','description','currency','shippingProfileId']) if (typeof params[k] === 'string') l[k] = params[k];
+    if (params.priceUsd != null && Number.isFinite(Number(params.priceUsd))) l.priceUsd = Number(params.priceUsd);
     if (Number.isFinite(Number(params.shippingCostUsd)) && Number(params.shippingCostUsd) >= 0) l.shippingCostUsd = Number(params.shippingCostUsd);
-    if (params.stockQty === null || Number.isFinite(Number(params.stockQty))) l.stockQty = params.stockQty === null ? null : Number(params.stockQty);
+    if (params.stockQty !== undefined) { l.stockQty = countOrNull(params.stockQty); l.stockSet = true; }
     if (Array.isArray(params.tags)) l.tags = params.tags.map(String).slice(0, 13);
-    if (Array.isArray(params.images)) l.images = params.images.map(String).slice(0, 10);
+    if (photos) l.images = photos.images;
+    if (attached) l.files = attached.files;
     if (LISTING_KINDS.includes(params.kind)) l.kind = params.kind;
     saveStore();
     return { ok: true, result: { listing: l } };
@@ -255,6 +290,9 @@ export default function registerMarketplaceActions(registerLensAction) {
     const l = arrayB(s.listings, aidS(ctx)).find(x => x.id === String(params.id || ""));
     if (!l) return { ok: false, error: "listing not found" };
     if (!l.title || l.priceUsd < 0) return { ok: false, error: "listing missing title or price" };
+    if (l.priceUsd === 0 && isDigital(l) && !(l.files || []).length) return { ok: false, error: "a free download needs its file attached before it goes on the shelf" };
+    const refused = wordsRefused(l.title, l.description, ...(l.tags || []));
+    if (refused) return refused;
     l.status = 'published';
     l.publishedAt = l.publishedAt || isoS();
     saveStore();
@@ -287,7 +325,7 @@ export default function registerMarketplaceActions(registerLensAction) {
     const status = ['pending','paid','shipped','delivered','refunded','all'].includes(params.status) ? params.status : 'all';
     let list = arrayB(s.orders, aidS(ctx));
     if (status !== 'all') list = list.filter(o => o.status === status);
-    return { ok: true, result: { orders: list.slice().sort((a, b) => (b.placedAt || '').localeCompare(a.placedAt || '')) } };
+    return { ok: true, result: { orders: list.map(o => ({ ...o, postBy: postBy(s, o) })).sort((a, b) => (b.placedAt || '').localeCompare(a.placedAt || '')) } };
   });
 
   registerLensAction("marketplace", "orders-create", (ctx, _a, params = {}) => {
@@ -298,7 +336,7 @@ export default function registerMarketplaceActions(registerLensAction) {
     const listing = arrayB(s.listings, userId).find(l => l.id === listingId);
     if (!listing) return { ok: false, error: "listing not found" };
     if (listing.status !== 'published') return { ok: false, error: "listing not published" };
-    const qty = Math.max(1, Number(params.qty) || 1);
+    const qty = Math.max(1, Math.floor(Number(params.qty) || 1));
     if (listing.stockQty !== null && qty > listing.stockQty) return { ok: false, error: `only ${listing.stockQty} in stock` };
     const buyerName = String(params.buyerName || "Guest");
     const buyerEmail = String(params.buyerEmail || "");
@@ -359,6 +397,7 @@ export default function registerMarketplaceActions(registerLensAction) {
     o.trackingNumber = String(params.trackingNumber || "");
     o.carrier = String(params.carrier || "");
     saveStore();
+    tell(globalThis._concordSTATE, o.buyerId, aidS(ctx), `Your order of ${o.listingTitle} is on its way${o.trackingNumber ? `, tracking ${o.trackingNumber}` : ''}. Marketplace, Orders.`);
     return { ok: true, result: { order: o } };
   });
 
@@ -366,8 +405,10 @@ export default function registerMarketplaceActions(registerLensAction) {
     const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const o = arrayB(s.orders, aidS(ctx)).find(x => x.id === String(params.id || ""));
     if (!o) return { ok: false, error: "order not found" };
+    if (o.status === 'refunded') return { ok: false, error: "order already closed" };
+    if (o.status === 'pending') return { ok: false, error: "confirm payment before marking it delivered" };
     o.status = 'delivered';
-    o.deliveredAt = isoS();
+    o.deliveredAt = o.deliveredAt || isoS();
     saveStore();
     return { ok: true, result: { order: o } };
   });
@@ -382,10 +423,9 @@ export default function registerMarketplaceActions(registerLensAction) {
     o.status = 'refunded';
     o.refundedAt = isoS();
     o.refundReason = String(params.reason || "");
-    // restock
-    const listing = arrayB(s.listings, aidS(ctx)).find(l => l.id === o.listingId);
-    if (listing && listing.stockQty !== null) listing.stockQty += o.qty;
+    restock(s, o);
     saveStore();
+    tell(globalThis._concordSTATE, o.buyerId, aidS(ctx), `The shop closed your order of ${o.listingTitle}${o.refundReason ? `: ${o.refundReason}` : ''}. Marketplace, Orders.`);
     return { ok: true, result: { order: o } };
   });
 
@@ -408,15 +448,14 @@ export default function registerMarketplaceActions(registerLensAction) {
     }
     if (!listing) return { ok: false, error: "listing not found" };
     if (listing.status !== 'published') return { ok: false, error: "listing is not published — drafts have no public views" };
+    // A seller looking at their own shelf is not a visitor.
+    if (sellerId === aidS(ctx)) return { ok: true, result: { listingId, counted: false } };
     const map = mapBS(s.views, sellerId);
     if (!map.has(listingId)) map.set(listingId, { views: 0, visits: 0, ts: [] });
     const v = map.get(listingId);
-    v.views++;
-    if (params.uniqueVisit) v.visits++;
-    v.ts.push(Date.now());
-    if (v.ts.length > 1000) v.ts = v.ts.slice(-1000);
+    countView(v, aidS(ctx), Boolean(params.uniqueVisit));
     saveStore();
-    return { ok: true, result: { listingId, views: v.views, visits: v.visits } };
+    return { ok: true, result: { listingId, counted: true, views: v.views, visits: v.visits } };
   });
 
   registerLensAction("marketplace", "analytics-summary", (ctx, _a, params = {}) => {
@@ -428,23 +467,26 @@ export default function registerMarketplaceActions(registerLensAction) {
     const orders = arrayB(s.orders, userId).filter(o => new Date(o.placedAt).getTime() >= cutoff && o.status !== 'refunded');
     const revenue = orders.reduce((sum, o) => sum + o.totalUsd, 0);
     const viewsMap = mapBS(s.views, userId);
-    let views = 0, visits = 0;
+    // Visits are the unique visits actually tracked inside the window,
+    // never approximated from views. The window before it is for comparison.
+    let views = 0, visits = 0, viewsBefore = 0, visitsBefore = 0;
+    const viewsOn = {};
     for (const v of viewsMap.values()) {
-      views += v.ts.filter(t => t >= cutoff).length;
-      // Market Hall honesty: visits are only the unique visits that
-      // were actually tracked — never approximated from views.
-      visits += v.visits || 0;
+      const now = sumDays(v, days), was = sumDays(v, days, days);
+      views += now.views; visits += now.visits; viewsBefore += was.views; visitsBefore += was.visits;
+      for (const [d, row] of Object.entries(viewDays(v))) viewsOn[d] = (viewsOn[d] || 0) + row.views;
     }
+    const ordersBefore = arrayB(s.orders, userId).filter(o => { const t = new Date(o.placedAt).getTime(); return t < cutoff && t >= cutoff - days * 86_400_000 && o.status !== 'refunded'; }).length;
     const conversionRate = visits > 0 ? Math.round((orders.length / visits) * 10000) / 100 : null;
     const aov = orders.length > 0 ? Math.round((revenue / orders.length) * 100) / 100 : 0;
 
-    // 28-day series for sparkline
+    // One row per calendar day (UTC), today last.
     const byDay = new Array(days).fill(0).map((_, i) => {
-      const dStart = Date.now() - (days - 1 - i) * 86_400_000;
-      const dEnd = dStart + 86_400_000;
-      const dayOrders = orders.filter(o => { const t = new Date(o.placedAt).getTime(); return t >= dStart && t < dEnd; });
+      const date = new Date(Date.now() - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10);
+      const dayOrders = orders.filter(o => String(o.placedAt).slice(0, 10) === date);
       return {
-        date: new Date(dStart).toISOString().slice(0, 10),
+        date,
+        views: viewsOn[date] || 0,
         orders: dayOrders.length,
         revenue: Math.round(dayOrders.reduce((s, o) => s + o.totalUsd, 0) * 100) / 100,
       };
@@ -460,6 +502,7 @@ export default function registerMarketplaceActions(registerLensAction) {
         revenueUsd: Math.round(revenue * 100) / 100,
         avgOrderValueUsd: aov,
         conversionRatePct: conversionRate,
+        before: { visits: visitsBefore, views: viewsBefore, orderCount: ordersBefore },
         series: byDay,
       },
     };
@@ -477,7 +520,7 @@ export default function registerMarketplaceActions(registerLensAction) {
     const viewsMap = mapBS(s.views, userId);
     const rows = listings.map(l => {
       const v = viewsMap.get(l.id);
-      const views = v ? v.ts.filter(t => t >= cutoff).length : 0;
+      const views = sumDays(v, days).views;
       const lOrders = orders.filter(o => o.listingId === l.id);
       const revenue = lOrders.reduce((sum, o) => sum + o.totalUsd, 0);
       const cvr = views > 0 ? Math.round((lOrders.length / views) * 10000) / 100 : 0;
@@ -500,17 +543,25 @@ export default function registerMarketplaceActions(registerLensAction) {
     const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = aidS(ctx);
     const listingId = String(params.listingId || "");
-    const keyword = String(params.keyword || "").toLowerCase().trim();
-    if (!listingId || !keyword) return { ok: false, error: "listingId + keyword required" };
-    const impMap = mapBS(s.impressions, userId);
-    const lMap = impMap.has(listingId) ? impMap.get(listingId) : new Map();
-    if (!impMap.has(listingId)) impMap.set(listingId, lMap);
-    const cur = lMap.get(keyword) || { impressions: 0, clicks: 0 };
-    cur.impressions++;
-    if (params.click) cur.clicks++;
-    lMap.set(keyword, cur);
-    saveStore();
-    return { ok: true, result: { listingId, keyword, ...cur, ctrPct: cur.impressions > 0 ? Math.round((cur.clicks / cur.impressions) * 10000) / 100 : 0 } };
+    const listingIds = Array.isArray(params.listingIds) ? params.listingIds.map(String).slice(0, 60) : [];
+    const keyword = String(params.keyword || "").toLowerCase().trim().slice(0, 80);
+    if ((!listingId && !listingIds.length) || !keyword) return { ok: false, error: "listingId + keyword required" };
+    // What a shopper was shown is credited to the shop that was found, never
+    // to the shopper. A seller searching for their own things is not counted.
+    let cur = { impressions: 0, clicks: 0 }, counted = 0;
+    for (const id of new Set([...listingIds, listingId].filter(Boolean))) {
+      const found = findPublished(s, id);
+      if (!found || found.sellerId === userId) continue;
+      const lMap = mapBS(mapBS(s.impressions, found.sellerId), id);
+      const row = lMap.get(keyword) || { impressions: 0, clicks: 0 };
+      // Opening a result is a click on an impression already counted.
+      if (params.click && params.shown) row.clicks++;
+      else { row.impressions++; if (params.click) row.clicks++; }
+      row.clicks = Math.min(row.clicks, row.impressions);
+      if (lMap.has(keyword) || lMap.size < 300) { lMap.set(keyword, row); cur = row; counted++; }
+    }
+    if (counted) saveStore();
+    return { ok: true, result: { listingId, keyword, counted, ...cur, ctrPct: cur.impressions > 0 ? Math.round((cur.clicks / cur.impressions) * 10000) / 100 : 0 } };
   });
 
   registerLensAction("marketplace", "search-visibility", (ctx, _a, _p = {}) => {
@@ -665,17 +716,16 @@ export default function registerMarketplaceActions(registerLensAction) {
       const issues = [];
       const recs = [];
       const titleLen = listing.title.length;
-      if (titleLen < 40) issues.push(`Title is ${titleLen} chars — Etsy recommends 40-80 chars with keywords.`);
-      if (titleLen > 140) issues.push(`Title is ${titleLen} chars — too long, will be truncated.`);
-      if ((listing.tags || []).length < 8) issues.push(`Only ${(listing.tags || []).length} tags — Etsy allows up to 13. Fill them.`);
-      if ((listing.description || '').length < 160) issues.push("Description is too short — aim for 300-1000 chars with what / why / how.");
-      if ((listing.images || []).length < 5) issues.push(`${(listing.images || []).length} images — Etsy recommends 5-10 with multiple angles.`);
-      if (listing.priceUsd < 1) issues.push("Price is suspiciously low — verify it's intentional.");
+      if (titleLen < 40) issues.push(`The title is ${titleLen} characters. 40 to 80 leaves room to say what it is, what it is made of and who it is for.`);
+      if (titleLen > 140) issues.push(`The title is ${titleLen} characters, so shelf cards will cut it short.`);
+      if ((listing.tags || []).length < 8) issues.push(`${(listing.tags || []).length} of 13 tags used. Each tag is another way to be found.`);
+      if ((listing.description || '').length < 160) issues.push("The description is short. Say what it is, how it is made, its size and what arrives.");
+      if ((listing.images || []).length < 5) issues.push(`${(listing.images || []).length} of 10 photos used. Show it from more than one side, and one in use.`);
+      if (isDigital(listing) && !(listing.files || []).length) issues.push("No file is attached yet, so nobody could receive it.");
       // Title suggestions: keyword-stuff from existing tags
       const tagWords = (listing.tags || []).slice(0, 5).join(' ');
       if (tagWords) recs.push(`Try this title structure: "${listing.title} — ${tagWords}"`);
-      recs.push("Use sensory + specific words (handmade, vintage, organic, soft, custom).");
-      recs.push("Front-load the most-searched keyword (Etsy search weights early words higher).");
+      recs.push("Put the plain name of the thing first, then what makes yours different.");
       return { issues, recommendations: recs };
     }
 
@@ -687,8 +737,8 @@ export default function registerMarketplaceActions(registerLensAction) {
     try {
       const r = await brain({
         messages: [
-          { role: 'system', content: "You are an Etsy/Bandcamp SEO advisor. Output ONLY JSON: {\"suggestedTitle\":\"...\",\"suggestedTags\":[\"...\"],\"suggestedDescription\":\"...\",\"keyImprovements\":[\"...\"]}. Use only the listing fields provided." },
-          { role: 'user', content: `Listing:\nTitle: ${listing.title}\nKind: ${listing.kind}\nPrice: $${listing.priceUsd}\nTags: ${(listing.tags || []).join(', ')}\nDescription: ${(listing.description || '').slice(0, 1000)}\n\nReturn JSON.` },
+          { role: 'system', content: "You help a small shop write a clear, truthful listing. Output ONLY JSON: {\"suggestedTitle\":\"...\",\"suggestedTags\":[\"...\"],\"suggestedDescription\":\"...\",\"keyImprovements\":[\"...\"]}. Use only the listing fields provided. Never invent materials, sizes, origins or claims." },
+          { role: 'user', content: `Listing:\nTitle: ${listing.title}\nKind: ${listing.kind}\nTags: ${(listing.tags || []).join(', ')}\nDescription: ${(listing.description || '').slice(0, 1000)}\n\nReturn JSON.` },
         ],
         temperature: 0.3, maxTokens: 1500,
       });
@@ -762,6 +812,16 @@ export default function registerMarketplaceActions(registerLensAction) {
     if (!s.threads) s.threads = new Map();        // sellerId -> Array<Thread>
     if (!s.variations) s.variations = new Map();  // sellerId -> Map<listingId, Array<Variation>>
     if (!s.shippingProfiles) s.shippingProfiles = new Map(); // sellerId -> Array<ShippingProfile>
+    // A blank stock box used to be stored as 0, which showed never-ordered
+    // downloads and services as sold out. Those have no stock to count.
+    if (!s.blankStockMended) {
+      s.blankStockMended = true;
+      for (const [sid, list] of s.listings) {for (const l of list) {
+        if (l.stockQty !== 0 || l.stockSet || String(l.createdAt) >= "2026-12-25") continue;
+        const ordered = (s.orders.get(sid) || []).some(o => o.listingId === l.id);
+        if (!ordered && (isDigital(l) || l.kind === 'service' || l.kind === 'subscription')) l.stockQty = null;
+      }}
+    }
     if (!s.coupons) s.coupons = new Map();        // sellerId -> Array<Coupon>
     if (!s.carts) s.carts = new Map();            // buyerId -> Map<sellerId, Array<CartLine>>
     if (!s.checkouts) s.checkouts = new Map();    // buyerId -> Array<Checkout>
@@ -783,20 +843,27 @@ export default function registerMarketplaceActions(registerLensAction) {
     const kind = String(params.kind || "").trim();
     const sellerId = String(params.sellerId || "").trim();
     const sort = ['newest','price_asc','price_desc','popular'].includes(params.sort) ? params.sort : 'newest';
-    const minPrice = Number.isFinite(Number(params.minPrice)) ? Number(params.minPrice) : null;
-    const maxPrice = Number.isFinite(Number(params.maxPrice)) ? Number(params.maxPrice) : null;
+    const minPrice = params.minPrice != null && Number.isFinite(Number(params.minPrice)) ? Number(params.minPrice) : null;
+    const maxPrice = params.maxPrice != null && Number.isFinite(Number(params.maxPrice)) ? Number(params.maxPrice) : null;
     // Aggregate every seller's published listings into a public catalog.
-    const out = [];
+    const out = [], kindCounts = {}, held = heldListings(globalThis._concordSTATE);
     for (const [sid, listings] of s.listings) {
       if (sellerId && sid !== sellerId) continue;
+      if (!shopOpen(s, sid)) continue; // a hidden shop's shelves are hidden too
       const shop = s.shops.get(sid);
       const revList = arrayB(s.reviews, sid);
       for (const l of listings) {
-        if (l.status !== 'published') continue;
-        if (kind && l.kind !== kind) continue;
-        if (q && !`${l.title} ${l.description} ${(l.tags || []).join(' ')}`.toLowerCase().includes(q)) continue;
+        if (!onShelf(l, held)) continue;
+        if (q) { // every word somewhere in the listing or its shop's name
+          const words = `${l.title} ${l.description} ${(l.tags || []).join(' ')} ${shop?.name || ''}`.toLowerCase();
+          if (!q.split(/\s+/).every(w => words.includes(w))) continue;
+        }
         if (minPrice !== null && l.priceUsd < minPrice) continue;
         if (maxPrice !== null && l.priceUsd > maxPrice) continue;
+        if (params.freeOnly && l.priceUsd !== 0) continue;
+        if (params.inStock && l.stockQty !== null && l.stockQty <= 0) continue;
+        kindCounts[l.kind] = (kindCounts[l.kind] || 0) + 1;
+        if (kind && l.kind !== kind) continue;
         const lReviews = revList.filter(r => r.targetType === 'listing' && r.targetId === l.id);
         const avgRating = lReviews.length ? Math.round((lReviews.reduce((sum, r) => sum + r.rating, 0) / lReviews.length) * 10) / 10 : null;
         const orderCount = arrayB(s.orders, sid).filter(o => o.listingId === l.id && o.status !== 'refunded' && o.status !== 'pending').length;
@@ -807,6 +874,8 @@ export default function registerMarketplaceActions(registerLensAction) {
           description: l.description, tags: l.tags || [], images: l.images || [],
           stockQty: l.stockQty, shippingCostUsd: l.shippingCostUsd,
           avgRating, reviewCount: lReviews.length, salesCount: orderCount,
+          variations: (s.variations.get(sid)?.get(l.id) || []).map(v => ({ id: v.id, optionName: v.optionName, optionValue: v.optionValue, stockQty: v.stockQty })),
+          files: (l.files || []).map(f => ({ name: f.name, type: f.type, sizeBytes: f.sizeBytes })),
           publishedAt: l.publishedAt,
         });
       }
@@ -817,8 +886,10 @@ export default function registerMarketplaceActions(registerLensAction) {
       if (sort === 'popular') return b.salesCount - a.salesCount;
       return (b.publishedAt || '').localeCompare(a.publishedAt || '');
     });
-    const kinds = Array.from(new Set(out.map(l => l.kind))).sort();
-    return { ok: true, result: { listings: out, total: out.length, categories: kinds } };
+    const kinds = Object.keys(kindCounts).sort();
+    const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
+    const limit = Math.max(1, Math.min(500, Math.floor(Number(params.limit) || 500)));
+    return { ok: true, result: { listings: out.slice(offset, offset + limit), total: out.length, categories: kinds, kindCounts } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -829,8 +900,9 @@ export default function registerMarketplaceActions(registerLensAction) {
     const sellerId = String(params.sellerId || "").trim();
     if (!sellerId) return { ok: false, error: "sellerId required" };
     const shop = s.shops.get(sellerId);
-    if (!shop) return { ok: false, error: "shop not found" };
-    const listings = arrayB(s.listings, sellerId).filter(l => l.status === 'published');
+    if (!shop || (shop.active === false && sellerId !== aidS(ctx))) return { ok: false, error: "shop not found" };
+    const held = heldListings(globalThis._concordSTATE);
+    const listings = arrayB(s.listings, sellerId).filter(l => onShelf(l, held));
     const revList = arrayB(s.reviews, sellerId);
     const shopReviews = revList.filter(r => r.targetType === 'shop');
     const avgShopRating = shopReviews.length ? Math.round((shopReviews.reduce((sum, r) => sum + r.rating, 0) / shopReviews.length) * 10) / 10 : null;
@@ -840,7 +912,8 @@ export default function registerMarketplaceActions(registerLensAction) {
         shop: { id: shop.id, name: shop.name, slug: shop.slug, tagline: shop.tagline, bio: shop.bio, bannerUrl: shop.bannerUrl, avatarUrl: shop.avatarUrl, socials: shop.socials, policies: shop.policies, currency: shop.currency, country: shop.country },
         listingCount: listings.length,
         avgShopRating, shopReviewCount: shopReviews.length,
-        listings: listings.map(l => ({ listingId: l.id, number: l.number, title: l.title, kind: l.kind, priceUsd: l.priceUsd, images: l.images || [], stockQty: l.stockQty })),
+        dispatch: arrayB(s.shippingProfiles, sellerId).map(p => ({ id: p.id, name: p.name, originCountry: p.originCountry, processingDaysMin: p.processingDaysMin, processingDaysMax: p.processingDaysMax, regions: p.zones.map(z => z.region) })),
+        listings: listings.map(l => ({ listingId: l.id, number: l.number, title: l.title, kind: l.kind, priceUsd: l.priceUsd, images: l.images || [], stockQty: l.stockQty, shippingProfileId: l.shippingProfileId || "" })),
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -882,6 +955,12 @@ export default function registerMarketplaceActions(registerLensAction) {
     if (targetType === 'listing') {
       if (!arrayB(s.listings, sellerId).some(l => l.id === targetId)) return { ok: false, error: "listing not found" };
     }
+    // Only someone who received something from this shop can rate it.
+    if (!hasReceivedFrom(s, sellerId, userId, targetType === 'listing' ? targetId : "")) {
+      return { ok: false, error: "you can review this once you have received it from the shop" };
+    }
+    const refused = wordsRefused(params.title, params.body);
+    if (refused) return refused;
     const list = arrayB(s.reviews, sellerId);
     if (list.some(r => r.reviewerId === userId && r.targetType === targetType && r.targetId === targetId)) {
       return { ok: false, error: "already reviewed" };
@@ -892,7 +971,7 @@ export default function registerMarketplaceActions(registerLensAction) {
       number: `R-${String(seq.rev).padStart(5, '0')}`,
       sellerId, targetType, targetId,
       reviewerId: userId,
-      reviewerName: String(params.reviewerName || ctx?.actor?.displayName || userId).split('@')[0],
+      reviewerName: nameOf(ctx) || "A shopper",
       rating: Math.round(rating),
       title: String(params.title || "").slice(0, 120),
       body: String(params.body || "").slice(0, 2000),
@@ -903,6 +982,7 @@ export default function registerMarketplaceActions(registerLensAction) {
     seq.rev++;
     list.push(review);
     saveStore();
+    tell(globalThis._concordSTATE, sellerId, userId, `${review.reviewerName} left your shop a ${review.rating}-star review. Marketplace, Reviews.`);
     return { ok: true, result: { review } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
@@ -913,7 +993,9 @@ export default function registerMarketplaceActions(registerLensAction) {
     const sellerId = aidS(ctx);
     const r = arrayB(s.reviews, sellerId).find(x => x.id === String(params.id || ""));
     if (!r) return { ok: false, error: "review not found" };
-    r.sellerReply = String(params.reply || "").slice(0, 1000);
+    const refused = wordsRefused(params.reply);
+    if (refused) return refused;
+    r.sellerReply = String(params.reply || "").trim().slice(0, 1000);
     r.repliedAt = isoS();
     saveStore();
     return { ok: true, result: { review: r } };
@@ -921,11 +1003,37 @@ export default function registerMarketplaceActions(registerLensAction) {
 
   // ── Messaging — buyer↔seller threads ──────────────────────────
 
+  // A thread lives with the seller. With a buyerId it is a real conversation
+  // both people see. Without one it is the seller's own note of a chat that
+  // happened elsewhere, and only then may the seller write down the buyer's words.
+  function threadFor(s, userId, id) {
+    const mine = (s.threads.get(userId) || []).find(t => t.id === id);
+    if (mine) return { thread: mine, role: 'seller' };
+    for (const list of s.threads.values()) {
+      const t = list.find(x => x.id === id && x.buyerId === userId);
+      if (t) return { thread: t, role: 'buyer' };
+    }
+    return { thread: null, role: null };
+  }
+  function threadCard(s, t, role) {
+    const other = role === 'seller' ? 'buyer' : 'seller';
+    const last = t.messages[t.messages.length - 1];
+    return {
+      ...t, messages: undefined, messageCount: t.messages.length, role, live: Boolean(t.buyerId),
+      withName: role === 'seller' ? t.buyerName : (s.shops.get(t.sellerId)?.name || "The shop"),
+      lastText: last ? last.text.slice(0, 120) : "",
+      unread: t.messages.some(m => m.from === other && !m.read),
+    };
+  }
+
   registerLensAction("marketplace", "messages-threads", (ctx, _a, _p = {}) => {
     const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
     extendStore(s);
-    const list = arrayB(s.threads, aidS(ctx)).slice().sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || ''));
-    return { ok: true, result: { threads: list.map(t => ({ ...t, messages: undefined, messageCount: t.messages.length, unread: t.messages.some(m => m.from === 'buyer' && !m.read) })) } };
+    const userId = aidS(ctx);
+    const rows = (s.threads.get(userId) || []).map(t => threadCard(s, t, 'seller'));
+    for (const list of s.threads.values()) for (const t of list) if (t.buyerId === userId) rows.push(threadCard(s, t, 'buyer'));
+    rows.sort((a, b) => (b.lastMessageAt || '').localeCompare(a.lastMessageAt || ''));
+    return { ok: true, result: { threads: rows } };
   });
 
   registerLensAction("marketplace", "messages-thread-open", (ctx, _a, params = {}) => {
@@ -933,49 +1041,97 @@ export default function registerMarketplaceActions(registerLensAction) {
     extendStore(s);
     const userId = aidS(ctx);
     const list = arrayB(s.threads, userId);
-    let thread = list.find(t => t.id === String(params.id || "")) ||
-      (params.orderId ? list.find(t => t.orderId === String(params.orderId)) : null);
+    const found = params.id ? threadFor(s, userId, String(params.id)) : { thread: null, role: 'seller' };
+    let { thread, role } = found;
+    if (!thread && params.orderId) { thread = list.find(t => t.orderId === String(params.orderId)); role = 'seller'; }
     if (!thread) {
+      if (params.id) return { ok: false, error: "thread not found" };
       // Open a fresh thread, optionally bound to an order.
       const orderId = String(params.orderId || "");
       const order = orderId ? arrayB(s.orders, userId).find(o => o.id === orderId) : null;
       if (orderId && !order) return { ok: false, error: "order not found" };
+      // One conversation with each person, whatever they order.
+      const known = order?.buyerId ? list.find(t => t.buyerId === order.buyerId) : null;
+      if (known) return { ok: true, result: { thread: known, role: 'seller' } };
       const seq = ensureSeq2(s, userId);
       thread = {
         id: uidS("thr"),
         number: `MSG-${String(seq.thr).padStart(4, '0')}`,
         sellerId: userId,
         orderId,
+        buyerId: order?.buyerId || "",
         subject: String(params.subject || (order ? `Order ${order.number}` : "New conversation")).slice(0, 140),
-        buyerName: String(params.buyerName || order?.buyerName || "Buyer"),
+        buyerName: String(params.buyerName || order?.buyerName || "Buyer").slice(0, 80),
         messages: [],
         createdAt: isoS(),
         lastMessageAt: isoS(),
       };
       seq.thr++;
       list.push(thread);
+      role = 'seller';
       saveStore();
     } else {
-      thread.messages.forEach(m => { if (m.from === 'buyer') m.read = true; });
+      const other = role === 'seller' ? 'buyer' : 'seller';
+      thread.messages.forEach(m => { if (m.from === other) m.read = true; });
       saveStore();
     }
-    return { ok: true, result: { thread } };
+    return { ok: true, result: { thread, role } };
   });
+
+  function addMessage(ctx, s, thread, role, text) {
+    const words = String(text || "").trim();
+    if (!words) return { ok: false, error: "text required" };
+    const refused = thread.buyerId ? wordsRefused(words) : null;
+    if (refused) return refused;
+    let unanswered = 0;
+    for (let i = thread.messages.length - 1; i >= 0 && thread.messages[i].from === role; i--) unanswered++;
+    if (thread.buyerId && unanswered >= 10) return { ok: false, error: "wait for a reply before sending more" };
+    const msg = { id: uidS("m"), from: role, text: words.slice(0, 4000), at: isoS(), read: role === 'seller' && !thread.buyerId };
+    thread.messages.push(msg);
+    thread.lastMessageAt = msg.at;
+    saveStore();
+    if (thread.buyerId && unanswered === 0) {
+      const to = role === 'seller' ? thread.buyerId : thread.sellerId;
+      const who = role === 'seller' ? (s.shops.get(thread.sellerId)?.name || "A shop") : thread.buyerName;
+      tell(globalThis._concordSTATE, to, aidS(ctx), `${who} sent you a message about ${thread.subject}. Marketplace, Messages.`);
+    }
+    return { ok: true, result: { thread, role } };
+  }
 
   registerLensAction("marketplace", "messages-send", (ctx, _a, params = {}) => {
     const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
     extendStore(s);
-    const userId = aidS(ctx);
-    const thread = arrayB(s.threads, userId).find(t => t.id === String(params.id || ""));
+    const { thread, role } = threadFor(s, aidS(ctx), String(params.id || ""));
     if (!thread) return { ok: false, error: "thread not found" };
+    if (params.from === 'buyer' && role === 'seller' && thread.buyerId) return { ok: false, error: "you cannot write the other person's side of a conversation" };
+    return addMessage(ctx, s, thread, role === 'seller' && params.from === 'buyer' ? 'buyer' : role, params.text);
+  });
+
+  // A shopper writes to a shop. Both people see the thread; the shop is told.
+  registerLensAction("marketplace", "messages-ask", (ctx, _a, params = {}) => {
+    const no = refuseAnonWrite(ctx); if (no) return no;
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    extendStore(s);
+    const userId = aidS(ctx);
+    const sellerId = String(params.sellerId || "");
+    if (sellerId === userId) return { ok: false, error: "that is your own shop" };
+    if (!s.shops.has(sellerId) || (!shopOpen(s, sellerId) && !hasReceivedFrom(s, sellerId, userId))) return { ok: false, error: "shop not found" };
     const text = String(params.text || "").trim();
     if (!text) return { ok: false, error: "text required" };
-    const from = params.from === 'buyer' ? 'buyer' : 'seller';
-    const msg = { id: uidS("m"), from, text: text.slice(0, 4000), at: isoS(), read: from === 'seller' };
-    thread.messages.push(msg);
-    thread.lastMessageAt = msg.at;
-    saveStore();
-    return { ok: true, result: { thread } };
+    const about = params.listingId ? findPublished(s, params.listingId, sellerId)?.listing : null;
+    let thread = arrayB(s.threads, sellerId).find(t => t.buyerId === userId);
+    if (!thread) {
+      const refused = wordsRefused(text);
+      if (refused) return refused;
+      const seq = ensureSeq2(s, sellerId);
+      thread = {
+        id: uidS("thr"), number: `MSG-${String(seq.thr++).padStart(4, '0')}`, sellerId, buyerId: userId, orderId: "",
+        listingId: about?.id || "", subject: String(about?.title || "Your shop").slice(0, 140), buyerName: nameOf(ctx) || "A shopper",
+        messages: [], createdAt: isoS(), lastMessageAt: isoS(),
+      };
+      s.threads.get(sellerId).push(thread);
+    } else if (about) { thread.listingId = about.id; thread.subject = about.title.slice(0, 140); }
+    return addMessage(ctx, s, thread, 'buyer', text);
   });
 
   // ── Listing variations — size/color/material ──────────────────
@@ -1006,7 +1162,7 @@ export default function registerMarketplaceActions(registerLensAction) {
         optionName: String(v.optionName || "Option").slice(0, 40),
         optionValue: String(v.optionValue || "").slice(0, 40),
         priceUsd: Number.isFinite(priceUsd) && priceUsd >= 0 ? priceUsd : 0,
-        stockQty: Number.isFinite(Number(v.stockQty)) ? Number(v.stockQty) : null,
+        stockQty: countOrNull(v.stockQty),
       };
     }).filter(v => v.optionValue);
     mapBS(s.variations, userId).set(listingId, cleaned);
@@ -1451,7 +1607,15 @@ export default function registerMarketplaceActions(registerLensAction) {
     const buyerId = aidS(ctx);
     const orders = [];
     for (const list of s.orders.values()) {
-      for (const order of list) if (order.buyerId === buyerId) orders.push(order);
+      for (const order of list) {
+        if (order.buyerId !== buyerId) continue;
+        const { feeCc: _f, sellerNetCc: _n, ...seen } = order; // the seller's own figures stay with the seller
+        orders.push({
+          ...seen, shopName: s.shops.get(order.sellerId)?.name || "The shop",
+          files: order.status === 'delivered' ? (order.files || []).map(f => ({ ...f, url: FILE_PREFIX + f.dtuId })) : [],
+          reviewed: (s.reviews.get(order.sellerId) || []).some(r => r.reviewerId === buyerId && r.targetType === 'listing' && r.targetId === order.listingId),
+        });
+      }
     }
     orders.sort((a, b) => (b.placedAt || "").localeCompare(a.placedAt || ""));
     return { ok: true, result: { orders } };
@@ -1525,6 +1689,152 @@ export default function registerMarketplaceActions(registerLensAction) {
     } catch (e) {
       return { ok: false, error: "handler_error", message: String(e?.message || e) };
     }
+  });
+
+  // ── Free listings, saved shelves, and links to the rest of Concord ──
+
+  // Getting something free. No money exists in this path: a listing with any
+  // price is refused. A download is delivered at once; anything else becomes
+  // an order the shop has to send.
+  registerLensAction("marketplace", "orders-request-free", (ctx, _a, params = {}) => {
+  try {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    extendStore(s);
+    const buyerId = aidS(ctx);
+    const found = findPublished(s, params.listingId, params.sellerId);
+    if (!found) return { ok: false, error: "that listing is not on the shelf any more" };
+    const { listing, sellerId } = found;
+    if (sellerId === buyerId) return { ok: false, error: "this is your own listing" };
+    if (listing.priceUsd !== 0) return { ok: false, error: "this listing has a price, and purchases are not open yet" };
+    const digital = isDigital(listing);
+    if (digital && !(listing.files || []).length) return { ok: false, error: "the shop has not attached the file yet. Send them a message" };
+    const orders = arrayB(s.orders, sellerId);
+    const open = orders.find(o => o.buyerId === buyerId && o.listingId === listing.id && (digital ? o.status !== 'refunded' : ['paid', 'shipped'].includes(o.status)));
+    if (open) return { ok: false, error: digital ? "you already have this. It is in Orders" : "you already have one on the way" };
+    const qty = digital ? 1 : Math.max(1, Math.min(10, Math.floor(Number(params.qty) || 1)));
+    const options = s.variations.get(sellerId)?.get(listing.id) || [];
+    const choice = options.length ? variationOf(s, sellerId, listing.id, String(params.variationId || "")) : null;
+    if (options.length && !choice) return { ok: false, error: "choose an option first" };
+    const holder = choice || listing;
+    if (holder.stockQty !== null && qty > holder.stockQty) return { ok: false, error: holder.stockQty > 0 ? `only ${holder.stockQty} left` : "none left" };
+    const posted = !digital && listing.kind !== 'service' && listing.kind !== 'subscription';
+    const address = String(params.address || "").trim().slice(0, 500);
+    if (posted && address.length < 8) return { ok: false, error: "add the address it should be sent to" };
+    const refused = wordsRefused(params.note);
+    if (refused) return refused;
+    const seq = ensureSeqS(s, sellerId);
+    const order = {
+      id: uidS("ord"), number: `O-${String(seq.ord++).padStart(5, '0')}`, sellerId, buyerId,
+      listingId: listing.id, listingTitle: listing.title, listingKind: listing.kind,
+      variationId: choice?.id || "", variationLabel: choice ? `${choice.optionName}: ${choice.optionValue}` : "",
+      qty, unitPriceUsd: 0, subtotalUsd: 0, shippingUsd: 0, totalUsd: 0,
+      buyerName: String(params.name || "").trim().slice(0, 80) || nameOf(ctx) || "A shopper", buyerEmail: "", buyerAddress: posted ? address : "",
+      status: digital ? 'delivered' : 'paid', paymentStatus: 'free',
+      files: digital ? listing.files.map(f => ({ ...f })) : [],
+      placedAt: isoS(), shippedAt: null, deliveredAt: digital ? isoS() : null, trackingNumber: '', notes: String(params.note || "").trim().slice(0, 500),
+    };
+    if (holder.stockQty !== null) holder.stockQty -= qty;
+    orders.push(order);
+    saveStore();
+    tell(globalThis._concordSTATE, sellerId, buyerId, digital ? `${order.buyerName} picked up ${listing.title} from your shop.` : `${order.buyerName} would like ${qty} × ${listing.title}. Marketplace, Orders.`);
+    return { ok: true, result: { order: { ...order, files: order.files.map(f => ({ ...f, url: FILE_PREFIX + f.dtuId })) } } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("marketplace", "orders-cancel", (ctx, _a, params = {}) => {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const buyerId = aidS(ctx);
+    const o = findOrderById(s, String(params.id || ""));
+    if (!o || o.buyerId !== buyerId) return { ok: false, error: "order not found" };
+    if (o.paymentStatus !== 'free' || o.status !== 'paid') return { ok: false, error: o.status === 'shipped' ? "it is already on its way. Message the shop" : "this order can no longer be cancelled here" };
+    o.status = 'refunded'; o.cancelled = true; o.refundedAt = isoS(); o.refundReason = "Cancelled before it was sent";
+    restock(s, o);
+    saveStore();
+    tell(globalThis._concordSTATE, o.sellerId, buyerId, `${o.buyerName} cancelled their order of ${o.listingTitle}.`);
+    return { ok: true, result: { order: o } };
+  });
+
+  registerLensAction("marketplace", "orders-mark-received", (ctx, _a, params = {}) => {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const o = findOrderById(s, String(params.id || ""));
+    if (!o || o.buyerId !== aidS(ctx)) return { ok: false, error: "order not found" };
+    if (o.status !== 'shipped') return { ok: false, error: "only an order that has been sent can be marked received" };
+    o.status = 'delivered'; o.deliveredAt = isoS(); o.receivedByBuyer = true;
+    saveStore();
+    return { ok: true, result: { order: o } };
+  });
+
+  registerLensAction("marketplace", "saved-listings-list", (ctx, _a, _p = {}) => {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: { saved: (s.savedListings?.get(aidS(ctx)) || []).map(x => ({ ...x, onShelf: Boolean(findPublished(s, x.listingId, x.sellerId)) })) } };
+  });
+  registerLensAction("marketplace", "saved-listings-toggle", (ctx, _a, params = {}) => {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    if (!s.savedListings) s.savedListings = new Map();
+    const list = arrayB(s.savedListings, aidS(ctx));
+    const listingId = String(params.listingId || "");
+    const i = list.findIndex(x => x.listingId === listingId);
+    if (i >= 0) list.splice(i, 1);
+    else {
+      const found = findPublished(s, listingId);
+      if (!found) return { ok: false, error: "that listing is not on the shelf any more" };
+      if (list.length >= 500) return { ok: false, error: "you have 500 saved. Remove one first" };
+      list.unshift({ listingId, sellerId: found.sellerId, title: found.listing.title, savedAt: isoS() });
+    }
+    saveStore();
+    return { ok: true, result: { listingId, saved: i < 0 } };
+  });
+
+  // The seller's own stored files anywhere in Concord, so something made in
+  // another product can go on the shelf without being uploaded twice.
+  registerLensAction("marketplace", "my-files-list", (ctx, _a, params = {}) => {
+    const userId = aidS(ctx), out = [];
+    for (const dtu of globalThis._concordSTATE?.dtus?.values?.() || []) {
+      if (!dtu?.artifact?.diskPath || (dtu.ownerId || dtu.createdBy) !== userId) continue;
+      if (params.photosOnly && !/^image\/(png|jpeg|webp)$/.test(dtu.artifact.type || "")) continue;
+      out.push({ ...fileCard(dtu), title: dtu.title || "", madeIn: dtu.domain || dtu.meta?.lens || "", createdAt: dtu.createdAt || "" });
+    }
+    out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return { ok: true, result: { files: out.slice(0, 60), total: out.length } };
+  });
+
+  // Retail stock onto the shelf as drafts. Running it again skips what is here.
+  registerLensAction("marketplace", "listings-import-retail", async (ctx, _a, params = {}) => {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const products = (await callLens(ctx, "retail.product-list", {}))?.result?.products;
+    if (!Array.isArray(products)) return { ok: false, error: "Retail is not available right now" };
+    const mine = arrayB(s.listings, aidS(ctx));
+    const here = (sku) => mine.some(l => l.from?.lens === 'retail' && l.from.sku === sku);
+    if (params.preview) return { ok: true, result: { products: products.map(p => ({ sku: p.sku, name: p.name, stock: p.stock, here: here(p.sku) })) } };
+    const wanted = Array.isArray(params.skus) ? new Set(params.skus.map(String)) : null;
+    if (!wanted?.size) return { ok: false, error: "choose at least one product" };
+    const added = [], skipped = [];
+    for (const p of products) {
+      if (!wanted.has(p.sku)) continue;
+      if (here(p.sku)) { skipped.push(p.sku); continue; }
+      const r = globalThis.__concordLensActions.get("marketplace.listings-create")(ctx, { data: {} }, { title: p.name, kind: 'physical_good', priceUsd: Number(p.price) || 0, stockQty: p.stock, description: p.description || "", tags: p.category ? [p.category] : [] });
+      if (r?.ok) { r.result.listing.from = { lens: 'retail', sku: p.sku }; added.push(r.result.listing); } else skipped.push(p.sku);
+    }
+    if (added.length) saveStore();
+    return { ok: true, result: { added, skipped } };
+  });
+
+  // The day an order should be posted, in the seller's Calendar. Once only.
+  registerLensAction("marketplace", "orders-add-to-calendar", async (ctx, _a, params = {}) => {
+    const s = getStoreState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    extendStore(s);
+    const o = arrayB(s.orders, aidS(ctx)).find(x => x.id === String(params.id || ""));
+    if (!o) return { ok: false, error: "order not found" };
+    if (o.status !== 'paid') return { ok: false, error: "only an order waiting to be sent needs a date" };
+    if (o.calendarEventId) return { ok: true, result: { already: true, date: o.calendarDate } };
+    const asked = /^\d{4}-\d{2}-\d{2}$/.test(String(params.date || "")) && !Number.isNaN(Date.parse(params.date)) ? params.date : null;
+    const date = asked || postBy(s, o);
+    if (!date) return { ok: false, error: "choose the day you will send it" };
+    const r = await callLens(ctx, "calendar.events-create", { title: `Send ${o.qty} × ${o.listingTitle}`, description: `Marketplace order ${o.number} for ${o.buyerName}.`, start: `${date}T09:00:00.000Z`, end: `${date}T09:00:00.000Z`, allDay: true });
+    if (!r?.ok) return { ok: false, error: r?.error || "Calendar is not available right now" };
+    o.calendarEventId = r.result.event.id; o.calendarDate = date;
+    saveStore();
+    return { ok: true, result: { date, eventId: o.calendarEventId } };
   });
 
   // ── Dashboard summary ─────────────────────────────────────────

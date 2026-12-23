@@ -517,6 +517,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "marketplace.listings-import-retail",
+      "name": "listings-import-retail"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "marketplace.listings-list",
       "name": "listings-list"
     },
@@ -608,6 +621,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "marketplace.messages-ask",
+      "name": "messages-ask"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "marketplace.messages-send",
       "name": "messages-send"
     },
@@ -660,8 +686,47 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "marketplace.my-files-list",
+      "name": "my-files-list"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "marketplace.myListings",
       "name": "myListings"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "marketplace.orders-add-to-calendar",
+      "name": "orders-add-to-calendar"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "marketplace.orders-cancel",
+      "name": "orders-cancel"
     },
     {
       "_derived": true,
@@ -738,6 +803,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "marketplace.orders-mark-received",
+      "name": "orders-mark-received"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "marketplace.orders-mark-shipped",
       "name": "orders-mark-shipped"
     },
@@ -766,6 +844,19 @@
       ],
       "macro_id": "marketplace.orders-refund",
       "name": "orders-refund"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "marketplace.orders-request-free",
+      "name": "orders-request-free"
     },
     {
       "_derived": true,
@@ -1026,6 +1117,32 @@
       ],
       "macro_id": "marketplace.save",
       "name": "save"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "marketplace.saved-listings-list",
+      "name": "saved-listings-list"
+    },
+    {
+      "_derived": true,
+      "domain": "marketplace",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "marketplace.saved-listings-toggle",
+      "name": "saved-listings-toggle"
     },
     {
       "_derived": true,
@@ -1355,5 +1472,5 @@
   ],
   "domain": "marketplace",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 104
+  "macroCount": 113
 }

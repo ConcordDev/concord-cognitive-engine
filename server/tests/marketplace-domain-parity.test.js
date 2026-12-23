@@ -21,6 +21,14 @@ beforeEach(() => {
 
 const ctxA = { actor: { userId: "seller_a", displayName: "Alice" }, userId: "seller_a" };
 const ctxB = { actor: { userId: "seller_b" }, userId: "seller_b" };
+// Reviews come only from people who received something: put it through the
+// real cart, checkout and offline-paid path as the shopper.
+function receive(seller, buyer, listingId) {
+  call("cart-add", buyer, { sellerId: seller.userId, listingId });
+  call("checkout-create", buyer, {});
+  const order = call("orders-list", seller, { status: "pending" }).result.orders.find((o) => o.buyerId === buyer.userId);
+  assert.equal(call("orders-mark-paid", seller, { id: order.id }).ok, true);
+}
 
 describe("marketplace — shop bootstrap + update", () => {
   it("shop-get auto-creates a shop on first call", () => {
@@ -120,8 +128,8 @@ describe("marketplace — analytics (Visits / Views / Orders / Revenue)", () => 
   it("analytics-summary aggregates revenue + views + conversion", () => {
     const l = call("listings-create", ctxA, { title: "X", priceUsd: 25 }).result.listing;
     call("listings-publish", ctxA, { id: l.id });
-    call("analytics-track-view", ctxA, { listingId: l.id, uniqueVisit: true });
-    call("analytics-track-view", ctxA, { listingId: l.id });
+    call("analytics-track-view", ctxB, { listingId: l.id, uniqueVisit: true });
+    call("analytics-track-view", ctxB, { listingId: l.id });
     call("orders-create", ctxA, { listingId: l.id, qty: 1 });
     const r = call("analytics-summary", ctxA, { days: 30 });
     assert.equal(r.ok, true);
@@ -147,9 +155,10 @@ describe("marketplace — analytics (Visits / Views / Orders / Revenue)", () => 
 describe("marketplace — search visibility (Etsy 2026)", () => {
   it("search-impression accumulates impressions + clicks per keyword", () => {
     const l = call("listings-create", ctxA, { title: "Boho mug", priceUsd: 18 }).result.listing;
-    call("search-impression", ctxA, { listingId: l.id, keyword: "boho mug" });
-    call("search-impression", ctxA, { listingId: l.id, keyword: "boho mug", click: true });
-    call("search-impression", ctxA, { listingId: l.id, keyword: "boho mug" });
+    call("listings-publish", ctxA, { id: l.id });
+    call("search-impression", ctxB, { listingId: l.id, keyword: "boho mug" });
+    call("search-impression", ctxB, { listingId: l.id, keyword: "boho mug", click: true });
+    call("search-impression", ctxB, { listingId: l.id, keyword: "boho mug" });
     const r = call("search-visibility", ctxA);
     assert.equal(r.ok, true);
     const listing = r.result.listings.find(x => x.listingId === l.id);
@@ -335,6 +344,8 @@ describe("marketplace — buyer-facing storefront (item 1)", () => {
       "listingId", "sellerId", "shopName", "number", "title", "kind",
       "priceUsd", "currency", "description", "tags", "images", "stockQty",
       "shippingCostUsd", "avgRating", "reviewCount", "salesCount", "publishedAt",
+      // Options a shopper can choose, and the names of what a download holds.
+      "variations", "files",
     ]);
     for (const key of Object.keys(seen)) assert.ok(allowedKeys.has(key), `unexpected field leaked: ${key}`);
     assert.equal(Object.prototype.hasOwnProperty.call(seen, "status"), false);
@@ -356,6 +367,8 @@ describe("marketplace — reviews & ratings (item 2)", () => {
   it("reviews-create + list computes avg + distribution", () => {
     const l = call("listings-create", ctxA, { title: "Reviewed", priceUsd: 12 }).result.listing;
     call("listings-publish", ctxA, { id: l.id });
+    receive(ctxA, ctxB, l.id);
+    receive(ctxA, { actor: { userId: "buyer_c" }, userId: "buyer_c" }, l.id);
     const r1 = call("reviews-create", ctxB, { sellerId: "seller_a", targetType: "listing", targetId: l.id, rating: 5, body: "Great" });
     assert.equal(r1.ok, true);
     const r2 = call("reviews-create", { actor: { userId: "buyer_c" }, userId: "buyer_c" }, { sellerId: "seller_a", targetType: "listing", targetId: l.id, rating: 3, body: "Okay" });
@@ -370,6 +383,7 @@ describe("marketplace — reviews & ratings (item 2)", () => {
   it("reviews-create rejects out-of-range rating + duplicate review", () => {
     const l = call("listings-create", ctxA, { title: "X", priceUsd: 5 }).result.listing;
     call("listings-publish", ctxA, { id: l.id });
+    receive(ctxA, ctxB, l.id);
     const bad = call("reviews-create", ctxB, { sellerId: "seller_a", targetType: "listing", targetId: l.id, rating: 9, body: "x" });
     assert.equal(bad.ok, false);
     call("reviews-create", ctxB, { sellerId: "seller_a", targetType: "shop", rating: 4, body: "good shop" });
@@ -378,6 +392,9 @@ describe("marketplace — reviews & ratings (item 2)", () => {
   });
 
   it("reviews-reply attaches a seller response", () => {
+    const l = call("listings-create", ctxA, { title: "Y", priceUsd: 5 }).result.listing;
+    call("listings-publish", ctxA, { id: l.id });
+    receive(ctxA, ctxB, l.id);
     call("reviews-create", ctxB, { sellerId: "seller_a", targetType: "shop", rating: 4, body: "nice" });
     const rev = call("reviews-list", ctxA).result.reviews[0];
     const r = call("reviews-reply", ctxA, { id: rev.id, reply: "Thank you!" });
