@@ -50,7 +50,7 @@ describe('moving between sports', () => {
   it('the bar lists every sport, links straight to it and marks where you are', () => {
     render(<SportBar current="baseball" />);
     const links = screen.getAllByRole('link');
-    expect(links.map((l) => l.textContent)).toEqual(['Home', 'Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer']);
+    expect(links.map((l) => l.textContent)).toEqual(['Home', 'Football', 'Basketball', 'Baseball', 'Hockey', 'Soccer', 'Tennis', 'Golf']);
     expect(links[3]).toHaveAttribute('href', '/lenses/sports/baseball');
     expect(links.filter((l) => l.getAttribute('aria-current')).map((l) => l.textContent)).toEqual(['Baseball']);
   });
@@ -59,7 +59,7 @@ describe('moving between sports', () => {
     h.params = { sport: 'curling' };
     const v = show(<SportRoute />);
     expect(screen.getByRole('heading', { name: /isn’t here yet/ })).toBeInTheDocument();
-    expect(within(screen.getByRole('navigation', { name: 'Pick a sport' })).getAllByRole('link')).toHaveLength(5);
+    expect(within(screen.getByRole('navigation', { name: 'Pick a sport' })).getAllByRole('link')).toHaveLength(7);
     v.unmount();
     h.params = { sport: 'baseball', view: ['nonsense'] };
     show(<SportRoute />);

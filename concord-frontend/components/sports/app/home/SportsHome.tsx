@@ -18,8 +18,9 @@ export function nowLine(s: SportNow | undefined): string {
   if (!s) return '';
   if (s.live === null) return 'Scores unavailable';
   if (s.live > 0) return `${s.live} live`;
-  if (s.today) return `${s.today} ${s.today === 1 ? 'game' : 'games'} today`;
-  return s.nextStart ? `Next: ${dayName(s.nextStart)}` : 'No games today';
+  const [one, many] = SPORT_INFO.find((x) => x.id === s.id)?.unit || ['game', 'games'];
+  if (s.today) return `${s.today} ${s.today === 1 ? one : many} today`;
+  return s.nextStart ? `Next: ${dayName(s.nextStart)}` : `No ${many} today`;
 }
 
 /** Every sport and what's on in it now. */

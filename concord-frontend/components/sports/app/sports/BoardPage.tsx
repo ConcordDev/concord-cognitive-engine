@@ -11,7 +11,7 @@ import { useFollows } from '../shared/follows';
 import { boardDay, dayName, shiftDay, todayLocal } from '../shared/time';
 import { leagueLabel } from './leagues';
 import type { BoardPageProps } from './registry';
-import { orderGames, useSportBoard } from './useSportBoard';
+import { hasFollowed, orderGames, useSportBoard } from './useSportBoard';
 
 export function BoardPage<D>({ sport, league, date, week = null, children }: BoardPageProps & { children: (events: SportEvent<D>[]) => ReactNode }) {
   const router = useRouter();
@@ -33,7 +33,8 @@ export function BoardPage<D>({ sport, league, date, week = null, children }: Boa
   const weeks = byDay || season.league !== league ? [] : season.weeks;
   const weekNow = week || board.data?.weekKey || null;
   const weekAt = weeks.findIndex((w) => w.key === weekNow);
-  const mine = (e: SportEvent<D>) => isFollowing(league, e.away.id) || isFollowing(league, e.home.id);
+  const mine = (e: SportEvent<D>) => hasFollowed(e, isFollowing);
+  const games = sport.unit?.[1] || 'games';
   const next = board.data?.events.find((e) => e.state === 'scheduled');
 
   let heading = 'Scoreboard';
@@ -76,12 +77,15 @@ export function BoardPage<D>({ sport, league, date, week = null, children }: Boa
         </div>
       </header>
       {byDay && !date && day && day > todayLocal() && next && (
-        <p>No {leagueLabel(sport, l)} games today. The next ones are {dayName(next.start)}.</p>
+        <p>No {leagueLabel(sport, l)} {games} today. The next ones are {dayName(next.start)}.</p>
+      )}
+      {byDay && !date && day && day < todayLocal() && board.data?.next && (
+        <p>No {leagueLabel(sport, l)} {games} today. These are the last ones played. Play starts again {dayName(board.data.next)}.</p>
       )}
       <BoardFrame<Board<D>>
         board={board} isEmpty={(b) => b.events.length === 0}
         empty={{
-          title: 'No games', why: `ESPN lists no ${leagueLabel(sport, l)} games for ${byDay && day ? boardDay(day) : week ? heading : 'this week'}.`,
+          title: `No ${games}`, why: `ESPN lists no ${leagueLabel(sport, l)} ${games} for ${byDay && day ? boardDay(day) : week ? heading : 'this week'}.`,
           action: date || week ? { label: 'Go to the current scoreboard', onClick: () => goTo(null) } : undefined,
         }}
       >

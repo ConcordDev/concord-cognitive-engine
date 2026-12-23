@@ -58,6 +58,7 @@ function shapeWeeks(raw) {
  * ESPN refuses date ranges, so a date is always a single YYYYMMDD day.
  */
 export function readBoard({ sport, league }, date = null, week = null) {
+  if (sport.module.readBoard) return sport.module.readBoard({ sport, league }, date);
   const [, year, part, n] = WEEK.exec(week || "") || [];
   const when = date ? `dates=${date}` : year ? `dates=${year}&seasontype=${part}&week=${n}` : null;
   const q = [league.query, when].filter(Boolean).join("&");
@@ -76,8 +77,12 @@ export function readBoard({ sport, league }, date = null, week = null) {
   });
 }
 
-/** One game: header, box score, plays and recap, shaped by the sport's module. */
-export function readEvent({ sport, league }, eventId) {
+/**
+ * One game: header, box score, plays and recap, shaped by the sport's module.
+ * A sport with no two-sided games reads its own; `date` helps it find the tournament.
+ */
+export function readEvent({ sport, league }, eventId, date = null) {
+  if (sport.module.readEvent) return sport.module.readEvent({ sport, league }, eventId, date);
   const url = `${SITE}/${league.path}/summary?event=${eventId}`;
   return read(`event:${league.id}:${eventId}`, url, 30_000, (raw) => {
     const head = raw?.header?.competitions?.[0];

@@ -16,6 +16,13 @@ export function eventState(type = {}) {
   return BY_NAME[type.name] || BY_STATE[type.state] || "scheduled";
 }
 
+/** YYYY-MM-DD of a moment on a given calendar. */
+export function localDay(ms, tz) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+}
+/** ESPN files play under the US Eastern day. */
+export const ESPN_ZONE = "America/New_York";
+
 export const num = (v) => {
   if (v == null || v === "") return null;
   const n = Number(v);
@@ -67,6 +74,51 @@ export function shapeEvent(e, sport, league) {
     away: shapeSide(away, showScore),
     home: shapeSide(home, showScore),
   };
+}
+
+const flagOf = (f) => { const url = typeof f === "string" ? f : f?.href; return /^https:\/\/a\.espncdn\.com\/i\/teamlogos\//.test(url || "") ? url : null; };
+/** Someone who plays for themselves: a tennis player or a golfer. */
+export function shapePerson(a, id = a?.id) {
+  return {
+    id: /^\d+$/.test(String(id ?? "")) ? String(id) : null, name: a?.displayName || "To be decided", short: a?.shortName || a?.shortname || a?.displayName || "TBD",
+    country: a?.flag?.alt || a?.flagAltText || null, flag: flagOf(a?.flag),
+  };
+}
+
+/** Everyone in an event, as ids to match against who a viewer follows. */
+const inIt = (list, ids) => list.some((p) => ids.has(p.id));
+
+/**
+ * The part of an event that's on a viewer's day, or null. With `ids`, only the
+ * part those teams or players are in. A tournament keeps that day's matches; a
+ * leaderboard is on every day it's played.
+ */
+export function onDay(event, date, tz, ids = null) {
+  const on = (e) => e.state === "live" || localDay(Date.parse(e.start), tz) === date;
+  if (event.kind === "tournament") {
+    const matches = event.detail.matches.filter((m) => on(m) && (!ids || m.sides.some((s) => inIt(s.players, ids))));
+    return matches.length ? { ...event, state: stateOf(matches), detail: { ...event.detail, matches } } : null;
+  }
+  if (event.kind === "leaderboard") {
+    const open = event.state === "live" || (date >= localDay(Date.parse(event.start), ESPN_ZONE) && date <= localDay(Date.parse(event.end), ESPN_ZONE));
+    const players = ids ? event.detail.players.filter((p) => inIt(p.players, ids)) : event.detail.players;
+    return open && (!ids || players.length) ? { ...event, detail: { ...event.detail, players } } : null;
+  }
+  return on(event) && (!ids || ids.has(event.away.id) || ids.has(event.home.id)) ? event : null;
+}
+
+/** A tournament is live when any of its matches is, and over when they all are. */
+export function stateOf(matches) {
+  if (matches.some((m) => m.state === "live")) return "live";
+  return matches.every((m) => m.state === "final" || m.state === "canceled") ? "final" : matches.some((m) => m.state === "delayed") ? "delayed" : "scheduled";
+}
+
+/** The same tournament read from two days' boards, as one. */
+export function addTo(events, event) {
+  const had = events.get(event.id);
+  if (!had || event.kind !== "tournament") { events.set(event.id, event); return; }
+  const matches = [...new Map([...had.detail.matches, ...event.detail.matches].map((m) => [m.id, m])).values()].sort((a, b) => a.start.localeCompare(b.start));
+  events.set(event.id, { ...had, state: stateOf(matches), detail: { ...had.detail, matches } });
 }
 
 /** The raw home/away competitors, for a sport module that needs more of them. */

@@ -12,6 +12,7 @@ import { teamColor } from './teamColor';
 import { clockTime, dayName, todayLocal } from './time';
 
 export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
+export const personHref = (sport: string, league: string, id: string) => `/lenses/sports/${sport}/player/${id}?league=${league}`;
 export const teamHref = (sport: string, league: string, id: string, view?: string) => `/lenses/sports/${sport}/team/${id}${view ? `/${view}` : ''}?league=${league}`;
 
 /** Soccer names the home side first; the American sports name the visitor first. */
@@ -30,8 +31,10 @@ export function logoSources(url: string | null, px: number): string[] {
   if (!url) return [];
   const path = /^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/.+)$/.exec(url)?.[1];
   if (!path) return [url];
+  // A flag is the same on any background.
+  const flag = path.includes('/countries/');
   const at = (p: string) => `https://a.espncdn.com/combiner/i?img=${p}&w=${px * 2}&h=${px * 2}`;
-  return [...new Set([at(path.replace('/500/', '/500-dark/')), at(path)])];
+  return flag ? [at(path)] : [...new Set([at(path.replace('/500/', '/500-dark/')), at(path)])];
 }
 /** Sets --team, which the rows and headers tint themselves with. */
 export const teamStyle = (side: Pick<Side, 'color'>, name = '--team') => ({ [name]: teamColor(side.color) }) as CSSProperties;
