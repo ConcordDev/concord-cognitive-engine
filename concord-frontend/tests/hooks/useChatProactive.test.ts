@@ -113,7 +113,8 @@ describe('useChatProactive', () => {
         handler?.({ id: 'push_1', message: 'A live push from the engine.', createdAt: '2026-08-02T00:00:00Z' });
       });
 
-      expect(result.current.proactiveMessages.some(m => m.id === 'push_1' && m.content === 'A live push from the engine.')).toBe(true);
+      act(() => { handler?.({ id: 'push_1', message: 'A live push from the engine.' }); });
+      expect(result.current.proactiveMessages.filter(m => m.id === 'push_1').map(m => m.content)).toEqual(['A live push from the engine.']);
     });
 
     it('unsubscribes on unmount', () => {

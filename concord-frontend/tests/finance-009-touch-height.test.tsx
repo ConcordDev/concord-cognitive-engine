@@ -53,15 +53,13 @@ describe('FIX-finance-009 — small finance controls are 44px touch targets', ()
     expect(del.className).toContain('text-rose-300');
   });
 
-  it('Back to what you hold is a 44px target', () => {
-    const backTag = PAGE_SRC.match(
-      /<button[^>]*onClick=\{\(\) => setGroup\('overview'\)\}[^>]*>/,
-    )?.[0] ?? '';
-    expect(backTag).not.toBe('');
-    expect(backTag).toContain('min-h-11');
-    expect(backTag).toContain('inline-flex');
-    expect(backTag).toContain('items-center');
-    expect(backTag).toContain('text-[13px]');
+  it('Envelope Desk room buttons are 44px targets (old Back button retired with the terminal page)', () => {
+    // Envelope Desk replaces the terminal page: rooms are always visible,
+    // so the graded control is now the room button row in EnvelopeDesk.
+    const desk = readFileSync(resolve(__dirname, '../components/finance/EnvelopeDesk.tsx'), 'utf8');
+    expect(desk).toContain('inline-flex min-h-11 shrink-0 items-center');
+    expect(desk).toContain("const btnGreen = 'inline-flex min-h-11");
+    expect(desk).toContain("const btnGhost = 'inline-flex min-h-11");
   });
 
   it('Snooze and Mark paid are 44px targets', async () => {
