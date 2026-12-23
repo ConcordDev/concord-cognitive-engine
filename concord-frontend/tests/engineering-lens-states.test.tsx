@@ -105,6 +105,10 @@ import EngineeringLensPage from '@/app/lenses/engineering/page';
 // Helper: render then switch to the Materials tab (the externally-loaded surface).
 async function renderOnMaterials() {
   const utils = render(<EngineeringLensPage />);
+  // Calc Pad rooms (2026-12-23): Materials lives under Frames now.
+  await act(async () => {
+    fireEvent.click(utils.getByRole('tab', { name: 'Frames' }));
+  });
   await act(async () => {
     fireEvent.click(utils.getByText('Materials'));
   });

@@ -1103,7 +1103,7 @@ export default function registerEngineeringActions(registerLensAction) {
   // when the user ran it; the panels show the time they were computed.
   const WORKSPACE_KEYS = new Set([
     'calcs.structural', 'calcs.thermal', 'calcs.electrical', 'calcs.hydraulic',
-    'physics', 'bench', 'fea.latest',
+    'physics', 'bench', 'fea.latest', 'calcpad.sheet',
   ]);
   const WORKSPACE_MAX_BYTES = 64 * 1024;
 

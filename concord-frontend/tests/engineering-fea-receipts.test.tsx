@@ -12,7 +12,7 @@ import * as path from 'node:path';
 const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8');
 
 describe('FIX-engineering-011 — FEA receipts', () => {
-  const s = read('app/lenses/engineering/page.tsx');
+  const s = read('components/engineering/CalcPad.tsx') // Calc Pad redesign: receipts live in Frames room;
 
   it('shows factor of safety, max moment, and reactions', () => {
     expect(s).toContain('Factor of Safety');
