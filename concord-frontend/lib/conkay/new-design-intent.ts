@@ -41,7 +41,7 @@ const BEAM_BRIDGE = /\b(?:beam|girder)\s+bridge\b/;
 
 /** True when the text names a design object other than the beam (parseWorkspaceCommand backs off). */
 /** Other things a person builds ("a shelf that holds 50 kg"): Kay designs those; they are not edits of the beam. */
-const OTHER_OBJECT = /\b(?:shelf|shelves|shelving|table|desk|chair|stool|bench|bookcase|bookshelf|cabinet|stand|holder|hook|rack|frame|deck|fence|gate|ladder|ramp|stairs?|gear\s*box|gearbox|enclosure|housing|box|robot|drone|bike|bicycle|trailer|cart|boat|wheel|axle|shaft|spring|hinge|mount|clamp|tripod|pergola|shed)s?\b/;
+const OTHER_OBJECT = /\b(?:shelf|shelves|shelving|table|desk|chair|stool|bench|bookcase|bookshelf|cabinet|stand|holder|hook|rack|frame|deck|fence|gate|ladder|ramp|stairs?|gear\s*box|gearbox|enclosure|housing|box|robot|drone|bike|bicycle|trailer|cart|kart|boat|wheel|axle|shaft|spring|hinge|mount|clamp|tripod|pergola|shed)s?\b/;
 
 export function namesNonBeamObject(text: string): boolean {
   const t = String(text || '').toLowerCase();
@@ -78,8 +78,10 @@ export function detectNewDesign(text: string): NewDesignIntent | null {
 }
 
 export const START_EXAMPLES: string[] = [
+  'Build an electric go-kart for a 75 kg driver',
+  'Design a wall shelf 3 ft wide that holds 50 lb of books',
+  'Design a gearbox that triples the torque of a small motor',
   'Design me a pedestrian bridge, 30 m span, 3 m tall, 6 panels, 5 kN at each top joint, A36 steel',
-  'Design a 3 m simply supported aluminum beam carrying 5 kN at midspan with a safety factor of 1.5',
   'Show me the car',
   'Show me the Sentinel M1',
   'Show me the reactor',

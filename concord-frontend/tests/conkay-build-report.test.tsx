@@ -29,7 +29,7 @@ describe('BuildReportCard', () => {
     render(<BuildReportCard report={report} title="wall shelf" />);
     expect(screen.getByTestId('build-headline').textContent).toBe('1 of 2 checks fail');
     const checked = screen.getByTestId('build-checked');
-    expect(within(checked).getByText(/2650 psi \(18\.27 MPa\) vs 2393 psi/)).toBeTruthy();
+    expect(within(checked).getByText(/2650 psi \(18\.27 MPa\) of 2393 psi/)).toBeTruthy();
     expect(within(checked).getByLabelText('fails')).toBeTruthy();
     expect(within(checked).getByLabelText('passes')).toBeTruthy();
     expect(screen.getByText('What wall is it going on?', { exact: false })).toBeTruthy();
@@ -64,7 +64,7 @@ describe('BuildReportCard — working on a build', () => {
     rerender(<BuildReportCard report={withParams} selected="BOARD" onSelect={onSelect} onEdit={onEdit} />);
     const focus = screen.getByTestId('build-part-focus');
     expect(within(focus).getByTestId('build-part-status').textContent).toBe('fails a check');
-    expect(within(focus).getByText(/von Mises/)).toBeTruthy();
+    expect(within(focus).getByText(/ strength$/)).toBeTruthy();
     expect(within(focus).queryByText(/runtime/)).toBeNull();
     const h = within(focus).getByLabelText('height') as HTMLInputElement;
     expect(h.value).toBe('3/4 in');

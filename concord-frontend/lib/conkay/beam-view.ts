@@ -14,11 +14,11 @@ export const DISPLAY_LABELS: Record<DisplayMode, string> = {
 };
 
 
-/** Utilization → colour: cool under half capacity, amber near yield, red over. */
+/** Utilization → colour: bare steel when barely loaded, green at half capacity, amber near yield, red over. */
 export function utilizationColor(u: number): string {
   if (!Number.isFinite(u)) return '#64748b';
   const stops: Array<[number, [number, number, number]]> = [
-    [0, [56, 189, 248]],
+    [0, [148, 163, 184]],
     [0.5, [52, 211, 153]],
     [0.8, [250, 204, 21]],
     [1, [239, 68, 68]],

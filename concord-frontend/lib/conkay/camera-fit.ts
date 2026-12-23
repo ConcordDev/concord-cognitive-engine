@@ -114,3 +114,25 @@ export function modelIdentityKey(model: {
     `${model.bbox_mm?.length ?? ''}x${model.bbox_mm?.width ?? ''}x${model.bbox_mm?.height ?? ''}`,
   ].join('|');
 }
+
+/**
+ * How far back the camera must sit, looking along `dir` (unit, target → camera),
+ * so all eight corners land inside `fill` of the frame. Tighter than the
+ * bounding sphere: a long low model in a wide view fills the width.
+ */
+export function distanceToFrame(bounds: Bounds3Like, dir: [number, number, number], fovDeg: number, aspect: number, fill: number): number {
+  const c = bounds.min.map((v, i) => (v + bounds.max[i]) / 2);
+  const flat = Math.hypot(dir[0], dir[2]);
+  // screen right and up for a y-up camera (straight down keeps +x to the right)
+  const right = flat > 1e-6 ? [dir[2] / flat, 0, -dir[0] / flat] : [1, 0, 0];
+  const up = [dir[1] * right[2] - dir[2] * right[1], dir[2] * right[0] - dir[0] * right[2], dir[0] * right[1] - dir[1] * right[0]];
+  const tanV = Math.tan(((fovDeg / 2) * Math.PI) / 180) * fill;
+  const tanH = tanV * (aspect > 0 ? aspect : 1);
+  let d = 0;
+  for (let k = 0; k < 8; k++) {
+    const p = [0, 1, 2].map((i) => ((k >> i) & 1 ? bounds.max[i] : bounds.min[i]) - c[i]);
+    const dot = (v: number[]) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2];
+    d = Math.max(d, dot(dir) + Math.max(Math.abs(dot(right)) / tanH, Math.abs(dot(up)) / tanV));
+  }
+  return d;
+}

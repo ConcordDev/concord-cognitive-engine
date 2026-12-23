@@ -33,8 +33,8 @@ const TONE: Record<Tone, string> = { go: 'text-emerald-300', fail: 'text-rose-30
 
 function Cell({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
   return (
-    <div className={`flex min-w-0 flex-col justify-center border-l border-sky-300/15 px-3 first:border-l-0 ${className ?? ''}`}>
-      <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-sky-300/60">{label}</span>
+    <div className={`flex min-w-0 flex-col justify-center border-l border-stone-300/15 px-3 first:border-l-0 ${className ?? ''}`}>
+      <span className="font-mono text-[9px] uppercase tracking-[0.22em] text-stone-400">{label}</span>
       <span className="truncate text-[12.5px] font-medium leading-tight">{children}</span>
     </div>
   );
@@ -54,7 +54,7 @@ export function ConKayBarStrip({ c }: { c: WorkshopController }) {
     <LensBarSlot>
       <div
         data-testid="conkay-bar-strip"
-        className="flex h-10 min-w-0 max-w-xl items-stretch rounded-md border border-sky-300/20 bg-[linear-gradient(rgba(56,189,248,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(56,189,248,0.05)_1px,transparent_1px)] bg-[length:10px_10px] text-stone-100"
+        className="flex h-10 min-w-0 max-w-xl items-stretch rounded-md border border-stone-300/20 bg-[linear-gradient(rgba(242,118,46,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(242,118,46,0.05)_1px,transparent_1px)] bg-[length:10px_10px] text-stone-100"
       >
         <Cell label="Drawing" className="max-w-[14rem] capitalize">{title || 'ConKay model'}</Cell>
         <Cell label="Checks"><span className={TONE[checks.tone]} data-testid="conkay-bar-checks">{checks.text}</span></Cell>

@@ -61,7 +61,7 @@ interface Props {
 }
 
 const ARC = '#c7d0db'; // Proving Ground steel; orange is load/active only
-const ARC_EDGE = '#9af1ff';
+const ARC_EDGE = '#e8ecf2';
 const FAIL = '#ff4f61';
 const LOAD = '#ffb547';
 const SUPPORT = '#5f7d91';
@@ -360,10 +360,10 @@ export default function BeamViewport({ dims, support, utilization, view, display
           infiniteGrid
           cellSize={0.25}
           cellThickness={0.6}
-          cellColor="#123447"
+          cellColor="#1c232d"
           sectionSize={1}
           sectionThickness={1}
-          sectionColor="#1d6a86"
+          sectionColor="#39434f"
           fadeDistance={14}
           fadeStrength={1.6}
         />
@@ -375,7 +375,7 @@ export default function BeamViewport({ dims, support, utilization, view, display
           <GizmoViewport axisColors={['#e5484d', '#3ecf6e', '#f2762e']} labelColor="#03060a" />
         </GizmoHelper>
         <EffectComposer multisampling={0}>
-          <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.25} luminanceSmoothing={0.3} radius={0.7} />
+          <Bloom mipmapBlur intensity={0.35} luminanceThreshold={0.45} luminanceSmoothing={0.3} radius={0.7} />
         </EffectComposer>
       </Canvas>
       <LabelLayer labels={labels} refs={labelRefs} />

@@ -2129,7 +2129,7 @@ export function ConKayOverlay() {
             aria-label="Message ConKay"
           />
           <button type="submit" disabled={!input.trim() || running}
-            className="rounded-full bg-[color:var(--ws-arc)] p-2.5 text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(89,227,255,0.35)] disabled:opacity-40" aria-label="Send">
+            className="rounded-full bg-[color:var(--ws-arc)] p-2.5 text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(242,118,46,0.35)] disabled:opacity-40" aria-label="Send">
             <Send className="h-4 w-4" />
           </button>
         </div>

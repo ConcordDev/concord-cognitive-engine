@@ -149,14 +149,15 @@ export function VoiceComposer({ busy, onSend, speakText, variant = 'classic', la
                 className="w-full min-w-0 bg-transparent text-[15px] text-[color:var(--ws-text)] placeholder:text-[color:var(--ws-faint)] focus:outline-none"
               />
             </form>
-            <p className="ws-label mt-0.5 truncate normal-case tracking-normal" aria-live="polite">{status}</p>
+            {/* a phone has no room for the standing hint; it still says what the mic is doing */}
+            <p className={`mt-0.5 truncate text-[11.5px] text-[color:var(--ws-muted)] ${status === hint ? 'max-sm:sr-only' : ''}`} aria-live="polite">{status}</p>
           </div>
           <button
             type="button"
             onClick={submit}
             disabled={busy || !text.trim()}
             aria-label="Send"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[color:var(--ws-line-strong)] text-[color:var(--ws-arc)] transition-[background-color,box-shadow] hover:bg-[color:var(--ws-arc-soft)] hover:shadow-[0_0_16px_rgba(89,227,255,0.35)] disabled:opacity-40"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[color:var(--ws-line-strong)] text-[color:var(--ws-arc)] transition-[background-color,box-shadow] hover:bg-[color:var(--ws-arc-soft)] hover:shadow-[0_0_16px_rgba(242,118,46,0.35)] disabled:opacity-40"
           >
             {busy ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <Send className="h-5 w-5" aria-hidden />}
           </button>

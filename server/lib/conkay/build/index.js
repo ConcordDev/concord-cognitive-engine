@@ -179,8 +179,8 @@ export function loadBuild(db, id, userId) {
 
 export function listBuilds(db, userId, limit = 20) {
   if (!has(db)) return [];
-  return db.prepare("SELECT id, brief, status, updated_at FROM conkay_builds WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?").all(String(userId), Math.min(100, Math.max(1, limit | 0)))
-    .map((r) => ({ id: r.id, brief: r.brief, status: r.status, updatedAt: r.updated_at }));
+  return db.prepare("SELECT id, brief, status, updated_at, json_extract(plan_json, '$.ir.design.name') AS name, json_extract(report_json, '$.headline') AS headline FROM conkay_builds WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?").all(String(userId), Math.min(100, Math.max(1, limit | 0)))
+    .map((r) => ({ id: r.id, name: r.name || null, brief: r.brief, headline: r.headline || null, status: r.status, updatedAt: r.updated_at }));
 }
 
 /**

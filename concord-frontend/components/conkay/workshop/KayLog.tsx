@@ -58,19 +58,20 @@ export function SweepTable({ sweep }: { sweep: SweepResult }) {
 export function KayLog({ c, onClose, variant = 'side', empty }: {
   c: WorkshopController;
   onClose?: () => void;
-  /** 'home': the conversation is the whole screen (larger type, no glass header). */
-  variant?: 'side' | 'home';
+  /** 'home': the conversation is the whole screen (larger type, no glass header).
+   *  'panel': inside the side panel or drawer, which already names it. */
+  variant?: 'side' | 'home' | 'panel';
   /** What an empty conversation shows instead of the study hints. */
   empty?: React.ReactNode;
 }) {
   const home = variant === 'home';
   const { messages, busy, clearArmed, setClearArmed, clearConversation, listRef, onChip, guest, queue, cancelQueued } = c;
   return (
-    <section aria-label="ConKay conversation" className={home ? 'flex h-full min-h-0 flex-col' : 'ws-glass ws-corners flex h-full min-h-0 flex-col rounded-xl'}>
-      <header className={`flex items-center justify-between gap-2 ${home ? (messages.length ? 'px-1 pb-1' : 'hidden') : 'border-b border-[color:var(--ws-line)] px-4 py-2.5'}`}>
+    <section aria-label="ConKay conversation" className={variant !== 'side' ? 'flex h-full min-h-0 flex-1 flex-col' : 'ws-glass ws-corners flex h-full min-h-0 flex-col rounded-xl'}>
+      <header className={`flex items-center justify-between gap-2 ${home || variant === 'panel' ? (messages.length ? (home ? 'px-1 pb-1' : 'px-3 pt-1.5') : 'hidden') : 'border-b border-[color:var(--ws-line)] px-4 py-2.5'}`}>
         <div>
-          <h2 className="text-[15px] font-semibold tracking-wide text-[color:var(--ws-text)]">{home ? 'Your conversation' : 'Kay'}</h2>
-          {!home && <p className="ws-label">{guest ? 'Demo · solving only' : 'Ask anything · build here'}</p>}
+          <h2 className="text-[15px] font-semibold tracking-wide text-[color:var(--ws-text)]">{home ? 'Your conversation' : variant === 'panel' ? '' : 'Kay'}</h2>
+          {variant === 'side' && <p className="ws-label">{guest ? 'Demo · solving only' : 'Ask anything · build here'}</p>}
         </div>
         <div className="flex items-center gap-1">
           {messages.length > 0 && (
@@ -156,7 +157,7 @@ export function KayLog({ c, onClose, variant = 'side', empty }: {
                 {m.text || (m.pending ? 'Thinking…' : '')}
               </p>
             )}
-            {m.role === 'assistant' && <ChatArtifacts artifacts={m.artifacts} onShowMesh={variant === 'side' ? (a) => { c.setDesign(null); c.setViewMesh(a); c.setMobileTab('model'); } : undefined} />}
+            {m.role === 'assistant' && <ChatArtifacts artifacts={m.artifacts} onShowMesh={!home ? (a) => { c.setDesign(null); c.setViewMesh(a); c.setPanelTab('design'); } : undefined} />}
             {m.role === 'assistant' && <LowConfidenceTag confidence={m.confidence} reason={m.confidenceReason} />}
             {m.pending && (
               <div className="mt-2 h-0.5 overflow-hidden rounded bg-[color:var(--ws-line)]" role="progressbar" aria-label="Working">
