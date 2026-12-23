@@ -24,6 +24,10 @@ vi.mock('next/font/google', () => {
   });
   return {
     DM_Sans: face('DM Sans'),
+    // Marketplace — the Market Hall (components/marketplace/hall/hallFonts.ts)
+    Karla: face('Karla'),
+    Patrick_Hand: face('Patrick Hand'),
+    Yeseva_One: face('Yeseva One'),
     JetBrains_Mono: face('JetBrains Mono'),
     Source_Serif_4: face('Source Serif 4'),
     Instrument_Serif: face('Instrument Serif'),

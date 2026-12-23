@@ -58,12 +58,23 @@ export function cleanFiles(STATE, userId, list) {
 }
 
 export const shopOpen = (s, sellerId) => s.shops.get(sellerId)?.active !== false;
+/** Listings kept off the shelves: held by a moderator, or reported by three different people and not looked at yet. */
+export function heldListings(STATE) {
+  const people = new Map();
+  for (const r of STATE?._moderation?.reports?.values?.() || []) {
+    if (r.contentType !== "marketplace_listing" || r.status !== "pending") continue;
+    if (!people.has(r.contentId)) people.set(r.contentId, new Set());
+    people.get(r.contentId).add(r.reporterId);
+  }
+  return new Set([...people].filter(([, who]) => who.size >= 3).map(([id]) => id));
+}
+export const onShelf = (l, held) => l.status === "published" && !l.held && !held.has(l.id);
 export function findPublished(s, listingId, sellerId) {
   const id = String(listingId || "");
   const from = sellerId ? [[String(sellerId), s.listings.get(String(sellerId)) || []]] : s.listings;
   for (const [sid, list] of from) {
     const listing = list.find((l) => l.id === id);
-    if (listing) return listing.status === "published" && shopOpen(s, sid) ? { listing, sellerId: sid } : null;
+    if (listing) return onShelf(listing, heldListings(globalThis._concordSTATE)) && shopOpen(s, sid) ? { listing, sellerId: sid } : null;
   }
   return null;
 }
@@ -160,7 +171,7 @@ export function maySeePhoto(STATE, dtuId, viewerId) {
   const s = STATE.marketplaceLens;
   if (!s || !shopOpen(s, owner)) return null;
   const url = PHOTO_PREFIX + dtu.id;
-  const shown = (s.listings.get(owner) || []).some((l) => l.status === "published" && (l.images || []).includes(url));
+  const shown = (s.listings.get(owner) || []).some((l) => onShelf(l, heldListings(STATE)) && (l.images || []).includes(url));
   return shown || s.shops.get(owner)?.bannerUrl === url ? dtu : null;
 }
 /** A file goes to its owner, and to anyone holding a live order that delivered it. */

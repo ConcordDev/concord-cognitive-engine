@@ -10,6 +10,10 @@ import registerMarketplaceActions from "../domains/marketplace.js";
 import registerCalendarActions from "../domains/calendar.js";
 import registerRetailActions from "../domains/retail.js";
 import { getNotifications } from "../emergent/social-layer.js";
+import express from "express";
+import { createModerationRouter } from "../routes/moderation.js";
+import { LENS_STATE_KEYS } from "../lib/lens-state-persistence.js";
+import { resolveReport, submitReport } from "../lib/content-moderation.js";
 import { mayGetFile, maySeePhoto, mountMarketHallRoutes, PHOTO_PREFIX } from "../lib/market-hall.js";
 
 const ACTIONS = new Map();
@@ -54,6 +58,17 @@ describe("stock", () => {
     assert.equal(mine(ann, l.id).stockQty, null, "an edit that does not mention stock leaves it alone");
     assert.equal(mine(ann, l.id).priceUsd, 0);
     assert.equal(good(call("variations-set", ann, { listingId: l.id, variations: [{ optionValue: "Blue", stockQty: null }] })).variations[0].stockQty, null);
+  });
+});
+
+describe("stock saved wrongly before", () => {
+  it("mends never-ordered downloads and services once, and leaves counted goods alone", () => {
+    const old = (title, kind) => { const l = onShelf(ann, { title, kind, priceUsd: 5 }); Object.assign(mine(ann, l.id), { stockQty: 0, createdAt: "2026-12-01T00:00:00Z" }); return l.id; };
+    const lesson = old("Lesson", "service"), bowl = old("Bowl", "physical_good"), full = old("Full course", "service");
+    good(call("listings-update", ann, { id: full, stockQty: 0 }));
+    delete state().marketplaceLens.blankStockMended;
+    good(call("listings-list", ann));
+    assert.deepEqual([lesson, bowl, full].map((id) => mine(ann, id).stockQty), [null, 0, 0]);
   });
 });
 
@@ -171,6 +186,44 @@ describe("a hidden shop is hidden", () => {
     assert.equal(hit("/api/marketplace/hall/file/:dtuId", bo).code, 404);
     assert.equal(hit("/api/marketplace/hall/photo/:dtuId", ann).code, 404, "a page is not a photo");
     assert.equal(hit("/api/marketplace/hall/file/:dtuId", { actor: { userId: "anon" } }).code, 404);
+  });
+});
+
+describe("reports", () => {
+  const report = (who, id) => submitReport(state(), { reporterId: who, contentId: id, contentType: "marketplace_listing", category: "copyright", reason: "It copies someone" });
+  const seen = (id) => good(call("storefront-browse", bo)).listings.some((l) => l.listingId === id);
+
+  it("a report sent through the real route is stored, saved and answered", async () => {
+    const l = onShelf(ann); let saves = 0;
+    const app = express(); app.use(express.json()); app.use((req, _res, next) => { req.user = { id: "u_bo" }; next(); });
+    const pass = () => (_req, _res, next) => next();
+    app.use(createModerationRouter({ STATE: state(), requireAuth: pass, requireRole: pass, asyncHandler: (fn) => (a, b, c) => Promise.resolve(fn(a, b, c)).catch(c), saveState: () => { saves++; } }));
+    const server = app.listen(0, "127.0.0.1"); await new Promise((r) => server.once("listening", r));
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/report`, { method: "POST", headers: { "Content-Type": "application/json", Connection: "close" }, body: JSON.stringify({ contentId: l.id, contentType: "marketplace_listing", category: "copyright", reason: "It copies someone" }) });
+    assert.equal((await res.json()).ok, true);
+    await new Promise((r) => server.close(r));
+    assert.equal(saves, 1);
+    assert.ok(LENS_STATE_KEYS.includes("_moderation"), "reports outlive a restart");
+    assert.match(fs.readFileSync(new URL("../server.js", import.meta.url), "utf8"), /createModerationRouter\(\{ db, STATE,/, "the live server hands the route its state");
+    assert.throws(() => createModerationRouter({}), /need STATE/);
+  });
+  it("three different people hold a listing until a moderator decides, and one decision settles all three", () => {
+    const l = onShelf(ann);
+    report("u_1", l.id); report("u_2", l.id); report("u_2", l.id);
+    assert.equal(seen(l.id), true, "two people are not enough, however often they ask");
+    const { report: last } = report("u_3", l.id);
+    assert.equal(seen(l.id), false);
+    assert.match(mine(ann, l.id).held, /moderator is looking/);
+    assert.equal(resolveReport(state(), last.id, "mod", { action: "approve" }).ok, true);
+    assert.equal(seen(l.id), true);
+  });
+  it("a listing a moderator removes stays down, even if the seller publishes it again", () => {
+    const l = onShelf(ann);
+    resolveReport(state(), report("u_1", l.id).report.id, "mod", { action: "remove", reason: "Copied photo" });
+    good(call("listings-unpublish", ann, { id: l.id })); good(call("listings-publish", ann, { id: l.id }));
+    assert.equal(seen(l.id), false);
+    refused(call("orders-request-free", bo, { listingId: l.id, ...want }), /not on the shelf/);
+    assert.equal(mine(ann, l.id).held, "Copied photo");
   });
 });
 
