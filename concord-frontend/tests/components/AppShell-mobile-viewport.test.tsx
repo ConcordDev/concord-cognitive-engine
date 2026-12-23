@@ -188,6 +188,18 @@ describe('AppShell mobile viewport (INC-129)', () => {
     expect(main.classList.contains('pb-16')).toBe(false);
   });
 
+  it('drops the wider bottom reservation inside a lens, and keeps it outside', async () => {
+    const main = () => document.querySelector('main#main-content') as HTMLElement;
+    const { unmount } = render(<AppShell><div>Chat body</div></AppShell>);
+    await waitFor(() => expect(main()).toBeTruthy());
+    expect(main().classList.contains('mobile-nav-pad--lens')).toBe(true);
+    unmount();
+    mockPathname = '/settings';
+    render(<AppShell><div>Settings body</div></AppShell>);
+    await waitFor(() => expect(main()).toBeTruthy());
+    expect(main().classList.contains('mobile-nav-pad--lens')).toBe(false);
+  });
+
   it('globals.css defines .app-viewport-h with 100dvh and .mobile-nav-pad with safe-area inset', () => {
     const css = readFileSync(resolve(__dirname, '../../app/globals.css'), 'utf8');
     expect(css).toMatch(/\.app-viewport-h\s*\{[^}]*100dvh/s);
