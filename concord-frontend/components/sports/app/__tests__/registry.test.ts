@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { listSports } from '../../../../../server/lib/sports/registry.js';
 import { matchesSport, SPORT_INFO } from '../sports/leagues';
 import { SPORTS } from '../sports/registry';
+
+// The real guard needs a server-only package, which a frontend-only install doesn't have.
+vi.mock('../../../../../server/lib/ssrf-guard.js', () => ({
+  validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }),
+  fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); },
+}));
 
 interface ServerSport { id: string; name: string; nav: string; experience: string; leagues: { id: string }[] }
 

@@ -4,11 +4,18 @@
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { vi } from 'vitest';
 import { findLeague } from '../../../../../server/lib/sports/registry.js';
 import { shapeEvent } from '../../../../../server/lib/sports/events.js';
 import { clearEspnCache } from '../../../../../server/lib/sports/espn-client.js';
 import { __setPublicFetchTestTransport } from '../../../../../server/lib/public-fetch.js';
 import type { Board, SportEvent } from '../types';
+
+// The real guard needs a server-only package, which a frontend-only install doesn't have.
+vi.mock('../../../../../server/lib/ssrf-guard.js', () => ({
+  validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }),
+  fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); },
+}));
 
 const AT = '2026-12-22T17:00:00.000Z';
 const fx = (name: string) => JSON.parse(readFileSync(path.resolve(process.cwd(), `../server/tests/fixtures/sports-espn/${name}.json`), 'utf8'));

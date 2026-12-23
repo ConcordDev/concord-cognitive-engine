@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { board, solo } from './espn'; // first: it stands in for the server's network guard
 import { gamesIn } from '../../../../../server/lib/sports/pickem.js';
-import { board, solo } from './espn';
 import { FollowsProvider } from '../shared/follows';
 import { sportById } from '../sports/registry';
 import { PickBoard } from '../picks/PickBoard';
