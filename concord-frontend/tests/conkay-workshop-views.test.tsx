@@ -32,7 +32,7 @@ vi.mock('@/lib/conkay/agent-stream', async (orig) => ({
 const lensRun = vi.fn();
 vi.mock('@/lib/api/client', () => ({
   lensRun: (...a: unknown[]) => lensRun(...a),
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: vi.fn(async () => ({ data: {} })), post: vi.fn() },
   apiHelpers: { lens: { list: vi.fn(async () => ({ data: { items: [] } })) } },
 }));
 
@@ -83,7 +83,7 @@ afterEach(() => { vi.unstubAllGlobals(); cleanup(); });
 
 const view = (name: RegExp) => fireEvent.click(screen.getAllByRole('button', { name })[0]);
 
-describe('Workshop — wall and under the hood', () => {
+describe('Workshop — My work and Test', () => {
   it('under the hood before any solve says nothing is solved, and Back returns to the table', async () => {
     render(<Workshop guest initialView="hood" />);
     expect(await screen.findByText('UNDER THE HOOD')).toBeTruthy();
@@ -96,7 +96,7 @@ describe('Workshop — wall and under the hood', () => {
     render(<Workshop guest initialView="table" />);
     runFea();
     await waitFor(() => expect(screen.getByText('FEA util. 29.3%')).toBeTruthy());
-    view(/Under the hood/);
+    view(/^Test$/);
     expect(await screen.findByText('UNDER THE HOOD')).toBeTruthy();
     const row = (k: string) => screen.getByText(k).nextElementSibling?.textContent;
     expect(row('Max bending stress')).toBe('101.2 MPa');
@@ -130,7 +130,7 @@ describe('Workshop — wall and under the hood', () => {
     render(<Workshop guest initialView="table" />);
     runFea();
     await waitFor(() => expect(screen.getAllByText(/FEA util\./).length).toBeGreaterThan(0));
-    view(/Under the hood/);
+    view(/^Test$/);
     await screen.findByText('UNDER THE HOOD');
     const row = (k: string) => screen.getByText(k).nextElementSibling?.textContent;
     expect(row('Verdict')).toBe('FAIL');
@@ -142,20 +142,21 @@ describe('Workshop — wall and under the hood', () => {
     expect(screen.getByText('Fatigue')).toBeTruthy();
   });
 
-  it('the wall, signed out, points to sign-up instead of account models', async () => {
+  it('My work, signed out, points to sign-up instead of account models', async () => {
     render(<Workshop guest initialView="wall" />);
-    expect(await screen.findByText('THE WALL')).toBeTruthy();
-    const wall = screen.getByRole('region', { name: 'The wall' });
-    expect(within(wall).getByText(/Your models and kept DTUs hang here once you/)).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'My work' })).toBeTruthy();
+    const wall = screen.getByRole('region', { name: 'My work' });
+    expect(within(wall).getByText(/Your builds, models and notes are kept here once you/)).toBeTruthy();
     expect(within(wall).getByRole('link', { name: 'Sign up free' })).toBeTruthy();
-    expect(screen.queryByText('Your models')).toBeNull();
+    expect(screen.queryByText('Your builds')).toBeNull();
   });
 
-  it('the wall, signed in, hangs your models and your kept DTUs', async () => {
+  it('My work, signed in, hangs your models and your kept DTUs', async () => {
     render(<Workshop initialView="wall" />);
-    const wall = await screen.findByRole('region', { name: 'The wall' });
+    const wall = await screen.findByRole('region', { name: 'My work' });
+    expect(within(wall).getByText('Your builds')).toBeTruthy();
     expect(within(wall).getByText('Your models')).toBeTruthy();
-    expect(within(wall).getByText('Kept as DTUs')).toBeTruthy();
+    expect(within(wall).getByText('Your notes and kept results')).toBeTruthy();
     expect(within(wall).queryByRole('link', { name: 'Sign up free' })).toBeNull();
   });
 

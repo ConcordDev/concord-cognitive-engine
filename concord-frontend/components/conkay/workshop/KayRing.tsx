@@ -46,7 +46,7 @@ export function KayRing({ state, levelRef, size = 56 }: { state: KayState; level
       // Outer glow.
       g.beginPath();
       g.arc(cx, cy, r, 0, Math.PI * 2);
-      g.strokeStyle = `rgba(89, 227, 255, ${alpha * 0.25})`;
+      g.strokeStyle = `rgba(242, 118, 46, ${alpha * 0.25})`;
       g.lineWidth = lw * 4;
       g.stroke();
       // Core ring.
@@ -63,7 +63,7 @@ export function KayRing({ state, levelRef, size = 56 }: { state: KayState; level
         g.beginPath();
         g.moveTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72);
         g.lineTo(Math.cos(a) * r * (0.78 + smooth * 0.1), Math.sin(a) * r * (0.78 + smooth * 0.1));
-        g.strokeStyle = `rgba(89, 227, 255, ${0.18 + smooth * 0.5})`;
+        g.strokeStyle = `rgba(242, 118, 46, ${0.18 + smooth * 0.5})`;
         g.lineWidth = 1 * dpr;
         g.stroke();
       }
@@ -73,7 +73,7 @@ export function KayRing({ state, levelRef, size = 56 }: { state: KayState; level
         const a0 = reduced ? 0 : (t / 520) % (Math.PI * 2);
         g.beginPath();
         g.arc(cx, cy, r * 1.22, a0, a0 + Math.PI * 0.55);
-        g.strokeStyle = 'rgba(89, 227, 255, 0.95)';
+        g.strokeStyle = 'rgba(242, 118, 46, 0.95)';
         g.lineWidth = 2 * dpr;
         g.lineCap = 'round';
         g.stroke();

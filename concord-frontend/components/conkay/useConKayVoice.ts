@@ -7,7 +7,7 @@
 // Speech API (no dependency, no key). Degrades gracefully where unsupported
 // (the mode still works by typing). TTS pauses STT so ConKay doesn't hear itself.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { CONKAY_VOICE_HINTS, CONKAY_VOICE_ID } from './conkay-persona';
 import { speakWithPiperOrFallback, type PiperPlaybackHandle } from '@/lib/voice/piper-stream';
 import { createMediaRecorderSTT, mediaRecorderSupported, type MediaRecorderSTTHandle } from '@/lib/voice/mediarecorder-stt';
@@ -58,6 +58,8 @@ export interface ConKayVoice {
   cancelSpeak: () => void;
 }
 
+const neverChanges = () => () => {};
+
 export function useConKayVoice(opts: {
   enabled: boolean;
   muted: boolean;
@@ -94,7 +96,10 @@ export function useConKayVoice(opts: {
   // ANY voice path exists (so the mode still offers voice, not just typing).
   const webSpeechSupported = !!SRClass;
   const serverSttSupported = !webSpeechSupported && typeof window !== 'undefined' && mediaRecorderSupported();
-  const supported = webSpeechSupported || ttsSupported || serverSttSupported;
+  // The server can't know what this browser can do. Until the page has taken over,
+  // say nothing is missing, so both draw the same first picture.
+  const inBrowser = useSyncExternalStore(neverChanges, () => true, () => false);
+  const supported = !inBrowser || webSpeechSupported || ttsSupported || serverSttSupported;
 
   // Resolve the TTS voice (voices load async on some browsers).
   useEffect(() => {
@@ -248,7 +253,7 @@ export function useConKayVoice(opts: {
   // Cancel any speech + release the mic on unmount.
   useEffect(() => () => { cancelSpeak(); stopListening(); stopFallbackListening(); }, [cancelSpeak, stopListening, stopFallbackListening]);
 
-  return { supported, listening, speaking, interim, usingServerStt: serverSttSupported, voiceUnavailable, ttsAmplitudeRef, speak, cancelSpeak };
+  return { supported, listening, speaking, interim, usingServerStt: inBrowser && serverSttSupported, voiceUnavailable, ttsAmplitudeRef, speak, cancelSpeak };
 }
 
 export default useConKayVoice;

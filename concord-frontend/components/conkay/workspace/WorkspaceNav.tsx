@@ -46,6 +46,8 @@ interface Props {
   onOpenShowcase?: (id: ShowcaseId, label: string) => void;
   /** Bumped after a save/solve so open lists refetch. */
   refreshKey: number;
+  /** Sections the page already shows open. */
+  hide?: NavSection[];
 }
 
 const SECTIONS: Array<{ id: NavSection; label: string; icon: typeof Boxes }> = [
@@ -463,7 +465,7 @@ export function WorkspaceNav(props: Props) {
       <Link href="/lenses/chat" className={`${itemCls} flex items-center gap-3 text-slate-200 hover:bg-white/5`}>
         <MessageSquare className="h-4 w-4 text-slate-400" aria-hidden /> Chat
       </Link>
-      {SECTIONS.map(({ id, label, icon: Icon }) => (
+      {SECTIONS.filter((s) => !props.hide?.includes(s.id)).map(({ id, label, icon: Icon }) => (
         <button key={id} type="button" onClick={() => onSection(id)} className={`${itemCls} flex items-center gap-3 text-slate-200 hover:bg-white/5`}>
           <Icon className="h-4 w-4 text-slate-400" aria-hidden /> {label}
         </button>

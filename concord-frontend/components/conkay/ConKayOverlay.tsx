@@ -32,6 +32,7 @@ import '@/components/conkay/workshop/workshop.css';
 import { workshopFontVars } from '@/components/conkay/workshop/workshopFonts';
 import { ConKayMessage, type ConKayReplyFields } from './ConKayViz';
 import { useConKayVoice } from './useConKayVoice';
+import { useSharedKayLog } from './useSharedKayLog';
 import { matchConKaySkill, type ConKaySkill } from './conkay-skills';
 import { ConKayWorkStatus, type WorkStep } from './ConKayWorkStatus';
 import { useConkayHudStore, feaResultFromRun } from './conkayHudStore';
@@ -252,12 +253,17 @@ export function ConKayOverlay() {
   const [pendingConfirm, setPendingConfirm] = useState<{ domain: string; macro: string; input: Record<string, unknown> } | null>(null);
   const pendingConfirmResolveRef = useRef<((confirmed: boolean) => void) | null>(null);
 
+  useSharedKayLog({ open, running, messages, setMessages });
+
   const lens = activeLensFromPath(pathname);
   // ConKay should not double up inside the chat lens (which has its own ConKay mode).
   const onChatLens = lens?.id === 'chat';
 
   // ── summon / dismiss ────────────────────────────────────────────────
+  // The ConKay page has Kay on it already: go to that, never a second one on top.
+  const onConKayPage = pathname === CONKAY_WORKSPACE_PATH;
   useEffect(() => {
+    const showPageKay = () => { window.dispatchEvent(new Event('conkay:focus-page')); };
     const onKey = (e: KeyboardEvent) => {
       // Ctrl/Cmd+Shift+J is the browser's DevTools console — with Shift held
       // the key reports 'J', so the shifted combo must never match here.
@@ -266,12 +272,12 @@ export function ConKayOverlay() {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'j' || e.key === 'J')) {
         if (shouldIgnoreLensHotkey(e)) return;
         e.preventDefault();
-        setOpen((o) => !o);
+        if (onConKayPage) showPageKay(); else setOpen((o) => !o);
       } else if (e.key === 'Escape' && open) {
         setOpen(false);
       }
     };
-    const onSummon = () => setOpen(true);
+    const onSummon = () => { if (onConKayPage) showPageKay(); else setOpen(true); };
     const onDismiss = () => setOpen(false);
     document.addEventListener('keydown', onKey);
     window.addEventListener('conkay:summon', onSummon);
@@ -287,7 +293,7 @@ export function ConKayOverlay() {
       window.removeEventListener('conkay:summon', onSummon);
       window.removeEventListener('conkay:dismiss', onDismiss);
     };
-  }, [open]);
+  }, [open, onConKayPage]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
@@ -2131,7 +2137,7 @@ export function ConKayOverlay() {
             aria-label="Message ConKay"
           />
           <button type="submit" disabled={!input.trim() || running}
-            className="rounded-full bg-[color:var(--ws-arc)] p-2.5 text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(89,227,255,0.35)] disabled:opacity-40" aria-label="Send">
+            className="rounded-full bg-[color:var(--ws-arc)] p-2.5 text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(242,118,46,0.35)] disabled:opacity-40" aria-label="Send">
             <Send className="h-4 w-4" />
           </button>
         </div>

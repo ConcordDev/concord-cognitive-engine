@@ -581,7 +581,8 @@ api.interceptors.response.use(
       lensUrl.includes('/api/lens/run') &&
       lensData?.ok === false &&
       typeof lensData.error === 'string' &&
-      !QUIET_LENS_ERRORS.has(lensData.error)
+      !QUIET_LENS_ERRORS.has(lensData.error) &&
+      !response.config?.inlineError
     ) {
       const store = useUIStore.getState();
       // F16 (PR #1707): a server handler TypeError is rewritten by the
@@ -903,6 +904,8 @@ interface LensRunSpec {
   name?: string;
   input?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** The screen shows this call's refusal next to the control: no pop-up as well. */
+  inlineError?: boolean;
   /** Nobody is waiting on this call (an autosave): see `concordBackground`. */
   background?: boolean;
   /**
@@ -983,6 +986,7 @@ export async function lensRun<T = any>(
     let rid: string | undefined = runId;
     let intent: string | undefined;
     let background = false;
+    let inlineError = false;
     if (typeof domainOrSpec === 'string') {
       domain = domainOrSpec;
       act = action || '';
@@ -995,12 +999,14 @@ export async function lensRun<T = any>(
       rid = rid || domainOrSpec.runId;
       intent = domainOrSpec.intentType;
       background = domainOrSpec.background === true;
+      inlineError = domainOrSpec.inlineError === true;
     }
     // axios config: thread the abort signal and (when opted in) the ConKay
     // correlation id header so the server scopes its honest lifecycle emits.
-    const config: { signal?: AbortSignal; headers?: Record<string, string>; concordBackground?: boolean } = {};
+    const config: { signal?: AbortSignal; headers?: Record<string, string>; concordBackground?: boolean; inlineError?: boolean } = {};
     if (signal) config.signal = signal;
     if (background) config.concordBackground = true;
+    if (inlineError) config.inlineError = true;
     if (rid) config.headers = { 'x-conkay-run-id': rid };
     const body: Record<string, unknown> = { domain, action: act, input: inp };
     // Phase 6 advisory intent tag — sent only when the caller opted in, so the

@@ -11,7 +11,7 @@
  */
 
 import Link from 'next/link';
-import { Boxes, Brain, Hammer, Search, User } from 'lucide-react';
+import { Brain, Hammer, Search, User } from 'lucide-react';
 import { DEMO_SIGNUP_HREF } from '@/lib/conkay/demo-api';
 import { VoiceComposer } from '../workspace/VoiceComposer';
 import { KayLog } from './KayLog';
@@ -52,12 +52,11 @@ const GROUPS: Array<{ title: string; icon: typeof Brain; line: string; starters:
   },
 ];
 
-export function KayHome({ c, onSend, onDraft, draft, onOpenWorkshop }: {
+export function KayHome({ c, onSend, onDraft, draft }: {
   c: WorkshopController;
   onSend: (text: string) => void;
   onDraft: (text: string) => void;
   draft: { id: number; text: string } | null;
-  onOpenWorkshop: () => void;
 }) {
   const pick = (s: Starter) => (s.text.endsWith(' ') ? onDraft(s.text) : onSend(s.text));
   const welcome = (
@@ -68,7 +67,7 @@ export function KayHome({ c, onSend, onDraft, draft, onOpenWorkshop }: {
       </p>
       {c.guest && (
         <p className="mt-3 rounded-lg border border-[color:var(--ws-line)] px-3 py-2 text-[13px] text-[color:var(--ws-muted)]">
-          Talking with me needs an account. <Link href={DEMO_SIGNUP_HREF} className="text-[color:var(--ws-arc)] underline underline-offset-2">Sign up free</Link> — or try the Workshop as a guest.
+          Talking with me needs an account. <Link href={DEMO_SIGNUP_HREF} className="text-[color:var(--ws-arc)] underline underline-offset-2">Sign up free</Link> — or try Build as a guest.
         </p>
       )}
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -95,16 +94,6 @@ export function KayHome({ c, onSend, onDraft, draft, onOpenWorkshop }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center px-2 pb-2 sm:px-4" data-testid="kay-home">
-      <div className="flex w-full max-w-3xl items-center justify-between gap-2 py-2">
-        <div className="flex items-center gap-2">
-          <span className="ws-glow-text text-[15px] font-semibold tracking-[0.32em] text-[color:var(--ws-arc)]">CONKAY</span>
-        </div>
-        <button type="button" onClick={onOpenWorkshop}
-          className="flex items-center gap-1.5 rounded-full border border-[color:var(--ws-line-strong)] px-3 py-1.5 text-[12.5px] text-[color:var(--ws-text)] transition-colors hover:bg-[color:var(--ws-arc-soft)]"
-          data-testid="open-workshop">
-          <Boxes className="h-4 w-4" aria-hidden /> Open the Proving Ground
-        </button>
-      </div>
       <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         <KayLog c={c} variant="home" empty={welcome} />
       </div>

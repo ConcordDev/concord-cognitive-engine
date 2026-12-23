@@ -22,7 +22,7 @@ interface Props {
   keepLabel?: string;
 }
 
-const card = 'flex min-w-0 items-center gap-2.5 rounded-xl border border-sky-400/15 bg-[#081423]/80 px-3 py-2.5';
+const card = 'flex min-w-0 items-center gap-2.5 rounded-xl border border-sky-400/15 bg-white/[0.03] px-3 py-2.5';
 
 function ago(iso: string): string {
   const t = new Date(iso).getTime();
@@ -57,9 +57,9 @@ export function StudyCards({ result, stale, status, onRun, onKeep, keeping, keep
   const util = result.utilization * 100;
   const sc = result.safetyCheck;
   return (
-    <div className={compact ? 'grid grid-cols-2 gap-2 xl:grid-cols-4' : 'grid grid-cols-2 gap-2 2xl:grid-cols-4'}>
+    <div className={compact ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-2 gap-2 2xl:grid-cols-4'}>
       {sc?.stated && sc.pass !== null && (
-        <div className={`${card} col-span-2 ${compact ? 'xl:col-span-4' : '2xl:col-span-4'}`} data-testid="sf-verdict">
+        <div className={`${card} col-span-2 ${compact ? '' : '2xl:col-span-4'}`} data-testid="sf-verdict">
           {sc.pass
             ? <ShieldCheck className="h-6 w-6 shrink-0 text-emerald-300" aria-hidden />
             : <ShieldAlert className="h-6 w-6 shrink-0 text-rose-300" aria-hidden />}
