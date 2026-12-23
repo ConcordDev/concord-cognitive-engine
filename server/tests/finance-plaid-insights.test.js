@@ -50,21 +50,21 @@ function mockPlaid() {
       assert.equal(body.public_token, "public-sandbox-xyz");
       return json({ access_token: ACCESS, item_id: "item_123", request_id: "r2" });
     }
-    if (path === "/accounts/get") return json({
+    if (path === "/accounts/get") {return json({
       accounts: [
         { account_id: "plaid_acct_1", name: "TEST Checking", official_name: "TEST Checking Plus", type: "depository", subtype: "checking", mask: "6789", balances: { current: 1500.25, available: 1400, limit: null, iso_currency_code: "USD" } },
         { account_id: "plaid_acct_2", name: "TEST Card", type: "credit", subtype: "credit card", mask: "4321", balances: { current: 300, available: 4700, limit: 5000, iso_currency_code: "USD" } },
       ],
       item: { item_id: "item_123", institution_id: "ins_test" }, request_id: "r3",
-    });
+    });}
     if (path === "/transactions/sync") {
-      if (!body.cursor) return json({
+      if (!body.cursor) {return json({
         added: [
           { transaction_id: "txn_1", account_id: "plaid_acct_1", amount: 42.5, date: "2026-12-20", authorized_date: "2026-12-19", name: "TEST MARKET", merchant_name: "Test Market", pending: false, personal_finance_category: { primary: "FOOD_AND_DRINK", detailed: "FOOD_AND_DRINK_GROCERIES" }, iso_currency_code: "USD" },
           { transaction_id: "txn_p", account_id: "plaid_acct_1", amount: 15, date: "2026-12-22", name: "TESTSTREAM", pending: true, personal_finance_category: { primary: "ENTERTAINMENT" }, iso_currency_code: "USD" },
         ],
         modified: [], removed: [], next_cursor: "cursor_1", has_more: false, request_id: "r4",
-      });
+      });}
       return json({
         added: [{ transaction_id: "txn_2", account_id: "plaid_acct_1", amount: 15, date: "2026-12-23", name: "TESTSTREAM", pending: false, pending_transaction_id: "txn_p", personal_finance_category: { primary: "ENTERTAINMENT" }, iso_currency_code: "USD" }],
         modified: [], removed: [{ transaction_id: "txn_1" }], next_cursor: "cursor_2", has_more: false, request_id: "r5",
@@ -77,14 +77,17 @@ function mockPlaid() {
 }
 
 describe("plaid config + encryption fail-closed", () => {
-  it("not configured: honest status naming env vars, no fake link token", async () => {
-    const s = await call("plaid-status", ctxA, {});
-    assert.equal(s.result.configured, false);
+  it("not configured: setting names only for whoever runs the server, no fake link token", async () => {
+    const plain = await call("plaid-status", ctxA, {});
+    assert.equal(plain.result.configured, false);
+    assert.deepEqual(plain.result.missing, []);
+    const s = await call("plaid-status", { ...ctxA, actor: { ...ctxA.actor, role: "owner" } }, {});
     assert.ok(s.result.missing.includes("PLAID_CLIENT_ID"));
     assert.ok(s.result.missing.includes("CONCORD_FINANCE_ENCRYPTION_KEY"));
     const lt = await call("plaid-link-token", ctxA, {});
     assert.equal(lt.ok, false);
-    assert.match(lt.error, /not configured/i);
+    assert.match(lt.error, /isn't available here yet/i);
+    assert.doesNotMatch(lt.error, /PLAID_|environment/);
   });
   it("encryption round-trips and refuses without a key (never plaintext)", () => {
     assert.equal(encryptFinanceSecret("x", {}), null);
@@ -266,13 +269,13 @@ describe("richer macros honesty", () => {
     assert.match(r.result.note, /manual import/i);
     assert.equal(call("transactions-list", ctxA, {}).result.transactions.length, 1);
   });
-  it("rollover applies once per month, not repeatedly", () => {
+  it("asking about rollover twice gives the same answer and never adds twice", () => {
     const env = call("envelopes-create", ctxA, { category: "Groceries", monthlyTarget: 600 }).result.envelope;
     call("rollover-rule-set", ctxA, { envelopeId: env.id, mode: "full" });
-    const first = call("rollover-apply", ctxA, {}).result;
+    const first = call("rollover-apply", ctxA, {}).result, second = call("rollover-apply", ctxA, {}).result;
     assert.equal(first.applied[0].carried, 600);
-    const second = call("rollover-apply", ctxA, {}).result;
-    assert.equal(second.applied[0].carried, 0);
-    assert.equal(second.applied[0].skipped, "already_applied_this_month");
+    assert.deepEqual(second.applied, first.applied);
+    // Nothing has carried over yet, because the month has not ended.
+    assert.equal(call("envelopes-list", ctxA, {}).result.envelopes[0].carriedIn, 0);
   });
 });
