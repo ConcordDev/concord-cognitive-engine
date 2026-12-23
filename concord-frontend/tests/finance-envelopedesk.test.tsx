@@ -22,6 +22,11 @@ const lensRun = vi.fn(async (q: { domain: string; name: string; input: Row }) =>
   if (!fn) throw new Error(`Finance has no action called ${q.name}`);
   return { data: JSON.parse(JSON.stringify(await fn({ actor: { userId: user, displayName: user }, userId: user }, { id: null, data: q.input, meta: {} }, JSON.parse(JSON.stringify(q.input))))) };
 });
+// The real guard needs a server-only package, which a frontend-only install doesn't have.
+vi.mock('../../server/lib/ssrf-guard.js', () => ({
+  validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }),
+  fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); },
+}));
 vi.mock('@/lib/api/client', () => ({ api: { get: vi.fn(), post: vi.fn() }, lensRun: (q: { domain: string; name: string; input: Row }) => lensRun(q) }));
 // The code runner pulls in server-only packages; nothing on the desk uses it.
 vi.mock('../../server/domains/code.js', () => ({ pythonExecEnabled: () => false }));
