@@ -5,6 +5,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 type Handler = (ctx: unknown, artifact: unknown, params: unknown) => unknown;
 const actions = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('../../server/lib/ssrf-guard.js', () => ({ validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }), fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); } }));
+// Money is off in Accounting, and this job has no payments package.
+vi.mock('../../server/lib/stripe.js', () => ({ stripeSecretKey: () => '', payeeConnectedAccount: () => null, destinationChargeFields: () => ({}), PAYEE_NOT_CONNECTED: 'payee_not_connected', PAYEE_NOT_CONNECTED_MESSAGE: 'Not connected.' }));
 vi.mock('next/font/google', () => { const f = () => ({ variable: 'f' }); return { Zilla_Slab: f, Commissioner: f, Inconsolata: f }; });
 vi.mock('@/components/accounting/AccountingKeepMenu', () => ({ AccountingKeepMenu: () => <span>keep</span> }));
 vi.mock('@/lib/api/client', () => ({
