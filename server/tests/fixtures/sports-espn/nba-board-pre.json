@@ -1,0 +1,294 @@
+{
+ "day": {
+  "date": "2026-12-22"
+ },
+ "events": [
+  {
+   "id": "401910169",
+   "date": "2026-12-23T00:00Z",
+   "name": "Toronto Raptors at Washington Wizards",
+   "shortName": "TOR @ WSH",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0.0",
+    "period": 0,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Tue, December 22nd at 7:00 PM EST",
+     "shortDetail": "12/22 - 7:00 PM EST"
+    }
+   },
+   "season": {
+    "year": 2027,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401910169",
+     "date": "2026-12-23T00:00Z",
+     "venue": {
+      "id": "1823",
+      "fullName": "Capital One Arena",
+      "address": {
+       "city": "Washington",
+       "state": "DC"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "27",
+       "homeAway": "home",
+       "team": {
+        "id": "27",
+        "location": "Washington",
+        "name": "Wizards",
+        "abbreviation": "WSH",
+        "displayName": "Washington Wizards",
+        "shortDisplayName": "Wizards",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/wsh.png"
+       },
+       "score": "0",
+       "leaders": [
+        {
+         "name": "pointsPerGame",
+         "displayName": "Points Per Game",
+         "shortDisplayName": "PPG",
+         "leaders": [
+          {
+           "displayValue": "24.7",
+           "athlete": {
+            "id": "6583",
+            "displayName": "Anthony Davis",
+            "shortName": "A. Davis",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        },
+        {
+         "name": "reboundsPerGame",
+         "displayName": "Rebounds Per Game",
+         "shortDisplayName": "RPG",
+         "leaders": [
+          {
+           "displayValue": "11.1",
+           "athlete": {
+            "id": "6583",
+            "displayName": "Anthony Davis",
+            "shortName": "A. Davis",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assistsPerGame",
+         "displayName": "Assists Per Game",
+         "shortDisplayName": "APG",
+         "leaders": [
+          {
+           "displayValue": "8.9",
+           "athlete": {
+            "id": "4277905",
+            "displayName": "Trae Young",
+            "shortName": "T. Young",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "24.7 PPG, 11.1 RPG, 2.6 APG, 1.2 SPG, 1.5 BPG",
+           "athlete": {
+            "id": "6583",
+            "displayName": "Anthony Davis",
+            "shortName": "A. Davis",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Total",
+         "type": "total",
+         "summary": "10-19"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "5-8"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "5-11"
+        }
+       ]
+      },
+      {
+       "id": "28",
+       "homeAway": "away",
+       "team": {
+        "id": "28",
+        "location": "Toronto",
+        "name": "Raptors",
+        "abbreviation": "TOR",
+        "displayName": "Toronto Raptors",
+        "shortDisplayName": "Raptors",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/tor.png"
+       },
+       "score": "0",
+       "leaders": [
+        {
+         "name": "pointsPerGame",
+         "displayName": "Points Per Game",
+         "shortDisplayName": "PPG",
+         "leaders": [
+          {
+           "displayValue": "19.8",
+           "athlete": {
+            "id": "4395625",
+            "displayName": "RJ Barrett",
+            "shortName": "R. Barrett",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "9"
+           }
+          }
+         ]
+        },
+        {
+         "name": "reboundsPerGame",
+         "displayName": "Rebounds Per Game",
+         "shortDisplayName": "RPG",
+         "leaders": [
+          {
+           "displayValue": "7.2",
+           "athlete": {
+            "id": "3134908",
+            "displayName": "Jakob Poeltl",
+            "shortName": "J. Poeltl",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "19"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assistsPerGame",
+         "displayName": "Assists Per Game",
+         "shortDisplayName": "APG",
+         "leaders": [
+          {
+           "displayValue": "7.2",
+           "athlete": {
+            "id": "4395724",
+            "displayName": "Immanuel Quickley",
+            "shortName": "I. Quickley",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "5"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "19.8 PPG, 6.1 RPG, 4.2 APG, 0.6 SPG, 0.4 BPG",
+           "athlete": {
+            "id": "4395625",
+            "displayName": "RJ Barrett",
+            "shortName": "R. Barrett",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "9"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Total",
+         "type": "total",
+         "summary": "12-16"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "7-8"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "5-8"
+        }
+       ]
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Tue, December 22nd at 7:00 PM EST",
+       "shortDetail": "12/22 - 7:00 PM EST"
+      }
+     },
+     "broadcast": "",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

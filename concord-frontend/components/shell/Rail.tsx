@@ -126,12 +126,11 @@ export function Rail() {
   }, [open, close]);
 
   return (
-    <aside
+    <nav
       ref={rootRef}
-      role="navigation"
       aria-label="Concord"
       data-testid="rail"
-      className="fixed left-0 top-0 z-50 hidden h-screen w-16 flex-col items-center border-r border-white/[0.06] bg-[rgba(12,9,28,0.86)] py-3 backdrop-blur-xl lg:flex"
+      className="shell-dark fixed left-0 top-0 z-50 hidden h-screen w-16 flex-col items-center border-r border-white/[0.06] bg-[rgba(12,9,28,0.86)] py-3 backdrop-blur-xl lg:flex"
     >
       {/* Facet highlight down the rail's edge. */}
       <div aria-hidden="true" className="pointer-events-none absolute right-0 top-0 h-full w-px bg-gradient-to-b from-violet-300/40 via-teal-300/20 to-transparent" />
@@ -194,7 +193,7 @@ export function Rail() {
 
       {recent.length > 0 && (
         <div className="mb-2 flex flex-col items-center gap-1.5 border-t border-white/[0.06] pt-2.5" data-testid="rail-recent">
-          <span className="font-mono text-[8.5px] uppercase tracking-[0.2em] text-stone-500">Recent</span>
+          <span className="font-mono text-[8.5px] uppercase tracking-[0.2em] text-stone-400">Recent</span>
           {recent.map((lens) => (
             <Link
               key={lens.id}
@@ -223,7 +222,7 @@ export function Rail() {
         <Compass className="h-[18px] w-[18px]" />
         <span className="text-[10px] font-medium leading-none tracking-wide">All</span>
       </Link>
-    </aside>
+    </nav>
   );
 }
 

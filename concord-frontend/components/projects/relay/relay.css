@@ -54,6 +54,26 @@
 .rl .border-indigo-900\/50 { border-color: rgba(255, 106, 31, 0.3); }
 .rl .bg-indigo-950\/40 { background-color: var(--rl-signal-soft); }
 
+/* Bookings came from the Services lens, whose buttons and highlights were neon blue, pink, purple and cyan. */
+.rl .bg-neon-blue, .rl .bg-pink-500 { background-color: var(--rl-signal); color: var(--rl-on-signal); }
+.rl .hover\:bg-neon-blue\/90:hover, .rl .hover\:bg-pink-400:hover { background-color: var(--rl-signal-hot); }
+.rl .bg-pink-400 { background-color: var(--rl-signal); }
+.rl .bg-pink-400\/20, .rl .bg-pink-500\/15, .rl .bg-pink-500\/20, .rl .hover\:bg-pink-500\/20:hover, .rl .bg-purple-500\/20, .rl .bg-neon-cyan\/20 { background-color: var(--rl-signal-soft); }
+.rl .text-pink-200, .rl .text-pink-300, .rl .text-pink-400, .rl .text-neon-blue { color: var(--rl-signal-hot); }
+.rl .text-purple-300, .rl .text-purple-400, .rl .text-cyan-400, .rl .text-neon-cyan { color: var(--rl-chalk); }
+.rl .border-pink-400, .rl .border-pink-500\/40, .rl .border-neon-cyan { border-color: var(--rl-signal); }
+.rl .border-cyan-500\/15 { border-color: var(--rl-lane); }
+.rl .focus\:border-neon-blue:focus { border-color: var(--rl-signal); }
+.rl .focus\:ring-neon-blue\/50:focus { --tw-ring-color: var(--rl-focus); }
+
+/* The views inside a room. */
+.rl-view {
+  min-height: 40px; padding: 0 0.9rem; border-radius: 999px; border: 1px solid var(--rl-lane); background: transparent;
+  color: var(--rl-chalk-2); font-size: 0.875rem; cursor: pointer;
+}
+.rl-view:hover { color: var(--rl-chalk); }
+.rl-view[aria-selected="true"] { border-color: var(--rl-signal); background: var(--rl-signal-soft); color: var(--rl-chalk); }
+
 /* Rooms are stations along a lane. */
 .rl-lane { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; border-bottom: 2px solid var(--rl-lane); position: relative; }
 .rl-station {

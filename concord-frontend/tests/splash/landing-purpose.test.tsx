@@ -31,7 +31,7 @@ describe('landing purpose', () => {
       expect(a, l.href).toBeTruthy();
     }
     expect(SPLASH_TRY_LENSES.map((l) => l.name)).toEqual(
-      ['Chat', 'Music', 'Art', 'Podcast', 'Paper', 'ConKay', 'Code', 'Marketplace'],
+      ['Chat', 'Music', 'Art', 'Podcast', 'Research', 'ConKay', 'Code', 'Marketplace'],
     );
   });
 

@@ -1,5 +1,8 @@
 # paper — Capability Map (Frontend Rebuild Program, Wave 3)
 
+> **Folded into Research on 2026-12-22.** `/lenses/paper` redirects there; see `research-capability-map.md`.
+> The server actions below remain; the screens described are gone.
+
 > Derived, not asserted. Reproduce the macro list:
 > `grep -c 'registerLensAction("paper"' server/domains/paper.js` → 41
 > plus 3 inline `register("paper", ...)` macros in `server.js` (a separate

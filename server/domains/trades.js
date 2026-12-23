@@ -596,6 +596,48 @@ export default function registerTradesActions(registerLensAction) {
     return { ok: true, result: { job } };
   });
 
+  // What the Project Desk keeps on a Workbench job: the fields the job itself
+  // has no column for, plus the job tools' entries.
+  const DESK_LISTS = ["phases", "changeOrders", "timeEntries", "materialEntries", "photos", "estimateLineItems"];
+  const DESK_TEXT = ["address", "phone", "email", "endDate", "trade", "notes", "foremanAssigned"];
+
+  registerLensAction("trades", "job-desk-save", (ctx, _artifact, params = {}) => {
+    const s = getTradesState();
+    if (!s) return { ok: false, error: "STATE unavailable" };
+    const job = s.jobs.get(tradesActor(ctx))?.get(String(params.id || ""));
+    if (!job) return { ok: false, error: "job not found" };
+    const desk = params.desk;
+    if (!desk || typeof desk !== "object" || Array.isArray(desk)) return { ok: false, error: "desk fields required" };
+    const next = {};
+    for (const key of DESK_LISTS) {
+      if (desk[key] === undefined) continue;
+      if (!Array.isArray(desk[key])) return { ok: false, error: `${key} must be a list` };
+      if (desk[key].length > 1000) return { ok: false, error: `${key} holds at most 1,000 entries` };
+      next[key] = desk[key];
+    }
+    for (const key of DESK_TEXT) {
+      if (desk[key] !== undefined) next[key] = String(desk[key] ?? "").slice(0, 5000);
+    }
+    for (const key of ["value", "estimateTaxRate"]) {
+      if (desk[key] === undefined) continue;
+      const n = finiteOrNull(desk[key]);
+      if (n === null || n < 0) return { ok: false, error: `${key} must be a number of 0 or more` };
+      next[key] = n;
+    }
+    if (JSON.stringify(next).length > 500_000) return { ok: false, error: "too much on one job (500 KB limit)" };
+    if (desk.description !== undefined) {
+      const description = String(desk.description || "").trim();
+      if (!description) return { ok: false, error: "description required" };
+      if (description.length > 500) return { ok: false, error: "description too long" };
+      job.description = description;
+    }
+    if (desk.startDate !== undefined) job.scheduledFor = desk.startDate ? String(desk.startDate) : null;
+    job.desk = { ...job.desk, ...next };
+    job.updatedAt = nowIsoTrades();
+    saveTradesState();
+    return { ok: true, result: { job } };
+  });
+
   // FIX-trades-002: Workbench jobs live in this domain store (job-create /
   // job-list), not the generic lens-artifact store — but no delete verb
   // existed for them, so the Jobs tab's delete fell through to the artifact
@@ -1101,6 +1143,8 @@ export default function registerTradesActions(registerLensAction) {
     const jobId = String(params.jobId || "");
     const url = String(params.url || "").trim();
     if (!jobId || !url) return { ok: false, error: "jobId and url required" };
+    if (!/^(https?:\/\/|\/|data:image\/(jpeg|png|webp);base64,)/i.test(url)) return { ok: false, error: "url must be a web address or a picture" };
+    if (url.length > 2_000_000) return { ok: false, error: "picture too large (2 MB limit)" };
     const photo = {
       id: uidTr("photo"), jobId, url,
       caption: String(params.caption || ""),
@@ -1110,6 +1154,16 @@ export default function registerTradesActions(registerLensAction) {
     ensureTrBucket(s, "jobPhotos", userId).push(photo);
     saveTradesState();
     return { ok: true, result: { photo } };
+  });
+
+  registerLensAction("trades", "job-photos-delete", (ctx, _a, params = {}) => {
+    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const photos = ensureTrBucket(s, "jobPhotos", tradesActor(ctx));
+    const i = photos.findIndex((p) => p.id === String(params.id || ""));
+    if (i < 0) return { ok: false, error: "photo not found" };
+    photos.splice(i, 1);
+    saveTradesState();
+    return { ok: true, result: { deleted: String(params.id) } };
   });
 
   // ── Timesheets ────────────────────────────────────────────────

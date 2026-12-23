@@ -193,7 +193,7 @@ describe("sports-league-engine library", () => {
 });
 
 describe("sports domain macros", () => {
-  it("end-to-end open → team → tryout → schedule → play → record", async () => {
+  it("end-to-end open → team → tryout → schedule → play → record", async (t) => {
     const lg = await call("open_league", ctxAlice(), { worldId: "w1", name: "NBA", sportKind: "basketball" });
     const a = await call("add_team", ctxAlice(), { leagueId: lg.leagueId, name: "Lakers", powerScore: 80 });
     const b = await call("add_team", ctxAlice(), { leagueId: lg.leagueId, name: "Knicks", powerScore: 40 });
@@ -203,8 +203,12 @@ describe("sports domain macros", () => {
       leagueId: lg.leagueId, homeTeamId: a.teamId, awayTeamId: b.teamId,
       scheduledAt: Math.floor(Date.now() / 1000) - 1,
     });
-    const r = await call("play_match", ctxAlice(), { matchId: match.matchId, rollOverride: 0.1 });
-    assert.equal(r.homeWon, true);
+    // The roll comes from the server. A caller's rollOverride is ignored: with
+    // the server rolling 0.999, the away side wins even though 0 was requested.
+    t.mock.method(Math, "random", () => 0.999);
+    const r = await call("play_match", ctxAlice(), { matchId: match.matchId, rollOverride: 0 });
+    assert.equal(r.ok, true);
+    assert.equal(r.homeWon, false);
   });
 
   it("rejects no_user on request_tryout", async () => {

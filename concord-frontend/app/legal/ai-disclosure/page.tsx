@@ -44,6 +44,10 @@ Concord is built **privacy-first** — "sovereign by design." Consistent with th
   the AI, and any saved work it uses, goes to that provider to produce the
   reply. The rest of the site does not use it. We do not sell your
   content to third-party AI providers for their own model training.
+- You can use your own AI key instead. What you send then goes to the provider
+  you picked, under your account with them.
+- Free AI has a daily limit for each person. When it runs out, the rest of
+  Concord keeps working without it.
 - Your microphone audio and uploaded images are processed to provide the feature
   you requested and handled per the retention rules in our
   [Privacy Policy](/legal/privacy); voice is treated as sensitive data.

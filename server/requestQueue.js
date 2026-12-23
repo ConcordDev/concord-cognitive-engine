@@ -5,6 +5,8 @@
  * priority levels instead of letting Ollama handle it blindly.
  */
 
+import { AsyncResource } from "node:async_hooks";
+
 /**
  * Priority levels for brain requests.
  * Lower number = higher priority.
@@ -60,6 +62,7 @@ class BrainQueue {
         resolve,
         reject,
         timestamp: Date.now(),
+        run: AsyncResource.bind((call) => call()), // keeps the asker's context (AI allowance)
       };
 
       // Insert in priority order (lower number = higher priority)
@@ -84,7 +87,7 @@ class BrainQueue {
         if (!this._callBrainDirect) {
           throw new Error(`No call function set for brain queue: ${this.brain}`);
         }
-        const result = await this._callBrainDirect(this.brain, entry.prompt, entry.options);
+        const result = await entry.run(() => this._callBrainDirect(this.brain, entry.prompt, entry.options));
         entry.resolve(result);
       } catch (err) {
         entry.reject(err);

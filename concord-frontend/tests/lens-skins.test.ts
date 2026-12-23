@@ -12,7 +12,7 @@ const read = (p: string) => readFileSync(join(root, p), 'utf8');
 
 const LOOKS = [
   { name: 'platform', home: 'components/fitness/FitnessApp.tsx' },
-  { name: 'margin', home: 'app/lenses/paper/page.tsx' },
+  { name: 'margin', home: 'app/lenses/research/page.tsx' },
   { name: 'passbook', home: 'app/lenses/finance/page.tsx' },
   { name: 'jobbox', home: 'app/lenses/welding/page.tsx' },
 ];

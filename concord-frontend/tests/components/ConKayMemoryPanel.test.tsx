@@ -14,7 +14,7 @@
 //     removes the row only once the backend confirms deletion.
 //
 // `lensRun` is the one mock surface — no fabricated data, matching the
-// pattern already used by ConnectorStatusPanel.test.tsx / PhilosophyCuration.test.tsx.
+// pattern already used by ConnectorStatusPanel.test.tsx.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';

@@ -88,3 +88,22 @@ describe("chat-agent.js#runAgentLoop — turn-exhaustion wrap-up", () => {
     assert.equal(r.answer, "Working on it."); // stripped of the TOOL_CALL marker
   });
 });
+
+describe("chat-agent.js#runAgentLoop — free AI used up", () => {
+  const run = (reply) => runAgentLoop({
+    db: null, userId: "u1", message: "hello", runMacro: async () => ({ ok: true }), lensActions: new Map(), history: [],
+    opts: { maxTurns: 2, brainChat: async () => reply },
+  });
+
+  it("answers with the limit's own words", async () => {
+    const r = await run({ ok: false, error: "ai_allowance_person", message: "You've used today's free AI. It resets at 00:00 UTC." });
+    assert.equal(r.ok, false);
+    assert.equal(r.answer, "You've used today's free AI. It resets at 00:00 UTC.");
+  });
+
+  it("does not turn any other failure into an answer", async () => {
+    const r = await run({ ok: false, error: "fetch failed", message: "internal detail" });
+    assert.equal(r.ok, false);
+    assert.equal(r.answer, undefined);
+  });
+});

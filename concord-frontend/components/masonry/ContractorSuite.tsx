@@ -1424,6 +1424,7 @@ function CertificationsTab() {
 }
 
 // ───────────────────────── Modal helper ─────────────────────────
+const focusOnOpen = (el: HTMLDivElement | null) => { if (el && !el.contains(document.activeElement)) el.focus(); };
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   // F3: the backdrop and panel used to carry Enter/Space keydown handlers
   // that preventDefault()ed and programmatically clicked the div — a
@@ -1431,10 +1432,11 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   // space (or Enter) in a name field closed the modal unsaved, while
   // pasting the same text never fired the handler and worked. The divs
   // are a backdrop and a panel, not buttons; they carry no key handler
-  // now, so typed input can never dismiss the modal.
+  // now, so typed input can never dismiss the modal. Escape is the one key
+  // that closes it, and focus starts inside so Escape and Tab work at once.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-4" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div ref={focusOnOpen} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-lg rounded-xl border border-zinc-800 bg-zinc-950 p-4 focus:outline-none">
         <div className="mb-3 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-white">{title}</h3>
           <button onClick={onClose} className="text-zinc-400 hover:text-white" aria-label="Close"><X className="h-4 w-4" /></button>

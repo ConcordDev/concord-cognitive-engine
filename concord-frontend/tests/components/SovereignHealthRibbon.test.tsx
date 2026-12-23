@@ -26,7 +26,7 @@ describe('SovereignHealthRibbon', () => {
     show({ status: 'operational', brains: five });
     expect(await screen.findByText('5 brains online')).toBeInTheDocument();
     expect(screen.queryByText(/Starting/)).toBeNull();
-    expect(screen.getByRole('status').title).toContain('Heartbeat is not reported to this account');
+    expect(screen.getByRole('button').title).toContain('Heartbeat is not reported to this account');
   });
 
   it('a visitor sees how many are online when only some are', async () => {

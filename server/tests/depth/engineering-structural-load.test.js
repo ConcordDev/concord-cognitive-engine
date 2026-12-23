@@ -33,7 +33,7 @@ describe("structuralCheck — axial load validation (FIX-engineering-003)", () =
     assert.equal(r.ok, true);
     assert.equal(r.result.results.buckling.error, undefined);
     assert.ok(Math.abs(r.result.results.buckling.value - 1987.6286641082734) < 1e-6);
-    assert.equal(r.result.results.buckling.factorOfSafety, null);
+    assert.equal(r.result.results.buckling.eulerRatio, null);
     assert.ok((r.result.results.buckling.warnings || []).some((w) => /axial load is zero/.test(String(w))),
       "the leg must carry the explanation for the null factor of safety");
   });
@@ -49,23 +49,23 @@ describe("structuralCheck — axial load validation (FIX-engineering-003)", () =
     assert.equal(r.ok, true);
     assert.equal(r.result.results.buckling.error, undefined);
     assert.ok(Math.abs(r.result.results.buckling.value - 1987.6286641082734) < 1e-6);
-    assert.equal(r.result.results.buckling.factorOfSafety, null);
+    assert.equal(r.result.results.buckling.eulerRatio, null);
   });
 
   it("loadKips 50: factor of safety computes exactly as before", async () => {
     const r = await lensRun("engineering", "structuralCheck", { data: { ...GEO, loadKips: 50 } });
     assert.equal(r.ok, true);
-    assert.ok(Math.abs(r.result.results.buckling.factorOfSafety - 39.752573282165464) < 1e-6);
+    assert.ok(Math.abs(r.result.results.buckling.eulerRatio - 39.752573282165464) < 1e-6);
   });
 
   it("compute unit: columnBuckling refuses a negative load directly; zero takes the explained Pcr shape", () => {
     assert.match(String(columnBuckling({ ...GEO, loadKips: -5 }).error), /must not be negative/);
     const zero = columnBuckling({ ...GEO, loadKips: 0 });
     assert.equal(zero.error, undefined);
-    assert.equal(zero.factorOfSafety, null);
+    assert.equal(zero.eulerRatio, null);
     assert.ok((zero.warnings || []).some((w) => /axial load is zero/.test(String(w))));
     const absent = columnBuckling({ ...GEO });
     assert.equal(absent.error, undefined);
-    assert.equal(absent.factorOfSafety, null);
+    assert.equal(absent.eulerRatio, null);
   });
 });

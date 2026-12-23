@@ -1,0 +1,575 @@
+{
+ "name": "Southeastern Conference",
+ "standings": {
+  "entries": [
+   {
+    "team": {
+     "id": "61",
+     "displayName": "Georgia Bulldogs",
+     "shortDisplayName": "Georgia",
+     "abbreviation": "UGA"
+    },
+    "stats": [
+     {
+      "name": "pointDifferential",
+      "type": "pointdifferential",
+      "displayValue": "+379",
+      "value": 379.0
+     },
+     {
+      "name": "streak",
+      "type": "streak",
+      "displayValue": "W6",
+      "value": 6.0
+     },
+     {
+      "name": "wins",
+      "type": "wins",
+      "displayValue": "12",
+      "value": 12.0
+     },
+     {
+      "name": "overall",
+      "type": "total",
+      "displayValue": "12-1",
+      "summary": "12-1"
+     },
+     {
+      "name": "pointDifferential",
+      "type": "homerecord_pointdifferential",
+      "displayValue": "+249",
+      "value": 249.0
+     },
+     {
+      "name": "streak",
+      "type": "homerecord_streak",
+      "displayValue": "W6",
+      "value": 6.0
+     },
+     {
+      "name": "wins",
+      "type": "homerecord_wins",
+      "displayValue": "6",
+      "value": 6.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "awayrecord_pointdifferential",
+      "displayValue": "+94",
+      "value": 94.0
+     },
+     {
+      "name": "streak",
+      "type": "awayrecord_streak",
+      "displayValue": "W6",
+      "value": 6.0
+     },
+     {
+      "name": "wins",
+      "type": "awayrecord_wins",
+      "displayValue": "4",
+      "value": 4.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsdivision_pointdifferential",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "streak",
+      "type": "vsdivision_streak",
+      "displayValue": "-",
+      "value": 0.0
+     },
+     {
+      "name": "wins",
+      "type": "vsdivision_wins",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsconf_pointdifferential",
+      "displayValue": "+189",
+      "value": 189.0
+     },
+     {
+      "name": "streak",
+      "type": "vsconf_streak",
+      "displayValue": "W6",
+      "value": 6.0
+     },
+     {
+      "name": "wins",
+      "type": "vsconf_wins",
+      "displayValue": "8",
+      "value": 8.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsaprankedteams_pointdifferential",
+      "displayValue": "+74",
+      "value": 74.0
+     },
+     {
+      "name": "streak",
+      "type": "vsaprankedteams_streak",
+      "displayValue": "W6",
+      "value": 6.0
+     },
+     {
+      "name": "wins",
+      "type": "vsaprankedteams_wins",
+      "displayValue": "4",
+      "value": 4.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsusarankedteams_pointdifferential",
+      "displayValue": "+102",
+      "value": 102.0
+     },
+     {
+      "name": "streak",
+      "type": "vsusarankedteams_streak",
+      "displayValue": "W6",
+      "value": 6.0
+     },
+     {
+      "name": "wins",
+      "type": "vsusarankedteams_wins",
+      "displayValue": "5",
+      "value": 5.0
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "251",
+     "displayName": "Texas Longhorns",
+     "shortDisplayName": "Texas",
+     "abbreviation": "TEX"
+    },
+    "stats": [
+     {
+      "name": "pointDifferential",
+      "type": "pointdifferential",
+      "displayValue": "+185",
+      "value": 185.0
+     },
+     {
+      "name": "streak",
+      "type": "streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "wins",
+      "displayValue": "11",
+      "value": 11.0
+     },
+     {
+      "name": "overall",
+      "type": "total",
+      "displayValue": "11-3",
+      "summary": "11-3"
+     },
+     {
+      "name": "pointDifferential",
+      "type": "homerecord_pointdifferential",
+      "displayValue": "+177",
+      "value": 177.0
+     },
+     {
+      "name": "streak",
+      "type": "homerecord_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "homerecord_wins",
+      "displayValue": "7",
+      "value": 7.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "awayrecord_pointdifferential",
+      "displayValue": "+28",
+      "value": 28.0
+     },
+     {
+      "name": "streak",
+      "type": "awayrecord_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "awayrecord_wins",
+      "displayValue": "4",
+      "value": 4.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsdivision_pointdifferential",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "streak",
+      "type": "vsdivision_streak",
+      "displayValue": "-",
+      "value": 0.0
+     },
+     {
+      "name": "wins",
+      "type": "vsdivision_wins",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsconf_pointdifferential",
+      "displayValue": "+99",
+      "value": 99.0
+     },
+     {
+      "name": "streak",
+      "type": "vsconf_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsconf_wins",
+      "displayValue": "7",
+      "value": 7.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsaprankedteams_pointdifferential",
+      "displayValue": "+9",
+      "value": 9.0
+     },
+     {
+      "name": "streak",
+      "type": "vsaprankedteams_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsaprankedteams_wins",
+      "displayValue": "5",
+      "value": 5.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsusarankedteams_pointdifferential",
+      "displayValue": "+9",
+      "value": 9.0
+     },
+     {
+      "name": "streak",
+      "type": "vsusarankedteams_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsusarankedteams_wins",
+      "displayValue": "5",
+      "value": 5.0
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "2633",
+     "displayName": "Tennessee Volunteers",
+     "shortDisplayName": "Tennessee",
+     "abbreviation": "TENN"
+    },
+    "stats": [
+     {
+      "name": "pointDifferential",
+      "type": "pointdifferential",
+      "displayValue": "+198",
+      "value": 198.0
+     },
+     {
+      "name": "streak",
+      "type": "streak",
+      "displayValue": "L1",
+      "value": -1.0
+     },
+     {
+      "name": "wins",
+      "type": "wins",
+      "displayValue": "10",
+      "value": 10.0
+     },
+     {
+      "name": "overall",
+      "type": "total",
+      "displayValue": "10-3",
+      "summary": "10-3"
+     },
+     {
+      "name": "pointDifferential",
+      "type": "homerecord_pointdifferential",
+      "displayValue": "+144",
+      "value": 144.0
+     },
+     {
+      "name": "streak",
+      "type": "homerecord_streak",
+      "displayValue": "L1",
+      "value": -1.0
+     },
+     {
+      "name": "wins",
+      "type": "homerecord_wins",
+      "displayValue": "6",
+      "value": 6.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "awayrecord_pointdifferential",
+      "displayValue": "+54",
+      "value": 54.0
+     },
+     {
+      "name": "streak",
+      "type": "awayrecord_streak",
+      "displayValue": "L1",
+      "value": -1.0
+     },
+     {
+      "name": "wins",
+      "type": "awayrecord_wins",
+      "displayValue": "4",
+      "value": 4.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsdivision_pointdifferential",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "streak",
+      "type": "vsdivision_streak",
+      "displayValue": "-",
+      "value": 0.0
+     },
+     {
+      "name": "wins",
+      "type": "vsdivision_wins",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsconf_pointdifferential",
+      "displayValue": "+98",
+      "value": 98.0
+     },
+     {
+      "name": "streak",
+      "type": "vsconf_streak",
+      "displayValue": "L1",
+      "value": -1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsconf_wins",
+      "displayValue": "7",
+      "value": 7.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsaprankedteams_pointdifferential",
+      "displayValue": "+41",
+      "value": 41.0
+     },
+     {
+      "name": "streak",
+      "type": "vsaprankedteams_streak",
+      "displayValue": "L1",
+      "value": -1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsaprankedteams_wins",
+      "displayValue": "2",
+      "value": 2.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsusarankedteams_pointdifferential",
+      "displayValue": "+55",
+      "value": 55.0
+     },
+     {
+      "name": "streak",
+      "type": "vsusarankedteams_streak",
+      "displayValue": "L1",
+      "value": -1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsusarankedteams_wins",
+      "displayValue": "3",
+      "value": 3.0
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "333",
+     "displayName": "Alabama Crimson Tide",
+     "shortDisplayName": "Alabama",
+     "abbreviation": "ALA"
+    },
+    "stats": [
+     {
+      "name": "pointDifferential",
+      "type": "pointdifferential",
+      "displayValue": "+219",
+      "value": 219.0
+     },
+     {
+      "name": "streak",
+      "type": "streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "wins",
+      "displayValue": "10",
+      "value": 10.0
+     },
+     {
+      "name": "overall",
+      "type": "total",
+      "displayValue": "10-3",
+      "summary": "10-3"
+     },
+     {
+      "name": "pointDifferential",
+      "type": "homerecord_pointdifferential",
+      "displayValue": "+131",
+      "value": 131.0
+     },
+     {
+      "name": "streak",
+      "type": "homerecord_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "homerecord_wins",
+      "displayValue": "5",
+      "value": 5.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "awayrecord_pointdifferential",
+      "displayValue": "+78",
+      "value": 78.0
+     },
+     {
+      "name": "streak",
+      "type": "awayrecord_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "awayrecord_wins",
+      "displayValue": "4",
+      "value": 4.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsdivision_pointdifferential",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "streak",
+      "type": "vsdivision_streak",
+      "displayValue": "-",
+      "value": 0.0
+     },
+     {
+      "name": "wins",
+      "type": "vsdivision_wins",
+      "displayValue": "0",
+      "value": 0.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsconf_pointdifferential",
+      "displayValue": "+110",
+      "value": 110.0
+     },
+     {
+      "name": "streak",
+      "type": "vsconf_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsconf_wins",
+      "displayValue": "6",
+      "value": 6.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsaprankedteams_pointdifferential",
+      "displayValue": "+32",
+      "value": 32.0
+     },
+     {
+      "name": "streak",
+      "type": "vsaprankedteams_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsaprankedteams_wins",
+      "displayValue": "2",
+      "value": 2.0
+     },
+     {
+      "name": "pointDifferential",
+      "type": "vsusarankedteams_pointdifferential",
+      "displayValue": "+32",
+      "value": 32.0
+     },
+     {
+      "name": "streak",
+      "type": "vsusarankedteams_streak",
+      "displayValue": "W1",
+      "value": 1.0
+     },
+     {
+      "name": "wins",
+      "type": "vsusarankedteams_wins",
+      "displayValue": "2",
+      "value": 2.0
+     }
+    ]
+   }
+  ]
+ }
+}

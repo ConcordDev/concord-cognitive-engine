@@ -1,0 +1,982 @@
+{
+ "events": [
+  {
+   "id": "401816943",
+   "date": "2026-09-15T22:40Z",
+   "name": "Athletics Athletics at Tampa Bay Rays",
+   "shortName": "ATH @ TB",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 9,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   },
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401816943",
+     "date": "2026-09-15T22:40Z",
+     "venue": {
+      "id": "31",
+      "fullName": "Tropicana Field",
+      "address": {
+       "city": "St. Petersburg",
+       "state": "Florida"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "30",
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "30",
+        "location": "Tampa Bay",
+        "name": "Rays",
+        "abbreviation": "TB",
+        "displayName": "Tampa Bay Rays",
+        "shortDisplayName": "Rays",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/tb.png"
+       },
+       "score": "2",
+       "linescores": [
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 1
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 2
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 3
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 4
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 5
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 6
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 7
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 8
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 9
+        }
+       ],
+       "leaders": [
+        {
+         "name": "avg",
+         "displayName": "Batting Average",
+         "shortDisplayName": "BA",
+         "leaders": [
+          {
+           "displayValue": "1-4, 2 K",
+           "athlete": {
+            "id": "40810",
+            "displayName": "Jonathan Aranda",
+            "shortName": "J. Aranda",
+            "position": {
+             "abbreviation": "1B"
+            },
+            "jersey": "8"
+           }
+          }
+         ]
+        },
+        {
+         "name": "homeRuns",
+         "displayName": "Home Runs",
+         "shortDisplayName": "HR",
+         "leaders": [
+          {
+           "displayValue": "1-4, HR, RBI, R, 2 K",
+           "athlete": {
+            "id": "4905921",
+            "displayName": "Junior Caminero",
+            "shortName": "J. Caminero",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "13"
+           }
+          }
+         ]
+        },
+        {
+         "name": "RBIs",
+         "displayName": "Runs Batted In",
+         "shortDisplayName": "RBI",
+         "leaders": [
+          {
+           "displayValue": "1-4, HR, RBI, R, 2 K",
+           "athlete": {
+            "id": "4905921",
+            "displayName": "Junior Caminero",
+            "shortName": "J. Caminero",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "13"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "5.0 IP, 0 ER, 2 H, 7 K, 0 BB",
+           "athlete": {
+            "id": "42604",
+            "displayName": "Griffin Jax",
+            "shortName": "G. Jax",
+            "position": {
+             "abbreviation": "SP"
+            },
+            "jersey": "22"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "MLB",
+         "leaders": [
+          {
+           "displayValue": "3-3, 2B, R",
+           "athlete": {
+            "id": "4679983",
+            "displayName": "Chandler Simpson",
+            "shortName": "C. Simpson",
+            "position": {
+             "abbreviation": "LF"
+            },
+            "jersey": "14"
+           }
+          }
+         ]
+        }
+       ],
+       "probables": [
+        {
+         "name": "probableStartingPitcher",
+         "athlete": {
+          "id": "42604",
+          "displayName": "Griffin Jax",
+          "shortName": "G. Jax",
+          "position": "SP",
+          "jersey": "22"
+         },
+         "record": "(8-10, 3.53)"
+        }
+       ],
+       "hits": 6,
+       "errors": 0,
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "91-59"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "51-25"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "40-34"
+        }
+       ]
+      },
+      {
+       "id": "11",
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "11",
+        "location": "Athletics",
+        "name": "Athletics",
+        "abbreviation": "ATH",
+        "displayName": "Athletics",
+        "shortDisplayName": "Athletics",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/ath.png"
+       },
+       "score": "1",
+       "linescores": [
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 1
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 2
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 3
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 4
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 5
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 6
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 7
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 8
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 9
+        }
+       ],
+       "leaders": [
+        {
+         "name": "avg",
+         "displayName": "Batting Average",
+         "shortDisplayName": "BA",
+         "leaders": [
+          {
+           "displayValue": "1-4, K",
+           "athlete": {
+            "id": "33900",
+            "displayName": "Jeff McNeil",
+            "shortName": "J. McNeil",
+            "position": {
+             "abbreviation": "2B"
+            },
+            "jersey": "22"
+           }
+          }
+         ]
+        },
+        {
+         "name": "homeRuns",
+         "displayName": "Home Runs",
+         "shortDisplayName": "HR",
+         "leaders": [
+          {
+           "displayValue": "0-3, K",
+           "athlete": {
+            "id": "33842",
+            "displayName": "Jonah Heim",
+            "shortName": "J. Heim",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "37"
+           }
+          }
+         ]
+        },
+        {
+         "name": "RBIs",
+         "displayName": "Runs Batted In",
+         "shortDisplayName": "RBI",
+         "leaders": [
+          {
+           "displayValue": "0-3, K",
+           "athlete": {
+            "id": "33842",
+            "displayName": "Jonah Heim",
+            "shortName": "J. Heim",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "37"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "6.2 IP, 0 ER, 4 H, 8 K, BB",
+           "athlete": {
+            "id": "4418686",
+            "displayName": "Jack Perkins",
+            "shortName": "J. Perkins",
+            "position": {
+             "abbreviation": "SP"
+            },
+            "jersey": "50"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "MLB",
+         "leaders": [
+          {
+           "displayValue": "1-3, 2B, K",
+           "athlete": {
+            "id": "4424289",
+            "displayName": "Alika Williams",
+            "shortName": "A. Williams",
+            "position": {
+             "abbreviation": "SS"
+            },
+            "jersey": "12"
+           }
+          }
+         ]
+        }
+       ],
+       "probables": [
+        {
+         "name": "probableStartingPitcher",
+         "athlete": {
+          "id": "4418686",
+          "displayName": "Jack Perkins",
+          "shortName": "J. Perkins",
+          "position": "SP",
+          "jersey": "50"
+         },
+         "record": "(3-13, 6.10)"
+        }
+       ],
+       "hits": 4,
+       "errors": 0,
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "61-90"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "29-46"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "32-44"
+        }
+       ]
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 9,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      },
+      "featuredAthletes": [
+       {
+        "name": "winningPitcher",
+        "athlete": {
+         "id": "40884",
+         "displayName": "Bryan Baker",
+         "shortName": "B. Baker",
+         "position": "RP",
+         "jersey": "47"
+        }
+       },
+       {
+        "name": "losingPitcher",
+        "athlete": {
+         "id": "42211",
+         "displayName": "Elvis Alvarado",
+         "shortName": "E. Alvarado",
+         "position": "RP",
+         "jersey": "37"
+        }
+       }
+      ]
+     },
+     "broadcast": "MLB.TV",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401816944",
+   "date": "2026-09-15T23:10Z",
+   "name": "Baltimore Orioles at New York Mets",
+   "shortName": "BAL @ NYM",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 11,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final/11",
+     "shortDetail": "Final/11",
+     "altDetail": "F/11"
+    }
+   },
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401816944",
+     "date": "2026-09-15T23:10Z",
+     "venue": {
+      "id": "209",
+      "fullName": "Citi Field",
+      "address": {
+       "city": "Queens",
+       "state": "New York"
+      },
+      "indoor": false
+     },
+     "competitors": [
+      {
+       "id": "21",
+       "homeAway": "home",
+       "winner": false,
+       "team": {
+        "id": "21",
+        "location": "New York",
+        "name": "Mets",
+        "abbreviation": "NYM",
+        "displayName": "New York Mets",
+        "shortDisplayName": "Mets",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/nym.png"
+       },
+       "score": "5",
+       "linescores": [
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 1
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 2
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 3
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 4
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 5
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 6
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 7
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 8
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 9
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 10
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 11
+        }
+       ],
+       "leaders": [
+        {
+         "name": "avg",
+         "displayName": "Batting Average",
+         "shortDisplayName": "BA",
+         "leaders": [
+          {
+           "displayValue": "3-6, RBI",
+           "athlete": {
+            "id": "38904",
+            "displayName": "Bo Bichette",
+            "shortName": "B. Bichette",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "19"
+           }
+          }
+         ]
+        },
+        {
+         "name": "homeRuns",
+         "displayName": "Home Runs",
+         "shortDisplayName": "HR",
+         "leaders": [
+          {
+           "displayValue": "1-5, HR, RBI, 2 R, BB, 2 K",
+           "athlete": {
+            "id": "4925604",
+            "displayName": "Carson Benge",
+            "shortName": "C. Benge",
+            "position": {
+             "abbreviation": "RF"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        },
+        {
+         "name": "RBIs",
+         "displayName": "Runs Batted In",
+         "shortDisplayName": "RBI",
+         "leaders": [
+          {
+           "displayValue": "1-4, 2B, RBI, BB",
+           "athlete": {
+            "id": "32146",
+            "displayName": "Marcus Semien",
+            "shortName": "M. Semien",
+            "position": {
+             "abbreviation": "2B"
+            },
+            "jersey": "10"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "1-5, HR, RBI, 2 R, BB, 2 K",
+           "athlete": {
+            "id": "4925604",
+            "displayName": "Carson Benge",
+            "shortName": "C. Benge",
+            "position": {
+             "abbreviation": "RF"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "MLB",
+         "leaders": [
+          {
+           "displayValue": "1-5, HR, RBI, 2 R, BB, 2 K",
+           "athlete": {
+            "id": "4925604",
+            "displayName": "Carson Benge",
+            "shortName": "C. Benge",
+            "position": {
+             "abbreviation": "RF"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        }
+       ],
+       "probables": [
+        {
+         "name": "probableStartingPitcher",
+         "athlete": {
+          "id": "33244",
+          "displayName": "Sean Manaea",
+          "shortName": "S. Manaea",
+          "position": "SP",
+          "jersey": "59"
+         },
+         "record": "(6-8, 4.78)"
+        }
+       ],
+       "hits": 12,
+       "errors": 0,
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "69-82"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "34-42"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "35-40"
+        }
+       ]
+      },
+      {
+       "id": "1",
+       "homeAway": "away",
+       "winner": true,
+       "team": {
+        "id": "1",
+        "location": "Baltimore",
+        "name": "Orioles",
+        "abbreviation": "BAL",
+        "displayName": "Baltimore Orioles",
+        "shortDisplayName": "Orioles",
+        "logo": "https://a.espncdn.com/i/teamlogos/mlb/500/scoreboard/bal.png"
+       },
+       "score": "7",
+       "linescores": [
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 1
+        },
+        {
+         "value": 2.0,
+         "displayValue": "2",
+         "period": 2
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 3
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 4
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 5
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 6
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 7
+        },
+        {
+         "value": 0.0,
+         "displayValue": "0",
+         "period": 8
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 9
+        },
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 10
+        },
+        {
+         "value": 3.0,
+         "displayValue": "3",
+         "period": 11
+        }
+       ],
+       "leaders": [
+        {
+         "name": "avg",
+         "displayName": "Batting Average",
+         "shortDisplayName": "BA",
+         "leaders": [
+          {
+           "displayValue": "2-5, HR, 3 RBI, R, SB, K",
+           "athlete": {
+            "id": "4683371",
+            "displayName": "Coby Mayo",
+            "shortName": "C. Mayo",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "16"
+           }
+          }
+         ]
+        },
+        {
+         "name": "homeRuns",
+         "displayName": "Home Runs",
+         "shortDisplayName": "HR",
+         "leaders": [
+          {
+           "displayValue": "1-5, HR, RBI, R, 2 K",
+           "athlete": {
+            "id": "37498",
+            "displayName": "Pete Alonso",
+            "shortName": "P. Alonso",
+            "position": {
+             "abbreviation": "1B"
+            },
+            "jersey": "25"
+           }
+          }
+         ]
+        },
+        {
+         "name": "RBIs",
+         "displayName": "Runs Batted In",
+         "shortDisplayName": "RBI",
+         "leaders": [
+          {
+           "displayValue": "2-5, HR, 3 RBI, R, SB, K",
+           "athlete": {
+            "id": "4683371",
+            "displayName": "Coby Mayo",
+            "shortName": "C. Mayo",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "16"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "2-5, HR, 3 RBI, R, SB, K",
+           "athlete": {
+            "id": "4683371",
+            "displayName": "Coby Mayo",
+            "shortName": "C. Mayo",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "16"
+           }
+          }
+         ]
+        },
+        {
+         "name": "MLBRating",
+         "displayName": "MLB Rating",
+         "shortDisplayName": "MLB",
+         "leaders": [
+          {
+           "displayValue": "2-5, HR, 3 RBI, R, SB, K",
+           "athlete": {
+            "id": "4683371",
+            "displayName": "Coby Mayo",
+            "shortName": "C. Mayo",
+            "position": {
+             "abbreviation": "3B"
+            },
+            "jersey": "16"
+           }
+          }
+         ]
+        }
+       ],
+       "probables": [
+        {
+         "name": "probableStartingPitcher",
+         "athlete": {
+          "id": "39639",
+          "displayName": "Shane Baz",
+          "shortName": "S. Baz",
+          "position": "SP",
+          "jersey": "34"
+         },
+         "record": "(6-15, 4.11)"
+        }
+       ],
+       "hits": 8,
+       "errors": 1,
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "74-78"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "36-39"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "38-39"
+        }
+       ]
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 11,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final/11",
+       "shortDetail": "Final/11",
+       "altDetail": "F/11"
+      },
+      "featuredAthletes": [
+       {
+        "name": "winningPitcher",
+        "athlete": {
+         "id": "4300541",
+         "displayName": "Alex Hoppe",
+         "shortName": "A. Hoppe",
+         "position": "RP",
+         "jersey": "26"
+        }
+       },
+       {
+        "name": "losingPitcher",
+        "athlete": {
+         "id": "5291866",
+         "displayName": "Jonathan Pintaro",
+         "shortName": "J. Pintaro",
+         "position": "RP",
+         "jersey": "91"
+        }
+       },
+       {
+        "name": "savingPitcher",
+        "athlete": {
+         "id": "35872",
+         "displayName": "Andrew Kittredge",
+         "shortName": "A. Kittredge",
+         "position": "RP",
+         "jersey": "39"
+        }
+       }
+      ]
+     },
+     "broadcast": "MLB.TV",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

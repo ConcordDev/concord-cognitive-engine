@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concord Citations</title>
+<link rel="stylesheet" href="/word/taskpane.css">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script src="/word/taskpane.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Cite with Concord</h1>
+  <form id="key-form" hidden>
+    <p>Open Research on Concord, press <b>Connect</b>, and make a key for Word. Paste it here once.</p>
+    <label for="key">Your key</label>
+    <input id="key" autocomplete="off" spellcheck="false" placeholder="crw_…">
+    <button class="main">Connect</button>
+    <p><a href="https://concord-os.org/lenses/research?connect=1" target="_blank" rel="noopener">Get a key</a></p>
+  </form>
+  <div id="desk" hidden>
+    <label for="style">Style</label>
+    <select id="style"></select>
+    <label for="find">Find a source</label>
+    <input id="find" type="search" placeholder="Title, author or year">
+    <ul id="list"></ul>
+    <div id="cite-row">
+      <label id="page-label" for="page">Page <input id="page" inputmode="text" maxlength="40"></label>
+      <button id="cite" class="main" disabled>Cite</button>
+    </div>
+    <div class="row">
+      <button id="refs">Add the reference list</button>
+      <button id="update">Update everything</button>
+    </div>
+    <button id="forget" class="quiet">Disconnect</button>
+  </div>
+  <p id="said" role="status"></p>
+</main>
+</body>
+</html>

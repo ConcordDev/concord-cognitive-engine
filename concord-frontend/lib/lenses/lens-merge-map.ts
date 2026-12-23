@@ -46,7 +46,7 @@ export interface MergeGroup {
 export const LENS_MERGE_GROUPS: MergeGroup[] = [
   // ── MERGE GROUP A: Research Super-Lens ────────────────────────
   {
-    targetId: 'paper',
+    targetId: 'research',
     targetName: 'Research',
     artifacts: [
       'ResearchProject',
@@ -160,7 +160,6 @@ export const LENS_MERGE_GROUPS: MergeGroup[] = [
       { id: 'entity', role: 'mode', capabilities: ['entity-browsing', 'world-model-exploration'] },
       { id: 'invariant', role: 'engine', capabilities: ['constraint-checking', 'rule-enforcement'] },
       { id: 'meta', role: 'absorbed', capabilities: ['system-introspection'] },
-      { id: 'grounding', role: 'engine', capabilities: ['embodied-grounding', 'real-world-anchoring'] },
       { id: 'commonsense', role: 'engine', capabilities: ['common-knowledge', 'default-reasoning'] },
       { id: 'eco', role: 'absorbed', capabilities: ['ecosystem-overview'] },
       { id: 'temporal', role: 'engine', capabilities: ['temporal-reasoning', 'causal-ordering'] },
@@ -480,8 +479,7 @@ export const SUPER_LENS_MERGE_GROUPS: MergeGroup[] = [
  */
 export const POST_MERGE_STANDALONE_LENSES = [
   // Product lenses (the 10 world-class targets)
-  'paper',       // Research
-  'reasoning',   // Reasoning / Argument
+  'research',    // Research (papers, claims, grounding)
   'council',     // Governance / City
   'agents',      // Agents / Council
   'sim',         // Simulation / Forecasting

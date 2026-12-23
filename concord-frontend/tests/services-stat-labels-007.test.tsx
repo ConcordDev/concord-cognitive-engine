@@ -31,7 +31,8 @@ describe('FIX-services-007 quick stats use business labels', () => {
     );
     expect(screen.getByText('Active bookings')).toBeTruthy();
     expect(screen.getByText('Show-up rate')).toBeTruthy();
-    expect(screen.getByText('Appointments + staff')).toBeTruthy();
+    expect(screen.getAllByText('Staff').length).toBeGreaterThan(1); // the tab and the stat
+    expect(screen.queryByText('Appointments + staff')).toBeNull();
     expect(screen.queryByText('Healthy')).toBeNull();
     expect(screen.queryByText('Avg Uptime')).toBeNull();
     expect(screen.queryByText('Endpoints')).toBeNull();

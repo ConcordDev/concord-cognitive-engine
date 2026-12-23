@@ -7,6 +7,10 @@
 // 30 s (see lib/ollama-request-guard.js). Import this FIRST in any entry that
 // can reach a brain.
 import { BRAIN_CONFIG } from "./brain-config.js";
+import { workerData } from "node:worker_threads";
 import { installOllamaRequestGuard } from "./ollama-request-guard.js";
+import { configureAiAllowance } from "./ai-allowance.js";
 
 try { installOllamaRequestGuard(BRAIN_CONFIG); } catch { /* never block a worker on this */ }
+// Model calls made in this thread draw on the same daily allowance (lib/ai-allowance.js).
+configureAiAllowance({ dbPath: workerData?.dbPath || process.env.CONCORD_ALLOWANCE_DB || process.env.DB_PATH || null });

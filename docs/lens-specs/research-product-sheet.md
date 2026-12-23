@@ -1,6 +1,6 @@
 # Research — product sheet
 
-Status: stages 0–5 drafted, identity pitched (owner picks) · last updated 2026-12-17 · builder: open · tester: open
+Status: built, The Margin; a role walk by someone other than the builder is still open · last updated 2026-12-22
 
 **One line:** find the papers, read and annotate them, keep linked notes, check claims against evidence, and build an argument you can cite.
 
@@ -52,7 +52,7 @@ Won't do: write the thesis; grade an argument as true or false on its own say (s
 | Check · claim | Claim check | Must | split into parts, evidence per part, source rating with reasons | none | grounding actions | every rating shows why |
 | Find · open copy | Legal open-access PDF | Expected | Unpaywall lookup | Unpaywall | research actions | no paywalled file stored |
 
-## 3. Identity (pitch: three directions, owner picks)
+## 3. Identity (built: A, The Margin)
 
 Checked against the registry: not The Reading Room (library green, typed cards), not The Notebook (chat), not The Star Chart (graph), not The Binder (dtus), not Chambers' pink.
 

@@ -1,0 +1,274 @@
+{
+ "events": [
+  {
+   "id": "401910160",
+   "date": "2026-12-22T00:00Z",
+   "name": "New York Knicks at Cleveland Cavaliers",
+   "shortName": "NY @ CLE",
+   "competitions": [
+    {
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 4,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "venue": {
+      "fullName": "Rocket Arena",
+      "address": {
+       "city": "Cleveland",
+       "state": "OH"
+      }
+     },
+     "competitors": [
+      {
+       "id": "5",
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "5",
+        "location": "Cleveland",
+        "abbreviation": "CLE",
+        "displayName": "Cleveland Cavaliers",
+        "shortDisplayName": "Cavaliers",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/cle.png"
+         }
+        ]
+       },
+       "score": {
+        "value": 107.0,
+        "displayValue": "107"
+       }
+      },
+      {
+       "id": "18",
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "18",
+        "location": "New York",
+        "abbreviation": "NY",
+        "displayName": "New York Knicks",
+        "shortDisplayName": "Knicks",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png"
+         }
+        ]
+       },
+       "score": {
+        "value": 100.0,
+        "displayValue": "100"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401910178",
+   "date": "2026-12-24T00:30Z",
+   "name": "Utah Jazz at New York Knicks",
+   "shortName": "UTAH @ NY",
+   "competitions": [
+    {
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Wed, December 23rd at 7:30 PM EST",
+       "shortDetail": "12/23 - 7:30 PM EST"
+      }
+     },
+     "venue": {
+      "fullName": "Madison Square Garden",
+      "address": {
+       "city": "New York",
+       "state": "NY"
+      }
+     },
+     "competitors": [
+      {
+       "id": "18",
+       "homeAway": "home",
+       "team": {
+        "id": "18",
+        "location": "New York",
+        "abbreviation": "NY",
+        "displayName": "New York Knicks",
+        "shortDisplayName": "Knicks",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png"
+         }
+        ]
+       }
+      },
+      {
+       "id": "26",
+       "homeAway": "away",
+       "team": {
+        "id": "26",
+        "location": "Utah",
+        "abbreviation": "UTAH",
+        "displayName": "Utah Jazz",
+        "shortDisplayName": "Jazz",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/utah.png"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401909097",
+   "date": "2026-12-25T17:00Z",
+   "name": "San Antonio Spurs at New York Knicks",
+   "shortName": "SA @ NY",
+   "competitions": [
+    {
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Fri, December 25th at 12:00 PM EST",
+       "shortDetail": "12/25 - 12:00 PM EST"
+      }
+     },
+     "venue": {
+      "fullName": "Madison Square Garden",
+      "address": {
+       "city": "New York",
+       "state": "NY"
+      }
+     },
+     "competitors": [
+      {
+       "id": "18",
+       "homeAway": "home",
+       "team": {
+        "id": "18",
+        "location": "New York",
+        "abbreviation": "NY",
+        "displayName": "New York Knicks",
+        "shortDisplayName": "Knicks",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png"
+         }
+        ]
+       }
+      },
+      {
+       "id": "24",
+       "homeAway": "away",
+       "team": {
+        "id": "24",
+        "location": "San Antonio",
+        "abbreviation": "SA",
+        "displayName": "San Antonio Spurs",
+        "shortDisplayName": "Spurs",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/sa.png"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401910198",
+   "date": "2026-12-27T23:00Z",
+   "name": "Brooklyn Nets at New York Knicks",
+   "shortName": "BKN @ NY",
+   "competitions": [
+    {
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 0,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Sun, December 27th at 6:00 PM EST",
+       "shortDetail": "12/27 - 6:00 PM EST"
+      }
+     },
+     "venue": {
+      "fullName": "Madison Square Garden",
+      "address": {
+       "city": "New York",
+       "state": "NY"
+      }
+     },
+     "competitors": [
+      {
+       "id": "18",
+       "homeAway": "home",
+       "team": {
+        "id": "18",
+        "location": "New York",
+        "abbreviation": "NY",
+        "displayName": "New York Knicks",
+        "shortDisplayName": "Knicks",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png"
+         }
+        ]
+       }
+      },
+      {
+       "id": "17",
+       "homeAway": "away",
+       "team": {
+        "id": "17",
+        "location": "Brooklyn",
+        "abbreviation": "BKN",
+        "displayName": "Brooklyn Nets",
+        "shortDisplayName": "Nets",
+        "logos": [
+         {
+          "href": "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

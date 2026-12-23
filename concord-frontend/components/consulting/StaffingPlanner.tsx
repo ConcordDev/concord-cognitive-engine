@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Users, Loader2, Trash2, Plus, AlertTriangle } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { ChartKit } from '@/components/viz';
 
@@ -57,7 +58,7 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
     queryKey: ['consulting', 'staffing'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'staffing-plan', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load staffing plan');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load staffing plan');
     const res = r.data?.result as { rows?: PlanRow[]; allocations?: Allocation[] } | null;
       return { rows: res?.rows || [], allocations: res?.allocations || [] };
     },
@@ -67,16 +68,16 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
 
   async function addConsultant() {
     if (!cForm.name.trim()) return;
-    await lensRun('consulting', 'consultant-create', {
+    if (!(await act('consultant-create', {
       name: cForm.name.trim(), role: cForm.role.trim(),
       weeklyCapacity: cForm.weeklyCapacity ? Number(cForm.weeklyCapacity) : 40,
       costRate: cForm.costRate ? Number(cForm.costRate) : 0,
-    });
+    }))) return;
     setCForm({ name: '', role: '', weeklyCapacity: '', costRate: '' });
     await refetch();
   }
   async function delConsultant(id: string) {
-    await lensRun('consulting', 'consultant-delete', { id });
+    if (!(await act('consultant-delete', { id }))) return;
     await refetch();
   }
   async function addAllocation() {
@@ -88,12 +89,12 @@ export function StaffingPlanner({ engagements }: { engagements: EngagementOption
       consultantId: aForm.consultantId, engagementId: aForm.engagementId,
       week: aForm.week.trim(), hours: Number(aForm.hours),
     });
-    if (!r.data?.ok) { setError(r.data?.error || 'Allocation failed'); return; }
+    if (!r.data?.ok) { setError(r.data?.message || r.data?.error || 'Allocation failed'); return; }
     setAForm({ consultantId: '', engagementId: '', week: currentIsoWeek(), hours: '' });
     await refetch();
   }
   async function delAllocation(id: string) {
-    await lensRun('consulting', 'allocation-delete', { id });
+    if (!(await act('allocation-delete', { id }))) return;
     await refetch();
   }
 

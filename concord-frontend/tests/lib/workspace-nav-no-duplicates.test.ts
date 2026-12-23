@@ -4,12 +4,12 @@
 // strip builders compose it (CoreLensNav: core + absorbed; HostLensNav:
 // host + children; DestinationNav: destination + absorbs minus
 // core-absorbed): every strip must list each lens once, the registry
-// itself must carry each lens once, and Debate's own strip (the
-// Research destination) must contain Debate exactly once. If a
+// itself must carry each lens once, and Research's strip must not list
+// the lenses that became part of it (Debate among them). If a
 // duplicate registration ever re-enters any of these lists, this fails.
 import { describe, it, expect } from 'vitest';
 import { LENS_REGISTRY, CORE_LENSES, getAbsorbedLenses, getParentCoreLens, getLensById } from '@/lib/lens-registry';
-import { DESTINATIONS, getDestinationForLens } from '@/lib/destinations';
+import { DESTINATIONS } from '@/lib/destinations';
 import { LENS_HOSTS, getHostChildren } from '@/lib/lens-hosts';
 
 function dupes(ids: string[]): string[] {
@@ -45,11 +45,8 @@ describe('FIX-debate-007 workspace strips list each lens once', () => {
     }
   });
 
-  it("debate's own strip contains Debate exactly once", () => {
-    const dest = getDestinationForLens('debate');
-    expect(dest?.id).toBe('research');
-    const members = (dest!.absorbs ?? []).filter((id) => !getParentCoreLens(id) && getLensById(id));
-    const strip = [dest!.id, ...members];
-    expect(strip.filter((id) => id === 'debate')).toHaveLength(1);
+  it("Research's strip no longer lists the five lenses that moved inside it", () => {
+    const dest = DESTINATIONS.find((d) => d.id === 'research')!;
+    for (const id of ['paper', 'grounding', 'reasoning', 'debate', 'philosophy']) expect(dest.absorbs ?? []).not.toContain(id);
   });
 });
