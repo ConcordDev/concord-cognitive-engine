@@ -400,6 +400,35 @@ describe("research — literature review", () => {
     assert.deepEqual(rev.result.review.dimensions, ["method", "finding"]);
   });
 
+  it("says so when an abstract doesn't cover a column, instead of borrowing another sentence", async () => {
+    const r = await call("literature-review", ctxA, { papers: [{ id: "p1", title: "Moss", year: 2011, abstract: "We surveyed walls. The results show moss prefers shade." }], dimensions: ["finding", "limitation"] });
+    const [row] = r.result.review.matrix;
+    assert.equal(row.cells.finding, "The results show moss prefers shade.");
+    assert.equal(row.cells.limitation, "Not reported in abstract");
+    assert.equal(row.referenceId, "p1");
+  });
+
+  it("keeps a row for every paper when the model skips one or invents one", async () => {
+    // The shape ctx.llm.chat takes and returns in server.js. This used to hand back a bare string,
+    // which hid that the action passed the prompt in the wrong place and never got an answer.
+    const llm = { chat: async ({ messages }) => { assert.match(messages[0].content, /Moss/); return { ok: true, content: JSON.stringify({ rows: [{ paper: 1, method: "Walls were surveyed" }, { paper: 2, method: "Made up" }], synthesis: "s" }) }; } };
+    const papers = [
+      { id: "a", title: "Moss", abstract: "We surveyed two hundred walls across the city over one year." },
+      { id: "b", title: "No abstract here" },
+      { id: "c", title: "Ferns", abstract: "Our method counts fronds in shaded courtyards every single month." },
+    ];
+    const { matrix, mode } = (await call("literature-review", { ...ctxA, llm }, { papers, dimensions: ["method"] })).result.review;
+    assert.equal(mode, "llm");
+    assert.deepEqual(matrix.map((m) => [m.referenceId, m.hasAbstract, m.cells.method]), [
+      ["a", true, "Walls were surveyed"], ["b", false, "Not reported in abstract"], ["c", true, papers[2].abstract],
+    ]);
+  });
+
+  it("refuses more than thirty rather than leaving some out", async () => {
+    const r = await call("literature-review", ctxA, { papers: Array.from({ length: 31 }, (_, i) => ({ id: `p${i}`, title: `P${i}` })) });
+    assert.equal(r.ok, false); assert.match(r.error, /30/);
+  });
+
   it("rejects a review with no papers", async () => {
     const r = await call("literature-review", ctxA, {});
     assert.equal(r.ok, false);

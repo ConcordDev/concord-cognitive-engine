@@ -31,6 +31,9 @@
   border: 1px solid var(--cb-rule);
   border-radius: 14px;
   padding: 16px 12px 112px;
+  /* Fill the screen under the bars, so a short page doesn't end in black. */
+  display: flow-root;
+  min-height: calc(100dvh - 6.5rem);
 }
 @media (min-width: 768px) { [data-lens-theme="healthcare"] { padding: 24px 28px 48px; } }
 
@@ -63,7 +66,7 @@
 }
 
 /* Surfaces written for a dark page */
-[data-lens-theme="healthcare"] .bg-lattice-deep, [data-lens-theme="healthcare"] .bg-lattice-void,
+[data-lens-theme="healthcare"] .bg-lattice-deep, [data-lens-theme="healthcare"] .bg-lattice-void, [data-lens-theme="healthcare"] .bg-lattice-surface,
 [data-lens-theme="healthcare"] .bg-lattice-surface\/60, [data-lens-theme="healthcare"] .bg-black\/20, [data-lens-theme="healthcare"] .bg-black\/30 { background-color: var(--cb-card) !important; }
 [data-lens-theme="healthcare"] .bg-lattice-void\/60 { background-color: var(--cb-card-2) !important; }
 [data-lens-theme="healthcare"] .bg-white\/5, [data-lens-theme="healthcare"] .bg-white\/15 { background-color: var(--cb-card-2) !important; }
@@ -79,7 +82,7 @@
 [data-lens-theme="healthcare"] .text-gray-300, [data-lens-theme="healthcare"] .text-gray-400, [data-lens-theme="healthcare"] .text-gray-500,
 [data-lens-theme="healthcare"] .text-zinc-300, [data-lens-theme="healthcare"] .text-zinc-400, [data-lens-theme="healthcare"] .text-zinc-500 { color: var(--cb-muted) !important; }
 [data-lens-theme="healthcare"] .text-cyan-200, [data-lens-theme="healthcare"] .text-cyan-300, [data-lens-theme="healthcare"] .text-cyan-400,
-[data-lens-theme="healthcare"] .text-blue-300 { color: var(--cb-amber-text) !important; }
+[data-lens-theme="healthcare"] .text-blue-300, [data-lens-theme="healthcare"] .text-neon-purple { color: var(--cb-amber-text) !important; }
 [data-lens-theme="healthcare"] .text-rose-200, [data-lens-theme="healthcare"] .text-rose-300, [data-lens-theme="healthcare"] .text-red-300 { color: var(--cb-danger) !important; }
 [data-lens-theme="healthcare"] ::placeholder { color: var(--cb-muted); opacity: 1; }
 [data-lens-theme="healthcare"] input, [data-lens-theme="healthcare"] select, [data-lens-theme="healthcare"] textarea { color: var(--cb-text) !important; background-color: var(--cb-card) !important; }

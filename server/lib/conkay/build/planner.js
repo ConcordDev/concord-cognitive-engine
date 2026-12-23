@@ -12,6 +12,7 @@
 // The model never states a result. Every number the person sees comes from
 // a solver run on this graph; what no solver checked is reported as a gap.
 
+import { placeOnJoints } from "./place.js";
 import { selectFamilies, catalogueText } from "./catalogue.js";
 import { composeCatalogueText } from "../compose/chain.js";
 import { normalizePlan } from "./normalize.js";
@@ -23,6 +24,7 @@ const MAX_REPAIRS = 3;
 const MAX_LOOKUPS = 4;
 const MAX_CONTINUATIONS = 2;
 const MAX_REPLY_CHARS = 40000;
+const MAX_PREVIOUS_CHARS = 60000;
 
 /**
  * One planner call is bounded well under the old 180 s hang: a novel design
@@ -64,6 +66,12 @@ function plannerFailure(error, message, extra = {}) {
 export function classifyPlannerFailure(r) {
   const detail = String(r?.error || r?.code || r?.message || "model unavailable");
   const hay = `${detail} ${r?.message || ""} ${r?.limitNotice || ""} ${r?.budgetReason || ""}`.toLowerCase();
+  // Free AI used up (lib/ai-allowance.js, lib/free-brain-budget.js): the model is
+  // reachable, so pass on their own words: when it resets and how to go on.
+  if (/^(free_brain|ai_allowance)_/.test(detail) && r?.message) {
+    return { code: "planner_budget", terminal: true, detail,
+      message: `${r.message} Nothing was built. A known design stated in full still builds without AI.` };
+  }
   if (r?.plannerTimeout || /\b(timed?\s*out|timeout|deadline exceeded|abort(ed)?)\b/.test(hay)) {
     return { code: "planner_timeout", terminal: false, detail,
       message: "Planning timed out: my language model did not answer in time, so nothing was built. Try again, or state a simpler design in full." };
@@ -114,8 +122,12 @@ const SYSTEM = [
   "- Materials are registry ids or aliases (steel-a36, A36, aluminum-6061-t6, abs, douglas-fir), or your own defined under materials with a category and sourced values. An unknown material name will be rejected.",
   "- Never invent a material constant. Use a library material, or a value from a textbook passage you were given (cite it as the source), or put a lookup for it. A value the person gave is sourced \"the person\".",
   "- A material you define under materials gets its \"category\" (metal, wood, ceramic, polymer, composite) so its scatter is known when the design is checked for uncertainty.",
+  "- A size the person gave with no unit (\"span 3\") is not a size yet: ask which unit, blocking. When nothing says what the design must carry or do, ask that, blocking, and show the layout with your stated assumption.",
   "- Ask a question only when the answer changes the design and you cannot reasonably assume it; mark it blocking only when nothing useful can be checked without it. Otherwise assume, and say so in assumptions.",
-  "- Give parts positions so the assembly is laid out; z is up.",
+  "- Give every part a position (its centre) so the assembly is laid out; z is up. Parts that join must touch: the faces meet, or a bolt, bracket, axle or weld part bridges them. Nothing floats and nothing sits inside another part. ConKay measures the gaps and sends back any part left loose.",
+  "- A part in a frameModel is drawn and exported along the straight line between its joints, at whatever angle that is, so its length is the distance between them (longer only where it really overhangs). Give each straight piece its own part: a brace and a leg are two parts. One part may be split into several members in one line (a shaft at its gears and bearings).",
+  "- Supports say how the real joint holds. A plate bolted flat to a wall, or a welded end, resists turning: \"fixed\". A single pin is \"pinned\"; two pins in one line still let the frame swing about that line, so add the support or brace that stops it.",
+  "- Build machines as machines: every rotating shaft on bearings, every motor, battery, wheel, gear and pulley as its own part at its real size and place, the structure that carries each one, and the loads they put on it as load cases.",
   "- The catalogue families below declare the exact solvers they teach. Author only props a family teaches, in the shape its guide/example shows. Direct-call solvers (math/UQ/surrogate/props) are reachable via solve.direct with typed inputs, and the dimension-typed ones as compose chain checks — route a check that way when it fits; never author design-graph props for a direct solver, and never claim a direct/compose result checked the design graph.",
   "- Domain-family props (robotics, vehicle, materials, electrical systems…) are raw SI numbers (m, kg, rad, Pa, N, s), not quantity strings, unless the family says otherwise: convert the person's units yourself and state the conversion in assumptions. Namespace props are nested (props.gait.slope) and also carry the literal marker key (\"gait.slope\": true), exactly as the family example shows.",
   "- A bound the person states (at most / at least) is a top-level requirement { id, label, of: { solver, target, output }, min|max: \"<quantity with unit>\" }, not prose. Missing solver inputs are questions or lookups — never invent a datasheet value, a packaging envelope, or a material constant to fill one.",
@@ -317,8 +329,9 @@ export function checkPlan(rawIr) {
   const soft = softenDesignIR(norm.ir);
   const built = DesignGraph.fromIR(soft.ir);
   if (!built.ok) return { ok: false, errors: built.errors, warnings: soft.warnings };
+  // Frame parts sit on their joints from here on, so mass, clearance, the 3D view and STEP agree with the frame solver.
   // `source` keeps the plan as written (the person's units); `ir` is what the solvers read.
-  return { ok: true, ir: soft.ir, source: { design: { id: "build", name: "build" }, edges: [], loadCases: [], requirements: [], ...rawIr }, warnings: [...soft.warnings, ...(built.warnings || [])] };
+  return { ok: true, ir: placeOnJoints(soft.ir).ir, source: { design: { id: "build", name: "build" }, edges: [], loadCases: [], requirements: [], ...rawIr }, warnings: [...soft.warnings, ...(built.warnings || [])] };
 }
 
 /**
@@ -326,20 +339,23 @@ export function checkPlan(rawIr) {
  * lookup(query) → { ok, results: [{ book, section, url, passage }] } is the textbook index.
  * Returns { ok, ir, summary, questions, assumptions, sources, warnings, attempts } or { ok:false, error, ... }.
  */
-export async function planBuild({ brief, answers = [], previous = null, chat, lookup, timeoutMs = PLANNER_TIMEOUT_MS }) {
+export async function planBuild({ brief, answers = [], previous = null, chat, lookup, timeoutMs = PLANNER_TIMEOUT_MS, findings = null, budgetMs = null }) {
   const text = [brief, ...answers.map((a) => `${a.ask ? `${a.ask} → ` : ""}${a.answer}`)].join("\n");
   if (!String(brief || "").trim()) return plannerFailure("empty_brief", "Tell me what to build, with its sizes and units.");
   // Brains off and the design is novel (known families never reach here):
   // honest and fast, with the phrasings that build without a model.
   if (typeof chat !== "function") return plannerFailure("no_model", "I need my language model to plan a new design, and I can't reach it right now, so nothing was built. Try again in a minute, or state a known design in full.");
   const boundMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : PLANNER_TIMEOUT_MS;
+  const endAt = budgetMs > 0 ? Date.now() + budgetMs : Infinity;
   const families = selectFamilies(text);
   const messages = [
     { role: "system", content: `${SYSTEM}\n\n# What ConKay can check\n\n${catalogueText(families)}\n\n${composeCatalogueText()}` },
     { role: "user", content: [
       `Build: ${brief}`,
       answers.length ? `The person answered:\n${answers.map((a) => `- ${a.ask ? `${a.ask}: ` : ""}${a.answer}`).join("\n")}` : "",
-      previous ? `Your previous plan (revise it with the answers; keep what still holds):\n${JSON.stringify(previous).slice(0, 6000)}` : "",
+      // whole, never cut: a car's plan is far longer than the 6,000 characters this used to keep
+      previous ? `Your previous plan (${findings ? "revise it" : "revise it with the answers"}; keep what still holds):\n${JSON.stringify(previous).slice(0, MAX_PREVIOUS_CHARS)}` : "",
+      findings || "",
     ].filter(Boolean).join("\n\n") },
   ];
   const sources = [];
@@ -353,8 +369,9 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
   // One initial call, the lookup round, the repair rounds, and the one
   // transient-failure retry — each individually bounded by boundMs.
   while (attempts < 1 + MAX_REPAIRS + 2) {
+    if (Date.now() >= endAt) break;
     attempts += 1;
-    const r = await chatBounded(chat, messages, boundMs);
+    const r = await chatBounded(chat, messages, Math.min(boundMs, endAt - Date.now()));
     if (!r?.ok) {
       const failure = classifyPlannerFailure(r);
       // Retry exactly once, with the failure fed back, when retrying can
@@ -417,6 +434,7 @@ export async function planBuild({ brief, answers = [], previous = null, chat, lo
         questions: (Array.isArray(plan.questions) ? plan.questions : []).filter((q) => q?.ask).map((q) => ({ ask: String(q.ask), blocking: q.blocking === true, ...(q.default ? { default: String(q.default) } : {}) })).slice(0, 6),
         assumptions: (Array.isArray(plan.assumptions) ? plan.assumptions : []).map(String).slice(0, 20),
         sources, warnings: checked.warnings, attempts,
+        ...(plan.blocker ? { blocker: String(plan.blocker).slice(0, 600) } : {}),
       };
     }
     lastErrors = checked.errors;

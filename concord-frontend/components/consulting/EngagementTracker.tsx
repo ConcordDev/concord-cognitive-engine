@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Trash2, Loader2, Pencil, Check, X } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { usd } from './money';
@@ -78,7 +79,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
       name: form.name.trim(), client: form.client.trim(),
       rate: form.rate ? Number(form.rate) : 0, budgetHours: form.budgetHours ? Number(form.budgetHours) : 0,
     });
-    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not add the engagement.'); return; }
+    if (!r.data?.ok) { setFormError(r.data?.message || r.data?.error || 'Could not add the engagement.'); return; }
     setForm({ name: '', client: '', rate: '', budgetHours: '' });
     await refetch();
     onChanged?.();
@@ -89,7 +90,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     // engagement has hours); the native window.confirm that used to gate
     // only the hours>0 path is gone — every delete confirms the same way.
     const hours = (e.timeEntries || []).reduce((n, t) => n + (Number(t.hours) || 0), 0);
-    await lensRun('consulting', 'engagement-delete', { id: e.id, confirmDeleteTime: hours > 0 });
+    if (!(await act('engagement-delete', { id: e.id, confirmDeleteTime: hours > 0 }))) return;
     if (active === e.id) setActive(null);
     await refetch();
     onChanged?.();
@@ -100,7 +101,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
     if (err) { setFormError(err); return; }
     setFormError('');
     const r = await lensRun('consulting', 'time-log', { engagementId, hours: Number(timeForm.hours), note: timeForm.note.trim() });
-    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not log that time.'); return; }
+    if (!r.data?.ok) { setFormError(r.data?.message || r.data?.error || 'Could not log that time.'); return; }
     setTimeForm({ hours: '', note: '' });
     await refetch();
     onChanged?.();
@@ -119,7 +120,7 @@ export function EngagementTracker({ onChanged, newFocusSignal = 0 }: { onChanged
       budgetHours: editForm.budgetHours ? Number(editForm.budgetHours) : undefined,
       status: editForm.status,
     });
-    if (!r.data?.ok) { setFormError(r.data?.error || 'Could not save that engagement.'); return; }
+    if (!r.data?.ok) { setFormError(r.data?.message || r.data?.error || 'Could not save that engagement.'); return; }
     setEditingId(null);
     await refetch();
     onChanged?.();

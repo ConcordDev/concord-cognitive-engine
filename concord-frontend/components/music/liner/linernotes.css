@@ -124,6 +124,25 @@
 .ln-note { font-family: var(--ln-font-serif), Georgia, serif; font-size: 17px; line-height: 1.65; white-space: pre-line; color: var(--ln-ink-2); }
 .ln-note::first-letter { font-size: 2.6em; float: left; line-height: 0.9; padding: 4px 8px 0 0; color: var(--ln-ink); }
 
+/*
+ * The library and radio panels are also mounted in dark lenses, so they carry
+ * dark utility colours. Inside Liner Notes those colours map to its tokens.
+ */
+.liner .ln-panels [class*="bg-zinc-9"]:not(input):not(select), .liner .ln-panels [class*="from-violet"] { background: var(--ln-card) !important; }
+.liner .ln-panels [class*="bg-zinc-9"] [class*="bg-zinc-95"]:not(input):not(select), .liner .ln-panels [class*="bg-violet-950"] { background: var(--ln-paper-2) !important; }
+.liner .ln-panels [class*="bg-zinc-7"], .liner .ln-panels [class*="bg-zinc-8"] { background: var(--ln-rule-strong) !important; }
+.liner .ln-panels [class*="border-zinc"], .liner .ln-panels [class*="border-violet"] { border-color: var(--ln-rule-strong) !important; }
+.liner .ln-panels input:not([type="range"]):not([type="checkbox"]), .liner .ln-panels select { background: var(--ln-paper-2) !important; color: var(--ln-ink) !important; border-color: var(--ln-rule-strong) !important; }
+.liner .ln-panels ::placeholder { color: var(--ln-muted); opacity: 1; }
+.liner .ln-panels [class*="text-zinc-1"], .liner .ln-panels [class*="text-zinc-2"] { color: var(--ln-ink) !important; }
+.liner .ln-panels [class*="text-zinc-3"] { color: var(--ln-ink-2) !important; }
+.liner .ln-panels [class*="text-zinc-4"], .liner .ln-panels [class*="text-zinc-5"], .liner .ln-panels [class*="text-zinc-6"] { color: var(--ln-muted) !important; }
+.liner .ln-panels [class*="text-emerald"], .liner .ln-panels [class*="text-violet"], .liner .ln-panels [class*="text-indigo"], .liner .ln-panels [class*="text-pink"] { color: var(--ln-accent) !important; }
+.liner .ln-panels button.text-white { background: var(--ln-accent) !important; color: #fff !important; border-radius: 999px; }
+.liner .ln-panels .bg-emerald-600 { background: var(--ln-accent) !important; }
+.liner .ln-panels input[type="range"], .liner .ln-panels input[type="checkbox"] { accent-color: var(--ln-accent); }
+.liner .ln-panels button:focus-visible, .liner .ln-panels input:focus-visible, .liner .ln-panels select:focus-visible { outline: 2px solid var(--ln-accent); outline-offset: 2px; }
+
 /* Equaliser bars on the playing row: animate only while audio is actually playing. */
 @keyframes ln-eq { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
 .ln-eq span { display: inline-block; width: 3px; height: 12px; margin-right: 2px; background: var(--ln-accent); transform-origin: bottom; transform: scaleY(0.3); }

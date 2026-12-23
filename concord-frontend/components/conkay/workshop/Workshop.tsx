@@ -44,6 +44,7 @@ import type { BeamCallouts } from '../workspace/BeamViewport';
 import { KayLog, SweepTable } from './KayLog';
 import { KayHome } from './KayHome';
 import { useWorkshopController, type LiveBuild as LiveBuildState, type WorkshopController } from './useWorkshopController';
+import { PhoneSheet, useIsPhone, type SheetTab } from './PhoneSheet';
 import { BuildReportCard } from './BuildReportCard';
 import { DuctTakeoffPanel } from '../sheetmetal/DuctTakeoffPanel';
 import { ChainEditor } from './ChainEditor';
@@ -53,6 +54,7 @@ import { studyIsOnTable, viewportTitle } from '@/lib/conkay/viewport-state';
 import './workshop.css';
 import { workshopFontVars } from './workshopFonts';
 import { ConKayBarStrip } from './ConKayBarStrip';
+import { ConKayLocalSection } from '@/components/concord-local/LensLocalSections';
 
 const BeamViewport = dynamic(() => import('../workspace/BeamViewport'), {
   ssr: false,
@@ -250,6 +252,12 @@ function WorkshopInner({ guest = false, initialView, designId: initialDesign = n
               />
             )}
           </div>
+          {/* Concord Local: bind a project folder, export the design into it. */}
+          {!guest && (
+            <div className="min-w-0 border-t border-[color:var(--ws-line)] pt-2">
+              <ConKayLocalSection designId={designId} />
+            </div>
+          )}
         </aside>
 
         {/* Stage */}
@@ -308,11 +316,74 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
   const blankTable = c.blank && !design && !viewMesh && !report;
   const tableTitle = viewportTitle(c.table);
   const studyOnTable = studyIsOnTable(c.table);
+  const phone = useIsPhone();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetTab, setSheetTab] = useState('results');
   const led = status === 'solving' ? 'bg-[color:var(--ws-amber)] animate-pulse' : fresh ? 'bg-[color:var(--ws-go)] shadow-[0_0_8px_var(--ws-go)]' : 'bg-[color:var(--ws-faint)]';
+
+  // Each block is drawn once: floating on the table on a desktop, in the drawer under it on a phone.
+  const studyShown = !viewMesh && !report && !blankTable && !design;
+  const params = (
+    <>
+      <ParameterPanel ref={c.paramRef} inputs={inputs} materials={c.materials} onChange={setInputs} />
+      <button type="button" onClick={() => void c.send('run fea')} title={busy ? 'Kay is busy — this queues and runs next' : undefined}
+        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-[color:var(--ws-arc)] py-1.5 text-xs font-semibold tracking-wide text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(89,227,255,0.35)] transition-[filter] hover:brightness-110 disabled:opacity-60">
+        {status === 'solving' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />} Run FEA
+      </button>
+    </>
+  );
+  const viewButtons = (
+    <>
+      <Segmented label="View" value={c.view} options={(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => [v, VIEW_LABELS[v]])} onChange={(v) => c.setView(v as ViewPreset)} />
+      <Segmented label="Display" value={c.display} options={(Object.keys(DISPLAY_LABELS) as DisplayMode[]).map((v) => [v, DISPLAY_LABELS[v]])} onChange={(v) => c.setDisplay(v as DisplayMode)} />
+    </>
+  );
+  const readouts = (
+    <>
+      {ws.notice && <p role="status" className="ws-glass flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-xs text-[color:var(--ws-amber)]"><Loader2 className="h-3 w-3 animate-spin" aria-hidden /> {ws.notice}</p>}
+      {ws.error && status === 'error' && <p role="alert" className="ws-glass w-fit rounded-md px-2 py-1 text-xs text-[color:var(--ws-red)]">{ws.error}</p>}
+      <StudyCards
+        compact
+        result={result} stale={ws.stale} status={status} onRun={() => void c.send('run fea')} keeping={c.keeping}
+        onKeep={() => { if (c.guest) c.router.push(DEMO_SIGNUP_HREF); else void c.keep(); }}
+        keepLabel={c.guest ? 'Create an account to keep it' : undefined}
+      />
+    </>
+  );
+  const reportCard = (className: string) => (
+    <BuildReportCard report={report!} title={build?.title} onClose={closeBuild}
+      selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} buildId={build?.buildId ?? undefined} onCorrected={c.showBuild}
+      className={className} />
+  );
+  // Tapping a part on a phone opens its checks and sizes under the model.
+  const pickPart = (id: string | null) => { c.setSelectedPart(id); if (id && phone) setSheetOpen(true); };
+  const sheetTabs: SheetTab[] = !phone ? [] : [
+    ...(report && viewMesh ? [{ id: 'results', label: 'Results', content: reportCard('border-0 bg-transparent') }] : []),
+    ...(viewMesh && !report ? [{ id: 'results', label: 'Model', content: (
+      <div className="flex flex-col gap-3 text-[13px] text-[color:var(--ws-muted)]">
+        {(viewMesh.partList ?? viewMesh.partRanges ?? []).length > 0 && (
+          <ul className="space-y-1.5">{(viewMesh.partList ?? viewMesh.partRanges ?? []).map((p, i) => <li key={i} className="flex justify-between gap-3"><span className="min-w-0 truncate text-[color:var(--ws-text)]">{p.name}</span><span className="ws-num shrink-0 text-[12px]">{sizeText(p.size_mm)}</span></li>)}</ul>
+        )}
+        <button type="button" onClick={() => c.setViewMesh(null)} className="self-start rounded-md border border-[color:var(--ws-line-strong)] px-3 text-[color:var(--ws-arc)]">Back to study</button>
+      </div>
+    ) }] : []),
+    ...(studyShown ? [
+      { id: 'results', label: 'Results', content: <div className="space-y-2">{readouts}</div> },
+      { id: 'parameters', label: 'Parameters', content: params },
+      { id: 'view', label: 'View', content: <div className="flex flex-col items-start gap-3">{viewButtons}</div> },
+    ] : []),
+    ...(c.runs.length && (studyShown || report) ? [{ id: 'runs', label: 'Runs', content: <RunHistory c={c} /> }] : []),
+  ];
+  const summary: { text: string; tone?: 'go' | 'bad' | 'warn' } = report
+    ? { text: report.headline, tone: report.verdict === 'passes_checked' ? 'go' : report.verdict === 'fails' ? 'bad' : 'warn' }
+    : viewMesh ? { text: String(viewMesh.title || 'Model') }
+    : status === 'solving' ? { text: 'Solving…' }
+    : callouts ? { text: `${callouts.pass ? 'Passes' : 'Fails'} · SF ${callouts.safetyFactor.toFixed(2)} · ${callouts.maxStressMPa.toFixed(1)} MPa · δ ${callouts.maxDeflectionMm.toFixed(2)} mm`, tone: callouts.pass ? 'go' : 'bad' }
+    : { text: ws.stale ? 'Changed since the last solve: run it again' : 'Not solved yet: set it up and run FEA', tone: 'warn' };
 
   return (
     <section aria-label="Study viewport" className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="ws-table ws-corners relative min-h-[360px] flex-1 overflow-hidden rounded-xl border border-[color:var(--ws-line)]">
+      <div className="ws-table ws-corners relative min-h-[180px] flex-1 overflow-hidden md:min-h-[360px] rounded-xl border border-[color:var(--ws-line)]">
         {/* HUD: name · units · status · tools */}
         <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -342,7 +413,7 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
           </div>
         </div>
 
-        <SpecStrip c={c} />
+        {!phone && <SpecStrip c={c} />}
         {c.saveOpen && <SaveStrip c={c} />}
         {c.buildError ? <p role="alert" className="absolute inset-x-3 top-[4.75rem] z-20 rounded-md border border-[color:var(--ws-line-strong)] bg-[color:var(--ws-deep)] px-3 py-2 text-[12px] text-[color:var(--ws-amber)]">{c.buildError}</p> : null}
 
@@ -357,51 +428,39 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
               positions={viewMesh.positions} indices={viewMesh.indices} url={viewMesh.url} color={viewMesh.color} title={viewMesh.title}
               units={viewMesh.units} geometryUnits={viewMesh.geometryUnits} bbox_mm={viewMesh.bbox_mm} scaleNote={viewMesh.scaleNote}
               extents_mm={viewMesh.extents_mm} partList={viewMesh.partList} partRanges={viewMesh.partRanges} engineering={viewMesh.engineering}
-              partStatus={report?.partStatus ?? c.liveBuild?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? c.setSelectedPart : undefined}
+              partStatus={report?.partStatus ?? c.liveBuild?.partStatus} selectedPart={report ? c.selectedPart : undefined} onPickPart={report ? pickPart : undefined}
               blueprint={!report && !!c.liveBuild}
-              className="absolute inset-x-0 bottom-0 top-[4.75rem]" testId="viewport-model"
-              partsPanel={!report}
+              className={phone ? 'absolute inset-x-0 bottom-0 top-11' : 'absolute inset-x-0 bottom-0 top-[4.75rem]'} testId="viewport-model"
+              partsPanel={!report && !phone}
               partsHeader={<button type="button" data-testid="viewport-back" onClick={() => c.setViewMesh(null)} className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)]">Back to study</button>}
             />
-            {report ? (
-              <BuildReportCard report={report} title={build?.title} onClose={closeBuild}
-                selected={c.selectedPart} onSelect={c.setSelectedPart} onEdit={c.editBuild} onSize={c.sizeBuild} onUncertainty={c.checkUncertainty} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref}
-                className="absolute z-20 bg-[color:var(--ws-glass-strong)] max-sm:inset-x-2 max-sm:bottom-2 max-sm:max-h-[48%] sm:right-3 sm:top-[7.5rem] sm:max-h-[calc(100%-5.5rem)] sm:w-72 sm:max-w-[calc(100%-1.5rem)]" />
-            ) : null}
+            {report && !phone ? reportCard('absolute z-20 bg-[color:var(--ws-glass-strong)] right-3 top-[7.5rem] max-h-[calc(100%-5.5rem)] w-72 max-w-[calc(100%-1.5rem)]') : null}
           </>
         ) : report ? (
           <div className="absolute inset-0 flex items-start justify-center overflow-y-auto px-3 pb-3 pt-11">
-            <BuildReportCard report={report} title={build?.title} onClose={closeBuild} onEdit={c.editBuild} onSize={c.sizeBuild} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} className="w-full max-w-xl" />
+            <BuildReportCard report={report} title={build?.title} onClose={closeBuild} onEdit={c.editBuild} onSize={c.sizeBuild} lastSizing={build?.sizing ?? null} busy={c.buildBusy} stepHref={stepHref} buildId={build?.buildId ?? undefined} onCorrected={c.showBuild} className="w-full max-w-xl" />
           </div>
         ) : blankTable ? (
           <div data-testid="viewport-blank" className="absolute inset-0" aria-label="Blank design table" />
         ) : (
           <BeamViewport
             dims={inputs.dims} support={inputs.support} utilization={c.utilization} view={c.view} display={c.display} showDims={c.showDims}
-            leftInset={c.paramsOpen ? 0.22 : 0} solving={status === 'solving'} callouts={callouts}
-            onDimFocus={(key) => { c.setParamsOpen(true); c.setMobileTab('model'); requestAnimationFrame(() => requestAnimationFrame(() => c.paramRef.current?.focus(key))); }}
+            leftInset={c.paramsOpen && !phone ? 0.22 : 0} solving={status === 'solving'} callouts={callouts}
+            onDimFocus={(key) => { c.setParamsOpen(true); c.setMobileTab('model'); if (phone) { setSheetTab('parameters'); setSheetOpen(true); } requestAnimationFrame(() => requestAnimationFrame(() => c.paramRef.current?.focus(key))); }}
           />
         )}
 
-        {!viewMesh && !report && !blankTable && !design && (
+        {studyShown && !phone && (
           <div className="ws-glass absolute left-3 top-[4.75rem] z-10 w-52 max-w-[calc(100%-1.5rem)] rounded-lg">
             <button type="button" onClick={() => c.setParamsOpen((v) => !v)} aria-expanded={c.paramsOpen} className="flex w-full items-center justify-between px-3 py-2">
               <span className="ws-label flex items-center gap-1.5"><SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /> Parameters</span>
               {c.paramsOpen ? <ChevronUp className="h-3.5 w-3.5 text-[color:var(--ws-muted)]" aria-hidden /> : <ChevronDown className="h-3.5 w-3.5 text-[color:var(--ws-muted)]" aria-hidden />}
             </button>
-            {c.paramsOpen && (
-              <div className="border-t border-[color:var(--ws-line)] px-3 pb-3 pt-2">
-                <ParameterPanel ref={c.paramRef} inputs={inputs} materials={c.materials} onChange={setInputs} />
-                <button type="button" onClick={() => void c.send('run fea')} title={busy ? 'Kay is busy — this queues and runs next' : undefined}
-                  className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-[color:var(--ws-arc)] py-1.5 text-xs font-semibold tracking-wide text-[color:var(--ws-void)] shadow-[0_0_16px_rgba(89,227,255,0.35)] transition-[filter] hover:brightness-110 disabled:opacity-60">
-                  {status === 'solving' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden />} Run FEA
-                </button>
-              </div>
-            )}
+            {c.paramsOpen && <div className="border-t border-[color:var(--ws-line)] px-3 pb-3 pt-2">{params}</div>}
           </div>
         )}
 
-        {!viewMesh && !blankTable && (
+        {!viewMesh && !blankTable && !phone && (
           <div className="absolute right-3 top-[4.75rem] z-10 flex max-w-[60%] flex-wrap items-center justify-end gap-1.5">
             {c.utilization && (c.display === 'stress' || c.display === 'wire-stress') && (
               <div className="ws-glass hidden items-center gap-1.5 rounded-md px-2 py-1 sm:flex">
@@ -410,28 +469,28 @@ function StudyTable({ c, logOpen, onOpenLog }: { c: WorkshopController; logOpen:
                 <span className="ws-num text-[10px] text-[color:var(--ws-muted)]">0–100%</span>
               </div>
             )}
-            <Segmented label="View" value={c.view} options={(Object.keys(VIEW_LABELS) as ViewPreset[]).map((v) => [v, VIEW_LABELS[v]])} onChange={(v) => c.setView(v as ViewPreset)} />
-            <Segmented className="hidden sm:flex" label="Display" value={c.display} options={(Object.keys(DISPLAY_LABELS) as DisplayMode[]).map((v) => [v, DISPLAY_LABELS[v]])} onChange={(v) => c.setDisplay(v as DisplayMode)} />
+            {viewButtons}
           </div>
         )}
 
         {/* Readouts float on the table's lower edge. */}
-        {!viewMesh && !design && !blankTable && (
-          <div className="absolute inset-x-3 bottom-3 z-10 space-y-1.5">
-            {ws.notice && <p role="status" className="ws-glass flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-xs text-[color:var(--ws-amber)]"><Loader2 className="h-3 w-3 animate-spin" aria-hidden /> {ws.notice}</p>}
-            {ws.error && status === 'error' && <p role="alert" className="ws-glass w-fit rounded-md px-2 py-1 text-xs text-[color:var(--ws-red)]">{ws.error}</p>}
-            <StudyCards
-              compact
-              result={result} stale={ws.stale} status={status} onRun={() => void c.send('run fea')} keeping={c.keeping}
-              onKeep={() => { if (c.guest) c.router.push(DEMO_SIGNUP_HREF); else void c.keep(); }}
-              keepLabel={c.guest ? 'Create an account to keep it' : undefined}
-            />
-          </div>
+        {!viewMesh && !design && !blankTable && !phone && (
+          <div className="absolute inset-x-3 bottom-3 z-10 space-y-1.5">{readouts}</div>
         )}
       </div>
-      <RunHistory c={c} />
+      {phone && sheetTabs.length > 0 && !design ? (
+        <PhoneSheet summary={summary.text} tone={summary.tone} tabs={sheetTabs} tab={sheetTab} onTab={setSheetTab} open={sheetOpen} onOpen={setSheetOpen} />
+      ) : null}
+      {!phone && <RunHistory c={c} />}
     </section>
   );
+}
+
+/** "250 x 40 x 6 mm" from a part's stored size, or nothing when it has none. */
+function sizeText(v: unknown): string {
+  if (typeof v === 'string') return v;
+  const n = v && typeof v === 'object' ? Object.values(v as Record<string, unknown>).filter((x): x is number => typeof x === 'number') : [];
+  return n.length ? `${n.map((x) => Math.round(x * 10) / 10).join(' × ')} mm` : '';
 }
 
 function SpecStrip({ c }: { c: WorkshopController }) {
@@ -692,6 +751,8 @@ function LiveBuildStrip({ live, parts }: { live: LiveBuildState; parts: number }
   let text: string;
   if (live.stage === 'planning') text = 'Kay is planning the parts…';
   else if (live.stage === 'planned') text = `Planned ${n(live.parts ?? 0, 'part')}${live.name ? ` for ${live.name}` : ''}. Opening the model…`;
+  else if (live.stage === 'solid') text = 'Running the real solids through CalculiX…';
+  else if (live.stage === 'repair') text = `Fixing ${n(live.issues ?? 0, 'problem')} the solvers found (try ${live.round ?? 1})…`;
   else if (live.stage === 'shape') text = `Checking ${n(parts, 'part')} with the solvers…`;
   else {
     const counts = { pass: 0, warn: 0, fail: 0, unchecked: 0 };

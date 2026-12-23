@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Receipt, Loader2, Trash2, Plus, Check } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
 interface Expense {
@@ -34,7 +35,7 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
     queryKey: ['consulting', 'expenses'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'expense-list', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load expenses');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load expenses');
     const res = r.data?.result as { expenses?: Expense[]; total?: number; reimbursable?: number; billable?: number; approved?: number } | null;
       return {
         expenses: res?.expenses || [],
@@ -55,22 +56,22 @@ export function ExpenseTracker({ engagements }: { engagements: EngagementOption[
       category: form.category.trim(), amount: Number(form.amount), reimbursable: form.reimbursable,
       billable: form.billable,
     });
-    if (!r.data?.ok) { setError(r.data?.error || 'Failed to add expense'); return; }
+    if (!r.data?.ok) { setError(r.data?.message || r.data?.error || 'Failed to add expense'); return; }
     setForm({ engagementId: '', description: '', category: '', amount: '', reimbursable: true, billable: false });
     await refetch();
   }
   async function cycleStatus(exp: Expense) {
     const idx = NEXT_STATUS.indexOf(exp.status);
     const next = idx >= 0 && idx < NEXT_STATUS.length - 1 ? NEXT_STATUS[idx + 1] : 'approved';
-    await lensRun('consulting', 'expense-update', { id: exp.id, status: next });
+    if (!(await act('expense-update', { id: exp.id, status: next }))) return;
     await refetch();
   }
   async function reject(exp: Expense) {
-    await lensRun('consulting', 'expense-update', { id: exp.id, status: 'rejected' });
+    if (!(await act('expense-update', { id: exp.id, status: 'rejected' }))) return;
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'expense-delete', { id });
+    if (!(await act('expense-delete', { id }))) return;
     await refetch();
   }
 

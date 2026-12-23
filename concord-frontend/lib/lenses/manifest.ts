@@ -4488,10 +4488,12 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'trades',
-    dataTier: 'SIM_GRADE_A',
+    // Jobs, quotes, invoices, procedures and certificates are the user's own saved
+    // records, and the calculators are formulas: nothing here is a simulation.
+    dataTier: 'REAL_FREE',
     emptyState: {
       headline: "Welding workspace.",
-      caption: "Joints, procedures, inspections, materials, certifications \u2014 SIM_GRADE_A engine.",
+      caption: "Joints, procedures, inspections, materials and certifications you save.",
       firstActionLabel: "Start a project",
     },
     firstRunGuide: {

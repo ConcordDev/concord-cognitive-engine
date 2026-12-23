@@ -207,7 +207,7 @@ function MarketWire() {
         lastUpdated={lastUpdated}
         limit={12}
       />
-      <div className="mt-6 flex items-center justify-between"><h2>Product feed</h2><LensFeedButton domain="retail" label="Pull products" /></div>
+      <div className="mt-6 flex items-center justify-between"><h2>Product feed</h2><LensFeedButton domain="retail" label="Get products" /></div>
       <div className="mt-3"><FeedItemsPanel /></div>
     </PageShell>
   );

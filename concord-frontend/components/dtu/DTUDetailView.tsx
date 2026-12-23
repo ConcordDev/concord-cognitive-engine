@@ -499,7 +499,7 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
               onClick={handleDownloadDtu}
               disabled={downloading || isLoading}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-neon-cyan/10 text-neon-cyan hover:bg-neon-cyan/20 transition-colors disabled:opacity-40"
-              title="Download as .dtu file"
+              title="Download as a Concord file"
             >
               <Download className="w-3.5 h-3.5" />
               {downloading
@@ -653,7 +653,7 @@ function DTUDetailView({ dtuId, onClose, onNavigate }: DTUDetailViewProps) {
                       lives at DTUCretiScores in lib/types/dtu.ts. */}
                   {!!(dtu.creti || dtu.cretiHuman) && (
                     <div>
-                      <h3 className="text-sm font-medium text-gray-400 mb-2">CRETI Content</h3>
+                      <h3 className="text-sm font-medium text-gray-400 mb-2">Content</h3>
                       <div className="bg-lattice-deep p-4 rounded-lg">
                         {typeof dtu.cretiHuman === 'string' && (
                           <p className="text-gray-200 whitespace-pre-wrap text-sm mb-2">

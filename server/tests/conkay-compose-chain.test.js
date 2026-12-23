@@ -100,8 +100,8 @@ test("mock planner composes, repairs a bad plug, runs real solvers", async () =>
 
 test("catalogue exposes registry honestly with chainable ports", () => {
   const c = solverCatalogue();
-  assert.equal(c.total, 168);
-  assert.equal(c.counts.plannerTaught, 135);
+  assert.equal(c.total, 171);
+  assert.equal(c.counts.plannerTaught, 138);
   assert.equal(c.counts.direct, 33);
   assert.equal(c.chainable.length, 18);
   assert.ok(c.families.includes("bolted-joint"));

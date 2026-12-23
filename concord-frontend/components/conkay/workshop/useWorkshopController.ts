@@ -46,7 +46,9 @@ import { appendRun, passGateForReport, type ReportGate, type RunRecord, type Run
 export type { BeamStudyResult, SweepResult };
 
 export interface LiveBuild {
-  stage: 'planning' | 'planned' | 'shape' | 'checked';
+  stage: 'planning' | 'planned' | 'shape' | 'solid' | 'repair' | 'checked';
+  /** Which attempt at fixing it this is, and how many problems it is fixing. */
+  round?: number; issues?: number;
   name?: string;
   parts?: number;
   partStatus?: Record<string, PartCheckStatus>;
@@ -240,6 +242,11 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     } finally {
       setBuildBusy(false);
     }
+  }, []);
+  /** Put a build the server re-checked on the table: its report, and its parts when it has any. */
+  const showBuild = useCallback((art: ChatArtifact) => {
+    setBuild(art);
+    setViewMesh(art.kind === 'mesh' && Array.isArray(art.positions) && art.positions.length >= 9 ? art : null);
   }, []);
   const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
   const editBuild = useCallback(async (edits: Array<{ id: string; value: string }>): Promise<{ ok: boolean; errors?: string[] }> => {
@@ -507,7 +514,9 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
             setDesign(null); setBuild(null); setSelectedPart(null);
             setViewMesh(p.artifact as ChatArtifact);
             setLiveBuild((b) => ({ ...b, stage: 'shape' }));
-          } else if (stage === 'checked') {
+          } else if (stage === 'solid') setLiveBuild((b) => ({ ...b, stage: 'solid' }));
+          else if (stage === 'repair') setLiveBuild((b) => ({ ...b, stage: 'repair', round: Number(p.round) || 1, issues: Array.isArray(p.issues) ? p.issues.length : 0 }));
+          else if (stage === 'checked') {
             setLiveBuild((b) => ({ ...b, stage: 'checked', partStatus: (p.partStatus || {}) as Record<string, PartCheckStatus>, headline: String(p.headline || '') }));
           }
         },
@@ -554,7 +563,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     if (data?.ok === false && (data.stage === 'parse' || (data.stage === 'error' && !data.domain))) {
       if (!fallbackNoted.current) {
         fallbackNoted.current = true;
-        reply(id, 'ConKay\u2019s design solver builds cars, brackets, beams, trusses and Sentinel parts so far. This one is outside that list, so I\u2019ll work through it with you in conversation.');
+        reply(id, 'That isn\u2019t one of the ready-made designs, so I\u2019m planning it from scratch.');
       } else {
         setMessages((prev) => prev.filter((m) => m.id !== id));
       }
@@ -853,7 +862,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     guest, router, pathname, params, workspaceId, workspaceName,
     ws, inputs, setInputs, result, materials, status,
     section, setSection, workspaces, workspacesError, goWorkspace, createWorkspace,
-    refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, buildError,
+    refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, showBuild, buildError,
     keeping, runs, recordRun, view, setView, display, setDisplay, showDims, setShowDims,
     queue, cancelQueued, blank, setBlank, table, newDesign, openSavedModel, openShowcase,
     paramsOpen, setParamsOpen, mobileTab, setMobileTab, speak,

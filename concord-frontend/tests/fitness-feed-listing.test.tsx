@@ -69,9 +69,9 @@ describe('F14 completion — the stored listing', () => {
   it('a seen-form pull (0 new) still lists names + full DTU ids', async () => {
     mockActions({ ingested: 0, skipped: 2, source: 'wger-exercises', dtuIds: [], library: LIBRARY }, []);
     const view = render(<WgerFeedPanel />);
-    fireEvent.click(view.getByRole('button', { name: /pull feed/i }));
+    fireEvent.click(view.getByRole('button', { name: /get latest/i }));
     await waitFor(() => expect(view.getByText('Deadlifts')).toBeTruthy());
-    expect(view.getByText(/0 new DTUs from wger-exercises/)).toBeTruthy();
+    expect(view.getByText(/0 new items from wger-exercises/)).toBeTruthy();
     expect(view.getByText(/2 already seen/)).toBeTruthy();
     expect(view.getByText('dtu_wger_full_id_184')).toBeTruthy();
     expect(view.getByText('Squats')).toBeTruthy();
@@ -80,9 +80,9 @@ describe('F14 completion — the stored listing', () => {
   it('a fresh pull lists new ingests by name with full ids, marked NEW', async () => {
     mockActions({ ingested: 2, skipped: 0, source: 'wger-exercises', dtuIds: ['dtu_wger_full_id_184', 'dtu_wger_full_id_185'], library: LIBRARY }, []);
     const view = render(<WgerFeedPanel />);
-    fireEvent.click(view.getByRole('button', { name: /pull feed/i }));
+    fireEvent.click(view.getByRole('button', { name: /get latest/i }));
     await waitFor(() => expect(view.getByText('Deadlifts')).toBeTruthy());
-    expect(view.getByText(/2 new DTUs from wger-exercises/)).toBeTruthy();
+    expect(view.getByText(/2 new items from wger-exercises/)).toBeTruthy();
     expect(view.getAllByText('NEW').length).toBe(2);
   });
 });

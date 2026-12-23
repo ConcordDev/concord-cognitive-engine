@@ -1,0 +1,135 @@
+{
+ "statistics": {
+  "splits": [
+   {
+    "displayName": "Projected",
+    "stats": [
+     "1"
+    ]
+   }
+  ]
+ },
+ "awards": [
+  {
+   "id": "43",
+   "league": "nba",
+   "name": "Finals MVP",
+   "displayCount": "1x",
+   "seasons": [
+    "2026"
+   ]
+  },
+  {
+   "id": "45",
+   "league": "nba",
+   "name": "All-NBA 2nd Team",
+   "displayCount": "3x",
+   "seasons": [
+    "2026",
+    "2025",
+    "2024"
+   ]
+  }
+ ],
+ "rotowire": {
+  "headline": "Bet the over"
+ },
+ "fantasy": {
+  "projection": "9"
+ },
+ "gameLog": {
+  "displayName": "Recent Games",
+  "statistics": [
+   {
+    "labels": [
+     "MIN",
+     "FG%",
+     "3P%",
+     "FT%",
+     "REB",
+     "AST",
+     "BLK",
+     "STL",
+     "PF",
+     "TO",
+     "PTS"
+    ],
+    "displayNames": [
+     "Minutes",
+     "Field Goal Percentage",
+     "3-Point Field Goal Percentage",
+     "Free Throw Percentage",
+     "Rebounds",
+     "Assists",
+     "Blocks",
+     "Steals",
+     "Fouls",
+     "Turnovers",
+     "Points"
+    ],
+    "events": [
+     {
+      "eventId": "401910135",
+      "stats": [
+       "37",
+       "45.5",
+       "28.6",
+       "60.0",
+       "1",
+       "4",
+       "0",
+       "0",
+       "4",
+       "2",
+       "28"
+      ]
+     },
+     {
+      "eventId": "401910126",
+      "stats": [
+       "39",
+       "50.0",
+       "25.0",
+       "88.9",
+       "1",
+       "12",
+       "0",
+       "0",
+       "2",
+       "4",
+       "25"
+      ]
+     }
+    ]
+   }
+  ],
+  "events": {
+   "401910135": {
+    "id": "401910135",
+    "atVs": "@",
+    "gameDate": "2026-12-19T00:00:00.000+00:00",
+    "score": "108-105",
+    "gameResult": "L",
+    "opponent": {
+     "id": "27",
+     "displayName": "Washington Wizards",
+     "abbreviation": "WSH",
+     "logo": "https://a.espncdn.com/i/teamlogos/nba/500/wsh.png"
+    }
+   },
+   "401910126": {
+    "id": "401910126",
+    "atVs": "@",
+    "gameDate": "2026-12-17T01:00:00.000+00:00",
+    "score": "114-113",
+    "gameResult": "W",
+    "opponent": {
+     "id": "3",
+     "displayName": "New Orleans Pelicans",
+     "abbreviation": "NO",
+     "logo": "https://a.espncdn.com/i/teamlogos/nba/500/no.png"
+    }
+   }
+  }
+ }
+}

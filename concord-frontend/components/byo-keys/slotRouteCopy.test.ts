@@ -6,17 +6,17 @@ import {
 } from './slotRouteCopy';
 
 describe('slotRouteCopy', () => {
-  it('names the Concord GPU pod before status has loaded, and does not invent a model', () => {
-    expect(slotRouteCopy('conscious', undefined, false)).toBe('Concord GPU pod · Conscious brain');
+  it('names the shared AI before status has loaded, and does not invent a model', () => {
+    expect(slotRouteCopy('conscious', undefined, false)).toBe("Concord's shared AI · Conscious brain");
     expect(slotRouteCopy('conscious', { model: 'concord-conscious:latest' }, false)).not.toContain('concord-conscious');
   });
 
   it('shows the model the pod reported, and says when the pod omitted one', () => {
     expect(slotRouteCopy('utility', { model: 'qwen2.5:3b' }, true)).toBe(
-      'Concord GPU pod · Utility · qwen2.5:3b. Falls back to the Mac when the pod is offline.',
+      "Concord's shared AI · Utility · qwen2.5:3b",
     );
     expect(slotRouteCopy('repair', { model: '   ' }, true)).toMatch(/did not report a model name/);
-    expect(slotRouteCopy('repair', {}, true)).toMatch(/Falls back to the Mac/);
+    expect(slotRouteCopy('repair', {}, true)).not.toMatch(/GPU pod|Mac\b/);
   });
 
   it('reads the vision slot from vision or multimodal, and keeps an unknown slot name', () => {

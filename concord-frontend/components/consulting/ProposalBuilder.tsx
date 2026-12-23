@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileSignature, Loader2, Trash2, Plus, PenTool } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 
@@ -67,17 +68,17 @@ export function ProposalBuilder() {
       value: value ? Number(value) : 0,
       sections: picked,
     });
-    if (!r.data?.ok) { setGenerateError(r.data?.error || 'Could not create the proposal.'); return; }
+    if (!r.data?.ok) { setGenerateError(r.data?.message || r.data?.error || 'Could not create the proposal.'); return; }
     setOpen(false);
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'proposal-delete', { id });
+    if (!(await act('proposal-delete', { id }))) return;
     await refetch();
   }
   async function saveSection(id: string, sectionKey: string, content: string) {
     const r = await lensRun('consulting', 'proposal-update-section', { id, sectionKey, content });
-    if (!r.data?.ok) { setGenerateError(r.data?.error || 'That section was not saved.'); return; }
+    if (!r.data?.ok) { setGenerateError(r.data?.message || r.data?.error || 'That section was not saved.'); return; }
     await refetch();
   }
   // FIX-consulting-013: Generate used to fail silently — on any server
@@ -90,7 +91,7 @@ export function ProposalBuilder() {
     const r = await lensRun('consulting', 'proposal-generate', { id: p.id });
     const doc = (r.data?.result as { document?: string; filename?: string } | null)?.document;
     if (!r.data?.ok || !doc) {
-      setGenerateError(r.data?.error || 'Could not generate this proposal.');
+      setGenerateError(r.data?.message || r.data?.error || 'Could not generate this proposal.');
       return;
     }
     const filename = (r.data.result as { filename?: string }).filename || 'proposal.md';

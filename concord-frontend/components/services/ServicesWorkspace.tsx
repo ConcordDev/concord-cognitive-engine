@@ -36,7 +36,7 @@ const VIEWS: { id: ServicesView; label: string; keys: string; hint: string; icon
 
 function SuitePanel() {
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+    <section className="rounded-2xl border border-lattice-border bg-lattice-surface/40 p-4">
       <BookingSuite />
     </section>
   );
@@ -45,7 +45,7 @@ function SuitePanel() {
 function FeedPanel() {
   if (!isCommunityRedditEnabled()) return null;
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+    <section className="rounded-2xl border border-lattice-border bg-lattice-surface/40 p-4">
       <ServicesFeed />
     </section>
   );
@@ -53,13 +53,13 @@ function FeedPanel() {
 
 function RetentionPanel() {
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#111] p-4">
+    <section className="rounded-2xl border border-lattice-border bg-lattice-surface/40 p-4">
       <RevenueRetentionPanel />
     </section>
   );
 }
 
-const PANELS: Record<ServicesView, ComponentType> = {
+const PANELS: Record<ServicesView, ComponentType<{ embedded?: boolean }>> = {
   desk: ServicesDeskPanel,
   suite: SuitePanel,
   feed: FeedPanel,
@@ -109,13 +109,13 @@ export function ServicesWorkspace({ embedded = false }: { embedded?: boolean } =
               role="tab"
               aria-selected={active === v.id}
               onClick={() => setActive(v.id)}
-              className={`rounded-lg border px-3 py-1.5 text-sm ${active === v.id ? 'border-white/30 bg-white/10 text-white' : 'border-white/10 text-zinc-400 hover:text-white'}`}
+              className="rl-view"
             >
               {v.label}
             </button>
           ))}
         </div>
-        <Panel />
+        <Panel embedded />
       </div>
     );
   }

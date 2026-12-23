@@ -12,6 +12,8 @@
 // used, so a bad row can never open anything wider than the default.
 
 const nonNegInt = (v) => Number.isInteger(v) && v >= 0 && v <= 10_000_000;
+const tokens = (v) => Number.isInteger(v) && v >= 0 && v <= 1_000_000_000;
+const percent = (v) => Number.isInteger(v) && v >= 1 && v <= 1000;
 const oneOf = (...xs) => (v) => xs.includes(v);
 
 /** key -> { default, valid(value), note } */
@@ -37,6 +39,18 @@ export const SETTINGS = Object.freeze({
   "conscious_free.user_daily_calls": { default: 300, valid: nonNegInt, note: "free conscious-brain calls one user may make per UTC day" },
   "conscious_free.unattributed_daily_calls": { default: 2000, valid: nonNegInt, note: "free conscious-brain calls with no user attached (system work), shared, per UTC day" },
   "conscious_free.platform_daily_calls": { default: 20000, valid: nonNegInt, note: "free conscious-brain calls everyone together may make per UTC day (hard ceiling)" },
+  // Daily allowance over every shared-model call (lib/ai-allowance.js), in
+  // weighted model tokens per UTC day.
+  "ai_allowance.person_daily_tokens": { default: 200_000, valid: tokens, note: "AI tokens one person may use per UTC day" },
+  "ai_allowance.staff_daily_tokens": { default: 2_000_000, valid: tokens, note: "AI tokens one owner/admin account may use per UTC day" },
+  "ai_allowance.signed_out_daily_tokens": { default: 100_000, valid: tokens, note: "AI tokens all signed-out visitors together may use per UTC day" },
+  "ai_allowance.new_accounts_daily_tokens": { default: 1_000_000, valid: tokens, note: "AI tokens all accounts under a day old together may use per UTC day" },
+  "ai_allowance.people_daily_tokens": { default: 4_000_000, valid: tokens, note: "AI tokens all people together may use per UTC day (hard ceiling)" },
+  "ai_allowance.background_daily_tokens": { default: 1_000_000, valid: tokens, note: "AI tokens citizens and other background work may use per UTC day (released evenly hour by hour; hard ceiling, separate from people)" },
+  "ai_allowance.person_calls_per_minute": { default: 40, valid: nonNegInt, note: "model calls one person may start per minute (one chat reply can be several)" },
+  "ai_allowance.weight_subconscious_pct": { default: 50, valid: percent, note: "what a subconscious-brain token counts for, against 100 for the main brain" },
+  "ai_allowance.weight_utility_pct": { default: 25, valid: percent, note: "what a utility-brain token counts for, against 100 for the main brain" },
+  "ai_allowance.weight_repair_pct": { default: 25, valid: percent, note: "what a repair-brain token counts for, against 100 for the main brain" },
 });
 
 /** Read one setting. Falls back to the default on a missing table/row or an invalid stored value. */

@@ -1512,7 +1512,10 @@ html.a11y-reduce-motion .social-reveal-items > * {
    component-level text-white/bg-white/text-black/bg-black exist too. */
 [data-theme="light"] .text-white, .light .text-white { color: #18181b; }
 [data-theme="light"] .bg-white, .light .bg-white { background-color: #fafafa; }
-[data-theme="light"] .text-black, .light .text-black { color: #fafafa; }
+/* text-black is not inverted: every use of it is on a bright button or badge
+   that stays bright in light mode, where white text read 1.8:1. */
+/* The number hints on tab strips are white at 30%, invisible on a white page. */
+[data-theme="light"] kbd.text-white\/30, .light kbd.text-white\/30 { color: #71717a; }
 [data-theme="light"] .bg-black, .light .bg-black { background-color: #18181b; }
 
 /* bg-black stays a dark island, but the text invert above paints the
@@ -1530,6 +1533,21 @@ html.a11y-reduce-motion .social-reveal-items > * {
 .light .bg-black .text-zinc-300, .light .bg-black.text-zinc-300 { color: #d4d4d8; }
 [data-theme="light"] .bg-black .text-zinc-400, [data-theme="light"] .bg-black.text-zinc-400,
 .light .bg-black .text-zinc-400, .light .bg-black.text-zinc-400 { color: #a1a1aa; }
+/* The rail, the top bar and the phone bar stay dark glass in light mode, so
+   the text invert above painted dark text on them (measured 2.3:1 for the
+   search box, 2.9:1 for "Recent"). The surfaces keep their dark values here and
+   the glass is nearly opaque so a white page can't lift it to grey; the text
+   ramp is restored in always-dark.css (scripts/build-always-dark.mjs). */
+[data-theme="light"] .shell-dark, .light .shell-dark {
+  --lattice-void-rgb: 10 10 15;
+  --lattice-deep-rgb: 13 13 20;
+  --lattice-surface-rgb: 18 18 26;
+  --lattice-elevated-rgb: 26 26 36;
+  --lattice-border-rgb: 42 42 58;
+  --lattice-text-rgb: 228 228 231;
+  background-color: rgb(12 9 28 / 0.98);
+  color: #e4e4e7;
+}
 /* FIX-defense-008: the light zinc-600 rule above is #52525b for light
    surfaces; on a bg-black island it would read 2.9:1, so the island keeps
    the pale #a1a1aa it had before the fix (7.3:1 on #18181b). */
@@ -1566,13 +1584,9 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .text-red-300, .light .text-red-300 { color: #991b1b; }
 [data-theme="light"] .text-red-400, .light .text-red-400 { color: #991b1b; }
 [data-theme="light"] .text-emerald-100, .light .text-emerald-100 { color: #065f46; }
-/* FIX-defense-008: the live data-tier banner's text is text-emerald-100,
-   which the rule above renders #065f46 — 3.09:1 on the banner's unflipped
-   bg-emerald-950/40 sage (#97a8a4, live-measured). Emerald-950 ink clears
-   AA at 6.10:1 on that sage. Scoped to the banner's live tone only (the
-   .depth-tier-banner.text-emerald-100 selector, 0,3,0, beats the 0,2,0
-   global rule); other tones keep their values, dark theme untouched. */
-[data-theme="light"] .depth-tier-banner.text-emerald-100, .light .depth-tier-banner.text-emerald-100 { color: #022c22; }
+/* The simulated-lens notice is amber-100 on bg-amber-950/40, which has no
+   light rule of its own; amber-950 ink clears AA on it. */
+[data-theme="light"] .depth-tier-banner, .light .depth-tier-banner { color: #451a03; }
 [data-theme="light"] .text-emerald-200, .light .text-emerald-200 { color: #065f46; }
 [data-theme="light"] .text-emerald-300, .light .text-emerald-300 { color: #047857; }
 [data-theme="light"] .text-emerald-400, .light .text-emerald-400 { color: #047857; }

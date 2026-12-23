@@ -65,14 +65,14 @@ describe('ForgeCard', () => {
     expect(screen.getByText('healthcare + finance')).toBeInTheDocument();
   });
 
-  it('shows CRETI score', () => {
+  it('shows the quality score', () => {
     render(<ForgeCard {...defaultProps} />);
-    expect(screen.getByText('CRETI: 14/20')).toBeInTheDocument();
+    expect(screen.getByText('Quality: 14/20')).toBeInTheDocument();
   });
 
-  it('shows substrate citation count', () => {
+  it('shows source count', () => {
     render(<ForgeCard {...defaultProps} />);
-    expect(screen.getByText('3 substrate citations')).toBeInTheDocument();
+    expect(screen.getByText('3 sources')).toBeInTheDocument();
   });
 
   it('shows singular citation text for 1 citation', () => {
@@ -82,7 +82,7 @@ describe('ForgeCard', () => {
         presentation={makePresentation({ substrateCitationCount: 1 })}
       />
     );
-    expect(screen.getByText('1 substrate citation')).toBeInTheDocument();
+    expect(screen.getByText('1 source')).toBeInTheDocument();
   });
 
   it('does not show citation count when 0', () => {
@@ -92,7 +92,7 @@ describe('ForgeCard', () => {
         presentation={makePresentation({ substrateCitationCount: 0 })}
       />
     );
-    expect(screen.queryByText(/substrate citation/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/source/)).not.toBeInTheDocument();
   });
 
   it('shows multi-artifact badge when isMultiArtifact is true', () => {

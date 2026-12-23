@@ -169,6 +169,11 @@ test.describe('Media Player', () => {
     // Verify the page loaded without server errors
     expect(response?.status()).toBeLessThan(500);
 
+    // /lenses/feed redirects to Social (or the fake session goes to /login).
+    // Arrive first: page.content() throws while the page is still navigating.
+    await expect(page).toHaveURL(/\/(lenses\/social|login)/, { timeout: 30_000 });
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+
     // Check that the page loaded content (video/audio/media elements or cards)
     const pageContent = await page.content();
     const hasMediaContent =

@@ -1,0 +1,254 @@
+// server/lib/research/search.js
+//
+// One literature search for Research. OpenAlex answers first; Crossref steps
+// in if OpenAlex is down, and says so. arXiv can be picked for the newest
+// preprints. Every source maps to one work shape, and any filter a source
+// can't apply is named in `ignored` instead of being dropped quietly.
+
+import { cachedFetchJson } from "../external-fetch.js";
+import { fetchPublicUrl } from "../public-fetch.js";
+import { getOrThrow, hasSource, registerSource, clearSource } from "../feed-cache.js";
+import { crossrefAuthorName } from "../crossref-authors.js";
+import { latexToText } from "./citation-files.js";
+
+export const PAGE_SIZE = 20;
+export const SEARCH_SOURCES = ["openalex", "crossref", "arxiv"];
+export const SEARCH_SORTS = ["relevance", "citations", "newest"];
+export const SEARCH_TYPES = ["article", "preprint", "review", "book", "chapter", "thesis", "dataset"];
+export const SOURCE_NAMES = { openalex: "OpenAlex", crossref: "Crossref", arxiv: "arXiv" };
+
+const MAX_PAGE = 50; // OpenAlex stops plain paging at 10,000 results
+const TTL_MS = 10 * 60_000;
+const TIMEOUT_MS = 9000;
+const UA = "ConcordOS/5.0 (https://concord-os.org; mailto:hello@concord-os.org)";
+const ARXIV_CACHE = "arxiv-search";
+
+const MAX_TEXT = 20_000; // publishers send any length; nothing here is read past an abstract
+const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", times: "×", alpha: "α", beta: "β", gamma: "γ", mu: "μ" };
+const decodeOnce = (s) => s.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (all, dec, hex, name) => {
+  if (name) return NAMED[name] ?? NAMED[name.toLowerCase()] ?? all;
+  const code = dec ? Number(dec) : parseInt(hex, 16);
+  return code > 31 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) ? String.fromCodePoint(code) : " ";
+});
+
+const INLINE = new Set(["sub", "sup", "i", "b", "em", "strong", "scp", "tt", "u"]);
+/** Every tag goes, again until none is left, so taking one out can't join two halves into another. */
+function dropTags(text) {
+  let s = text; let before;
+  for (let n = 0; n < 50; n++) {
+    before = s;
+    s = s.replace(/<\/?([a-z][\w:-]*)(?:\s[^<>]*)?\/?>/gi, (_, name) => (INLINE.has(name.toLowerCase()) ? "" : " "));
+    if (s === before) return s;
+  }
+  return s.replace(/[<>]/g, " "); // nested on purpose
+}
+
+/** Publisher text to plain text: entities (even doubled), JATS/HTML tags, LaTeX. */
+export function plainText(raw) {
+  if (raw === null || raw === undefined) return null;
+  let s = decodeOnce(decodeOnce(String(raw).slice(0, MAX_TEXT)));
+  s = dropTags(s);
+  // Maths only; "$5 and $10" stays. The braces keep "$\alpha$ and" from losing its space.
+  const maths = s.replace(/\$([^$]*[\\^_{][^$]*|[a-zA-Z])\$/g, "{$1}");
+  if (maths !== s || /\\[a-zA-Z&%$#_{}"'`^~]/.test(s)) s = latexToText(maths.replace(/(?<!\\)\$/g, "\\$"));
+  return s.replace(/\s+/g, " ").trim() || null;
+}
+
+const bareDoi = (v) => (v ? String(v).replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "") : null);
+
+const OPENALEX_TYPE = { article: "article", preprint: "preprint", review: "review", book: "book", chapter: "book-chapter", thesis: "dissertation", dataset: "dataset" };
+const CROSSREF_TYPE = { article: "journal-article", preprint: "posted-content", book: "book", chapter: "book-chapter", thesis: "dissertation", dataset: "dataset" };
+const typeFrom = (map, v) => Object.keys(map).find((k) => map[k] === v) || null;
+
+export function mapOpenAlexWork(w) {
+  const authors = (w.authorships || []).map((a) => plainText(a.author?.display_name)).filter(Boolean);
+  let abstract = null;
+  if (w.abstract_inverted_index && typeof w.abstract_inverted_index === "object") {
+    const positions = [];
+    for (const [word, idxs] of Object.entries(w.abstract_inverted_index)) {
+      for (const i of idxs) positions[i] = word;
+    }
+    abstract = plainText(positions.filter(Boolean).join(" "))?.slice(0, 4000) || null;
+  }
+  const doi = bareDoi(w.doi);
+  const b = w.biblio || {};
+  return {
+    id: w.id || null,
+    title: plainText(w.display_name || w.title) || "Untitled",
+    authors,
+    year: w.publication_year || null,
+    venue: plainText(w.primary_location?.source?.display_name || w.host_venue?.display_name),
+    volume: b.volume ? String(b.volume) : null,
+    issue: b.issue ? String(b.issue) : null,
+    pages: b.first_page ? (b.last_page && b.last_page !== b.first_page ? `${b.first_page}-${b.last_page}` : String(b.first_page)) : null,
+    doi,
+    citationCount: typeof w.cited_by_count === "number" ? w.cited_by_count : 0,
+    openAccessUrl: w.open_access?.oa_url || w.primary_location?.pdf_url || null,
+    url: w.id || (doi ? `https://doi.org/${doi}` : null),
+    abstract,
+    source: "openalex",
+    type: typeFrom(OPENALEX_TYPE, w.type),
+  };
+}
+
+export function mapCrossrefWork(w) {
+  const title = plainText([(w?.title || [])[0], (w?.subtitle || [])[0]].filter(Boolean).join(": "));
+  if (!title || !w.DOI) return null;
+  const people = w.author || [];
+  return {
+    id: `https://doi.org/${w.DOI}`,
+    title,
+    authors: people.map(crossrefAuthorName),
+    authorList: people.map((a) => {
+      if (!a?.family) return { family: crossrefAuthorName(a), literal: true };
+      const swapped = a.given && crossrefAuthorName(a) === `${a.family} ${a.given}`;
+      return swapped ? { family: a.given, given: a.family } : { family: a.family, given: a.given, suffix: a.suffix };
+    }),
+    year: [w.issued, w["published-print"], w["published-online"]].map((d) => d?.["date-parts"]?.[0]?.[0]).find(Boolean) || null,
+    venue: plainText((w["container-title"] || [])[0]),
+    volume: w.volume ? String(w.volume) : null,
+    issue: w.issue ? String(w.issue) : null,
+    pages: w.page ? String(w.page) : null,
+    doi: w.DOI,
+    citationCount: typeof w["is-referenced-by-count"] === "number" ? w["is-referenced-by-count"] : null,
+    openAccessUrl: null,
+    url: `https://doi.org/${w.DOI}`,
+    abstract: plainText(w.abstract)?.slice(0, 4000) || null,
+    source: "crossref",
+    type: typeFrom(CROSSREF_TYPE, w.type),
+  };
+}
+
+export function mapArxivWork(xml) {
+  const entries = [];
+  for (const [, e] of String(xml).matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+    const get = (tag) => plainText(e.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`))?.[1]);
+    const id = get("id")?.replace(/^http:/, "https:") || null;
+    const arxivId = id?.match(/arxiv\.org\/abs\/(.+)$/)?.[1] || null;
+    const published = get("published");
+    entries.push({
+      id,
+      title: get("title"),
+      authors: [...e.matchAll(/<author>\s*<name>([^<]+)<\/name>/g)].map((m) => plainText(m[1])),
+      year: published ? Number(published.slice(0, 4)) : null,
+      venue: "arXiv", doi: null, citationCount: null,
+      openAccessUrl: arxivId ? `https://arxiv.org/pdf/${arxivId}.pdf` : null,
+      url: id, abstract: get("summary"), source: "arxiv", type: "preprint",
+      primaryClass: e.match(/<arxiv:primary_category[^>]*\bterm="([^"]+)"/)?.[1] || null,
+    });
+  }
+  return entries;
+}
+
+// One `all:` clause per word, joined with AND. Sending the words as one value
+// makes arXiv OR them (checked live).
+export function arxivTextSearchQuery(query) {
+  return String(query || "").split(/\s+/).map((t) => t.replace(/["()]/g, "")).filter(Boolean).slice(0, 10)
+    .map((t) => `all:${encodeURIComponent(t)}`).join("+AND+");
+}
+
+async function openalex(q) {
+  const filter = [
+    q.yearFrom && `from_publication_date:${q.yearFrom}-01-01`,
+    q.yearTo && `to_publication_date:${q.yearTo}-12-31`,
+    q.type && `type:${OPENALEX_TYPE[q.type]}`,
+    q.openAccess && "is_oa:true",
+  ].filter(Boolean).join(",");
+  const sort = { relevance: "relevance_score:desc", citations: "cited_by_count:desc", newest: "publication_date:desc" }[q.sort];
+  const params = new URLSearchParams({ search: q.query, "per-page": PAGE_SIZE, page: q.page, sort, mailto: process.env.OPENALEX_MAILTO || "hello@concord-os.org" });
+  if (filter) params.set("filter", filter);
+  const data = await cachedFetchJson(`https://api.openalex.org/works?${params}`, { ttlMs: TTL_MS, timeoutMs: TIMEOUT_MS });
+  if (!Array.isArray(data?.results)) throw new Error("empty answer");
+  return { works: data.results.map(mapOpenAlexWork), total: data.meta?.count ?? null, ignored: [] };
+}
+
+async function crossref(q) {
+  const filter = [
+    q.yearFrom && `from-pub-date:${q.yearFrom}`,
+    q.yearTo && `until-pub-date:${q.yearTo}`,
+    q.type && CROSSREF_TYPE[q.type] && `type:${CROSSREF_TYPE[q.type]}`,
+  ].filter(Boolean).join(",");
+  const sort = { relevance: "relevance", citations: "is-referenced-by-count", newest: "published" }[q.sort];
+  const params = new URLSearchParams({ "query.bibliographic": q.query, rows: PAGE_SIZE, offset: (q.page - 1) * PAGE_SIZE, sort, order: "desc" });
+  if (filter) params.set("filter", filter);
+  const data = await cachedFetchJson(`https://api.crossref.org/works?${params}`, { ttlMs: TTL_MS, timeoutMs: TIMEOUT_MS, opts: { headers: { "User-Agent": UA } } });
+  if (!Array.isArray(data?.message?.items)) throw new Error("empty answer");
+  return {
+    works: data.message.items.map(mapCrossrefWork).filter(Boolean),
+    total: data.message["total-results"] ?? null,
+    ignored: [q.openAccess && "openAccess", q.type && !CROSSREF_TYPE[q.type] && "type"].filter(Boolean),
+  };
+}
+
+async function arxiv(q) {
+  if (!hasSource(ARXIV_CACHE)) {
+    registerSource(ARXIV_CACHE, { ttlMs: TTL_MS, maxKeys: 200, breaker: false, license: "public", fetcher: () => { throw new Error("per-call fetcher required"); } });
+  }
+  const years = q.yearFrom || q.yearTo ? `+AND+submittedDate:[${q.yearFrom || 1991}01010000+TO+${q.yearTo || 9999}12312359]` : "";
+  const url = `https://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(q.query)}${years}&start=${(q.page - 1) * PAGE_SIZE}&max_results=${PAGE_SIZE}&sortBy=${q.sort === "newest" ? "submittedDate" : "relevance"}&sortOrder=descending`;
+  const xml = await getOrThrow(ARXIV_CACHE, url, {
+    ttlMs: TTL_MS, allowStale: false,
+    fetcher: async () => {
+      const r = await fetchPublicUrl(url, { headers: { "User-Agent": UA }, timeoutMs: TIMEOUT_MS });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const text = await r.text();
+      if (!text.includes("<feed")) throw new Error("empty answer");
+      return text;
+    },
+  });
+  const total = Number(xml.match(/<opensearch:totalResults[^>]*>(\d+)</)?.[1]);
+  return {
+    works: mapArxivWork(xml).filter((w) => w.title),
+    total: Number.isFinite(total) ? total : null,
+    ignored: [q.sort === "citations" && "sort", q.type && q.type !== "preprint" && "type"].filter(Boolean),
+  };
+}
+
+const ENGINE = { openalex, crossref, arxiv };
+
+const yearOf = (v) => {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1000 && n <= 2999 ? n : NaN;
+};
+
+/** Search. Resolves to { ok: true, … } or { ok: false, reason, error }. */
+export async function searchWorks(params = {}) {
+  const query = String(params.query || "").replace(/\s+/g, " ").trim();
+  const bad = (error) => ({ ok: false, reason: "invalid", error });
+  if (query.length < 2) return bad("Type at least two letters to search.");
+  if (query.length > 300) return bad("That search is too long. Keep it under 300 letters.");
+  const yearFrom = yearOf(params.yearFrom);
+  const yearTo = yearOf(params.yearTo);
+  if (Number.isNaN(yearFrom) || Number.isNaN(yearTo)) return bad("Years need four digits, like 2020.");
+  if (yearFrom && yearTo && yearFrom > yearTo) return bad("The first year has to come before the last one.");
+  const q = {
+    query, yearFrom, yearTo,
+    type: SEARCH_TYPES.includes(params.type) ? params.type : null,
+    openAccess: params.openAccess === true,
+    sort: SEARCH_SORTS.includes(params.sort) ? params.sort : "relevance",
+    page: Math.min(Math.max(Math.trunc(Number(params.page)) || 1, 1), MAX_PAGE),
+  };
+  const asked = SEARCH_SOURCES.includes(params.source) ? params.source : "openalex";
+  // Later pages must come from the source that gave the first one, or the list
+  // would repeat and skip; the caller passes that source back.
+  const order = asked === "openalex" && q.page === 1 ? ["openalex", "crossref"] : [asked];
+  for (const source of order) {
+    try {
+      const { works, total, ignored } = await ENGINE[source](q);
+      return { ok: true, result: {
+        query, source, sourceName: SOURCE_NAMES[source], page: q.page, total, ignored,
+        note: source === asked ? null : `${SOURCE_NAMES[asked]} isn't answering, so these come from ${SOURCE_NAMES[source]}.`,
+        hasMore: q.page < MAX_PAGE && works.length > 0 && (total === null ? works.length >= PAGE_SIZE : q.page * PAGE_SIZE < total),
+        results: works,
+      } };
+    } catch { /* try the next source */ }
+  }
+  const names = order.map((s) => SOURCE_NAMES[s]).join(" and ");
+  return { ok: false, reason: "source_down", error: `${names} ${order.length > 1 ? "aren't" : "isn't"} answering right now. Try again in a minute.` };
+}
+
+/** Drop cached searches (used by tests). */
+export function clearSearchCache() {
+  if (hasSource(ARXIV_CACHE)) clearSource(ARXIV_CACHE);
+}

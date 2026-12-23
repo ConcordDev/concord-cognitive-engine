@@ -53,8 +53,9 @@ function fmtUptime(s?: number): string {
 
 export function deriveHealthBadge(data: HealthPayload | undefined, isError: boolean): HealthBadge {
   const h = data?.health;
-  const reachable = !isError && !!h;
-  if (!reachable) {
+  // A payload with no brains block says nothing about the brains, so claim nothing.
+  const reachable = !isError && !!h?.brains;
+  if (!reachable || !h) {
     return {
       tone: 'dim', label: 'Status unknown',
       brainLabel: '—', brainTitle: 'Brain status unavailable',

@@ -1,5 +1,7 @@
 # Engineering dossier
 
+**Update 2026-12-22:** the bolt (AISC J3), column (AISC E3) and wall (bending, shear, ASCE 7 wind) calcs and the transformer ladder are corrected and pinned to the published values. The findings below about them describe the 2026 walkthrough, not the current code.
+
 **Readiness tier: Not ready.** The beam solver, tolerance stack, BOM roll-up, DC circuit and flow solvers give right answers, but three structural calcs give unsafe answers with no warning (bolt shear about 1.8 times too high, column capacity about 10 times too high, concrete wall about 20 times too safe), the 3D view crashes the whole lens on any browser without WebGL (Engineering after every Run FEA, Robotics as soon as a URDF is pasted), and the thermal and wind checks fail with "lens failed".
 **To reach Developing:** correct or withdraw the bolt, column, wall and transformer calcs; a limits line on every result ("Not checked or sealed by a licensed engineer"); a 2D fallback so no browser crashes the lens; thermal and wind checks that run; units on every number. Then a second walk.
 
