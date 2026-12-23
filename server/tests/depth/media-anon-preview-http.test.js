@@ -49,7 +49,8 @@ function wav(seconds, rate = 8000) {
   h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(data.length, 40);
   return Buffer.concat([h, data]);
 }
-const mp3 = (n) => Buffer.concat([Buffer.from("ID3"), Buffer.from([4, 0, 0, 0, 0, 0, 0]), crypto.randomBytes(n - 10)]);
+// Random payload with no 0xFF, so it can never contain an MP3 frame header by chance.
+const mp3 = (n) => Buffer.concat([Buffer.from("ID3"), Buffer.from([4, 0, 0, 0, 0, 0, 0]), crypto.randomBytes(n - 10).map((b) => (b === 0xff ? 0 : b))]);
 
 before(async () => {
   const t = await load();

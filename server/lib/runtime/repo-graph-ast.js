@@ -16,16 +16,6 @@ function edgesTableReady(db) {
   }
 }
 
-function insertEdge(db, repoRoot, fromRef, toRef, edgeKind, meta = null) {
-  if (!edgesTableReady(db)) return;
-  try {
-    db.prepare(`
-      INSERT OR IGNORE INTO runtime_repo_edges (repo_root, from_ref, to_ref, edge_kind, meta_json, indexed_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(repoRoot, fromRef, toRef, edgeKind, meta ? JSON.stringify(meta) : null, Math.floor(Date.now() / 1000));
-  } catch { /* best effort */ }
-}
-
 function walkAst(node, visitors) {
   if (!node || typeof node !== "object") return;
   for (const [kind, fn] of Object.entries(visitors)) {
@@ -86,6 +76,14 @@ export function indexAstLayer(db, repoRoot, filePaths = []) {
       (repo_root, file_path, symbol_kind, symbol_name, line_number, imports_json, indexed_at)
     VALUES (?, ?, ?, ?, ?, NULL, ?)
   `);
+  // One prepared statement for the whole run, as in repo-graph.js: a table
+  // lookup and a prepare per edge made each index hold the event loop for seconds.
+  const insertEdge = edgesTableReady(db)
+    ? db.prepare(`
+        INSERT OR IGNORE INTO runtime_repo_edges (repo_root, from_ref, to_ref, edge_kind, meta_json, indexed_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `)
+    : null;
   const ts = Math.floor(Date.now() / 1000);
 
   for (const filePath of files) {
@@ -103,7 +101,9 @@ export function indexAstLayer(db, repoRoot, filePaths = []) {
       symbolCount++;
     }
     for (const call of calls) {
-      insertEdge(db, root, rel, `symbol:${call.name}`, "call", { line: call.line });
+      try {
+        insertEdge?.run(root, rel, `symbol:${call.name}`, "call", JSON.stringify({ line: call.line }), ts);
+      } catch { /* best effort */ }
       callEdges++;
     }
   }

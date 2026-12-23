@@ -96,7 +96,7 @@ export default function GoalsLensPage() {
   return (
     <LensShell lensId="goals" asMain={false}>
       <DepthBadge lensId="goals" size="sm" className="ml-2" />
-      <div data-lens-theme="goals" className="px-8 pt-4 pb-6">
+      <div data-lens-theme="goals" className="px-8 pt-4 pb-20 md:pb-6">
         {/* FIX-goals-009 leg 1: the New goal action is position:fixed, so
             its DOM position is free — it mounts FIRST in the page content
             so a keyboard user reaches it first inside <main>, instead of
