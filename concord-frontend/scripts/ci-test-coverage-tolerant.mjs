@@ -84,7 +84,8 @@ function run() {
   return new Promise((resolve) => {
     const child = spawn(
       "npx",
-      ["vitest", "run", "--coverage", "--exclude=**/tests/smoke/**"],
+      // extra arguments (CI passes --shard and the blob reporter) go straight to vitest
+      ["vitest", "run", "--coverage", "--exclude=**/tests/smoke/**", ...process.argv.slice(2)],
       { stdio: ["inherit", "pipe", "pipe"], shell: false },
     );
     let out = "";
