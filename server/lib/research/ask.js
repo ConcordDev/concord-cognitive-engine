@@ -86,8 +86,8 @@ export function passagesFor(db, me, question, refs, highlights) {
     per.set(id, (per.get(id) || 0) + 1); found.push({ n: found.length + 1, referenceId: id, title: byId.get(id).title, page, text, from });
   };
   for (const r of rows.slice(0, 60)) { if (found.length >= LIMIT.papers - 4) break; add(r.id, r.page, r.body, "page"); }
-  for (const p of findPassages(question, refs, highlights, 12)) add(p.referenceId, p.page, p.quote, p.from);
-  for (const r of rows) add(r.id, r.page, r.body, "page");
+  for (const p of findPassages(question, refs, highlights, 12)) { add(p.referenceId, p.page, p.quote, p.from); }
+  for (const r of rows) { add(r.id, r.page, r.body, "page"); }
   return found;
 }
 

@@ -78,8 +78,8 @@ export function spawnArtifact(db, { artifact, ownerId, worldId = null, position 
   // Existing spawn for this artifact in this world? Blueprint meta is
   // the binding (designId+revision); building row is the placement.
   const existing = db.prepare(
-    "SELECT wb.id AS building_id, wb.blueprint_dtu_id, d.body_json FROM world_buildings wb "
-    + "LEFT JOIN dtus d ON d.id = wb.blueprint_dtu_id WHERE wb.world_id = ?",
+    `SELECT wb.id AS building_id, wb.blueprint_dtu_id, d.body_json FROM world_buildings wb
+     LEFT JOIN dtus d ON d.id = wb.blueprint_dtu_id WHERE wb.world_id = ?`,
   ).all(world).find((row) => {
     try {
       const meta = JSON.parse(row.body_json || "{}")?.meta;
