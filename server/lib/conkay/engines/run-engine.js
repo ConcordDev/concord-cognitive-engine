@@ -27,6 +27,7 @@ import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getEngine } from "./manifest.js";
+import { resolveRpcEndpoint, runRemoteEngine } from "./rpc.js";
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_STDOUT_BYTES = 8 * 1024 * 1024;
@@ -198,7 +199,9 @@ export async function runProcessKernel(entry, op, request, opts = {}) {
         failures: [String(out.spawnError.message)] });
     }
     if (out.code !== 0) {
-      const firstLine = (out.stderr || "").split("\n").find((l) => l.trim())?.trim() || `exit ${out.code}`;
+      const said = (out.stderr || "").split("\n").filter((l) => l.trim());
+      // a Python crash says what went wrong on its last line, not its first
+      const firstLine = (/^Traceback /.test(said[0] || "") ? said.at(-1) : said[0])?.trim() || `exit ${out.code}`;
       return done({ status: "FAIL", reason: `engine_failed:${entry.id}:${firstLine}`,
         failures: [firstLine] });
     }
@@ -237,7 +240,10 @@ export async function runEngine(engineId, op, request, opts = {}) {
   if (!opts.fresh && cache.has(key)) {
     return { ...cache.get(key), cached: true };
   }
-  const result = await runProcessKernel(entry, op, request, opts);
+  const env = opts.env ?? process.env;
+  // Not installed here, but another machine is set up to run it (engines/rpc.js).
+  const remote = !resolveEngineBinary(entry, env) && resolveRpcEndpoint(engineId, env);
+  const result = remote ? await runRemoteEngine(engineId, op, request, opts) : await runProcessKernel(entry, op, request, opts);
   if (result.status === "PASS") cache.set(key, result);
   return result;
 }

@@ -14,6 +14,8 @@ import { AlertTriangle, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp, 
 import { cn } from '@/lib/utils';
 import type { BuildCheck, BuildParameter, BuildPart, BuildReport, BuildSizing, BuildUncertainty, PartStatus, UncertaintyProbability, UncertaintyRun } from '@/lib/conkay/build-report';
 import { parseNumberText } from '@/lib/conkay/field-units';
+import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
+import { BuiltIt, MakeIt } from './BuildMakePanel';
 import { passGateForReport, type ReportGate } from '@/lib/conkay/proving-ground';
 
 export type BuildEdit = { id: string; value: string };
@@ -48,7 +50,7 @@ function PartRow({ p, depth, mass, status, selected, onSelect }: { p: BuildPart;
   );
 }
 
-function Section({ title, count, open: start, children, testId }: { title: string; count: number; open: boolean; children: React.ReactNode; testId: string }) {
+function Section({ title, count, open: start, children, testId }: { title: string; count?: number; open: boolean; children: React.ReactNode; testId: string }) {
   const [open, setOpen] = useState(start);
   return (
     <div className="border-t border-[color:var(--ws-line)]" data-testid={testId}>
@@ -271,7 +273,9 @@ function UncertaintyPanel({ busy, onRun }: { busy: boolean; onRun: (o: Uncertain
   );
 }
 
-export function BuildReportCard({ report, title, onClose, className, selected = null, onSelect, onEdit, onSize, onUncertainty, lastSizing, busy = false, stepHref }: {
+export function BuildReportCard({ report, title, onClose, className, selected = null, onSelect, onEdit, onSize, onUncertainty, lastSizing, busy = false, stepHref, buildId, onCorrected }: {
+  /** The saved build: with it, how to make it and what the real one measured. */
+  buildId?: string; onCorrected?: (artifact: ChatArtifact) => void;
   /** How sure every check is (Monte Carlo on the server; read-only). */
   onUncertainty?: (o: UncertaintyOptions) => Promise<UncertaintyResult>;
   onSize?: (variables: SizeVariable[]) => Promise<SizeResult>;
@@ -286,6 +290,7 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
   const mass = new Map(report.masses.map((m) => [m.id, m.mass]));
   const tone = report.verdict === 'fails' ? 'text-[color:var(--ws-bad,#f87171)]' : report.verdict === 'passes_checked' ? 'text-[color:var(--ws-go)]' : 'text-[color:var(--ws-amber)]'; // 'mismatch' headline: amber, like its stamp
   const params = report.parameters || [];
+  const revision = `${report.headline}|${params.map((p) => `${p.id}=${p.value}`).join('|')}`;
   const partIds = new Set(Object.keys(report.partStatus || {}));
   const findPart = (ps: BuildPart[]): BuildPart | null => { for (const p of ps) { if (p.id === selected) return p; const k = findPart(p.children); if (k) return k; } return null; };
   const sel = selected ? findPart(report.parts) : null;
@@ -344,6 +349,27 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
         ) : onSelect && partIds.size ? (
           <p className="border-t border-[color:var(--ws-line)] px-3 py-1.5 text-[10.5px] text-[color:var(--ws-faint)]">Pick a part (in the model or under Parts) to see its checks and change it.</p>
         ) : null}
+        {report.repair && (report.repair.changes.length > 0 || !report.repair.solved) ? (
+          <div className="border-t border-[color:var(--ws-line)] px-3 py-2" data-testid="build-repair">
+            <p className="font-medium text-[color:var(--ws-text)]">{report.repair.solved ? 'Kay fixed what the solvers found' : 'What still stands in the way'}</p>
+            {!report.repair.solved && report.repair.blocker ? <p className="mt-1 text-[color:var(--ws-amber)]">{report.repair.blocker}</p> : null}
+            {!report.repair.solved ? <ul className="mt-1 list-disc space-y-0.5 pl-4">{report.repair.remaining.slice(0, 6).map((t) => <li key={t}>{t}</li>)}</ul> : null}
+            {report.repair.changes.length ? <><p className="mt-1.5 text-[color:var(--ws-faint)]">Changed</p><ul className="list-disc space-y-0.5 pl-4">{report.repair.changes.slice(0, 10).map((t, i) => <li key={i}>{t}</li>)}</ul></> : null}
+          </div>
+        ) : null}
+        {report.deepCheck ? (
+          <div className="border-t border-[color:var(--ws-line)] px-3 py-2" data-testid="build-deep-check">
+            <p className="font-medium text-[color:var(--ws-text)]">Stress in the real solids{report.deepCheck.engine && report.deepCheck.status === 'done' ? <span className="font-normal text-[color:var(--ws-faint)]"> · {report.deepCheck.engine}</span> : null}</p>
+            {report.deepCheck.status !== 'done' ? <p className="mt-0.5">Not run: {report.deepCheck.reason}</p> : null}
+            {report.deepCheck.status === 'done' ? (report.deepCheck.frames ?? []).map((f, i) => (
+              <div key={i} className="mt-0.5">
+                <p>{f.reason ? `${f.name}: not run, ${f.reason}` : `${f.name}: solved on ${(f.elements ?? 0).toLocaleString('en-US')} elements in ${f.seconds} s`}</p>
+                {(f.notes ?? []).map((t, k) => <p key={k} className="mt-0.5 flex gap-1.5"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[color:var(--ws-amber)]" aria-hidden />{t}</p>)}
+              </div>
+            )) : null}
+            {report.deepCheck.status === 'done' && report.deepCheck.assumes ? <p className="mt-0.5 text-[10.5px] text-[color:var(--ws-faint)]">Assumes {report.deepCheck.assumes}.</p> : null}
+          </div>
+        ) : null}
         {report.questions.length > 0 && (
           <div className="border-t border-[color:var(--ws-line)] px-3 py-2" data-testid="build-questions">
             {report.questions.map((q) => (
@@ -369,6 +395,16 @@ export function BuildReportCard({ report, title, onClose, className, selected = 
           <Section title="How sure is it?" count={report.checked.length} open={false} testId="build-uncertainty-section">
             <UncertaintyPanel key={params.map((p) => `${p.id}=${p.value}`).join('|')} busy={busy} onRun={onUncertainty} />
           </Section>
+        ) : null}
+        {buildId ? (
+          <>
+            <Section title="Make it" open={false} testId="build-make-section">
+              <MakeIt key={revision} buildId={buildId} />
+            </Section>
+            <Section title="I built it" open={false} testId="build-measure-section">
+              <BuiltIt key={revision} buildId={buildId} onCorrected={onCorrected} />
+            </Section>
+          </>
         ) : null}
         <Section title="Checked" count={report.checked.length} open={!sel} testId="build-checked">
           <CheckList checks={report.checked} />

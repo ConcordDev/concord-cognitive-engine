@@ -156,3 +156,19 @@ test("host: a caller's queue budget is bounded (CodeQL resource exhaustion)", ()
   assert.equal(clampQueueTimeout(undefined), 120_000);
   assert.equal(clampQueueTimeout(Number.NaN), 120_000);
 });
+
+test("one shared URL serves every engine; runEngine uses it only when the engine is not installed here", async () => {
+  const { runEngine } = await import("../../../lib/conkay/engines/run-engine.js");
+  const { remoteEngines } = await import("../../../lib/conkay/engines/rpc.js");
+  const shared = { CONKAY_ENGINE_RPC_URL: baseUrl, CONKAY_ENGINE_RPC_TOKEN: TOKEN };
+  assert.equal(resolveRpcEndpoint("rpc-fixture", shared), baseUrl);
+  const here = await runEngine("rpc-fixture", "double", { x: 4 }, { env: shared, fresh: true });
+  assert.deepEqual([here.outputs.y, here.via], [8, undefined], "installed here: run here");
+  const away = await runEngine("rpc-fixture", "double", { x: 5 }, { env: { ...shared, RPC_FIXTURE_BIN: "/nowhere/bin" }, fresh: true });
+  assert.deepEqual([away.outputs.y, away.via], [10, "engine-rpc"], "not installed here: the other machine");
+  const fleet = await remoteEngines(shared);
+  assert.deepEqual([fleet.reachable, [...fleet.engines]], [true, ["rpc-fixture"]]);
+  const unauthorized = await fetch(new URL("/engines", baseUrl));
+  assert.equal(unauthorized.status, 401);
+  assert.deepEqual((await remoteEngines({})).configured, false);
+});
