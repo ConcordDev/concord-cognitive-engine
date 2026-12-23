@@ -9,6 +9,7 @@
  */
 
 import { RailAccount } from './RailAccount';
+import { AppDrawer } from './AppDrawer';
 import { useState, useEffect, useMemo, useCallback, useRef, memo } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -54,12 +55,12 @@ function coreActiveClasses(color: string): { top: string; sub: string } {
   return CORE_COLOR_ACTIVE[color] ?? DEFAULT_CORE_ACTIVE;
 }
 
-/**
- * `mobileOnly`: the desktop shows the Rail (Rail.tsx) instead, so this
- * drawer stays below lg. Without it (tests, older callers) it is the
- * desktop sidebar too.
- */
-export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
+export function Sidebar({ launcher = false }: { launcher?: boolean } = {}) {
+  if (launcher) return <AppDrawer><Directory embedded /></AppDrawer>;
+  return <Directory />;
+}
+
+function Directory({ embedded = false }: { embedded?: boolean }) {
   const pathname = usePathname();
   const {
     sidebarCollapsed, setSidebarCollapsed,
@@ -78,8 +79,8 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
 
   // Close mobile sidebar on route change
   useEffect(() => {
-    setSidebarOpen(false);
-  }, [pathname, setSidebarOpen]);
+    if (!embedded) setSidebarOpen(false);
+  }, [pathname, setSidebarOpen, embedded]);
 
   // Auto-expand the category of the currently active lens
   useEffect(() => {
@@ -122,6 +123,7 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
       // field or panel belongs to that lens, and must not fold up the person's navigation.
       const inSidebar = !!(e.target instanceof Node && asideRef.current?.contains(e.target));
       if (expandedCore && inSidebar) {
+        e.preventDefault();
         const id = expandedCore;
         setExpandedCore(null);
         requestAnimationFrame(() => {
@@ -152,7 +154,7 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
   return (
     <>
       {/* Mobile overlay */}
-      {sidebarOpen && (
+      {!embedded && sidebarOpen && (
         <div
           className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
@@ -170,17 +172,16 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
         role="navigation"
         aria-label="Main navigation"
         data-testid="sidebar"
-        className={`
+        className={embedded ? 'flex min-h-0 flex-col' : `
           fixed left-0 top-0 h-screen bg-lattice-surface border-r border-lattice-border z-50
           transition-all duration-300 flex flex-col
           ${sidebarCollapsed ? 'lg:w-16' : 'lg:w-64'}
           ${sidebarOpen ? 'w-72 translate-x-0' : 'w-72 -translate-x-full lg:translate-x-0'}
           ${sidebarOpen ? 'visible' : 'invisible lg:visible'}
-          ${mobileOnly ? 'lg:hidden' : ''}
         `}
       >
         {/* Logo */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-transparent bg-gradient-to-r from-neon-blue/20 via-neon-purple/10 to-transparent bg-[length:100%_1px] bg-bottom bg-no-repeat">
+        {!embedded && <div className="h-16 flex items-center justify-between px-4 border-b border-transparent bg-gradient-to-r from-neon-blue/20 via-neon-purple/10 to-transparent bg-[length:100%_1px] bg-bottom bg-no-repeat">
           <Link href="/" className="flex items-center gap-2" aria-label="Go to dashboard">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={28} height={28} className="rounded-full brand-glow" />
@@ -210,17 +211,17 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
           >
             <X className="w-5 h-5" />
           </button>
-        </div>
+        </div>}
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-4 px-2 no-scrollbar" aria-label="Lens navigation">
           {/* Dashboard link */}
           <div className="mb-4">
             <Link
-              href="/"
+              href="/hub"
               className={cn(
                 'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all',
-                pathname === '/'
+                pathname === '/' || (embedded && pathname === '/hub')
                   ? 'bg-neon-blue/20 text-neon-blue'
                   : 'text-gray-400 hover:bg-lattice-elevated hover:text-white',
                 !showLabel && 'justify-center'
@@ -229,7 +230,7 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
             >
               <Home className="w-5 h-5 flex-shrink-0" />
               {showLabel && (
-                <span className="text-sm font-medium truncate">Dashboard</span>
+                <span className="text-sm font-medium truncate">{embedded ? 'Home' : 'Dashboard'}</span>
               )}
             </Link>
           </div>
@@ -293,7 +294,7 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
           )}
 
           {/* Hub Link */}
-          <div className="mb-4">
+          {!embedded && <div className="mb-4">
             <Link
               href="/hub"
               className={cn(
@@ -310,7 +311,7 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
                 <span className="text-sm font-medium truncate">Lens Hub</span>
               )}
             </Link>
-          </div>
+          </div>}
 
           {/* System Pages */}
           {showLabel && (
@@ -376,11 +377,13 @@ export function Sidebar({ mobileOnly = false }: { mobileOnly?: boolean } = {}) {
           )}
         </nav>
 
-        {/* Footer — search, notifications, theme, sessions, account (the
-            Topbar is hidden on desktop; these live on the rail). */}
-        <div className={cn('border-t border-lattice-border', showLabel ? 'p-3' : 'flex justify-center py-3')}>
-          <RailAccount expanded={showLabel} />
-        </div>
+        {embedded ? (
+          <Link href="/settings" className="border-t border-lattice-border p-3">Settings</Link>
+        ) : (
+          <div className={cn('border-t border-lattice-border', showLabel ? 'p-3' : 'flex justify-center py-3')}>
+            <RailAccount expanded={showLabel} />
+          </div>
+        )}
       </aside>
     </>
   );

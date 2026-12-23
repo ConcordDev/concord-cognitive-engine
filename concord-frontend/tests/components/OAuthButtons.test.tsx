@@ -21,11 +21,12 @@ describe('OAuthButtons', () => {
     });
   });
 
-  it('renders loading state initially', () => {
+  it('renders loading state until the provider choices arrive', async () => {
     render(<OAuthButtons />);
-    // Should show spinner while fetching providers
     const spinner = document.querySelector('.animate-spin');
     expect(spinner).not.toBeNull();
+    await screen.findByRole('button', { name: 'Continue with Google' });
+    expect(spinner).not.toBeInTheDocument();
   });
 
   it('renders Google button after providers load', async () => {
@@ -62,8 +63,9 @@ describe('OAuthButtons', () => {
     });
   });
 
-  it('click redirects to OAuth URL for Google', async () => {
-    render(<OAuthButtons />);
+  it('carries the guest destination to Google sign-in', async () => {
+    const from = '/lenses/research?paper=42#notes';
+    render(<OAuthButtons returnTo={from} />);
 
     await waitFor(() => {
       expect(screen.getByText(/google/i)).toBeDefined();
@@ -72,7 +74,7 @@ describe('OAuthButtons', () => {
     const googleButton = screen.getByText(/google/i).closest('button')!;
     fireEvent.click(googleButton);
 
-    expect(window.location.href).toContain('/api/auth/google');
+    expect(window.location.href).toContain(`/api/auth/google?from=${encodeURIComponent(from)}`);
   });
 
   it('click redirects to OAuth URL for Apple', async () => {

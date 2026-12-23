@@ -5,9 +5,8 @@ import { blockUnmockedApi, corsFulfill } from './_helpers';
  * GB-1536 §6d (e2e half) — "Enter means Enter", driven in a real
  * browser against the built app:
  *
- *   - Enter lands on /hub as a guest: normal shell, Log in / Sign up
- *     in the topbar (CB-1593 retired the separate guest banner). The
- *     click on Enter is not an action on the hub.
+ *   - Explore as a guest lands on /hub with Log in / Sign up in the
+ *     topbar. Choosing this link is not an action on the hub.
  *   - The removed screens (/explore, /onboarding, location) 308
  *     to /hub; brain-mode STAYS (founder ruling) as the one kept
  *     post-signup step, carrying the return-to.
@@ -38,20 +37,33 @@ test.describe('GB-1536 guest entry', () => {
     );
   });
 
-  test('Enter goes to signup; "Look around first" lands on /hub as a guest and stays there', async ({ page }) => {
+  test('Create a free account leads to signup; guest access lands on /hub and stays there', async ({ page }) => {
     await page.goto('/');
-    // CB-1593: the landing's Enter goes to the one signup form.
-    await expect(page.getByRole('link', { name: /enter/i }).first()).toHaveAttribute('href', '/register');
+    await expect(page.getByRole('link', { name: 'Create a free account' })).toHaveAttribute('href', '/register');
     await page.goto('/register');
-    // The guest door: a click followed by a client-side navigation. That click must not count
+    // The guest door: a click followed by a full navigation. That click must not count
     // as an action on the hub (it used to bounce every guest straight back to /register).
     await Promise.all([
       page.waitForURL(/\/hub$/, { waitUntil: 'domcontentloaded' }),
-      page.getByRole('link', { name: 'Look around first' }).click({ noWaitAfter: true }),
+      page.getByRole('link', { name: 'Explore as a guest' }).click({ noWaitAfter: true }),
     ]);
     await expect(page.getByRole('button', { name: 'Sign up' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Log in' }).first()).toBeVisible();
     await page.waitForTimeout(3000);
+    await expect(page).toHaveURL(/\/hub$/);
+  });
+
+  test('the mobile header and Apps gem open the same drawer, separately from Home', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/hub');
+    const menu = page.getByRole('button', { name: 'Open navigation menu' });
+    const drawer = page.getByRole('dialog', { name: 'Apps' });
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    await page.getByTestId('mobile-nav-gem').click();
+    await expect(drawer).toBeVisible();
     await expect(page).toHaveURL(/\/hub$/);
   });
 
@@ -139,7 +151,7 @@ test.describe('GB-1536 guest entry', () => {
     await expect(page).toHaveURL(/\/onboarding\/brain-mode\?from=/, { timeout: 30000 });
     // …and after the choice it hard-lands back exactly where the
     // guest was.
-    await page.getByRole('button', { name: /stay private|continue/i }).first().click();
+    await page.getByRole('button', { name: 'Return to Chem' }).click();
     await expect(page).toHaveURL(/\/lenses\/chem\?study=beam-1$/);
   });
 });

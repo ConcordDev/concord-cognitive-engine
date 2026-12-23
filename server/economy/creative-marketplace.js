@@ -15,6 +15,7 @@
  */
 
 import { randomUUID, createHash } from "crypto";
+import { alternativeMusicDenial } from "../lib/dtu-product.js";
 import { recordTransactionBatch, generateTxId } from "./ledger.js";
 import { PLATFORM_ACCOUNT_ID } from "./fees.js";
 import { assertPaidPurchaseAllowed } from "./money-gate.js";
@@ -220,6 +221,8 @@ export function publishArtifact(db, {
   ensureTierPricingColumn(db);
 
   if (!creatorId) return { ok: false, error: "missing_creator_id" };
+  const musicDenied = alternativeMusicDenial({ type });
+  if (musicDenied) return musicDenied;
   if (!type || !ARTIFACT_TYPES[type]) {
     return { ok: false, error: "invalid_artifact_type", validTypes: Object.keys(ARTIFACT_TYPES) };
   }
@@ -547,6 +550,8 @@ export function purchaseArtifact(db, {
   ).get(artifactId);
 
   if (!artifact) return { ok: false, error: "artifact_not_found_or_inactive" };
+  const musicDenied = alternativeMusicDenial(artifact);
+  if (musicDenied) return musicDenied;
   if (artifact.creator_id === buyerId) return { ok: false, error: "cannot_buy_own_artifact" };
 
   // ── Resolve tier + price ────────────────────────────────────────────

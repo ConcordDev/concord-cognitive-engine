@@ -42,31 +42,31 @@ export function CookieConsent() {
   return (
     <div
       style={{ zIndex: Z_INDEX.ACTION_REQUIRED }}
-      className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[60] animate-in slide-in-from-bottom sm:inset-x-auto sm:left-4 sm:bottom-20 sm:w-[22rem]"
+      className="shell-dark fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] sm:inset-x-auto sm:left-4 sm:bottom-20 sm:w-[22rem] lg:left-24"
     >
       {/* Phones: one slim row docked just above the bottom nav. From sm up it is
           the corner card, with its title. */}
-      <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-zinc-900/95 px-3 py-2 shadow-2xl backdrop-blur-lg sm:flex-col sm:items-stretch sm:p-4">
+      <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-[#11141cf5] px-3 py-2 shadow-2xl backdrop-blur-lg sm:flex-col sm:items-stretch sm:p-4">
         <div className="min-w-0 flex-1">
           <p className="hidden text-sm font-medium text-white/80 sm:block">Cookie Notice</p>
           <p className="text-xs leading-snug text-white/70 sm:mt-1">
             <span className="sm:hidden">Sign-in cookies only. No tracking. </span>
             <span className="hidden sm:inline">Only essential cookies, for signing in. No tracking, and we don&apos;t sell your data. </span>
-            <a href="/legal/privacy" className="whitespace-nowrap text-neon-cyan/80 underline hover:text-neon-cyan">
+            <a href="/legal/privacy" className="whitespace-nowrap text-[#ffebcf] underline hover:text-[#fff5e8]">
               Privacy Policy
             </a>
           </p>
         </div>
-        <div className="flex shrink-0 gap-2">
+        <div className="flex shrink-0 gap-2 sm:justify-end">
           <button
             onClick={reject}
-            className="min-h-11 rounded-lg border border-white/10 px-3 text-xs text-white/70 transition-colors hover:bg-white/5 hover:text-white sm:min-h-8"
+            className="min-h-11 rounded-xl border border-white/20 px-3 text-xs text-[#eeeef2] hover:bg-white/5 sm:min-h-9"
           >
             Reject
           </button>
           <button
             onClick={accept}
-            className="min-h-11 rounded-lg bg-neon-cyan px-3 text-xs font-medium text-black transition-colors hover:bg-neon-cyan/90 sm:min-h-8 sm:px-4"
+            className="min-h-11 rounded-xl bg-[#ffebcf] px-3 text-xs font-medium text-[#21170e] hover:bg-[#fff5e8] sm:min-h-9 sm:px-4"
           >
             Accept
           </button>

@@ -65,6 +65,25 @@ describe('guest backstop without a user gesture', () => {
     expect(hasUserActivation()).toBe(true);
   });
 
+  it('a background POST during shell navigation stays blocked without hijacking the route', async () => {
+    setActivation(true);
+    const nav = document.createElement('nav');
+    nav.dataset.appNavigation = '';
+    const link = nav.appendChild(document.createElement('a'));
+    document.body.appendChild(nav);
+    try {
+      for (const event of [new Event('pointerdown'), new KeyboardEvent('keydown', { key: 'Enter' })]) {
+        window.dispatchEvent(new Event('pointerdown'));
+        expect(hasUserActivation()).toBe(true);
+        link.dispatchEvent(event);
+        await expect(api.post('/api/some/write', {}, { adapter: okAdapter })).rejects.toBeInstanceOf(GuestActionBlocked);
+        expect(opener).not.toHaveBeenCalled();
+      }
+    } finally {
+      nav.remove();
+    }
+  });
+
   it('a background guest POST is refused without opening the modal or a network-error toast', async () => {
     setActivation(false);
     await expect(api.post('/api/some/write', { a: 1 }, { adapter: okAdapter })).rejects.toBeInstanceOf(GuestActionBlocked);

@@ -82,7 +82,13 @@ test("every DTU-shaped table created in the codebase is registered (no silent dr
 });
 
 test("local-only DTU-named tables are a pinned, reviewed list and never substrate", () => {
-  assert.deepEqual([...LOCAL_ONLY_DTU_NAMED_TABLES], ["starter_material_dtu_copies"]);
+  assert.deepEqual([...LOCAL_ONLY_DTU_NAMED_TABLES], [
+    "starter_material_dtu_copies",
+    // Reviewed music (migrations 546, 547): reviews, sales, grants, private listening.
+    "dtu_product_reviews", "dtu_product_decisions", "dtu_music_appeals",
+    "dtu_music_receipts", "dtu_music_grants",
+    "dtu_music_positions", "dtu_music_participants", "dtu_music_use_days",
+  ]);
   assert.ok(Object.isFrozen(LOCAL_ONLY_DTU_NAMED_TABLES));
   const created = collectCreatedTables(SERVER_DIR);
   for (const t of LOCAL_ONLY_DTU_NAMED_TABLES) {

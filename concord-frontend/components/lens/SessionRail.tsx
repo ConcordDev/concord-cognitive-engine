@@ -14,7 +14,7 @@ import { GitBranch, RefreshCw, AlertTriangle, Play, Pause, CheckCircle2, XCircle
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
-interface SessionRow {
+export interface SessionRow {
   id: string;
   lensId: string;
   title: string | null;
@@ -65,10 +65,11 @@ export interface SessionRailProps {
   hideWhenEmpty?: boolean;
   /** Called when a row is clicked. The lens can route to that session. */
   onSelect?: (sessionId: string, row: SessionRow) => void;
+  renderSessions?: (sessions: SessionRow[], refresh: () => void, error: string | null) => React.ReactNode;
   className?: string;
 }
 
-export function SessionRail({ lensId, status, limit = 12, hideWhenEmpty = true, onSelect, className }: SessionRailProps) {
+export function SessionRail({ lensId, status, limit = 12, hideWhenEmpty = true, onSelect, renderSessions, className }: SessionRailProps) {
   const [rows, setRows] = useState<SessionRow[]>([]);
   const [pausedRows, setPausedRows] = useState<SessionRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,11 +100,8 @@ export function SessionRail({ lensId, status, limit = 12, hideWhenEmpty = true, 
         : [];
       setRows(dedupedOpen);
       setPausedRows(dedupedPaused);
-      const openErr = openR && !openR.ok ? openR.reason || 'fetch_failed' : null;
-      const pausedErr = pausedR && !pausedR.ok ? pausedR.reason || 'fetch_failed' : null;
-      if (dedupedOpen.length === 0 && dedupedPaused.length === 0) {
-        setError(openErr || pausedErr || null);
-      }
+      const failed = [openR, pausedR].find((result) => !result?.ok);
+      if (failed !== undefined) setError(failed?.reason || 'Could not load all sessions.');
     }
     setLoading(false);
   }, [lensId, status, limit]);
@@ -111,6 +109,7 @@ export function SessionRail({ lensId, status, limit = 12, hideWhenEmpty = true, 
   useEffect(() => { void fetchData(); }, [fetchData]);
 
   const combined = [...rows, ...pausedRows].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, limit);
+  if (renderSessions) return renderSessions(combined, fetchData, error);
 
   // A hide-when-empty rail must stay hidden until its first read settles.
   // Rendering the shell while loading made the "Open sessions" header

@@ -155,7 +155,7 @@ test("a listener that throws never breaks the build", async () => {
 // ── Step 1: a build you can work on ──────────────────────────────────────────
 import Database from "better-sqlite3";
 import { up as migrate518 } from "../migrations/518_conkay_builds.js";
-import { saveBuild, editBuild, loadBuild } from "../lib/conkay/build/index.js";
+import { saveBuild, editBuild, loadBuild, listBuilds } from "../lib/conkay/build/index.js";
 import { listParameters, applyEdits } from "../lib/conkay/build/edit.js";
 
 async function savedShelf() {
@@ -166,6 +166,17 @@ async function savedShelf() {
   const id = saveBuild(db, { userId: "u1", brief: "a 3 ft pine shelf for 72 lb", answers: [], result: r });
   return { db, id, r };
 }
+
+test("saved builds list by name and verdict, newest first, and only the person's own", async () => {
+  const { db, id, r } = await savedShelf();
+  saveBuild(db, { userId: "u1", brief: "a stool", answers: [], result: { ok: false } }); // never got a plan
+  saveBuild(db, { userId: "u2", brief: "not yours", answers: [], result: r });
+  const mine = listBuilds(db, "u1");
+  assert.equal(mine.length, 2);
+  assert.deepEqual({ ...mine.find((b) => b.id === id), updatedAt: 0 }, { id, name: r.ir.design.name, brief: "a 3 ft pine shelf for 72 lb", headline: r.report.headline, status: r.report.verdict, updatedAt: 0 });
+  const failed = mine.find((b) => b.id !== id);
+  assert.deepEqual([failed.name, failed.headline, failed.status], [null, null, "failed"]);
+});
 
 test("a build lists what can be edited, in the units it was written in, and colours its parts", async () => {
   const { r } = await savedShelf();
@@ -286,4 +297,12 @@ test("a reply that never becomes JSON fails honestly and names a cut-off", async
 test("an unmatched brace in prose doesn't hide the plan after it", () => {
   const text = `Sure { here it is:\n${JSON.stringify(goodPlan())}`;
   assert.ok(extractJson(text).ir);
+});
+
+test("a tube wall that buckles marks its part as failing, not just the frame", async () => {
+  const { partStatuses } = await import("../lib/conkay/build/report.js");
+  const nodes = new Map([["ASM", { id: "ASM", props: { frameModel: { members: [{ id: "RAIL_1", part: "RAIL" }] } } }], ["RAIL", { id: "RAIL", geometry: {} }]]);
+  const rows = [{ target: "ASM", check: "bump: RAIL_1 von Mises ≤ Fy / 1.5", pass: true }, { target: "ASM", check: "bump: RAIL_1 thin-wall local buckling ≤ σcr / 1.5", pass: false }];
+  assert.equal(partStatuses({ nodes, node: (id) => nodes.get(id) }, rows, []).RAIL, "fail");
+  assert.equal(rows[1].part, "RAIL");
 });

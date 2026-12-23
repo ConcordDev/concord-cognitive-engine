@@ -17,10 +17,52 @@
 // Registered from domains/music.js so the same anonymous-write guard applies.
 
 import crypto from "node:crypto";
+import { open } from "node:fs/promises";
 import { getMediaDTU, setMediaSaleTerms, grantMediaEntitlement } from "../lib/media-dtu.js";
 import { isQaUsername } from "../lib/qa-accounts.js";
+import { musicOffer, musicPilot, submitOffer, distribution, listeningReceipt, mayRemixMusic, artistReview, appealOffer, purchasedReleases } from "../lib/dtu-product.js";
 
 const mediaRecord = (STATE, id) => getMediaDTU(STATE, id)?.mediaDTU || null;
+
+export function currentMusicOffer(state, r) {
+  const sources = [];
+  for (const id of r.parents || []) {
+    const parent = state.musicLens?.releases.get(id);
+    if (!parent?.offerVersion || !parent.dtuId || parent.status !== "published") return null;
+    sources.push({ id, version: parent.offerVersion, dtuId: parent.dtuId, artistId: parent.artistId });
+  }
+  return musicOffer(r, id => mediaRecord(state, id), state.dtus.get(r.coverDtuId), sources);
+}
+
+export async function musicFilesAvailable(state, release) {
+  const files = release.tracks.map(t => mediaRecord(state, t.mediaId)?.storageRef?.artifactRef);
+  if (release.coverDtuId) files.push(state.dtus.get(release.coverDtuId)?.artifact);
+  try {
+    for (const ref of files) {
+      if (!ref?.diskPath) return false;
+      const file = await open(ref.diskPath, "r");
+      try {
+        const stat = await file.stat();
+        if (!stat.isFile() || !stat.size || stat.size !== ref.sizeBytes) return false;
+        const hash = crypto.createHash("sha256");
+        for await (const chunk of file.createReadStream({ autoClose: false })) hash.update(chunk);
+        if (`sha256:${hash.digest("hex")}` !== ref.hash) return false;
+      } finally { await file.close(); }
+    }
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT" || error.code === "EACCES") return false;
+    throw error;
+  }
+}
+
+export function musicAvailable(state, r) {
+  if (r?.status !== "published" || r.receiptOnly) return false;
+  if (!r.offerVersion) return !musicPilot();
+  const offer = currentMusicOffer(state, r);
+  return offer?.version === r.offerVersion && state.dtus.get(r.dtuId)?.marketplace?.listed === true &&
+    distribution(state.db, offer).status === "allow";
+}
 
 const TYPES = new Set(["single", "ep", "album"]);
 const STREAMING = new Set(["full", "preview"]);
@@ -123,9 +165,19 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
 
   // ── views ─────────────────────────────────────────────────────────────
   const owners = (s, releaseId) => s.releaseOwners.get(releaseId) || [];
-  const owns = (s, release, userId) => !!userId && (release.artistId === userId || owners(s, release.id).includes(userId));
+  const owns = (s, release, userId) => !!userId && (release.artistId === userId ||
+    (release.offerVersion ? !!listeningReceipt(STATE().db, release.id, userId) : owners(s, release.id).includes(userId)));
+  const available = r => musicAvailable(STATE(), r);
+  const readable = (s, r, me) => available(r) || (r?.status === "published" && owns(s, r, me));
+  const listenerRelease = (s, id, me) => {
+    const live = s.releases.get(id);
+    if (!me || !id || live?.artistId === me) return live;
+    const receipt = listeningReceipt(STATE().db, id, me);
+    if (!receipt || (live?.status === "published" && live.offerVersion === receipt.version)) return live;
+    return purchasedReleases(STATE().db, me, id)[0];
+  };
 
-  function trackView(s, release, t, viewerId) {
+  function trackView(s, release, t, owned) {
     const plays = s.trackPlays.get(t.mediaId)?.count || 0;
     const gated = release.status === "published" && release.streaming === "preview" && release.priceCC > 0;
     return {
@@ -138,14 +190,19 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
       lufs: t.lufs,
       plays,
       streamUrl: `/api/media/${encodeURIComponent(t.mediaId)}/stream`,
-      fullStream: !gated || owns(s, release, viewerId),
+      fullStream: !gated || owned,
     };
   }
 
   function releaseView(ctx, s, r) {
     const me = viewer(ctx);
     const mine = r.artistId === me;
+    const showReview = mine && (r.offerVersion || (musicPilot() && r.status === "draft"));
+    const receipt = r.offerVersion && me && !mine ? listeningReceipt(dbOf(ctx), r.id, me) : undefined;
+    const owned = mine || (r.offerVersion ? !!receipt : owners(s, r.id).includes(me));
     return {
+      ...(showReview ? { review: artistReview(dbOf(ctx), currentMusicOffer(STATE(), r)) } : {}),
+      ...(r.offerVersion ? { offerVersion: r.offerVersion, receipt, available: available(r) } : {}),
       id: r.id,
       title: r.title,
       type: r.type,
@@ -161,27 +218,28 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
       releaseDate: r.releaseDate,
       publishedAt: r.publishedAt,
       dtuId: r.status === "published" ? r.dtuId : undefined,
-      sales: mine ? owners(s, r.id).length : undefined,
-      owned: owns(s, r, me),
+      sales: mine ? (r.offerVersion ? dbOf(ctx).prepare("SELECT count(*) AS n FROM dtu_music_receipts WHERE release_id=?").get(r.id).n : owners(s, r.id).length) : undefined,
+      owned,
       remixOf: (r.parents || []).map((pid) => {
         const p = s.releases.get(pid);
-        return p && p.status === "published" ? { id: p.id, title: p.title, artist: artistCard(ctx, p.artistId) } : null;
+        return available(p) ? { id: p.id, title: p.title, artist: artistCard(ctx, p.artistId) } : null;
       }).filter(Boolean),
       remixes: r.status === "published"
-        ? [...s.releases.values()].filter((x) => x.status === "published" && (x.parents || []).includes(r.id)).map((x) => ({ id: x.id, title: x.title, artist: artistCard(ctx, x.artistId) }))
+        ? [...s.releases.values()].filter((x) => (x.parents || []).includes(r.id) && available(x)).map((x) => ({ id: x.id, title: x.title, artist: artistCard(ctx, x.artistId) }))
         : [],
       artist: artistCard(ctx, r.artistId),
-      tracks: r.tracks.map((t) => trackView(s, r, t, me)),
+      tracks: r.tracks.map((t) => trackView(s, r, t, owned)),
       durationSec: r.tracks.reduce((a, t) => a + (t.durationSec || 0), 0),
     };
   }
 
   function getOwned(s, ctx, id, { allowPublished = false } = {}) {
-    const r = s.releases.get(clean(id, 100));
     const me = viewer(ctx);
+    const key = clean(id, 100);
+    const r = allowPublished ? listenerRelease(s, key, me) : s.releases.get(key);
     if (!r) return { error: "release not found" };
     if (r.artistId !== me) {
-      if (allowPublished && r.status === "published") return { release: r, readOnly: true };
+      if (allowPublished && readable(s, r, me)) return { release: r, readOnly: true };
       return { error: "release not found" };
     }
     return { release: r };
@@ -268,7 +326,8 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
       const ids = [];
       for (const raw of params.remixOf.slice(0, 5)) {
         const p = s.releases.get(clean(raw, 100));
-        if (!p || p.status !== "published") return "a remix source must be a published release";
+        if (!available(p)) return "a remix source must be a published release";
+        if (p.offerVersion && p.artistId !== me && !mayRemixMusic(STATE().db, me, p.dtuId)) return "Listening rights do not permit remixing. Obtain a separate grant.";
         if (p.id === r.id) return "a release cannot remix itself";
         ids.push(p.id);
       }
@@ -305,6 +364,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const got = getOwned(s, ctx, params.id);
     if (got.error) return { ok: false, error: got.error };
     const r = got.release;
+    if (r.offerVersion || (musicPilot() && r.status === "published")) return { ok: false, error: "Create a new release for changed terms." };
     if (r.status === "published") {
       // What a buyer paid for (the tracks) and its lineage stay fixed once released.
       for (const k of ["remixOf", "type"]) if (params[k] != null) return { ok: false, error: `${k} cannot change after release` };
@@ -381,6 +441,25 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     return { ok: true, result: { release: releaseView(ctx, s, r) } };
   });
 
+  registerLensAction("music", "release-submit", (ctx, _a, params = {}) => {
+    const s = store();
+    const r = s?.releases.get(params.id);
+    if (!musicPilot() || !r || r.status !== "draft" || r.artistId !== viewer(ctx)) return { ok: false, error: "Draft not found" };
+    const result = submitOffer(dbOf(ctx), currentMusicOffer(STATE(), r), viewer(ctx), params);
+    if (!result.ok) return result;
+    return { ok: true, result: { release: releaseView(ctx, s, r) } };
+  });
+
+  registerLensAction("music", "release-appeal", (ctx, _a, params = {}) => {
+    const s = store();
+    const r = s?.releases.get(params.id);
+    const me = viewer(ctx);
+    if (!me || !r || r.artistId !== me || (!r.offerVersion && !musicPilot())) return { ok: false, error: "Release not found" };
+    const result = appealOffer(dbOf(ctx), currentMusicOffer(STATE(), r), me, params);
+    if (!result.ok) return result;
+    return { ok: true, result: { release: releaseView(ctx, s, r) } };
+  });
+
   registerLensAction("music", "release-publish", async (ctx, _a, params = {}) => {
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const got = getOwned(s, ctx, params.id);
@@ -391,12 +470,24 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     if (!r.tracks.length) return { ok: false, error: "add at least one track first" };
     if (r.type === "single" && r.tracks.length > 3) return { ok: false, error: "a single holds up to 3 tracks; make it an EP" };
     if (!ctx?.macro?.run) return { ok: false, error: "macro runtime unavailable" };
+    const offer = musicPilot() ? currentMusicOffer(STATE(), r) : null;
+    if (musicPilot()) {
+      const decision = distribution(dbOf(ctx), offer);
+      if (decision.status !== "allow") return { ok: false, error: decision.error };
+      if (!await musicFilesAvailable(STATE(), r)) return { ok: false, error: "Restore missing release files before publishing." };
+    }
     // Every track must still be the artist's own audio upload.
     for (const t of r.tracks) {
       const m = mediaRecord(STATE(), t.mediaId);
       if (!m || m.author !== r.artistId) return { ok: false, error: `“${t.title}” is no longer available` };
     }
     const artist = artistCard(ctx, r.artistId);
+    for (const id of r.parents || []) {
+      const parent = s.releases.get(id);
+      if (!available(parent) || (parent.offerVersion && parent.artistId !== r.artistId && !mayRemixMusic(dbOf(ctx), r.artistId, parent.dtuId))) {
+        return { ok: false, error: "The remix source or permission is no longer available." };
+      }
+    }
     const parents = (r.parents || []).map((pid) => s.releases.get(pid)?.dtuId).filter(Boolean);
     const created = await ctx.macro.run("dtu", "create", {
       title: `${r.title} — ${artist.name} (${r.type}) · ${r.id.slice(-6)}`,
@@ -411,14 +502,21 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
         invariants: [],
         nextActions: [],
       },
-      meta: { type: "music_release", releaseId: r.id, tracks: r.tracks.map((t) => t.mediaId), coverDtuId: r.coverDtuId },
+      meta: { type: "music_release", releaseId: r.id, tracks: r.tracks.map((t) => t.mediaId), coverDtuId: r.coverDtuId,
+        ...(offer ? { offerVersion: offer.version } : {}) },
       lineage: { parents, citationType: parents.length ? "remix" : undefined },
     });
     if (!created?.ok || !created.dtu) return { ok: false, error: created?.error || created?.reason || "could not mint the release DTU" };
     // Work on the stored record: over HTTP dtu.create may hand back a copy.
     const dtu = STATE()?.dtus?.get?.(created.dtu.id) || created.dtu;
+    if (offer && (s.releases.get(r.id) !== r || r.status !== "draft" || currentMusicOffer(STATE(), r)?.version !== offer.version)) {
+      return { ok: false, error: "Release changed during publication." };
+    }
     dtu.scope = "personal";
-    if (parents.length) dtu.lineage = { ...(dtu.lineage || {}), parents, citationType: "remix" };
+    if (parents.length) {
+      dtu.lineage = { ...(dtu.lineage || {}), parents, citationType: "remix" };
+      dtu.origin = { kind: "derived", recordedAt: dtu.createdAt };
+    }
     if (!(dtu.license?.scopes || []).includes("marketplace_sale")) {
       dtu.license = { ...(dtu.license || {}), scopes: ["private", "marketplace_sale"] };
     }
@@ -427,13 +525,28 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
       price: r.priceCC,
       currency: "CC",
       contentType: "music_release",
+      ...(offer ? { listingScopes: ["private"] } : {}),
       title: `${r.title} — ${artist.name}`,
       description: r.note.slice(0, 500),
       tags: ["music", r.type, ...(r.genre ? [r.genre] : [])],
     });
     if (!listed?.ok) return { ok: false, error: listed?.error || "could not list the release" };
+    if (offer) {
+      const current = currentMusicOffer(STATE(), r);
+      if (s.releases.get(r.id) !== r || r.status !== "draft" || current?.version !== offer.version || distribution(dbOf(ctx), current).status !== "allow") {
+        dtu.marketplace.listed = false;
+        return { ok: false, error: "Release changed during publication." };
+      }
+      r.offerVersion = offer.version;
+    }
     for (const t of r.tracks) {
-      setMediaSaleTerms(STATE(), t.mediaId, r.artistId, { streaming: r.streaming, price: r.priceCC, previewSec: r.previewSec });
+      const terms = setMediaSaleTerms(STATE(), t.mediaId, r.artistId, { streaming: r.streaming, price: r.priceCC, previewSec: r.previewSec, reviewedRelease: offer ? r.id : null });
+      if (!terms.ok) {
+        dtu.marketplace.listed = false;
+        persistDtu(dtu);
+        delete r.offerVersion;
+        return { ok: false, error: terms.error };
+      }
     }
     if (r.coverDtuId) {
       const cover = STATE()?.dtus?.get?.(r.coverDtuId);
@@ -470,8 +583,17 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     if (!me) return { ok: true, result: { releases: [], artist: null } };
     const list = [...s.releases.values()].filter((r) => r.artistId === me)
       .sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
-    const earnedCC = r2(list.reduce((a, r) => a + owners(s, r.id).length * r.priceCC * 0.95, 0));
-    return { ok: true, result: { releases: list.map((r) => releaseView(ctx, s, r)), artist: artistCard(ctx, me), salesGrossCC: r2(list.reduce((a, r) => a + owners(s, r.id).length * r.priceCC, 0)), creatorPoolCC: earnedCC } };
+    const legacy = list.filter(r => !r.offerVersion);
+    const estimatedGross = r2(legacy.reduce((a, r) => a + owners(s, r.id).length * r.priceCC, 0));
+    const settlements = dbOf(ctx).prepare(`SELECT r.release_id AS releaseId, l.net AS amount,
+      l.type, l.created_at AS paidAt, json_extract(l.metadata_json,'$.sourceDtuId') AS sourceDtuId
+      FROM economy_ledger l JOIN dtu_music_receipts r ON r.copy_id=json_extract(l.metadata_json,'$.copyId')
+      WHERE l.to_user_id=? AND l.from_user_id IS NULL AND l.status='complete'
+        AND l.type IN ('MARKETPLACE_PURCHASE','ROYALTY_PAYOUT') ORDER BY l.created_at DESC`).all(me);
+    return { ok: true, result: { releases: list.map((r) => releaseView(ctx, s, r)), artist: artistCard(ctx, me),
+      salesGrossCC: estimatedGross, creatorPoolCC: r2(estimatedGross * 0.95),
+      settledCC: r2(settlements.reduce((total, row) => total + row.amount, 0)),
+      settlements: settlements.slice(0, 20).map(row => ({ ...row, title: s.releases.get(row.releaseId)?.title })) } };
   });
 
   // ── listener macros (public reads) ────────────────────────────────────
@@ -480,7 +602,12 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const got = getOwned(s, ctx, params.id, { allowPublished: true });
     if (got.error) return { ok: false, error: got.error };
-    return { ok: true, result: { release: releaseView(ctx, s, got.release) } };
+    const release = releaseView(ctx, s, got.release);
+    const me = viewer(ctx);
+    if (release.offerVersion && me && got.release.artistId !== me && musicPilot()) {
+      release.measureUse = !!dbOf(ctx).prepare("SELECT 1 FROM dtu_music_participants WHERE user_id=?").get(me);
+    }
+    return { ok: true, result: { release } };
   });
 
   registerLensAction("music", "artist-page", (ctx, _a, params = {}) => {
@@ -488,7 +615,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const artistId = resolveArtist(ctx, s, params);
     if (!artistId) return { ok: false, error: "artist not found" };
     const me = viewer(ctx);
-    const published = [...s.releases.values()].filter((r) => r.artistId === artistId && r.status === "published")
+    const published = [...s.releases.values()].filter((r) => r.artistId === artistId && available(r))
       .sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || "") || (b.publishedAt || "").localeCompare(a.publishedAt || ""));
     if (!published.length && artistId !== me) return { ok: false, error: "artist not found" };
     const views = published.map((r) => releaseView(ctx, s, r));
@@ -532,7 +659,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const genre = clean(params.genre, 40).toLowerCase();
     const me = viewer(ctx);
     const followed = new Set(me ? [...s.artistFollowers.entries()].filter(([, us]) => us.includes(me)).map(([a]) => a) : []);
-    const list = [...s.releases.values()].filter((r) => r.status === "published" && discoverable(ctx, r) && (!genre || (r.genre || "").toLowerCase() === genre))
+    const list = [...s.releases.values()].filter((r) => available(r) && discoverable(ctx, r) && (!genre || (r.genre || "").toLowerCase() === genre))
       .sort((a, b) => (b.publishedAt || "").localeCompare(a.publishedAt || ""));
     return {
       ok: true,
@@ -548,7 +675,7 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const q = clean(params.q, 80).toLowerCase();
     if (q.length < 1) return { ok: true, result: { releases: [], tracks: [], artists: [] } };
-    const pub = [...s.releases.values()].filter((r) => r.status === "published" && discoverable(ctx, r));
+    const pub = [...s.releases.values()].filter((r) => available(r) && discoverable(ctx, r));
     const views = pub.map((r) => releaseView(ctx, s, r));
     const releases = views.filter((v) => v.title.toLowerCase().includes(q) || v.artist.name.toLowerCase().includes(q) || (v.genre || "").toLowerCase().includes(q)).slice(0, 20);
     const tracks = views.flatMap((v) => v.tracks.filter((t) => t.title.toLowerCase().includes(q)).map((t) => ({ ...t, releaseId: v.id, releaseTitle: v.title, coverUrl: v.coverUrl, artist: v.artist }))).slice(0, 20);
@@ -562,21 +689,24 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const me = viewer(ctx);
     if (!me) return { ok: false, error: "sign in to buy" };
     const r = s.releases.get(clean(params.id, 100));
-    if (!r || r.status !== "published") return { ok: false, error: "release not found" };
+    if (!available(r)) return { ok: false, error: "release not found" };
+    if (r.offerVersion && params.version !== r.offerVersion) return { ok: false, error: "Offer changed. Refresh before buying." };
     if (r.artistId === me) return { ok: false, error: "this is your own release" };
-    if (owners(s, r.id).includes(me)) return { ok: false, error: "already in your library" };
+    if (owns(s, r, me)) return { ok: false, error: "already in your library" };
     if (!(r.priceCC > 0)) return { ok: false, error: "this release is free: just play it" };
     if (!ctx?.macro?.run) return { ok: false, error: "macro runtime unavailable" };
     // The one money path: 95% creator pool (royalties up the remix lineage, seller the rest), 5% platform.
-    const paid = await ctx.macro.run("marketplace", "purchaseWithRoyalties", { dtuId: r.dtuId });
+    const paid = await ctx.macro.run("marketplace", "purchaseWithRoyalties", { dtuId: r.dtuId, version: params.version });
     if (!paid?.ok) {
       if (paid?.error === "insufficient_balance") {
         return { ok: false, error: `not enough Concord Coin: this costs ${r.priceCC} CC and you have ${r2(Number(paid.balance) || 0)} CC`, reason: "insufficient_balance", balance: paid.balance, price: r.priceCC };
       }
       return { ok: false, error: paid?.error || "the purchase did not go through" };
     }
-    s.releaseOwners.set(r.id, [...owners(s, r.id), me]);
-    for (const t of r.tracks) grantMediaEntitlement(STATE(), t.mediaId, me);
+    if (!r.offerVersion) {
+      s.releaseOwners.set(r.id, [...owners(s, r.id), me]);
+      for (const t of r.tracks) grantMediaEntitlement(STATE(), t.mediaId, me);
+    }
     saveMusicState();
     return {
       ok: true,
@@ -593,15 +723,72 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const me = viewer(ctx);
     if (!me) return { ok: true, result: { releases: [] } };
-    const list = [...s.releases.values()].filter((r) => r.status === "published" && owners(s, r.id).includes(me));
+    const list = purchasedReleases(dbOf(ctx), me).map(snapshot => {
+      const live = s.releases.get(snapshot.id);
+      return live?.status === "published" && live.offerVersion === snapshot.offerVersion ? live : snapshot;
+    });
+    for (const r of s.releases.values()) {
+      if (!r.offerVersion && r.status === "published" && owners(s, r.id).includes(me)) list.push(r);
+    }
     return { ok: true, result: { releases: list.map((r) => releaseView(ctx, s, r)) } };
+  });
+
+  registerLensAction("music", "listening-consent", (ctx, _a, params = {}) => {
+    const me = viewer(ctx);
+    if (!me || typeof params.enabled !== "boolean" || (params.enabled && !musicPilot())) return { ok: false, error: "Consent unavailable." };
+    const db = dbOf(ctx);
+    if (params.enabled) {
+      db.prepare("INSERT INTO dtu_music_participants VALUES (?,?,?) ON CONFLICT(user_id) DO NOTHING")
+        .run(me, crypto.randomUUID(), Date.now());
+    } else {
+      db.transaction(() => {
+        db.prepare("DELETE FROM dtu_music_use_days WHERE pseudonym=(SELECT pseudonym FROM dtu_music_participants WHERE user_id=?)").run(me);
+        db.prepare("DELETE FROM dtu_music_participants WHERE user_id=?").run(me);
+      })();
+    }
+    return { ok: true, result: { enabled: params.enabled } };
+  });
+
+  registerLensAction("music", "qualified-listen", (ctx, _a, params = {}) => {
+    const me = viewer(ctx);
+    const s = store();
+    const r = s && listenerRelease(s, clean(params.id, 100), me);
+    if (!musicPilot() || !me || me === r?.artistId || !r?.offerVersion || ctx.actor?.isAgent ||
+        isQaUsername(userRow(ctx, { id: me })?.username) || !r.tracks.some(t => t.mediaId === params.mediaId)) {
+      return { ok: false, error: "Not an eligible pilot listen." };
+    }
+    const db = dbOf(ctx);
+    const paid = listeningReceipt(db, r.id, me);
+    const gated = r.streaming === "preview" && r.priceCC > 0;
+    if ((!paid && (gated || !available(r))) || !Number.isFinite(params.played) ||
+        params.played < (gated ? r.previewSec + 1 : 30)) return { ok: false, error: "Not a qualified listen." };
+    const result = db.prepare(`INSERT OR IGNORE INTO dtu_music_use_days(pseudonym,day,segment)
+      SELECT pseudonym,?,? FROM dtu_music_participants WHERE user_id=?`)
+      .run(Math.floor(Date.now() / 86400000), paid ? "paid" : "free", me);
+    return { ok: true, result: { counted: result.changes === 1 } };
+  });
+
+  registerLensAction("music", "release-position", (ctx, _a, params = {}) => {
+    const s = store();
+    const me = viewer(ctx);
+    const r = s && listenerRelease(s, clean(params.id, 100), me);
+    const track = r?.tracks.find(t => t.mediaId === params.mediaId);
+    const receipt = me && r?.offerVersion && listeningReceipt(dbOf(ctx), r.id, me);
+    if (!receipt || !track || !Number.isSafeInteger(params.seconds) ||
+        params.seconds < 0 || params.seconds > (track.durationSec || 86400)) {
+      return { ok: false, error: "Cannot save this listening position." };
+    }
+    dbOf(ctx).prepare(`INSERT INTO dtu_music_positions(copy_id,media_id,seconds,updated_at) VALUES (?,?,?,?)
+      ON CONFLICT(copy_id) DO UPDATE SET media_id=excluded.media_id,seconds=excluded.seconds,updated_at=excluded.updated_at`)
+      .run(receipt.id, track.mediaId, params.seconds, Date.now());
+    return { ok: true, result: { saved: true } };
   });
 
   registerLensAction("music", "release-play", (ctx, _a, params = {}) => {
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const me = viewer(ctx);
-    const r = s.releases.get(clean(params.id, 100));
-    if (!r || r.status !== "published") return { ok: false, error: "release not found" };
+    const r = listenerRelease(s, clean(params.id, 100), me);
+    if (!readable(s, r, me)) return { ok: false, error: "release not found" };
     const mediaId = clean(params.mediaId, 100);
     if (!r.tracks.some((t) => t.mediaId === mediaId)) return { ok: false, error: "track not on this release" };
     // Count a listener once per 30 s per track; signed-out listens are not counted.
@@ -631,8 +818,8 @@ export default function registerMusicReleases(registerLensAction, { getMusicStat
     const s = store(); if (!s) return { ok: false, error: "STATE unavailable" };
     const me = viewer(ctx);
     if (!me) return { ok: false, error: "sign in to save music" };
-    const r = s.releases.get(clean(params.id, 100));
-    if (!r || r.status !== "published") return { ok: false, error: "release not found" };
+    const r = listenerRelease(s, clean(params.id, 100), me);
+    if (!readable(s, r, me)) return { ok: false, error: "release not found" };
     const t = r.tracks.find((x) => x.mediaId === clean(params.mediaId, 100));
     if (!t) return { ok: false, error: "track not on this release" };
     if (!(s.tracks.get(me) instanceof Array)) s.tracks.set(me, []);

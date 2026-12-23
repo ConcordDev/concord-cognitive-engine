@@ -4,15 +4,33 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 let pathname = '/';
 vi.mock('next/navigation', () => ({ usePathname: () => pathname }));
 vi.mock('next/link', () => ({
-  default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => <a href={href} {...rest}>{children}</a>,
+  default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: React.ReactNode; prefetch?: boolean }) => <a href={href} {...rest}>{children}</a>,
 }));
 vi.mock('@/components/shell/RailAccount', () => ({ RailAccount: () => <div data-testid="rail-account" /> }));
 
 import { Rail } from '@/components/shell/Rail';
+import { AppDrawer } from '@/components/shell/AppDrawer';
+import { useUIStore } from '@/store/ui';
 import { RAIL_ANCHORS, activeAnchor } from '@/lib/shell/rail-anchors';
 import { getLensById } from '@/lib/lens-registry';
 
-beforeEach(() => { pathname = '/'; });
+// jsdom doesn't implement modal dialogs yet.
+HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+HTMLDialogElement.prototype.close ??= function () { this.open = false; };
+beforeEach(() => {
+  pathname = '/';
+  window.localStorage.clear();
+  useUIStore.setState({ sidebarOpen: false, pinnedApps: [] });
+});
+
+function Navigation() {
+  return <><Rail /><AppDrawer>More places</AppDrawer></>;
+}
+
+function openDrawer(name = 'Apps') {
+  fireEvent.click(screen.getByRole('button', { name }));
+  return within(screen.getByRole('dialog'));
+}
 
 describe('rail anchors data', () => {
   it('has the six anchors in order', () => {
@@ -50,80 +68,85 @@ describe('Rail', () => {
   it('links Home and Chat directly and marks the current one', () => {
     pathname = '/lenses/chat';
     render(<Rail />);
-    expect(screen.getByTestId('rail-anchor-home').getAttribute('href')).toBe('/');
+    expect(screen.getByTestId('rail-anchor-home').getAttribute('href')).toBe('/hub');
     const chat = screen.getByTestId('rail-anchor-chat');
     expect(chat.getAttribute('href')).toBe('/lenses/chat');
     expect(chat.getAttribute('aria-current')).toBe('page');
-    expect(screen.getByLabelText('Concord home').getAttribute('href')).toBe('/');
-    expect(screen.getByTestId('rail-browse-all').getAttribute('href')).toBe('/hub');
+    expect(screen.getByLabelText('Concord home').getAttribute('href')).toBe('/hub');
+    expect(screen.getByRole('button', { name: 'Apps' })).toHaveAttribute('aria-haspopup', 'dialog');
   });
 
-  it('opens one flyout at a time, with each tile linking to its lens', () => {
-    render(<Rail />);
-    const create = screen.getByTestId('rail-anchor-create');
-    expect(create.getAttribute('aria-expanded')).toBe('false');
+  it('opens one group at a time, with each tile linking to its lens', () => {
+    render(<Navigation />);
+    const drawer = openDrawer();
+    const create = drawer.getByRole('button', { name: /^Create/ });
     fireEvent.click(create);
-    expect(create.getAttribute('aria-expanded')).toBe('true');
-    const fly = screen.getByTestId('rail-flyout-create');
-    expect(within(fly).getByTestId('rail-tile-music').getAttribute('href')).toBe('/lenses/music');
-    expect(within(fly).getByRole('link', { name: /Browse all lenses/ }).getAttribute('href')).toBe('/hub');
-
-    fireEvent.click(screen.getByTestId('rail-anchor-build'));
-    expect(screen.queryByTestId('rail-flyout-create')).toBeNull();
-    expect(screen.getByTestId('rail-flyout-build')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('rail-anchor-build'));
-    expect(screen.queryByTestId('rail-flyout-build')).toBeNull();
+    expect(create).toHaveAttribute('aria-expanded', 'true');
+    expect(drawer.getByRole('link', { name: /^Music/ })).toHaveAttribute('href', '/lenses/music');
+    const build = drawer.getByRole('button', { name: /^Build/ });
+    fireEvent.click(build);
+    expect(create).toHaveAttribute('aria-expanded', 'false');
+    expect(drawer.getByRole('link', { name: /^ConKay/ })).toHaveAttribute('href', '/lenses/conkay');
+    fireEvent.click(build);
+    expect(build).toHaveAttribute('aria-expanded', 'false');
   });
 
-  it('Escape and a click outside close the flyout', () => {
-    render(<div><Rail /><button type="button">outside</button></div>);
-    fireEvent.click(screen.getByTestId('rail-anchor-work'));
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('rail-flyout-work')).toBeNull();
-
-    fireEvent.click(screen.getByTestId('rail-anchor-work'));
-    fireEvent.pointerDown(screen.getByText('outside'));
-    expect(screen.queryByTestId('rail-flyout-work')).toBeNull();
+  it('clears the search before Escape cancels the dialog, and closes on backdrop click', () => {
+    render(<Navigation />);
+    const input = openDrawer().getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'music' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    fireEvent(screen.getByRole('dialog'), new Event('cancel'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    openDrawer();
+    fireEvent.click(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('marks the open lens tile and its anchor as current', () => {
+  it('marks the open tile, and pins and unpins the same app on the rail and in the drawer', () => {
     pathname = '/lenses/finance';
-    render(<Rail />);
-    const work = screen.getByTestId('rail-anchor-work');
-    fireEvent.click(work);
-    expect(within(screen.getByTestId('rail-flyout-work')).getByTestId('rail-tile-finance').getAttribute('aria-current')).toBe('page');
-    expect(within(screen.getByTestId('rail-flyout-work')).getByTestId('rail-tile-projects').getAttribute('aria-current')).toBeNull();
+    render(<Navigation />);
+    const drawer = openDrawer();
+    fireEvent.click(drawer.getByRole('button', { name: /^Work/ }));
+    expect(drawer.getByRole('link', { name: /^Finance/ })).toHaveAttribute('aria-current', 'page');
+    expect(drawer.getByRole('link', { name: /^Projects/ })).not.toHaveAttribute('aria-current');
+    fireEvent.change(drawer.getByRole('textbox'), { target: { value: 'finance' } });
+    fireEvent.click(drawer.getByRole('button', { name: 'Pin Finance' }));
+    fireEvent.click(drawer.getByLabelText('Close app drawer'));
+    expect(screen.getByRole('link', { name: 'Finance' })).toHaveAttribute('aria-current', 'page');
+    expect(JSON.parse(localStorage.getItem('concord-ui-store')!).state.pinnedApps).toEqual(['finance']);
+    const editor = openDrawer('Edit pinned apps');
+    fireEvent.click(editor.getAllByRole('button', { name: 'Unpin Finance' })[0]);
+    expect(within(screen.getByTestId('rail')).queryByRole('link', { name: 'Finance' })).toBeNull();
   });
 });
 
 describe('rail: recent lenses', () => {
-  beforeEach(() => window.localStorage.clear());
-
   it('records the open lens and shows the others as marks, newest first, without the current one', () => {
     pathname = '/lenses/music';
-    const { rerender } = render(<Rail />);
-    expect(screen.queryByTestId('rail-recent')).toBeNull(); // only the current lens so far
+    const { rerender } = render(<Navigation />);
     pathname = '/lenses/code';
-    rerender(<Rail />);
+    rerender(<Navigation />);
     pathname = '/lenses/finance';
-    rerender(<Rail />);
-    const marks = within(screen.getByTestId('rail-recent')).getAllByRole('link');
+    rerender(<Navigation />);
+    const marks = openDrawer('Recent').getAllByRole('link');
     expect(marks.map((m) => m.getAttribute('href'))).toEqual(['/lenses/code', '/lenses/music']);
-    expect(screen.queryByTestId('rail-recent-finance')).toBeNull();
   });
 
-  it('shows at most three', () => {
+  it('previews two and opens the full history without shifting the pins', () => {
     window.localStorage.setItem('concord:recent-lenses', JSON.stringify(['music', 'code', 'finance', 'art', 'paper']));
     pathname = '/';
-    render(<Rail />);
-    expect(within(screen.getByTestId('rail-recent')).getAllByRole('link')).toHaveLength(3);
+    render(<Navigation />);
+    const drawer = openDrawer();
+    expect(drawer.getAllByRole('link')).toHaveLength(2);
+    fireEvent.click(drawer.getByRole('button', { name: 'View all' }));
+    expect(drawer.getAllByRole('link')).toHaveLength(5);
   });
 
   it('skips ids that are not real lenses', () => {
-    window.localStorage.setItem('concord:recent-lenses', JSON.stringify(['not-a-lens', 'music']));
-    pathname = '/';
-    render(<Rail />);
-    expect(within(screen.getByTestId('rail-recent')).getAllByRole('link').map((m) => m.getAttribute('href'))).toEqual(['/lenses/music']);
+    window.localStorage.setItem('concord:recent-lenses', JSON.stringify(['not-a-lens', 'admin', 'music']));
+    render(<Navigation />);
+    expect(openDrawer('Recent').getAllByRole('link').map((m) => m.getAttribute('href'))).toEqual(['/lenses/music']);
   });
 });

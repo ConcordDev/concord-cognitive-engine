@@ -26,7 +26,7 @@ const mockUIStore = {
 };
 
 vi.mock('@/store/ui', () => ({
-  useUIStore: () => mockUIStore,
+  useUIStore: (pick?: (s: typeof mockUIStore) => unknown) => (pick ? pick(mockUIStore) : mockUIStore),
 }));
 
 // Mock lens-registry
@@ -88,7 +88,7 @@ function openSubLenses() {
   fireEvent.click(screen.getByRole('button', { name: /Sub-Lenses/ }));
 }
 
-describe('Sidebar — sub-lens tree and mobileOnly', () => {
+describe('Sidebar — sub-lens tree and launcher', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -99,12 +99,13 @@ describe('Sidebar — sub-lens tree and mobileOnly', () => {
     subLensTree.mockResolvedValue(TREE);
   });
 
-  it('mobileOnly keeps the drawer below lg; without it the sidebar is desktop too', () => {
-    const { unmount } = render(<Sidebar mobileOnly />);
-    expect(screen.getByLabelText('Main navigation').className).toContain('lg:hidden');
+  it('launcher shows nothing until the app drawer is opened; without it the full directory is on the page', () => {
+    const { unmount } = render(<Sidebar launcher />);
+    expect(screen.queryByLabelText('Main navigation')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
     unmount();
     render(<Sidebar />);
-    expect(screen.getByLabelText('Main navigation').className).not.toContain('lg:hidden');
+    expect(screen.getByLabelText('Main navigation')).toBeTruthy();
   });
 
   it('the Sub-Lenses section is collapsed by default and loads the tree on open', async () => {

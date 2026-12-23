@@ -5,8 +5,12 @@ import { Suspense, useState, useRef, useEffect, FormEvent } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
-import { UserPlus, Eye, EyeOff } from 'lucide-react';
 import { signupDestination } from '@/lib/signup-destination';
+import { useHydrated } from '@/lib/hooks/use-hydrated';
+import {
+  AccountButton, AccountScreen, BirthDateField, GuestLink, PasswordField, birthDateError, loginHref,
+} from '@/components/auth/AccountScreen';
+import styles from '@/components/auth/AccountScreen.module.css';
 
 export default function RegisterPage() {
   return (
@@ -18,11 +22,8 @@ export default function RegisterPage() {
 
 function RegisterForm() {
   const searchParams = useSearchParams();
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [dateOfBirth, setDateOfBirth] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const hydrated = useHydrated();
+  const [ageError, setAgeError] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
@@ -34,33 +35,25 @@ function RegisterForm() {
     pageLoadTime.current = Date.now();
     pageLoadMark.current = performance.now();
   }, []);
-  const [honeypot, setHoneypot] = useState('');
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
 
+    // Preserve what was typed or autofilled before React hydrated the form.
+    const form = new FormData(e.currentTarget);
+    const username = String(form.get('username') ?? '');
+    const email = String(form.get('email') ?? '');
+    const dateOfBirth = String(form.get('dateOfBirth') ?? '');
+    const password = String(form.get('password') ?? '');
+    const honeypot = form.get('website');
     if (password.length < 12) {
       setError('Password must be at least 12 characters');
       return;
     }
-    // 18+ age gate — Concordia has mature/violent content. Mirror the server
-    // check client-side for an immediate, clear message.
-    if (!dateOfBirth) {
-      setError('Please enter your date of birth');
-      return;
-    }
-    const _dob = new Date(`${dateOfBirth}T00:00:00Z`);
-    const _now = new Date();
-    let _age = _now.getUTCFullYear() - _dob.getUTCFullYear();
-    const _md = _now.getUTCMonth() - _dob.getUTCMonth();
-    if (_md < 0 || (_md === 0 && _now.getUTCDate() < _dob.getUTCDate())) _age--;
-    if (Number.isNaN(_dob.getTime()) || _dob.getTime() > _now.getTime()) {
-      setError('Please enter a valid date of birth');
-      return;
-    }
-    if (_age < 18) {
-      setError('You must be at least 18 years old to create an account.');
+    const invalidDate = birthDateError(dateOfBirth);
+    if (invalidDate) {
+      setAgeError(invalidDate);
       return;
     }
 
@@ -104,179 +97,82 @@ function RegisterForm() {
   }
 
   return (
-    <div className="min-h-screen bg-lattice-void flex items-center justify-center px-4">
-      {/* Background glow */}
-      <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-1/3 left-1/3 w-96 h-96 bg-neon-purple/5 rounded-full blur-3xl" />
-        <div className="absolute bottom-1/3 right-1/3 w-96 h-96 bg-neon-cyan/5 rounded-full blur-3xl" />
-      </div>
-
-      <div className="relative z-10 w-full max-w-md">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- the shared brand mark, a tiny static SVG */}
-            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={48} height={48} />
-            <span className="text-3xl font-bold text-white">Concord</span>
-          </Link>
-          <p className="text-gray-300 mt-3">Create your free account</p>
-          <div className="flex items-center justify-center gap-3 mt-4 text-xs font-semibold">
-            <span className="px-2.5 py-1 rounded bg-neon-cyan/10 border border-neon-cyan/20 text-neon-cyan">No ads</span>
-            <span className="px-2.5 py-1 rounded bg-neon-blue/10 border border-neon-blue/20 text-neon-blue">No subscriptions</span>
-            <span className="px-2.5 py-1 rounded bg-neon-purple/10 border border-neon-purple/20 text-neon-purple">No data extraction</span>
-            <span className="px-2.5 py-1 rounded bg-neon-green/10 border border-neon-green/20 text-neon-green">Free</span>
-          </div>
+    <AccountScreen
+      layout="register"
+      title="Create your account"
+      description="Free. No ads. Your work stays yours."
+      action={<Link href={loginHref(searchParams.get('from'))} className={styles.switch}>Sign in</Link>}
+    >
+      <form method="post" onSubmit={handleSubmit} className={styles.form} aria-describedby={error ? 'register-error' : undefined}>
+        {/* Honeypot — hidden from real users, bots auto-fill it */}
+        <div className="absolute -left-[9999px]" aria-hidden="true">
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" />
         </div>
 
-        {/* Form card */}
-        <div className="bg-lattice-surface border border-lattice-border rounded-2xl p-8">
-          <form onSubmit={handleSubmit} className="space-y-5" aria-describedby={error ? "register-error" : undefined}>
-            {/* Honeypot — hidden from real users, bots auto-fill it */}
-            <div className="absolute -left-[9999px]" aria-hidden="true">
-              <input type="text" name="website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
-            </div>
-            {error && (
-              <div id="register-error" role="alert" aria-live="assertive" className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">
-                {error}
-              </div>
-            )}
-
-            <div>
-              <label htmlFor="username" className="block text-sm font-medium text-gray-300 mb-2">
-                Username
-              </label>
-              <input
-                id="username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-                autoFocus
-                autoComplete="username"
-                pattern="^[a-zA-Z0-9_\-]+$"
-                minLength={3}
-                maxLength={50}
-                aria-invalid={!!error}
-                aria-describedby="username-hint"
-                className="w-full px-4 py-3 bg-lattice-deep border border-lattice-border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30 transition-colors"
-                placeholder="Choose a username"
-              />
-              <p id="username-hint" className="text-gray-400 text-xs mt-1">3-50 characters, letters, numbers, underscores, hyphens</p>
-            </div>
-
-            <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-300 mb-2">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoComplete="email"
-                aria-invalid={!!error}
-                className="w-full px-4 py-3 bg-lattice-deep border border-lattice-border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30 transition-colors"
-                placeholder="you@example.com"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="date-of-birth" className="block text-sm font-medium text-gray-300 mb-2">
-                Date of birth
-              </label>
-              <input
-                id="date-of-birth"
-                type="date"
-                value={dateOfBirth}
-                onChange={(e) => setDateOfBirth(e.target.value)}
-                required
-                max={new Date().toISOString().slice(0, 10)}
-                aria-invalid={!!error}
-                aria-describedby="dob-hint"
-                className="w-full px-4 py-3 bg-lattice-deep border border-lattice-border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30 transition-colors [color-scheme:dark]"
-              />
-              <p id="dob-hint" className="text-gray-300 text-xs mt-1">Only used to confirm you're 18 or older.</p>
-            </div>
-
-            <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-300 mb-2">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  minLength={12}
-                  autoComplete="new-password"
-                  aria-invalid={!!error}
-                  className="w-full px-4 py-3 bg-lattice-deep border border-lattice-border rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-1 focus:ring-neon-blue/30 transition-colors pr-12"
-                  placeholder="Minimum 12 characters"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-300 transition-colors"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                </button>
-              </div>
-            </div>
-
-            <label className="flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={agreedToTerms}
-                onChange={(e) => setAgreedToTerms(e.target.checked)}
-                required
-                className="mt-1 rounded border-lattice-border bg-lattice-deep accent-neon-cyan"
-              />
-              <span className="text-xs text-gray-400">
-                I&apos;m 18 or older and agree to the{' '}
-                <Link href="/legal/terms" target="_blank" className="text-neon-cyan hover:underline">Terms of Service</Link>
-                {' '}and{' '}
-                <Link href="/legal/privacy" target="_blank" className="text-neon-cyan hover:underline">Privacy Policy</Link>
-              </span>
-            </label>
-
-            <button
-              type="submit"
-              disabled={loading || !agreedToTerms}
-              className="w-full py-3 bg-gradient-to-r from-neon-cyan to-neon-blue rounded-lg text-white font-semibold hover:shadow-lg hover:shadow-neon-cyan/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <span className="animate-pulse">Creating account...</span>
-              ) : (
-                <>
-                  <UserPlus className="w-4 h-4" />
-                  Create Account
-                </>
-              )}
-            </button>
-          </form>
-
-          <div className="mt-6 text-center">
-            <p className="text-gray-400 text-sm">
-              Already have an account?{' '}
-              <Link href="/login" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
-                Sign in
-              </Link>
-            </p>
-            <p className="text-gray-400 text-sm mt-1.5">
-              Just curious?{' '}
-              {/* Full page load so middleware marks this a guest visit (CB-1593). */}
-              <a href="/hub" className="text-neon-cyan hover:text-neon-blue transition-colors font-medium">
-                Look around first
-              </a>
-            </p>
-          </div>
+        <div>
+          <label htmlFor="username">Username</label>
+          <input
+            id="username"
+            type="text"
+            name="username"
+            required
+            autoComplete="username"
+            pattern="^[a-zA-Z0-9_\-]+$"
+            minLength={3}
+            maxLength={50}
+            aria-describedby="username-hint"
+            placeholder="Choose a username"
+          />
+          <p id="username-hint" className={styles.hint}>3–50 letters, numbers, underscores or hyphens.</p>
         </div>
 
-      </div>
-    </div>
+        <div>
+          <label htmlFor="email">Email</label>
+          <input
+            id="email"
+            type="email"
+            name="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+          />
+        </div>
+
+        <BirthDateField
+          name="dateOfBirth"
+          onChange={() => setAgeError('')}
+          hint="Only used to confirm you’re 18 or older."
+          error={ageError}
+        />
+        <PasswordField
+          name="password"
+          minLength={12}
+          autoComplete="new-password"
+          placeholder="At least 12 characters"
+        />
+
+        <label className={styles.terms}>
+          <input
+            type="checkbox"
+            disabled={!hydrated}
+            checked={agreedToTerms}
+            onChange={(e) => setAgreedToTerms(e.target.checked)}
+            required
+          />
+          <span>
+            I’m 18 or older and agree to the{' '}
+            <Link href="/legal/terms" target="_blank">Terms of Service</Link>
+            {' '}and{' '}
+            <Link href="/legal/privacy" target="_blank">Privacy Policy</Link>.
+          </span>
+        </label>
+
+        {error && <p id="register-error" role="alert">{error}</p>}
+        <AccountButton busy={loading} disabled={!agreedToTerms}>
+          {loading ? 'Creating account…' : 'Create account'}
+        </AccountButton>
+      </form>
+      <GuestLink />
+    </AccountScreen>
   );
 }

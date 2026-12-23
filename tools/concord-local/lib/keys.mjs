@@ -357,6 +357,17 @@ export function getDeviceToken(configDir, opts = {}) {
   try { return readSecret(configDir, o)?.deviceToken ?? null; } catch { return null; }
 }
 
+/** A printer's access code, kept with the device key in the same store. null forgets it. */
+export function setPrinterCode(configDir, printerId, code, opts = {}) {
+  ensureDeviceKey(configDir, opts);
+  const { [printerId]: _old, ...rest } = readSecret(configDir, normalizeOpts(opts))?.printerCodes ?? {};
+  return updateDeviceSecret(configDir, { printerCodes: code ? { ...rest, [printerId]: code } : rest }, opts);
+}
+
+export function getPrinterCode(configDir, printerId, opts = {}) {
+  try { return readSecret(configDir, normalizeOpts(opts))?.printerCodes?.[printerId] ?? null; } catch { return null; }
+}
+
 /** Revoke handling: wipe the token, keep the key (re-pairing reuses identity). */
 export function wipeDeviceToken(configDir, opts = {}) {
   try { updateDeviceSecret(configDir, { deviceToken: null }, opts); } catch { /* nothing stored */ }

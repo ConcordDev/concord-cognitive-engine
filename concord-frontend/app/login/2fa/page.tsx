@@ -14,7 +14,8 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { connectSocket } from '@/lib/realtime/socket';
-import { Shield } from 'lucide-react';
+import { AccountButton, AccountScreen, loginHref } from '@/components/auth/AccountScreen';
+import styles from '@/components/auth/AccountScreen.module.css';
 import { validateReturnTo } from '@/lib/return-to';
 
 function TwoFactorForm() {
@@ -52,83 +53,54 @@ function TwoFactorForm() {
     }
   }
 
+  const back = loginHref(searchParams.get('from'));
   return (
-    <div className="min-h-screen bg-lattice-void flex items-center justify-center px-4">
-      <div className="relative z-10 w-full max-w-md">
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- the shared brand mark, a tiny static SVG */}
-            <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={48} height={48} />
-            <span className="text-3xl font-bold text-white">Concord</span>
-          </Link>
-          <p className="text-gray-300 mt-3">Two-factor authentication</p>
-        </div>
-
-        <div className="bg-lattice-surface border border-lattice-border rounded-2xl p-8">
-          {!challengeId ? (
-            <div className="space-y-4">
-              <p className="text-sm text-gray-300">
-                This sign-in step is missing its challenge. Start again from the sign-in page —
-                you&apos;ll land here right after your password checks out.
-              </p>
-              <Link href="/login" className="inline-block text-sm text-cyan-300 hover:text-cyan-200">
-                Back to sign in
-              </Link>
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-5" data-testid="two-factor-form">
-              <p className="text-sm text-gray-300 flex gap-2">
-                <Shield className="w-4 h-4 mt-0.5 shrink-0 text-cyan-300" />
-                {useRecovery
-                  ? 'Enter one of the recovery codes you saved when you turned two-factor on. Each code works once.'
-                  : 'Enter the 6-digit code from your authenticator app. This step expires in 5 minutes.'}
-              </p>
-
-              {error && (
-                <p role="alert" className="text-xs text-red-400 bg-red-950/40 border border-red-900/50 rounded px-3 py-2">
-                  {error}
-                </p>
-              )}
-
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder={useRecovery ? 'XXXX-XXXX-XXXX' : '123456'}
-                aria-label={useRecovery ? 'Recovery code' : 'Authenticator code'}
-                inputMode={useRecovery ? 'text' : 'numeric'}
-                autoComplete="one-time-code"
-                autoFocus
-                className="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-700 rounded text-white placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 tracking-widest"
-              />
-
-              <button
-                type="submit"
-                disabled={loading || !code.trim()}
-                className="w-full py-2.5 rounded-lg bg-cyan-500 text-black text-sm font-semibold hover:bg-cyan-400 disabled:opacity-60"
-              >
-                {loading ? 'Checking…' : 'Verify and sign in'}
-              </button>
-
-              <div className="flex items-center justify-between text-xs">
-                <button
-                  type="button"
-                  onClick={() => { setUseRecovery((v) => !v); setCode(''); setError(''); }}
-                  className="text-cyan-300 hover:text-cyan-200"
-                >
-                  {useRecovery ? 'Use my authenticator instead' : 'Use a recovery code instead'}
-                </button>
-                {expired && (
-                  <Link href="/login" className="text-cyan-300 hover:text-cyan-200">
-                    Back to sign in
-                  </Link>
-                )}
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
-    </div>
+    <AccountScreen
+      title="Two-factor authentication"
+      description={!challengeId
+        ? 'This sign-in step is missing its challenge. Sign in again to get a new one.'
+        : useRecovery
+          ? 'Enter one of the recovery codes you saved when you turned two-factor on. Each code works once.'
+          : 'Enter the 6-digit code from your authenticator app. This step expires in 5 minutes.'}
+    >
+      {challengeId && (
+        <form onSubmit={handleSubmit} className={styles.form} data-testid="two-factor-form">
+          <div>
+            <label htmlFor="code">{useRecovery ? 'Recovery code' : 'Authenticator code'}</label>
+            <input
+              id="code"
+              type="text"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              placeholder={useRecovery ? 'XXXX-XXXX-XXXX' : '123456'}
+              inputMode={useRecovery ? 'text' : 'numeric'}
+              autoComplete="one-time-code"
+              autoFocus
+              required
+              aria-invalid={!!error}
+              aria-describedby={error ? 'code-error' : undefined}
+            />
+          </div>
+          {error && <p role="alert" id="code-error">{error}</p>}
+          <AccountButton busy={loading} disabled={!code.trim()}>
+            {loading ? 'Checking…' : 'Verify and sign in'}
+          </AccountButton>
+        </form>
+      )}
+      {challengeId && (
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => { setUseRecovery((v) => !v); setCode(''); setError(''); }}
+          className={styles.secondary}
+        >
+          {useRecovery ? 'Use my authenticator instead' : 'Use a recovery code instead'}
+        </button>
+      )}
+      {(!challengeId || expired) && (
+        <Link href={back} className={styles.secondary}>Back to sign in</Link>
+      )}
+    </AccountScreen>
   );
 }
 

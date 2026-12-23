@@ -633,6 +633,19 @@ describe("routes/media", () => {
       return { upload, wav, mediaId: upload.body.mediaDTU.id };
     }
 
+    it("never serves substituted bytes or legacy metadata for a reviewed recording", async () => {
+      const { upload, mediaId } = await uploadPriced();
+      const recording = upload.body.mediaDTU;
+      recording.reviewedRelease = "reviewed";
+      recording.reviewedDigest = `sha256:${"0".repeat(64)}`;
+      const request = { user: { id: "user-a" }, params: { id: mediaId } };
+      const mismatch = await router.call("get", "/:id/stream", request);
+      assert.equal(mismatch.status, 409);
+      recording.storageRef.artifactRef = null;
+      const missing = await router.call("get", "/:id/stream", request);
+      assert.equal(missing.status, 503);
+    });
+
     it("serves the owner the full file even on an oversized Range", async () => {
       const { mediaId, wav } = await uploadPriced();
       const res = await router.call("get", "/:id/stream", {

@@ -30,8 +30,9 @@ if (!Element.prototype.scrollIntoView) {
 
 const routerPush = vi.fn();
 const speakMock = vi.fn();
+let pathname = '/lenses/creatures';
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/lenses/creatures',
+  usePathname: () => pathname,
   useRouter: () => ({ push: routerPush, replace: vi.fn() }),
 }));
 
@@ -281,5 +282,46 @@ describe('ConKayOverlay — Open workspace', () => {
     fireEvent.click(screen.getByLabelText('Open ConKay workspace'));
     expect(routerPush).toHaveBeenCalledWith('/lenses/conkay?ask=size+a+beam+for+50+kN');
     await waitFor(() => expect(screen.queryByLabelText('Message ConKay')).not.toBeInTheDocument());
+  });
+});
+
+describe('ConKayOverlay — one Kay conversation', () => {
+  const saved = { id: 'old1', role: 'user', text: 'Make me a wall arm', at: '2026-01-01T00:00:00Z' };
+  type Spec = { domain: string; action: string; input: { messages?: Array<{ text: string }> } };
+  const specs = () => (lensRunMock.mock.calls as unknown as Spec[][]).map(([c]) => c);
+  const answer = (get: LensRunTestResult) => lensRunMock.mockImplementation((async (first: string | Spec) => (
+    typeof first === 'object' && first.action === 'workspaceLog-get' ? get : { data: { ok: true, result: { done: true }, error: null } })) as never);
+  beforeEach(() => { pathname = '/lenses/creatures'; lensRunMock.mockClear(); });
+  afterEach(() => { pathname = '/lenses/creatures'; lensRunMock.mockImplementation(defaultLensRunImpl); cleanup(); });
+
+  it('opens on the saved conversation and saves each new message once', async () => {
+    answer({ data: { ok: true, result: { messages: [saved] }, error: null } });
+    await openConKay();
+    expect(await screen.findByText('Make me a wall arm')).toBeInTheDocument();
+    typeAndSubmit('run creatures.list {}');
+    const added = () => specs().filter((c) => c?.action === 'workspaceLog-append').flatMap((c) => c.input.messages ?? []).map((m) => m.text);
+    await waitFor(() => expect(added().length).toBeGreaterThanOrEqual(2));
+    expect(added()).not.toContain('Make me a wall arm');
+    expect(new Set(added()).size).toBe(added().length);
+  });
+
+  it('saves nothing when the saved conversation cannot be read', async () => {
+    answer({ data: { ok: false, result: null, error: 'unauthorized' } });
+    await openConKay();
+    typeAndSubmit('run creatures.list {}');
+    await waitFor(() => expect(callsFor('creatures', 'list')).toHaveLength(1));
+    expect(specs().some((c) => c?.action === 'workspaceLog-append')).toBe(false);
+  });
+
+  it('on the ConKay page, summoning goes to the Kay already there', () => {
+    pathname = '/lenses/conkay';
+    const shown = vi.fn();
+    window.addEventListener('conkay:focus-page', shown);
+    render(<ConKayOverlay />);
+    act(() => { window.dispatchEvent(new Event('conkay:summon')); });
+    fireEvent.keyDown(document, { key: 'j', ctrlKey: true });
+    window.removeEventListener('conkay:focus-page', shown);
+    expect(shown).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('dialog', { name: 'ConKay' })).toBeNull();
   });
 });

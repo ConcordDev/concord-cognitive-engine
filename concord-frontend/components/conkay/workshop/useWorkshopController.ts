@@ -127,7 +127,17 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   const syncQueue = useCallback((q: Array<QueuedAsk<Chip>>) => { queueRef.current = q; setQueueState(q); }, []);
   /** New design: a blank table. No stale study/build/mesh is presented. */
   const [blank, setBlank] = useState(false);
-  const [mobileTab, setMobileTab] = useState<'model' | 'chat' | 'browse'>('model');
+  /** What the side panel (the drawer on a phone) shows: the design, or Kay. */
+  const [panelTab, setPanelTab] = useState<'design' | 'kay'>('design');
+  // "Summon Kay" from the toolbar, palette or Ctrl/Cmd+J, on the page Kay already lives on.
+  useEffect(() => {
+    const show = () => {
+      setPanelTab('kay');
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Message ConKay"]')?.focus());
+    };
+    window.addEventListener('conkay:focus-page', show);
+    return () => window.removeEventListener('conkay:focus-page', show);
+  }, []);
   /** A new design opened from the box (showcase or solved brief); null = the I-beam study. */
   const [design, setDesign] = useState<WorkspaceDesign | null>(null);
   /** The latest ConKay-designed 3D model (conkay_design mesh): shown in the main viewport in place of the I-beam study. */
@@ -157,20 +167,20 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     clearTable();
     ws.resetStudy();
     setBlank(true);
-    setMobileTab('model');
+    setPanelTab('design');
   }, [clearTable, ws]);
   /** Open a saved model: its name/dims, with no stale build/mesh over it. */
   const openSavedModel = useCallback((name: string, dims: BeamDims, materialId: string | null, partId: string) => {
     clearTable();
     setBlank(false);
     ws.openModel(name, dims, materialId, partId);
-    setMobileTab('model');
+    setPanelTab('design');
   }, [clearTable, ws]);
   const openShowcase = useCallback((id: ShowcaseId, label: string) => {
     clearTable();
     setBlank(false);
     setDesign({ kind: 'showcase', id, label });
-    setMobileTab('model');
+    setPanelTab('design');
   }, [clearTable]);
   /** An edit is being re-checked on the server. */
   const [buildBusy, setBuildBusy] = useState(false);
@@ -337,7 +347,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     });
   }, [guest, logLoaded, messages, workspaceId]);
 
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
+  useEffect(() => { if (messages.length) listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
 
   const loadWorkspaces = useCallback(async () => {
     if (guest) { setWorkspaces([]); return; }
@@ -353,7 +363,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     if (id) q.set('ws', id); else q.delete('ws');
     const s = q.toString();
     router.replace(s ? `${pathname}?${s}` : pathname);
-    setMobileTab('model');
+    setPanelTab('design');
   }, [params, pathname, router]);
 
   const createWorkspace = useCallback(async (name: string) => {
@@ -507,7 +517,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
         onToolProgress: (p) => {
           if (p.tool !== 'conkay_build') return;
           const stage = String(p.stage || '');
-          if (stage === 'planning') { setLiveBuild({ stage: 'planning' }); setMobileTab('model'); }
+          if (stage === 'planning') { setLiveBuild({ stage: 'planning' }); setPanelTab('design'); }
           else if (stage === 'planned') setLiveBuild((b) => ({ ...b, stage: 'planned', name: String(p.name || ''), parts: Number(p.parts) || 0 }));
           else if (stage === 'shape' && p.artifact && typeof p.artifact === 'object') {
             setBlank(false);
@@ -541,7 +551,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     setBuild(null); setViewMesh(null); setLiveBuild(null); setSelectedPart(null);
     if (intent.kind === 'showcase') {
       setDesign({ kind: 'showcase', id: intent.id, label: intent.label });
-      setMobileTab('model');
+      setPanelTab('design');
       reply(push({ role: 'assistant', text: '', pending: true }), `Opened the ${intent.label} showcase design. It is a precomputed result with its checks, values and sources; the full page is /conkay/designs/${intent.id}.`);
       return;
     }
@@ -588,7 +598,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     if (data?.stage === 'solved' && data.answer && typeof data.answer === 'object') {
       const claims = (Array.isArray(data.claims) ? data.claims : []) as BriefClaim[];
       setDesign({ kind: 'solved', domain: String(data.domain || intent.domain), prompt: text, answer: data.answer as Record<string, unknown>, claims });
-      setMobileTab('model');
+      setPanelTab('design');
       const defaults = claims.filter((c) => c.status === 'default').map((c) => `${c.label} = ${c.display ?? c.value} (default: ${c.note || c.source})`);
       let summary = `Solved the ${String(data.domain)}.`;
       if (data.domain === 'truss') {
@@ -631,7 +641,6 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   // a queued ask re-enters through the latest closure, so rapid edits see
   // the state the previous run left, not the state at queue time.
   const executeSend = useCallback(async (text: string, msgId?: string) => {
-    setMobileTab((t) => (t === 'browse' ? 'chat' : t));
     if (msgId) patch(msgId, { queued: false });
     else push({ role: 'user', text });
     {
@@ -735,7 +744,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
         clearTable();
         setBlank(false);
         ws.startBeam();
-        setMobileTab('model');
+        setPanelTab('design');
         reply(id, `Opened “${name}”. Its inputs are loaded. When it was kept (sim job ${m.jobId}), the solver gave ${Number(m.maxStressMPa).toFixed(1)} MPa at ${(Number(m.utilization) * 100).toFixed(1)}% utilization. Say “run FEA” to solve it again here.`);
         return;
       }
@@ -749,7 +758,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     if (chip.kind === 'edit-tw') {
       setViewMesh(null);
       setParamsOpen(true);
-      setMobileTab('model');
+      setPanelTab('design');
       requestAnimationFrame(() => requestAnimationFrame(() => paramRef.current?.focus('webThickness')));
       return;
     }
@@ -847,7 +856,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     q.delete('ask'); q.delete('dtu'); q.delete('title');
     const s = q.toString();
     router.replace(s ? `${pathname}?${s}` : pathname);
-    setMobileTab('chat');
+    setPanelTab('kay');
     if (dtu) void openDtu(dtu, params.get('title') || undefined);
     else if (ask) void send(ask.slice(0, 2000));
   }, [logLoaded, openDtu, params, pathname, router, send, status, workspaceId]);
@@ -865,7 +874,7 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
     refreshKey, messages, busy, design, setDesign, viewMesh, setViewMesh, build, setBuild, selectedPart, setSelectedPart, liveBuild, buildBusy, editBuild, sizeBuild, checkUncertainty, openBuild, showBuild, buildError,
     keeping, runs, recordRun, view, setView, display, setDisplay, showDims, setShowDims,
     queue, cancelQueued, blank, setBlank, table, newDesign, openSavedModel, openShowcase,
-    paramsOpen, setParamsOpen, mobileTab, setMobileTab, speak,
+    paramsOpen, setParamsOpen, panelTab, setPanelTab, speak,
     saveOpen, setSaveOpen, saveName, setSaveName, saveTouched, setBusy,
     paramRef, listRef, clearArmed, setClearArmed, clearConversation,
     persistModel, openSave, keep, send, onChip, openDtu, utilization, lastSweep,

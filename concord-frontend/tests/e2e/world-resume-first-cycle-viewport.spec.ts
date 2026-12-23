@@ -70,7 +70,7 @@ async function assertClearsSidebar(page: Page, button: ReturnType<Page['getByRol
   await expect(button).toBeInViewport({ ratio: 1 });
   const box = await button.boundingBox();
   // Desktop nav is the fixed 4rem Rail (data-testid="rail"); the old
-  // Sidebar now renders only as the phone drawer (Sidebar mobileOnly).
+  // Sidebar now renders only as the phone drawer (Sidebar launcher).
   const sidebar = await page.getByTestId('rail').boundingBox();
   const vp = page.viewportSize();
   expect(box).not.toBeNull();

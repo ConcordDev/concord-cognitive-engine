@@ -1,16 +1,10 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import type { DailyQuote } from '@/lib/splash/daily-quotes';
 import { splashQuoteFont, splashWordmarkFont } from './fonts';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import styles from './SplashHome.module.css';
 
-/**
- * Where "Enter" goes: straight to signup (CB-1593). The signup page links
- * to sign-in and to a guest look-around, so Enter never bounces through
- * /hub -> /login. Signed-in visitors never see this page (middleware 307s
- * them from / to /hub).
- */
+/** Signup goes directly to the single registration form. */
 export const SPLASH_ENTER_HREF = '/register';
 
 /**
@@ -27,8 +21,7 @@ interface SplashHomeProps {
 }
 
 /**
- * Minimal splash homepage for logged-out visitors: the crystal-orb logo as
- * a backdrop, the CONC◉RD wordmark, the quote of the day and the tagline.
+ * The eclipse continues behind the account form and the AI choice.
  *
  * Server Component on purpose: the quote is chosen by the caller on the
  * server, so the markup is final HTML with nothing for the client to
@@ -37,79 +30,34 @@ interface SplashHomeProps {
 export function SplashHome({ quote }: SplashHomeProps) {
   return (
     <div className={styles.root}>
-      <div className={styles.stars} aria-hidden="true" />
-      <div className={styles.glow} aria-hidden="true" />
-      <Image
-        src="/brand/orb.png"
-        alt=""
-        aria-hidden="true"
-        width={550}
-        height={510}
-        priority
-        sizes="(max-width: 700px) 440px, 62.5vw"
-        className={styles.orb}
-      />
-
-      <nav className={styles.nav} aria-label="Site">
-        <span className={styles.domain}>concord-os.org</span>
-        <Link href={SPLASH_ENTER_HREF} className={styles.enter}>
-          Enter <span aria-hidden="true">→</span>
-        </Link>
-      </nav>
-
-      <div className={styles.center}>
-        <h1 className={`${splashWordmarkFont.className} ${styles.wordmark}`} aria-label="Concord">
-          <span className={styles.chrome} aria-hidden="true">
-            CONC
-          </span>
-          <Image
-            src="/brand/orb-o.png"
-            alt=""
-            aria-hidden="true"
-            width={106}
-            height={102}
-            priority
-            className={styles.orbO}
-          />
-          <span className={`${styles.chrome} ${styles.chromeLast}`} aria-hidden="true">
-            RD
-          </span>
-        </h1>
-
-        <div className={styles.what}>
-          <h2 className={styles.headline}>A place to create, sell, and trade — built for everyone.</h2>
-          <p className={styles.subline}>
-            Make music, art, podcasts, writing, and software. Share it, sell it, trade it. Free, no ads.
-          </p>
-          <a href="#try-these" className={styles.tryHint}>
-            Try these <span aria-hidden="true">↓</span>
-          </a>
+      <div className={styles.hero}>
+        <nav className={styles.nav} aria-label="Site">
+          <span className={splashWordmarkFont.className}>Concord</span>
+          <Link href="/login">Sign in</Link>
+        </nav>
+        <div className={styles.intro}>
+          <p className={styles.tagline}>A system for the people</p>
+          <h1>What will<br />you make?</h1>
+          <p>Compose a track, write a story or build a machine. Your tools live together here.</p>
+          <Link href={SPLASH_ENTER_HREF} className={styles.enter}>Create a free account <span aria-hidden="true">→</span></Link>
+          <a href="/hub">Explore as a guest ↗</a>
         </div>
-
-        <figure className={styles.quoteBlock}>
-          <blockquote className={`${splashQuoteFont.className} ${styles.quote}`}>
-            <p>“{quote.text}”</p>
-          </blockquote>
-          <figcaption className={styles.author}>{quote.author}</figcaption>
-        </figure>
       </div>
-
-      <p className={styles.tagline}>
-        A system <span className={styles.for}>for</span> the people
-      </p>
-
       <section className={styles.purpose} aria-labelledby="splash-purpose-title">
-        <h2 id="splash-purpose-title" className={styles.sectionTitle}>
-          Why be on Concord
-        </h2>
+        <h2 id="splash-purpose-title">A place to create, sell, and trade — built for everyone.</h2>
         <p className={styles.why}>
-          Make music, art, shows, writing, code and designs in one place. Trade with no middleman. Your work stays yours.
+          Make music, art, podcasts, writing, and software. Your work stays yours.
         </p>
         <ul className={styles.economy}>
           <li>Concord is free. No ads, no subscriptions.</li>
           <li>When selling is switched on, you keep what you earn. Concord takes a small fee only when something sells.</li>
           <li>That market isn&apos;t on yet. We&apos;re finishing the tools first.</li>
         </ul>
+        <a href="#try-these">Try these ↓</a>
+        <figure>
+          <blockquote className={splashQuoteFont.className}>“{quote.text}”</blockquote>
+          <figcaption>{quote.author}</figcaption>
+        </figure>
         <h3 className={styles.tryTitle}>See it work</h3>
         <a href={SPLASH_SHOWCASE_HREF} className={styles.tryItem} data-testid="splash-showcase">
           <span className={styles.tryName}>What ConKay built</span>

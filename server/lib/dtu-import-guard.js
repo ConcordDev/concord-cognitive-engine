@@ -30,9 +30,6 @@ const META_OWNERSHIP_KEYS = new Set([
   "userId",
 ]);
 
-/** Only visibilities a non-admin import may request from input. */
-const INPUT_VISIBILITIES = new Set(["private", "public"]);
-
 const _normalizeText = (s = "") => String(s).replace(/\s+/g, " ").trim();
 const _nowISO = () => new Date().toISOString();
 
@@ -111,12 +108,20 @@ export function dtuImportDecision({
     createdAt: incoming.createdAt || now(),
     updatedAt: now(),
     meta: { ...stripOwnershipMeta(incoming.meta), importedAt: now() },
+    origin: { kind: "imported", format: "json", recordedAt: now() },
   };
 
   // Admin callers and AUTH_MODE=public keep the historical behavior; only
   // the meta stripping above applies to everyone.
   if (!secured || actor.isAdmin) return { action: "write", dtu: normalized };
 
+  // Imported content is a new version, even if this ID was public before.
+  normalized.visibility = "private";
+  normalized.scope = "local";
+  normalized.meta.visibility = "private";
+  delete normalized.meta.publishedAt;
+  delete normalized.meta.verification;
+  delete normalized.meta.licenseGrants;
   if (existing) {
     // Overwriting one's own DTU must not re-assign ownership or tier. Carry
     // every ownership field the existing row uses (some rows are owned via
@@ -127,16 +132,12 @@ export function dtuImportDecision({
     }
     if (!normalized.ownerId) normalized.ownerId = actor.userId;
     normalized.tier = existing.tier;
-    normalized.visibility = INPUT_VISIBILITIES.has(incoming.visibility)
-      ? incoming.visibility
-      : existing.visibility;
     if (existing.creatorType) normalized.creatorType = existing.creatorType;
   } else {
     // Newly imported DTUs are owned by the importer: server-stamped
     // ownership, private by default, tier never caller-controlled.
     normalized.ownerId = actor.userId;
     normalized.creatorType = "user";
-    normalized.visibility = incoming.visibility === "public" ? "public" : "private";
     normalized.tier = "regular";
   }
 
@@ -151,6 +152,7 @@ export function dtuImportDecision({
  */
 export function stampImportedDtu(dtu, ctx, authMode) {
   const actor = resolveDtuActor(ctx);
+  dtu.origin = { kind: "imported", format: "markdown", recordedAt: _nowISO() };
   if (authMode === "public" || actor.anonymous || actor.isAdmin) return dtu;
   dtu.ownerId = actor.userId;
   dtu.creatorType = "user";

@@ -54,7 +54,7 @@ describe('AuthPage', () => {
     render(<AuthPage />);
     expect(screen.getByText(/sign in to concord/i)).toBeDefined();
     expect(screen.getByLabelText(/email/i)).toBeDefined();
-    expect(screen.getByLabelText(/password/i)).toBeDefined();
+    expect(screen.getByLabelText('Password')).toBeDefined();
   });
 
   it('toggle between Sign In and Sign Up', () => {
@@ -93,7 +93,7 @@ describe('AuthPage', () => {
 
   it('email/password form validation - password required', () => {
     render(<AuthPage />);
-    const passwordInput = screen.getByLabelText(/password/i) as HTMLInputElement;
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
     expect(passwordInput.required).toBe(true);
   });
 
@@ -103,7 +103,7 @@ describe('AuthPage', () => {
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: 'test@test.com' },
     });
-    fireEvent.change(screen.getByLabelText(/password/i), {
+    fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'mypassword123' },
     });
 
@@ -141,7 +141,7 @@ describe('AuthPage', () => {
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: 'test@test.com' },
     });
-    fireEvent.change(screen.getByLabelText(/password/i), {
+    fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'wrongpassword' },
     });
 
@@ -161,7 +161,7 @@ describe('AuthPage', () => {
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: 'test@test.com' },
     });
-    fireEvent.change(screen.getByLabelText(/password/i), {
+    fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'password' },
     });
 
@@ -187,16 +187,13 @@ describe('AuthPage', () => {
 
   it('password toggle show/hide works', () => {
     render(<AuthPage />);
-    const passwordInput = screen.getByLabelText(/password/i) as HTMLInputElement;
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
     expect(passwordInput.type).toBe('password');
 
-    // Find the eye toggle button
-    const toggleButtons = screen.getAllByRole('button');
-    const eyeToggle = toggleButtons.find(b => b.getAttribute('tabindex') === '-1');
-    if (eyeToggle) {
-      fireEvent.click(eyeToggle);
-      expect(passwordInput.type).toBe('text');
-    }
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(passwordInput.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(passwordInput.type).toBe('password');
   });
 
   it('calls onAuthSuccess callback on successful auth', async () => {
@@ -206,7 +203,7 @@ describe('AuthPage', () => {
     fireEvent.change(screen.getByLabelText(/email/i), {
       target: { value: 'test@test.com' },
     });
-    fireEvent.change(screen.getByLabelText(/password/i), {
+    fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'mypassword123' },
     });
 
@@ -230,5 +227,20 @@ describe('AuthPage', () => {
   it('shows terms of service text', () => {
     render(<AuthPage />);
     expect(screen.getByText(/terms of service/i)).toBeDefined();
+  });
+
+  it('preserves the guest destination through a mode switch and two-factor sign-in', async () => {
+    const from = '/lenses/research?paper=42#notes';
+    const encoded = encodeURIComponent(from);
+    render(<AuthPage embedded redirectTo={from} />);
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'member@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign up' }));
+    expect(screen.getByTestId('auth-signup-handoff')).toHaveAttribute('href', `/register?from=${encoded}`);
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.getByLabelText('Email')).toHaveValue('member@example.com');
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ok: true, twoFactorRequired: true, challengeId: 'ch_7' }));
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(window.location.href).toBe(`/login/2fa?challenge=ch_7&from=${encoded}`));
   });
 });

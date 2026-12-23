@@ -2,6 +2,9 @@ import type { StateCreator } from 'zustand';
 
 export interface LayoutSlice {
   sidebarOpen: boolean;
+  sidebarView: 'apps' | 'pins' | 'recent';
+  pinnedApps: string[];
+  toggleAppPin: (id: string) => void;
   sidebarCollapsed: boolean;
   commandPaletteOpen: boolean;
   theme: 'dark' | 'light';
@@ -14,7 +17,7 @@ export interface LayoutSlice {
   installBannerFootprint: number;
 
   toggleSidebar: () => void;
-  setSidebarOpen: (open: boolean) => void;
+  setSidebarOpen: (open: boolean, view?: LayoutSlice['sidebarView']) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleCommandPalette: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
@@ -25,6 +28,11 @@ export interface LayoutSlice {
 
 export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> = (set) => ({
   sidebarOpen: false,
+  sidebarView: 'apps',
+  pinnedApps: ['conkay', 'studio', 'research'],
+  toggleAppPin: (id) => set(({ pinnedApps }) => ({
+    pinnedApps: pinnedApps.includes(id) ? pinnedApps.filter((pin) => pin !== id) : [...pinnedApps, id],
+  })),
   // Thin icon rail by default (lens north stars); users can still expand it.
   sidebarCollapsed: true,
   commandPaletteOpen: false,
@@ -32,8 +40,8 @@ export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> =
   fullPageMode: false,
   installBannerFootprint: 0,
 
-  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
-  setSidebarOpen: (open) => set({ sidebarOpen: open }),
+  toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen, sidebarView: 'apps' })),
+  setSidebarOpen: (open, view = 'apps') => set({ sidebarOpen: open, sidebarView: view }),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   toggleCommandPalette: () => set((state) => ({ commandPaletteOpen: !state.commandPaletteOpen })),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),

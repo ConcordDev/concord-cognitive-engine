@@ -97,8 +97,21 @@ export const BRIDGE_INFRASTRUCTURE_TABLES = Object.freeze(["dtu_bridge_outbox", 
  *   starter_material_dtu_copies: which legacy material DTU ids were copied
  *     into player_inventory (lib/starter-inventory.js, migration 540). It is
  *     inventory bookkeeping, not DTU content.
+ *   dtu_product_reviews, dtu_product_decisions, dtu_music_appeals: this
+ *     instance's own distribution reviews, with private evidence references.
+ *     A copy elsewhere must be reviewed there (migrations 546, 547).
+ *   dtu_music_receipts, dtu_music_grants: settled sales and the listening
+ *     rights they paid for. Money stays local, and only the issuer may say a
+ *     grant is good (lib/dtu-portability.js exports receipts as references).
+ *   dtu_music_positions, dtu_music_participants, dtu_music_use_days: where a
+ *     person is in a release, and consented listening counts.
  */
-export const LOCAL_ONLY_DTU_NAMED_TABLES = Object.freeze(["starter_material_dtu_copies"]);
+export const LOCAL_ONLY_DTU_NAMED_TABLES = Object.freeze([
+  "starter_material_dtu_copies",
+  "dtu_product_reviews", "dtu_product_decisions", "dtu_music_appeals",
+  "dtu_music_receipts", "dtu_music_grants",
+  "dtu_music_positions", "dtu_music_participants", "dtu_music_use_days",
+]);
 
 /**
  * True when `table` belongs to the DTU substrate class and may cross

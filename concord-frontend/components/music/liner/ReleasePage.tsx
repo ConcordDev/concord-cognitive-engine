@@ -11,9 +11,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Heart, Loader2, Pause, Play, ShoppingBag, Check, GitFork } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showToast } from '@/components/common/Toasts';
-import { fmtCC, fmtDuration, fmtTotal, music, TYPE_LABEL, type ArtistCard, type Release } from './linerApi';
+import { fmtCC, fmtDuration, fmtTotal, listeningTerms, music, TYPE_LABEL, type ArtistCard, type Release } from './linerApi';
 import { Cover, Empty, Eq } from './parts';
-import { playRelease, togglePause, useNowPlaying } from './play';
+import { togglePause, useListeningPosition, useNowPlaying } from './play';
 import { useCoverTint } from './tint';
 
 export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
@@ -30,6 +30,8 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
   const [justOwned, setJustOwned] = useState(false);
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const now = useNowPlaying();
+  const play = useListeningPosition(release);
+  const [changingConsent, setChangingConsent] = useState(false);
   const tint = useCoverTint(release?.coverUrl);
 
   const load = useCallback(async () => {
@@ -47,11 +49,16 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
     if (!release) return;
     setBuying(true);
     setBuyError(null);
-    const r = await music<{ release: Release; price: number }>('release-buy', { id: release.id });
+    const r = await music<{ release: Release; price: number }>('release-buy', {
+      id: release.id, ...(release.offerVersion ? { version: release.offerVersion } : {}),
+    });
     setBuying(false);
     setConfirming(false);
-    if (!r.ok || !r.result?.release) { setBuyError(r.error || 'The purchase did not go through.'); return; }
-    setRelease(r.result.release);
+    if (!r.ok || !r.result?.release?.owned || (release.offerVersion && r.result.release.receipt?.version !== release.offerVersion)) {
+      setBuyError(r.error || 'Purchase not confirmed. Check your library before trying again.');
+      return;
+    }
+    setRelease({ ...r.result.release, measureUse: release.measureUse });
     setJustOwned(true);
     showToast('success', `${release.title} is yours. ${fmtCC(r.result.price)} paid; 95% goes to ${release.artist.name}'s creator pool.`);
   };
@@ -81,6 +88,8 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
   const playingThis = !!now.trackId && now.trackId.startsWith(`${r.id}:`);
   const gated = r.tracks.some((t) => !t.fullStream);
   const mine = r.artist.isMe;
+  const resumeIndex = r.tracks.findIndex(t => t.mediaId === r.receipt?.mediaId);
+  const resumeAt = r.receipt?.seconds ?? 0;
 
   return (
     <article className="ln-wash min-h-full" style={{ ['--ln-tint' as string]: tint }} data-testid="ln-release">
@@ -96,7 +105,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => (playingThis ? togglePause() : playRelease(r, 0))}
+              onClick={() => (playingThis ? togglePause() : play(0))}
               disabled={!r.tracks.length}
               className="ln-btn ln-btn-primary h-10 px-6 text-sm"
               data-testid="ln-play"
@@ -104,6 +113,11 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
               {playingThis && now.playing ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
               {playingThis && now.playing ? 'Pause' : 'Play'}
             </button>
+            {!playingThis && resumeIndex >= 0 && resumeAt > 0 && (
+              <button type="button" className="ln-btn ln-btn-quiet h-10 px-4 text-sm" onClick={() => play(resumeIndex, resumeAt)}>
+                Resume · {resumeIndex + 1} · {fmtDuration(resumeAt)}
+              </button>
+            )}
             {r.status === 'published' && !mine && (
               r.owned ? (
                 <span className={cn('ln-btn ln-btn-owned h-10 px-5 text-sm', justOwned && 'ln-owned-pop')} data-testid="ln-owned"><Check className="h-4 w-4" /> In your library</span>
@@ -126,9 +140,28 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
             )}
             {mine && r.status === 'published' && <span className="text-sm text-[color:var(--ln-muted)]">{r.sales ?? 0} sold · {fmtCC(r.priceCC)}</span>}
           </div>
-          {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 95% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 5% platform. You get every song in full, forever.</p>}
+          {r.offerVersion && <p className="mt-2 text-sm">
+            {r.available ? 'Distribution permission reviewed.' : 'No longer on sale.'}{' '}
+            {r.receipt ? 'Listen to every track in Music. No download, stems, remix or resale rights.' : listeningTerms(r)}
+          </p>}
+          {r.receipt && <details className="mt-2 text-sm">
+            <summary className="cursor-pointer">Receipt · {fmtCC(r.receipt.price)} · {new Date(r.receipt.paidAt).toLocaleDateString()}</summary>
+            <p className="ln-mono break-all text-xs">Copy {r.receipt.id} · Version {r.receipt.version}</p>
+          </details>}
+          {r.measureUse != null && <label className="mt-3 flex items-start gap-2 text-xs text-[color:var(--ln-muted)]">
+            <input type="checkbox" checked={r.measureUse} disabled={changingConsent} onChange={async e => {
+              const enabled = e.target.checked;
+              setChangingConsent(true);
+              const result = await music<{ enabled: boolean }>('listening-consent', { enabled });
+              setChangingConsent(false);
+              if (!result.ok || result.result?.enabled !== enabled) showToast('error', result.error || 'Preference not saved.');
+              else setRelease(current => current && { ...current, measureUse: enabled });
+            }} />
+            Share listening days and free or paid status for the Music pilot, without titles. Uncheck to erase your pilot history.
+          </label>}
+          {confirming && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You pay {fmtCC(r.priceCC)} from your Concord Coin wallet: 95% to the artist&apos;s creator pool{r.remixOf.length ? ' (shared with the artists this remixes)' : ''}, 5% platform. You get full playback of every song.</p>}
           {buyError && <p className="mt-2 text-sm text-[color:var(--ln-accent)]" role="alert" data-testid="ln-buy-error">{buyError}</p>}
-          {gated && !mine && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You hear {r.previewSec}-second previews until you buy.</p>}
+          {gated && !mine && !r.offerVersion && <p className="mt-2 text-xs text-[color:var(--ln-muted)]">You hear {r.previewSec}-second previews until you buy.</p>}
         </div>
       </header>
 
@@ -139,7 +172,7 @@ export function ReleasePage({ id, onArtist, onRelease, refreshKey }: {
             return (
               <li key={t.mediaId} className="ln-row flex items-center gap-3 px-2 py-2.5" data-current={current ? 'true' : 'false'}>
                 <span className="ln-mono w-6 flex-shrink-0 text-right text-sm text-[color:var(--ln-muted)]">{current ? <Eq playing={now.playing} /> : i + 1}</span>
-                <button type="button" onClick={() => playRelease(r, i)} className="min-w-0 flex-1 text-left" aria-label={`Play ${t.title}`} data-testid="ln-track">
+                <button type="button" onClick={() => play(i)} className="min-w-0 flex-1 text-left" aria-label={`Play ${t.title}`} data-testid="ln-track">
                   <span className="block truncate text-[15px] font-medium">
                     {t.title}
                     {t.explicit && <span className="ml-1.5 rounded-sm bg-[var(--ln-paper-2)] px-1 text-[10px] font-bold text-[color:var(--ln-muted)]" title="Explicit">E</span>}

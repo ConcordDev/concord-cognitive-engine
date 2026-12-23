@@ -29,7 +29,7 @@ export function partStatuses(graph, checked, gaps, mismatchParts = []) {
   for (const n of graph.nodes.values()) for (const m of n.props?.frameModel?.members || []) if (m.part) memberPart.set(`${n.id}|${m.id}`, m.part);
   for (const c of checked) {
     const s = c.pass ? (c.status === "WARN" ? "warn" : "pass") : "fail";
-    const member = /:\s*([A-Za-z0-9_.-]+)\s+(?:von Mises|panel|buckling)/.exec(c.check || "")?.[1];
+    const member = /:\s*(?:panel\s+)?([A-Za-z0-9_.-]+)\s+(?:von Mises|thin-wall|shear)/.exec(c.check || "")?.[1];
     const viaMember = member ? memberPart.get(`${c.target}|${member}`) : null;
     if (c.part) bump(c.part, s);
     else if (viaMember) { bump(viaMember, s); c.part = viaMember; }
