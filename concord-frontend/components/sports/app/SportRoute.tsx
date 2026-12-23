@@ -44,7 +44,7 @@ export function SportRoute() {
   if (solo && view === 'player' && id && /^\d+$/.test(id)) return <PlayerPage key={`${league}-${id}`} sport={sport} league={league} playerId={id} />;
   if (!solo && view === 'team' && id && /^\d+$/.test(id) && sub === 'player' && /^\d+$/.test(who || '')) return <TeamPage key={`${league}-${id}`} sport={sport} league={league} teamId={id} view="roster" playerId={who} />;
   if (!solo && view === 'team' && id && /^\d+$/.test(id) && TEAM_VIEWS[sub || '']) return <TeamPage key={`${league}-${id}`} sport={sport} league={league} teamId={id} view={TEAM_VIEWS[sub || '']} />;
-  const own = sport.views?.more.find((v) => v.id === view && !id);
+  const own = sport.views.more.find((v) => v.id === view && !id);
   if (view && !own) return <NotHere what="There’s no page at that address" />;
 
   const date = sport.nav === 'day' ? day : null;
@@ -54,9 +54,9 @@ export function SportRoute() {
     <div>
       <div className="sb-navs">
         <SectionBar label={`${sport.name} leagues`} items={sport.leagues.map((l) => ({ id: l.id, label: l.name, href: `/lenses/sports/${sport.id}${own ? `/${own.id}` : ''}?league=${l.id}`, on: l.id === league }))} />
-        {sport.views && <SectionBar label={`${sport.name} pages`} items={[{ id: '', label: sport.views.first }, ...sport.views.more].map((v) => ({ id: v.id || 'scores', label: v.label, href: `/lenses/sports/${sport.id}${v.id ? `/${v.id}` : ''}?league=${league}`, on: v.id === (own?.id || '') }))} />}
+        <SectionBar label={`${sport.name} pages`} items={[{ id: '', label: sport.views.first }, ...sport.views.more].map((v) => ({ id: v.id || 'scores', label: v.label, href: `/lenses/sports/${sport.id}${v.id ? `/${v.id}` : ''}?league=${league}`, on: v.id === (own?.id || '') }))} />
       </div>
-      {own ? <own.View key={league} sport={sport} league={league} /> : <sport.Board sport={sport} league={league} date={date} week={week} />}
+      {own ? <own.View key={league} sport={sport} league={league} date={date} week={week} /> : <sport.Board sport={sport} league={league} date={date} week={week} />}
     </div>
   );
 }

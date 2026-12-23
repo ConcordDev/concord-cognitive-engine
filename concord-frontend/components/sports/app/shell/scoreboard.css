@@ -319,3 +319,28 @@ a.sb-side { position: relative; z-index: 1; } a.sb-side:hover .sb-team { text-de
 .sb-short li { display: flex; align-items: center; gap: .6rem; min-height: 38px; } .sb-short li > :first-child { min-width: 2.2rem; } .sb-short .sb-ranked { flex: 1; } .sb-short a { position: relative; z-index: 1; }
 .sb-months { columns: 26rem; column-gap: 1rem; } .sb-months section { break-inside: avoid; margin-bottom: 1rem; }
 .sb-dates li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 44px; border-bottom: 1px solid color-mix(in srgb, var(--lk-line) 75%, transparent); } .sb-dates li:last-child { border: 0; } .sb-dates .sb-muted { flex: none; }
+
+/* pick'em: each choice is a wide key in its team's colour; the one you pressed lights up */
+.sb-pick { display: grid; gap: .65rem; align-content: start; } .sb-pick .sb-open { margin-block: -.7rem; color: var(--lk-text-muted); } .sb-pick .sb-open:hover { color: var(--lk-text); }
+.sb-pick-wide { grid-column: 1 / -1; }
+.sb-choices { display: grid; gap: .45rem; }
+.sb-choices-field { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.sb-choice { display: flex; align-items: center; gap: .7rem; min-width: 0; min-height: 52px; padding: .3rem .8rem .3rem .7rem; border-radius: 10px; border: 1px solid var(--lk-line); text-align: left; background: linear-gradient(90deg, color-mix(in srgb, var(--team, transparent) 34%, transparent), transparent 75%), var(--sb-recess); transition: border-color .16s, background-color .16s; }
+.sb-choice strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 1.05rem; line-height: 1.25; }
+.sb-choice-more { display: block; font-size: .875rem; line-height: 1.25; color: #c1cbc8; font-variant-numeric: tabular-nums; }
+button.sb-choice:hover { border-color: color-mix(in srgb, var(--lk-accent) 60%, var(--lk-line)); }
+.sb-choice[aria-pressed='true'], .sb-choice[data-mine] { border-color: var(--lk-accent); background: linear-gradient(90deg, color-mix(in srgb, var(--team, var(--sb-tile)) 85%, transparent), color-mix(in srgb, var(--team, var(--sb-tile)) 35%, transparent)), var(--sb-recess); box-shadow: 0 0 0 1px var(--lk-accent); }
+.sb-choice[aria-pressed='true'] > svg { flex: none; color: var(--lk-accent); }
+.sb-outcome { display: inline-flex; flex: none; align-items: center; gap: .35rem; font-weight: 600; font-size: .95rem; color: var(--lk-text-muted); }
+.sb-outcome[data-result='won'] { color: var(--lk-ok); } .sb-outcome[data-result='lost'] { color: var(--lk-danger); }
+.sb-sportlink svg { color: var(--lk-accent); }
+.sb-record { display: grid; gap: 1.25rem 3rem; align-items: center; } @container sb (min-width: 44rem) { .sb-record { grid-template-columns: auto minmax(0, 30rem); justify-content: start; padding: 1.4rem 1.6rem; } }
+.sb-bysport tr > :first-child { position: static; width: 100%; background: none; } .sb-bysport svg { color: var(--lk-accent); } .sb-bysport tbody tr:last-child > * { border-bottom: 0; }
+.sb-picklist li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: .85rem; min-height: 60px; padding-block: .5rem; border-bottom: 1px solid color-mix(in srgb, var(--lk-line) 75%, transparent); }
+@container sb (max-width: 36rem) { .sb-picklist li { grid-template-columns: 28px minmax(0, 1fr); } .sb-picklist li > :last-child { grid-column: 2; margin-top: -.6rem; } }
+.sb-forms { display: grid; gap: 1.5rem; }
+.sb-pickhome { display: grid; gap: 1.75rem 2.5rem; align-items: start; grid-template-columns: minmax(0, 1fr); } .sb-pickhome .sb-teams { grid-template-columns: minmax(0, 1fr); } @container sb (min-width: 60rem) { .sb-pickhome { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } .sb-picklist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.5rem; } }
+.sb-grouptable tr > :first-child { position: static; width: 2.6rem; background: none; } .sb-grouptable tr > :nth-child(2) { width: 100%; text-align: left; font-family: var(--sb-font-text), sans-serif; }
+.sb-grouptable tr[data-me] > * { background: color-mix(in srgb, var(--lk-accent) 12%, var(--lk-surface)); }
+.sb-groupgames { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); align-items: start; }
+.sb-groupgames ul { margin-top: .5rem; } .sb-groupgames ul li { display: flex; align-items: center; gap: .6rem; min-height: 38px; border-top: 1px solid color-mix(in srgb, var(--lk-line) 75%, transparent); }

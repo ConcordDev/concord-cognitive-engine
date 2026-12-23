@@ -22,7 +22,7 @@ export interface SportEvent<D = unknown> {
 export interface Person { id: string | null; name: string; short: string; country: string | null; flag: string | null }
 
 /** A tournament has no two sides, only the people in it. */
-export type SoloEvent<D> = Omit<SportEvent<D>, 'kind' | 'away' | 'home' | 'detail'> & { kind: 'tournament' | 'leaderboard'; end: string; away: null; home: null; detail: D };
+export type SoloEvent<D> = Omit<SportEvent<D>, 'kind' | 'away' | 'home' | 'detail'> & { kind: 'tournament' | 'leaderboard'; name: string; end: string; away: null; home: null; detail: D };
 
 export interface RankRow extends Person { rank: number; moved: number; photo: string | null; cells: string[] }
 export interface Ranking { name: string; updated: string | null; columns: { label: string; name: string }[]; rows: RankRow[]; fetchedAt: string }

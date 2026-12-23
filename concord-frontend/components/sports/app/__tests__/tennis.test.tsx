@@ -35,7 +35,7 @@ beforeEach(() => { h.call.mockReset(); h.call.mockResolvedValue({ ok: true, resu
 
 describe('a tennis match', () => {
   it('shows games in each set, the tie-breaks and sets won, with the winner on the lit plate', async () => {
-    const e = (await day()).events.find((x) => x.name === 'Wimbledon') as unknown as TennisEvent;
+    const e = ((await day()).events as unknown as TennisEvent[]).find((x) => x.name === 'Wimbledon')!;
     const final = e.detail.matches.find((m) => m.sides.some((s) => s.name === 'Jannik Sinner'))!;
     const { container } = show(card(final));
     const row = screen.getByRole('row', { name: /Jannik Sinner/ });
@@ -103,7 +103,7 @@ describe('tennis pages', () => {
   });
 
   it('the summary card keeps to a few matches, yours first', async () => {
-    const e = (await day()).events.find((x) => x.name === 'Wimbledon') as unknown as TennisEvent;
+    const e = ((await day()).events as unknown as TennisEvent[]).find((x) => x.name === 'Wimbledon')!;
     const mine = e.detail.matches.at(-1)!, id = mine.sides[0].players[0].id!;
     h.call.mockResolvedValue({ ok: true, result: { teams: [{ league: 'atp', id: 'f1', teamId: id, name: 'Mine', kind: 'player' }] } });
     show(<TennisRow event={e} />);

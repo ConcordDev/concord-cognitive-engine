@@ -35,10 +35,10 @@ export function gamePage<P>(name: string, leagueId: string): P {
 /** Tennis and golf read ESPN themselves, so the recordings are served in place of it. */
 export async function solo<T>(leagueId: string, read: string, replies: [RegExp, string][], ...args: unknown[]): Promise<T> {
   clearEspnCache();
-  const restore = __setPublicFetchTestTransport(async (url: unknown) => {
+  __setPublicFetchTestTransport(async (url: unknown) => {
     const hit = replies.find(([re]) => re.test(String(url)));
     if (!hit) throw new Error(`no reply for ${url}`);
     return { ok: true, status: 200, json: async () => fx(hit[1]) };
   });
-  try { return await findLeague(leagueId)!.sport.module[read](findLeague(leagueId), ...args) as T; } finally { if (typeof restore === 'function') restore(); }
+  try { return await findLeague(leagueId)!.sport.module[read](findLeague(leagueId), ...args) as T; } finally { __setPublicFetchTestTransport(null); }
 }
