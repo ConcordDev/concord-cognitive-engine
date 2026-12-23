@@ -13,6 +13,10 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { getFrankfurterLatest } from "../lib/market-feed-sources.js";
+import {
+  plaidConfig, createPlaidClient, encryptFinanceSecret, decryptFinanceSecret,
+  mapPlaidAccount, mapPlaidTransaction, PlaidError,
+} from "../lib/finance-plaid.js";
 import { runPython } from "../lib/python-sandbox.js";
 import { pythonExecEnabled } from "./code.js";
 
@@ -161,16 +165,38 @@ export default function registerFinanceActions(registerLensAction) {
   registerLensAction("finance", "envelopes-list", (ctx, _artifact, _params = {}) => {
     const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const envelopes = state.envelopes.get(userId) || [];
-    return { ok: true, result: { envelopes, monthlyIncome: state.monthlyIncome.get(userId) || 0 } };
+    // Envelope Desk signature: an envelope fills only from recorded
+    // transactions — a typed plan moves nothing. Spent is derived here
+    // from this month's recorded debits in the envelope's category, so
+    // Planned = Spent + Remaining always reconciles.
+    const month = new Date().toISOString().slice(0, 7);
+    const ledger = (state.ledger && state.ledger.get(userId)) || [];
+    const envelopes = (state.envelopes.get(userId) || []).map((env) => {
+      const spent = ledger
+        .filter((t) => Number(t.amount) < 0
+          && String(t.date || "").slice(0, 7) === month
+          && String(t.category || "").trim().toLowerCase() === String(env.category).trim().toLowerCase())
+        .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+      const spentThisMonth = Math.round(spent * 100) / 100;
+      env.spentThisMonth = spentThisMonth;
+      return {
+        ...env,
+        planned: env.monthlyTarget,
+        spentThisMonth,
+        remaining: Math.round((env.monthlyTarget - spentThisMonth) * 100) / 100,
+        spentBasis: `recorded transactions in ${month} categorised ${env.category}`,
+      };
+    });
+    return { ok: true, result: { envelopes, month, monthlyIncome: state.monthlyIncome.get(userId) || 0 } };
   });
 
   registerLensAction("finance", "envelopes-create", (ctx, _artifact, params = {}) => {
     const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const category = String(params.category || "").trim();
-    const monthlyTarget = Math.max(0, Number(params.monthlyTarget) || 0);
+    const monthlyTarget = moneyOrNull(params.monthlyTarget, 0);
     if (!category) return { ok: false, error: "category required" };
+    if (monthlyTarget === null) return badNumber("monthlyTarget", "must be a finite amount >= 0");
     if (!state.envelopes.has(userId)) state.envelopes.set(userId, []);
     const env = {
       id: `env_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -302,17 +328,21 @@ export default function registerFinanceActions(registerLensAction) {
     for (const h of holdings) {
       byClass[h.assetClass] = (byClass[h.assetClass] || 0) + h.value;
     }
+    // Example target is a compiled assumption, labelled as such; every
+    // recorded class appears so current allocation sums to 100.
     const TARGET = { equity_us: 50, equity_intl: 20, bonds: 20, reits: 5, cash: 5 };
-    const allocation = Object.keys(TARGET).map(k => {
+    const classes = [...new Set([...Object.keys(TARGET), ...Object.keys(byClass)])];
+    const allocation = classes.map(k => {
       const current = totalValue > 0 ? (byClass[k] || 0) / totalValue * 100 : 0;
-      const target = TARGET[k];
-      const drift = current - target;
-      const rebalanceAction = drift > 2 ? "sell" : drift < -2 ? "buy" : "hold";
-      const rebalanceAmount = Math.round((drift / 100) * totalValue);
-      return { assetClass: k, current: Math.round(current * 10) / 10, target, drift: Math.round(drift * 10) / 10, rebalanceAction, rebalanceAmount };
+      const target = TARGET[k] ?? null;
+      const drift = target == null ? null : current - target;
+      const rebalanceAction = drift == null ? "no example target"
+        : drift > 2 ? "above example target" : drift < -2 ? "below example target" : "near example target";
+      const rebalanceAmount = drift == null ? null : Math.round((drift / 100) * totalValue);
+      return { assetClass: k, current: Math.round(current * 10) / 10, target, drift: drift == null ? null : Math.round(drift * 10) / 10, rebalanceAction, rebalanceAmount };
     });
 
-    const worstDrift = Math.max(...allocation.map(a => Math.abs(a.drift)));
+    const worstDrift = Math.max(0, ...allocation.filter(a => a.drift != null).map(a => Math.abs(a.drift)));
 
     const sorted = [...holdings].sort((a, b) => b.value - a.value);
     const topHoldingPct = totalValue > 0 ? (sorted[0]?.value || 0) / totalValue * 100 : 0;
@@ -338,11 +368,12 @@ export default function registerFinanceActions(registerLensAction) {
       return s + (h?.value || 0) * f.expenseRatio;
     }, 0);
 
+    // Factual observations only — no buy/sell/rebalance advice.
     const recommendations = [];
-    if (worstDrift > 5) recommendations.push(`Rebalance: largest drift is ${worstDrift.toFixed(1)}% — consider trimming overweight or topping up underweight asset classes.`);
-    if (topHoldingPct > 30) recommendations.push(`Concentration risk: top holding is ${topHoldingPct.toFixed(0)}% of portfolio. Aim for <20%.`);
-    if (sectorMax > 35) recommendations.push(`Sector concentration: largest sector is ${sectorMax.toFixed(0)}% — consider diversifying.`);
-    fees.filter(f => f.delta > 0.005).forEach(f => recommendations.push(`Fee alert: ${f.symbol} expense ratio (${(f.expenseRatio * 100).toFixed(2)}%) is ${((f.delta) * 100).toFixed(2)}% above the ${f.category} benchmark.`));
+    if (worstDrift > 5) recommendations.push(`Largest gap from the example target is ${worstDrift.toFixed(1)} percentage points.`);
+    if (topHoldingPct > 30) recommendations.push(`Top holding is ${topHoldingPct.toFixed(0)}% of recorded holdings value.`);
+    if (sectorMax > 35) recommendations.push(`Largest recorded sector is ${sectorMax.toFixed(0)}% of recorded holdings value.`);
+    fees.filter(f => f.delta > 0.005).forEach(f => recommendations.push(`${f.symbol} recorded expense ratio (${(f.expenseRatio * 100).toFixed(2)}%) is ${((f.delta) * 100).toFixed(2)}% above the compiled ${f.category} benchmark assumption.`));
 
     let score = 100;
     score -= Math.min(40, worstDrift * 3);
@@ -359,6 +390,8 @@ export default function registerFinanceActions(registerLensAction) {
         fees,
         totalAnnualFeeUsd: Math.round(totalAnnualFeeUsd * 100) / 100,
         recommendations,
+        targetBasis: "Example target compiled in this macro (US equity 50 / intl 20 / bonds 20 / REITs 5 / cash 5) — an assumption for comparison, not a recommendation.",
+        disclaimer: "Recorded holdings only — not financial advice. No buy, sell or trade happens here.",
         score,
       },
     };
@@ -453,11 +486,12 @@ export default function registerFinanceActions(registerLensAction) {
     const refundOrOwed = withholding - totalTax;
     const refund = refundOrOwed > 0 ? Math.round(refundOrOwed) : null;
     const owed = refundOrOwed < 0 ? Math.round(-refundOrOwed) : null;
-    const withholdingRecommendation = refund != null && refund > 2000
-      ? "Withholding is too high — you're giving the gov't an interest-free loan. Consider lowering on your W-4."
-      : owed != null && owed > 1000
-      ? "Withholding is low — consider increasing on your W-4 or making estimated payments to avoid penalties."
-      : "Withholding looks aligned.";
+    // Factual comparison only — no W-4 advice (Envelope Desk honesty).
+    const withholdingRecommendation = refund != null
+      ? `Recorded withholding exceeds this estimated tax by $${refund.toLocaleString()}.`
+      : owed != null
+      ? `This estimated tax exceeds recorded withholding by $${owed.toLocaleString()}.`
+      : "Recorded withholding equals this estimated tax.";
 
     return {
       ok: true,
@@ -470,6 +504,14 @@ export default function registerFinanceActions(registerLensAction) {
         refund, owed,
         withholdingRecommendation,
         deductionUsed,
+        estimate: true,
+        assumptions: [
+          `Filing status: ${filing}`,
+          `Deduction used: $${deductionUsed.toLocaleString()} (${itemized > 0 ? "itemized amount you entered" : "standard deduction in the compiled table"})`,
+          "Compiled federal bracket table in this macro; state tax, credits and other adjustments are not included",
+          "Long-term gains taxed at a simplified 0/15/20% step from taxable ordinary income",
+        ],
+        disclaimer: "Estimate from your inputs — not tax or financial advice.",
         ltcgRate,
         ltcgTax: Math.round(ltcgTax * 100) / 100,
       },
@@ -551,6 +593,9 @@ export default function registerFinanceActions(registerLensAction) {
         years,
         paths,
         seed,
+        estimate: true,
+        assumptions: { currentAge, retireAge, currentSavings, annualContribution, expectedReturn: mu, volatility: sigma, annualSpendInRetirement: annualSpend, livesTo, paths, seed },
+        disclaimer: "Estimate from your inputs and the return/volatility you stated — not financial advice, and no outcome is guaranteed.",
         method: "seeded_geometric_brownian",
       },
     };
@@ -682,7 +727,7 @@ export default function registerFinanceActions(registerLensAction) {
     sub.status = "cancelled";
     state.subscriptions.set(userId, subs);
     saveStateIfAvailable();
-    return { ok: true, result: { id, status: "cancelled" } };
+    return { ok: true, result: { id, status: "cancelled", recordOnly: true, note: "Marked for review here only — Concord did not cancel anything with the merchant." } };
   });
 
   /**
@@ -695,7 +740,7 @@ export default function registerFinanceActions(registerLensAction) {
     if (!description) return { ok: false, error: "description required" };
     if (!ctx?.llm?.chat) {
       const fallback = ruleBasedCategorize(description);
-      return { ok: true, result: { category: fallback, confidence: 0.7, source: "rules" } };
+      return { ok: true, result: { category: fallback, confidence: null, confidenceSource: null, source: "rules", suggestionOnly: true } };
     }
     const sys = `Categorise this personal-finance transaction. Output ONLY JSON: {"category":"...","confidence":0.0-1.0}
 Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Subscriptions, Bills, Travel, Health, Income, Transfer, Investments, Other`;
@@ -710,40 +755,45 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
       const text = String(out?.text || out?.content || "").trim();
       const parsed = extractJsonFin(text);
       if (parsed?.category) {
-        return { ok: true, result: { category: parsed.category, confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0.7)), source: "utility-brain" } };
+        return { ok: true, result: { category: parsed.category, confidence: Number.isFinite(Number(parsed.confidence)) ? Math.min(1, Math.max(0, Number(parsed.confidence))) : null, confidenceSource: "model-reported", source: "utility-brain", suggestionOnly: true } };
       }
     } catch (_e) { /* fall through */ }
-    return { ok: true, result: { category: ruleBasedCategorize(description), confidence: 0.6, source: "rules" } };
+    return { ok: true, result: { category: ruleBasedCategorize(description), confidence: null, confidenceSource: null, source: "rules", suggestionOnly: true } };
   });
 
   /**
-   * weekly-commentary — Conscious-brain narrative summary of the week.
+   * weekly-summary (legacy name weekly-commentary) — deterministic summary
+   * computed ONLY from the recorded ledger. Caller-supplied totals are
+   * ignored; no LLM narrative, so no number can be invented and no advice
+   * is given. Window: 7 days ending params.endDate or today (UTC).
    */
   registerLensAction("finance", "weekly-commentary", async (ctx, _artifact, params = {}) => {
-    if (!ctx?.llm?.chat) return { ok: true, result: { text: "Commentary unavailable (LLM offline)." } };
-    const week = params.week || "current";
-    const totalSpent = Number(params.totalSpent) || 0;
-    const hasIncome = params.totalIncome !== undefined && params.totalIncome !== null && params.totalIncome !== "";
-    const totalIncome = Number(params.totalIncome) || 0;
-    const topCategories = Array.isArray(params.topCategories) ? params.topCategories.slice(0, 5) : [];
-    const sys = `You are a personal finance commentator. Write a friendly 2-paragraph summary of the week. Keep it concise, specific, and actionable.`;
-    const user = `Week: ${week}
-Total spent: $${totalSpent.toFixed(0)}
-${hasIncome ? `Total income: $${totalIncome.toFixed(0)}\n` : ""}Top categories: ${topCategories.map(c => `${c.category} $${c.amount}`).join(", ")}
-Generate the summary.`;
-    try {
-      const out = await ctx.llm.chat({
-        messages: [
-          { role: "system", content: sys },
-          { role: "user", content: user },
-        ],
-        temperature: 0.5, maxTokens: 400, slot: "conscious",
-      });
-      const text = String(out?.text || out?.content || "").trim();
-      return { ok: true, result: { text, week } };
-    } catch (e) {
-      return { ok: true, result: { text: `(commentary error: ${e?.message || "unknown"})`, error: true } };
-    }
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
+    const ledger = ensureBucket(state, "ledger", userId);
+    const endDate = finIsoDate(params.endDate) || new Date().toISOString().slice(0, 10);
+    const startMs = new Date(`${endDate}T00:00:00Z`).getTime() - 6 * 86400000;
+    const startDate = new Date(startMs).toISOString().slice(0, 10);
+    const rows = ledger.filter(t => String(t.date) >= startDate && String(t.date) <= endDate);
+    const totalSpent = Math.round(rows.filter(t => t.amount < 0).reduce((a, t) => a + Math.abs(t.amount), 0) * 100) / 100;
+    const totalIncome = Math.round(rows.filter(t => t.amount > 0).reduce((a, t) => a + t.amount, 0) * 100) / 100;
+    const byCat = new Map();
+    for (const t of rows) if (t.amount < 0) byCat.set(t.category || "Other", (byCat.get(t.category || "Other") || 0) + Math.abs(t.amount));
+    const topCategories = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+      .map(([category, amount]) => ({ category, amount: Math.round(amount * 100) / 100 }));
+    const fmt = (n) => `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const text = rows.length === 0
+      ? `No transactions recorded ${startDate} to ${endDate}, so there is nothing to summarise yet.`
+      : `From ${rows.length} recorded transaction(s), ${startDate} to ${endDate}: ${fmt(totalSpent)} spent and ${fmt(totalIncome)} recorded in.`
+        + (topCategories.length ? ` Largest spending categories: ${topCategories.map(c => `${c.category} ${fmt(c.amount)}`).join(", ")}.` : "")
+        + " Figures are from your records only — not financial advice.";
+    return { ok: true, result: {
+      text, week: params.week || null, startDate, endDate,
+      totalSpent, totalIncome, net: Math.round((totalIncome - totalSpent) * 100) / 100,
+      transactionCount: rows.length, topCategories,
+      basis: "Recorded transactions in the 7-day window only; caller-supplied totals are ignored.",
+      source: "recorded-ledger",
+    } };
   });
 
   // ─── Full-app parity sprint: bills, goals, recurring invest,
@@ -772,7 +822,8 @@ Generate the summary.`;
     const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const name = String(params.name || "").trim();
-    const amount = Math.max(0, Number(params.amount) || 0);
+    const amount = moneyOrNull(params.amount, 0);
+    if (amount === null || amount <= 0) return badNumber("amount", "must be a finite amount > 0");
     const dueDay = Math.max(1, Math.min(31, Number(params.dueDay) || 1));
     const cadence = ["monthly", "annual", "weekly", "biweekly"].includes(params.cadence) ? params.cadence : "monthly";
     if (!name) return { ok: false, error: "name required" };
@@ -796,7 +847,8 @@ Generate the summary.`;
     const bills = ensureBucket(state, "bills", userId);
     const b = bills.find(x => x.id === id);
     if (!b) return { ok: false, error: "bill not found" };
-    if (b.paidThisCycle) return { ok: true, unchanged: true, result: { bill: b } };
+    const recordNote = "Recorded as paid here — no payment was sent. Pay the biller through your usual channel.";
+    if (b.paidThisCycle) return { ok: true, unchanged: true, result: { bill: b, recordOnly: true, note: recordNote } };
     if (params.amount != null && params.amount !== "") {
       const payable = assertPayable(b.amount, params.amount);
       if (!payable.ok) return payable;
@@ -804,7 +856,7 @@ Generate the summary.`;
     b.paidThisCycle = true;
     b.lastPaidAt = new Date().toISOString();
     saveStateIfAvailable();
-    return { ok: true, result: { bill: b } };
+    return { ok: true, result: { bill: b, recordOnly: true, note: recordNote } };
   });
 
   registerLensAction("finance", "bills-delete", (ctx, _a, params = {}) => {
@@ -876,12 +928,14 @@ Generate the summary.`;
     const today = new Date();
     const series = [];
     let balance = startBalance;
-    const incomeDay = 1;
+    // No assumed pay day: income is credited only on a day the user states.
+    const incomeDayRaw = Number(params.incomeDay);
+    const incomeDay = Number.isInteger(incomeDayRaw) && incomeDayRaw >= 1 && incomeDayRaw <= 31 ? incomeDayRaw : null;
     for (let d = 0; d < horizonDays; d++) {
       const date = new Date(today.getTime() + d * 86400000);
       const day = date.getDate();
       let credit = 0, debit = 0;
-      if (day === incomeDay && monthlyIncome > 0) credit += monthlyIncome;
+      if (incomeDay != null && day === incomeDay && monthlyIncome > 0) credit += monthlyIncome;
       for (const b of bills) {
         if (b.cadence === "monthly" && day === b.dueDay) debit += b.amount;
         if (b.cadence === "weekly" && date.getDay() === ((b.dueDay - 1) % 7)) debit += b.amount;
@@ -911,6 +965,18 @@ Generate the summary.`;
         lowestBalance: Math.round(lowestBalance * 100) / 100,
         lowestDate,
         alert: lowestBalance < 0 ? `Projected negative balance on ${lowestDate}` : null,
+        estimate: true,
+        range: { from: series[0]?.date || null, to: series[series.length - 1]?.date || null, horizonDays },
+        basis: [
+          `Starting balance $${startBalance.toLocaleString()} as entered`,
+          monthlyIncome > 0
+            ? (incomeDay != null
+              ? `Recorded monthly income $${monthlyIncome.toLocaleString()} credited on day ${incomeDay} as you stated`
+              : "Pay day not stated — recorded monthly income is excluded from this estimate until you state the day it arrives")
+            : "No monthly income recorded — none is included",
+          `${bills.length} recorded bill(s) on their recorded due days; subscriptions only where a next charge was estimated from recorded charges`,
+          "Estimate only — actual dates and amounts will differ. No money moves here.",
+        ],
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -929,7 +995,20 @@ Generate the summary.`;
         ? new Date(Date.now() + monthsAtRate * 30 * 86400000).toISOString().slice(0, 10)
         : null;
       const progressPct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 1000) / 10) : 0;
-      return { ...g, remaining, monthsAtRate, etaDate, progressPct };
+      const contributions = Array.isArray(g.contributions) ? g.contributions : [];
+      const last = contributions[contributions.length - 1] || null;
+      // On-track is claimed only from recorded contributions, never from
+      // the typed monthly plan alone. Without a target date it stays null.
+      let onTrack = null;
+      if (g.targetDate && contributions.length > 0) {
+        const daysLeft = (new Date(g.targetDate).getTime() - Date.now()) / 86400000;
+        const monthsLeft = Math.max(0, daysLeft / 30);
+        const neededPerMonth = monthsLeft > 0 ? remaining / monthsLeft : Infinity;
+        const recent = contributions.filter(c => Date.now() - new Date(c.at).getTime() <= 35 * 86400000);
+        const recentTotal = recent.reduce((s, c) => s + c.amount, 0);
+        onTrack = remaining <= 0 ? true : recentTotal >= neededPerMonth;
+      }
+      return { ...g, remaining, monthsAtRate, etaDate, progressPct, contributionCount: contributions.length, lastContributionAt: last?.at || null, onTrack };
     });
     return { ok: true, result: { goals: withEta } };
   });
@@ -939,13 +1018,16 @@ Generate the summary.`;
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const name = String(params.name || "").trim();
     if (!name) return { ok: false, error: "name required" };
+    const target = moneyOrNull(params.target, 0);
+    if (target === null || target <= 0) return badNumber("target", "must be a finite amount > 0");
     const goal = {
       id: uid("goal"), name,
-      target: Math.max(0, Number(params.target) || 0),
+      target,
       saved: Math.max(0, Number(params.initialSaved) || 0),
       monthlyContribution: Math.max(0, Number(params.monthlyContribution) || 0),
       targetDate: params.targetDate || null,
       category: String(params.category || "general"),
+      contributions: [],
       createdAt: new Date().toISOString(),
     };
     ensureBucket(state, "goals", userId).push(goal);
@@ -961,9 +1043,12 @@ Generate the summary.`;
     const goals = ensureBucket(state, "goals", userId);
     const g = goals.find(x => x.id === id);
     if (!g) return { ok: false, error: "goal not found" };
-    g.saved = Math.max(0, g.saved + amount);
+    if (!Number.isFinite(amount) || amount === 0) return badNumber("amount", "must be a finite non-zero amount");
+    g.saved = Math.max(0, Math.round((g.saved + amount) * 100) / 100);
+    if (!Array.isArray(g.contributions)) g.contributions = [];
+    g.contributions.push({ amount, at: new Date().toISOString(), recordOnly: true });
     saveStateIfAvailable();
-    return { ok: true, result: { goal: g } };
+    return { ok: true, result: { goal: g, recordOnly: true, note: "Contribution recorded here — no money was moved." } };
   });
 
   registerLensAction("finance", "goals-delete", (ctx, _a, params = {}) => {
@@ -1048,7 +1133,7 @@ Generate the summary.`;
     const symbol = String(params.symbol || "").trim().toUpperCase();
     const shares = Number(params.shares) || 0;
     const price = Number(params.price) || 0;
-    if (!symbol || shares <= 0 || price < 0) return { ok: false, error: "symbol, shares, price required" };
+    if (!symbol || shares <= 0 || !(price > 0)) return { ok: false, error: "symbol, shares and a recorded price above 0 are required — no price is assumed" };
     if (!state.holdings.has(userId)) state.holdings.set(userId, []);
     const holdings = state.holdings.get(userId);
     const existing = holdings.find(h => h.symbol === symbol);
@@ -1345,12 +1430,20 @@ Generate the summary.`;
     }).filter(c => c.unrealisedLoss < -minLoss && c.washSaleClear)
       .sort((a, b) => a.unrealisedLoss - b.unrealisedLoss);
     const totalHarvestable = candidates.reduce((s, c) => s + Math.abs(c.unrealisedLoss), 0);
+    // No assumed tax bracket: benefit is computed only at a rate the user states.
+    const taxRateRaw = params.taxRate;
+    const taxRate = taxRateRaw == null || taxRateRaw === "" ? null : Number(taxRateRaw);
+    if (taxRate != null && (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 1)) return badNumber("taxRate", "must be a decimal between 0 and 1");
     return {
       ok: true,
       result: {
         candidates,
         totalHarvestableLoss: Math.round(totalHarvestable * 100) / 100,
-        estimatedTaxBenefit: Math.round(totalHarvestable * 0.24 * 100) / 100,
+        estimatedTaxBenefit: taxRate == null ? null : Math.round(totalHarvestable * taxRate * 100) / 100,
+        taxRate,
+        disclaimer: taxRate == null
+          ? "No tax rate stated, so no benefit is estimated. Recorded losses only — not tax advice, and nothing is sold here."
+          : `Estimate at the ${(taxRate * 100).toFixed(1)}% rate you stated — not tax advice, and nothing is sold here.`,
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -1367,7 +1460,9 @@ Generate the summary.`;
     return {
       ok: true,
       result: {
-        accounts,
+        // Plaid identifiers and any token material never leave the server.
+        accounts: accounts.map(({ plaidAccountId, plaidItemLocalId, accessTokenEnc, ...rest }) => rest),
+        count: accounts.length,
         totalAssets: Math.round(totalAssets * 100) / 100,
         totalLiabilities: Math.round(totalLiabilities * 100) / 100,
         netWorth: Math.round((totalAssets - totalLiabilities) * 100) / 100,
@@ -1386,15 +1481,17 @@ Generate the summary.`;
     if (boundedNum(params.balance, { min: -MAX_MONEY, max: MAX_MONEY }, 0) === null) return badNumber("balance", "must be a finite amount");
     const acct = {
       id: uid("acct"), institution, name, kind,
-      mask: String(params.mask || "0000").slice(-4),
+      // Last digits only if the user typed them — never invented, and no
+      // account number or credential is accepted or stored.
+      mask: params.mask ? String(params.mask).replace(/\D/g, "").slice(-4) || null : null,
       balance: Number(params.balance) || 0,
-      currency: "USD",
-      status: "active",
+      currency: String(params.currency || "USD").slice(0, 3).toUpperCase(),
+      status: "manual",
       linkedAt: new Date().toISOString(),
     };
     ensureBucket(state, "accounts", userId).push(acct);
     saveStateIfAvailable();
-    return { ok: true, result: { account: acct } };
+    return { ok: true, result: { account: acct, note: "Manual record only — nothing is synced from a bank and no credentials are stored." } };
   });
 
   registerLensAction("finance", "accounts-unlink", (ctx, _a, params = {}) => {
@@ -1404,6 +1501,7 @@ Generate the summary.`;
     const accounts = ensureBucket(state, "accounts", userId);
     const idx = accounts.findIndex(a => a.id === id);
     if (idx < 0) return { ok: false, error: "account not found" };
+    if (accounts[idx].provider === "plaid") return { ok: false, error: "This account is linked via Plaid — disconnect the institution to revoke access and choose whether to keep its records." };
     accounts.splice(idx, 1);
     saveStateIfAvailable();
     return { ok: true, result: { id, deleted: true } };
@@ -1418,6 +1516,7 @@ Generate the summary.`;
     const accounts = ensureBucket(state, "accounts", userId);
     const a = accounts.find(x => x.id === id);
     if (!a) return { ok: false, error: "account not found" };
+    if (a.provider === "plaid") return { ok: false, error: "Linked balances come from Plaid sync with an as-of time; they are not hand-edited. Disconnect to keep it as a manual record." };
     a.balance = balance;
     a.updatedAt = new Date().toISOString();
     saveStateIfAvailable();
@@ -1454,7 +1553,7 @@ Generate the summary.`;
         },
       };
     }
-    const sys = `You are a personal finance assistant inside the Concord finance lens. Be concise, specific, and grounded in the user's actual numbers. Never invent figures. If you don't have enough data, say so.`;
+    const sys = `You are a personal finance assistant inside the Concord finance lens. Be concise, specific, and grounded in the user's actual numbers. Never invent figures. If you don't have enough data, say so. Describe recorded numbers only — do not give financial advice, buy/sell recommendations, or return predictions. Say estimates are not advice.`;
     try {
       const out = await ctx.llm.chat({
         messages: [
@@ -1549,14 +1648,14 @@ Generate the summary.`;
     if (boundedNum(params.balance, { min: -MAX_MONEY, max: MAX_MONEY }, 0) === null) return badNumber("balance", "must be a finite amount");
     const acct = {
       id: uid("acct"), institution, name, kind,
-      mask: String(params.mask || "0000").slice(-4),
+      mask: params.mask ? String(params.mask).replace(/\D/g, "").slice(-4) || null : null,
       balance: Number(params.balance) || 0,
-      currency: "USD",
-      status: "active",
+      currency: String(params.currency || "USD").slice(0, 3).toUpperCase(),
+      status: "manual-import",
       // Import-enabled: transactions arrive via accounts-sync-pull from a
       // user-exported file. No Plaid/MX connection exists.
-      synced: true,
-      provider: "manual",
+      synced: true, // import-enabled gate for accounts-sync-pull; not a bank connection
+      provider: "manual-import",
       lastSyncedAt: null,
       linkedAt: new Date().toISOString(),
     };
@@ -1574,34 +1673,48 @@ Generate the summary.`;
     if (!acct) return { ok: false, error: "account not found" };
     if (!acct.synced) return { ok: false, error: "account is not sync-enabled — use accounts-sync-link" };
     const incoming = Array.isArray(params.transactions) ? params.transactions : [];
-    if (incoming.length === 0) return { ok: false, error: "no transactions supplied to sync" };
+    if (incoming.length === 0) return { ok: false, error: "no transactions supplied to import" };
+    if (incoming.length > 2000) return { ok: false, error: "manual import batch too large (max 2000 rows)" };
     const ledger = ensureBucket(state, "ledger", userId);
     const seen = new Set(ledger.map(t => t.externalId).filter(Boolean));
     const rules = ensureBucket(state, "rules", userId).slice().sort((a, b) => a.priority - b.priority);
-    let added = 0, deduped = 0;
+    let added = 0, deduped = 0, rejected = 0;
+    const rejectedReasons = [];
     const ingested = [];
     for (const raw of incoming) {
-      const externalId = raw.externalId ? String(raw.externalId) : `${accountId}:${raw.date}:${raw.description}:${raw.amount}`;
+      const description = String(raw?.description || "").trim();
+      const amount = Number(raw?.amount);
+      const date = raw?.date ? finIsoDate(raw.date) : null;
+      const reason = !description ? "description required"
+        : !Number.isFinite(amount) || amount === 0 || Math.abs(amount) > MAX_MONEY ? "amount must be a finite non-zero amount"
+        : !date ? "date must be a real calendar date (YYYY-MM-DD)" : null;
+      if (reason) { rejected++; if (rejectedReasons.length < 10) rejectedReasons.push(reason); continue; }
+      const externalId = raw.externalId ? String(raw.externalId) : `manual-import:${accountId}:${date}:${description}:${amount}`;
       if (seen.has(externalId)) { deduped++; continue; }
       seen.add(externalId);
-      const description = String(raw.description || "").trim();
-      const amount = Number(raw.amount) || 0;
-      const category = applyRules(rules, description) || ruleBasedCategorize(description);
+      const ruleHit = applyRules(rules, description);
+      const category = raw.category ? String(raw.category) : (ruleHit || ruleBasedCategorize(description));
       const t = {
         id: uid("tx"), externalId, accountId,
-        date: raw.date || new Date().toISOString().slice(0, 10),
-        description, amount,
-        category, autoCategorised: true,
-        source: acct.provider,
+        date, description, amount: Math.round(amount * 100) / 100,
+        category, autoCategorised: !raw.category,
+        categorySource: raw.category ? "manual" : (ruleHit ? "user_rule" : "rules"),
+        source: "manual-import",
+        sourceLabel: "Manual import — rows you supplied, not a bank sync",
         ingestedAt: new Date().toISOString(),
       };
       ledger.push(t);
       ingested.push(t);
       added++;
     }
-    acct.lastSyncedAt = new Date().toISOString();
+    acct.lastImportedAt = new Date().toISOString();
+    acct.lastSyncedAt = acct.lastImportedAt; // legacy field; UI labels it manual import
     saveStateIfAvailable();
-    return { ok: true, result: { added, deduped, transactions: ingested, accountId } };
+    return { ok: true, result: {
+      added, deduped, rejected, rejectedReasons, transactions: ingested, accountId,
+      manualImport: true,
+      note: "Manual import recorded from rows you supplied. Nothing was pulled from a bank and no credentials were used.",
+    } };
   });
 
   // ── Item 2: Transaction feed + AI auto-categorisation at ingest ────
@@ -1636,9 +1749,11 @@ Generate the summary.`;
     const rules = ensureBucket(state, "rules", userId).slice().sort((a, b) => a.priority - b.priority);
     const ruleHit = applyRules(rules, description);
     const category = params.category ? String(params.category) : (ruleHit || ruleBasedCategorize(description));
+    const txDate = params.date ? finIsoDate(params.date) : new Date().toISOString().slice(0, 10);
+    if (!txDate) return { ok: false, error: "date must be a real calendar date (YYYY-MM-DD)" };
     const t = {
       id: uid("tx"),
-      date: params.date || new Date().toISOString().slice(0, 10),
+      date: txDate,
       description, amount,
       category,
       autoCategorised: !params.category,
@@ -1849,13 +1964,14 @@ Generate the summary.`;
       : latest.score >= 580 ? "fair" : "poor";
     const advice = [];
     const f = latest.factors || {};
-    if (f.utilisationPct != null && f.utilisationPct > 30) advice.push(`Credit utilisation is ${f.utilisationPct}% — pay down balances below 30% to lift your score.`);
-    if (f.inquiries12mo != null && f.inquiries12mo >= 3) advice.push(`${f.inquiries12mo} hard inquiries in 12 months — pause new credit applications.`);
-    if (f.paymentHistoryPct != null && f.paymentHistoryPct < 100) advice.push(`On-time payment rate is ${f.paymentHistoryPct}% — payment history is the largest scoring factor.`);
+    if (f.utilisationPct != null && f.utilisationPct > 30) advice.push(`Recorded utilisation is ${f.utilisationPct}%, above the 30% level commonly cited in scoring models.`);
+    if (f.inquiries12mo != null && f.inquiries12mo >= 3) advice.push(`${f.inquiries12mo} hard inquiries recorded in 12 months.`);
+    if (f.paymentHistoryPct != null && f.paymentHistoryPct < 100) advice.push(`Recorded on-time payment rate is ${f.paymentHistoryPct}%.`);
     return {
       ok: true,
       result: {
         history,
+        source: "Scores reported by you from your bureau or issuer — Concord does not pull credit reports.",
         latest, band,
         delta, deltaFromPrior: prior ? latest.score - prior.score : 0,
         advice,
@@ -1891,9 +2007,19 @@ Generate the summary.`;
       links.push({ source: "income", target: "spending", value: Math.round(totalSpend * 100) / 100 });
     }
     const savings = income - totalSpend;
+    const shortfall = Math.max(0, totalSpend - income);
     if (savings > 0) {
-      nodes.push({ id: "savings", label: "Savings" });
+      nodes.push({ id: "savings", label: "Left over" });
       links.push({ source: "income", target: "savings", value: Math.round(savings * 100) / 100 });
+    }
+    if (shortfall > 0) {
+      // Spending beyond recorded income is shown as a shortfall source so
+      // flows conserve — never as income that does not exist in records.
+      nodes.push({ id: "shortfall", label: "Beyond recorded income" });
+      links.push({ source: "shortfall", target: "spending", value: Math.round(shortfall * 100) / 100 });
+      const incomeLink = links.find(l => l.source === "income" && l.target === "spending");
+      if (incomeLink) incomeLink.value = Math.round(income * 100) / 100;
+      if (income <= 0) links.splice(links.findIndex(l => l.source === "income"), 1);
     }
     for (const [cat, amt] of [...byCategory.entries()].sort((a, b) => b[1] - a[1])) {
       const nodeId = `cat:${cat}`;
@@ -1907,6 +2033,9 @@ Generate the summary.`;
         income: Math.round(income * 100) / 100,
         totalSpend: Math.round(totalSpend * 100) / 100,
         netCashFlow: Math.round(savings * 100) / 100,
+        shortfall: Math.round(shortfall * 100) / 100,
+        transactionCount: txns.length,
+        basis: month ? `Recorded transactions in ${month}.` : "All recorded transactions.",
         month,
       },
     };
@@ -1936,7 +2065,7 @@ Generate the summary.`;
         income: Math.round(b.income * 100) / 100,
         spend: Math.round(b.spend * 100) / 100,
         net: Math.round((b.income - b.spend) * 100) / 100,
-        savingsRate: b.income > 0 ? Math.round(((b.income - b.spend) / b.income) * 1000) / 10 : 0,
+        savingsRate: b.income > 0 ? Math.round(((b.income - b.spend) / b.income) * 1000) / 10 : null,
       }));
     const avgSpend = series.length ? series.reduce((s, m) => s + m.spend, 0) / series.length : 0;
     const avgIncome = series.length ? series.reduce((s, m) => s + m.income, 0) / series.length : 0;
@@ -2079,7 +2208,17 @@ Generate the summary.`;
     const envelopes = state.envelopes.get(userId) || [];
     const rules = ensureBucket(state, "rolloverRules", userId);
     const applied = [];
+    const month = new Date().toISOString().slice(0, 7);
+    const ledger = ensureBucket(state, "ledger", userId);
     for (const env of envelopes) {
+      const spent = ledger.filter(t => Number(t.amount) < 0 && String(t.date || "").slice(0, 7) === month
+        && String(t.category || "").trim().toLowerCase() === String(env.category).trim().toLowerCase())
+        .reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0);
+      env.spentThisMonth = Math.round(spent * 100) / 100;
+      if (env.lastRolloverMonth === month) {
+        applied.push({ envelopeId: env.id, category: env.category, leftover: Math.round((env.monthlyTarget - env.spentThisMonth) * 100) / 100, carried: 0, toGoal: 0, mode: "already_applied", skipped: "already_applied_this_month", newBalance: env.currentBalance, goalProgress: null });
+        continue;
+      }
       const leftover = Math.round((env.monthlyTarget - env.spentThisMonth) * 100) / 100;
       const rule = rules.find(r => r.envelopeId === env.id);
       let carried = 0, toGoal = 0;
@@ -2100,7 +2239,9 @@ Generate the summary.`;
         carried = leftover;
       }
       env.currentBalance = Math.round((env.currentBalance + carried) * 100) / 100;
-      env.spentThisMonth = 0;
+      env.lastRolloverMonth = month;
+      // spentThisMonth is derived from the ledger on read; do not zero it
+      // here or the record would disagree with recorded transactions.
       applied.push({
         envelopeId: env.id, category: env.category,
         leftover, carried, toGoal,
@@ -2113,6 +2254,476 @@ Generate the summary.`;
     }
     saveStateIfAvailable();
     return { ok: true, result: { applied, envelopesProcessed: applied.length } };
+  });
+
+  // ── Plaid account linking (read-only, private, fail-closed) ─────────
+  // Ramaj 2026-12-23: "actually link to peoples account privately and
+  // securely". Architecture: Plaid Link in the browser (bank password goes
+  // to Plaid, never Concord) → public_token → server exchange → access
+  // token encrypted AES-256-GCM at rest, never returned to the client.
+  // Products: transactions (+ balances via accounts/get). No payment
+  // initiation exists. Not configured → honest state, manual still works.
+  // Webhooks are NOT wired yet (needs a public signed endpoint); sync runs
+  // on open / Sync now. Named gap, not faked.
+
+  function finUserId(ctx) { return ctx?.actor?.userId || ctx?.userId || null; }
+  function plaidItems(state, userId) { return ensureBucket(state, "plaidItems", userId); }
+  function financeAudit(state, userId, event, detail = {}) {
+    const log = ensureBucket(state, "financeAudit", userId);
+    log.push({ event, at: new Date().toISOString(), ...detail });
+    if (log.length > 100) log.splice(0, log.length - 100);
+  }
+  function sanitizePlaidItem(state, userId, item) {
+    const accounts = ensureBucket(state, "accounts", userId)
+      .filter(a => a.plaidItemLocalId === item.id)
+      .map(({ plaidAccountId, plaidItemLocalId, accessTokenEnc, ...rest }) => rest);
+    return {
+      id: item.id,
+      institutionName: item.institutionName,
+      environment: item.environment,
+      sandbox: item.environment === "sandbox",
+      status: item.status,
+      createdAt: item.createdAt,
+      lastSyncAt: item.lastSyncAt || null,
+      lastError: item.lastError || null,
+      accounts,
+    };
+  }
+  function upsertPlaidAccounts(state, userId, item, plaidAccounts, asOf) {
+    const accounts = ensureBucket(state, "accounts", userId);
+    const out = [];
+    for (const raw of plaidAccounts || []) {
+      const mapped = mapPlaidAccount(raw, { itemLocalId: item.id, institutionName: item.institutionName, asOf });
+      let acct = accounts.find(a => a.plaidItemLocalId === item.id && a.plaidAccountId === mapped.plaidAccountId);
+      if (!acct) {
+        acct = { id: uid("acct"), linkedAt: asOf };
+        accounts.push(acct);
+      }
+      Object.assign(acct, mapped);
+      out.push(acct);
+    }
+    return out;
+  }
+  function plaidNotConfigured(cfg) {
+    return {
+      ok: false,
+      error: `Plaid linking is not configured on this server yet. Operator must set ${cfg.missing.join(", ")} in the server environment (never in chat or the repo). Manual records and manual import still work.`,
+      code: "PLAID_NOT_CONFIGURED",
+      missing: cfg.missing,
+    };
+  }
+
+  registerLensAction("finance", "plaid-status", (ctx, _a, _p = {}) => {
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = finUserId(ctx);
+    const cfg = plaidConfig();
+    return { ok: true, result: {
+      configured: cfg.configured,
+      missing: cfg.missing,
+      environment: cfg.environment,
+      sandbox: cfg.sandbox,
+      products: ["transactions", "balances"],
+      readOnly: true,
+      consent: "Concord reads balances and transactions only. Your bank password goes to Plaid, never to Concord. Concord cannot move money, pay bills, or trade. Revoke anytime; disconnecting deletes the stored access token.",
+      webhooks: "Webhooks are not wired yet — sync runs when you open Finance or tap Sync now.",
+      items: userId ? plaidItems(state, userId).map(i => sanitizePlaidItem(state, userId, i)) : [],
+      audit: userId ? ensureBucket(state, "financeAudit", userId).slice(-20) : [],
+    } };
+  });
+
+  registerLensAction("finance", "plaid-link-token", async (ctx, _a, _p = {}) => {
+    const userId = finUserId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in to link an account." };
+    const client = createPlaidClient();
+    if (!client.config.configured) return plaidNotConfigured(client.config);
+    try {
+      const r = await client.linkTokenCreate(userId);
+      return { ok: true, result: {
+        linkToken: r.link_token, expiration: r.expiration || null,
+        environment: client.config.environment, sandbox: client.config.sandbox,
+      } };
+    } catch (e) {
+      return { ok: false, error: e.message, code: e.code || "PLAID_ERROR" };
+    }
+  });
+
+  registerLensAction("finance", "plaid-exchange", async (ctx, _a, params = {}) => {
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = finUserId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in to link an account." };
+    const publicToken = String(params.publicToken || "").trim();
+    if (!publicToken) return { ok: false, error: "publicToken required" };
+    const client = createPlaidClient();
+    // Fail closed BEFORE consuming the public token: no encryption key,
+    // no exchange, nothing stored in plaintext.
+    if (!client.config.configured) return plaidNotConfigured(client.config);
+    try {
+      const exchanged = await client.exchangePublicToken(publicToken);
+      const enc = encryptFinanceSecret(exchanged.access_token);
+      if (!enc) return { ok: false, error: "Encryption key unavailable — refusing to store a Plaid access token in plaintext.", code: "ENCRYPTION_UNAVAILABLE" };
+      const institutionName = String(params.institution?.name || "Linked institution").slice(0, 120);
+      const items = plaidItems(state, userId);
+      let item = items.find(i => i.plaidItemId === exchanged.item_id);
+      const now = new Date().toISOString();
+      if (!item) {
+        item = { id: uid("plink"), plaidItemId: exchanged.item_id, createdAt: now, cursor: null };
+        items.push(item);
+      }
+      item.institutionName = institutionName;
+      item.institutionId = params.institution?.institutionId ? String(params.institution.institutionId).slice(0, 80) : null;
+      item.environment = client.config.environment;
+      item.status = "linked";
+      item.accessTokenEnc = enc;
+      item.lastError = null;
+      const acctRes = await client.accountsGet(exchanged.access_token);
+      const accounts = upsertPlaidAccounts(state, userId, item, acctRes.accounts, now);
+      item.lastSyncAt = now;
+      financeAudit(state, userId, "link", { itemId: item.id, institutionName, environment: item.environment, accountCount: accounts.length });
+      saveStateIfAvailable();
+      const clean = sanitizePlaidItem(state, userId, item);
+      return { ok: true, result: {
+        item: clean, accounts: clean.accounts,
+        note: item.environment === "sandbox"
+          ? "Sandbox institution linked (test data, not a real bank). Balances are as reported by Plaid at link time; sync to pull transactions."
+          : "Institution linked read-only via Plaid. Balances are as reported by Plaid at link time; sync to pull transactions.",
+      } };
+    } catch (e) {
+      return { ok: false, error: e.message, code: e.code || "PLAID_ERROR" };
+    }
+  });
+
+  registerLensAction("finance", "plaid-sync", async (ctx, _a, params = {}) => {
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = finUserId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in to sync." };
+    const item = plaidItems(state, userId).find(i => i.id === String(params.itemId || ""));
+    if (!item) return { ok: false, error: "Linked institution not found for your account." };
+    const client = createPlaidClient();
+    if (!client.config.configured) return plaidNotConfigured(client.config);
+    const accessToken = decryptFinanceSecret(item.accessTokenEnc);
+    if (!accessToken) return { ok: false, error: "Stored Plaid token could not be decrypted (encryption key changed or missing). Disconnect and link again.", code: "TOKEN_UNREADABLE" };
+    try {
+      const now = new Date().toISOString();
+      const acctRes = await client.accountsGet(accessToken);
+      upsertPlaidAccounts(state, userId, item, acctRes.accounts, now);
+      const accounts = ensureBucket(state, "accounts", userId);
+      const localIdByPlaid = new Map(accounts.filter(a => a.plaidItemLocalId === item.id).map(a => [a.plaidAccountId, a.id]));
+      const ledger = ensureBucket(state, "ledger", userId);
+      let added = 0, modified = 0, removed = 0, cursor = item.cursor || null, pages = 0;
+      let hasMore = true;
+      while (hasMore && pages < 20) {
+        const page = await client.transactionsSync(accessToken, cursor);
+        pages++;
+        for (const raw of page.added || []) {
+          const mapped = mapPlaidTransaction(raw, { localAccountId: localIdByPlaid.get(String(raw.account_id)) || null });
+          if (mapped.pendingTransactionId) {
+            const pi = ledger.findIndex(t => t.externalId === mapped.pendingTransactionId);
+            if (pi >= 0) ledger.splice(pi, 1);
+          }
+          const existing = ledger.find(t => t.externalId === mapped.externalId);
+          if (existing) {
+            const keepCategory = existing.categorySource === "manual" ? existing.category : mapped.category;
+            Object.assign(existing, mapped, { id: existing.id, category: keepCategory, categorySource: existing.categorySource === "manual" ? "manual" : mapped.categorySource, ingestedAt: existing.ingestedAt, syncedAt: now });
+            modified++;
+          } else {
+            ledger.push({ id: uid("tx"), ...mapped, ingestedAt: now, syncedAt: now });
+            added++;
+          }
+        }
+        for (const raw of page.modified || []) {
+          const mapped = mapPlaidTransaction(raw, { localAccountId: localIdByPlaid.get(String(raw.account_id)) || null });
+          const existing = ledger.find(t => t.externalId === mapped.externalId);
+          if (existing) {
+            const keepCategory = existing.categorySource === "manual" ? existing.category : mapped.category;
+            Object.assign(existing, mapped, { id: existing.id, category: keepCategory, categorySource: existing.categorySource === "manual" ? "manual" : mapped.categorySource, ingestedAt: existing.ingestedAt, syncedAt: now });
+            modified++;
+          } else {
+            ledger.push({ id: uid("tx"), ...mapped, ingestedAt: now, syncedAt: now });
+            added++;
+          }
+        }
+        for (const rem of page.removed || []) {
+          const idx = ledger.findIndex(t => t.externalId === `plaid:${rem.transaction_id}`);
+          if (idx >= 0) { ledger.splice(idx, 1); removed++; }
+        }
+        cursor = page.next_cursor || cursor;
+        item.cursor = cursor;
+        hasMore = !!page.has_more;
+      }
+      item.lastSyncAt = now;
+      item.status = "linked";
+      item.lastError = null;
+      financeAudit(state, userId, "sync", { itemId: item.id, added, modified, removed });
+      saveStateIfAvailable();
+      return { ok: true, result: {
+        added, modified, removed, syncedAt: now,
+        item: sanitizePlaidItem(state, userId, item),
+        note: "Balances and transactions synced read-only via Plaid. Pending rows are labelled pending until they post.",
+      } };
+    } catch (e) {
+      item.status = e.code === "ITEM_LOGIN_REQUIRED" ? "needs_reauth" : "sync_error";
+      item.lastError = { code: e.code || "PLAID_ERROR", message: e.message, at: new Date().toISOString() };
+      financeAudit(state, userId, "sync_error", { itemId: item.id, code: item.lastError.code });
+      saveStateIfAvailable();
+      return { ok: false, error: e.message, code: e.code || "PLAID_ERROR" };
+    }
+  });
+
+  async function plaidDisconnectOne(state, userId, item, deleteImported) {
+    const client = createPlaidClient();
+    let plaidRemoved = false, plaidError = null;
+    const accessToken = decryptFinanceSecret(item.accessTokenEnc);
+    if (accessToken && client.config.configured) {
+      try { await client.itemRemove(accessToken); plaidRemoved = true; }
+      catch (e) { plaidError = { code: e.code || "PLAID_ERROR", message: e.message }; }
+    } else {
+      plaidError = { code: "TOKEN_UNREADABLE_OR_NOT_CONFIGURED", message: "Could not call Plaid item/remove; local token deleted anyway at your request." };
+    }
+    const accounts = ensureBucket(state, "accounts", userId);
+    const itemAccountIds = accounts.filter(a => a.plaidItemLocalId === item.id).map(a => a.id);
+    let deletedAccounts = 0, deletedTransactions = 0;
+    if (deleteImported) {
+      const ledger = ensureBucket(state, "ledger", userId);
+      for (let i = ledger.length - 1; i >= 0; i--) {
+        if (itemAccountIds.includes(ledger[i].accountId) && ledger[i].source === "linked-plaid") { ledger.splice(i, 1); deletedTransactions++; }
+      }
+      for (let i = accounts.length - 1; i >= 0; i--) {
+        if (accounts[i].plaidItemLocalId === item.id) { accounts.splice(i, 1); deletedAccounts++; }
+      }
+    } else {
+      for (const a of accounts) {
+        if (a.plaidItemLocalId !== item.id) continue;
+        a.provider = "manual";
+        a.status = "manual";
+        a.convertedFromPlaidAt = new Date().toISOString();
+        delete a.plaidAccountId;
+        delete a.plaidItemLocalId;
+      }
+      const ledger = ensureBucket(state, "ledger", userId);
+      for (const t of ledger) {
+        if (itemAccountIds.includes(t.accountId) && t.source === "linked-plaid") {
+          t.sourceLabel = "Imported via Plaid (disconnected — kept at your choice)";
+        }
+      }
+    }
+    const items = plaidItems(state, userId);
+    const idx = items.findIndex(i => i.id === item.id);
+    if (idx >= 0) items.splice(idx, 1); // deletes accessTokenEnc with the item
+    financeAudit(state, userId, "revoke", { itemId: item.id, plaidRemoved, deleteImported: !!deleteImported, deletedAccounts, deletedTransactions });
+    saveStateIfAvailable();
+    return { plaidRemoved, plaidError, deletedAccounts, deletedTransactions };
+  }
+
+  registerLensAction("finance", "plaid-disconnect", async (ctx, _a, params = {}) => {
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = finUserId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in to disconnect." };
+    const item = plaidItems(state, userId).find(i => i.id === String(params.itemId || ""));
+    if (!item) return { ok: false, error: "Linked institution not found for your account." };
+    const r = await plaidDisconnectOne(state, userId, item, !!params.deleteImported);
+    return { ok: true, result: {
+      ...r,
+      note: r.plaidRemoved
+        ? "Disconnected at Plaid and the stored access token was deleted from Concord."
+        : "Removed from Concord and the stored access token was deleted, but Plaid removal was not confirmed — revoke Concord in your bank/Plaid settings too.",
+    } };
+  });
+
+  registerLensAction("finance", "plaid-delete-all-data", async (ctx, _a, params = {}) => {
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = finUserId(ctx);
+    if (!userId || userId === "anon") return { ok: false, error: "Sign in first." };
+    if (params.confirm !== "DELETE") return { ok: false, error: "Type DELETE to confirm deleting linked financial data." };
+    const items = [...plaidItems(state, userId)];
+    let deletedAccounts = 0, deletedTransactions = 0, plaidRemovedCount = 0;
+    for (const item of items) {
+      const r = await plaidDisconnectOne(state, userId, item, true);
+      deletedAccounts += r.deletedAccounts;
+      deletedTransactions += r.deletedTransactions;
+      if (r.plaidRemoved) plaidRemovedCount++;
+    }
+    financeAudit(state, userId, "delete_all_linked_data", { items: items.length, deletedAccounts, deletedTransactions });
+    saveStateIfAvailable();
+    return { ok: true, result: {
+      itemsDisconnected: items.length, plaidRemovedCount, deletedAccounts, deletedTransactions,
+      note: "All linked institutions disconnected, stored tokens deleted, and imported linked accounts/transactions deleted. Manual records were not touched.",
+    } };
+  });
+
+  // ── Insights: factual, traceable, no advice ─────────────────────────
+  registerLensAction("finance", "finance-insights", (ctx, _a, params = {}) => {
+    const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
+    const userId = finUserId(ctx) || "anon";
+    const accounts = ensureBucket(state, "accounts", userId);
+    const bills = ensureBucket(state, "bills", userId);
+    const ledger = ensureBucket(state, "ledger", userId);
+    const envelopes = state.envelopes.get(userId) || [];
+    const goals = ensureBucket(state, "goals", userId);
+    const lowThreshold = Number.isFinite(Number(params.lowBalanceThreshold)) && params.lowBalanceThreshold !== "" && params.lowBalanceThreshold != null
+      ? Number(params.lowBalanceThreshold) : null;
+    const largeThreshold = Number.isFinite(Number(params.largeTransactionThreshold)) && params.largeTransactionThreshold !== "" && params.largeTransactionThreshold != null
+      ? Number(params.largeTransactionThreshold) : null;
+    const warnPct = Number.isFinite(Number(params.envelopeWarnPct)) ? Math.min(100, Math.max(1, Number(params.envelopeWarnPct))) : 90;
+    const fmt = (n) => `$${Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const insights = [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+
+    // Upcoming bills (monthly/annual recorded due days) vs liquid balances.
+    const liquid = accounts.filter(a => (a.kind === "checking" || a.kind === "savings") && a.balance > 0)
+      .reduce((s, a) => s + a.balance, 0);
+    const upcoming = [];
+    for (const b of bills) {
+      if (b.paidThisCycle || (b.cadence !== "monthly" && b.cadence !== "annual")) continue;
+      const due = new Date(today.getFullYear(), today.getMonth(), Math.min(b.dueDay, 28));
+      if (due < today) due.setMonth(due.getMonth() + 1);
+      const days = Math.round((due - today) / 86400000);
+      if (days <= 14) upcoming.push({ name: b.name, amount: b.amount, dueDate: due.toISOString().slice(0, 10), daysUntil: days });
+    }
+    const upcomingTotal = upcoming.reduce((s, b) => s + b.amount, 0);
+    if (upcoming.length && upcomingTotal > liquid) {
+      insights.push({
+        kind: "bills_vs_balance", severity: "attention",
+        title: `Recorded bills due in 14 days total ${fmt(upcomingTotal)}; checking/savings balances recorded total ${fmt(liquid)}`,
+        detail: upcoming.map(b => `${b.name} ${fmt(b.amount)} due ${b.dueDate}`).join("; ")
+          + `. Difference on these records: ${fmt(upcomingTotal - liquid)}. Other accounts and income are not counted here.`,
+        basis: "Recorded monthly/annual bills not marked paid, due within 14 days, vs positive checking/savings balances on record (manual or Plaid as-of).",
+        records: upcoming,
+      });
+    }
+    if (lowThreshold != null) {
+      for (const a of accounts.filter(a => (a.kind === "checking" || a.kind === "savings") && a.balance < lowThreshold)) {
+        insights.push({
+          kind: "low_balance", severity: "attention",
+          title: `${a.name} balance ${fmt(a.balance)} is below your ${fmt(lowThreshold)} threshold`,
+          detail: `${a.institution}${a.mask ? ` ····${a.mask}` : ""} · ${a.provider === "plaid" ? `linked via Plaid, balance as of ${String(a.balanceAsOf || "").slice(0, 10)}` : "manual record"}.`,
+          basis: "Threshold you stated; balance from the account record shown.",
+          records: [{ account: a.name, balance: a.balance, balanceAsOf: a.balanceAsOf || null }],
+        });
+      }
+    }
+    // Envelope variance this month.
+    const month = new Date().toISOString().slice(0, 7);
+    for (const env of envelopes) {
+      const spent = ledger.filter(t => t.amount < 0 && String(t.date).slice(0, 7) === month
+        && String(t.category || "").trim().toLowerCase() === String(env.category).trim().toLowerCase())
+        .reduce((s, t) => s + Math.abs(t.amount), 0);
+      const planned = Number(env.monthlyTarget) || 0;
+      if (planned > 0 && spent > planned) {
+        insights.push({
+          kind: "envelope_overspend", severity: "attention",
+          title: `${env.category} spent ${fmt(spent)} of ${fmt(planned)} planned in ${month}`,
+          detail: `${fmt(spent - planned)} over the planned amount on recorded transactions categorised ${env.category}.`,
+          basis: `Recorded debits in ${month} categorised ${env.category}; refunds/income in the category are not netted.`,
+          records: [{ category: env.category, planned, spent: Math.round(spent * 100) / 100 }],
+        });
+      } else if (planned > 0 && spent >= planned * warnPct / 100) {
+        insights.push({
+          kind: "envelope_near_limit", severity: "info",
+          title: `${env.category} at ${Math.round(spent / planned * 100)}% of plan in ${month}`,
+          detail: `${fmt(spent)} spent of ${fmt(planned)} planned; ${fmt(planned - spent)} remains on recorded transactions.`,
+          basis: `Your warning threshold is ${warnPct}%; recorded debits in ${month} categorised ${env.category}.`,
+          records: [{ category: env.category, planned, spent: Math.round(spent * 100) / 100 }],
+        });
+      }
+    }
+    // Possible duplicates + large transactions (30 days).
+    const since = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    const recent = ledger.filter(t => String(t.date) >= since);
+    const groups = new Map();
+    for (const t of recent) {
+      const key = `${t.date}|${t.amount}|${String(t.description || "").toLowerCase().replace(/\s+/g, " ").trim()}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(t);
+    }
+    for (const rows of groups.values()) {
+      if (rows.length < 2) continue;
+      if (rows.some(t => t.pending) && rows.some(t => !t.pending) && rows.length === 2) continue; // pending→posted pair
+      insights.push({
+        kind: "possible_duplicate", severity: "info",
+        title: `${rows.length} identical records: ${rows[0].description} ${fmt(rows[0].amount)} on ${rows[0].date}`,
+        detail: "Same date, amount and description on record. This can be a real repeat purchase or a duplicate import — the records are shown so you can judge.",
+        basis: "Exact match on recorded date + amount + description in the last 30 days.",
+        records: rows.map(t => ({ date: t.date, description: t.description, amount: t.amount, source: t.source || "manual" })),
+      });
+    }
+    if (largeThreshold != null && largeThreshold > 0) {
+      for (const t of recent.filter(t => Math.abs(t.amount) >= largeThreshold).slice(0, 5)) {
+        insights.push({
+          kind: "large_transaction", severity: "info",
+          title: `${t.description} ${fmt(t.amount)} on ${t.date}`,
+          detail: `${t.amount < 0 ? "Spending" : "Money in"} at or above your ${fmt(largeThreshold)} threshold · category ${t.category || "Other"}${t.pending ? " · pending" : ""} · ${t.sourceLabel || t.source || "manual record"}.`,
+          basis: "Threshold you stated; recorded transactions in the last 30 days.",
+          records: [{ date: t.date, description: t.description, amount: t.amount, category: t.category || null, pending: !!t.pending }],
+        });
+      }
+    }
+    // Goal pacing from recorded contributions.
+    for (const g of goals) {
+      const contributions = Array.isArray(g.contributions) ? g.contributions : [];
+      const remaining = Math.max(0, (Number(g.target) || 0) - (Number(g.saved) || 0));
+      if (!contributions.length || remaining <= 0) continue;
+      const recentTotal = contributions.filter(c => Date.now() - new Date(c.at).getTime() <= 35 * 86400000)
+        .reduce((s, c) => s + (Number(c.amount) || 0), 0);
+      insights.push({
+        kind: "goal_pacing", severity: "info",
+        title: `${g.name}: ${fmt(g.saved)} of ${fmt(g.target)} recorded; ${fmt(remaining)} to go`,
+        detail: recentTotal > 0
+          ? `${fmt(recentTotal)} recorded in the last 35 days. At that recorded pace the arithmetic reaches the target in about ${Math.ceil(remaining / recentTotal)} month(s) — an estimate from past records, not a promise.`
+          : "No contributions recorded in the last 35 days, so no pace is claimed from the typed plan.",
+        basis: "Recorded goal contributions only; the typed monthly plan is not counted as progress.",
+        records: [{ goal: g.name, saved: g.saved, target: g.target, contributions: contributions.length }],
+      });
+    }
+    // Debt on record (rates unknown unless stated elsewhere).
+    const debts = accounts.filter(a => a.balance < 0);
+    if (debts.length) {
+      const totalDebt = Math.abs(debts.reduce((s, a) => s + a.balance, 0));
+      insights.push({
+        kind: "debt_on_record", severity: "info",
+        title: `${fmt(totalDebt)} of card/loan balances on record across ${debts.length} account(s)`,
+        detail: debts.map(a => `${a.name} ${fmt(a.balance)}${a.creditLimit ? ` of ${fmt(a.creditLimit)} limit` : ""}`).join("; ")
+          + ". Interest rates are not on these records, so no payoff cost is estimated here — the Estimates debt calculator uses a rate and payment you state.",
+        basis: "Negative account balances on record (manual or Plaid as-of); no rate is assumed.",
+        records: debts.map(a => ({ account: a.name, balance: a.balance, creditLimit: a.creditLimit || null })),
+      });
+    }
+    // Subscriptions detected, with evidence count.
+    const subs = detectRecurringCharges(ledger).filter(s => s.status !== "cancelled");
+    if (subs.length) {
+      insights.push({
+        kind: "subscriptions_detected", severity: "info",
+        title: `${subs.length} recurring charge pattern(s) detected, about ${fmt(subs.reduce((s, x) => s + x.monthlyAmount, 0))}/month`,
+        detail: subs.slice(0, 5).map(s => `${s.merchant} ${fmt(s.monthlyAmount)}/mo from ${s.occurrences} recorded charges`).join("; ")
+          + ". Evidence for each is in Subscriptions.",
+        basis: "Groups of ≥2 recorded debits with regular gaps and stable amounts; detection only, nothing is cancelled.",
+        records: subs.map(s => ({ merchant: s.merchant, monthlyAmount: s.monthlyAmount, occurrences: s.occurrences })),
+      });
+    }
+    return { ok: true, result: {
+      insights,
+      generatedAt: new Date().toISOString(),
+      disclaimer: "Insights describe your recorded/linked data only and are not financial advice. Estimates show their basis; nothing here moves money.",
+    } };
+  });
+
+  // ── FX reference rates (read-only, sourced, timestamped) ────────────
+  registerLensAction("finance", "fx-rates", async (ctx, _a, params = {}) => {
+    const base = String(params.base || "USD").toUpperCase().slice(0, 3);
+    const symbols = Array.isArray(params.symbols) && params.symbols.length
+      ? params.symbols.map(s => String(s).toUpperCase().slice(0, 3)).slice(0, 20)
+      : ["EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "MXN"];
+    const r = await getFrankfurterLatest({ base, symbols });
+    if (!r.ok || !r.data?.rates) {
+      return { ok: false, error: "ECB reference rates are unavailable right now — no rate is shown rather than a stale or invented one.", code: "FX_UNAVAILABLE" };
+    }
+    return { ok: true, result: {
+      base: r.data.base || base,
+      date: r.data.date || null,
+      retrievedAt: new Date().toISOString(),
+      source: "European Central Bank reference rates via Frankfurter",
+      rates: r.data.rates,
+      note: "Reference rates for information only — not a quote, not advice, and no currency is exchanged here.",
+    } };
   });
 
   // feed — ingest real ECB foreign-exchange reference rates from the
@@ -2220,6 +2831,8 @@ function detectRecurringCharges(ledger) {
       nextEstimated: next.toISOString(),
       category: last.category,
       status: "active",
+      // Evidence: the exact recorded charges this detection came from.
+      evidence: charges.map(c => ({ date: c.date, amount: Math.round(c.amount * 100) / 100, description: c.raw })),
     });
   }
   return subs.sort((a, b) => b.monthlyAmount - a.monthlyAmount);

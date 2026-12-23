@@ -268,20 +268,15 @@ describe("finance.categorize-transaction", () => {
 });
 
 describe("finance.weekly-commentary", () => {
-  it("graceful fallback when LLM unavailable", async () => {
+  // Refinement 2026-12-23: weekly summary is deterministic from the
+  // recorded ledger; caller totals and LLM narrative were an invention
+  // surface, so both expectations were replaced.
+  it("computes from recorded ledger and ignores caller-supplied totals", async () => {
     const r = await call("weekly-commentary", ctxA, { totalSpent: 1200, totalIncome: 5000 });
     assert.equal(r.ok, true);
-    assert.match(r.result.text, /unavailable/i);
-  });
-
-  it("returns text from conscious brain when configured", async () => {
-    const ctx = {
-      actor: { userId: userA }, userId: userA,
-      llm: { chat: async () => ({ text: "Healthy week — savings rate 76%." }) },
-    };
-    const r = await call("weekly-commentary", ctx, { totalSpent: 1200, totalIncome: 5000, topCategories: [{ category: "Groceries", amount: 400 }] });
-    assert.equal(r.ok, true);
-    assert.match(r.result.text, /76%/);
+    assert.equal(r.result.source, "recorded-ledger");
+    assert.ok(!r.result.text.includes("1200"));
+    assert.ok(r.result.basis.includes("caller-supplied totals are ignored"));
   });
 });
 
@@ -508,7 +503,9 @@ describe("finance.tax-loss-candidates", () => {
     const r = call("tax-loss-candidates", ctxA, { minLoss: 100 });
     assert.equal(r.result.candidates.length, 1);
     assert.ok(r.result.totalHarvestableLoss > 0);
-    assert.ok(r.result.estimatedTaxBenefit > 0);
+    // Envelope Desk: no assumed bracket — benefit null until a rate is stated.
+    assert.equal(r.result.estimatedTaxBenefit, null);
+    assert.ok(call("tax-loss-candidates", ctxA, { minLoss: 100, taxRate: 0.24 }).result.estimatedTaxBenefit > 0);
   });
 });
 
@@ -599,7 +596,7 @@ describe("backlog 1 — bank aggregation (accounts-sync-link / -pull)", () => {
     const r = call("accounts-sync-link", ctxA, { institution: "Chase", name: "Checking", kind: "checking", balance: 4000, provider: "plaid" });
     assert.equal(r.ok, true);
     assert.equal(r.result.account.synced, true);
-    assert.equal(r.result.account.provider, "manual", "no Plaid/MX link exists, so the provider is always manual import");
+    assert.equal(r.result.account.provider, "manual-import", "no Plaid/MX link exists, so the provider is always manual import");
     assert.equal(r.result.account.lastSyncedAt, null);
     assert.equal(r.result.syncEnabled, true);
   });

@@ -39,8 +39,8 @@
 // threshold) before a row is ever written — this module supplies a
 // signal to evaluate, never a bypass around the shared gate.
 
+import { announceInitiative, createInitiativeEngine } from "./initiative-engine.js";
 import { nextActionable } from "./goal-decomposition.js";
-import { createInitiativeEngine } from "./initiative-engine.js";
 
 // Bounded per pass, same shape as agent-marathon-cycle.js's
 // MAX_REGOAL_PER_PASS / initiative-cycle.js's MAX_USERS_PER_PASS.
@@ -141,7 +141,7 @@ export function runProjectContinuationPass(db, opts = {}) {
         }
 
         const message = `Your project "${p.name}" has a next step waiting: ${nextStep.title}. Want to pick it back up?`;
-        eng.createInitiative(p.userId, "pending_work", message, {
+        const made = eng.createInitiative(p.userId, "pending_work", message, {
           priority: ev.suggestedPriority || "normal",
           metadata: {
             source: "project-continuation-initiative",
@@ -152,10 +152,7 @@ export function runProjectContinuationPass(db, opts = {}) {
           },
         });
         proposed++;
-        try {
-          const emit = opts.io?.emit ? opts.io.emit.bind(opts.io) : globalThis.realtimeEmit;
-          emit?.("initiative:new", { userId: p.userId, triggerType: "pending_work", message });
-        } catch { /* realtime optional */ }
+        announceInitiative(made, opts.emit);
       } catch (err) {
         skipped.push({ projectId: p.projectId, reason: `error:${err?.message || "unknown"}` });
       }

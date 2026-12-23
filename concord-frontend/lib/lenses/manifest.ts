@@ -888,25 +888,26 @@ export const LENS_MANIFESTS: LensManifest[] = [
     label: 'Finance',
     artifacts: ['asset', 'transaction', 'order', 'alert', 'portfolio', 'report'],
     macros: { list: 'lens.finance.list', get: 'lens.finance.get', create: 'lens.finance.create', update: 'lens.finance.update', delete: 'lens.finance.delete', run: 'lens.finance.run', export: 'lens.finance.export' },
-    exports: ['json', 'csv', 'pdf', 'ofx'],
-    actions: ['trade', 'analyze', 'alert', 'simulate', 'generate_report', 'portfolio_rebalance', 'risk_assessment'],
+    exports: ['json'],
+    // Envelope Desk (Tier 2, money off): record/review actions only.
+    // trade/analyze/alert/simulate/generate_report stubs stay retired.
+    actions: ['record-account', 'record-transaction', 'envelope-budget', 'record-bill-paid', 'record-goal-contribution', 'record-holding', 'detect-subscriptions', 'estimate'],
     category: 'finance',
-    dataTier: 'REAL_LIVE',
-    // 'finance:market_update' + 'finance:alert' dropped 2026-07-25 (dead-
-    // subscription audit, Class F): hooks/useTilePush.ts does a real
-    // socket.on() over every name here, so a name with no server emitter is
-    // a live dead subscription, not just an unused string.
-    realtimeEvents: ['finance:ticker', 'economy:update'],
+    dataTier: 'REAL_WORKSPACE',
+    // Envelope Desk is a manual-record surface: it subscribes to no ticker
+    // or live-price event. (Dead-subscription audit rule still applies to
+    // every name listed here.)
+    realtimeEvents: [],
     emptyState: {
-      headline: 'No tracked assets.',
-      caption: 'Track stocks (S&P 500 / NASDAQ / DOW), crypto (CoinGecko top 10), or set rate alerts (FRED). Live ticker updates every 60s.',
-      firstActionLabel: 'Add an asset',
+      headline: 'No finance records yet.',
+      caption: 'Manual records only — nothing is synced from a bank, no money moves, and estimates are not financial advice.',
+      firstActionLabel: 'Add a manual account record',
     },
     firstRunGuide: {
       steps: [
-        { caption: 'Tickers stream live from Yahoo Finance + CoinGecko + World Bank — real prices, no synthetic.' },
-        { caption: 'Simulate runs a portfolio against historical data via the Subconscious brain.' },
-        { caption: 'risk_assessment pulls volatility + drawdown + correlation across your portfolio — also wired to real series.' },
+        { caption: 'Record accounts and transactions yourself; envelopes fill only from recorded transactions.' },
+        { caption: 'Bills and goal contributions are records — Concord sends no payment and moves no money.' },
+        { caption: 'Tax and retirement figures are estimates from your inputs, with assumptions shown.' },
       ],
     },
   },
@@ -916,7 +917,9 @@ export const LENS_MANIFESTS: LensManifest[] = [
     artifacts: ['listing', 'purchase', 'review', 'license', 'provenance_record'],
     macros: { list: 'lens.marketplace.list', get: 'lens.marketplace.get', create: 'lens.marketplace.create', update: 'lens.marketplace.update', delete: 'lens.marketplace.delete', run: 'lens.marketplace.run', export: 'lens.marketplace.export' },
     exports: ['json', 'csv', 'pdf'],
-    actions: ['buy', 'sell', 'review', 'verify_artifact_hash', 'issue_license', 'distribute_royalties', 'validate_listing', 'provenance_check'],
+    // Market Hall (2026-12-23): money is off — no buy/checkout/royalty
+    // actions are offered while purchases are closed.
+    actions: ['list', 'publish', 'review', 'validate_listing', 'provenance_check'],
     category: 'finance',
     dataTier: 'REAL_LIVE',
     // 'market:trade' dropped 2026-07-25 (dead-subscription audit, Class D):
@@ -925,14 +928,14 @@ export const LENS_MANIFESTS: LensManifest[] = [
     realtimeEvents: ['marketplace:purchase', 'market:listing', 'creative_registry:update'],
     emptyState: {
       headline: 'No listings yet.',
-      caption: 'List a DTU you minted, or browse what creators have published. Royalty cascade pays ancestors automatically.',
-      firstActionLabel: 'List your first DTU',
+      caption: 'Purchases are not open yet — listings and orders are a record here. Free listings stay free.',
+      firstActionLabel: 'Make a draft listing',
     },
     firstRunGuide: {
       steps: [
-        { caption: 'The creator grid puts artwork up front. Click any tile for provenance + price + license terms.' },
-        { caption: 'Buying mints a license + cascades royalties up the lineage chain (95% to creators, 30% cap to ancestors, seller keeps ≥64.54%).' },
-        { caption: 'Selling: hit the "Mint" action on any DTU you own and set a tier price. Citations from your DTU pay you forever.' },
+        { caption: 'The hall arcade shows published listings on stall shelves. Drafts stay in the back room with no public views.' },
+        { caption: 'Purchases are not open yet — there is no cart or checkout, and no amounts are shown. Free listings stay free.' },
+        { caption: 'A listing goes on the shelf only when publishing is confirmed. Orders are records of sales you handled offline.' },
       ],
     },
   },
