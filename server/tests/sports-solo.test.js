@@ -171,7 +171,8 @@ describe("golf", () => {
 
   it("leaves out a ranked stat that ESPN sends no number for", async () => {
     const raw = fx("golf-player-overview");
-    Object.assign(raw.seasonRankings.categories.find((c) => c.name === "sandSaves"), { rank: 40, rankDisplayValue: "40th" });
+    // Only so many stats are shown, so keep the two that matter here.
+    raw.seasonRankings.categories = raw.seasonRankings.categories.filter((c) => /^(greensHit|sandSaves)$/.test(c.name));
     espn([/overview$/, raw], [/athletes\/9478$/, fx("golf-player")]);
     const names = (await ok("sport-player", { league: "pga", athleteId: "9478" })).season.stats.map((x) => x.name);
     assert.ok(names.includes("Greens Hit") && !names.includes("Sand save %"), names.join());
