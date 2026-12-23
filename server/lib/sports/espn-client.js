@@ -33,7 +33,8 @@ export function read(key, url, ttlMs, shape) {
   });
 }
 
-const WEEK = /^(\d{4})-([1-4])-(\d{1,2})$/;
+// ESPN numbers the college playoff 999, beside a "Bowls" week 1.
+const WEEK = /^(\d{4})-([1-4])-(\d{1,2}|999)$/;
 export const isWeek = (w) => typeof w === "string" && WEEK.test(w);
 
 /** The season's weeks as ESPN's calendar names them, and which one this board is. Keys are season-part-week. */

@@ -44,7 +44,7 @@ export function SportRoute() {
   const raw = query?.get('date') || '';
   const date = sport.nav === 'day' && /^\d{4}-\d\d-\d\d$/.test(raw) ? raw : null;
   const askedWeek = query?.get('week') || '';
-  const week = sport.nav === 'week' && /^\d{4}-[1-3]-\d{1,2}$/.test(askedWeek) ? askedWeek : null;
+  const week = sport.nav === 'week' && /^\d{4}-[1-3]-(\d{1,2}|999)$/.test(askedWeek) ? askedWeek : null;
   return (
     <div>
       <SectionBar label={`${sport.name} leagues`} items={sport.leagues.map((l) => ({ id: l.id, label: l.name, href: `/lenses/sports/${sport.id}?league=${l.id}`, on: l.id === league }))} />

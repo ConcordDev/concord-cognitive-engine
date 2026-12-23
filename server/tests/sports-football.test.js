@@ -40,6 +40,20 @@ describe("the football board", () => {
     assert.match(urls[0], /scoreboard$/);
   });
 
+  it("college's playoff, which ESPN numbers 999, can be picked like any week", async () => {
+    const raw = fx("nfl-board-week");
+    raw.leagues[0].calendar.find((c) => c.label === "Postseason").entries = [{ label: "Bowls", value: "1", detail: "Dec 19-Jan 25" }, { label: "CFP", value: "999", detail: "Dec 19-Jan 25" }];
+    assert.deepEqual((await boardOf(raw, { league: "ncaaf" })).weeks.slice(-2).map((w) => w.key), ["2026-3-1", "2026-3-999"]);
+    clearEspnCache(); clearExternalFetchCache();
+    await boardOf(raw, { league: "ncaaf", week: "2026-3-999" });
+    assert.match(urls[0], /&seasontype=3&week=999$/);
+    for (const week of ["2026-3-998", "2026-3-9999"]) {
+      clearEspnCache(); clearExternalFetchCache();
+      await boardOf(raw, { league: "ncaaf", week });
+      assert.doesNotMatch(urls[0], /week=/, week);
+    }
+  });
+
   it("each week is kept apart, so one never shows another's games", async () => {
     await boardOf(fx("nfl-board-week"), { week: "2026-2-15" });
     assert.equal((await boardOf({ events: [] }, { week: "2026-2-16" })).events.length, 0);
@@ -90,6 +104,14 @@ describe("where the ball is", () => {
     assert.deepEqual(ballSpot("BUF 32", event), { side: "away", yard: 32 });
     assert.deepEqual(ballSpot("50", event), { side: null, yard: 50 });
     for (const t of ["NYJ 20", "32", "KC 72", "", null]) assert.equal(ballSpot(t, event), null, String(t));
+  });
+  it("reads the shorter letters ESPN's plays use for a few college teams, when they can only mean one side", () => {
+    const of = (away, home) => ({ away: { abbrev: away }, home: { abbrev: home } });
+    assert.deepEqual(ballSpot("BUF 32", of("CMU", "BUFF")), { side: "home", yard: 32 });
+    assert.deepEqual(ballSpot("AF 8", of("UTEP", "AFA")), { side: "home", yard: 8 });
+    // Could be either, so it's neither.
+    assert.equal(ballSpot("MI 20", of("MIA", "MICH")), null);
+    assert.equal(ballSpot("M 20", of("MIA", "OSU")), null);
   });
 });
 

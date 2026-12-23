@@ -33,9 +33,12 @@ export function ballSpot(text, event) {
   const yard = Number(m[2]);
   if (yard === 50) return { side: null, yard };
   if (yard > 50 || !m[1]) return null;
-  const is = (s) => event[s].abbrev?.toLowerCase() === m[1].toLowerCase();
-  const side = is("away") ? "away" : is("home") ? "home" : null;
-  return side ? { side, yard } : null;
+  const said = m[1].toLowerCase();
+  const teams = ["away", "home"].map((side) => ({ side, abbrev: (event[side].abbrev || "").toLowerCase() }));
+  // Plays shorten a few college teams: Colorado is BUFF on the board and "BUF 32" here.
+  const short = teams.filter((t) => said.length > 1 && t.abbrev && (t.abbrev.startsWith(said) || said.startsWith(t.abbrev)));
+  const of = teams.find((t) => t.abbrev === said) || (short.length === 1 ? short[0] : null);
+  return of ? { side: of.side, yard } : null;
 }
 
 function situation(s, event, possession) {
