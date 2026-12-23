@@ -32,7 +32,7 @@ export function UnitStrip() {
         <Box label="Value" value={value} onChange={setValue} />
         <div className={css.fieldWrap}><label>From<select className={css.select} value={from} onChange={(e) => setFrom(e.target.value)}>{options}</select></label></div>
         <div className={css.fieldWrap}><label>To<select className={css.select} value={to} onChange={(e) => setTo(e.target.value)}>{options}</select></label></div>
-        <button className={css.quiet}>Convert</button>
+        <button type="submit" className={css.quiet}>Convert</button>
         {out && <p role={out.bad ? 'alert' : 'status'} className={out.bad ? css.fieldBad : css.done}>{out.text}</p>}
       </div>
     </form>
