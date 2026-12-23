@@ -1,7 +1,8 @@
 /// <reference types="@testing-library/jest-dom/vitest" />
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render as show, screen } from '@testing-library/react';
 
 const lensRun = vi.fn();
 const fetchApprovals = vi.fn();
@@ -9,6 +10,8 @@ const decideApproval = vi.fn();
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));
 vi.mock('@/components/concord-local/model', () => ({ fetchApprovals: (...a: unknown[]) => fetchApprovals(...a), decideApproval: (...a: unknown[]) => decideApproval(...a) }));
 import { PrintIt } from './PrintIt';
+
+const render = (ui: React.ReactElement) => show(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
 const voron = { id: 'prn_1', name: 'Voron', computer: 'Shop PC', materials: ['ABS', 'PLA'], canSlice: true, tested: false, reachable: true, why: null };
 const at = (state: string, more = {}) => ({ state, file: null, progress: null, secondsLeft: null, nozzle: { now: 21, target: 0 }, bed: null, message: null, ...more });

@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { Loader2, Printer } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { decideApproval, fetchApprovals, type PendingApproval } from '@/components/concord-local/model';
@@ -145,25 +146,22 @@ export function PrintIt({ buildId }: { buildId: string }) {
 
   // While a print waits for a yes, look for the question and the outcome; while one runs, ask the printer how it is going.
   const active = status?.state === 'printing' || status?.state === 'paused' || status?.state === 'busy';
-  useEffect(() => {
-    if (!waiting && !active) return undefined;
-    let on = true, timer: ReturnType<typeof setTimeout>;
-    const look = async () => {
-      if (!waiting) await read();
-      else {
-        try {
-          const [list, { jobs }] = await Promise.all([fetchApprovals(request), act<{ jobs: Job[] }>('jobs')]);
-          if (!on) return;
-          const mine = jobs.find((x) => x.id === job?.id);
-          setAsk(list.find((a) => a.kind === 'printer_print' && a.workspaceId === printerId) ?? null);
-          if (mine && mine.state !== 'waiting') { setJob(mine); setAsk(null); if (mine.state === 'refused') setError({ text: mine.message || 'Nothing was printed.' }); void read(); return; }
-        } catch { /* the next look may get through */ }
-      }
-      if (on) timer = setTimeout(() => void look(), waiting ? WAITING_MS : WATCHING_MS);
-    };
-    timer = setTimeout(() => void look(), waiting ? 200 : WATCHING_MS);
-    return () => { on = false; clearTimeout(timer); };
-  }, [waiting, active, read, job?.id, printerId]);
+  useQuery({
+    queryKey: ['print-it', buildId, printerId, waiting ? job?.id : 'watch'],
+    enabled: waiting || active,
+    refetchInterval: waiting ? WAITING_MS : WATCHING_MS,
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      if (!waiting) { await read(); return true; }
+      const [list, { jobs }] = await Promise.all([fetchApprovals(request), act<{ jobs: Job[] }>('jobs')]);
+      if (signal.aborted) return true;
+      const mine = jobs.find((x) => x.id === job?.id);
+      setAsk(list.find((a) => a.kind === 'printer_print' && a.workspaceId === printerId) ?? null);
+      if (mine && mine.state !== 'waiting') { setJob(mine); setAsk(null); if (mine.state === 'refused') setError({ text: mine.message || 'Nothing was printed.' }); void read(); }
+      return true;
+    },
+  });
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true); setError(null); setSaidYes(false);
