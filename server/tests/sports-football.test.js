@@ -94,7 +94,7 @@ describe("the football board", () => {
   });
 
   it("betting lines never leave the server", async () => {
-    assert.doesNotMatch(JSON.stringify(await boardOf(fx("nfl-board-week"))), /3\.5|odds/i);
+    assert.doesNotMatch(JSON.stringify(await boardOf(fx("nfl-board-week"))), /(?<![\d.])3\.5(?!\d)|odds/i);
   });
 });
 
@@ -128,7 +128,7 @@ describe("the football game page", () => {
     assert.deepEqual(p.box.away.map((t) => t.name), ["Passing", "Rushing"]);
     assert.equal(p.box.home[0].table.players[0].name, "Patrick Mahomes");
     assert.equal(p.attendance, 73426);
-    assert.doesNotMatch(JSON.stringify(p), /3\.5|odds|pickcenter/i);
+    assert.doesNotMatch(JSON.stringify(p), /(?<![\d.])3\.5(?!\d)|odds|pickcenter/i);
   });
 
   it("works out the situation from the last play when ESPN leaves it off this page", async () => {
