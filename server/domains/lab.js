@@ -2045,10 +2045,15 @@ export default function registerLabActions(registerLensAction) {
 
   // record-line — what an approval card says it is about, from the stored page.
   registerLensAction("lab", "record-line", (ctx, _a, params = {}) => {
-    const L = getLabState(), input = params.input || {};
+    // A look-up: it reads what is there and must not create an empty shelf (labArr does).
+    const L = globalThis._concordSTATE?.labLens, input = params.input || {};
     if (!L) return { ok: true, result: { text: "" } };
-    const id = labClean(input.id, 64);
-    const at = labPage(ctx, L, input, null), entry = at.ok ? at.entry : labAsked(L, labActor(ctx)).find((r) => r.id === id)?.entry;
+    const id = labClean(input.id, 64), me = labActor(ctx), orgId = input.orgId ? labClean(input.orgId, 64) : null;
+    const on = (store, key) => L[store]?.get?.(key) || [];
+    const mine = !orgId ? on("notebook", me) : requireLabOrgAccess(ctx?.db, orgId, me, null).ok ? on("orgNotebook", orgId) : [];
+    const asked = on("witnessInbox", me).find((r) => r.id === id);
+    const sent = asked && labFind(on(asked.store, asked.key), id);
+    const entry = labFind(mine, id) || (sent && (sent.witnessUserId === me || sent.witnessedBy === me) ? sent : null);
     if (!entry) return { ok: true, result: { text: "" } };
     const to = params.action === "notebook-witness-request" && input.witness ? `, asking ${labClean(input.witness, 80)}` : "";
     return { ok: true, result: { text: `"${entry.title}", ${entry.status}${to}` } };
