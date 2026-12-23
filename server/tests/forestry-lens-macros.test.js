@@ -63,7 +63,7 @@ const STATE_MACROS = [
   "cruise-plot-add", "cruise-plot-list", "cruise-plot-delete", "cruise-summary",
   "pest-report", "pest-list", "pest-schedule-treatment", "pest-complete-treatment",
   "replant-project-create", "replant-list", "replant-update-status", "replant-survival-survey",
-  "carbon-credit-issue", "carbon-credit-verify", "carbon-credit-retire", "carbon-credit-list",
+  "carbon-credit-issue", "carbon-credit-log", "carbon-credit-verify", "carbon-credit-retire", "carbon-credit-list",
 ];
 const EXTERNAL = ["inciweb-active-fires", "nifc-fire-perimeters", "feed"];
 
@@ -470,21 +470,18 @@ describe("forestry STATE substrate — replanting (ReplantingPanel)", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-describe("forestry STATE substrate — carbon-credit registry (CarbonCreditPanel)", () => {
-  it("issue → verify → retire lifecycle stamps serial + enforces state machine", () => {
-    const i = call("carbon-credit-issue", ctxA, { projectName: "Reforest A", tonsCO2: 1000, vintageYear: 2025, pricePerTon: 30, registry: "Verra" });
+describe("forestry STATE substrate — carbon-credit bought/retired log (CarbonCreditPanel)", () => {
+  it("log bought → verify refused → retire; serial only as typed", () => {
+    const i = call("carbon-credit-log", ctxA, { projectName: "Reforest A", tonsCO2: 1000, vintageYear: 2025, pricePerTon: 30, registry: "Verra", externalSerial: "VCS-EXT-1000" });
     assert.equal(i.ok, true);
     const id = i.result.credit.id;
-    assert.equal(i.result.credit.estimatedValue, 30000); // 1000 × 30
-    assert.equal(i.result.credit.status, "pending_verification");
-
-    // can't retire before verify.
-    assert.equal(call("carbon-credit-retire", ctxA, { id }).ok, false);
+    assert.equal(i.result.credit.estimatedValue, 30000); // 1000 × 30, price user-entered
+    assert.equal(i.result.credit.status, "bought");
+    assert.equal(i.result.credit.serialNumber, "VCS-EXT-1000");
 
     const v = call("carbon-credit-verify", ctxA, { id, verifier: "SCS Global" });
-    assert.equal(v.ok, true);
-    assert.equal(v.result.credit.status, "verified");
-    assert.ok(/^VERRA-2025-/.test(v.result.credit.serialNumber), `serial: ${v.result.credit.serialNumber}`);
+    assert.equal(v.ok, false);
+    assert.match(v.error, /does not verify/);
 
     const r = call("carbon-credit-retire", ctxA, { id, retiredBy: "Acme Offsets" });
     assert.equal(r.ok, true);
@@ -493,6 +490,7 @@ describe("forestry STATE substrate — carbon-credit registry (CarbonCreditPanel
     const list = call("carbon-credit-list", ctxA, {});
     assert.equal(list.result.count, 1);
     assert.equal(list.result.retiredTons, 1000);
+    assert.equal(list.result.verifiedTons, 0);
     assert.ok(Number.isFinite(list.result.totalValue));
   });
 

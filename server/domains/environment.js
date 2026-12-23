@@ -313,6 +313,20 @@ export default function registerEnvironmentActions(registerLensAction) {
     return { ok: true, result: { activity } };
   });
 
+  // emissions-log — ONE carbon store: this reads the same GHG activities
+  // bucket the GHG desk writes (activities-log), so the emissions view can
+  // never contradict the desk with "no carbon data" while tonnes exist.
+  // (The old FieldOps CarbonEntry artifacts are a separate legacy record
+  // type and are no longer a carbon read path in the Earth lens.)
+  registerLensAction("environment", "emissions-log", (ctx, _a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const all = ensureEnvBucket(s, "activities", envActor(ctx));
+    const year = params.year ? String(params.year) : null;
+    const entries = (year ? all.filter(a => String(a.date || "").slice(0, 4) === year) : all).slice().reverse();
+    const totalTonnes = Math.round(entries.reduce((n, a) => n + (Number(a.co2eTonnes) || 0), 0) * 1000) / 1000;
+    return { ok: true, result: { entries, count: entries.length, totalTonnes, store: "ghg-activities", source: "Same store as the GHG desk (activities-log). Empty here means no GHG activity has been logged yet." } };
+  });
+
   registerLensAction("environment", "activities-delete", (ctx, _a, params = {}) => {
     const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = envActor(ctx);

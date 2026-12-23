@@ -1,14 +1,11 @@
 'use client';
 
 /**
- * CarbonCreditPanel — carbon-credit registry workflow:
- * issue → verify → retire, with vintage year, methodology, registry
- * and serial numbers. Wires forestry.carbon-credit-issue /
- * carbon-credit-verify / carbon-credit-retire / carbon-credit-list.
+ * CarbonCreditPanel — credits logged as bought/retired at an external registry. Concord never issues or verifies credits and never generates a serial; the serial is the external registry's own, typed by the user. Wires forestry.carbon-credit-log / -retire / -list.
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { Leaf, Loader2, Plus, BadgeCheck, Archive } from 'lucide-react';
+import { Leaf, Loader2, Plus, Archive } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 
 interface Credit {
@@ -19,26 +16,25 @@ interface Credit {
   tonsCO2: number;
   pricePerTon: number;
   methodology: string;
-  status: 'pending_verification' | 'verified' | 'retired';
+  status: 'bought' | 'retired' | string;
   verifier: string | null;
   verifiedDate: string | null;
   serialNumber: string | null;
   retiredBy: string | null;
   retiredDate: string | null;
-  estimatedValue: number;
+  estimatedValue: number | null; serialSource?: string;
 }
 interface CreditList {
   credits: Credit[];
   count: number;
   totalTons: number;
-  verifiedTons: number;
+  verifiedTons: number; boughtTons?: number; note?: string;
   retiredTons: number;
   totalValue: number;
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  pending_verification: 'text-yellow-400',
-  verified: 'text-emerald-400',
+  bought: 'text-teal-300',
   retired: 'text-zinc-400',
 };
 
@@ -47,12 +43,13 @@ export function CarbonCreditPanel() {
   const [projectName, setProjectName] = useState('');
   const [tons, setTons] = useState('');
   const [vintage, setVintage] = useState(String(new Date().getFullYear()));
-  const [price, setPrice] = useState('25');
+  const [price, setPrice] = useState('');
+  const [externalSerial, setExternalSerial] = useState('');
+  const [creditStatus, setCreditStatus] = useState<'bought'|'retired'>('bought');
   const [registry, setRegistry] = useState('');
   const [methodology, setMethodology] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [verifierBy, setVerifierBy] = useState<Record<string, string>>({});
   const [retireBy, setRetireBy] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -67,26 +64,18 @@ export function CarbonCreditPanel() {
     const t = Number(tons);
     if (!Number.isFinite(t) || t <= 0) { setErr('Tons CO2 must be greater than 0.'); return; }
     setBusy(true); setErr(null);
-    const r = await lensRun('forestry', 'carbon-credit-issue', {
-      projectName: projectName.trim(), tonsCO2: t,
+    const r = await lensRun('forestry', 'carbon-credit-log', {
+      projectName: projectName.trim(), tonsCO2: t, status: creditStatus,
       vintageYear: Number(vintage) || new Date().getFullYear(),
-      pricePerTon: Number(price) || 25,
+      pricePerTon: price === '' ? undefined : Number(price),
       registry: registry.trim() || undefined,
+      externalSerial: externalSerial.trim() || undefined,
       methodology: methodology.trim() || undefined,
     });
     if (r.data?.ok) { setProjectName(''); setTons(''); setMethodology(''); await load(); }
-    else setErr(r.data?.error || 'Issue failed.');
+    else setErr(r.data?.error || 'Log failed.');
     setBusy(false);
-  }, [projectName, tons, vintage, price, registry, methodology, load]);
-
-  const verify = useCallback(async (id: string) => {
-    const verifier = (verifierBy[id] || '').trim();
-    if (!verifier) { setErr('Verifier name required.'); return; }
-    setErr(null);
-    const r = await lensRun('forestry', 'carbon-credit-verify', { id, verifier });
-    if (r.data?.ok) { setVerifierBy((m) => ({ ...m, [id]: '' })); await load(); }
-    else setErr(r.data?.error || 'Verify failed.');
-  }, [verifierBy, load]);
+  }, [projectName, tons, vintage, price, registry, methodology, externalSerial, creditStatus, load]);
 
   const retire = useCallback(async (id: string) => {
     const r = await lensRun('forestry', 'carbon-credit-retire', {
@@ -100,14 +89,14 @@ export function CarbonCreditPanel() {
     <div className="rounded-2xl border border-zinc-800 bg-zinc-950/60 p-4">
       <div className="flex items-center gap-2 mb-3">
         <Leaf className="w-4 h-4 text-teal-400" />
-        <h3 className="text-sm font-bold text-zinc-100">Carbon-Credit Registry</h3>
+        <h3 className="text-sm font-bold text-zinc-100">Carbon credits — bought / retired log</h3><p className="text-[11px] text-zinc-400 w-full">Concord does not issue or verify credits. Log credits bought or retired at an external registry, with that registry's serial typed in.</p>
       </div>
 
       {list && list.count > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
           {([
             ['Total tons', list.totalTons.toLocaleString()],
-            ['Verified', list.verifiedTons.toLocaleString()],
+            ['Bought', (list.boughtTons ?? 0).toLocaleString()],
             ['Retired', list.retiredTons.toLocaleString()],
             ['Est. value', `$${list.totalValue.toLocaleString()}`],
           ] as const).map(([l, v]) => (
@@ -127,17 +116,23 @@ export function CarbonCreditPanel() {
             className="w-24 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
           <input value={vintage} onChange={(e) => setVintage(e.target.value.replace(/\D/g, ''))} placeholder="vintage yr"
             className="w-24 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
-          <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} placeholder="$/ton"
+          <input value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d.]/g, ''))} placeholder="$/ton you paid (optional)"
             className="w-20 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
         </div>
         <input value={registry} onChange={(e) => setRegistry(e.target.value)} placeholder="Registry (e.g. Verra, Gold Standard)"
           className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
         <input value={methodology} onChange={(e) => setMethodology(e.target.value)} placeholder="Methodology (optional)"
           className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+        <input value={externalSerial} onChange={(e) => setExternalSerial(e.target.value)} placeholder="External registry serial (typed by you — never generated here)"
+          className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200" />
+        <select aria-label="Credit status" value={creditStatus} onChange={(e) => setCreditStatus(e.target.value as 'bought'|'retired')}
+          className="bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-xs text-zinc-200">
+          <option value="bought">Bought</option><option value="retired">Retired</option>
+        </select>
       </div>
       <button onClick={issue} disabled={busy}
         className="px-3 py-1.5 text-xs rounded bg-teal-700 hover:bg-teal-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1.5">
-        {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Issue credit
+        {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />} Log credit
       </button>
       {err && <p className="text-xs text-rose-400 mt-2">{err}</p>}
 
@@ -147,7 +142,7 @@ export function CarbonCreditPanel() {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-semibold text-zinc-100">{c.projectName}</span>
               <span className="text-[10px] text-zinc-400">vintage {c.vintageYear}</span>
-              <span className="text-[10px] text-zinc-400">{c.tonsCO2.toLocaleString()} t · ${c.estimatedValue.toLocaleString()}</span>
+              <span className="text-[10px] text-zinc-400">{c.tonsCO2.toLocaleString()} t{c.estimatedValue != null ? ` · $${c.estimatedValue.toLocaleString()} at your entered price` : ''}</span>
               <span className="text-[10px] text-zinc-400">{c.registry}</span>
               <span className={`ml-auto text-[10px] font-semibold ${STATUS_STYLE[c.status]}`}>
                 {c.status.replace(/_/g, ' ')}
@@ -155,24 +150,13 @@ export function CarbonCreditPanel() {
             </div>
             {c.serialNumber && (
               <p className="text-[10px] text-zinc-400 font-mono mt-0.5">
-                Serial {c.serialNumber}{c.verifier ? ` · verified by ${c.verifier} (${c.verifiedDate})` : ''}
+                External serial (you typed) {c.serialNumber}
               </p>
             )}
             {c.retiredBy && (
               <p className="text-[10px] text-zinc-400 mt-0.5">Retired by {c.retiredBy} on {c.retiredDate}</p>
             )}
-            {c.status === 'pending_verification' && (
-              <div className="flex flex-wrap gap-1 mt-1.5">
-                <input value={verifierBy[c.id] || ''} onChange={(e) => setVerifierBy((m) => ({ ...m, [c.id]: e.target.value }))}
-                  placeholder="verifier (e.g. SCS Global)"
-                  className="flex-1 min-w-[140px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-[11px] text-zinc-200" />
-                <button onClick={() => verify(c.id)}
-                  className="px-2 py-1 text-[11px] rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 inline-flex items-center gap-1">
-                  <BadgeCheck className="w-3 h-3" /> Verify
-                </button>
-              </div>
-            )}
-            {c.status === 'verified' && (
+            {c.status === 'bought' && (
               <div className="flex flex-wrap gap-1 mt-1.5">
                 <input value={retireBy[c.id] || ''} onChange={(e) => setRetireBy((m) => ({ ...m, [c.id]: e.target.value }))}
                   placeholder="retired by (offset claimant)"
@@ -185,7 +169,7 @@ export function CarbonCreditPanel() {
             )}
           </div>
         ))}
-        {(!list || list.count === 0) && <p className="text-xs text-zinc-400 italic">No carbon credits issued yet.</p>}
+        {(!list || list.count === 0) && <p className="text-xs text-zinc-400 italic">No carbon credits logged yet. Log one bought or retired at an external registry.</p>}
       </div>
     </div>
   );

@@ -956,10 +956,13 @@ export default function registerForestryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  // ─── Carbon-credit registry workflow ───────────────────────────────
+  // ─── Carbon credits: logged bought/retired only ─────────────────────
+  // Concord never issues or verifies credits and never generates a
+  // registry serial. The serial is the external registry's own, typed
+  // by the user who bought/retired the credit there.
   function frCredits(s, userId) { if (!s.carbonCredits.has(userId)) s.carbonCredits.set(userId, []); return s.carbonCredits.get(userId); }
 
-  registerLensAction("forestry", "carbon-credit-issue", (ctx, _a, params = {}) => {
+  const logCredit = (ctx, _a, params = {}) => {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
     const projectName = frClean(params.projectName, 160);
@@ -974,54 +977,50 @@ export default function registerForestryActions(registerLensAction) {
       if (!resolvedStandId) return { ok: false, error: frStandRefError(standId) };
       standId = resolvedStandId;
     }
+    const pricePerTon = Math.max(0, frNum(params.pricePerTon)); // no $25 default
+    const status = params.status === "retired" ? "retired" : "bought";
     const credit = {
-      id: frId("crd"), projectName,
-      standId,
-      registry: frClean(params.registry, 60) || "self-registered",
+      id: frId("crd"), projectName, standId,
+      registry: frClean(params.registry, 60) || "",
       vintageYear: vintage,
       tonsCO2: Math.round(tons * 100) / 100,
-      pricePerTon: Math.max(0, frNum(params.pricePerTon)) || 25,
+      pricePerTon: pricePerTon || null,
       methodology: frClean(params.methodology, 120) || "",
-      status: "pending_verification",
-      verifiedDate: null,
-      verifier: null,
-      retiredDate: null,
-      retiredBy: null,
-      serialNumber: null,
+      status,
+      verifiedDate: null, verifier: null,
+      retiredDate: status === "retired" ? (frClean(params.retiredDate, 30) || new Date().toISOString().slice(0, 10)) : null,
+      retiredBy: status === "retired" ? (frClean(params.retiredBy, 120) || null) : null,
+      // External serial only, exactly as typed; never generated here.
+      serialNumber: frClean(params.externalSerial ?? params.serialNumber, 160) || null,
+      serialSource: frClean(params.externalSerial ?? params.serialNumber, 160) ? "user-typed external registry serial" : "none entered",
       createdAt: new Date().toISOString(),
     };
-    credit.estimatedValue = Math.round(credit.tonsCO2 * credit.pricePerTon);
+    credit.estimatedValue = pricePerTon > 0 ? Math.round(credit.tonsCO2 * pricePerTon) : null;
     frCredits(s, frActor(ctx)).push(credit);
     saveForestry();
-    return { ok: true, result: { credit } };
-  });
+    return { ok: true, result: { credit, note: "Logged as bought/retired elsewhere. Concord does not issue or verify carbon credits." } };
+  };
+  registerLensAction("forestry", "carbon-credit-log", logCredit);
+  // Legacy name kept so old panels get the honest behaviour, not issuance.
+  registerLensAction("forestry", "carbon-credit-issue", logCredit);
 
-  registerLensAction("forestry", "carbon-credit-verify", (ctx, _a, params = {}) => {
-    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
-    const credit = frCredits(s, frActor(ctx)).find((c) => c.id === params.id);
-    if (!credit) return { ok: false, error: "credit not found" };
-    if (credit.status !== "pending_verification") return { ok: false, error: `credit is ${credit.status}, cannot verify` };
-    const verifier = frClean(params.verifier, 120);
-    if (!verifier) return { ok: false, error: "verifier required" };
-    credit.status = "verified";
-    credit.verifier = verifier;
-    credit.verifiedDate = new Date().toISOString().slice(0, 10);
-    credit.serialNumber = `${credit.registry.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "CCR"}-${credit.vintageYear}-${credit.id.slice(-6).toUpperCase()}`;
-    saveForestry();
-    return { ok: true, result: { credit } };
-  });
+  registerLensAction("forestry", "carbon-credit-verify", () => ({
+    ok: false,
+    error: "Concord does not verify carbon credits. Verification happens at the external registry; log the credit as bought or retired with that registry's serial typed in.",
+  }));
 
   registerLensAction("forestry", "carbon-credit-retire", (ctx, _a, params = {}) => {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
     const credit = frCredits(s, frActor(ctx)).find((c) => c.id === params.id);
     if (!credit) return { ok: false, error: "credit not found" };
-    if (credit.status !== "verified") return { ok: false, error: "only verified credits can be retired" };
+    if (credit.status === "retired") return { ok: false, error: "credit is already retired" };
     credit.status = "retired";
-    credit.retiredDate = new Date().toISOString().slice(0, 10);
-    credit.retiredBy = frClean(params.retiredBy, 120) || "owner";
+    credit.retiredDate = frClean(params.retiredDate, 30) || new Date().toISOString().slice(0, 10);
+    credit.retiredBy = frClean(params.retiredBy, 120) || null;
     credit.retirementReason = frClean(params.reason, 300) || "";
+    const ext = frClean(params.externalSerial ?? params.serialNumber, 160);
+    if (ext) { credit.serialNumber = ext; credit.serialSource = "user-typed external registry serial"; }
     saveForestry();
     return { ok: true, result: { credit } };
   });
@@ -1030,17 +1029,17 @@ export default function registerForestryActions(registerLensAction) {
     const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
     let credits = frCredits(s, frActor(ctx));
-    if (["pending_verification", "verified", "retired"].includes(params.status)) credits = credits.filter((c) => c.status === params.status);
-    return {
-      ok: true,
-      result: {
-        credits, count: credits.length,
-        totalTons: Math.round(credits.reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100,
-        verifiedTons: Math.round(credits.filter((c) => c.status === "verified").reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100,
-        retiredTons: Math.round(credits.filter((c) => c.status === "retired").reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100,
-        totalValue: Math.round(credits.reduce((n, c) => n + (c.estimatedValue || 0), 0)),
-      },
-    };
+    if (["bought", "retired"].includes(params.status)) credits = credits.filter((c) => c.status === params.status);
+    const sum = (f) => Math.round(credits.filter(f).reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100;
+    return { ok: true, result: {
+      credits, count: credits.length,
+      totalTons: sum(() => true),
+      boughtTons: sum((c) => c.status === "bought"),
+      verifiedTons: 0, // Concord verifies nothing; kept for shape compat
+      retiredTons: sum((c) => c.status === "retired"),
+      totalValue: Math.round(credits.reduce((n, c) => n + (c.estimatedValue || 0), 0)),
+      note: "Credits logged as bought/retired at an external registry; serials are user-typed.",
+    } };
   });
 
   // feed — ingest active US wildfire incidents (InciWeb) as visible DTUs.

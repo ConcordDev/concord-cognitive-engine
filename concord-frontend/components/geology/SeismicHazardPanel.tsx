@@ -16,7 +16,7 @@ import { CalcPanel } from '@/components/lens-primitives/CalcPanel';
 
 interface RiskResult {
   location?: { lat: number; lon: number }; soilType?: string; amplificationFactor?: number;
-  baseSeismicRisk?: number; adjustedRisk?: number; riskLevel?: string; buildingCode?: string; recommendations?: string[];
+  baseSeismicRisk?: number; adjustedRisk?: number; riskLevel?: string; buildingCode?: string; disclaimer?: string; basis?: string; status?: string; message?: string;
 }
 interface DesignResult {
   location?: { lat: number; lng: number }; riskCategory?: number; siteClass?: string;
@@ -40,7 +40,7 @@ export function SeismicHazardPanel() {
       title="Seismic hazard & site design"
       domain="geology"
       icon={<ShieldAlert className="h-5 w-5 text-red-400" />}
-      macroBadge="geology.seismicRisk + usgs-seismic-hazard"
+      macroBadge="Screening index + USGS design values"
       accent="red"
       left={{
         macro: 'seismicRisk',
@@ -99,9 +99,9 @@ export function SeismicHazardPanel() {
                   <div className="rounded border border-red-500/15 bg-zinc-950/40 px-2 py-1"><div className="text-[9px] text-zinc-400">Amplification</div><div className="font-mono text-red-200">{riskResult.amplificationFactor}×</div></div>
                   <div className="rounded border border-red-500/15 bg-zinc-950/40 px-2 py-1"><div className="text-[9px] text-zinc-400">Base risk</div><div className="font-mono text-red-200">{riskResult.baseSeismicRisk}%</div></div>
                 </div>
-                {!!riskResult.recommendations?.length && (
-                  <ul className="list-disc space-y-0.5 pl-4 text-zinc-300">
-                    {riskResult.recommendations.map((r) => <li key={r}>{r}</li>)}
+                {riskResult.disclaimer && <p className="text-zinc-400">{riskResult.disclaimer}</p>}
+                {riskResult.basis && <p className="text-zinc-500">{riskResult.basis}</p>}
+                {riskResult.message && <p className="text-amber-300">{riskResult.message}</p>}
                   </ul>
                 )}
               </div>
@@ -131,7 +131,7 @@ export function SeismicHazardPanel() {
         apiSource: 'concord-geology-seismic-hazard',
         title: (r, d) => `Seismic hazard — ${r.riskLevel ?? '—'} risk${d?.sdc ? ` · SDC ${d.sdc}` : ''}`,
         content: (r, d) =>
-          `Site risk (${r.location?.lat}, ${r.location?.lon}):\n  Level: ${r.riskLevel} (${r.adjustedRisk}% adjusted, ${r.amplificationFactor}× amplification)\n  Soil: ${r.soilType}\n  Recommendations: ${(r.recommendations || []).join('; ')}\n\nASCE 7-22 design:\n  ${d?.error ? d.error : `SDC ${d?.sdc}, Sds=${d?.sds}, Sd1=${d?.sd1}, PGA=${d?.pga}`}`,
+          `Site risk (${r.location?.lat}, ${r.location?.lon}):\n  Level: ${r.riskLevel} (${r.adjustedRisk}% adjusted, ${r.amplificationFactor}× amplification)\n  Soil: ${r.soilType}\n  ${r.disclaimer || 'Hazard information only, not design.'}\n\nASCE 7-22 design:\n  ${d?.error ? d.error : `SDC ${d?.sdc}, Sds=${d?.sds}, Sd1=${d?.sd1}, PGA=${d?.pga}`}`,
         tags: () => ['geology', 'seismic', 'hazard', 'engineering'],
         rawData: (r, d) => ({ lat, lon, soilType, buildingCode, riskCategory, siteClass, riskResult: r, designResult: d }),
       }}

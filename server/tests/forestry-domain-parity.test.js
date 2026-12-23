@@ -196,23 +196,21 @@ describe("forestry — replanting / silviculture scheduler", () => {
   });
 });
 
-describe("forestry — carbon-credit registry workflow", () => {
-  it("issues, verifies and retires a credit", () => {
-    const issue = call("carbon-credit-issue", ctxA, {
+describe("forestry — carbon credits logged bought/retired (no issuance/verification)", () => {
+  it("logs bought with user-typed external serial, refuses verify, retires", () => {
+    const issue = call("carbon-credit-log", ctxA, {
       projectName: "Riparian afforestation", tonsCO2: 500, vintageYear: 2025,
-      pricePerTon: 30, registry: "Verra",
+      pricePerTon: 30, registry: "Verra", externalSerial: "VCS-EXT-500",
     });
     assert.equal(issue.ok, true);
-    assert.equal(issue.result.credit.status, "pending_verification");
+    assert.equal(issue.result.credit.status, "bought");
+    assert.equal(issue.result.credit.serialNumber, "VCS-EXT-500");
     assert.equal(issue.result.credit.estimatedValue, 15000);
-    const cantRetire = call("carbon-credit-retire", ctxA, { id: issue.result.credit.id });
-    assert.equal(cantRetire.ok, false);
     const verify = call("carbon-credit-verify", ctxA, {
       id: issue.result.credit.id, verifier: "SCS Global",
     });
-    assert.equal(verify.ok, true);
-    assert.equal(verify.result.credit.status, "verified");
-    assert.ok(verify.result.credit.serialNumber);
+    assert.equal(verify.ok, false);
+    assert.match(verify.error, /does not verify/);
     const retire = call("carbon-credit-retire", ctxA, {
       id: issue.result.credit.id, retiredBy: "Acme Corp", reason: "Scope 1 offset",
     });
@@ -221,6 +219,7 @@ describe("forestry — carbon-credit registry workflow", () => {
     const list = call("carbon-credit-list", ctxA, {});
     assert.equal(list.result.count, 1);
     assert.equal(list.result.retiredTons, 500);
+    assert.equal(list.result.verifiedTons, 0);
   });
 
   it("rejects an out-of-range vintage year", () => {
