@@ -21,7 +21,7 @@ export interface BuildGap { target: string; targetName: string; solver?: string;
 export interface BuildComputed { solver: string; target: string; targetName: string; outputs?: Array<{ name: string; value: string }>; note?: string }
 export interface BuildPart { id: string; name: string; kind: string; material?: string; shape?: string; children: BuildPart[] }
 export interface BuildReport {
-  verdict: 'fails' | 'passes_checked' | 'unchecked';
+  verdict: 'fails' | 'passes_checked' | 'unchecked' | 'mismatch';
   headline: string;
   units: Record<string, string>;
   parts: BuildPart[];
@@ -34,6 +34,18 @@ export interface BuildReport {
   questions: Array<{ ask: string; blocking: boolean; default?: string }>;
   assumptions: string[];
   sources: Array<{ for: string; book: string; section: string; url?: string }>;
+  /** Parts that touch nothing, have no place, or sit inside each other. */
+  layout?: { loose: Array<{ ids: string[]; names: string[] }>; stacked: Array<{ id: string }>; buried: Array<{ id: string }> };
+  /** What Kay changed after the solvers found something wrong, and what still stands. */
+  repair?: BuildRepair | null;
+  /** The parts as real joined solids in CalculiX, or why that was not run. */
+  deepCheck?: BuildDeepCheck | null;
+}
+
+export interface BuildRepair { found: string[]; remaining: string[]; solved: boolean; stopped: string; changes: string[]; blocker?: string }
+export interface BuildDeepCheck {
+  status: 'done' | 'not_run'; reason?: string; engine?: string; assumes?: string;
+  frames?: Array<{ name: string; reason?: string; elements?: number; where?: string; seconds?: number; notes?: string[] }>;
 }
 
 export function isBuildReport(v: unknown): v is BuildReport {
@@ -70,4 +82,23 @@ export interface BuildSizing {
   failingAtLimits?: Array<{ check: string; target: string; utilization: number }>;
   message?: string;
   method?: string;
+}
+
+/** How to make a build (server/lib/conkay/build/make.js). */
+export interface BuildMakePack {
+  name: string; ready: boolean; headline: string; origin: string; totalMass: string | null;
+  parts: Array<{ ids: string[]; names: string[]; qty: number; how: string; material: string | null; stock: string | null; size: string; mass: string | null; files: string[]; notes: string[] }>;
+  stock: Array<{ material: string | null; section: string; stockLength: string; buy: number; bars: Array<{ cuts: Array<{ name: string; length: string }>; left: string }> }>;
+  steps: Array<{ n: number; part: string; text: string }>;
+  test: { none?: string; loads?: string[]; safety?: string[]; steps?: Array<{ share: number; text: string }>; stop?: string; note?: string };
+  cost: { materialUsd: number; basis: string; notPriced: string[] };
+  missing: string[];
+}
+
+/** Something this build predicts that a person can measure (server/lib/conkay/build/learn.js). */
+export interface BuildQuantity { id: string; label: string; predicted: string; partialLoad: boolean }
+export interface BuildFinding {
+  id?: string; measurementId?: string; label: string; headline: string; agrees: boolean; danger: string | null;
+  causes: Array<{ kind: string; chance: string; text: string; settle: string }>;
+  applied?: { cause: string; after: string } | null;
 }

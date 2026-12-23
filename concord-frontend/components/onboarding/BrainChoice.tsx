@@ -133,7 +133,7 @@ export function BrainChoice({ onComplete }: Props) {
               {choice === 'shared' && <Check className="w-4 h-4 text-neon-cyan" aria-hidden="true" />}
             </div>
             <h2 className="text-base font-semibold text-white">Shared brain</h2>
-            <p className="text-sm text-gray-300">Concord&apos;s own AI. Free, nothing to set up.</p>
+            <p className="text-sm text-gray-300">The AI Concord provides. Free, nothing to set up. For now it runs on a cloud model from an outside provider.</p>
           </button>
 
           <button

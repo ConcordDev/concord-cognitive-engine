@@ -10,6 +10,7 @@
 import { scanAmounts, parseUnit, formatAmount, siSymbol } from "../units/universal.js";
 import { listParameters, memberLengthMismatches } from "./edit.js";
 import { buildGate } from "./gate.js";
+import { framePoses, layoutFindings } from "./place.js";
 
 // "mismatch" outranks fail: the checker modelled something other than the
 // stated part, so even its failures are about the wrong thing (gate.js).
@@ -30,7 +31,8 @@ export function partStatuses(graph, checked, gaps, mismatchParts = []) {
     const s = c.pass ? (c.status === "WARN" ? "warn" : "pass") : "fail";
     const member = /:\s*([A-Za-z0-9_.-]+)\s+(?:von Mises|panel|buckling)/.exec(c.check || "")?.[1];
     const viaMember = member ? memberPart.get(`${c.target}|${member}`) : null;
-    if (viaMember) { bump(viaMember, s); c.part = viaMember; }
+    if (c.part) bump(c.part, s);
+    else if (viaMember) { bump(viaMember, s); c.part = viaMember; }
     else if (graph.node(c.target)?.geometry) { bump(c.target, s); c.part = c.target; }
   }
   for (const g of gaps) if (graph.node(g.target)?.geometry && !status[g.target]) status[g.target] = "unchecked";
@@ -65,7 +67,7 @@ function toSI(value, unit) {
   return { si: p.offset ? value * p.factor + p.offset : value * p.factor, dim: p.dim };
 }
 
-const show = (value, unit, prefs) => {
+export const show = (value, unit, prefs) => {
   const s = toSI(value, unit);
   if (!s) return Number.isFinite(value) ? `${Number(value.toPrecision(4))} ${unit || ""}`.trim() : String(value);
   if (s.dim === "ratio" || /fraction/.test(s.dim)) return `${Number((s.si * 100).toPrecision(3))} %`;
@@ -75,7 +77,13 @@ const show = (value, unit, prefs) => {
     const t = s.si;
     return t >= 7200 ? `${Number((t / 3600).toPrecision(3))} h` : t >= 120 ? `${Number((t / 60).toPrecision(3))} min` : `${Number(t.toPrecision(3))} s`;
   }
-  return formatAmount(s.si, s.dim, prefs[s.dim]);
+  // batteries are talked about in Wh, temperatures in degrees
+  if (unit === "Wh" && !prefs.energy) return `${Number(value.toPrecision(4))} Wh`;
+  if (s.dim === "temperature" && !prefs.temperature) return `${Number((s.si - 273.15).toFixed(1))} °C`;
+  if (s.dim === "length" && !prefs.length && Math.abs(s.si) >= 1e-5 && Math.abs(s.si) < 1e-3) return `${Number((s.si * 1000).toPrecision(3))} mm`;
+  if (s.dim === "time") return formatAmount(s.si, s.dim, prefs.time).replace(/ \([^)]*\)$/, "");
+  // "74 mm (74 mm)": the person's unit is the display unit, so say it once
+  return formatAmount(s.si, s.dim, prefs[s.dim]).replace(/^(.+?) \(\1\)$/, "$1");
 };
 
 function partTree(graph) {
@@ -90,7 +98,24 @@ function partTree(graph) {
   return [...graph.nodes.values()].filter((n) => !contained.has(n.id) && n.kind !== "Material").map((n) => walk(n, 0));
 }
 
-export function buildReport(session, { text = "", plan = {} } = {}) {
+/** What the solid model covered and what to know about it, in plain words. */
+function deepSummary(deep, nameOf, prefs) {
+  if (deep.status !== "done") return { status: deep.status, reason: deep.reason };
+  const frames = deep.frames.map((f) => (f.reason ? { name: f.name, reason: f.reason } : {
+    name: f.name, elements: f.elements, cases: f.cases, where: f.where, seconds: f.seconds,
+    notes: [
+      ...f.movement.filter((m) => m.ratio > 1.25 || m.ratio < 0.75).slice(0, 4).map((m) => `${m.case}: joint ${m.joint} moves ${show(m.solid, "m", prefs)} as solids and ${show(m.frame, "m", prefs)} as a frame of lines; ${m.ratio > 5 ? "as drawn the parts barely touch where they join: add a hub, housing or gusset there" : "trust the solids"}`),
+      ...f.overYieldAtJoints.slice(0, 4).map((p) => `${p.case}: ${nameOf(p.part)} reaches ${show(p.peak, "Pa", prefs)} right at a joint, over its ${show(p.yield, "Pa", prefs)} yield. A sharp modelled corner overstates this; check the weld or add a fillet`),
+      ...(f.connectors?.length ? [`${f.connectors.join(", ")} counted as solid metal joining the parts there`] : []),
+      ...(f.otherCases > 0 ? [`the ${f.cases.length} worst load cases were run as solids, ${f.otherCases} milder ones were not`] : []),
+    ],
+  }));
+  return { status: frames.some((f) => !f.reason) ? "done" : "not_run", engine: deep.engine, frames,
+    ...(frames.every((f) => f.reason) ? { reason: frames[0].reason } : {}),
+    assumes: "parts fully joined where they meet (welded or bonded), linear elastic, no contact or bolts" };
+}
+
+export function buildReport(session, { text = "", plan = {}, deep = null } = {}) {
   const prefs = unitPreferences(text);
   const graph = session.graph;
   const nameOf = (id) => graph.node(id)?.name || id;
@@ -119,6 +144,15 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
       computed.push({ ...base, outputs: outs, note: (e.warnings || []).join("; ") || "computed; no limit was stated to check it against" });
     }
   }
+  // The solid-model stress check (solid-stress.js): each part against its own yield, away from the joints.
+  for (const r of deep?.rows || []) {
+    checked.push({
+      solver: "fea.assembly-solid", method: `${deep.engine}: the parts as real solids, joined and meshed with 10-node tetrahedra`, target: r.target, targetName: nameOf(r.part), part: r.part,
+      status: r.demand <= r.capacity ? "PASS" : "FAIL", pass: r.demand <= r.capacity,
+      check: `${r.case}: solid-model stress away from joints ≤ yield / ${r.fs}`, basis: "CalculiX on the joined solids",
+      demand: show(r.demand, "Pa", prefs), capacity: show(r.capacity, "Pa", prefs), utilization: Number((r.demand / r.capacity).toPrecision(3)),
+    });
+  }
   // Domains a part needs that no solver covers at all.
   for (const row of session.coverage()) {
     for (const d of row.domains || []) {
@@ -129,11 +163,18 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
   for (const mm of memberMismatches) {
     gaps.push({ target: mm.part, targetName: nameOf(mm.part), reason: `the frame check models member ${mm.member} as ${show(mm.spanM, "m", prefs)} long but the part is ${show(mm.lengthM, "m", prefs)}: move its joints or change the part so they agree` });
   }
+  // The layout: parts that touch nothing, have no place, or sit inside each other.
+  const layout = layoutFindings(graph.nodes, framePoses(graph.nodes));
+  for (const l of layout.loose) gaps.push({ target: l.ids[0], targetName: l.names.slice(0, 4).join(", ") + (l.names.length > 4 ? ` and ${l.names.length - 4} more` : ""), layout: "loose", reason: `not attached to anything: the nearest part is ${l.nearest}, ${show(l.gap, "m", prefs)} away` });
+  for (const s of layout.stacked) gaps.push({ target: s.id, targetName: s.name, layout: "unplaced", reason: "has no position, so it is drawn at the origin" });
+  for (const b of layout.buried) gaps.push({ target: b.id, targetName: b.name, layout: "buried", reason: `is drawn ${show(b.depth, "m", prefs)} inside ${b.inside}` });
   // The gate: built geometry/mass vs the stated spec, the independent
   // recompute vs the solver outputs, and checker geometry
   // vs the part. A mismatch is the verdict, however the checks came out —
   // a PASS on a 1000x plate is not a pass (gate.js).
   const gate = buildGate({ planIr: plan.ir || null, graph, env, memberMismatches });
+  const adrift = layout.loose.reduce((n, l) => n + l.ids.length, 0);
+  const adriftNote = adrift ? `; ${adrift} ${adrift === 1 ? "part is" : "parts are"} not attached` : "";
   const fails = checked.filter((c) => !c.pass).length;
   const passes = checked.filter((c) => c.pass).length;
   const masses = env.filter((e) => e.solver?.id === "mass.part" && e.status !== "NOT_COMPUTED")
@@ -142,13 +183,14 @@ export function buildReport(session, { text = "", plan = {} } = {}) {
     verdict: gate.verdict === "mismatch" ? "mismatch" : fails ? "fails" : passes ? "passes_checked" : "unchecked",
     headline: gate.verdict === "mismatch"
       ? `built does not match the spec: ${gate.reasons[0]}${gate.reasons.length > 1 ? ` (+${gate.reasons.length - 1} more)` : ""}`
-      : fails ? `${fails} of ${checked.length} checks fail` : passes ? `all ${passes} checks pass; ${gaps.length} not checked${gate.recomputeAgrees === true ? "; independent recompute agrees" : gate.recomputeAgrees === null ? "; not independently recomputed (see gate.recomputeReason)" : ""}` : "nothing was checked against a limit yet",
+      : fails ? `${fails} of ${checked.length} checks fail${adriftNote}` : passes ? `all ${passes} checks pass; ${gaps.length} not checked${gate.recomputeAgrees === true ? "; independent recompute agrees" : gate.recomputeAgrees === null ? "; not independently recomputed (see gate.recomputeReason)" : ""}${adriftNote}` : `nothing was checked against a limit yet${adriftNote}`,
     gate,
     units: prefs,
     parts: partTree(graph), masses,
     partStatus: partStatuses(graph, checked, gaps, gate.parts),
     parameters: plan.ir ? listParameters(plan.ir) : [],
-    checked, computed, gaps,
+    checked, computed, gaps, layout,
+    ...(deep ? { deepCheck: deepSummary(deep, nameOf, prefs) } : {}),
     questions: plan.questions || [], assumptions: plan.assumptions || [], sources: plan.sources || [],
   };
 }
