@@ -478,6 +478,15 @@ jobs:
         working-directory: ./concord-frontend
         run: npm ci || (sleep 5 && npm ci) || (sleep 10 && npm ci)
 
+      # Lint & Test runs these two only when frontend files change.
+      - name: Typecheck and import-smoke (PRs that touch no frontend files)
+        if: needs.changes.outputs.frontend != 'true'
+        working-directory: ./concord-frontend
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_ENV: test
+        run: npm run type-check:ci && npm run test:smoke
+
       - name: Download all four reports
         uses: actions/download-artifact@v8
         with:
