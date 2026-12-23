@@ -150,6 +150,7 @@ import {
 } from "./lib/inference-lens-kb.js";
 import { validateMimeType } from "./lib/upload-mime.js";
 import { mountArtifactUploadRoutes } from "./lib/artifact-upload-routes.js";
+import { mountMarketHallRoutes } from "./lib/market-hall.js";
 import { bytesForViewer, viewerHasFullArtAccess } from "./lib/art-paywall.js";
 import { dtuMatchesDomain, dtuKind } from "./lib/art-dtu-filter.js";
 import { MACRO_INPUT_HINTS } from "./lib/macro-input-hints.js";
@@ -8739,6 +8740,8 @@ function authMiddleware(req, res, next) {
     "/api/reasoning", "/api/reflection", "/api/temporal",
     "/api/voice", "/api/visual",
     // Content management
+    // Marketplace photos: the route itself serves only what a listing on an open shop shows.
+    "/api/marketplace/hall/photo",
     "/api/artifacts", "/api/notifications", "/api/reminders",
     "/api/webhooks", "/api/webhooks-metrics", "/api/whiteboard",
     "/api/whiteboards", "/api/queue", "/api/jobs",
@@ -16407,6 +16410,7 @@ async function runMacro(domain, name, input, ctx) {
     "/api/ingest", "/api/jobs", "/api/queue", "/api/cache", "/api/cognitive",
     "/api/onboarding", "/api/tutorial", "/api/srs", "/api/skill", "/api/schema", "/api/daily",
     "/api/digest", "/api/entity-growth", "/api/entity-exploration",
+    "/api/marketplace/hall/photo",
     "/api/artifacts", "/api/notifications", "/api/reminders", "/api/webhooks",
     "/api/whiteboard", "/api/whiteboards", "/api/mobile", "/api/global",
     "/api/sovereign", "/api/autotag", "/api/efficiency", "/api/model-optimizer",
@@ -45409,7 +45413,7 @@ import createMediaRouter from "./routes/media.js";
 try { app.use("/api/media", createMediaRouter({ STATE })); } catch (e) { structuredLog("warn", "media_routes_skip", { error: e.message }); }
 
 import { createModerationRouter } from "./routes/moderation.js";
-try { app.use("/api/moderation", createModerationRouter({ db, requireAuth, requireRole, structuredLog, asyncHandler })); } catch (e) { structuredLog("warn", "moderation_routes_skip", { error: e.message }); }
+try { app.use("/api/moderation", createModerationRouter({ db, STATE, requireAuth, requireRole, structuredLog, asyncHandler, saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } } })); } catch (e) { structuredLog("warn", "moderation_routes_skip", { error: e.message }); }
 
 import createSocialGroupRoutes from "./routes/social-groups.js";
 try { app.use("/api/social", createSocialGroupRoutes({ db, requireAuth })); } catch (e) { structuredLog("warn", "social_groups_routes_skip", { error: e.message }); }
@@ -52661,6 +52665,8 @@ mountArtifactUploadRoutes(app, {
   validateMimeType,
   saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } },
 });
+// Marketplace photos (public while on a shelf) and files (only for whoever holds the order).
+mountMarketHallRoutes(app, { STATE, makeCtx });
 
 // Thumbnail/poster bytes for an artifact. Currently populated for
 // video uploads (Reels, studio clips) via ffmpeg frame extraction.

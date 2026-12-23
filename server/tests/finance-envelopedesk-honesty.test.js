@@ -33,8 +33,9 @@ describe("envelopes fill only from recorded transactions", () => {
     call("transactions-ingest", ctxA, { description: "TEST old", amount: -999, category: "Groceries", date: "2020-01-05" });
     call("transactions-ingest", ctxA, { description: "TEST refund", amount: 20, category: "Groceries", date: `${thisMonth}-07` });
     env = call("envelopes-list", ctxA, {}).result.envelopes[0];
-    assert.equal(env.spentThisMonth, 123.45);
-    assert.equal(env.remaining, 476.55);
+    // 123.45 spent less the 20 refunded
+    assert.equal(env.spentThisMonth, 103.45);
+    assert.equal(env.remaining, 496.55);
     assert.equal(env.planned, 600);
     // Planned = Spent + Remaining reconciles
     assert.equal(Math.round((env.spentThisMonth + env.remaining) * 100) / 100, env.planned);

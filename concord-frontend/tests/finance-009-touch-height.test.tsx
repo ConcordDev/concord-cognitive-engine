@@ -23,10 +23,6 @@ import { SnapshotHistory } from '@/components/finance/SnapshotHistory';
 import { BillReminders } from '@/components/finance/BillReminders';
 import { BillsCalendar } from '@/components/finance/BillsCalendar';
 
-const PAGE_SRC = readFileSync(
-  resolve(__dirname, '..', 'app', 'lenses', 'finance', 'page.tsx'),
-  'utf8',
-);
 
 beforeEach(() => { lensRunMock.mockReset(); });
 
@@ -53,13 +49,16 @@ describe('FIX-finance-009 — small finance controls are 44px touch targets', ()
     expect(del.className).toContain('text-rose-300');
   });
 
-  it('Envelope Desk room buttons are 44px targets (old Back button retired with the terminal page)', () => {
-    // Envelope Desk replaces the terminal page: rooms are always visible,
-    // so the graded control is now the room button row in EnvelopeDesk.
-    const desk = readFileSync(resolve(__dirname, '../components/finance/EnvelopeDesk.tsx'), 'utf8');
-    expect(desk).toContain('inline-flex min-h-11 shrink-0 items-center');
-    expect(desk).toContain("const btnGreen = 'inline-flex min-h-11");
-    expect(desk).toContain("const btnGhost = 'inline-flex min-h-11");
+  it('every small control on the Envelope Desk is a 44px target on a phone', () => {
+    // jsdom lays nothing out, so this reads the phone rules themselves. The
+    // desk was also measured in a real browser at 390px.
+    const css = readFileSync(resolve(__dirname, '../components/finance/desk/desk.module.css'), 'utf8');
+    const phone = css.slice(css.indexOf('@media (max-width: 719px)'));
+    expect(phone).toMatch(/\.rooms > div button \{ min-height: 44px; \}/);
+    expect(phone).toMatch(/\.reviewButton \{ min-height: 44px;/);
+    const small = phone.match(/([^{}]*)\{ min-height: 44px; \}\s*\.close/)?.[1] ?? '';
+    for (const c of ['.link', '.quiet', '.danger', '.seg button', '.sideTabs button', '.brass', '.monthPick button']) expect(small).toContain(c);
+    expect(phone).toMatch(/\.close, \.monthPick button \{ width: 44px; height: 44px; \}/);
   });
 
   it('Snooze and Mark paid are 44px targets', async () => {
