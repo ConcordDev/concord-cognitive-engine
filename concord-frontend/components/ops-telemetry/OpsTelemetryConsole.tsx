@@ -498,9 +498,9 @@ export function OpsTelemetryConsole({ view }: { view: OpsView }) {
         body: JSON.stringify(suite ? { suite } : {}),
       });
       const json = await res.json();
+      // refresh() clears the message line, so only refresh when the run started.
       if (!json.ok) setMissionError(json.reason || 'benchmark failed');
-      else setMissionError(null);
-      refresh();
+      else { setMissionError(null); refresh(); }
     } catch (e) {
       setMissionError(e instanceof Error ? e.message : String(e));
     } finally {
