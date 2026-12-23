@@ -145,6 +145,7 @@ export function setPick(picks, game, choice, makeId, now = Date.now()) {
 /** Write the game's result onto a pick. Returns whether anything changed. */
 export function settle(pick, game, now = Date.now()) {
   const before = JSON.stringify(pick), r = game.result;
+  if (game.state === "live" || game.state === "delayed" || game.state === "final") pick.begun = true;
   // A game moved to another day keeps its pick, which then closes at the new time.
   if (game.state === "scheduled") Object.assign(pick, { start: game.start, on: game.on, result: "pending", why: null });
   else if (r?.off) {
@@ -222,12 +223,16 @@ export function groupTable(group, picksOf, nameOf, now = Date.now()) {
   return rows.map((r) => ({ ...r, place: rows.findIndex((x) => x.won === r.won && x.lost === r.lost) + 1, tied: rows.filter((x) => x.won === r.won && x.lost === r.lost).length > 1 }));
 }
 
-/** Who picked what, for games already under way. Before that a pick is nobody else's business. */
-export function groupPicks(group, picksOf, nameOf, now = Date.now()) {
+/**
+ * Who picked what, once ESPN says the game is under way. The start time alone
+ * isn't enough: a start that slips reopens the game, and by then everyone would
+ * have seen everyone's pick.
+ */
+export function groupPicks(group, picksOf, nameOf) {
   const games = new Map();
   for (const m of group.members) {
     for (const p of inGroup(group, picksOf(m.userId))) {
-      if (Date.parse(p.start) > now) continue;
+      if (!p.begun && !p.settledAt) continue;
       if (!games.has(p.key)) games.set(p.key, { key: p.key, sport: p.sport, league: p.league, title: p.title, about: p.about, start: p.start, answer: p.answer, why: p.why, picks: [] });
       games.get(p.key).picks.push({ name: nameOf(m), choiceName: p.choiceName, logo: p.logo, result: p.result });
     }

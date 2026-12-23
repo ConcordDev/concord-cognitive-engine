@@ -219,6 +219,20 @@ describe("groups", () => {
     assert.deepEqual((await ok("pickem-groups", {}, bo)).groups.map((x) => [x.name, x.place]), [["Sunday crew", 1]]);
   });
 
+  it("keeps picks hidden when the start slips, or the game is put off", async () => {
+    const g = await start();
+    await pick("1"); await pick("2", bo);
+    at("2026-12-26T15:05:00Z");
+    assert.deepEqual((await ok("pickem-group", { groupId: g.id })).games, [], "past the hour but not under way");
+    set("100", { date: "2026-12-26T17:00Z" });
+    assert.deepEqual((await ok("pickem-group", { groupId: g.id })).games, []);
+    assert.equal((await pick("2")).ok, true, "and it can be picked again until the new start");
+    at("2026-12-26T17:01:00Z"); set("100", { state: "post", name: "STATUS_POSTPONED" });
+    assert.deepEqual((await ok("pickem-group", { groupId: g.id })).games, []);
+    set("100", { state: "in", name: "STATUS_FIRST_HALF", date: "2026-12-26T17:00Z" });
+    assert.equal((await ok("pickem-group", { groupId: g.id })).games[0].picks.length, 2);
+  });
+
   it("counts only its own sport, from when it began, and equal records share a place", () => {
     const g = { sport: "soccer", createdAt: "2026-12-20T00:00:00Z", members: [{ userId: "a" }, { userId: "b" }, { userId: "c" }] };
     const p = (sport, startAt, result) => ({ key: startAt + sport, sport, start: startAt, result });
