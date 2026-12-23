@@ -1,0 +1,307 @@
+{
+ "name": "National Basketball Association",
+ "children": [
+  {
+   "name": "Eastern Conference",
+   "children": [
+    {
+     "name": "Atlantic",
+     "standings": {
+      "entries": [
+       {
+        "team": {
+         "id": "17",
+         "displayName": "Brooklyn Nets",
+         "shortDisplayName": "Nets",
+         "abbreviation": "BKN"
+        },
+        "stats": [
+         {
+          "name": "avgPointsAgainst",
+          "type": "avgpointsagainst",
+          "displayValue": "114.9",
+          "value": 114.86207
+         },
+         {
+          "name": "avgPointsFor",
+          "type": "avgpointsfor",
+          "displayValue": "110.5",
+          "value": 110.51724
+         },
+         {
+          "name": "gamesBehind",
+          "type": "gamesbehind",
+          "displayValue": "10",
+          "value": 10.0
+         },
+         {
+          "name": "losses",
+          "type": "losses",
+          "displayValue": "18",
+          "value": 18.0
+         },
+         {
+          "name": "pointDifferential",
+          "type": "pointdifferential",
+          "displayValue": "-126",
+          "value": -126.0
+         },
+         {
+          "name": "streak",
+          "type": "streak",
+          "displayValue": "W2",
+          "value": 2.0
+         },
+         {
+          "name": "winPercent",
+          "type": "winpercent",
+          "displayValue": ".379",
+          "value": 0.37931034
+         },
+         {
+          "name": "wins",
+          "type": "wins",
+          "displayValue": "11",
+          "value": 11.0
+         }
+        ]
+       },
+       {
+        "team": {
+         "id": "28",
+         "displayName": "Toronto Raptors",
+         "shortDisplayName": "Raptors",
+         "abbreviation": "TOR"
+        },
+        "stats": [
+         {
+          "name": "avgPointsAgainst",
+          "type": "avgpointsagainst",
+          "displayValue": "111.5",
+          "value": 111.5
+         },
+         {
+          "name": "avgPointsFor",
+          "type": "avgpointsfor",
+          "displayValue": "111.9",
+          "value": 111.89286
+         },
+         {
+          "name": "gamesBehind",
+          "type": "gamesbehind",
+          "displayValue": "8.5",
+          "value": 8.5
+         },
+         {
+          "name": "losses",
+          "type": "losses",
+          "displayValue": "16",
+          "value": 16.0
+         },
+         {
+          "name": "pointDifferential",
+          "type": "pointdifferential",
+          "displayValue": "+11",
+          "value": 11.0
+         },
+         {
+          "name": "streak",
+          "type": "streak",
+          "displayValue": "W2",
+          "value": 2.0
+         },
+         {
+          "name": "winPercent",
+          "type": "winpercent",
+          "displayValue": ".429",
+          "value": 0.42857143
+         },
+         {
+          "name": "wins",
+          "type": "wins",
+          "displayValue": "12",
+          "value": 12.0
+         }
+        ]
+       },
+       {
+        "team": {
+         "id": "18",
+         "displayName": "New York Knicks",
+         "shortDisplayName": "Knicks",
+         "abbreviation": "NY"
+        },
+        "stats": [
+         {
+          "name": "avgPointsAgainst",
+          "type": "avgpointsagainst",
+          "displayValue": "106.6",
+          "value": 106.586205
+         },
+         {
+          "name": "avgPointsFor",
+          "type": "avgpointsfor",
+          "displayValue": "109.0",
+          "value": 109.034485
+         },
+         {
+          "name": "gamesBehind",
+          "type": "gamesbehind",
+          "displayValue": "6",
+          "value": 6.0
+         },
+         {
+          "name": "losses",
+          "type": "losses",
+          "displayValue": "14",
+          "value": 14.0
+         },
+         {
+          "name": "pointDifferential",
+          "type": "pointdifferential",
+          "displayValue": "+71",
+          "value": 71.0
+         },
+         {
+          "name": "streak",
+          "type": "streak",
+          "displayValue": "L2",
+          "value": -2.0
+         },
+         {
+          "name": "winPercent",
+          "type": "winpercent",
+          "displayValue": ".517",
+          "value": 0.51724136
+         },
+         {
+          "name": "wins",
+          "type": "wins",
+          "displayValue": "15",
+          "value": 15.0
+         }
+        ]
+       },
+       {
+        "team": {
+         "id": "20",
+         "displayName": "Philadelphia 76ers",
+         "shortDisplayName": "76ers",
+         "abbreviation": "PHI"
+        },
+        "stats": [
+         {
+          "name": "avgPointsAgainst",
+          "type": "avgpointsagainst",
+          "displayValue": "112.0",
+          "value": 111.965515
+         },
+         {
+          "name": "avgPointsFor",
+          "type": "avgpointsfor",
+          "displayValue": "110.7",
+          "value": 110.72414
+         },
+         {
+          "name": "gamesBehind",
+          "type": "gamesbehind",
+          "displayValue": "2",
+          "value": 2.0
+         },
+         {
+          "name": "losses",
+          "type": "losses",
+          "displayValue": "10",
+          "value": 10.0
+         },
+         {
+          "name": "pointDifferential",
+          "type": "pointdifferential",
+          "displayValue": "-36",
+          "value": -36.0
+         },
+         {
+          "name": "streak",
+          "type": "streak",
+          "displayValue": "L1",
+          "value": -1.0
+         },
+         {
+          "name": "winPercent",
+          "type": "winpercent",
+          "displayValue": ".655",
+          "value": 0.6551724
+         },
+         {
+          "name": "wins",
+          "type": "wins",
+          "displayValue": "19",
+          "value": 19.0
+         }
+        ]
+       },
+       {
+        "team": {
+         "id": "2",
+         "displayName": "Boston Celtics",
+         "shortDisplayName": "Celtics",
+         "abbreviation": "BOS"
+        },
+        "stats": [
+         {
+          "name": "avgPointsAgainst",
+          "type": "avgpointsagainst",
+          "displayValue": "104.5",
+          "value": 104.51724
+         },
+         {
+          "name": "avgPointsFor",
+          "type": "avgpointsfor",
+          "displayValue": "113.8",
+          "value": 113.82758
+         },
+         {
+          "name": "gamesBehind",
+          "type": "gamesbehind",
+          "displayValue": "-",
+          "value": 0.0
+         },
+         {
+          "name": "losses",
+          "type": "losses",
+          "displayValue": "8",
+          "value": 8.0
+         },
+         {
+          "name": "pointDifferential",
+          "type": "pointdifferential",
+          "displayValue": "+270",
+          "value": 270.0
+         },
+         {
+          "name": "streak",
+          "type": "streak",
+          "displayValue": "W9",
+          "value": 9.0
+         },
+         {
+          "name": "winPercent",
+          "type": "winpercent",
+          "displayValue": ".724",
+          "value": 0.7241379
+         },
+         {
+          "name": "wins",
+          "type": "wins",
+          "displayValue": "21",
+          "value": 21.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

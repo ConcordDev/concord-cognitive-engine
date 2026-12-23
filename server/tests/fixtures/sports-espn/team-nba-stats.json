@@ -1,0 +1,85 @@
+{
+ "results": [
+  {
+   "name": "game",
+   "leaders": [
+    {
+     "athlete": {
+      "id": "3934672"
+     },
+     "statistics": [
+      {
+       "stats": [
+        {
+         "name": "avgRebounds",
+         "abbreviation": "REB",
+         "displayValue": "2.9"
+        },
+        {
+         "name": "gamesPlayed",
+         "abbreviation": "GP",
+         "displayValue": "28"
+        }
+       ]
+      },
+      {
+       "stats": [
+        {
+         "name": "avgPoints",
+         "abbreviation": "PTS",
+         "displayValue": "25.4"
+        },
+        {
+         "name": "avgAssists",
+         "abbreviation": "AST",
+         "displayValue": "6.0"
+        }
+       ]
+      },
+      {
+       "stats": []
+      }
+     ]
+    },
+    {
+     "athlete": {
+      "id": "3136195"
+     },
+     "statistics": [
+      {
+       "stats": [
+        {
+         "name": "avgRebounds",
+         "abbreviation": "REB",
+         "displayValue": "13.4"
+        },
+        {
+         "name": "gamesPlayed",
+         "abbreviation": "GP",
+         "displayValue": "27"
+        }
+       ]
+      },
+      {
+       "stats": [
+        {
+         "name": "avgPoints",
+         "abbreviation": "PTS",
+         "displayValue": "21.3"
+        },
+        {
+         "name": "avgAssists",
+         "abbreviation": "AST",
+         "displayValue": "4.1"
+        }
+       ]
+      },
+      {
+       "stats": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

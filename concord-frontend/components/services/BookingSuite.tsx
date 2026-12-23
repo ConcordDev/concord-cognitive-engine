@@ -875,11 +875,11 @@ export function BookingSuite() {
         <CalendarDays className="w-5 h-5 text-pink-400" />
         <h2 className={ds.heading3}>Bookings</h2>
       </div>
-      <nav className="flex items-center gap-1.5 flex-wrap">
+      <nav aria-label="Booking tools" className="flex items-center gap-1.5 flex-wrap">
         {SUB_TOOLS.map(t => {
           const Icon = t.icon;
           return (
-            <button key={t.id} onClick={() => setTool(t.id)}
+            <button key={t.id} onClick={() => setTool(t.id)} aria-current={tool === t.id ? 'page' : undefined}
               className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors',
                 tool === t.id ? 'bg-pink-400/20 text-pink-300' : 'text-gray-400 hover:text-white hover:bg-lattice-elevated')}>
               <Icon className="w-4 h-4" /> {t.label}

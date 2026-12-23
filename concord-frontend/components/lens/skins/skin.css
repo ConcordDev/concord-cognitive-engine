@@ -14,7 +14,8 @@
 }
 
 /* Surfaces written for a dark page */
-.lens-skin :is([class^="bg-zinc-9"], [class*=" bg-zinc-9"], [class^="bg-black/"], [class*=" bg-black/"], [class^="bg-[#0"], [class*=" bg-[#0"], [class^="bg-[#1"], [class*=" bg-[#1"], [class^="bg-stone-9"], [class*=" bg-stone-9"], [class^="bg-gray-9"], [class*=" bg-gray-9"], [class^="bg-slate-9"], [class*=" bg-slate-9"]) { background-color: var(--sk-card) !important; }
+/* A full-screen .inset-0 layer is what a dialog dims the page with, not a card. */
+.lens-skin :is([class^="bg-zinc-9"], [class*=" bg-zinc-9"], [class^="bg-black/"], [class*=" bg-black/"], [class^="bg-[#0"], [class*=" bg-[#0"], [class^="bg-[#1"], [class*=" bg-[#1"], [class^="bg-stone-9"], [class*=" bg-stone-9"], [class^="bg-gray-9"], [class*=" bg-gray-9"], [class^="bg-slate-9"], [class*=" bg-slate-9"]):not(.inset-0) { background-color: var(--sk-card) !important; }
 .lens-skin :is([class^="bg-white/"], [class*=" bg-white/"], [class^="bg-zinc-8"], [class*=" bg-zinc-8"], [class^="bg-gray-8"], [class*=" bg-gray-8"]) { background-color: var(--sk-card-2) !important; }
 .lens-skin :is([class^="bg-zinc-7"], [class*=" bg-zinc-7"], [class^="bg-zinc-6"], [class*=" bg-zinc-6"], [class^="bg-gray-5"], [class*=" bg-gray-5"], [class^="bg-gray-6"], [class*=" bg-gray-6"], [class^="bg-gray-7"], [class*=" bg-gray-7"]) { background-color: var(--sk-rule) !important; }
 .lens-skin [class*="bg-gradient-to-"] { background-image: none !important; background-color: var(--sk-card) !important; }

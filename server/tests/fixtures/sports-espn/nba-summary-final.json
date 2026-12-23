@@ -1,0 +1,1894 @@
+{
+ "header": {
+  "id": "401910160",
+  "competitions": [
+   {
+    "id": "401910160",
+    "date": "2026-12-22T00:00Z",
+    "status": {
+     "type": {
+      "id": "3",
+      "name": "STATUS_FINAL",
+      "state": "post",
+      "completed": true,
+      "description": "Final",
+      "detail": "Final",
+      "shortDetail": "Final"
+     }
+    },
+    "broadcasts": [
+     {
+      "type": {
+       "id": "1",
+       "shortName": "TV"
+      },
+      "market": {
+       "id": "1",
+       "type": "National"
+      },
+      "media": {
+       "shortName": "NBCSN"
+      },
+      "lang": "en",
+      "region": "us",
+      "isNational": true
+     }
+    ],
+    "competitors": [
+     {
+      "id": "5",
+      "homeAway": "home",
+      "winner": true,
+      "team": {
+       "id": "5",
+       "location": "Cleveland",
+       "name": "Cavaliers",
+       "abbreviation": "CLE",
+       "displayName": "Cleveland Cavaliers",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/nba/500/cle.png"
+        }
+       ]
+      },
+      "score": "107",
+      "linescores": [
+       {
+        "displayValue": "31"
+       },
+       {
+        "displayValue": "22"
+       },
+       {
+        "displayValue": "22"
+       },
+       {
+        "displayValue": "32"
+       }
+      ]
+     },
+     {
+      "id": "18",
+      "homeAway": "away",
+      "winner": false,
+      "team": {
+       "id": "18",
+       "location": "New York",
+       "name": "Knicks",
+       "abbreviation": "NY",
+       "displayName": "New York Knicks",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png"
+        }
+       ]
+      },
+      "score": "100",
+      "linescores": [
+       {
+        "displayValue": "22"
+       },
+       {
+        "displayValue": "25"
+       },
+       {
+        "displayValue": "19"
+       },
+       {
+        "displayValue": "34"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "18",
+     "displayName": "New York Knicks",
+     "abbreviation": "NY"
+    },
+    "homeAway": "away",
+    "statistics": [
+     {
+      "name": "fieldGoalsMade-fieldGoalsAttempted",
+      "displayValue": "35-86",
+      "label": "FG"
+     },
+     {
+      "name": "fieldGoalPct",
+      "displayValue": "41",
+      "abbreviation": "FG%",
+      "label": "Field Goal %"
+     },
+     {
+      "name": "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      "displayValue": "18-53",
+      "label": "3PT"
+     },
+     {
+      "name": "threePointFieldGoalPct",
+      "displayValue": "34",
+      "abbreviation": "3P%",
+      "label": "Three Point %"
+     },
+     {
+      "name": "freeThrowsMade-freeThrowsAttempted",
+      "displayValue": "12-15",
+      "label": "FT"
+     },
+     {
+      "name": "freeThrowPct",
+      "displayValue": "80",
+      "abbreviation": "FT%",
+      "label": "Free Throw %"
+     },
+     {
+      "name": "totalRebounds",
+      "displayValue": "47",
+      "abbreviation": "REB",
+      "label": "Rebounds"
+     },
+     {
+      "name": "offensiveRebounds",
+      "displayValue": "12",
+      "abbreviation": "OR",
+      "label": "Offensive Rebounds"
+     },
+     {
+      "name": "defensiveRebounds",
+      "displayValue": "35",
+      "abbreviation": "DR",
+      "label": "Defensive Rebounds"
+     },
+     {
+      "name": "assists",
+      "displayValue": "26",
+      "abbreviation": "AST",
+      "label": "Assists"
+     },
+     {
+      "name": "steals",
+      "displayValue": "7",
+      "abbreviation": "STL",
+      "label": "Steals"
+     },
+     {
+      "name": "blocks",
+      "displayValue": "4",
+      "abbreviation": "BLK",
+      "label": "Blocks"
+     },
+     {
+      "name": "turnovers",
+      "displayValue": "13",
+      "abbreviation": "TO",
+      "label": "Turnovers"
+     },
+     {
+      "name": "teamTurnovers",
+      "displayValue": "1",
+      "abbreviation": "TTO",
+      "label": "Team Turnovers"
+     },
+     {
+      "name": "totalTurnovers",
+      "displayValue": "14",
+      "abbreviation": "ToTO",
+      "label": "Total Turnovers"
+     },
+     {
+      "name": "technicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Technical Fouls"
+     },
+     {
+      "name": "totalTechnicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Total Technical Fouls"
+     },
+     {
+      "name": "flagrantFouls",
+      "displayValue": "0",
+      "abbreviation": "FLAG",
+      "label": "Flagrant Fouls"
+     },
+     {
+      "name": "turnoverPoints",
+      "displayValue": "20",
+      "abbreviation": "Points Conceded Off Turnovers",
+      "label": "Points Conceded Off Turnovers"
+     },
+     {
+      "name": "fastBreakPoints",
+      "displayValue": "15",
+      "abbreviation": "FBPs",
+      "label": "Fast Break Points"
+     },
+     {
+      "name": "pointsInPaint",
+      "displayValue": "24",
+      "abbreviation": "PIP",
+      "label": "Points in Paint"
+     },
+     {
+      "name": "fouls",
+      "displayValue": "16",
+      "abbreviation": "PF",
+      "label": "Fouls"
+     },
+     {
+      "name": "largestLead",
+      "displayValue": "0",
+      "abbreviation": "LL",
+      "label": "Largest Lead"
+     },
+     {
+      "name": "leadChanges",
+      "displayValue": "0",
+      "abbreviation": "LC",
+      "label": "Lead Changes"
+     },
+     {
+      "name": "leadPercentage",
+      "displayValue": "0",
+      "abbreviation": "LPCT",
+      "label": "Percent Led"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "5",
+     "displayName": "Cleveland Cavaliers",
+     "abbreviation": "CLE"
+    },
+    "homeAway": "home",
+    "statistics": [
+     {
+      "name": "fieldGoalsMade-fieldGoalsAttempted",
+      "displayValue": "37-84",
+      "label": "FG"
+     },
+     {
+      "name": "fieldGoalPct",
+      "displayValue": "44",
+      "abbreviation": "FG%",
+      "label": "Field Goal %"
+     },
+     {
+      "name": "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      "displayValue": "20-54",
+      "label": "3PT"
+     },
+     {
+      "name": "threePointFieldGoalPct",
+      "displayValue": "37",
+      "abbreviation": "3P%",
+      "label": "Three Point %"
+     },
+     {
+      "name": "freeThrowsMade-freeThrowsAttempted",
+      "displayValue": "13-15",
+      "label": "FT"
+     },
+     {
+      "name": "freeThrowPct",
+      "displayValue": "87",
+      "abbreviation": "FT%",
+      "label": "Free Throw %"
+     },
+     {
+      "name": "totalRebounds",
+      "displayValue": "47",
+      "abbreviation": "REB",
+      "label": "Rebounds"
+     },
+     {
+      "name": "offensiveRebounds",
+      "displayValue": "9",
+      "abbreviation": "OR",
+      "label": "Offensive Rebounds"
+     },
+     {
+      "name": "defensiveRebounds",
+      "displayValue": "38",
+      "abbreviation": "DR",
+      "label": "Defensive Rebounds"
+     },
+     {
+      "name": "assists",
+      "displayValue": "30",
+      "abbreviation": "AST",
+      "label": "Assists"
+     },
+     {
+      "name": "steals",
+      "displayValue": "4",
+      "abbreviation": "STL",
+      "label": "Steals"
+     },
+     {
+      "name": "blocks",
+      "displayValue": "3",
+      "abbreviation": "BLK",
+      "label": "Blocks"
+     },
+     {
+      "name": "turnovers",
+      "displayValue": "11",
+      "abbreviation": "TO",
+      "label": "Turnovers"
+     },
+     {
+      "name": "teamTurnovers",
+      "displayValue": "2",
+      "abbreviation": "TTO",
+      "label": "Team Turnovers"
+     },
+     {
+      "name": "totalTurnovers",
+      "displayValue": "13",
+      "abbreviation": "ToTO",
+      "label": "Total Turnovers"
+     },
+     {
+      "name": "technicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Technical Fouls"
+     },
+     {
+      "name": "totalTechnicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Total Technical Fouls"
+     },
+     {
+      "name": "flagrantFouls",
+      "displayValue": "0",
+      "abbreviation": "FLAG",
+      "label": "Flagrant Fouls"
+     },
+     {
+      "name": "turnoverPoints",
+      "displayValue": "20",
+      "abbreviation": "Points Conceded Off Turnovers",
+      "label": "Points Conceded Off Turnovers"
+     },
+     {
+      "name": "fastBreakPoints",
+      "displayValue": "9",
+      "abbreviation": "FBPs",
+      "label": "Fast Break Points"
+     },
+     {
+      "name": "pointsInPaint",
+      "displayValue": "28",
+      "abbreviation": "PIP",
+      "label": "Points in Paint"
+     },
+     {
+      "name": "fouls",
+      "displayValue": "11",
+      "abbreviation": "PF",
+      "label": "Fouls"
+     },
+     {
+      "name": "largestLead",
+      "displayValue": "16",
+      "abbreviation": "LL",
+      "label": "Largest Lead"
+     },
+     {
+      "name": "leadChanges",
+      "displayValue": "0",
+      "abbreviation": "LC",
+      "label": "Lead Changes"
+     },
+     {
+      "name": "leadPercentage",
+      "displayValue": "99",
+      "abbreviation": "LPCT",
+      "label": "Percent Led"
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "team": {
+     "id": "18",
+     "displayName": "New York Knicks",
+     "abbreviation": "NY"
+    },
+    "statistics": [
+     {
+      "names": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF",
+       "+/-"
+      ],
+      "keys": [
+       "minutes",
+       "points",
+       "fieldGoalsMade-fieldGoalsAttempted",
+       "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+       "freeThrowsMade-freeThrowsAttempted",
+       "rebounds",
+       "assists",
+       "turnovers",
+       "steals",
+       "blocks",
+       "offensiveRebounds",
+       "defensiveRebounds",
+       "fouls",
+       "plusMinus"
+      ],
+      "labels": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF",
+       "+/-"
+      ],
+      "totals": [
+       "",
+       "100",
+       "35-86",
+       "18-53",
+       "12-15",
+       "47",
+       "26",
+       "13",
+       "7",
+       "4",
+       "12",
+       "35",
+       "16",
+       ""
+      ],
+      "athletes": [
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "34",
+         "15",
+         "6-15",
+         "3-9",
+         "0-0",
+         "5",
+         "3",
+         "1",
+         "0",
+         "0",
+         "1",
+         "4",
+         "1",
+         "-6"
+        ],
+        "athlete": {
+         "id": "3934719",
+         "displayName": "OG Anunoby",
+         "shortName": "O. Anunoby",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "8"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "36",
+         "22",
+         "8-12",
+         "2-4",
+         "4-5",
+         "19",
+         "6",
+         "4",
+         "0",
+         "1",
+         "5",
+         "14",
+         "1",
+         "-7"
+        ],
+        "athlete": {
+         "id": "3136195",
+         "displayName": "Karl-Anthony Towns",
+         "shortName": "K. Towns",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "32"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "35",
+         "9",
+         "2-11",
+         "2-9",
+         "3-4",
+         "8",
+         "4",
+         "3",
+         "2",
+         "1",
+         "2",
+         "6",
+         "4",
+         "-7"
+        ],
+        "athlete": {
+         "id": "3062679",
+         "displayName": "Josh Hart",
+         "shortName": "J. Hart",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "3"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "36",
+         "14",
+         "6-15",
+         "2-8",
+         "0-0",
+         "6",
+         "5",
+         "1",
+         "3",
+         "1",
+         "1",
+         "5",
+         "1",
+         "-7"
+        ],
+        "athlete": {
+         "id": "3147657",
+         "displayName": "Mikal Bridges",
+         "shortName": "M. Bridges",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "25"
+        }
+       },
+       {
+        "active": false,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "20",
+         "13",
+         "4-11",
+         "3-6",
+         "2-2",
+         "1",
+         "2",
+         "1",
+         "0",
+         "0",
+         "1",
+         "0",
+         "3",
+         "-17"
+        ],
+        "athlete": {
+         "id": "4433225",
+         "displayName": "Tyler Kolek",
+         "shortName": "T. Kolek",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "13"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "17",
+         "3",
+         "1-5",
+         "1-4",
+         "0-0",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "3",
+         "0",
+         "-4"
+        ],
+        "athlete": {
+         "id": "4897943",
+         "displayName": "Dalton Knecht",
+         "shortName": "D. Knecht",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "1"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "14",
+         "12",
+         "3-8",
+         "3-8",
+         "3-4",
+         "0",
+         "1",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "+4"
+        ],
+        "athlete": {
+         "id": "5211983",
+         "displayName": "Pacome Dadiet",
+         "shortName": "P. Dadiet",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "4"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "12",
+         "2",
+         "1-2",
+         "0-0",
+         "0-0",
+         "2",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "2",
+         "1",
+         "0"
+        ],
+        "athlete": {
+         "id": "4432808",
+         "displayName": "James Wiseman",
+         "shortName": "J. Wiseman",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "35"
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "29",
+         "10",
+         "4-6",
+         "2-4",
+         "0-0",
+         "3",
+         "5",
+         "2",
+         "1",
+         "1",
+         "2",
+         "1",
+         "4",
+         "+7"
+        ],
+        "athlete": {
+         "id": "4277869",
+         "displayName": "Jose Alvarado",
+         "shortName": "J. Alvarado",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "5"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "6",
+         "0",
+         "0-1",
+         "0-1",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "+2"
+        ],
+        "athlete": {
+         "id": "4683730",
+         "displayName": "Jaden Akins",
+         "shortName": "J. Akins",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "14"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": true,
+        "reason": "COACH'S DECISION",
+        "stats": [],
+        "athlete": {
+         "id": "6585",
+         "displayName": "Andre Drummond",
+         "shortName": "A. Drummond",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "0"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "5",
+     "displayName": "Cleveland Cavaliers",
+     "abbreviation": "CLE"
+    },
+    "statistics": [
+     {
+      "names": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF",
+       "+/-"
+      ],
+      "keys": [
+       "minutes",
+       "points",
+       "fieldGoalsMade-fieldGoalsAttempted",
+       "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+       "freeThrowsMade-freeThrowsAttempted",
+       "rebounds",
+       "assists",
+       "turnovers",
+       "steals",
+       "blocks",
+       "offensiveRebounds",
+       "defensiveRebounds",
+       "fouls",
+       "plusMinus"
+      ],
+      "labels": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF",
+       "+/-"
+      ],
+      "totals": [
+       "",
+       "107",
+       "37-84",
+       "20-54",
+       "13-15",
+       "47",
+       "30",
+       "11",
+       "4",
+       "3",
+       "9",
+       "38",
+       "11",
+       ""
+      ],
+      "athletes": [
+       {
+        "active": false,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "32",
+         "11",
+         "4-7",
+         "0-2",
+         "3-4",
+         "11",
+         "5",
+         "0",
+         "1",
+         "1",
+         "1",
+         "10",
+         "0",
+         "+11"
+        ],
+        "athlete": {
+         "id": "4066328",
+         "displayName": "Jarrett Allen",
+         "shortName": "J. Allen",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "31"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "36",
+         "22",
+         "9-12",
+         "4-4",
+         "0-0",
+         "12",
+         "3",
+         "2",
+         "0",
+         "0",
+         "3",
+         "9",
+         "3",
+         "+5"
+        ],
+        "athlete": {
+         "id": "4432158",
+         "displayName": "Evan Mobley",
+         "shortName": "E. Mobley",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "4"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "35",
+         "17",
+         "4-11",
+         "3-9",
+         "6-7",
+         "2",
+         "7",
+         "4",
+         "1",
+         "1",
+         "0",
+         "2",
+         "1",
+         "+4"
+        ],
+        "athlete": {
+         "id": "3992",
+         "displayName": "James Harden",
+         "shortName": "J. Harden",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "1"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "35",
+         "18",
+         "6-17",
+         "2-9",
+         "4-4",
+         "4",
+         "7",
+         "3",
+         "0",
+         "0",
+         "1",
+         "3",
+         "2",
+         "+5"
+        ],
+        "athlete": {
+         "id": "3908809",
+         "displayName": "Donovan Mitchell",
+         "shortName": "D. Mitchell",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "45"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "34",
+         "26",
+         "9-14",
+         "8-13",
+         "0-0",
+         "2",
+         "2",
+         "0",
+         "1",
+         "0",
+         "1",
+         "1",
+         "0",
+         "+21"
+        ],
+        "athlete": {
+         "id": "4066757",
+         "displayName": "Sam Merrill",
+         "shortName": "S. Merrill",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "5"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "17",
+         "8",
+         "3-6",
+         "2-4",
+         "0-0",
+         "2",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "1",
+         "2",
+         "+2"
+        ],
+        "athlete": {
+         "id": "3934723",
+         "displayName": "Thomas Bryant",
+         "shortName": "T. Bryant",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "3"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "3",
+         "0",
+         "0-1",
+         "0-1",
+         "0-0",
+         "2",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "2",
+         "1",
+         "-6"
+        ],
+        "athlete": {
+         "id": "4702134",
+         "displayName": "Norchad Omier",
+         "shortName": "N. Omier",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "77"
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "29",
+         "0",
+         "0-6",
+         "0-4",
+         "0-0",
+         "8",
+         "3",
+         "2",
+         "0",
+         "1",
+         "1",
+         "7",
+         "1",
+         "-2"
+        ],
+        "athlete": {
+         "id": "4701233",
+         "displayName": "Craig Porter Jr.",
+         "shortName": "C. Porter Jr.",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "9"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "reason": "COACH'S DECISION",
+        "stats": [
+         "18",
+         "5",
+         "2-10",
+         "1-8",
+         "0-0",
+         "4",
+         "3",
+         "0",
+         "1",
+         "0",
+         "1",
+         "3",
+         "1",
+         "-5"
+        ],
+        "athlete": {
+         "id": "5041951",
+         "displayName": "Meleek Thomas",
+         "shortName": "M. Thomas",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "15"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": true,
+        "reason": "COACH'S DECISION",
+        "stats": [],
+        "athlete": {
+         "id": "2995706",
+         "displayName": "Mario Hezonja",
+         "shortName": "M. Hezonja",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "33"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": true,
+        "reason": "COACH'S DECISION",
+        "stats": [],
+        "athlete": {
+         "id": "4683747",
+         "displayName": "Jaylon Tyson",
+         "shortName": "J. Tyson",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "20"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": true,
+        "reason": "COACH'S DECISION",
+        "stats": [],
+        "athlete": {
+         "id": "5023693",
+         "displayName": "Tyrese Proctor",
+         "shortName": "T. Proctor",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "24"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "gameInfo": {
+  "venue": {
+   "fullName": "Rocket Arena",
+   "address": {
+    "city": "Cleveland",
+    "state": "OH"
+   }
+  },
+  "attendance": 19432
+ },
+ "plays": [
+  {
+   "id": "40191016011",
+   "sequenceNumber": "11",
+   "type": {
+    "id": "92",
+    "text": "Jump Shot"
+   },
+   "text": "Evan Mobley makes 24-foot three point jumper (James Harden assists)",
+   "awayScore": 0,
+   "homeScore": 3,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "11:26"
+   },
+   "scoringPlay": true,
+   "scoreValue": 3,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+3 Points"
+  },
+  {
+   "id": "40191016013",
+   "sequenceNumber": "13",
+   "type": {
+    "id": "131",
+    "text": "Pullup Jump Shot"
+   },
+   "text": "Mikal Bridges makes 14-foot pullup jump shot (Josh Hart assists)",
+   "awayScore": 2,
+   "homeScore": 3,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "11:08"
+   },
+   "scoringPlay": true,
+   "scoreValue": 2,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "+2 Points"
+  },
+  {
+   "id": "40191016017",
+   "sequenceNumber": "17",
+   "type": {
+    "id": "98",
+    "text": "Free Throw - 1 of 2"
+   },
+   "text": "Donovan Mitchell makes free throw 1 of 2",
+   "awayScore": 2,
+   "homeScore": 4,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "10:57"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "40191016018",
+   "sequenceNumber": "18",
+   "type": {
+    "id": "99",
+    "text": "Free Throw - 2 of 2"
+   },
+   "text": "Donovan Mitchell makes free throw 2 of 2",
+   "awayScore": 2,
+   "homeScore": 5,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "10:57"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "40191016027",
+   "sequenceNumber": "27",
+   "type": {
+    "id": "110",
+    "text": "Driving Layup Shot"
+   },
+   "text": "Karl-Anthony Towns makes driving layup (Mikal Bridges assists)",
+   "awayScore": 4,
+   "homeScore": 5,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "10:13"
+   },
+   "scoringPlay": true,
+   "scoreValue": 2,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "+2 Points"
+  },
+  {
+   "id": "40191016029",
+   "sequenceNumber": "29",
+   "type": {
+    "id": "131",
+    "text": "Pullup Jump Shot"
+   },
+   "text": "Sam Merrill makes 24-foot three pointer (Jarrett Allen assists)",
+   "awayScore": 4,
+   "homeScore": 8,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "9:55"
+   },
+   "scoringPlay": true,
+   "scoreValue": 3,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+3 Points"
+  },
+  {
+   "id": "40191016035",
+   "sequenceNumber": "35",
+   "type": {
+    "id": "92",
+    "text": "Jump Shot"
+   },
+   "text": "Tyler Kolek makes 26-foot three point jumper (OG Anunoby assists)",
+   "awayScore": 7,
+   "homeScore": 8,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "9:22"
+   },
+   "scoringPlay": true,
+   "scoreValue": 3,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "+3 Points"
+  },
+  {
+   "id": "40191016039",
+   "sequenceNumber": "39",
+   "type": {
+    "id": "98",
+    "text": "Free Throw - 1 of 2"
+   },
+   "text": "Donovan Mitchell makes free throw 1 of 2",
+   "awayScore": 7,
+   "homeScore": 9,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "8:57"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "40191016042",
+   "sequenceNumber": "42",
+   "type": {
+    "id": "99",
+    "text": "Free Throw - 2 of 2"
+   },
+   "text": "Donovan Mitchell makes free throw 2 of 2",
+   "awayScore": 7,
+   "homeScore": 10,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "8:57"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "40191016045",
+   "sequenceNumber": "45",
+   "type": {
+    "id": "113",
+    "text": "Running Jump Shot"
+   },
+   "text": "Sam Merrill makes 25-foot running jump shot (Donovan Mitchell assists)",
+   "awayScore": 7,
+   "homeScore": 13,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "8:41"
+   },
+   "scoringPlay": true,
+   "scoreValue": 3,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+3 Points"
+  },
+  {
+   "id": "40191016050",
+   "sequenceNumber": "50",
+   "type": {
+    "id": "92",
+    "text": "Jump Shot"
+   },
+   "text": "Donovan Mitchell makes 30-foot three point jumper (Jarrett Allen assists)",
+   "awayScore": 7,
+   "homeScore": 16,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "8:02"
+   },
+   "scoringPlay": true,
+   "scoreValue": 3,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+3 Points"
+  },
+  {
+   "id": "40191016060",
+   "sequenceNumber": "60",
+   "type": {
+    "id": "92",
+    "text": "Jump Shot"
+   },
+   "text": "Sam Merrill makes 24-foot three point jumper (Donovan Mitchell assists)",
+   "awayScore": 7,
+   "homeScore": 19,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Quarter"
+   },
+   "clock": {
+    "displayValue": "7:03"
+   },
+   "scoringPlay": true,
+   "scoreValue": 3,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+3 Points"
+  },
+  {
+   "id": "401910160627",
+   "sequenceNumber": "627",
+   "type": {
+    "id": "22",
+    "text": "Personal Take Foul"
+   },
+   "text": "Mikal Bridges personal take foul",
+   "awayScore": 98,
+   "homeScore": 105,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "11.2"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "Foul"
+  },
+  {
+   "id": "401910160629",
+   "sequenceNumber": "629",
+   "type": {
+    "id": "98",
+    "text": "Free Throw - 1 of 2"
+   },
+   "text": "James Harden makes free throw 1 of 2",
+   "awayScore": 98,
+   "homeScore": 106,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "11.2"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "401910160630",
+   "sequenceNumber": "630",
+   "type": {
+    "id": "99",
+    "text": "Free Throw - 2 of 2"
+   },
+   "text": "James Harden makes free throw 2 of 2",
+   "awayScore": 98,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "11.2"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "401910160631",
+   "sequenceNumber": "631",
+   "type": {
+    "id": "131",
+    "text": "Pullup Jump Shot"
+   },
+   "text": "Mikal Bridges misses 29-foot three point pullup jump shot",
+   "awayScore": 98,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "7.1"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "Missed 3PT"
+  },
+  {
+   "id": "401910160632",
+   "sequenceNumber": "632",
+   "type": {
+    "id": "156",
+    "text": "Offensive Rebound"
+   },
+   "text": "Karl-Anthony Towns offensive rebound",
+   "awayScore": 98,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "6.4"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401910160633",
+   "sequenceNumber": "633",
+   "type": {
+    "id": "125",
+    "text": "Layup Shot Putback"
+   },
+   "text": "Karl-Anthony Towns makes two point shot",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "6.4"
+   },
+   "scoringPlay": true,
+   "scoreValue": 2,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "+2 Points"
+  },
+  {
+   "id": "401910160634",
+   "sequenceNumber": "634",
+   "type": {
+    "id": "44",
+    "text": "Shooting Foul"
+   },
+   "text": "Craig Porter Jr. shooting foul",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "6.4"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "Foul"
+  },
+  {
+   "id": "401910160636",
+   "sequenceNumber": "636",
+   "type": {
+    "id": "97",
+    "text": "Free Throw - 1 of 1"
+   },
+   "text": "Karl-Anthony Towns misses free throw 1 of 1",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "6.4"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "18"
+   },
+   "shortDescription": "Missed FT"
+  },
+  {
+   "id": "401910160637",
+   "sequenceNumber": "637",
+   "type": {
+    "id": "155",
+    "text": "Defensive Rebound"
+   },
+   "text": "Evan Mobley defensive rebound",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "6.4"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401910160638",
+   "sequenceNumber": "638",
+   "type": {
+    "id": "16",
+    "text": "Full Timeout"
+   },
+   "text": "Cavaliers Full timeout",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "1.0"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "5"
+   },
+   "shortDescription": "Timeout"
+  },
+  {
+   "id": "401910160639",
+   "sequenceNumber": "639",
+   "type": {
+    "id": "412",
+    "text": "End Period"
+   },
+   "text": "End of the 4th Quarter",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "0.0"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "shortDescription": "End of 4th"
+  },
+  {
+   "id": "401910160640",
+   "sequenceNumber": "640",
+   "type": {
+    "id": "402",
+    "text": "End Game"
+   },
+   "text": "End of Game",
+   "awayScore": 100,
+   "homeScore": 107,
+   "period": {
+    "number": 4,
+    "displayValue": "4th Quarter"
+   },
+   "clock": {
+    "displayValue": "0.0"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "shortDescription": "End of Game"
+  }
+ ],
+ "article": {
+  "headline": "Merrill makes 8 3-pointers as Cavaliers defeat Knicks 107-100",
+  "story": "CLEVELAND -- — <a href=\"http://www.espn.com/nba/player/_/id/4066757/sam-merrill\">Sam Merrill</a> scored a season-high 26 points and the <a href=\"http://www.espn.com/nba/team/_/name/cle/cleveland-cavaliers\">Cleveland Cavaliers</a> led wire to wire in a 107-100 victory over the short-handed <a href=\"http://www.espn.com/nba/team/_/name/ny/new-york-knicks\">New York Knicks</a> on Monday night.\n\n\r\n              <a href=\"http://www.espn.com/nba/player/_/id/4432158/evan-mobley\">Evan Mobley</a> had 22 points and 12 rebounds while <a href=\"http://www.espn.com/nba/player/_/id/3908809/donovan-mitchell\">Donovan Mitchell</a> scored 18 as the Cavaliers won consecutive games for the first time since Nov. 16.\n\n\r\n              Merrill was 9 of 14 from the field and made eight 3-pointers. It is the fifth time in his career he made at least eight from beyond the arc in a game.\n\n\r\n              <a href=\"http"
+ },
+ "pickcenter": [
+  {
+   "provider": {
+    "name": "TestBook"
+   },
+   "details": "CLE -3.5",
+   "spread": -3.5,
+   "overUnder": 228.5
+  }
+ ],
+ "odds": [
+  {
+   "details": "CLE -3.5"
+  }
+ ],
+ "againstTheSpread": [
+  {
+   "records": [
+    {
+     "summary": "10-5"
+    }
+   ]
+  }
+ ],
+ "predictor": {
+  "homeTeam": {
+   "gameProjection": "60"
+  }
+ }
+}

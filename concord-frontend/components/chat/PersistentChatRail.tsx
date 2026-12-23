@@ -20,6 +20,7 @@
  *   - Cross-lens memory indicator (lens trail, context badge, clear/preserve toggle)
  */
 
+import { AiLeftMeter } from '@/components/ai/AiLeftMeter';
 import { useState, useEffect, useRef, useCallback, Fragment } from 'react';
 import { useSocket } from '@/hooks/useSocket';
 import { useSessionId, resetSessionId } from '@/hooks/useSessionId';
@@ -1324,6 +1325,7 @@ export function PersistentChatRail({
       </div>
 
       {/* Input */}
+      <AiLeftMeter className="mx-3 mb-2" />
       <form
         onSubmit={handleSubmit}
         className="px-4 py-3 border-t border-lattice-border bg-lattice-surface"

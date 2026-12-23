@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import { Calculator, Gauge, ClipboardCheck, HeartPulse, Plus, Trash2, Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { showToast } from '@/components/common/Toasts';
 
 export type ConsultingCalculatorTool = 'scope' | 'utilization' | 'proposal' | 'health';
 
@@ -64,6 +65,7 @@ function ScopeCalculator() {
         },
       });
       if (r.data?.ok) setResult(r.data.result as ScopeResult);
+      else showToast('error', `Nothing was calculated. ${r.data?.message || r.data?.error || ''}`.trim());
     } finally { setBusy(false); }
   }
 
@@ -124,6 +126,7 @@ function UtilizationCalculator() {
     try {
       const r = await lensRun('consulting', 'utilizationRate', { artifact: { data: { billableHours: Number(billable) || 0, totalHours: Number(total) || 0 } } });
       if (r.data?.ok) setResult(r.data.result as UtilResult);
+      else showToast('error', `Nothing was calculated. ${r.data?.message || r.data?.error || ''}`.trim());
     } finally { setBusy(false); }
   }
 
@@ -172,6 +175,7 @@ function ProposalReadinessCalculator() {
       for (const s of present) data[s] = true;
       const r = await lensRun('consulting', 'proposalScore', { artifact: { data } });
       if (r.data?.ok) setResult(r.data.result as ProposalResult);
+      else showToast('error', `Nothing was calculated. ${r.data?.message || r.data?.error || ''}`.trim());
     } finally { setBusy(false); }
   }
 
@@ -221,6 +225,7 @@ function ClientHealthCalculator() {
         artifact: { data: { client, nps: Number(nps) || 0, invoicesPaid: Number(paid) || 0, invoicesTotal: Number(totalInv) || 1, avgResponseDays: Number(responseDays) || 0 } },
       });
       if (r.data?.ok) setResult(r.data.result as HealthResult);
+      else showToast('error', `Nothing was calculated. ${r.data?.message || r.data?.error || ''}`.trim());
     } finally { setBusy(false); }
   }
 

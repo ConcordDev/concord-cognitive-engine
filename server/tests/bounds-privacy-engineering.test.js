@@ -62,7 +62,7 @@ describe("engineering negative load (FIX-engineering-003)", () => {
   });
 
   it("a positive load still computes a factor of safety", () => {
-    const r = call("engineering", "columnBucklingCheck", ctxA, { ...column, loadKips: 50 });
+    const r = call("engineering", "columnBucklingCheck", ctxA, { ...column, area: 7.08, yieldKsi: 50, loadKips: 50 });
     assert.equal(r.ok, true);
     assert.ok(r.result.factorOfSafety > 0);
   });

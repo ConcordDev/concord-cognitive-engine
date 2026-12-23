@@ -1,0 +1,9392 @@
+{
+ "header": {
+  "id": "401816943",
+  "competitions": [
+   {
+    "id": "401816943",
+    "date": "2026-09-15T22:40Z",
+    "status": {
+     "type": {
+      "id": "3",
+      "name": "STATUS_FINAL",
+      "state": "post",
+      "completed": true,
+      "description": "Final",
+      "detail": "Final",
+      "shortDetail": "Final"
+     },
+     "featuredAthletes": [
+      {
+       "name": "winningPitcher",
+       "athlete": {
+        "id": "40884",
+        "displayName": "Bryan Baker",
+        "shortName": "B. Baker"
+       }
+      },
+      {
+       "name": "losingPitcher",
+       "athlete": {
+        "id": "42211",
+        "displayName": "Elvis Alvarado",
+        "shortName": "E. Alvarado"
+       }
+      }
+     ],
+     "periodPrefix": "Bottom"
+    },
+    "broadcasts": [
+     {
+      "type": {
+       "id": "4",
+       "shortName": "Streaming"
+      },
+      "market": {
+       "id": "1",
+       "type": "National"
+      },
+      "media": {
+       "shortName": "MLB.TV"
+      },
+      "lang": "en",
+      "region": "us",
+      "isNational": true
+     },
+     {
+      "type": {
+       "id": "4",
+       "shortName": "Streaming"
+      },
+      "market": {
+       "id": "2",
+       "type": "Home"
+      },
+      "media": {
+       "shortName": "Rays.TV"
+      },
+      "lang": "en",
+      "region": "us",
+      "isNational": false
+     },
+     {
+      "type": {
+       "id": "1",
+       "shortName": "TV"
+      },
+      "market": {
+       "id": "3",
+       "type": "Away"
+      },
+      "media": {
+       "shortName": "NBC Sports CA"
+      },
+      "lang": "en",
+      "region": "us",
+      "isNational": false
+     }
+    ],
+    "competitors": [
+     {
+      "id": "30",
+      "homeAway": "home",
+      "winner": true,
+      "team": {
+       "id": "30",
+       "location": "Tampa Bay",
+       "name": "Rays",
+       "abbreviation": "TB",
+       "displayName": "Tampa Bay Rays",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/mlb/500/tb.png"
+        }
+       ]
+      },
+      "score": "2",
+      "linescores": [
+       {
+        "displayValue": "0",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "1",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "1",
+        "hits": 1,
+        "errors": 0
+       }
+      ],
+      "probables": [
+       {
+        "name": "probableStartingPitcher",
+        "athlete": {
+         "id": "42604",
+         "displayName": "Griffin Jax",
+         "shortName": "G. Jax",
+         "position": {
+          "name": "Starting Pitcher",
+          "displayName": "Starting Pitcher",
+          "abbreviation": "SP"
+         },
+         "jersey": "22"
+        },
+        "record": null
+       }
+      ],
+      "hits": 6,
+      "errors": 0
+     },
+     {
+      "id": "11",
+      "homeAway": "away",
+      "winner": false,
+      "team": {
+       "id": "11",
+       "location": "Athletics",
+       "name": "Athletics",
+       "abbreviation": "ATH",
+       "displayName": "Athletics",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/mlb/500/ath.png"
+        }
+       ]
+      },
+      "score": "1",
+      "linescores": [
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 1,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "1",
+        "hits": 2,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       },
+       {
+        "displayValue": "0",
+        "hits": 0,
+        "errors": 0
+       }
+      ],
+      "probables": [
+       {
+        "name": "probableStartingPitcher",
+        "athlete": {
+         "id": "4418686",
+         "displayName": "Jack Perkins",
+         "shortName": "J. Perkins",
+         "position": {
+          "name": "Starting Pitcher",
+          "displayName": "Starting Pitcher",
+          "abbreviation": "SP"
+         },
+         "jersey": "50"
+        },
+        "record": null
+       }
+      ],
+      "hits": 4,
+      "errors": 0
+     }
+    ]
+   }
+  ]
+ },
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "11",
+     "displayName": "Athletics",
+     "abbreviation": "ATH"
+    },
+    "homeAway": "away",
+    "statistics": [
+     {
+      "name": "batting",
+      "displayName": "Batting",
+      "stats": [
+       {
+        "name": "gamesPlayed",
+        "displayName": "Games Played",
+        "abbreviation": "GP",
+        "displayValue": "1"
+       },
+       {
+        "name": "teamGamesPlayed",
+        "displayName": "Team Games Played",
+        "abbreviation": "G",
+        "displayValue": "1"
+       },
+       {
+        "name": "hitByPitch",
+        "displayName": "Hit By Pitch",
+        "abbreviation": "HBP",
+        "displayValue": "0"
+       },
+       {
+        "name": "groundBalls",
+        "displayName": "Ground Balls",
+        "abbreviation": "GO",
+        "displayValue": "5"
+       },
+       {
+        "name": "strikeouts",
+        "displayName": "Strikeouts",
+        "abbreviation": "SO",
+        "displayValue": "12"
+       },
+       {
+        "name": "RBIs",
+        "displayName": "Runs Batted In",
+        "abbreviation": "RBI",
+        "displayValue": "0"
+       },
+       {
+        "name": "sacHits",
+        "displayName": "Sacrifice Hit",
+        "abbreviation": "SH",
+        "displayValue": "0"
+       },
+       {
+        "name": "hits",
+        "displayName": "Hits",
+        "abbreviation": "H",
+        "displayValue": "4"
+       },
+       {
+        "name": "stolenBases",
+        "displayName": "Stolen Bases",
+        "abbreviation": "SB",
+        "displayValue": "0"
+       },
+       {
+        "name": "walks",
+        "displayName": "Walks",
+        "abbreviation": "BB",
+        "displayValue": "0"
+       },
+       {
+        "name": "catcherInterference",
+        "displayName": "Catcher Interference",
+        "abbreviation": "CI",
+        "displayValue": "0"
+       },
+       {
+        "name": "runs",
+        "displayName": "Runs",
+        "abbreviation": "R",
+        "displayValue": "1"
+       },
+       {
+        "name": "GIDPs",
+        "displayName": "Ground Into Double Play",
+        "abbreviation": "GIDP",
+        "displayValue": "0"
+       },
+       {
+        "name": "sacFlies",
+        "displayName": "Sacrifice Flies",
+        "abbreviation": "SF",
+        "displayValue": "0"
+       },
+       {
+        "name": "atBats",
+        "displayName": "At Bats",
+        "abbreviation": "AB",
+        "displayValue": "31"
+       },
+       {
+        "name": "homeRuns",
+        "displayName": "Home Runs",
+        "abbreviation": "HR",
+        "displayValue": "0"
+       },
+       {
+        "name": "grandSlamHomeRuns",
+        "displayName": "Grand Slam Home Runs",
+        "abbreviation": "GSHR",
+        "displayValue": "0"
+       },
+       {
+        "name": "runnersLeftOnBase",
+        "displayName": "Runners Left On Base",
+        "abbreviation": "LOB",
+        "displayValue": "5"
+       },
+       {
+        "name": "triples",
+        "displayName": "Triples",
+        "abbreviation": "3B",
+        "displayValue": "0"
+       },
+       {
+        "name": "gameWinningRBIs",
+        "displayName": "Game Winning RBIs",
+        "abbreviation": "GW RBI",
+        "displayValue": "0"
+       },
+       {
+        "name": "intentionalWalks",
+        "displayName": "Intentional Walks",
+        "abbreviation": "IBB",
+        "displayValue": "0"
+       },
+       {
+        "name": "doubles",
+        "displayName": "Doubles",
+        "abbreviation": "2B",
+        "displayValue": "1"
+       },
+       {
+        "name": "flyBalls",
+        "displayName": "Fly Balls",
+        "abbreviation": "FO",
+        "displayValue": "14"
+       },
+       {
+        "name": "caughtStealing",
+        "displayName": "Caught Stealing",
+        "abbreviation": "CS",
+        "displayValue": "0"
+       },
+       {
+        "name": "pitches",
+        "displayName": "Pitches",
+        "abbreviation": "P",
+        "displayValue": "117"
+       },
+       {
+        "name": "gamesStarted",
+        "displayName": "Games Started",
+        "abbreviation": "GS",
+        "displayValue": "0"
+       },
+       {
+        "name": "pinchAtBats",
+        "displayName": "Pinch At Bats",
+        "abbreviation": "PAB",
+        "displayValue": "1"
+       },
+       {
+        "name": "pinchHits",
+        "displayName": "Pinch Hits",
+        "abbreviation": "PH",
+        "displayValue": "0"
+       },
+       {
+        "name": "playerRating",
+        "displayName": "Player Rating",
+        "abbreviation": "RTG",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "isQualified",
+        "displayName": "Is Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedSteals",
+        "displayName": "Is Qualified In Steals",
+        "abbreviation": "QUAL STL",
+        "displayValue": "0"
+       },
+       {
+        "name": "totalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "5"
+       },
+       {
+        "name": "plateAppearances",
+        "displayName": "Plate Appearances",
+        "abbreviation": "PA",
+        "displayValue": "31"
+       },
+       {
+        "name": "projectedHomeRuns",
+        "displayName": "Projected Home Runs",
+        "abbreviation": "PROJ HR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "extraBaseHits",
+        "displayName": "Extra Base Hits",
+        "abbreviation": "XBH",
+        "displayValue": "1"
+       },
+       {
+        "name": "runsCreated",
+        "displayName": "Runs Created",
+        "abbreviation": "RC",
+        "displayValue": "-0.5"
+       },
+       {
+        "name": "avg",
+        "displayName": "Batting Average",
+        "abbreviation": "AVG",
+        "displayValue": ".129"
+       },
+       {
+        "name": "pinchAvg",
+        "displayName": "Pinch Hit Average",
+        "abbreviation": "PH%",
+        "displayValue": ".000"
+       },
+       {
+        "name": "slugAvg",
+        "displayName": "Slugging Percentage",
+        "abbreviation": "SLG",
+        "displayValue": ".161"
+       },
+       {
+        "name": "secondaryAvg",
+        "displayName": "Secondary Average",
+        "abbreviation": "SECA",
+        "displayValue": ".032"
+       },
+       {
+        "name": "onBasePct",
+        "displayName": "On Base Percentage",
+        "abbreviation": "OBP",
+        "displayValue": ".129"
+       },
+       {
+        "name": "OPS",
+        "displayName": "OBP Pct + SLG Pct",
+        "abbreviation": "OPS",
+        "displayValue": ".290"
+       },
+       {
+        "name": "groundToFlyRatio",
+        "displayName": "Ground To Fly Ball Ratio",
+        "abbreviation": "GO/FO",
+        "displayValue": "0.4"
+       },
+       {
+        "name": "runsCreatedPer27Outs",
+        "displayName": "Runs Created Per 27 Outs",
+        "abbreviation": "RC/27",
+        "displayValue": "-0.5"
+       },
+       {
+        "name": "batterRating",
+        "displayName": "Batter Rating",
+        "abbreviation": "RTG",
+        "displayValue": "8.0"
+       },
+       {
+        "name": "atBatsPerHomeRun",
+        "displayName": "At Bats Per Home Run",
+        "abbreviation": "AB/HR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "stolenBasePct",
+        "displayName": "Stolen Base Percentage",
+        "abbreviation": "SB%",
+        "displayValue": "0.00"
+       },
+       {
+        "name": "pitchesPerPlateAppearance",
+        "displayName": "Pitches Per Plate Appearance",
+        "abbreviation": "P/PA",
+        "displayValue": "3.77"
+       },
+       {
+        "name": "isolatedPower",
+        "displayName": "Isolated Power",
+        "abbreviation": "ISOP",
+        "displayValue": ".032"
+       },
+       {
+        "name": "walkToStrikeoutRatio",
+        "displayName": "Walk To Strikeout Ratio",
+        "abbreviation": "BB/K",
+        "displayValue": "0.00"
+       },
+       {
+        "name": "walksPerPlateAppearance",
+        "displayName": "Walks Per Plate Appearance",
+        "abbreviation": "BB/PA",
+        "displayValue": ".000"
+       },
+       {
+        "name": "secondaryAvgMinusBA",
+        "displayName": "Secondary Average Minus Batting Average",
+        "abbreviation": "SECMBA",
+        "displayValue": "-.097"
+       },
+       {
+        "name": "runsProduced",
+        "displayName": "Runs Produced",
+        "abbreviation": "RP",
+        "displayValue": "1.0"
+       },
+       {
+        "name": "runsRatio",
+        "displayName": "Runs Ratio",
+        "abbreviation": "RR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "patienceRatio",
+        "displayName": "Patience Ratio",
+        "abbreviation": "PR",
+        "displayValue": "0.2"
+       },
+       {
+        "name": "BIPA",
+        "displayName": "Balls In Play Average",
+        "abbreviation": "BIPA",
+        "displayValue": "0.2"
+       },
+       {
+        "name": "MLBRating",
+        "displayName": "MLB Rating",
+        "abbreviation": "MLB",
+        "displayValue": "59.3"
+       },
+       {
+        "name": "offWARBR",
+        "displayName": "Offensive Wins Above Replacement",
+        "abbreviation": "OWAR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "WARBR",
+        "displayName": "Wins Above Replacement",
+        "abbreviation": "WAR",
+        "displayValue": "0.0"
+       }
+      ]
+     },
+     {
+      "name": "pitching",
+      "displayName": "Pitching",
+      "stats": [
+       {
+        "name": "gamesPlayed",
+        "displayName": "Games Played",
+        "abbreviation": "GP",
+        "displayValue": "1"
+       },
+       {
+        "name": "teamGamesPlayed",
+        "displayName": "Team Games Played",
+        "abbreviation": "G",
+        "displayValue": "1"
+       },
+       {
+        "name": "saves",
+        "displayName": "Saves",
+        "abbreviation": "SV",
+        "displayValue": "0"
+       },
+       {
+        "name": "groundBalls",
+        "displayName": "Ground Balls",
+        "abbreviation": "GB",
+        "displayValue": "9"
+       },
+       {
+        "name": "strikeouts",
+        "displayName": "Strikeouts",
+        "abbreviation": "K",
+        "displayValue": "10"
+       },
+       {
+        "name": "sacFlies",
+        "displayName": "Sacrifice Flies",
+        "abbreviation": "SF",
+        "displayValue": "0"
+       },
+       {
+        "name": "losses",
+        "displayName": "Losses",
+        "abbreviation": "L",
+        "displayValue": "1"
+       },
+       {
+        "name": "hits",
+        "displayName": "Hits",
+        "abbreviation": "H",
+        "displayValue": "6"
+       },
+       {
+        "name": "earnedRuns",
+        "displayName": "Earned runs",
+        "abbreviation": "ER",
+        "displayValue": "1"
+       },
+       {
+        "name": "battersHit",
+        "displayName": "Batters Hit",
+        "abbreviation": "BH",
+        "displayValue": "0"
+       },
+       {
+        "name": "walks",
+        "displayName": "Walks",
+        "abbreviation": "BB",
+        "displayValue": "1"
+       },
+       {
+        "name": "runs",
+        "displayName": "Runs",
+        "abbreviation": "R",
+        "displayValue": "2"
+       },
+       {
+        "name": "stolenBases",
+        "displayName": "Stolen Bases",
+        "abbreviation": "SB",
+        "displayValue": "1"
+       },
+       {
+        "name": "caughtStealing",
+        "displayName": "Caught Stealing",
+        "abbreviation": "CS",
+        "displayValue": "0"
+       },
+       {
+        "name": "sacBunts",
+        "displayName": "Sacrifice Bunts",
+        "abbreviation": "SH",
+        "displayValue": "0"
+       },
+       {
+        "name": "saveOpportunities",
+        "displayName": "Save Opportunities",
+        "abbreviation": "SVOP",
+        "displayValue": "0"
+       },
+       {
+        "name": "homeRuns",
+        "displayName": "Home Runs",
+        "abbreviation": "HR",
+        "displayValue": "1"
+       },
+       {
+        "name": "triples",
+        "displayName": "Triples",
+        "abbreviation": "3B",
+        "displayValue": "0"
+       },
+       {
+        "name": "finishes",
+        "displayName": "Finishes",
+        "abbreviation": "FIN",
+        "displayValue": "1"
+       },
+       {
+        "name": "balks",
+        "displayName": "Balks",
+        "abbreviation": "BK",
+        "displayValue": "0"
+       },
+       {
+        "name": "intentionalWalks",
+        "displayName": "Intentional Walks",
+        "abbreviation": "IBB",
+        "displayValue": "0"
+       },
+       {
+        "name": "flyBalls",
+        "displayName": "Fly Balls",
+        "abbreviation": "FB",
+        "displayValue": "10"
+       },
+       {
+        "name": "battersFaced",
+        "displayName": "Batters Faced",
+        "abbreviation": "TBF",
+        "displayValue": "30"
+       },
+       {
+        "name": "holds",
+        "displayName": "Holds",
+        "abbreviation": "HLD",
+        "displayValue": "0"
+       },
+       {
+        "name": "doubles",
+        "displayName": "Doubles",
+        "abbreviation": "2B",
+        "displayValue": "1"
+       },
+       {
+        "name": "wins",
+        "displayName": "Wins",
+        "abbreviation": "W",
+        "displayValue": "0"
+       },
+       {
+        "name": "completeGames",
+        "displayName": "Complete Games",
+        "abbreviation": "CG",
+        "displayValue": "0"
+       },
+       {
+        "name": "perfectGames",
+        "displayName": "Perfect Games",
+        "abbreviation": "PG",
+        "displayValue": "0"
+       },
+       {
+        "name": "wildPitches",
+        "displayName": "Wild Pitches",
+        "abbreviation": "WP",
+        "displayValue": "1"
+       },
+       {
+        "name": "RBIs",
+        "displayName": "Runs Batted In",
+        "abbreviation": "RBI",
+        "displayValue": "1"
+       },
+       {
+        "name": "thirdInnings",
+        "displayName": "Third Innings Pitched",
+        "abbreviation": "TIP",
+        "displayValue": "24"
+       },
+       {
+        "name": "teamEarnedRuns",
+        "displayName": "Earned Runs",
+        "abbreviation": "ER",
+        "displayValue": "1"
+       },
+       {
+        "name": "shutouts",
+        "displayName": "Shutouts",
+        "abbreviation": "SHO",
+        "displayValue": "0"
+       },
+       {
+        "name": "pickoffAttempts",
+        "displayName": "Pickoff Attempts",
+        "abbreviation": "POA",
+        "displayValue": "0"
+       },
+       {
+        "name": "pitches",
+        "displayName": "Pitches",
+        "abbreviation": "P",
+        "displayValue": "108"
+       },
+       {
+        "name": "runSupport",
+        "displayName": "Run Support",
+        "abbreviation": "RSUP",
+        "displayValue": "1.0"
+       },
+       {
+        "name": "catcherInterference",
+        "displayName": "Catcher Interference",
+        "abbreviation": "CI",
+        "displayValue": "0"
+       },
+       {
+        "name": "pitchesAsStarter",
+        "displayName": "Pitches As Starter",
+        "abbreviation": "PAS",
+        "displayValue": "83"
+       },
+       {
+        "name": "gamesStarted",
+        "displayName": "Games Started",
+        "abbreviation": "GS",
+        "displayValue": "1"
+       },
+       {
+        "name": "avgGameScore",
+        "displayName": "Game Score",
+        "abbreviation": "GSC",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "qualityStarts",
+        "displayName": "Quality Starts",
+        "abbreviation": "QS",
+        "displayValue": "1"
+       },
+       {
+        "name": "inheritedRunners",
+        "displayName": "Inherited Runners",
+        "abbreviation": "IR",
+        "displayValue": "2"
+       },
+       {
+        "name": "inheritedRunnersScored",
+        "displayName": "Inherited Runners Scored",
+        "abbreviation": "IRS",
+        "displayValue": "0"
+       },
+       {
+        "name": "playerRating",
+        "displayName": "Player Rating",
+        "abbreviation": "RTG",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "atBats",
+        "displayName": "At Bats",
+        "abbreviation": "AB",
+        "displayValue": "29"
+       },
+       {
+        "name": "opponentTotalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "10"
+       },
+       {
+        "name": "isQualified",
+        "displayName": "Is Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedSaves",
+        "displayName": "Is Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "0"
+       },
+       {
+        "name": "fullInnings",
+        "displayName": "Full Innings",
+        "abbreviation": "FI",
+        "displayValue": "8"
+       },
+       {
+        "name": "partInnings",
+        "displayName": "Partial Innings",
+        "abbreviation": "PI",
+        "displayValue": "0"
+       },
+       {
+        "name": "blownSaves",
+        "displayName": "Blown Saves",
+        "abbreviation": "BLSV",
+        "displayValue": "0"
+       },
+       {
+        "name": "innings",
+        "displayName": "Innings pitched",
+        "abbreviation": "IP",
+        "displayValue": "8.0"
+       },
+       {
+        "name": "ERA",
+        "displayName": "Earned Run Average",
+        "abbreviation": "ERA",
+        "displayValue": "1.13"
+       },
+       {
+        "name": "WHIP",
+        "displayName": "Walks Plus Hits Per Inning Pitched",
+        "abbreviation": "WHIP",
+        "displayValue": "0.88"
+       },
+       {
+        "name": "winPct",
+        "displayName": "Win Percentage",
+        "abbreviation": "W%",
+        "displayValue": ".000"
+       },
+       {
+        "name": "caughtStealingPct",
+        "displayName": "Caught Stealing Percentage",
+        "abbreviation": "CS%",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "groundToFlyRatio",
+        "displayName": "Ground To Fly Ball Ratio",
+        "abbreviation": "G/F",
+        "displayValue": "0.9"
+       },
+       {
+        "name": "pitchesPerStart",
+        "displayName": "Pitches Per Start",
+        "abbreviation": "P/S",
+        "displayValue": "83.0"
+       },
+       {
+        "name": "pitchesPerInning",
+        "displayName": "Pitches Per Inning",
+        "abbreviation": "P/I",
+        "displayValue": "13.5"
+       },
+       {
+        "name": "pitchesPerPlateAppearance",
+        "displayName": "Pitches Per Plate Appearance",
+        "abbreviation": "P/PA",
+        "displayValue": "3.6"
+       },
+       {
+        "name": "runSupportAvg",
+        "displayName": "Run Support Average",
+        "abbreviation": "RSA",
+        "displayValue": "1.1"
+       },
+       {
+        "name": "opponentAvg",
+        "displayName": "Opponent Batting Average",
+        "abbreviation": "OBA",
+        "displayValue": ".207"
+       },
+       {
+        "name": "opponentSlugAvg",
+        "displayName": "Opponent's Slugging pct.",
+        "abbreviation": "OSLUG",
+        "displayValue": ".345"
+       },
+       {
+        "name": "opponentOnBasePct",
+        "displayName": "Opponent's On-base pct.",
+        "abbreviation": "OOBP",
+        "displayValue": ".233"
+       },
+       {
+        "name": "opponentOPS",
+        "displayName": "Opponent's OPB Pct + SLG Pct",
+        "abbreviation": "OOPS",
+        "displayValue": ".578"
+       },
+       {
+        "name": "savePct",
+        "displayName": "Save Percentage",
+        "abbreviation": "SV%",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "strikeoutsPerNineInnings",
+        "displayName": "Strikeouts Per 9 Innings",
+        "abbreviation": "K/9",
+        "displayValue": "11.3"
+       },
+       {
+        "name": "strikeoutToWalkRatio",
+        "displayName": "Strikeout To Walk Ratio",
+        "abbreviation": "K/BB",
+        "displayValue": "10.0"
+       },
+       {
+        "name": "toughLosses",
+        "displayName": "Tough Losses",
+        "abbreviation": "TL",
+        "displayValue": "0"
+       },
+       {
+        "name": "cheapWins",
+        "displayName": "Cheap Wins",
+        "abbreviation": "CW",
+        "displayValue": "0"
+       },
+       {
+        "name": "saveOpportunitiesPerWin",
+        "displayName": "Save Opportunities Per Win",
+        "abbreviation": "SVOP/W",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "BIPA",
+        "displayName": "Balls In Play Average",
+        "abbreviation": "BIPA",
+        "displayValue": "0.263"
+       },
+       {
+        "name": "totalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "10.000"
+       },
+       {
+        "name": "pitchCount",
+        "displayName": "Pitch Count",
+        "abbreviation": "PC",
+        "displayValue": "108"
+       },
+       {
+        "name": "strikes",
+        "displayName": "Strikes",
+        "abbreviation": "S",
+        "displayValue": "71"
+       },
+       {
+        "name": "strikePitchRatio",
+        "displayName": "Strike To Pitch Ratio",
+        "abbreviation": "S/P",
+        "displayValue": "0.7"
+       },
+       {
+        "name": "WARBR",
+        "displayName": "Wins Above Replacement",
+        "abbreviation": "WAR",
+        "displayValue": "0.0"
+       }
+      ]
+     },
+     {
+      "name": "fielding",
+      "displayName": "Fielding",
+      "stats": [
+       {
+        "name": "gamesPlayed",
+        "displayName": "Games Played",
+        "abbreviation": "GP",
+        "displayValue": "1"
+       },
+       {
+        "name": "teamGamesPlayed",
+        "displayName": "Team Games Played",
+        "abbreviation": "G",
+        "displayValue": "1"
+       },
+       {
+        "name": "doublePlays",
+        "displayName": "Double Plays",
+        "abbreviation": "DP",
+        "displayValue": "3"
+       },
+       {
+        "name": "opportunities",
+        "displayName": "Opportunities",
+        "abbreviation": "OPP",
+        "displayValue": "0"
+       },
+       {
+        "name": "errors",
+        "displayName": "Errors",
+        "abbreviation": "E",
+        "displayValue": "0"
+       },
+       {
+        "name": "passedBalls",
+        "displayName": "Passed Balls",
+        "abbreviation": "PB",
+        "displayValue": "1"
+       },
+       {
+        "name": "assists",
+        "displayName": "Assists",
+        "abbreviation": "A",
+        "displayValue": "6"
+       },
+       {
+        "name": "outfieldAssists",
+        "displayName": "Outfield Assists",
+        "abbreviation": "OA",
+        "displayValue": "0"
+       },
+       {
+        "name": "pickoffs",
+        "displayName": "Pickoffs",
+        "abbreviation": "PO",
+        "displayValue": "0"
+       },
+       {
+        "name": "putouts",
+        "displayName": "Putouts",
+        "abbreviation": "PO",
+        "displayValue": "24"
+       },
+       {
+        "name": "outsOnField",
+        "displayName": "Outs On Field",
+        "abbreviation": "OOF",
+        "displayValue": "24"
+       },
+       {
+        "name": "triplePlays",
+        "displayName": "TP",
+        "abbreviation": "TP",
+        "displayValue": "0"
+       },
+       {
+        "name": "ballsInZone",
+        "displayName": "Balls In Zone",
+        "abbreviation": "BIZ",
+        "displayValue": "0"
+       },
+       {
+        "name": "extraBases",
+        "displayName": "Extra Bases",
+        "abbreviation": "XB",
+        "displayValue": "0"
+       },
+       {
+        "name": "outsMade",
+        "displayName": "Outs Made",
+        "abbreviation": "OM",
+        "displayValue": "0"
+       },
+       {
+        "name": "hits",
+        "displayName": "Hits",
+        "abbreviation": "H",
+        "displayValue": "0"
+       },
+       {
+        "name": "totalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "0"
+       },
+       {
+        "name": "gamesStarted",
+        "displayName": "Games Started",
+        "abbreviation": "GS",
+        "displayValue": "0"
+       },
+       {
+        "name": "catcherThirdInningsPlayed",
+        "displayName": "Third Innings Played",
+        "abbreviation": "TIP",
+        "displayValue": "24.0"
+       },
+       {
+        "name": "catcherCaughtStealing",
+        "displayName": "Caught Stealing",
+        "abbreviation": "CS",
+        "displayValue": "0"
+       },
+       {
+        "name": "catcherStolenBasesAllowed",
+        "displayName": "Stolen Bases Allowed",
+        "abbreviation": "SBA",
+        "displayValue": "1"
+       },
+       {
+        "name": "catcherEarnedRuns",
+        "displayName": "Earned Runs",
+        "abbreviation": "ER",
+        "displayValue": "0"
+       },
+       {
+        "name": "isQualified",
+        "displayName": "Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedCatcher",
+        "displayName": "Qualified Catcher",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedPitcher",
+        "displayName": "Qualified Pitcher",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "successfulChances",
+        "displayName": "Successful Chances",
+        "abbreviation": "SC",
+        "displayValue": "0"
+       },
+       {
+        "name": "totalChances",
+        "displayName": "Total Chances",
+        "abbreviation": "TC",
+        "displayValue": "0"
+       },
+       {
+        "name": "fullInningsPlayed",
+        "displayName": "Full Innings",
+        "abbreviation": "FIP",
+        "displayValue": "0"
+       },
+       {
+        "name": "partInningsPlayed",
+        "displayName": "Part Innings Played",
+        "abbreviation": "PIP",
+        "displayValue": "0"
+       },
+       {
+        "name": "fieldingPct",
+        "displayName": "Fielding Percentage",
+        "abbreviation": "FP",
+        "displayValue": "0.000"
+       },
+       {
+        "name": "rangeFactor",
+        "displayName": "Range Factor",
+        "abbreviation": "RF",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "zoneRating",
+        "displayName": "Zone Rating",
+        "abbreviation": "ZR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "catcherCaughtStealingPct",
+        "displayName": "Caught Stealing Percentage",
+        "abbreviation": "CS%",
+        "displayValue": "0.000"
+       },
+       {
+        "name": "catcherERA",
+        "displayName": "Earned Run Average",
+        "abbreviation": "ERA",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "defWARBR",
+        "displayName": "Defensive Wins Above Replacement",
+        "abbreviation": "DWAR",
+        "displayValue": "0.0"
+       }
+      ]
+     },
+     {
+      "name": "records",
+      "displayName": "Records",
+      "stats": []
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "30",
+     "displayName": "Tampa Bay Rays",
+     "abbreviation": "TB"
+    },
+    "homeAway": "home",
+    "statistics": [
+     {
+      "name": "batting",
+      "displayName": "Batting",
+      "stats": [
+       {
+        "name": "gamesPlayed",
+        "displayName": "Games Played",
+        "abbreviation": "GP",
+        "displayValue": "1"
+       },
+       {
+        "name": "teamGamesPlayed",
+        "displayName": "Team Games Played",
+        "abbreviation": "G",
+        "displayValue": "1"
+       },
+       {
+        "name": "hitByPitch",
+        "displayName": "Hit By Pitch",
+        "abbreviation": "HBP",
+        "displayValue": "0"
+       },
+       {
+        "name": "groundBalls",
+        "displayName": "Ground Balls",
+        "abbreviation": "GO",
+        "displayValue": "9"
+       },
+       {
+        "name": "strikeouts",
+        "displayName": "Strikeouts",
+        "abbreviation": "SO",
+        "displayValue": "10"
+       },
+       {
+        "name": "RBIs",
+        "displayName": "Runs Batted In",
+        "abbreviation": "RBI",
+        "displayValue": "1"
+       },
+       {
+        "name": "sacHits",
+        "displayName": "Sacrifice Hit",
+        "abbreviation": "SH",
+        "displayValue": "0"
+       },
+       {
+        "name": "hits",
+        "displayName": "Hits",
+        "abbreviation": "H",
+        "displayValue": "6"
+       },
+       {
+        "name": "stolenBases",
+        "displayName": "Stolen Bases",
+        "abbreviation": "SB",
+        "displayValue": "1"
+       },
+       {
+        "name": "walks",
+        "displayName": "Walks",
+        "abbreviation": "BB",
+        "displayValue": "1"
+       },
+       {
+        "name": "catcherInterference",
+        "displayName": "Catcher Interference",
+        "abbreviation": "CI",
+        "displayValue": "0"
+       },
+       {
+        "name": "runs",
+        "displayName": "Runs",
+        "abbreviation": "R",
+        "displayValue": "2"
+       },
+       {
+        "name": "GIDPs",
+        "displayName": "Ground Into Double Play",
+        "abbreviation": "GIDP",
+        "displayValue": "1"
+       },
+       {
+        "name": "sacFlies",
+        "displayName": "Sacrifice Flies",
+        "abbreviation": "SF",
+        "displayValue": "0"
+       },
+       {
+        "name": "atBats",
+        "displayName": "At Bats",
+        "abbreviation": "AB",
+        "displayValue": "29"
+       },
+       {
+        "name": "homeRuns",
+        "displayName": "Home Runs",
+        "abbreviation": "HR",
+        "displayValue": "1"
+       },
+       {
+        "name": "grandSlamHomeRuns",
+        "displayName": "Grand Slam Home Runs",
+        "abbreviation": "GSHR",
+        "displayValue": "0"
+       },
+       {
+        "name": "runnersLeftOnBase",
+        "displayName": "Runners Left On Base",
+        "abbreviation": "LOB",
+        "displayValue": "10"
+       },
+       {
+        "name": "triples",
+        "displayName": "Triples",
+        "abbreviation": "3B",
+        "displayValue": "0"
+       },
+       {
+        "name": "gameWinningRBIs",
+        "displayName": "Game Winning RBIs",
+        "abbreviation": "GW RBI",
+        "displayValue": "1"
+       },
+       {
+        "name": "intentionalWalks",
+        "displayName": "Intentional Walks",
+        "abbreviation": "IBB",
+        "displayValue": "0"
+       },
+       {
+        "name": "doubles",
+        "displayName": "Doubles",
+        "abbreviation": "2B",
+        "displayValue": "1"
+       },
+       {
+        "name": "flyBalls",
+        "displayName": "Fly Balls",
+        "abbreviation": "FO",
+        "displayValue": "10"
+       },
+       {
+        "name": "caughtStealing",
+        "displayName": "Caught Stealing",
+        "abbreviation": "CS",
+        "displayValue": "0"
+       },
+       {
+        "name": "pitches",
+        "displayName": "Pitches",
+        "abbreviation": "P",
+        "displayValue": "108"
+       },
+       {
+        "name": "gamesStarted",
+        "displayName": "Games Started",
+        "abbreviation": "GS",
+        "displayValue": "0"
+       },
+       {
+        "name": "pinchAtBats",
+        "displayName": "Pinch At Bats",
+        "abbreviation": "PAB",
+        "displayValue": "0"
+       },
+       {
+        "name": "pinchHits",
+        "displayName": "Pinch Hits",
+        "abbreviation": "PH",
+        "displayValue": "0"
+       },
+       {
+        "name": "playerRating",
+        "displayName": "Player Rating",
+        "abbreviation": "RTG",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "isQualified",
+        "displayName": "Is Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedSteals",
+        "displayName": "Is Qualified In Steals",
+        "abbreviation": "QUAL STL",
+        "displayValue": "1"
+       },
+       {
+        "name": "totalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "10"
+       },
+       {
+        "name": "plateAppearances",
+        "displayName": "Plate Appearances",
+        "abbreviation": "PA",
+        "displayValue": "30"
+       },
+       {
+        "name": "projectedHomeRuns",
+        "displayName": "Projected Home Runs",
+        "abbreviation": "PROJ HR",
+        "displayValue": "162.0"
+       },
+       {
+        "name": "extraBaseHits",
+        "displayName": "Extra Base Hits",
+        "abbreviation": "XBH",
+        "displayValue": "2"
+       },
+       {
+        "name": "runsCreated",
+        "displayName": "Runs Created",
+        "abbreviation": "RC",
+        "displayValue": "2.1"
+       },
+       {
+        "name": "avg",
+        "displayName": "Batting Average",
+        "abbreviation": "AVG",
+        "displayValue": ".207"
+       },
+       {
+        "name": "pinchAvg",
+        "displayName": "Pinch Hit Average",
+        "abbreviation": "PH%",
+        "displayValue": ".000"
+       },
+       {
+        "name": "slugAvg",
+        "displayName": "Slugging Percentage",
+        "abbreviation": "SLG",
+        "displayValue": ".345"
+       },
+       {
+        "name": "secondaryAvg",
+        "displayName": "Secondary Average",
+        "abbreviation": "SECA",
+        "displayValue": ".207"
+       },
+       {
+        "name": "onBasePct",
+        "displayName": "On Base Percentage",
+        "abbreviation": "OBP",
+        "displayValue": ".233"
+       },
+       {
+        "name": "OPS",
+        "displayName": "OBP Pct + SLG Pct",
+        "abbreviation": "OPS",
+        "displayValue": ".578"
+       },
+       {
+        "name": "groundToFlyRatio",
+        "displayName": "Ground To Fly Ball Ratio",
+        "abbreviation": "GO/FO",
+        "displayValue": "0.9"
+       },
+       {
+        "name": "runsCreatedPer27Outs",
+        "displayName": "Runs Created Per 27 Outs",
+        "abbreviation": "RC/27",
+        "displayValue": "2.3"
+       },
+       {
+        "name": "batterRating",
+        "displayName": "Batter Rating",
+        "abbreviation": "RTG",
+        "displayValue": "18.0"
+       },
+       {
+        "name": "atBatsPerHomeRun",
+        "displayName": "At Bats Per Home Run",
+        "abbreviation": "AB/HR",
+        "displayValue": "29.0"
+       },
+       {
+        "name": "stolenBasePct",
+        "displayName": "Stolen Base Percentage",
+        "abbreviation": "SB%",
+        "displayValue": "1.00"
+       },
+       {
+        "name": "pitchesPerPlateAppearance",
+        "displayName": "Pitches Per Plate Appearance",
+        "abbreviation": "P/PA",
+        "displayValue": "3.60"
+       },
+       {
+        "name": "isolatedPower",
+        "displayName": "Isolated Power",
+        "abbreviation": "ISOP",
+        "displayValue": ".138"
+       },
+       {
+        "name": "walkToStrikeoutRatio",
+        "displayName": "Walk To Strikeout Ratio",
+        "abbreviation": "BB/K",
+        "displayValue": "0.10"
+       },
+       {
+        "name": "walksPerPlateAppearance",
+        "displayName": "Walks Per Plate Appearance",
+        "abbreviation": "BB/PA",
+        "displayValue": ".033"
+       },
+       {
+        "name": "secondaryAvgMinusBA",
+        "displayName": "Secondary Average Minus Batting Average",
+        "abbreviation": "SECMBA",
+        "displayValue": ".000"
+       },
+       {
+        "name": "runsProduced",
+        "displayName": "Runs Produced",
+        "abbreviation": "RP",
+        "displayValue": "3.0"
+       },
+       {
+        "name": "runsRatio",
+        "displayName": "Runs Ratio",
+        "abbreviation": "RR",
+        "displayValue": "0.5"
+       },
+       {
+        "name": "patienceRatio",
+        "displayName": "Patience Ratio",
+        "abbreviation": "PR",
+        "displayValue": "0.4"
+       },
+       {
+        "name": "BIPA",
+        "displayName": "Balls In Play Average",
+        "abbreviation": "BIPA",
+        "displayValue": "0.3"
+       },
+       {
+        "name": "MLBRating",
+        "displayName": "MLB Rating",
+        "abbreviation": "MLB",
+        "displayValue": "70.3"
+       },
+       {
+        "name": "offWARBR",
+        "displayName": "Offensive Wins Above Replacement",
+        "abbreviation": "OWAR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "WARBR",
+        "displayName": "Wins Above Replacement",
+        "abbreviation": "WAR",
+        "displayValue": "0.0"
+       }
+      ]
+     },
+     {
+      "name": "pitching",
+      "displayName": "Pitching",
+      "stats": [
+       {
+        "name": "gamesPlayed",
+        "displayName": "Games Played",
+        "abbreviation": "GP",
+        "displayValue": "1"
+       },
+       {
+        "name": "teamGamesPlayed",
+        "displayName": "Team Games Played",
+        "abbreviation": "G",
+        "displayValue": "1"
+       },
+       {
+        "name": "saves",
+        "displayName": "Saves",
+        "abbreviation": "SV",
+        "displayValue": "0"
+       },
+       {
+        "name": "groundBalls",
+        "displayName": "Ground Balls",
+        "abbreviation": "GB",
+        "displayValue": "5"
+       },
+       {
+        "name": "strikeouts",
+        "displayName": "Strikeouts",
+        "abbreviation": "K",
+        "displayValue": "12"
+       },
+       {
+        "name": "sacFlies",
+        "displayName": "Sacrifice Flies",
+        "abbreviation": "SF",
+        "displayValue": "0"
+       },
+       {
+        "name": "losses",
+        "displayName": "Losses",
+        "abbreviation": "L",
+        "displayValue": "0"
+       },
+       {
+        "name": "hits",
+        "displayName": "Hits",
+        "abbreviation": "H",
+        "displayValue": "4"
+       },
+       {
+        "name": "earnedRuns",
+        "displayName": "Earned runs",
+        "abbreviation": "ER",
+        "displayValue": "1"
+       },
+       {
+        "name": "battersHit",
+        "displayName": "Batters Hit",
+        "abbreviation": "BH",
+        "displayValue": "0"
+       },
+       {
+        "name": "walks",
+        "displayName": "Walks",
+        "abbreviation": "BB",
+        "displayValue": "0"
+       },
+       {
+        "name": "runs",
+        "displayName": "Runs",
+        "abbreviation": "R",
+        "displayValue": "1"
+       },
+       {
+        "name": "stolenBases",
+        "displayName": "Stolen Bases",
+        "abbreviation": "SB",
+        "displayValue": "0"
+       },
+       {
+        "name": "caughtStealing",
+        "displayName": "Caught Stealing",
+        "abbreviation": "CS",
+        "displayValue": "0"
+       },
+       {
+        "name": "sacBunts",
+        "displayName": "Sacrifice Bunts",
+        "abbreviation": "SH",
+        "displayValue": "0"
+       },
+       {
+        "name": "saveOpportunities",
+        "displayName": "Save Opportunities",
+        "abbreviation": "SVOP",
+        "displayValue": "1"
+       },
+       {
+        "name": "homeRuns",
+        "displayName": "Home Runs",
+        "abbreviation": "HR",
+        "displayValue": "0"
+       },
+       {
+        "name": "triples",
+        "displayName": "Triples",
+        "abbreviation": "3B",
+        "displayValue": "0"
+       },
+       {
+        "name": "finishes",
+        "displayName": "Finishes",
+        "abbreviation": "FIN",
+        "displayValue": "1"
+       },
+       {
+        "name": "balks",
+        "displayName": "Balks",
+        "abbreviation": "BK",
+        "displayValue": "0"
+       },
+       {
+        "name": "intentionalWalks",
+        "displayName": "Intentional Walks",
+        "abbreviation": "IBB",
+        "displayValue": "0"
+       },
+       {
+        "name": "flyBalls",
+        "displayName": "Fly Balls",
+        "abbreviation": "FB",
+        "displayValue": "14"
+       },
+       {
+        "name": "battersFaced",
+        "displayName": "Batters Faced",
+        "abbreviation": "TBF",
+        "displayValue": "31"
+       },
+       {
+        "name": "holds",
+        "displayName": "Holds",
+        "abbreviation": "HLD",
+        "displayValue": "0"
+       },
+       {
+        "name": "doubles",
+        "displayName": "Doubles",
+        "abbreviation": "2B",
+        "displayValue": "1"
+       },
+       {
+        "name": "wins",
+        "displayName": "Wins",
+        "abbreviation": "W",
+        "displayValue": "1"
+       },
+       {
+        "name": "completeGames",
+        "displayName": "Complete Games",
+        "abbreviation": "CG",
+        "displayValue": "0"
+       },
+       {
+        "name": "perfectGames",
+        "displayName": "Perfect Games",
+        "abbreviation": "PG",
+        "displayValue": "0"
+       },
+       {
+        "name": "wildPitches",
+        "displayName": "Wild Pitches",
+        "abbreviation": "WP",
+        "displayValue": "1"
+       },
+       {
+        "name": "RBIs",
+        "displayName": "Runs Batted In",
+        "abbreviation": "RBI",
+        "displayValue": "0"
+       },
+       {
+        "name": "thirdInnings",
+        "displayName": "Third Innings Pitched",
+        "abbreviation": "TIP",
+        "displayValue": "27"
+       },
+       {
+        "name": "teamEarnedRuns",
+        "displayName": "Earned Runs",
+        "abbreviation": "ER",
+        "displayValue": "1"
+       },
+       {
+        "name": "shutouts",
+        "displayName": "Shutouts",
+        "abbreviation": "SHO",
+        "displayValue": "0"
+       },
+       {
+        "name": "pickoffAttempts",
+        "displayName": "Pickoff Attempts",
+        "abbreviation": "POA",
+        "displayValue": "0"
+       },
+       {
+        "name": "pitches",
+        "displayName": "Pitches",
+        "abbreviation": "P",
+        "displayValue": "117"
+       },
+       {
+        "name": "runSupport",
+        "displayName": "Run Support",
+        "abbreviation": "RSUP",
+        "displayValue": "2.0"
+       },
+       {
+        "name": "catcherInterference",
+        "displayName": "Catcher Interference",
+        "abbreviation": "CI",
+        "displayValue": "0"
+       },
+       {
+        "name": "pitchesAsStarter",
+        "displayName": "Pitches As Starter",
+        "abbreviation": "PAS",
+        "displayValue": "67"
+       },
+       {
+        "name": "gamesStarted",
+        "displayName": "Games Started",
+        "abbreviation": "GS",
+        "displayValue": "1"
+       },
+       {
+        "name": "avgGameScore",
+        "displayName": "Game Score",
+        "abbreviation": "GSC",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "qualityStarts",
+        "displayName": "Quality Starts",
+        "abbreviation": "QS",
+        "displayValue": "0"
+       },
+       {
+        "name": "inheritedRunners",
+        "displayName": "Inherited Runners",
+        "abbreviation": "IR",
+        "displayValue": "1"
+       },
+       {
+        "name": "inheritedRunnersScored",
+        "displayName": "Inherited Runners Scored",
+        "abbreviation": "IRS",
+        "displayValue": "0"
+       },
+       {
+        "name": "playerRating",
+        "displayName": "Player Rating",
+        "abbreviation": "RTG",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "atBats",
+        "displayName": "At Bats",
+        "abbreviation": "AB",
+        "displayValue": "31"
+       },
+       {
+        "name": "opponentTotalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "5"
+       },
+       {
+        "name": "isQualified",
+        "displayName": "Is Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedSaves",
+        "displayName": "Is Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "fullInnings",
+        "displayName": "Full Innings",
+        "abbreviation": "FI",
+        "displayValue": "9"
+       },
+       {
+        "name": "partInnings",
+        "displayName": "Partial Innings",
+        "abbreviation": "PI",
+        "displayValue": "0"
+       },
+       {
+        "name": "blownSaves",
+        "displayName": "Blown Saves",
+        "abbreviation": "BLSV",
+        "displayValue": "1"
+       },
+       {
+        "name": "innings",
+        "displayName": "Innings pitched",
+        "abbreviation": "IP",
+        "displayValue": "9.0"
+       },
+       {
+        "name": "ERA",
+        "displayName": "Earned Run Average",
+        "abbreviation": "ERA",
+        "displayValue": "1.00"
+       },
+       {
+        "name": "WHIP",
+        "displayName": "Walks Plus Hits Per Inning Pitched",
+        "abbreviation": "WHIP",
+        "displayValue": "0.44"
+       },
+       {
+        "name": "winPct",
+        "displayName": "Win Percentage",
+        "abbreviation": "W%",
+        "displayValue": "1.000"
+       },
+       {
+        "name": "caughtStealingPct",
+        "displayName": "Caught Stealing Percentage",
+        "abbreviation": "CS%",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "groundToFlyRatio",
+        "displayName": "Ground To Fly Ball Ratio",
+        "abbreviation": "G/F",
+        "displayValue": "0.4"
+       },
+       {
+        "name": "pitchesPerStart",
+        "displayName": "Pitches Per Start",
+        "abbreviation": "P/S",
+        "displayValue": "67.0"
+       },
+       {
+        "name": "pitchesPerInning",
+        "displayName": "Pitches Per Inning",
+        "abbreviation": "P/I",
+        "displayValue": "13.0"
+       },
+       {
+        "name": "pitchesPerPlateAppearance",
+        "displayName": "Pitches Per Plate Appearance",
+        "abbreviation": "P/PA",
+        "displayValue": "3.8"
+       },
+       {
+        "name": "runSupportAvg",
+        "displayName": "Run Support Average",
+        "abbreviation": "RSA",
+        "displayValue": "2.0"
+       },
+       {
+        "name": "opponentAvg",
+        "displayName": "Opponent Batting Average",
+        "abbreviation": "OBA",
+        "displayValue": ".129"
+       },
+       {
+        "name": "opponentSlugAvg",
+        "displayName": "Opponent's Slugging pct.",
+        "abbreviation": "OSLUG",
+        "displayValue": ".161"
+       },
+       {
+        "name": "opponentOnBasePct",
+        "displayName": "Opponent's On-base pct.",
+        "abbreviation": "OOBP",
+        "displayValue": ".129"
+       },
+       {
+        "name": "opponentOPS",
+        "displayName": "Opponent's OPB Pct + SLG Pct",
+        "abbreviation": "OOPS",
+        "displayValue": ".290"
+       },
+       {
+        "name": "savePct",
+        "displayName": "Save Percentage",
+        "abbreviation": "SV%",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "strikeoutsPerNineInnings",
+        "displayName": "Strikeouts Per 9 Innings",
+        "abbreviation": "K/9",
+        "displayValue": "12.0"
+       },
+       {
+        "name": "strikeoutToWalkRatio",
+        "displayName": "Strikeout To Walk Ratio",
+        "abbreviation": "K/BB",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "toughLosses",
+        "displayName": "Tough Losses",
+        "abbreviation": "TL",
+        "displayValue": "0"
+       },
+       {
+        "name": "cheapWins",
+        "displayName": "Cheap Wins",
+        "abbreviation": "CW",
+        "displayValue": "0"
+       },
+       {
+        "name": "saveOpportunitiesPerWin",
+        "displayName": "Save Opportunities Per Win",
+        "abbreviation": "SVOP/W",
+        "displayValue": "1.0"
+       },
+       {
+        "name": "BIPA",
+        "displayName": "Balls In Play Average",
+        "abbreviation": "BIPA",
+        "displayValue": "0.211"
+       },
+       {
+        "name": "totalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "5.000"
+       },
+       {
+        "name": "pitchCount",
+        "displayName": "Pitch Count",
+        "abbreviation": "PC",
+        "displayValue": "117"
+       },
+       {
+        "name": "strikes",
+        "displayName": "Strikes",
+        "abbreviation": "S",
+        "displayValue": "80"
+       },
+       {
+        "name": "strikePitchRatio",
+        "displayName": "Strike To Pitch Ratio",
+        "abbreviation": "S/P",
+        "displayValue": "0.7"
+       },
+       {
+        "name": "WARBR",
+        "displayName": "Wins Above Replacement",
+        "abbreviation": "WAR",
+        "displayValue": "0.0"
+       }
+      ]
+     },
+     {
+      "name": "fielding",
+      "displayName": "Fielding",
+      "stats": [
+       {
+        "name": "gamesPlayed",
+        "displayName": "Games Played",
+        "abbreviation": "GP",
+        "displayValue": "1"
+       },
+       {
+        "name": "teamGamesPlayed",
+        "displayName": "Team Games Played",
+        "abbreviation": "G",
+        "displayValue": "1"
+       },
+       {
+        "name": "doublePlays",
+        "displayName": "Double Plays",
+        "abbreviation": "DP",
+        "displayValue": "0"
+       },
+       {
+        "name": "opportunities",
+        "displayName": "Opportunities",
+        "abbreviation": "OPP",
+        "displayValue": "0"
+       },
+       {
+        "name": "errors",
+        "displayName": "Errors",
+        "abbreviation": "E",
+        "displayValue": "0"
+       },
+       {
+        "name": "passedBalls",
+        "displayName": "Passed Balls",
+        "abbreviation": "PB",
+        "displayValue": "0"
+       },
+       {
+        "name": "assists",
+        "displayName": "Assists",
+        "abbreviation": "A",
+        "displayValue": "4"
+       },
+       {
+        "name": "outfieldAssists",
+        "displayName": "Outfield Assists",
+        "abbreviation": "OA",
+        "displayValue": "0"
+       },
+       {
+        "name": "pickoffs",
+        "displayName": "Pickoffs",
+        "abbreviation": "PO",
+        "displayValue": "0"
+       },
+       {
+        "name": "putouts",
+        "displayName": "Putouts",
+        "abbreviation": "PO",
+        "displayValue": "27"
+       },
+       {
+        "name": "outsOnField",
+        "displayName": "Outs On Field",
+        "abbreviation": "OOF",
+        "displayValue": "27"
+       },
+       {
+        "name": "triplePlays",
+        "displayName": "TP",
+        "abbreviation": "TP",
+        "displayValue": "0"
+       },
+       {
+        "name": "ballsInZone",
+        "displayName": "Balls In Zone",
+        "abbreviation": "BIZ",
+        "displayValue": "0"
+       },
+       {
+        "name": "extraBases",
+        "displayName": "Extra Bases",
+        "abbreviation": "XB",
+        "displayValue": "0"
+       },
+       {
+        "name": "outsMade",
+        "displayName": "Outs Made",
+        "abbreviation": "OM",
+        "displayValue": "0"
+       },
+       {
+        "name": "hits",
+        "displayName": "Hits",
+        "abbreviation": "H",
+        "displayValue": "0"
+       },
+       {
+        "name": "totalBases",
+        "displayName": "Total Bases",
+        "abbreviation": "TB",
+        "displayValue": "0"
+       },
+       {
+        "name": "gamesStarted",
+        "displayName": "Games Started",
+        "abbreviation": "GS",
+        "displayValue": "0"
+       },
+       {
+        "name": "catcherThirdInningsPlayed",
+        "displayName": "Third Innings Played",
+        "abbreviation": "TIP",
+        "displayValue": "27.0"
+       },
+       {
+        "name": "catcherCaughtStealing",
+        "displayName": "Caught Stealing",
+        "abbreviation": "CS",
+        "displayValue": "0"
+       },
+       {
+        "name": "catcherStolenBasesAllowed",
+        "displayName": "Stolen Bases Allowed",
+        "abbreviation": "SBA",
+        "displayValue": "0"
+       },
+       {
+        "name": "catcherEarnedRuns",
+        "displayName": "Earned Runs",
+        "abbreviation": "ER",
+        "displayValue": "0"
+       },
+       {
+        "name": "isQualified",
+        "displayName": "Qualified",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedCatcher",
+        "displayName": "Qualified Catcher",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "isQualifiedPitcher",
+        "displayName": "Qualified Pitcher",
+        "abbreviation": "QUAL",
+        "displayValue": "1"
+       },
+       {
+        "name": "successfulChances",
+        "displayName": "Successful Chances",
+        "abbreviation": "SC",
+        "displayValue": "0"
+       },
+       {
+        "name": "totalChances",
+        "displayName": "Total Chances",
+        "abbreviation": "TC",
+        "displayValue": "0"
+       },
+       {
+        "name": "fullInningsPlayed",
+        "displayName": "Full Innings",
+        "abbreviation": "FIP",
+        "displayValue": "0"
+       },
+       {
+        "name": "partInningsPlayed",
+        "displayName": "Part Innings Played",
+        "abbreviation": "PIP",
+        "displayValue": "0"
+       },
+       {
+        "name": "fieldingPct",
+        "displayName": "Fielding Percentage",
+        "abbreviation": "FP",
+        "displayValue": "0.000"
+       },
+       {
+        "name": "rangeFactor",
+        "displayName": "Range Factor",
+        "abbreviation": "RF",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "zoneRating",
+        "displayName": "Zone Rating",
+        "abbreviation": "ZR",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "catcherCaughtStealingPct",
+        "displayName": "Caught Stealing Percentage",
+        "abbreviation": "CS%",
+        "displayValue": "0.000"
+       },
+       {
+        "name": "catcherERA",
+        "displayName": "Earned Run Average",
+        "abbreviation": "ERA",
+        "displayValue": "0.0"
+       },
+       {
+        "name": "defWARBR",
+        "displayName": "Defensive Wins Above Replacement",
+        "abbreviation": "DWAR",
+        "displayValue": "0.0"
+       }
+      ]
+     },
+     {
+      "name": "records",
+      "displayName": "Records",
+      "stats": []
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "team": {
+     "id": "11",
+     "displayName": "Athletics",
+     "abbreviation": "ATH"
+    },
+    "statistics": [
+     {
+      "type": "batting",
+      "names": [
+       "H-AB",
+       "AB",
+       "R",
+       "H",
+       "RBI",
+       "HR",
+       "BB",
+       "K",
+       "#P",
+       "AVG",
+       "OBP",
+       "SLG"
+      ],
+      "keys": [
+       "hits-atBats",
+       "atBats",
+       "runs",
+       "hits",
+       "RBIs",
+       "homeRuns",
+       "walks",
+       "strikeouts",
+       "pitches",
+       "avg",
+       "onBasePct",
+       "slugAvg"
+      ],
+      "labels": [
+       "H-AB",
+       "AB",
+       "R",
+       "H",
+       "RBI",
+       "HR",
+       "BB",
+       "K",
+       "#P",
+       "AVG",
+       "OBP",
+       "SLG"
+      ],
+      "totals": [
+       "4-31",
+       "31",
+       "1",
+       "4",
+       "0",
+       "0",
+       "0",
+       "12",
+       "117",
+       "",
+       "",
+       ""
+      ],
+      "athletes": [
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-4",
+         "4",
+         "1",
+         "1",
+         "0",
+         "0",
+         "0",
+         "3",
+         "17",
+         ".275",
+         ".358",
+         ".396"
+        ],
+        "batOrder": 1,
+        "athlete": {
+         "id": "5080756",
+         "displayName": "Henry Bolte",
+         "shortName": "H. Bolte",
+         "position": {
+          "name": "Center Field",
+          "displayName": "Center Fielder",
+          "abbreviation": "CF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-4",
+         "4",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "1",
+         "13",
+         ".267",
+         ".315",
+         ".369"
+        ],
+        "batOrder": 2,
+        "athlete": {
+         "id": "33900",
+         "displayName": "Jeff McNeil",
+         "shortName": "J. McNeil",
+         "position": {
+          "name": "Second Base",
+          "displayName": "Second Baseman",
+          "abbreviation": "2B"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-4",
+         "4",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "1",
+         "18",
+         ".266",
+         ".333",
+         ".495"
+        ],
+        "batOrder": 3,
+        "athlete": {
+         "id": "42598",
+         "displayName": "Shea Langeliers",
+         "shortName": "S. Langeliers",
+         "position": {
+          "name": "Catcher",
+          "displayName": "Catcher",
+          "abbreviation": "C"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-4",
+         "4",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "2",
+         "18",
+         ".228",
+         ".318",
+         ".384"
+        ],
+        "batOrder": 4,
+        "athlete": {
+         "id": "4917919",
+         "displayName": "Lawrence Butler",
+         "shortName": "L. Butler",
+         "position": {
+          "name": "Right Field",
+          "displayName": "Right Fielder",
+          "abbreviation": "RF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-3",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "12",
+         ".250",
+         ".316",
+         ".457"
+        ],
+        "batOrder": 5,
+        "athlete": {
+         "id": "4414531",
+         "displayName": "Zack Gelof",
+         "shortName": "Z. Gelof",
+         "position": {
+          "name": "Third Base",
+          "displayName": "Third Baseman",
+          "abbreviation": "3B"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": true,
+        "stats": [
+         "0-2",
+         "2",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "7",
+         ".269",
+         ".372",
+         ".453"
+        ],
+        "batOrder": 6,
+        "athlete": {
+         "id": "37232",
+         "displayName": "Donovan Walton",
+         "shortName": "D. Walton",
+         "position": {
+          "name": "Second Base",
+          "displayName": "Second Baseman",
+          "abbreviation": "2B"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "stats": [
+         "0-1",
+         "1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "2",
+         ".247",
+         ".263",
+         ".315"
+        ],
+        "batOrder": 6,
+        "athlete": {
+         "id": "4923961",
+         "displayName": "Tommy White",
+         "shortName": "T. White",
+         "position": {
+          "name": "First Base",
+          "displayName": "First Baseman",
+          "abbreviation": "1B"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-3",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "12",
+         ".255",
+         ".323",
+         ".391"
+        ],
+        "batOrder": 7,
+        "athlete": {
+         "id": "41595",
+         "displayName": "Carlos Cortes",
+         "shortName": "C. Cortes",
+         "position": {
+          "name": "Right Field",
+          "displayName": "Right Fielder",
+          "abbreviation": "RF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-3",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "9",
+         ".207",
+         ".264",
+         ".375"
+        ],
+        "batOrder": 8,
+        "athlete": {
+         "id": "33842",
+         "displayName": "Jonah Heim",
+         "shortName": "J. Heim",
+         "position": {
+          "name": "Catcher",
+          "displayName": "Catcher",
+          "abbreviation": "C"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-3",
+         "3",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "1",
+         "9",
+         ".260",
+         ".298",
+         ".423"
+        ],
+        "batOrder": 9,
+        "athlete": {
+         "id": "4424289",
+         "displayName": "Alika Williams",
+         "shortName": "A. Williams",
+         "position": {
+          "name": "Shortstop",
+          "displayName": "Shortstop",
+          "abbreviation": "SS"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "type": "pitching",
+      "names": [
+       "IP",
+       "H",
+       "R",
+       "ER",
+       "BB",
+       "K",
+       "HR",
+       "PC-ST",
+       "ERA",
+       "PC"
+      ],
+      "keys": [
+       "fullInnings.partInnings",
+       "hits",
+       "runs",
+       "earnedRuns",
+       "walks",
+       "strikeouts",
+       "homeRuns",
+       "pitches-strikes",
+       "ERA",
+       "pitches"
+      ],
+      "labels": [
+       "IP",
+       "H",
+       "R",
+       "ER",
+       "BB",
+       "K",
+       "HR",
+       "PC-ST",
+       "ERA",
+       "PC"
+      ],
+      "totals": [
+       "8.0",
+       "6",
+       "2",
+       "1",
+       "1",
+       "10",
+       "1",
+       "108-71",
+       "",
+       "108"
+      ],
+      "athletes": [
+       {
+        "active": false,
+        "starter": true,
+        "stats": [
+         "6.2",
+         "4",
+         "1",
+         "0",
+         "1",
+         "8",
+         "0",
+         "83-53",
+         "6.14",
+         "83"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "4418686",
+         "displayName": "Jack Perkins",
+         "shortName": "J. Perkins",
+         "position": {
+          "name": "Starting Pitcher",
+          "displayName": "Starting Pitcher",
+          "abbreviation": "SP"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "stats": [
+         "0.1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "0",
+         "3-3",
+         "3.29",
+         "3"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "40949",
+         "displayName": "Luis Medina",
+         "shortName": "L. Medina",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "stats": [
+         "1.0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "1",
+         "0",
+         "19-12",
+         "3.38",
+         "19"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "41364",
+         "displayName": "Hogan Harris",
+         "shortName": "H. Harris",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "stats": [
+         "0.0",
+         "1",
+         "1",
+         "1",
+         "0",
+         "0",
+         "1",
+         "3-3",
+         "4.14",
+         "3"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "42211",
+         "displayName": "Elvis Alvarado",
+         "shortName": "E. Alvarado",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "30",
+     "displayName": "Tampa Bay Rays",
+     "abbreviation": "TB"
+    },
+    "statistics": [
+     {
+      "type": "batting",
+      "names": [
+       "H-AB",
+       "AB",
+       "R",
+       "H",
+       "RBI",
+       "HR",
+       "BB",
+       "K",
+       "#P",
+       "AVG",
+       "OBP",
+       "SLG"
+      ],
+      "keys": [
+       "hits-atBats",
+       "atBats",
+       "runs",
+       "hits",
+       "RBIs",
+       "homeRuns",
+       "walks",
+       "strikeouts",
+       "pitches",
+       "avg",
+       "onBasePct",
+       "slugAvg"
+      ],
+      "labels": [
+       "H-AB",
+       "AB",
+       "R",
+       "H",
+       "RBI",
+       "HR",
+       "BB",
+       "K",
+       "#P",
+       "AVG",
+       "OBP",
+       "SLG"
+      ],
+      "totals": [
+       "6-29",
+       "29",
+       "2",
+       "6",
+       "1",
+       "1",
+       "1",
+       "10",
+       "108",
+       "",
+       "",
+       ""
+      ],
+      "athletes": [
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-4",
+         "4",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "18",
+         ".299",
+         ".364",
+         ".460"
+        ],
+        "batOrder": 1,
+        "athlete": {
+         "id": "33481",
+         "displayName": "Yandy Diaz",
+         "shortName": "Y. Diaz",
+         "position": {
+          "name": "Designated Hitter",
+          "displayName": "Designated Hitter",
+          "abbreviation": "DH"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-4",
+         "4",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "2",
+         "18",
+         ".278",
+         ".361",
+         ".436"
+        ],
+        "batOrder": 2,
+        "athlete": {
+         "id": "40810",
+         "displayName": "Jonathan Aranda",
+         "shortName": "J. Aranda",
+         "position": {
+          "name": "First Base",
+          "displayName": "First Baseman",
+          "abbreviation": "1B"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-4",
+         "4",
+         "1",
+         "1",
+         "1",
+         "1",
+         "0",
+         "2",
+         "16",
+         ".279",
+         ".363",
+         ".535"
+        ],
+        "batOrder": 3,
+        "athlete": {
+         "id": "4905921",
+         "displayName": "Junior Caminero",
+         "shortName": "J. Caminero",
+         "position": {
+          "name": "Third Base",
+          "displayName": "Third Baseman",
+          "abbreviation": "3B"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": true,
+        "stats": [
+         "0-2",
+         "2",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "1",
+         "12",
+         ".284",
+         ".367",
+         ".440"
+        ],
+        "batOrder": 4,
+        "athlete": {
+         "id": "4725251",
+         "displayName": "Liam Hicks",
+         "shortName": "L. Hicks",
+         "position": {
+          "name": "Catcher",
+          "displayName": "Catcher",
+          "abbreviation": "C"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "stats": [
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         ".263",
+         ".295",
+         ".416"
+        ],
+        "batOrder": 4,
+        "athlete": {
+         "id": "5005912",
+         "displayName": "Jonny DeLuca",
+         "shortName": "J. DeLuca",
+         "position": {
+          "name": "Right Field",
+          "displayName": "Right Fielder",
+          "abbreviation": "RF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-3",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "4",
+         ".257",
+         ".326",
+         ".510"
+        ],
+        "batOrder": 5,
+        "athlete": {
+         "id": "4917849",
+         "displayName": "Victor Mesa Jr.",
+         "shortName": "V. Mesa Jr.",
+         "position": {
+          "name": "Right Field",
+          "displayName": "Right Fielder",
+          "abbreviation": "RF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "3-3",
+         "3",
+         "1",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "7",
+         ".308",
+         ".337",
+         ".359"
+        ],
+        "batOrder": 6,
+        "athlete": {
+         "id": "4679983",
+         "displayName": "Chandler Simpson",
+         "shortName": "C. Simpson",
+         "position": {
+          "name": "Left Field",
+          "displayName": "Left Fielder",
+          "abbreviation": "LF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "0-3",
+         "3",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "6",
+         ".233",
+         ".327",
+         ".376"
+        ],
+        "batOrder": 7,
+        "athlete": {
+         "id": "41359",
+         "displayName": "Richie Palacios",
+         "shortName": "R. Palacios",
+         "position": {
+          "name": "Second Base",
+          "displayName": "Second Baseman",
+          "abbreviation": "2B"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "stats": [
+         "1-3",
+         "3",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "2",
+         "12",
+         ".209",
+         ".255",
+         ".326"
+        ],
+        "batOrder": 8,
+        "athlete": {
+         "id": "33832",
+         "displayName": "Jorge Mateo",
+         "shortName": "J. Mateo",
+         "position": {
+          "name": "Shortstop",
+          "displayName": "Shortstop",
+          "abbreviation": "SS"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": true,
+        "stats": [
+         "0-2",
+         "2",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "11",
+         ".201",
+         ".283",
+         ".341"
+        ],
+        "batOrder": 9,
+        "athlete": {
+         "id": "35578",
+         "displayName": "Cedric Mullins",
+         "shortName": "C. Mullins",
+         "position": {
+          "name": "Center Field",
+          "displayName": "Center Fielder",
+          "abbreviation": "CF"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "stats": [
+         "0-1",
+         "1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "4",
+         ".263",
+         ".309",
+         ".371"
+        ],
+        "batOrder": 9,
+        "athlete": {
+         "id": "41674",
+         "displayName": "Nick Fortes",
+         "shortName": "N. Fortes",
+         "position": {
+          "name": "Catcher",
+          "displayName": "Catcher",
+          "abbreviation": "C"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "type": "pitching",
+      "names": [
+       "IP",
+       "H",
+       "R",
+       "ER",
+       "BB",
+       "K",
+       "HR",
+       "PC-ST",
+       "ERA",
+       "PC"
+      ],
+      "keys": [
+       "fullInnings.partInnings",
+       "hits",
+       "runs",
+       "earnedRuns",
+       "walks",
+       "strikeouts",
+       "homeRuns",
+       "pitches-strikes",
+       "ERA",
+       "pitches"
+      ],
+      "labels": [
+       "IP",
+       "H",
+       "R",
+       "ER",
+       "BB",
+       "K",
+       "HR",
+       "PC-ST",
+       "ERA",
+       "PC"
+      ],
+      "totals": [
+       "9.0",
+       "4",
+       "1",
+       "1",
+       "0",
+       "12",
+       "0",
+       "117-80",
+       "",
+       "117"
+      ],
+      "athletes": [
+       {
+        "active": false,
+        "starter": true,
+        "stats": [
+         "5.0",
+         "2",
+         "0",
+         "0",
+         "0",
+         "7",
+         "0",
+         "67-46",
+         "3.80",
+         "67"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "42604",
+         "displayName": "Griffin Jax",
+         "shortName": "G. Jax",
+         "position": {
+          "name": "Starting Pitcher",
+          "displayName": "Starting Pitcher",
+          "abbreviation": "SP"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "stats": [
+         "0.2",
+         "2",
+         "1",
+         "1",
+         "0",
+         "1",
+         "0",
+         "16-12",
+         "6.00",
+         "16"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "4742411",
+         "displayName": "Ty Johnson",
+         "shortName": "T. Johnson",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "stats": [
+         "1.1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "0",
+         "15-10",
+         "2.19",
+         "15"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "2560565",
+         "displayName": "Cam Booser",
+         "shortName": "C. Booser",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "stats": [
+         "1.0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "3",
+         "0",
+         "12-9",
+         "2.48",
+         "12"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "5001153",
+         "displayName": "Kevin Kelly",
+         "shortName": "K. Kelly",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": false,
+        "stats": [
+         "1.0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "7-3",
+         "1.52",
+         "7"
+        ],
+        "batOrder": 0,
+        "athlete": {
+         "id": "40884",
+         "displayName": "Bryan Baker",
+         "shortName": "B. Baker",
+         "position": {
+          "name": "Relief Pitcher",
+          "displayName": "Relief Pitcher",
+          "abbreviation": "RP"
+         }
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "gameInfo": {
+  "venue": {
+   "fullName": "Tropicana Field",
+   "address": {
+    "city": "St. Petersburg",
+    "state": "Florida",
+    "zipCode": "33705"
+   }
+  },
+  "attendance": 16102
+ },
+ "plays": [
+  {
+   "id": "4018169430000000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 1st inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430001010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Henry Bolte",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430001040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430001050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430001990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Bolte struck out looking.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430002010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Jeff McNeil",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430002990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "McNeil struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430003010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Shea Langeliers",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430003030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430003050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430003990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Langeliers grounded out to third. Tampa Bay Rays challenged: call on the field was overturned.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430099990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 1st inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Mid",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430100000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 1st inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430101010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Yandy Diaz",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430101020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430101030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430101050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 3",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430101990057",
+   "sequenceNumber": "9",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Díaz struck out looking.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430102010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Jonathan Aranda",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430102020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430102990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Aranda singled to right.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430103010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Junior Caminero",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430103020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430103030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430103990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Caminero flied out to center.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430104010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Liam Hicks",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430104020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430104020298",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Aranda to second on wild pitch by Perkins.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430104990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Hicks flied out to left.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430199990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 1st inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "End",
+    "number": 1,
+    "displayValue": "1st Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430200000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 2nd inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430201010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Lawrence Butler",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430201020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430201990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Butler struck out looking.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430202010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Zack Gelof",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430202020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430202990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Gelof grounded out to shortstop.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430203010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Donovan Walton",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430203990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Walton struck out looking.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Top",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430299990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 2nd inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Mid",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430300000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 2nd inning",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430301010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Victor Mesa Jr.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430301990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mesa Jr. grounded out to first.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430302010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Chandler Simpson",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430302020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430302990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Simpson doubled to right.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430303010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Richie Palacios",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430303990057",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Palacios grounded out to first, Simpson to third.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430304010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Jorge Mateo",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430304030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430304040298",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Simpson scored on a passed ball by Heim.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430304050005",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430304070005",
+   "sequenceNumber": "9",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 6 : Ball 3",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430304990057",
+   "sequenceNumber": "11",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mateo struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430399990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 2nd inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 2,
+    "displayValue": "2nd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430400000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 3rd inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430401010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Carlos Cortes",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430401990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Cortes flied out to center.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430402010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Jonah Heim",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430402990057",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Heim fouled out to third.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430403010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Alika Williams",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430403040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430403990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Williams doubled to left.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430404010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Henry Bolte",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430404040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430404990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Bolte struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430499990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 3rd inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430500000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 3rd inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430501010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Cedric Mullins",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430501030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430501050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430501990057",
+   "sequenceNumber": "9",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mullins struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430502010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Yandy Diaz",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430502990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Díaz grounded out to third.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430503010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Jonathan Aranda",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430503020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430503990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Aranda struck out looking. Tampa Bay Rays challenged: call on the field was upheld.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430599990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 3rd inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 3,
+    "displayValue": "3rd Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430600000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 4th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430601010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Jeff McNeil",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430601030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430601050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430601990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "McNeil lined out to center.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430602010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Shea Langeliers",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430602990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Langeliers singled to right.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430603010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Lawrence Butler",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430603040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430603050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430603060005",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 5 : Ball 3",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430603990057",
+   "sequenceNumber": "8",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Butler struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430604010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Zack Gelof",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430604020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430604050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430604990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Gelof struck out looking.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430699990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 4th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430700000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 4th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430701010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Junior Caminero",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430701020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430701040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430701060005",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 5 : Ball 3",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430701990057",
+   "sequenceNumber": "9",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Caminero struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430702010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Liam Hicks",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430702020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430702050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430702990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Hicks struck out looking.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430703010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Victor Mesa Jr.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430703990057",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mesa Jr. grounded out to shortstop.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430799990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 4th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 4,
+    "displayValue": "4th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430800000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 5th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430801010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Donovan Walton",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430801040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430801990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Walton lined out to left.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169430802010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Carlos Cortes",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430802030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430802040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430802050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 3",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430802990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Cortes grounded out to second.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430803010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Griffin Jax pitches to Jonah Heim",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430803020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430803990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Heim flied out to center.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430899990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 5th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430900000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 5th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430901010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Chandler Simpson",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430901020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430901990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Simpson singled to left.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169430902010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Richie Palacios",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430902020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430902990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Palacios grounded into double play, second to shortstop to first, Simpson out at second.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169430903010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Jorge Mateo",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430903990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mateo struck out swinging.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169430999990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 5th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 5,
+    "displayValue": "5th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431000000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 6th inning",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431001001157",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Johnson relieved Jax",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431001010001",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Ty Johnson pitches to Alika Williams",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431001990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Williams lined out to left.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431002010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Ty Johnson pitches to Henry Bolte",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431002040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431002990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Bolte singled to left.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431003010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Ty Johnson pitches to Jeff McNeil",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431003990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "McNeil singled to right, Bolte to third.",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431004010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Ty Johnson pitches to Shea Langeliers",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431004020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431004050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431004050398",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Bolte scored on Johnson wild pitch, McNeil to second.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431004060005",
+   "sequenceNumber": "8",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 5 : Ball 3",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431004990057",
+   "sequenceNumber": "11",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Langeliers struck out looking.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431005001157",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Booser relieved Johnson",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431005010001",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Cam Booser pitches to Lawrence Butler",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431005030005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431005040005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431005990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Butler flied out to right.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431099990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 6th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431100000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 6th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431101010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Cedric Mullins",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431101040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431101990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mullins grounded out to second.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431102010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Yandy Diaz",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431102020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431102030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431102990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Díaz grounded out to second.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431103010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Jonathan Aranda",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431103020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431103990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Aranda lined out to shortstop.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431199990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 6th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 6,
+    "displayValue": "6th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431200000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 7th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431201010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Cam Booser pitches to Zack Gelof",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431201020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431201990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Gelof flied out to center.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431202000757",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "White hit for Walton",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431202010001",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Cam Booser pitches to Tommy White",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431202020005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431202990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "White grounded out to shortstop.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431203010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Cam Booser pitches to Carlos Cortes",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431203040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431203990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Cortes struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431299990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 7th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431300000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 7th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431301000357",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "McNeil at second base.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431301000757",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "White at first base.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431301010001",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Junior Caminero",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431301990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Caminero struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431302010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Liam Hicks",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431302020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431302040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431302050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 3",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431302060005",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 5 : Ball 4",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431302990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Hicks walked.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431303010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Victor Mesa Jr.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431303990057",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mesa Jr. flied out to center.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431304010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Jack Perkins pitches to Chandler Simpson",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431304990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Simpson reached on infield single to shortstop, Hicks to second.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431305000557",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "DeLuca ran for Hicks",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431305001157",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Medina relieved Perkins",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431305010001",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Luis Medina pitches to Richie Palacios",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431305990057",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Palacios struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431399990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 7th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 7,
+    "displayValue": "7th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431400000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 8th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431401000557",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "DeLuca in center field.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431401001057",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Fortes catching.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431401001157",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Kelly relieved Booser",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431401010001",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Kevin Kelly pitches to Jonah Heim",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431401040005",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431401050005",
+   "sequenceNumber": "8",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431401990057",
+   "sequenceNumber": "10",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Heim struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431402010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Kevin Kelly pitches to Alika Williams",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431402990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Williams struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431403010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Kevin Kelly pitches to Henry Bolte",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431403020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431403990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Bolte struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431499990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 8th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431500000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 8th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431501001157",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Harris relieved Medina",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431501010001",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Hogan Harris pitches to Jorge Mateo",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431501990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mateo reached on infield single to first. Tampa Bay Rays challenged: call on the field was overturned.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431502010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Hogan Harris pitches to Nick Fortes",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431502030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431502040005",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 3 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431502990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Fortes popped out to shortstop.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431503010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Hogan Harris pitches to Yandy Diaz",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431503030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431503050005",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 4 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431503050298",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Mateo stole second.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431503990057",
+   "sequenceNumber": "10",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Díaz flied out to center, Mateo to third.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431504010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Hogan Harris pitches to Jonathan Aranda",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431504020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431504060005",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 5 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431504070005",
+   "sequenceNumber": "7",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 6 : Ball 3",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431504990057",
+   "sequenceNumber": "9",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Aranda struck out swinging.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431599990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "End of the 8th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "End",
+    "number": 8,
+    "displayValue": "8th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431600000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Top of the 9th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431601001157",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Baker relieved Kelly",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431601010001",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Bryan Baker pitches to Jeff McNeil",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431601020005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431601990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "McNeil flied out to right.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 1
+  },
+  {
+   "id": "4018169431602010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Bryan Baker pitches to Shea Langeliers",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431602020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431602990057",
+   "sequenceNumber": "4",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Langeliers lined out to left.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 2
+  },
+  {
+   "id": "4018169431603010001",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Bryan Baker pitches to Lawrence Butler",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431603020005",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 1 : Ball 1",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431603030005",
+   "sequenceNumber": "3",
+   "type": {
+    "id": "5",
+    "text": "Ball",
+    "abbreviation": "B",
+    "alternativeText": "Walk",
+    "type": "ball"
+   },
+   "text": "Pitch 2 : Ball 2",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431603990057",
+   "sequenceNumber": "5",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Butler flied out to right.",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Top",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 3
+  },
+  {
+   "id": "4018169431699990058",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "58",
+    "text": "End Inning",
+    "type": "end-inning"
+   },
+   "text": "Middle of the 9th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Mid",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431700000059",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "59",
+    "text": "Start Inning",
+    "type": "start-inning"
+   },
+   "text": "Bottom of the 9th inning",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431701001157",
+   "sequenceNumber": "1",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Alvarado relieved Harris",
+   "awayScore": 1,
+   "homeScore": 1,
+   "period": {
+    "type": "Bottom",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "11"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431701010001",
+   "sequenceNumber": "2",
+   "type": {
+    "id": "1",
+    "text": "Start Batter/Pitcher",
+    "alternativeText": "Now at bat",
+    "type": "start-batterpitcher"
+   },
+   "text": "Elvis Alvarado pitches to Junior Caminero",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "type": "Bottom",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  },
+  {
+   "id": "4018169431701990057",
+   "sequenceNumber": "6",
+   "type": {
+    "id": "57",
+    "text": "Play Result",
+    "type": "play-result"
+   },
+   "text": "Caminero homered to right (345 feet).",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "type": "Bottom",
+    "number": 9,
+    "displayValue": "9th Inning"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "30"
+   },
+   "outs": 0
+  }
+ ],
+ "article": {
+  "headline": "Junior Caminero's 2nd walk-off homer in 4 games gives the Rays a 2-1 win over the Athletics",
+  "story": "ST. PETERSBURG, Fla. -- — <a href=\"http://www.espn.com/mlb/player/_/id/4905921/junior-caminero\">Junior Caminero</a> hit his second game-ending homer in four games, <a href=\"https://x.com/MLB/status/2100026102282424697\">an opposite-field liner</a> leading off the ninth inning that gave the <a href=\"http://www.espn.com/mlb/team/_/name/tb/tampa-bay-rays\">Tampa Bay Rays</a> a 2-1 victory over the Athletics on Tuesday night.\n\n\r\n              Caminero hit the third pitch from <a href=\"http://www.espn.com/mlb/player/_/id/42211/elvis-alvarado\">Elvis Alvarado</a> (5-4) just inside the foul pole in right. It was the AL-leading 41st homer this season for 23-year-old, who hit his first career walk-off homer to beat Houston on Friday.\n\n\r\n              <a href=\"http://www.espn.com/mlb/player/_/id/40884/bryan-baker\">Bryan Baker</a> (3-2) pitched a perfect ninth for the Rays, who’ve won four in a row an"
+ },
+ "pickcenter": [
+  {
+   "provider": {
+    "name": "TestBook"
+   },
+   "details": "CLE -3.5",
+   "spread": -3.5,
+   "overUnder": 228.5
+  }
+ ],
+ "odds": [
+  {
+   "details": "CLE -3.5"
+  }
+ ],
+ "againstTheSpread": [
+  {
+   "records": [
+    {
+     "summary": "10-5"
+    }
+   ]
+  }
+ ],
+ "predictor": {
+  "homeTeam": {
+   "gameProjection": "60"
+  }
+ }
+}

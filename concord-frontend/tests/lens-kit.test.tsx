@@ -166,3 +166,9 @@ describe('lensCall envelope', () => {
     expect(unwrapLensResponse(undefined)).toMatchObject({ ok: false });
   });
 });
+
+it('the names lens-kit.css hides behind an open dialog are the ones the phone bar and help button use', async () => {
+  const fs = await import('node:fs'); const path = await import('node:path'); const read = (f: string) => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
+  const css = read('components/lens-kit/lens-kit.css'); expect(css).toContain('nav[aria-label="Mobile navigation"]'); expect(css).toContain('button.fixed[aria-label="Help and feedback"]');
+  expect(read('components/lens-kit/LensDialog.tsx')).toContain('data-testid="lens-dialog-backdrop"'); expect(read('components/shell/MobileNav.tsx')).toContain('aria-label="Mobile navigation"'); expect(read('components/help/HelpButton.tsx')).toMatch(/aria-label="Help and feedback"[\s\S]{0,300}className=\{`fixed/);
+});

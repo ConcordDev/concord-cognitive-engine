@@ -9,6 +9,7 @@
 
 // Phase 1 — real type-aware semantics for the code lens (TS LanguageService over
 // the in-memory workspace). Lazy: typescript only loads on the first lsp-* call.
+import { ownKeyProvider } from "../lib/own-key.js";
 import { guardAnonWrites, actorId } from "../lib/lens-authz.js";
 import { dtuListedOwner } from "../lib/dtu-list-source.js";
 import tsLang from "../lib/ts-language-service.js";
@@ -3453,22 +3454,22 @@ async function llmChatStreaming(ctx, args, stream) {
 }
 
 /**
- * A user who saved their own key but is in Private mode: Private keeps every
- * model call on Concord's own brain (an account-wide guarantee, which Ask
- * respects), so their key is not used. Say so, and where to change it.
+ * A user who saved their own key but has not switched it on (lib/own-key.js):
+ * it is not used. Say so, and where to change it.
  */
 function byoPrivateModeHint(ctx) {
   try {
     if (ctx?.actor?.brainMode === "high_power") return null;
     const userId = ctx?.actor?.userId;
     if (!ctx?.db || !userId || userId === "anon") return null;
+    if (ownKeyProvider(ctx.db, userId, "conscious")) return null;
     const o = byoGetOverride(ctx.db, userId, "conscious");
     if (!o?.provider || o.provider === "concord_default" || o.provider === "ollama") return null;
     const name = byoProviderName(o.provider);
     return {
       provider: o.provider,
-      message: `Concord's own brain answered. You have a ${name} key saved, but Private mode keeps every model call on Concord's brain. Switch to High Power to have Ask use your key.`,
-      action: { label: "Change brain mode", href: "/lenses/byo-keys" },
+      message: `Concord's own brain answered. You have a ${name} key saved, but it is switched off. Turn on "Use my own AI key" to have Ask use it.`,
+      action: { label: "Use my key", href: "/lenses/byo-keys" },
     };
   } catch {
     return null;

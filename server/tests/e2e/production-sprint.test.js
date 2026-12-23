@@ -113,10 +113,9 @@ describe("Phase D — Production sprint structural", () => {
   });
 
   it("DC1 sports leagues live components", () => {
-    const sports = readFile("concord-frontend/app/lenses/sports/page.tsx");
-    // Sports lens de-stacking (2026-09): the 'leagues' tab still lives in
-    // page.tsx, but its content is now SportsLeaguesPanel, which is what
-    // actually mounts LeagueStandings + MatchSimulator.
+    // The league simulator is one of the tools under Home > More. Its content
+    // is SportsLeaguesPanel, which mounts LeagueStandings + MatchSimulator.
+    const sports = readFile("concord-frontend/components/sports/app/home/MoreView.tsx");
     const leaguesPanel = readFile("concord-frontend/components/sports/SportsLeaguesPanel.tsx");
     assert.match(sports, /'leagues'/);
     assert.match(sports, /SportsLeaguesPanel/);

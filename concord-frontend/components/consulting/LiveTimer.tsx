@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Play, Square, X, Timer as TimerIcon, Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 
 interface RunningTimer { engagementId: string; engagementName: string; note: string; startedAt: number }
 interface EngagementOption { id: string; name: string }
@@ -35,7 +36,7 @@ export function LiveTimer({ engagements, onLogged }: { engagements: EngagementOp
     queryKey: ['consulting', 'timer'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'timer-status', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load timer');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load timer');
     const res = r.data?.result as { running?: boolean; timer?: RunningTimer } | null;
       return res?.running && res.timer ? res.timer : null;
     },
@@ -52,7 +53,7 @@ export function LiveTimer({ engagements, onLogged }: { engagements: EngagementOp
     setError('');
     if (!engId) { setError('Pick an engagement'); return; }
     const r = await lensRun('consulting', 'timer-start', { engagementId: engId, note: note.trim() });
-    if (!r.data?.ok) { setError(r.data?.error || 'Could not start timer'); return; }
+    if (!r.data?.ok) { setError(r.data?.message || r.data?.error || 'Could not start timer'); return; }
     setNote('');
     setNow(Date.now());
     await refetch();
@@ -76,7 +77,7 @@ export function LiveTimer({ engagements, onLogged }: { engagements: EngagementOp
     await refetch();
   }
   async function cancel() {
-    await lensRun('consulting', 'timer-cancel', {});
+    if (!(await act('timer-cancel', {}))) return;
     await refetch();
   }
 

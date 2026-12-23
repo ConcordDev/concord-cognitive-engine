@@ -24,6 +24,8 @@ function money(n: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
 }
 
+const focusOnOpen = (el: HTMLDivElement | null) => { if (el && !el.contains(document.activeElement)) el.focus(); };
+
 export function PaymentsPanel() {
   const [permits, setPermits] = useState<Permit[]>([]);
   const [fines, setFines] = useState<Fine[]>([]);
@@ -241,13 +243,14 @@ export function PaymentsPanel() {
 
       {/* Checkout modal */}
       {checkout && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={closeCheckout}>
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) closeCheckout(); }} onKeyDown={(e) => { if (e.key === 'Escape') closeCheckout(); }}>
           <div
+            ref={focusOnOpen}
+            tabIndex={-1}
             className="bg-[#0d1117] border border-cyan-500/30 rounded-lg w-full max-w-md p-4"
             role="dialog"
             aria-modal="true"
             aria-labelledby="gov-pay-title"
-            onClick={e => e.stopPropagation()}
           >
             <h3 id="gov-pay-title" className="text-sm font-semibold text-white mb-1">
               {clientSecret ? 'Checkout' : 'Online payment not configured'}

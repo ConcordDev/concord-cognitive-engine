@@ -14,6 +14,7 @@ import {
   Loader2, Plus, Trash2, Link2, Copy, Check,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { lensAct } from '@/lib/lens-act';
 import { cn } from '@/lib/utils';
 import { uploadMedia } from './table/lt';
 
@@ -24,6 +25,7 @@ interface Frame { id: string; layers?: FLayer[] }
 interface Anim {
   id: string; title: string; width: number; height: number; fps: number;
   frames: Frame[]; audio?: AudioTrack[];
+  guides?: { grid: boolean; gridSize: number; thirds: boolean; safeArea: boolean; symmetry: 'none' | 'vertical' | 'horizontal' | 'both' };
 }
 
 interface CanvasPreset { id: string; label: string; width: number; height: number; fps: number }
@@ -99,7 +101,7 @@ export function AudioSyncPanel({ anim, onChange }: { anim: Anim; onChange: () =>
   };
 
   const removeTrack = async (id: string) => {
-    await lensRun('animation', 'audio-track-remove', { animId: anim.id, id });
+    if (!(await lensAct('animation', 'audio-track-remove', { animId: anim.id, id }))) return;
     await loadSync();
     onChange();
   };
@@ -282,7 +284,7 @@ export function TweenPanel({ anim, onChange }: { anim: Anim; onChange: () => voi
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Easing" onChange={(e) => setEasing(e.target.value)}
+        <select value={easing} aria-label="Easing" onChange={(e) => setEasing(e.target.value)}
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]">
           {(easings.length ? easings : [easing]).map((e) => <option key={e} value={e}>{e}</option>)}
         </select>
@@ -355,6 +357,7 @@ export function CanvasPanel({ anim, onChange }: { anim: Anim; onChange: () => vo
   const [guides, setGuides] = useState({
     grid: false, gridSize: 32, thirds: false, safeArea: false,
     symmetry: 'none' as 'none' | 'vertical' | 'horizontal' | 'both',
+    ...anim.guides,
   });
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -369,14 +372,16 @@ export function CanvasPanel({ anim, onChange }: { anim: Anim; onChange: () => vo
   }, []);
 
   const applyFps = async (fps: number) => {
-    await lensRun('animation', 'anim-update-settings', { id: anim.id, fps });
+    if (!(await lensAct('animation', 'anim-update-settings', { id: anim.id, fps }))) return;
     setMsg(`Project set to ${fps} fps.`);
     onChange();
   };
 
   const saveGuides = async (next: typeof guides) => {
+    const before = guides;
     setGuides(next);
     const r = await lensRun('animation', 'set-canvas-guides', { animId: anim.id, ...next });
+    if (!r.data?.ok) { setGuides(before); setMsg(r.data?.message || r.data?.error || 'The guides were not changed.'); return; }
     if (r.data?.ok) {
       window.dispatchEvent(new CustomEvent('anim:guides', {
         detail: { animId: anim.id, guides: (r.data.result as { guides: typeof guides }).guides },
@@ -523,13 +528,13 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
   };
 
   const deleteBone = async (id: string) => {
-    await lensRun('animation', 'rig-bone-delete', { animId: anim.id, boneId: id });
+    if (!(await lensAct('animation', 'rig-bone-delete', { animId: anim.id, boneId: id }))) return;
     await loadRig();
     onChange();
   };
 
   const setBoneAngle = async (bone: RigBone, angle: number) => {
-    await lensRun('animation', 'rig-pose-set', {
+    await lensAct('animation', 'rig-pose-set', {
       animId: anim.id, frameId: selFrame, boneId: bone.id, angle,
     });
     await loadRig();
@@ -537,7 +542,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
 
   const updateBone = async (bone: RigBone, patch: { name?: string; length?: number }) => {
     setBones((prev) => prev.map((b) => (b.id === bone.id ? { ...b, ...patch } : b)));
-    await lensRun('animation', 'rig-bone-update', { animId: anim.id, boneId: bone.id, ...patch });
+    await lensAct('animation', 'rig-bone-update', { animId: anim.id, boneId: bone.id, ...patch });
     await loadRig();
     onChange();
   };
@@ -550,7 +555,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
       <div className="flex flex-wrap items-center gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Bone name"
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]" />
-        <select aria-label="Parent bone" onChange={(e) => setParentId(e.target.value)}
+        <select value={parentId} aria-label="Parent bone" onChange={(e) => setParentId(e.target.value)}
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)]">
           <option value="">No parent (root)</option>
           {bones.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -559,7 +564,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
           className="flex items-center gap-1 px-3 py-1.5 text-xs bg-[var(--lt-red,#0e7490)] hover:bg-[#b42c20] text-white rounded-lg">
           <Plus className="w-3.5 h-3.5" /> Bone
         </button>
-        <select aria-label="Pose frame" onChange={(e) => setSelFrame(e.target.value)}
+        <select value={selFrame} aria-label="Pose frame" onChange={(e) => setSelFrame(e.target.value)}
           className="bg-[var(--lt-input,#09090b)] border border-[var(--lt-line,#3f3f46)] rounded-lg px-2 py-1.5 text-xs text-[var(--lt-graphite,#f4f4f5)] ml-auto">
           {anim.frames.map((f, i) => <option key={f.id} value={f.id}>Pose frame {i + 1}</option>)}
         </select>
@@ -576,8 +581,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
           {bones.map((b) => (
             <li key={b.id} className="flex items-center gap-2 bg-[var(--lt-paper-2,rgba(9,9,11,0.5))] rounded px-2 py-1.5">
               <Bone className="w-3 h-3 text-[var(--lt-blue,#22d3ee)] shrink-0" />
-              <input value={b.name} aria-label="Bone name"
-                onChange={(e) => setBones((prev) => prev.map((x) => (x.id === b.id ? { ...x, name: e.target.value } : x)))}
+              <input key={b.name} defaultValue={b.name} aria-label="Bone name"
                 onBlur={(e) => { if (e.target.value.trim() && e.target.value !== b.name) void updateBone(b, { name: e.target.value.trim() }); }}
                 className="w-20 bg-transparent border-b border-transparent hover:border-[var(--lt-line,#3f3f46)] focus:border-[var(--lt-blue,#0891b2)] text-[11px] text-[var(--lt-graphite,#f4f4f5)] truncate outline-none" />
               <span className="text-[10px] text-[var(--lt-muted,#a1a1aa)] w-12 shrink-0">
@@ -606,6 +610,7 @@ export function RigPanel({ anim, onChange }: { anim: Anim; onChange: () => void 
 /* ── Custom brush library + pressure dynamics ────────────────────────── */
 export function BrushPanel() {
   const [brushes, setBrushes] = useState<Brush[]>([]);
+  const [error, setError] = useState('');
   const [form, setForm] = useState({
     name: '', tool: 'ink', size: 8, opacity: 1, color: '#222222',
     pressureSize: 0.6, pressureOpacity: 0.3, smoothing: 0.4, taper: 0.3,
@@ -623,12 +628,13 @@ export function BrushPanel() {
     const r = await lensRun('animation', 'brush-save', { ...form, name: form.name.trim() });
     if (r.data?.ok) {
       setForm({ ...form, name: '' });
+      setError('');
       await load();
-    }
+    } else setError(r.data?.message || r.data?.error || 'The brush was not saved.');
   };
 
   const del = async (id: string) => {
-    await lensRun('animation', 'brush-delete', { id });
+    if (!(await lensAct('animation', 'brush-delete', { id }))) return;
     await load();
   };
 
@@ -688,6 +694,7 @@ export function BrushPanel() {
           <Plus className="w-3.5 h-3.5" /> Save brush
         </button>
       </div>
+      {error && <p role="alert" className="text-[11px] text-[var(--lt-bad,#fb7185)]">{error}</p>}
       {brushes.length === 0 ? (
         <p className="text-[11px] text-[var(--lt-muted,#a1a1aa)] italic">No custom brushes saved yet.</p>
       ) : (
@@ -715,6 +722,7 @@ export function SharePanel({ anim }: { anim: Anim }) {
   const [allowDownload, setAllowDownload] = useState(true);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState('');
 
   const fullUrl = share
     ? `${typeof window !== 'undefined' ? window.location.origin : ''}${share.url}`
@@ -724,15 +732,17 @@ export function SharePanel({ anim }: { anim: Anim }) {
     setBusy(true);
     const r = await lensRun('animation', 'share-create', { animId: anim.id, allowDownload });
     setBusy(false);
-    if (r.data?.ok) setShare(r.data.result?.share as NonNullable<typeof share>);
+    if (r.data?.ok) { setShare(r.data.result?.share as NonNullable<typeof share>); setError(''); }
+    else setError(r.data?.message || r.data?.error || 'The link was not made.');
   };
 
   const revoke = async () => {
     if (!share) return;
     setBusy(true);
-    await lensRun('animation', 'share-revoke', { token: share.token });
+    const r = await lensRun('animation', 'share-revoke', { token: share.token });
     setBusy(false);
-    setShare(null);
+    if (r.data?.ok) { setShare(null); setError(''); }
+    else setError(`The link still works. ${r.data?.message || r.data?.error || 'It could not be revoked.'}`);
   };
 
   const copy = async () => {
@@ -750,6 +760,7 @@ export function SharePanel({ anim }: { anim: Anim }) {
         Make a link anyone can open, signed in or not. It plays the animation with its soundtrack;
         revoke it and both stop working.
       </p>
+      {error && <p role="alert" className="text-[11px] text-[var(--lt-bad,#fb7185)]">{error}</p>}
       {!share ? (
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-[11px] text-[var(--lt-graphite-2,#d4d4d8)]">

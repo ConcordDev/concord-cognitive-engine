@@ -5,7 +5,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import registerEngineeringActions from '../domains/engineering.js';
-import { columnBuckling } from '../lib/compute/engineering-compute.js';
+import { columnBuckling, steelColumnStrength } from '../lib/compute/engineering-compute.js';
 
 const ACTIONS = new Map();
 function register(domain, name, fn) {
@@ -49,7 +49,41 @@ describe('engineering.columnBucklingCheck — analytical Euler (not FEA eigenval
     const utilHand = 100 / hand_kips;
     const utilRel = Math.abs(r.result.axialUtilizationEuler - utilHand) / utilHand;
     assert.ok(utilRel < 1e-6, `util relative error ${utilRel}`);
-    assert.equal(r.result.passBuckling, true);
+    // Under Pcr is not a pass: yielding wasn't checked without area and Fy.
+    assert.equal(r.result.passBuckling, null);
+    assert.equal(r.result.factorOfSafety, null);
+    assert.match(r.result.factorOfSafetyNote, /not a safe load/);
+  });
+
+  it('W8x31 at KL 12 ft, Fy 50: matches AISC Table 4-1 (188 kips ASD, 283 LRFD)', () => {
+    const s = steelColumnStrength({ lengthFt: 12, momentI: 37.1, area: 9.13, yieldKsi: 50 });
+    assert.equal(Math.round(s.allowableKips), 188);
+    assert.equal(Math.round(s.designStrengthLrfdKips), 283);
+  });
+
+  it('fails a load that Euler alone would pass', () => {
+    const shape = { lengthFt: 12, modulusE: 29e6, momentI: 37.1, K: 1, area: 9.13, yieldKsi: 50, loadKips: 300 };
+    const r = run('columnBucklingCheck', shape);
+    assert.ok(r.result.axialUtilizationEuler < 1);
+    assert.equal(r.result.passBuckling, false);
+    assert.ok(r.result.factorOfSafety < 1.67);
+  });
+
+  it('SI and US inputs give the same steel strength', () => {
+    const us = run('columnBucklingCheck', { lengthFt: 12, modulusE: 29e6, momentI: 37.1, area: 9.13, yieldKsi: 50, loadKips: 50 });
+    const si = run('columnBucklingCheck', {
+      lengthM: 12 * 0.3048, E_Pa: 29e6 * 6894.757293168, I_m4: 37.1 * 0.0254 ** 4,
+      A_m2: 9.13 * 0.0254 ** 2, yieldPa: 50 * 6894757.293168, loadKips: 50,
+    });
+    assert.ok(Math.abs(us.result.factorOfSafety - si.result.factorOfSafety) < 1e-6);
+  });
+
+  it('a very slender column uses the elastic AISC equation; bad steel inputs refuse', () => {
+    const s = steelColumnStrength({ lengthFt: 40, momentI: 37.1, area: 9.13, yieldKsi: 50 });
+    assert.match(s.formula, /E3-3/);
+    assert.ok(s.warnings.some((w) => /under 200/.test(w)));
+    assert.match(steelColumnStrength({ lengthFt: 12, momentI: 37.1, area: 9.13, yieldKsi: 50, modulusE: 1.6e6 }).error, /for steel/);
+    assert.match(steelColumnStrength({ lengthFt: 12, momentI: 37.1, area: 9.13 }).error, /yieldKsi/);
   });
 
   it('pinned-pinned K=1 SI: relative error < 1e-6 vs π²EI/(KL)²', () => {

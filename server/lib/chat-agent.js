@@ -334,7 +334,7 @@ Available tools (with one working example each):
   Example: [TOOL_CALL: {"tool": "run_compute", "params": {"key": "symbolic.integrate", "input": {"expression": "x^2", "variable": "x"}}}]
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
   Example: [TOOL_CALL: {"tool": "dtu_search", "params": {"query": "heat pump efficiency"}}]
-- get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
+- get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Free public info, same tool: "news" (category top|world|business|tech|science|health|politics|sports|entertainment, optional query), "weather" (US place or zip), "air_quality" (place), "recalls" (type vehicle with make, model, year | food | product with query), "economy" (country code, topic population|gdp|gdp_per_person|gdp_growth|inflation|unemployment|life_expectancy|internet_users), "earthquakes" (feed, place), "disasters" (state), "encyclopedia" (query), "books" (query), "security_alerts" (query). Prefer it to web_search for these. Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
 - list_recipes: List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) and their inputs. Check this FIRST for an engineering calculation. Params: {"query": "what you want to do"}
   Example: [TOOL_CALL: {"tool": "list_recipes", "params": {"query": "size a beam"}}]
 - run_recipe: Run a recipe in SI; returns the result, pass/fail checks and a receipt. Quote only numbers from its result. Params: {"recipe": "beam_sizing", "inputs": {"spanM": 4, "loadN": 10000, "widthM": "60 mm", "material": "steel-a36", "safetyFactor": 2}}
@@ -2476,6 +2476,9 @@ export function formatToolResults(results) {
       return _screenUntrusted("textbook_lookup", "openstax", body, (t) =>
         `[TOOL_RESULT: textbook_lookup] ${r.results?.length || 0} OpenStax section(s) for "${r.query}" (CC BY 4.0).${r.note ? ` ${r.note}` : ""}\n${t}\n${r.instruction || ""}`);
     }
+    if (r.tool === "get_live_data") {
+      return _screenUntrusted("get_live_data", r.source?.name || "public data", JSON.stringify(r).slice(0, 6000), (t) => `[TOOL_RESULT: get_live_data] ${t}`);
+    }
     if (r.tool === "browse_url") {
       const via = r.fallback ? " (fetch fallback)" : "";
       return _screenUntrusted(`browse_url ${r.url}`, "web_fetch", r.text, (t) => `[TOOL_RESULT: browse_url ${r.url}]${via} title="${r.title}"\n${t}`);
@@ -2969,6 +2972,8 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     if (!r.ok) {
       return {
         ok: false, error: r.error || "brain_failed",
+        // Free AI used up: the limit's own words (when it resets, what still works) are the reply.
+        ...(/^(free_brain|ai_allowance)_/.test(String(r.error || "")) && r.message ? { answer: r.message } : {}),
         toolCalls: allToolCalls, artifacts: allArtifacts, turns: turnsTaken,
         provider: r.provider, model: r.model,
       };
