@@ -60,6 +60,61 @@ const CLAIM_KINDS = ["collision", "comprehensive", "property", "health", "life",
 const REMINDER_KINDS = ["renewal", "payment", "inspection", "review", "general"];
 const ASSET_KINDS = ["vehicle", "property", "valuable", "electronics", "jewelry", "other"];
 
+// ── Policy Folder recorded-only helpers (2026-12-23) ──────────────────
+// Empty means unrecorded: no invented dates, kinds, amounts or status.
+// Status is derived from the recorded period at read time, so an expired
+// recorded period can never read "active" and a future start is
+// distinguished from a gap in the records. A user-recorded
+// lapsed/cancelled/pending state is kept as their record (userStatus).
+function isRealDateStr(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+function daysUntilDate(dateStr, today = todayStr()) {
+  if (!isRealDateStr(dateStr) || !isRealDateStr(today)) return null;
+  return Math.round((Date.parse(`${dateStr}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+}
+function derivePolicyStatus(policy, today = todayStr()) {
+  const user = policy?.userStatus
+    || (["lapsed", "cancelled", "pending"].includes(policy?.status) ? policy.status : null);
+  if (user) return user;
+  const eff = isRealDateStr(policy?.effectiveDate) ? policy.effectiveDate : null;
+  const renRaw = policy?.renewalDate || policy?.expiryDate;
+  const ren = isRealDateStr(renRaw) ? renRaw : null;
+  if (!eff && !ren) return "dates_unrecorded";
+  if (ren && ren < today) return "expired";
+  if (eff && eff > today) return "not_yet_started";
+  return "active";
+}
+function withDerivedPolicy(policy) {
+  return {
+    ...policy,
+    kind: policy.kind ?? null,
+    annualPremium: policy.annualPremium ?? null,
+    deductible: policy.deductible ?? null,
+    liabilityLimit: policy.liabilityLimit ?? null,
+    effectiveDate: policy.effectiveDate ?? null,
+    renewalDate: policy.renewalDate ?? null,
+    status: derivePolicyStatus(policy),
+    statusBasis: "Derived from the recorded dates; not a coverage determination.",
+    daysUntilRenewal: daysUntilDate(policy.renewalDate),
+  };
+}
+const CLAIM_CHECKLIST_KEYS = ["incidentRecorded", "documentsGathered", "sentToInsurer", "decisionRecorded"];
+function normalizeChecklist(raw, incidentDate) {
+  const out = {
+    incidentRecorded: Boolean(incidentDate),
+    documentsGathered: false, sentToInsurer: false, decisionRecorded: false,
+  };
+  if (raw && typeof raw === "object") {
+    for (const k of CLAIM_CHECKLIST_KEYS) if (typeof raw[k] === "boolean") out[k] = raw[k];
+  }
+  return out;
+}
+const DOCUMENT_SOURCES = ["recorded_here", "on_your_computer", "linked", "uploaded_record"];
+
 // Snapshot bounds for inheritPacts and insAms. Creates reject before the
 // row is stored. Premium totals and payout splits are not rewritten;
 // installment history only drops the oldest rows past INSTALLMENT_CAP.
@@ -100,16 +155,29 @@ export default function registerInsuranceActions(register) {
     }, ...extra);
 
   registerLensAction("insurance", "coverageGap", (ctx, artifact, _params) => {
-    const policies = artifact.data?.policies || [artifact.data];
-    const coverageTypes = ['health', 'auto', 'home', 'life', 'liability', 'umbrella'];
-    const coveredTypes = new Set(policies.map(p => (p.type || '').toLowerCase()));
-    const gaps = coverageTypes.filter(t => !coveredTypes.has(t));
-    const expiringSoon = policies.filter(p => {
-      if (!p.expiryDate) return false;
-      const daysLeft = (new Date(p.expiryDate) - new Date()) / (1000 * 60 * 60 * 24);
-      return daysLeft >= 0 && daysLeft <= 30;
-    });
-    return { ok: true, result: { coveredTypes: [...coveredTypes], gaps, gapCount: gaps.length, expiringSoon, totalPolicies: policies.length } };
+    // Recorded-period language only: a type counts as currently recorded
+    // only when a policy of that type has a recorded period that includes
+    // today. This never states the user IS covered for any event.
+    const data = artifact.data || {};
+    const policies = Array.isArray(data.policies) ? data.policies
+      : (data.type || data.kind ? [data] : []);
+    const catalogTypes = ["health", "auto", "home", "life", "liability", "umbrella"];
+    const today = todayStr();
+    const recordedCurrentTypes = [...new Set(policies
+      .filter((p) => derivePolicyStatus(p, today) === "active")
+      .map((p) => String(p.kind || p.type || "").toLowerCase())
+      .filter((t) => catalogTypes.includes(t)))];
+    const typesWithNoCurrentRecord = catalogTypes.filter((t) => !recordedCurrentTypes.includes(t));
+    const expiringSoon = policies
+      .map((p) => ({ ...p, daysUntilRenewal: daysUntilDate(p.renewalDate || p.expiryDate, today) }))
+      .filter((p) => p.daysUntilRenewal != null && p.daysUntilRenewal >= 0 && p.daysUntilRenewal <= 30);
+    return { ok: true, result: {
+      recordedCurrentTypes,
+      typesWithNoCurrentRecord,
+      noCurrentRecordCount: typesWithNoCurrentRecord.length,
+      expiringSoon, totalPolicies: policies.length, today,
+      note: "No cover recorded here — check your documents. This shows what you have recorded. It is not advice and not a coverage determination.",
+    } };
   });
 
   registerLensAction("insurance", "commissionSummary", (ctx, artifact, _params) => {
@@ -418,13 +486,14 @@ export default function registerInsuranceActions(register) {
       const enriched = filtered.map((c) => {
         const clientPolicies = policies.filter((p) => p.clientId === c.id);
         const clientClaims = claims.filter((cl) => cl.clientId === c.id);
-        const activePolicies = clientPolicies.filter((p) => p.status === "active");
+        const activePolicies = clientPolicies.filter((p) => derivePolicyStatus(p) === "active");
         return {
           ...c,
           policyCount: clientPolicies.length,
           activePolicyCount: activePolicies.length,
           claimCount: clientClaims.length,
-          totalAnnualPremium: Math.round(activePolicies.reduce((sum, p) => sum + (Number(p.annualPremium) || 0), 0) * 100) / 100,
+          totalAnnualPremium: Math.round(activePolicies.reduce((sum, p) => sum + (p.annualPremium == null ? 0 : Number(p.annualPremium) || 0), 0) * 100) / 100,
+          recordedPremiumCount: activePolicies.filter((p) => p.annualPremium != null).length,
         };
       });
       return { ok: true, result: { clients: enriched, count: enriched.length } };
@@ -461,7 +530,7 @@ export default function registerInsuranceActions(register) {
   registerLensAction("insurance", "policy-list", (ctx, _artifact, _params = {}) => {
     const state = getInsState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    return { ok: true, result: { policies: state.policies.get(userId) || [] } };
+    return { ok: true, result: { policies: (state.policies.get(userId) || []).map(withDerivedPolicy), today: todayStr() } };
   });
 
   registerLensAction("insurance", "policy-add", (ctx, _artifact, params = {}) => {
@@ -496,26 +565,28 @@ export default function registerInsuranceActions(register) {
     // byte-for-byte (no insured-name field was ever written before this).
     const ref = resolveClientRef(state, userId, params);
     if (ref.error) return { ok: false, error: ref.error };
-    const kind = pickEnum(params.kind, POLICY_KINDS, "auto");
+    const kind = pickEnum(params.kind, POLICY_KINDS, null);
     if (kind === undefined) return { ok: false, error: "invalid kind" };
     if (!state.policies.has(userId)) state.policies.set(userId, []);
     const policy = {
       id: `pol_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       carrier, policyNumber,
       kind,
-      annualPremium: Math.max(0, Number(params.annualPremium) || 0),
-      deductible: Math.max(0, Number(params.deductible) || 0),
-      liabilityLimit: params.liabilityLimit ? Number(params.liabilityLimit) : undefined,
-      effectiveDate: params.effectiveDate || new Date().toISOString().slice(0, 10),
-      renewalDate: params.renewalDate || new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
-      status: "active", documents: 0,
+      // Empty means unrecorded — never an invented amount, date or kind.
+      annualPremium: params.annualPremium == null || params.annualPremium === "" ? null : Number(params.annualPremium),
+      deductible: params.deductible == null || params.deductible === "" ? null : Number(params.deductible),
+      liabilityLimit: params.liabilityLimit == null || params.liabilityLimit === "" ? null : Number(params.liabilityLimit),
+      effectiveDate: params.effectiveDate || null,
+      renewalDate: params.renewalDate || null,
+      userStatus: null, documents: 0,
       clientId: ref.clientId,
       insuredName: ref.client ? ref.client.name : (String(params.insuredName || "").trim() || null),
       createdAt: new Date().toISOString(),
     };
+    policy.status = derivePolicyStatus(policy);
     state.policies.get(userId).push(policy);
     saveInsState();
-    return { ok: true, result: { policy } };
+    return { ok: true, result: { policy: withDerivedPolicy(policy) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -531,7 +602,8 @@ export default function registerInsuranceActions(register) {
       // still surface their policy number + claimant by joining the stores.
       policyNumber: c.policyNumber || (c.policyId ? (policies.find(p => p.id === c.policyId)?.policyNumber ?? null) : null),
       claimantName: c.claimantName || (c.clientId ? (clients.find(x => x.id === c.clientId)?.name ?? null) : null),
-      daysSinceSubmit: c.submittedDate ? Math.floor((Date.now() - new Date(c.submittedDate).getTime()) / 86400000) : undefined,
+      daysSinceSubmit: c.submittedDate ? Math.floor((Date.now() - new Date(c.submittedDate).getTime()) / 86400000) : null,
+      checklist: normalizeChecklist(c.checklist, c.incidentDate),
     }));
     return { ok: true, result: { claims: [...enriched].reverse() } };
   });
@@ -548,15 +620,23 @@ export default function registerInsuranceActions(register) {
     // platform's 5,000 description limit (INPUT_LIMITS), refused by name.
     if (carrier.length > 120) return { ok: false, error: "carrier must be 120 characters or fewer" };
     if (description.length > 5000) return { ok: false, error: "description must be 5,000 characters or fewer" };
-    const badNum = badNumericField(params, ["claimAmount"]);
+    const badNum = badNumericField(params, ["claimAmount", "payoutAmount"]);
     if (badNum) return { ok: false, error: `invalid_${badNum}` };
+    for (const f of ["incidentDate", "submittedDate"]) {
+      if (params[f] != null && params[f] !== "" && !isRealDateStr(params[f])) {
+        return { ok: false, error: `${f} must be a real date (YYYY-MM-DD)` };
+      }
+    }
+    const claimStatus = pickEnum(params.status,
+      ["recorded", "submitted", "under_review", "approved", "denied", "paid", "closed"], "recorded");
+    if (claimStatus === undefined) return { ok: false, error: "invalid status" };
     // Optional clientId resolution (persisted Client/CRM entity, above) —
     // stamps the claim with the saved client it belongs to; omitting
     // clientId preserves the original behavior byte-for-byte (no clientId
     // field was ever written before this).
     const ref = resolveClientRef(state, userId, params);
     if (ref.error) return { ok: false, error: ref.error };
-    const kind = pickEnum(params.kind, CLAIM_KINDS, "other");
+    const kind = pickEnum(params.kind, CLAIM_KINDS, null);
     if (kind === undefined) return { ok: false, error: "invalid kind" };
     // Optional policy link (F4): a claim filed against a policy inherits the
     // policy's number + carrier, and — when no claimant was named separately
@@ -581,10 +661,17 @@ export default function registerInsuranceActions(register) {
       policyNumber: policy ? policy.policyNumber : null,
       carrier: policy ? policy.carrier : carrier, description,
       kind,
-      incidentDate: params.incidentDate || new Date().toISOString().slice(0, 10),
-      submittedDate: new Date().toISOString().slice(0, 10),
-      status: "submitted",
-      claimAmount: Math.max(0, Number(params.claimAmount) || 0),
+      // Recorded only: creating this record does not file anything with
+      // an insurer. Dates/amounts the user did not state stay unrecorded;
+      // a status beyond "recorded" is the user's own record of fact.
+      incidentDate: params.incidentDate || null,
+      submittedDate: params.submittedDate || null,
+      status: claimStatus,
+      statusSource: claimStatus === "recorded" ? "record_created_here" : "user_recorded",
+      claimAmount: params.claimAmount == null || params.claimAmount === "" ? null : Number(params.claimAmount),
+      payoutAmount: params.payoutAmount == null || params.payoutAmount === "" ? null : Number(params.payoutAmount),
+      checklist: normalizeChecklist(params.checklist, params.incidentDate || null),
+      outcomeNote: String(params.outcomeNote || "").trim().slice(0, 500) || null,
       documents: 0,
       clientId,
       claimantName,
@@ -613,30 +700,17 @@ export default function registerInsuranceActions(register) {
     };
   });
 
-  registerLensAction("insurance", "coverage-analyze", (ctx, _artifact, _params = {}) => {
-    const state = getInsState(); if (!state) return { ok: false, error: "STATE unavailable" };
-    const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const policies = state.policies.get(userId) || [];
-    const kinds = new Set(policies.filter(p => p.status === "active").map(p => p.kind));
-    const gaps = [];
-    if (!kinds.has("auto")) {
-      gaps.push({ area: "Auto liability", current: "None", recommended: "100/300/100 minimum", riskLevel: "critical", monthlyCostToFix: 120, rationale: "Required by law in most states; single at-fault accident can wipe out savings." });
-    }
-    if (!kinds.has("renters") && !kinds.has("home")) {
-      gaps.push({ area: "Home/renters", current: "None", recommended: "$300k contents + $300k liability", riskLevel: "critical", monthlyCostToFix: 25, rationale: "Average $25/mo for renters; covers theft, fire, and visitor injury liability." });
-    }
-    if (!kinds.has("life") && policies.some(p => p.kind === "home")) {
-      gaps.push({ area: "Term life", current: "None", recommended: "10× annual income", riskLevel: "moderate", monthlyCostToFix: 40, rationale: "If you have a mortgage and dependents, 20-year term covers worst-case." });
-    }
-    if (!kinds.has("umbrella") && (kinds.has("auto") || kinds.has("home"))) {
-      gaps.push({ area: "Umbrella liability", current: "None", recommended: "$1M coverage", riskLevel: "moderate", monthlyCostToFix: 25, rationale: "Tops up auto+home liability for the cost of a daily coffee. High-leverage protection." });
-    }
-    const autoPolicy = policies.find(p => p.kind === "auto" && p.status === "active");
-    if (autoPolicy && (autoPolicy.liabilityLimit || 100000) < 100000) {
-      gaps.push({ area: "Auto liability limits", current: `${(autoPolicy.liabilityLimit || 0) / 1000}k`, recommended: "100/300/100", riskLevel: "moderate", monthlyCostToFix: 15, rationale: "State minimums leave you exposed in a serious accident." });
-    }
-    const score = Math.max(0, 100 - gaps.reduce((s, g) => s + (g.riskLevel === "critical" ? 25 : g.riskLevel === "moderate" ? 12 : 5), 0));
-    return { ok: true, result: { gaps, score, policyCount: policies.length, activePolicies: policies.filter(p => p.status === "active").length } };
+  registerLensAction("insurance", "coverage-analyze", (_ctx, _artifact, _params) => {
+    // Refused by design (Policy Folder, money off): the prior handler
+    // invented a coverage score, recommended limits and a monthly cost
+    // to fix. Concord shows what you have recorded; it does not advise,
+    // price, or determine coverage. Use folder-summary / coverageGap for
+    // recorded-period facts.
+    return {
+      ok: false,
+      error: "coverage_advice_not_offered",
+      message: "Concord does not score coverage or recommend limits or prices. This folder shows what you have recorded. It is not advice.",
+    };
   });
 
   // ─── Insurance policy-wallet 2026 parity ────────────────────────────
@@ -675,15 +749,50 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const policy = findPolicy(s, insAid(ctx), params.id);
     if (!policy) return { ok: false, error: "policy not found" };
-    if (params.annualPremium != null) policy.annualPremium = Math.max(0, insNum(params.annualPremium));
-    if (params.deductible != null) policy.deductible = Math.max(0, insNum(params.deductible));
-    if (params.renewalDate != null) policy.renewalDate = insDay(params.renewalDate) || policy.renewalDate;
-    if (params.status != null && ["active", "lapsed", "cancelled", "pending"].includes(params.status)) {
-      policy.status = params.status;
+    // Empty string clears a field back to unrecorded (null); omitted
+    // fields are untouched. Dates/kind/amounts validate, never clamp.
+    for (const f of ["effectiveDate", "renewalDate"]) {
+      if (params[f] != null && params[f] !== "" && !isRealDateStr(params[f])) {
+        return { ok: false, error: `${f} must be a real date (YYYY-MM-DD)` };
+      }
     }
-    if (params.liabilityLimit != null) policy.liabilityLimit = insNum(params.liabilityLimit);
+    const nextEff = params.effectiveDate !== undefined ? (params.effectiveDate || null) : (policy.effectiveDate ?? null);
+    const nextRen = params.renewalDate !== undefined ? (params.renewalDate || null) : (policy.renewalDate ?? null);
+    if (nextEff && nextRen && nextRen < nextEff) return { ok: false, error: "renewalDate must not be before effectiveDate" };
+    const badNum = badNumericField(params, ["annualPremium", "deductible", "liabilityLimit"]);
+    if (badNum) return { ok: false, error: `invalid_${badNum}` };
+    if (params.kind !== undefined) {
+      const kind = pickEnum(params.kind, POLICY_KINDS, null);
+      if (kind === undefined) return { ok: false, error: "invalid kind" };
+      policy.kind = kind;
+    }
+    if (params.carrier != null) {
+      const carrier = String(params.carrier).trim();
+      if (!carrier || carrier.length > 120) return { ok: false, error: "carrier must be 1-120 characters" };
+      policy.carrier = carrier;
+    }
+    if (params.policyNumber != null) {
+      const num = String(params.policyNumber).trim();
+      if (!num || num.length > 64) return { ok: false, error: "policyNumber must be 1-64 characters" };
+      policy.policyNumber = num;
+    }
+    if (params.insuredName !== undefined) policy.insuredName = String(params.insuredName || "").trim().slice(0, 120) || null;
+    for (const f of ["annualPremium", "deductible", "liabilityLimit"]) {
+      if (params[f] !== undefined) policy[f] = params[f] === "" || params[f] == null ? null : Number(params[f]);
+    }
+    policy.effectiveDate = nextEff;
+    policy.renewalDate = nextRen;
+    if (params.status !== undefined) {
+      // Only a user-recorded state can be set; "active"/"expired" are
+      // derived from recorded dates and cannot be asserted by hand.
+      if (params.status === "" || params.status === null || params.status === "recorded") policy.userStatus = null;
+      else if (["lapsed", "cancelled", "pending"].includes(params.status)) policy.userStatus = params.status;
+      else return { ok: false, error: "status is derived from recorded dates; record lapsed, cancelled or pending, or clear it" };
+    }
+    policy.status = derivePolicyStatus(policy);
+    policy.updatedAt = insNow();
     saveInsState();
-    return { ok: true, result: { policy } };
+    return { ok: true, result: { policy: withDerivedPolicy(policy) } };
   });
 
   registerLensAction("insurance", "policy-delete", (ctx, _a, params = {}) => {
@@ -719,12 +828,13 @@ export default function registerInsuranceActions(register) {
     return {
       ok: true,
       result: {
-        policy,
+        policy: withDerivedPolicy(policy),
         documents: s.documents.get(policy.id) || [],
         payments,
         paidToDate: Math.round(payments.reduce((a, p) => a + insNum(p.amount), 0) * 100) / 100,
         claims: (s.claims.get(userId) || []).filter((c) => c.policyId === policy.id),
-        renewalStatus: dueState(policy.renewalDate),
+        renewalStatus: policy.renewalDate ? dueState(policy.renewalDate) : "none",
+        daysUntilRenewal: daysUntilDate(policy.renewalDate),
       },
     };
   });
@@ -736,10 +846,13 @@ export default function registerInsuranceActions(register) {
     if (!policy) return { ok: false, error: "policy not found" };
     const title = insClean(params.title, 120);
     if (!title) return { ok: false, error: "title required" };
+    const source = pickEnum(params.source, DOCUMENT_SOURCES, "recorded_here");
+    if (source === undefined) return { ok: false, error: "invalid source" };
     const doc = {
       id: insId("doc"), policyId: policy.id, title,
       kind: insClean(params.kind, 40).toLowerCase() || "other",
       url: insClean(params.url, 500) || null,
+      source,
       createdAt: insNow(),
     };
     insListB(s.documents, policy.id).push(doc);
@@ -765,10 +878,13 @@ export default function registerInsuranceActions(register) {
     if (!claim) return { ok: false, error: "claim not found" };
     const title = insClean(params.title, 120);
     if (!title) return { ok: false, error: "title required" };
+    const source = pickEnum(params.source, DOCUMENT_SOURCES, "recorded_here");
+    if (source === undefined) return { ok: false, error: "invalid source" };
     const doc = {
       id: insId("doc"), claimId: claim.id, title,
       kind: insClean(params.kind, 40).toLowerCase() || "photo",
       url: insClean(params.url, 500) || null,
+      source,
       createdAt: insNow(),
     };
     insListB(s.documents, claim.id).push(doc);
@@ -781,6 +897,34 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!findClaim(s, insAid(ctx), params.claimId)) return { ok: false, error: "claim not found" };
     return { ok: true, result: { documents: (s.documents.get(String(params.claimId)) || []).slice().reverse() } };
+  });
+
+  // Document records can be removed by their owner; counts re-derive
+  // from the remaining records, never from a stale counter alone.
+  registerLensAction("insurance", "policy-document-delete", (ctx, _a, params = {}) => {
+    const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const policy = findPolicy(s, insAid(ctx), params.policyId);
+    if (!policy) return { ok: false, error: "policy not found" };
+    const arr = s.documents.get(policy.id) || [];
+    const i = arr.findIndex((d) => d.id === params.id);
+    if (i < 0) return { ok: false, error: "document not found" };
+    arr.splice(i, 1);
+    policy.documents = arr.length;
+    saveInsState();
+    return { ok: true, result: { deleted: params.id, documents: arr.length } };
+  });
+
+  registerLensAction("insurance", "claim-document-delete", (ctx, _a, params = {}) => {
+    const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const claim = findClaim(s, insAid(ctx), params.claimId);
+    if (!claim) return { ok: false, error: "claim not found" };
+    const arr = s.documents.get(claim.id) || [];
+    const i = arr.findIndex((d) => d.id === params.id);
+    if (i < 0) return { ok: false, error: "document not found" };
+    arr.splice(i, 1);
+    claim.documents = arr.length;
+    saveInsState();
+    return { ok: true, result: { deleted: params.id, documents: arr.length } };
   });
 
   // ── Premium payments ────────────────────────────────────────────────
@@ -796,6 +940,7 @@ export default function registerInsuranceActions(register) {
       id: insId("pay"), policyId: policy.id,
       amount: Math.round(amount * 100) / 100,
       date: insDay(params.date) || insDay(insNow()),
+      dateSource: params.date ? "user_stated" : "recorded_today",
       method: insClean(params.method, 40) || null,
       createdAt: insNow(),
     };
@@ -820,23 +965,39 @@ export default function registerInsuranceActions(register) {
     const policy = findPolicy(s, insAid(ctx), params.policyId);
     if (!policy) return { ok: false, error: "policy not found" };
     const freq = ["monthly", "quarterly", "semiannual", "annual"].includes(params.frequency)
-      ? params.frequency : "monthly";
+      ? params.frequency : null;
+    const payments = (s.payments.get(policy.id) || [])
+      .slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    // No recorded payments (or no stated frequency) → no next due date is
+    // invented from the effective date. Installment arithmetic only from
+    // a recorded annual premium at a frequency the user states.
+    if (!payments.length || !freq) {
+      return { ok: true, result: {
+        frequency: freq,
+        installment: freq && policy.annualPremium != null
+          ? Math.round((policy.annualPremium / { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[freq]) * 100) / 100
+          : null,
+        annualPremium: policy.annualPremium ?? null,
+        lastPaymentDate: payments[0]?.date || null,
+        nextDueDate: null, nextDueStatus: "none",
+        basis: !payments.length
+          ? "No recorded payments — no due date is invented. Record a payment you already made to see an estimate."
+          : "State a frequency to estimate the next date from your last recorded payment.",
+      } };
+    }
     const perYear = { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[freq];
-    const installment = Math.round((policy.annualPremium / perYear) * 100) / 100;
-    const payments = s.payments.get(policy.id) || [];
-    const last = payments.length
-      ? payments.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)))[0].date
-      : policy.effectiveDate;
+    const last = payments[0].date;
     const intervalDays = Math.round(365 / perYear);
-    const nextDue = insDay(new Date(new Date(last).getTime() + intervalDays * INS_DAY).toISOString());
-    return {
-      ok: true,
-      result: {
-        frequency: freq, installment, perYear,
-        annualPremium: policy.annualPremium,
-        lastPaymentDate: last, nextDueDate: nextDue, nextDueStatus: dueState(nextDue),
-      },
-    };
+    const nextDue = insDay(new Date(new Date(`${last}T00:00:00Z`).getTime() + intervalDays * INS_DAY).toISOString());
+    return { ok: true, result: {
+      frequency: freq,
+      installment: policy.annualPremium != null
+        ? Math.round((policy.annualPremium / perYear) * 100) / 100 : null,
+      perYear,
+      annualPremium: policy.annualPremium ?? null,
+      lastPaymentDate: last, nextDueDate: nextDue, nextDueStatus: dueState(nextDue),
+      basis: `Estimate from your last recorded payment (${last}) at the ${freq} frequency you stated. Not a bill; Concord does not pay it.`,
+    } };
   });
 
   // ── Claims (extend) ─────────────────────────────────────────────────
@@ -844,22 +1005,55 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const claim = findClaim(s, insAid(ctx), params.id);
     if (!claim) return { ok: false, error: "claim not found" };
-    if (params.status != null && ["submitted", "under_review", "approved", "denied", "paid", "closed"].includes(params.status)) {
+    const badNum = badNumericField(params, ["payoutAmount", "claimAmount"]);
+    if (badNum) return { ok: false, error: `invalid_${badNum}` };
+    for (const f of ["incidentDate", "submittedDate"]) {
+      if (params[f] != null && params[f] !== "" && !isRealDateStr(params[f])) {
+        return { ok: false, error: `${f} must be a real date (YYYY-MM-DD)` };
+      }
+    }
+    if (params.status != null) {
+      if (!["recorded", "submitted", "under_review", "approved", "denied", "paid", "closed"].includes(params.status)) {
+        return { ok: false, error: "invalid status" };
+      }
+      // A status beyond "recorded" is the user's own record of fact;
+      // Concord never predicts or asserts an insurer decision.
       claim.status = params.status;
+      claim.statusSource = params.status === "recorded" ? "record_created_here" : "user_recorded";
     }
-    if (params.status === "paid" && params.payoutAmount == null && claim.payoutAmount == null) {
-      const policy = claim.policyId
-        ? (s.policies.get(insAid(ctx)) || []).find((p) => p.id === claim.policyId)
-        : null;
-      const deductible = policy ? insNum(policy.deductible) : 0;
-      claim.payoutAmount = Math.max(0, Math.round((insNum(claim.claimAmount) - deductible) * 100) / 100);
+    // No auto-payout: claimAmount − deductible is a prediction, not a
+    // payment. payoutAmount is stored only when the user records it.
+    if (params.payoutAmount !== undefined) {
+      claim.payoutAmount = params.payoutAmount === "" || params.payoutAmount == null
+        ? null : Number(params.payoutAmount);
     }
-    if (params.payoutAmount != null) claim.payoutAmount = Math.max(0, insNum(params.payoutAmount));
+    if (params.claimAmount !== undefined) {
+      claim.claimAmount = params.claimAmount === "" || params.claimAmount == null
+        ? null : Number(params.claimAmount);
+    }
+    if (params.incidentDate !== undefined) claim.incidentDate = params.incidentDate || null;
+    if (params.submittedDate !== undefined) claim.submittedDate = params.submittedDate || null;
+    if (params.checklist && typeof params.checklist === "object") {
+      claim.checklist = normalizeChecklist(
+        { ...normalizeChecklist(claim.checklist, claim.incidentDate), ...params.checklist },
+        claim.incidentDate);
+    } else {
+      claim.checklist = normalizeChecklist(claim.checklist, claim.incidentDate);
+    }
+    if (params.outcomeNote !== undefined) {
+      claim.outcomeNote = String(params.outcomeNote || "").trim().slice(0, 500) || null;
+    }
+    if (params.description != null) {
+      const d = String(params.description).trim();
+      if (!d || d.length > 5000) return { ok: false, error: "description must be 1-5,000 characters" };
+      claim.description = d;
+    }
     if (params.adjuster != null) claim.adjuster = insClean(params.adjuster, 120) || null;
     if (params.note != null) {
       claim.notes = claim.notes || [];
       claim.notes.push({ text: insClean(params.note, 300), at: insNow() });
     }
+    claim.updatedAt = insNow();
     saveInsState();
     return { ok: true, result: { claim } };
   });
@@ -875,6 +1069,7 @@ export default function registerInsuranceActions(register) {
           ...claim,
           daysSinceSubmit: claim.submittedDate
             ? Math.floor((Date.now() - new Date(claim.submittedDate).getTime()) / INS_DAY) : null,
+          checklist: normalizeChecklist(claim.checklist, claim.incidentDate),
         },
       },
     };
@@ -1144,6 +1339,9 @@ export default function registerInsuranceActions(register) {
     if (params.policyId && !findPolicy(s, insAid(ctx), String(params.policyId))) return { ok: false, error: "policy not found" };
     const kind = pickEnum(params.kind, REMINDER_KINDS, "general");
     if (kind === undefined) return { ok: false, error: "invalid kind" };
+    if (params.dueDate != null && params.dueDate !== "" && !isRealDateStr(params.dueDate)) {
+      return { ok: false, error: "dueDate must be a real date (YYYY-MM-DD)" };
+    }
     const rem = {
       id: insId("rem"), title,
       kind,
@@ -1203,7 +1401,8 @@ export default function registerInsuranceActions(register) {
     const bene = {
       id: insId("ben"), policyId: policy.id, name,
       relationship: insClean(params.relationship, 60) || null,
-      sharePct: Math.max(0, Math.min(100, Math.round(insNum(params.sharePct, 100)))),
+      sharePct: params.sharePct == null || params.sharePct === "" ? null
+        : Math.max(0, Math.min(100, Math.round(insNum(params.sharePct)))),
       isPrimary: params.isPrimary !== false,
       createdAt: insNow(),
     };
@@ -1216,10 +1415,15 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     if (!findPolicy(s, insAid(ctx), params.policyId)) return { ok: false, error: "policy not found" };
     const beneficiaries = s.beneficiaries.get(String(params.policyId)) || [];
-    const totalShare = beneficiaries.reduce((a, b) => a + insNum(b.sharePct), 0);
+    const recorded = beneficiaries.filter((b) => b.sharePct != null);
+    const totalShare = recorded.reduce((a, b) => a + insNum(b.sharePct), 0);
     return {
       ok: true,
-      result: { beneficiaries, totalShare, balanced: totalShare === 100 || beneficiaries.length === 0 },
+      result: {
+        beneficiaries, totalShare,
+        sharesRecorded: recorded.length,
+        balanced: beneficiaries.length > 0 && recorded.length === beneficiaries.length && totalShare === 100,
+      },
     };
   });
 
@@ -1239,7 +1443,7 @@ export default function registerInsuranceActions(register) {
     const asset = {
       id: insId("ast"), name,
       kind,
-      value: Math.max(0, insNum(params.value)),
+      value: params.value == null || params.value === "" ? null : Math.max(0, insNum(params.value)),
       policyId,
       serialNumber: insClean(params.serialNumber, 60) || null,
       createdAt: insNow(),
@@ -1254,7 +1458,7 @@ export default function registerInsuranceActions(register) {
     const assets = s.assets.get(insAid(ctx)) || [];
     return {
       ok: true,
-      result: { assets, totalValue: Math.round(assets.reduce((a, x) => a + insNum(x.value), 0) * 100) / 100 },
+      result: { assets, totalValue: Math.round(assets.reduce((a, x) => a + (x.value == null ? 0 : insNum(x.value)), 0) * 100) / 100, valuesRecorded: assets.filter((x) => x.value != null).length },
     };
   });
 
@@ -1270,10 +1474,10 @@ export default function registerInsuranceActions(register) {
           carrier: policy.carrier,
           policyNumber: policy.policyNumber,
           kind: policy.kind,
-          effectiveDate: policy.effectiveDate,
-          renewalDate: policy.renewalDate,
-          status: policy.status,
-          deductible: policy.deductible,
+          effectiveDate: policy.effectiveDate ?? null,
+          renewalDate: policy.renewalDate ?? null,
+          status: derivePolicyStatus(policy),
+          deductible: policy.deductible ?? null,
           liabilityLimit: policy.liabilityLimit ?? null,
         },
       },
@@ -1283,32 +1487,119 @@ export default function registerInsuranceActions(register) {
   // ── Renewals + coverage summary ─────────────────────────────────────
   registerLensAction("insurance", "renewals-due", (ctx, _a, _params = {}) => {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const today = todayStr();
     const due = (s.policies.get(insAid(ctx)) || [])
-      .map((p) => ({ id: p.id, carrier: p.carrier, kind: p.kind, renewalDate: p.renewalDate, status: dueState(p.renewalDate) }))
+      .filter((p) => isRealDateStr(p.renewalDate))
+      .map((p) => ({
+        id: p.id, carrier: p.carrier, kind: p.kind ?? null, policyNumber: p.policyNumber,
+        renewalDate: p.renewalDate,
+        daysUntil: daysUntilDate(p.renewalDate, today),
+        status: dueState(p.renewalDate),
+        policyStatus: derivePolicyStatus(p, today),
+      }))
       .filter((p) => p.status === "overdue" || p.status === "due_soon")
       .sort((a, b) => String(a.renewalDate).localeCompare(String(b.renewalDate)));
-    return { ok: true, result: { due, count: due.length } };
+    return { ok: true, result: { due, count: due.length, today, windowDays: 30 } };
   });
 
   registerLensAction("insurance", "coverage-summary", (ctx, _a, _params = {}) => {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const policies = (s.policies.get(insAid(ctx)) || []);
     const byKind = {};
+    const byStatus = {};
     let totalPremium = 0;
+    let recordedPremiumCount = 0;
     for (const p of policies) {
-      byKind[p.kind] = (byKind[p.kind] || 0) + 1;
-      if (p.status === "active") totalPremium += insNum(p.annualPremium);
+      const kindKey = p.kind || "not_recorded";
+      byKind[kindKey] = (byKind[kindKey] || 0) + 1;
+      const st = derivePolicyStatus(p);
+      byStatus[st] = (byStatus[st] || 0) + 1;
+      if (st === "active" && p.annualPremium != null) {
+        totalPremium += insNum(p.annualPremium);
+        recordedPremiumCount++;
+      }
     }
     return {
       ok: true,
       result: {
         policies: policies.length,
-        activePolicies: policies.filter((p) => p.status === "active").length,
+        activePolicies: policies.filter((p) => derivePolicyStatus(p) === "active").length,
+        // Sum of recorded annual premiums on currently-recorded policies
+        // only — the user's records, never a quote or offer.
         totalAnnualPremium: Math.round(totalPremium * 100) / 100,
-        monthlyPremium: Math.round((totalPremium / 12) * 100) / 100,
-        byKind,
+        recordedPremiumCount,
+        byKind, byStatus,
+        note: "This shows what you have recorded. It is not advice.",
       },
     };
+  });
+
+  // ── Policy Folder aggregate ─────────────────────────────────────────
+  // One read for the folder surface: policies (derived status), every
+  // document record with its named policy + source tag, policies with no
+  // document record (missing, named), claims with checklists, reminders,
+  // and renewals sorted by recorded date with a countdown computed from
+  // the same date it displays. Counts state their basis.
+  registerLensAction("insurance", "folder-summary", (ctx, _a, _params = {}) => {
+    const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = insAid(ctx);
+    const today = todayStr();
+    const policies = (s.policies.get(userId) || []).map(withDerivedPolicy);
+    const documents = [];
+    const missingDocuments = [];
+    for (const p of policies) {
+      const docs = s.documents.get(p.id) || [];
+      for (const d of docs) {
+        documents.push({
+          ...d, source: d.source || "recorded_here",
+          policyId: p.id, policyNumber: p.policyNumber, carrier: p.carrier, kind: p.kind,
+        });
+      }
+      if (!docs.length) {
+        missingDocuments.push({
+          policyId: p.id, policyNumber: p.policyNumber, carrier: p.carrier, kind: p.kind,
+          label: `No document recorded for ${p.carrier} policy ${p.policyNumber}`,
+        });
+      }
+    }
+    documents.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    const claims = (s.claims.get(userId) || []).map((c) => ({
+      ...c,
+      incidentDate: c.incidentDate ?? null,
+      submittedDate: c.submittedDate ?? null,
+      claimAmount: c.claimAmount ?? null,
+      payoutAmount: c.payoutAmount ?? null,
+      checklist: normalizeChecklist(c.checklist, c.incidentDate),
+      policyNumber: c.policyNumber
+        || (c.policyId ? (policies.find((p) => p.id === c.policyId)?.policyNumber ?? null) : null),
+    })).reverse();
+    const reminders = (s.reminders.get(userId) || [])
+      .map((r) => ({ ...r, status: r.done ? "done" : dueState(r.dueDate), daysUntil: daysUntilDate(r.dueDate, today) }))
+      .sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")));
+    const renewals = policies
+      .filter((p) => isRealDateStr(p.renewalDate))
+      .map((p) => ({
+        policyId: p.id, carrier: p.carrier, kind: p.kind, policyNumber: p.policyNumber,
+        renewalDate: p.renewalDate, daysUntil: daysUntilDate(p.renewalDate, today),
+        policyStatus: p.status,
+        reminderRecorded: reminders.some((r) => !r.done && r.policyId === p.id && r.dueDate === p.renewalDate),
+      }))
+      .sort((a, b) => String(a.renewalDate).localeCompare(String(b.renewalDate)));
+    const nextRenewal = renewals.find((r) => r.daysUntil >= 0) || null;
+    return { ok: true, result: {
+      today, policies, documents, missingDocuments, claims, reminders, renewals, nextRenewal,
+      counts: {
+        policies: policies.length,
+        types: new Set(policies.map((p) => p.kind || "not_recorded")).size,
+        documents: documents.length,
+        policiesMissingDocuments: missingDocuments.length,
+        claims: claims.length,
+        remindersOpen: reminders.filter((r) => !r.done).length,
+        renewalsRecorded: renewals.length,
+      },
+      basis: "Counts are your recorded policies, document records, claim records and reminders in this folder.",
+      note: "This shows what you have recorded. It is not advice. No cover recorded here — check your documents.",
+    } };
   });
 
   // ════════════════════════════════════════════════════════════════════
@@ -1913,7 +2204,7 @@ export default function registerInsuranceActions(register) {
     const userId = insAid(ctx);
     const horizonDays = Math.max(1, Math.min(365, insNum(params.horizonDays, 90)));
     const horizon = Date.now() + horizonDays * INS_DAY;
-    const policies = (ins.policies.get(userId) || []).filter((p) => p.status === "active");
+    const policies = (ins.policies.get(userId) || []).filter((p) => derivePolicyStatus(p) === "active");
     const pipeline = [];
     for (const p of policies) {
       if (!p.renewalDate) continue;
@@ -2364,7 +2655,7 @@ export default function registerInsuranceActions(register) {
     const userId = insAid(ctx);
     const policies = ins.policies.get(userId) || [];
     const claims = ins.claims.get(userId) || [];
-    const active = policies.filter((p) => p.status === "active");
+    const active = policies.filter((p) => derivePolicyStatus(p) === "active");
     const writtenPremium = Math.round(active.reduce((a, p) => a + insNum(p.annualPremium), 0) * 100) / 100;
     const byKind = {};
     for (const p of active) {
@@ -2378,7 +2669,7 @@ export default function registerInsuranceActions(register) {
       sharePct: writtenPremium > 0 ? Math.round((v.premium / writtenPremium) * 1000) / 10 : 0,
     })).sort((a, b) => b.premium - a.premium);
     const paidClaims = claims.filter((c) => ["paid", "closed"].includes(c.status));
-    const incurred = paidClaims.reduce((a, c) => a + insNum(c.payoutAmount || c.claimAmount), 0);
+    const incurred = paidClaims.reduce((a, c) => a + (c.payoutAmount == null ? 0 : insNum(c.payoutAmount)), 0);
     return {
       ok: true,
       result: {
@@ -2404,7 +2695,7 @@ export default function registerInsuranceActions(register) {
     const ins = getInsState(); if (!ins) return { ok: false, error: "STATE unavailable" };
     const userId = insAid(ctx);
     const dim = ["carrier", "kind"].includes(params.dimension) ? params.dimension : "carrier";
-    const policies = (ins.policies.get(userId) || []).filter((p) => p.status === "active");
+    const policies = (ins.policies.get(userId) || []).filter((p) => derivePolicyStatus(p) === "active");
     const ratePct = Math.max(0, Math.min(100, insNum(params.commissionRatePct, 0)));
     const groups = {};
     for (const p of policies) {
@@ -2591,18 +2882,18 @@ export default function registerInsuranceActions(register) {
     const policies = s.policies.get(userId) || [];
     const claims = s.claims.get(userId) || [];
     let totalPremium = 0;
-    for (const p of policies) if (p.status === "active") totalPremium += insNum(p.annualPremium);
+    for (const p of policies) if (derivePolicyStatus(p) === "active" && p.annualPremium != null) totalPremium += insNum(p.annualPremium);
     const reminders = s.reminders.get(userId) || [];
     return {
       ok: true,
       result: {
-        activePolicies: policies.filter((p) => p.status === "active").length,
+        activePolicies: policies.filter((p) => derivePolicyStatus(p) === "active").length,
         totalPolicies: policies.length,
         openClaims: claims.filter((c) => !["paid", "closed", "denied"].includes(c.status)).length,
         annualPremium: Math.round(totalPremium * 100) / 100,
         renewalsDue: policies.filter((p) => ["overdue", "due_soon"].includes(dueState(p.renewalDate))).length,
         openReminders: reminders.filter((r) => !r.done).length,
-        coveredAssetValue: Math.round((s.assets.get(userId) || []).reduce((a, x) => a + insNum(x.value), 0) * 100) / 100,
+        coveredAssetValue: Math.round((s.assets.get(userId) || []).reduce((a, x) => a + (x.value == null ? 0 : insNum(x.value)), 0) * 100) / 100,
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }

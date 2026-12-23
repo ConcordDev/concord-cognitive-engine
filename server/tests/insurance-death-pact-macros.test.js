@@ -266,7 +266,8 @@ describe("insurance(real-world workbench) — policy round-trip + numeric guard"
       carrier: "Acme Mutual", policyNumber: "P-1001", kind: "auto", annualPremium: 1200, deductible: 500,
     });
     assert.equal(added.ok, true);
-    assert.equal(added.result.policy.status, "active");
+    // No recorded dates supplied → status is dates_unrecorded, never invented "active".
+    assert.equal(added.result.policy.status, "dates_unrecorded");
     assert.equal(added.result.policy.annualPremium, 1200);
 
     const list = call("policy-list", ctxInsured, {});

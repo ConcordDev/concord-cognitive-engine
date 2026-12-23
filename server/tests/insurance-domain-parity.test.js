@@ -34,13 +34,19 @@ describe("insurance.policy-* CRUD", () => {
   it("rejects missing carrier or policy#", () => {
     assert.equal(call("policy-add", ctxA, { carrier: "Geico" }).ok, false);
   });
-  it("refuses a policy kind outside the allowlist and defaults only when omitted", () => {
+  it("refuses a policy kind outside the allowlist; omitted kind/dates stay unrecorded", () => {
     const bad = call("policy-add", ctxA, { carrier: "Geico", policyNumber: "Z", kind: "spaceship" });
     assert.equal(bad.ok, false);
     assert.equal(bad.error, "invalid kind");
     const omitted = call("policy-add", ctxA, { carrier: "Geico", policyNumber: "OK" });
     assert.equal(omitted.ok, true);
-    assert.equal(omitted.result.policy.kind, "auto");
+    // Policy Folder honesty: empty means unrecorded — no invented kind,
+    // dates, amounts, or "active" status.
+    assert.equal(omitted.result.policy.kind, null);
+    assert.equal(omitted.result.policy.effectiveDate, null);
+    assert.equal(omitted.result.policy.renewalDate, null);
+    assert.equal(omitted.result.policy.annualPremium, null);
+    assert.equal(omitted.result.policy.status, "dates_unrecorded");
     assert.equal(call("policy-list", ctxA, {}).result.policies.length, 1);
   });
 });
@@ -51,8 +57,10 @@ describe("insurance.claim-* CRUD", () => {
     assert.equal(r.ok, true);
     const list = call("claim-list", ctxA, {});
     assert.equal(list.result.claims.length, 1);
-    assert.equal(list.result.claims[0].status, "submitted");
-    assert.ok(list.result.claims[0].daysSinceSubmit >= 0);
+    // Recorded only: creating a record does not file it with an insurer.
+    assert.equal(list.result.claims[0].status, "recorded");
+    assert.equal(list.result.claims[0].submittedDate, null);
+    assert.equal(list.result.claims[0].daysSinceSubmit, null);
   });
   it("rejects empty description", () => {
     assert.equal(call("claim-file", ctxA, { carrier: "X", description: "" }).ok, false);
@@ -76,21 +84,13 @@ describe("insurance.quotes-compare (no synthetic carrier table)", () => {
   });
 });
 
-describe("insurance.coverage-analyze", () => {
-  it("flags missing-everything as critical", () => {
+describe("insurance.coverage-analyze (refused: no advice/pricing)", () => {
+  it("refuses to score coverage or recommend limits/prices", () => {
     const r = call("coverage-analyze", ctxA, {});
-    assert.equal(r.ok, true);
-    assert.ok(r.result.gaps.some(g => g.area === "Auto liability"));
-    assert.ok(r.result.gaps.some(g => g.area === "Home/renters"));
-    assert.ok(r.result.score < 70);
-  });
-
-  it("score improves when policies added", () => {
-    call("policy-add", ctxA, { carrier: "G", policyNumber: "1", kind: "auto", liabilityLimit: 100000 });
-    call("policy-add", ctxA, { carrier: "G", policyNumber: "2", kind: "renters" });
-    const r = call("coverage-analyze", ctxA, {});
-    assert.ok(r.result.score > 50);
-    assert.ok(r.result.gaps.length < 5);
+    assert.equal(r.ok, false);
+    assert.equal(r.error, "coverage_advice_not_offered");
+    assert.match(r.message, /not advice/);
+    assert.equal(JSON.stringify(r).includes("monthlyCostToFix"), false);
   });
 });
 
@@ -101,9 +101,13 @@ describe("regression: pre-existing analytical macros still work", () => {
 // ─── Insurance policy-wallet 2026 parity ──────────────────────────────
 
 function newPolicy(ctx = ctxA, over = {}) {
+  // Recorded period covering today, so derived status is "active" from
+  // the record — not from a hardcoded status.
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
   return call("policy-add", ctx, {
     carrier: "Acme Insurance", policyNumber: "POL-123", kind: "auto",
-    annualPremium: 1200, deductible: 500, ...over,
+    annualPremium: 1200, deductible: 500,
+    effectiveDate: day(-30), renewalDate: day(335), ...over,
   }).result.policy;
 }
 

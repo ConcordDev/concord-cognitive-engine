@@ -184,3 +184,44 @@ clunky or confusing, functionally:
 - Market reference points: agency management systems (EZLynx / Applied
   Epic class) for the AMS half; personal policy aggregators for the wallet
   half.
+
+## 8. Policy Folder redesign (2026-12-23, Tier 2)
+
+Approved look: The Policy Folder (Ramaj 2026-12-22 13:19 ET) — manila
+folder tabs, cream paper, deep teal ink, amber sole action (Add renewal
+reminder). Rooms once: Policies · Cover · Claims · Documents · Renewals.
+Cover timeline hero: one row per policy type, solid = recorded period,
+hatched = "No cover recorded here — check your documents", pale =
+not yet started, diamond = recorded renewal date, real today line,
+countdown computed from the same recorded date it displays. Banner:
+"This shows what you have recorded. It is not advice."
+
+Money and advice are off. No selling, quotes, pricing, recommendations,
+coverage determination, claim filing, or payout prediction anywhere on
+the surface. Server honesty (pins in
+`server/tests/insurance-policyfolder-honesty.test.js`): empty means
+unrecorded (no invented kind/dates/premium/deductible/status); status
+derives from recorded dates (expired never active, future =
+not_yet_started, no dates = dates_unrecorded; lapsed/cancelled/pending
+only as user-recorded state); claim records start "recorded" with a
+user-marked 4-step checklist and no auto-payout (claimAmount −
+deductible is a prediction, stored only when the user records an actual
+payout); `coverage-analyze` refuses instead of scoring/recommending/
+pricing; `coverageGap` speaks recorded-period language only;
+`premium-schedule` invents no next due date without recorded payments;
+documents carry source tags and missing documents name their policy;
+`folder-summary` aggregates with stated count basis and per-user
+isolation. Manifest tier REAL_WORKSPACE (own records, no carrier feed).
+
+Unsurfaced by design: agency AMS (carriers, renewal pipeline, FNOL,
+certificates, e-sign/binders, producer compliance, book-of-business,
+commission/loss-ratio/risk analytics), quote comparison (refuses
+without a broker API; no quote surface), coverage score/advice, and
+death-insurance pacts (their own lens). Old panels remain in tree
+unmounted. Ecosystem: Docs, Calendar (renewal reminder + add-to-calendar
+only on user action, server-confirmed), Wallet (payments not open),
+Accounting records.
+
+Classification: Product Standard — standalone recorded-policy folder;
+not ready until merge/deploy + independent live second walk (desktop +
+true 390px).

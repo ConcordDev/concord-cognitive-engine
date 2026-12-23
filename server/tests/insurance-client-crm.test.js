@@ -183,10 +183,10 @@ describe("insurance.claim-file — optional clientId resolution", () => {
     assert.equal(c.claimAmount, 4500);
     assert.equal(c.kind, "collision");
     assert.equal(c.incidentDate, "2026-06-01");
-    assert.equal(c.status, "submitted");
+    assert.equal(c.status, "recorded"); // no insurer filing implied
     assert.equal(c.documents, 0);
     assert.ok(c.id);
-    assert.ok(c.submittedDate);
+    assert.equal(c.submittedDate, null);
     assert.equal(c.clientId, null);
   });
 });
@@ -256,8 +256,10 @@ describe("insurance.client-list — cross-document aggregation (linked policies/
     const c = call("client-add", ctxA, { name: "Book Test Client" });
     const clientId = c.result.client.id;
 
-    call("policy-add", ctxA, { carrier: "Geico", policyNumber: "P1", kind: "auto", annualPremium: 1200, clientId });
-    call("policy-add", ctxA, { carrier: "Geico", policyNumber: "P2", kind: "home", annualPremium: 800, clientId });
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const period = { effectiveDate: day(-30), renewalDate: day(335) };
+    call("policy-add", ctxA, { carrier: "Geico", policyNumber: "P1", kind: "auto", annualPremium: 1200, clientId, ...period });
+    call("policy-add", ctxA, { carrier: "Geico", policyNumber: "P2", kind: "home", annualPremium: 800, clientId, ...period });
     // a policy for a DIFFERENT client must not be counted
     const other = call("client-add", ctxA, { name: "Other Client" });
     call("policy-add", ctxA, { carrier: "Geico", policyNumber: "P3", kind: "auto", annualPremium: 500, clientId: other.result.client.id });
@@ -271,7 +273,7 @@ describe("insurance.client-list — cross-document aggregation (linked policies/
     assert.equal(list.result.count, 1);
     const row = list.result.clients[0];
     assert.equal(row.policyCount, 2);
-    assert.equal(row.activePolicyCount, 2); // policy-add always creates status:"active"
+    assert.equal(row.activePolicyCount, 2); // recorded periods include today
     assert.equal(row.claimCount, 1);
     assert.equal(row.totalAnnualPremium, 2000); // 1200 + 800
   });
@@ -279,8 +281,10 @@ describe("insurance.client-list — cross-document aggregation (linked policies/
   it("lapsed/cancelled policies are excluded from activePolicyCount and totalAnnualPremium", () => {
     const c = call("client-add", ctxA, { name: "Lapse Test Client" });
     const clientId = c.result.client.id;
-    const p1 = call("policy-add", ctxA, { carrier: "Geico", policyNumber: "L1", kind: "auto", annualPremium: 1000, clientId });
-    call("policy-add", ctxA, { carrier: "Geico", policyNumber: "L2", kind: "auto", annualPremium: 700, clientId });
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const period = { effectiveDate: day(-30), renewalDate: day(335) };
+    const p1 = call("policy-add", ctxA, { carrier: "Geico", policyNumber: "L1", kind: "auto", annualPremium: 1000, clientId, ...period });
+    call("policy-add", ctxA, { carrier: "Geico", policyNumber: "L2", kind: "auto", annualPremium: 700, clientId, ...period });
     call("policy-update", ctxA, { id: p1.result.policy.id, status: "lapsed" });
 
     const list = call("client-list", ctxA, { query: "lapse test" });
