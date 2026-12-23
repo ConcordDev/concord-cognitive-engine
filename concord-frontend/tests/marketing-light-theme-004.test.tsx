@@ -11,7 +11,10 @@ import { join } from 'node:path';
 
 const files = [
   ...readdirSync(join(process.cwd(), 'components/marketing'))
-    .filter((f) => f.endsWith('.tsx'))
+    // CampaignBoard is the Tier 2 light-first newsroom design (warm
+    // off-white paper, cobalt ink) — its literal hexes ARE the light
+    // theme, not dark panels escaping the override. Pinned separately.
+    .filter((f) => f.endsWith('.tsx') && f !== 'CampaignBoard.tsx')
     .map((f) => join(process.cwd(), 'components/marketing', f)),
   join(process.cwd(), 'app/lenses/marketing/page.tsx'),
 ];
@@ -35,5 +38,12 @@ describe('FIX-marketing-004 light theme panels', () => {
       if (hits) offenders.push(`${file}: ${hits.join(', ')}`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('Campaign Board is light-first paper with cobalt ink', () => {
+    const src = readFileSync(join(process.cwd(), 'components/marketing/CampaignBoard.tsx'), 'utf8');
+    expect(src).toContain("const PAPER = '#faf7ef'");
+    expect(src).toContain("const COBALT = '#1d4ed8'");
+    expect(src).not.toMatch(/bg-zinc-9/);
   });
 });
