@@ -2,34 +2,33 @@
 
 Owner of Sports from here: [revivesyn](https://github.com/revivesyn). Written 2026-12-23.
 
-Football is the latest sport to get its own pages, and this branch is where to start from. Its tests pass, but it has never been run against a real ESPN reply. Do the "Check first" list before it merges.
+Every sport below has its own scoreboard and event pages, checked against real ESPN replies, plus Pick'em on real games.
 
 ## Where each sport stands
 
-| Sport | Scoreboard | Game page | Team and player pages |
-|---|---|---|---|
-| Basketball | full | full | yes |
-| Baseball | full | full | yes |
-| Football (this branch) | full, by week | full | yes |
-| Hockey | scores only | not built | yes |
-| Soccer | scores only | not built | yes |
+| Sport | Main page | Event page | Team or player pages | Checked on real events |
+|---|---|---|---|---|
+| Basketball | by day | full | teams and players | yes |
+| Baseball | by day | full | teams and players | yes |
+| Football | by week | full | teams and players | 71 games |
+| Hockey | by day | full | teams and players | 29 games |
+| Soccer (8 leagues) | by day | full | teams and players | 93 matches |
+| Tennis (ATP, WTA) | tournaments, rankings | tournament | players | 11,860 matches |
+| Golf (PGA, LPGA) | leaderboard, schedule, season points | tournament, scorecards | players | 19,017 scorecards |
 
-## Check first: football against real games
+## Still to check during a live game
 
-The people who wrote this couldn't reach ESPN, so the two NFL test replies are built by hand (each has a `_note` saying so). Every field is optional in the code, so a wrong guess should leave a gap, not a wrong number. Confirm these on real replies:
+Those checks were on finished and upcoming events. These need a game in progress:
+- **Football:** possession, down, red zone, timeouts, last play, halftime and kickoffs. Until then `nfl-board-week.json` and `nfl-summary-live.json` in `server/tests/fixtures/sports-espn/` are built by hand, and each has a `_note` saying so. Replace them with trimmed real replies.
+- **Hockey and soccer:** the clock, power plays and stoppage time. The next NHL and Premier League games are on 2026-12-26.
+- **Tennis and golf:** a match or round in progress. Both start again in January 2027.
 
-1. `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard`, during a live game:
-   - `competitions[0].situation` has `possession`, `down`, `distance`, `shortDownDistanceText`, `possessionText`, `isRedZone`, `homeTimeouts`, `awayTimeouts` and `lastPlay.text`.
-   - `possessionText` reads like `KC 22`, using the same letters as the team's `abbreviation`. The ball is placed from that text. The bare `yardLine` is ignored on purpose, because ESPN doesn't say whose goal line it counts from.
-   - `leaders` sits on the competition or on each team. Both are read.
-2. The same address: `leagues[0].calendar[].entries[]` has `label`, `value` and `detail`, `season` has `year` and `type`, and `week` has `number` and `teamsOnBye`. The week picker is built from these. Check the college calendar too, bowls and playoffs included.
-3. The same address with `?dates=2026&seasontype=2&week=5` returns that week.
-4. `.../football/nfl/summary?event=<id>`: `drives.previous`, `drives.current`, `scoringPlays`, `boxscore.teams[].statistics` and `boxscore.players[].statistics[].name`. The names expected are the `TEAM_STATS` and `BOX` lists in `server/lib/sports/football.js`.
-5. Halftime, a kickoff, overtime, a first and goal, and a postponed game.
+## What ESPN doesn't send
 
-Then replace the two hand-built files in `server/tests/fixtures/sports-espn/` (`nfl-board-week.json`, `nfl-summary-live.json`) with trimmed real replies and take the `_note` out.
-
-Two things to look at on a phone: a college Saturday (a long page), and the drives list in a finished game.
+These are left out rather than guessed:
+- **Tennis:** aces and other match stats, career tables, player photos, and positions in the draw. Rounds are listed in order, not drawn as a bracket, because ESPN doesn't say who meets whom next.
+- **Golf:** course details, world rankings and a marked cut line. Players who stopped after two rounds are grouped as "Didn't play round 3", because ESPN doesn't say whether they missed the cut or withdrew. Most LPGA events have no hole-by-hole scores.
+- **Soccer:** smaller leagues often have no line-ups or commentary.
 
 ## How the code is laid out
 
@@ -37,28 +36,38 @@ Server, `server/lib/sports/`:
 - `registry.js`: every sport and league. Adding a sport is one entry here plus a module.
 - `espn-client.js`: the only file that calls ESPN for boards and games. It caches the small shaped result, not ESPN's reply.
 - `events.js`: the event shape all sports share, plus helpers (`periodScores`, `compareStats`, `statTable`, `sideFinder`).
-- `basketball.js`, `baseball.js`, `football.js`: each exports `boardDetail` and `eventDetail`.
+- `basketball.js`, `baseball.js`, `football.js`, `hockey.js`, `soccer.js`: each exports `boardDetail` and `eventDetail`.
+- `tennis.js`, `golf.js`: sports without teams. Their events are the kinds `tournament` and `leaderboard`, and `away` and `home` are null.
+- `pickem.js`: what can be picked, when it closes, and how it settles.
 - `teams.js`, `players.js`: team and player pages for every sport.
 - The actions are in `server/domains/sports.js`. They never name a sport.
 
 Screen, `concord-frontend/components/sports/app/`:
 - `sports/registry.ts` and `sports/leagues.ts`: must list the same sports as the server. A test compares them.
 - `sports/<sport>/`: a `Row`, a `Board`, a `Game` and `types.ts`.
+- `picks/`: Pick'em, on Home and as the last page of every sport.
 - `sports/BoardPage.tsx` and `sports/GamePage.tsx`: the frame around every sport's board and game.
 - `shared/`: pieces more than one sport uses (`PeriodLine`, `TeamStats`, `StatTable`).
 - `shell/scoreboard.css`: the whole look. Everything is scoped to `.scoreboard`.
 
-## Building hockey or soccer next
+## Pick'em
 
-Hockey first is the shorter job, because it scores by period like basketball.
+- A pick sits on a real ESPN game: a winner in team sports (or a draw in soccer), a match winner in tennis, a tournament winner in golf.
+- It closes at ESPN's start time by the server's clock, and settles from ESPN's final result. In soccer the score on the day decides, extra time included, and a shootout goes to whoever won it. Postponed, cancelled and tied games don't count.
+- One record covers every sport. A group has an invite code and a table. Games that started before the group did don't count in it, and removing someone changes the code.
+- In a group, nobody's pick is shown until ESPN says the game is under way.
+- Nothing can be staked. The server refuses a pick that carries a stake, odds, coins or a prize.
+- Limits are at the top of `pickem.js`: 3,000 picks and 20 groups a person, 50 people a group.
+- The older hand-typed picks (`prediction-*`) are untouched, under More, in the Fan hub.
 
-1. Save a few real ESPN replies, trimmed, into `server/tests/fixtures/sports-espn/`: before, live, final, overtime or penalties, postponed.
+## Adding another sport
+
+1. Save a few real ESPN replies, trimmed, into `server/tests/fixtures/sports-espn/`: before, live, final, postponed, and whatever ends that sport oddly.
 2. Add `server/lib/sports/<sport>.js`, then point to it in `registry.js` with `experience: "full"` and `module`. Set `periods` on each league if it scores by period.
-3. Add `sports/<sport>/` on the screen side and one entry in `sports/registry.ts`.
-4. Give it the thing fans look for. Hockey: shots, power plays, goalies, goals with assists. Soccer: minute by minute, goals and cards, line-ups, home side first, and a level score that isn't a loss.
-5. Update the test in `frame-and-picker.test.tsx` that lists which sports have a game page, and the "own pages aren't built yet" test in `sports-app.test.tsx`, which uses hockey as its example.
+3. Add `sports/<sport>/` on the screen side and one entry in `sports/registry.ts`. Include the Pick'em page in its `views`.
+4. Give it the thing its fans look for first.
 
-After that, `docs/lens-specs/sports-product-sheet.md` lists the older parts under More (Pick'em, reminders, brackets, My games). It was written before the new pages, so check each item against the code.
+`docs/lens-specs/sports-product-sheet.md` lists the older parts under More (reminders, brackets, My games). It was written before the new pages, so check each item against the code.
 
 ## Rules that hold
 
