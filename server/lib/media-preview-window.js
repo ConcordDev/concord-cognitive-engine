@@ -7,6 +7,8 @@
  * that window, so a caller cannot address bytes past the preview.
  */
 
+import { mayListen } from "./dtu-product.js";
+
 export function normalizeTiers(tiers) {
   if (!Array.isArray(tiers)) return [];
   const allowed = new Set(["listen", "create", "commercial"]);
@@ -56,6 +58,7 @@ export function grantMediaLicense(STATE, mediaId, userId) {
 export function viewerMayStreamFull(STATE, mediaDTU, viewerId) {
   if (!mediaDTU || !viewerId) return false;
   if (mediaDTU.author === viewerId) return true;
+  if (mediaDTU.reviewedRelease && mayListen(STATE.db, mediaDTU, viewerId)) return true;
   const grants = licenseSet(STATE, mediaDTU.id);
   if (grants && grants.has(viewerId)) return true;
   if (Array.isArray(mediaDTU.licensedUserIds) && mediaDTU.licensedUserIds.includes(viewerId)) return true;

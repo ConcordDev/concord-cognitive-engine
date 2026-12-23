@@ -52,7 +52,7 @@ import { canonicalJson, keyIdForRawPublic, loadSigningKey, publicKeyFromRaw, sha
 export const APPROVAL_TOKEN_SCHEMA = "concord-local-approval-token/1";
 export const APPROVAL_TOKEN_PREFIX = "clat1";
 export const MAX_TOKEN_TTL_MS = 5 * 60 * 1000; // mint cap (daemon hard-caps lifetime at 600s)
-export const APPROVAL_KINDS = new Set(["file_write", "code_execute", "file_read_binary"]);
+export const APPROVAL_KINDS = new Set(["file_write", "code_execute", "file_read_binary", "printer_print"]);
 
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
 

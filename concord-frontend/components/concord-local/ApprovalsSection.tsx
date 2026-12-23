@@ -224,7 +224,7 @@ export default function ApprovalsSection({ fetchFn, pollMs = 5000 }: ApprovalsSe
                   {approval.summary}
                 </p>
                 <p className="mt-1 break-words text-sm text-slate-400">
-                  {approval.deviceName} · workspace “{approval.workspaceName}”
+                  {approval.deviceName} · {approval.kind === 'printer_print' ? 'printer' : 'workspace'} “{approval.workspaceName}”
                 </p>
                 <p className="mt-2 break-all rounded-lg border border-lattice-border bg-black/40 px-3 py-2 font-mono text-xs text-cyan-100">
                   {approvalArgsSummary(approval)}

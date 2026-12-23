@@ -1,7 +1,78 @@
 # Music lens — capability map (backfill, 2026-07-11)
 
+## Reviewed release pilot (off by default)
+
+This is the **Music-only** implementation slice of #3342, not a platform-wide
+rights guarantee. Apply migrations `546_dtu_music_products.js` and
+`547_music_review_appeals.js` before starting.
+`CONCORD_DTU_MUSIC_PILOT=1` is for an isolated pilot instance, not a production
+cutover. The flag changes which catalogue is visible: unreviewed releases are
+excluded from Music discovery and new sales; existing buyers can still open
+their library. Turning it off restores the legacy publication path, **not** a
+rollback of existing reviews, receipts or ledger entries. Never roll down a
+database holding actual receipts. Secured member imports now start private
+regardless of the pilot switch. Local/public and administrative import
+exceptions are not a rights-review mechanism.
+
+1. In **For artists**, upload tracks, add credits and save. Supply the private
+   case reference from the review team, open **Preview buyer terms** to check
+   the saved price, tracks, permissions and version, then sign and submit. The case must cover
+   the recordings, any artwork, contributors, remix parents, public preview,
+   streaming and price. The server binds the authenticated account to those
+   terms; the declaration alone grants nothing. Changing terms requires a
+   fresh review. A published reviewed release is immutable.
+2. **Private operator procedure:** on a trusted host, from `server/` with
+   `DB_PATH` pointing at the migrated database, run
+   `node scripts/review-music.mjs queue` and `node scripts/review-music.mjs show ID`.
+   Do not paste case details into public issues or logs. Check the human's
+   identity, representative authority and evidence outside Concord. Only with
+   permission for reference matching, use `node scripts/review-music.mjs compare ID REFERENCE_ID`.
+   The optional comparison uses exact hashes and the first minute's loudness
+   contour (FFmpeg). A correlation is not proof, an absent match is not clearance,
+   and short or constant audio may return no score. There is no automatic strike.
+3. `node scripts/review-music.mjs decide ID` reads JSON on stdin. Fields:
+   `reviewer` (independent operator ID), `decision` (`hold`, `deny`, or `allow`),
+   and private `reason`. Approval also requires `identityChecked: true`,
+   `rightsChecked: true`, and `expiresAt` (future Unix milliseconds).
+   This is a privileged database tool, not an identity provider. On hold,
+   denial or expiry, the artist can submit one private appeal reference per
+   decision in **For artists**. An appeal never restores distribution on its
+   own. `queue` shows `appealed_at` for unresolved appeals and `show ID` retains
+   the evidence history. Record a subsequent decision on the same case. Reload the
+   editor to see the decision, then publish. A hold or expiry stops new
+   distribution, not an existing customer's listening license.
+4. The buyer confirms the displayed version. Publication and checkout read and
+   hash the stored recordings and artwork. A missing file or digest mismatch
+   blocks fulfillment. Remix reviews pin source versions and recheck upstream
+   decisions and remix grants. The existing royalty calculation
+   supplies the allocations; debit, credits, receipt and per-track listening
+   grants commit together. Reopen from **Purchased**, even after withdrawal.
+   Withdrawn releases leave public media discovery. The media delete action
+   refuses recordings with listening receipts, and streaming rejects missing
+   or changed recording bytes instead of serving a replacement.
+   The release page saves the current purchased track position in ten-second
+   increments during playback. Corpus exports carry receipt references, not
+   a portable right to play, remix or resell. Re-import reports references
+   awaiting issuer confirmation; it never grants access. The editor separates
+   legacy gross estimates from reviewed ledger credits.
+5. On a reviewed release, opt in to share listening days. Unchecking removes
+   the participant mapping and observations. `node scripts/review-music.mjs retention`
+   reports eligible and returned participants at D7/D30 after full UTC days.
+   It counts explicit release-page plays past the paid preview, or 30 seconds
+   for full streams, once per participant per day. The segment is the first
+   qualifying listen's purchase status. No rows means no mature cohort.
+   Client playback reports are descriptive, not proof of human engagement.
+
+**Do not widen yet.** Require approved legal text, staffed review, retention and
+appeal procedures, and clearance for reference material. Verify alternate
+publishers, raw artifact delivery, personal takedowns, transferable licenses,
+issuer confirmation, and non-Music bundle/receiver paths separately. The pilot
+does not implement cross-instance grant verification, automatic identity checks,
+or a universal action-aware picker. Run the first-time-user study and wait for
+mature cohorts before expanding beyond Music.
+
 > **Liner Notes redesign (2026-11-19, `docs/LENS_REDESIGN_PLAYBOOK.md`).**
-> Newest truth; everything below is history.
+> Baseline experience when the review pilot is disabled.
 >
 > - **A real indie music platform.** Artists upload songs (each measured in
 >   the browser: tempo `lib/music/analyze.ts`, key, BS.1770 loudness, or left

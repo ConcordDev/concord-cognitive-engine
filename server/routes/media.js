@@ -20,9 +20,11 @@
 import express, { Router } from "express";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { asyncHandler } from "../lib/async-handler.js";
 import { ValidationError, NotFoundError } from "../lib/errors.js";
 import { validateSafeFetchUrl } from "../lib/ssrf-guard.js";
+import { musicPilot } from "../lib/dtu-product.js";
 import {
   createMediaDTU,
   getMediaDTU,
@@ -312,6 +314,9 @@ export default function createMediaRouter({ STATE }) {
     if (!resolvedMediaType) {
       throw new ValidationError("mediaType or mimeType is required");
     }
+    if (musicPilot() && mimeType && detectMediaType(mimeType) !== resolvedMediaType) {
+      throw new ValidationError("Media type must match the uploaded file.");
+    }
     const maxBytes = MAX_FILE_SIZES[resolvedMediaType];
     if (maxBytes && fileSize > maxBytes) {
       return res.status(413).json({
@@ -393,7 +398,7 @@ export default function createMediaRouter({ STATE }) {
       codec,
       bitrate,
       tags,
-      privacy,
+      privacy: musicPilot() && resolvedMediaType === "audio" ? "private" : privacy,
       tier,
       artifactRef,
       previewStart,
@@ -466,7 +471,7 @@ export default function createMediaRouter({ STATE }) {
       mimeType: resolvedMediaType === "video" ? "video/mp4" : `${resolvedMediaType}/unknown`,
       originalFilename: url.split("/").pop() || "remote-media",
       tags,
-      privacy,
+      privacy: musicPilot() && resolvedMediaType === "audio" ? "private" : privacy,
       tier,
     });
 
@@ -564,6 +569,9 @@ export default function createMediaRouter({ STATE }) {
       // already the right behaviour for a missing artifact.
       const buffer = retrieveArtifact(mediaDTU.id, artifactRef);
       if (buffer && Buffer.isBuffer(buffer)) {
+        if (mediaDTU.reviewedRelease && `sha256:${createHash("sha256").update(buffer).digest("hex")}` !== mediaDTU.reviewedDigest) {
+          return res.status(409).json({ ok: false, error: "recording_version_mismatch" });
+        }
         const contentType = artifactRef.type || mediaDTU.mimeType || "application/octet-stream";
         // Signed-out visitors get only the first ANON_PREVIEW_SECONDS of a PUBLIC
         // track/video (getMediaDTUForViewer above already refused anything not
@@ -577,7 +585,7 @@ export default function createMediaRouter({ STATE }) {
         if (gated.viaShare && !pricedCreateOrCommercial(mediaDTU)) {
           return sendRangedBuffer(res, buffer, contentType, req.headers.range, { privateCache: true });
         }
-        if (!viewerId) {
+        if (!viewerId && !(mediaDTU.reviewedRelease && pricedCreateOrCommercial(mediaDTU))) {
           const anon = sliceAnonymousPreview(buffer, mediaDTU);
           res.set({
             "X-Concord-Preview": "true",
@@ -604,6 +612,7 @@ export default function createMediaRouter({ STATE }) {
       }
     }
 
+    if (mediaDTU.reviewedRelease) return res.status(503).json({ ok: false, error: "recording_unavailable" });
     // Priced Create/Commercial with no bytes on disk must not fall through to
     // a metadata body that describes the full file to a non-licensee.
     if (pricedCreateOrCommercial(mediaDTU) && !viewerMayStreamFull(STATE, mediaDTU, viewerId)) {
@@ -905,7 +914,7 @@ export default function createMediaRouter({ STATE }) {
    * GET /author/:authorId — Get all media by a specific author.
    */
   router.get("/author/:authorId", asyncHandler(async (req, res) => {
-    const viewerId = req.user?.id || req.query.viewerId;
+    const viewerId = req.user?.id;
     const { limit, offset } = req.query;
 
     const result = getMediaByAuthor(STATE, req.params.authorId, {

@@ -38,6 +38,54 @@ reports which as `storageKind` (`macos-keychain` / `windows-dpapi` /
 `linux-libsecret` / `encrypted-file-*`) — the fallback is never dressed up
 as an OS store.
 
+## 3D printers
+
+A part you designed in ConKay can go to your own printer. Concord Local slices it
+with your slicer and your settings, asks you, and only then sends it.
+
+```sh
+# 1. Add the printer. It must answer before it is saved. The size is the plate: width x depth x height in mm.
+concord-local printer add klipper 192.168.1.50 --size 235x235x250 --name "Ender"
+
+# 2. Point it at your slicer.
+concord-local printer slicer "Ender" /usr/bin/prusa-slicer
+
+# 3. For each material you use, give it the settings file you saved from your slicer.
+concord-local printer material "Ender" PLA ~/slicer/ender-pla.ini
+
+concord-local printer status "Ender"
+concord-local            # keep the daemon running to print from Concord
+```
+
+| Family | Works with | Where the code comes from |
+|---|---|---|
+| `klipper` | Any printer running Klipper with Moonraker | Moonraker's API key, only if yours asks for one |
+| `octoprint` | Any printer plugged into OctoPrint | OctoPrint: Settings, Application Keys |
+| `prusalink` | Prusa printers with PrusaLink | The API key in PrusaLink's settings |
+| `flashforge` | FlashForge printers in LAN-only mode | The check code and serial number on the printer's screen |
+
+Any other printer: download the design's files in ConKay and open them in your slicer.
+
+**Getting the settings files.** In PrusaSlicer, pick your printer, filament and print
+settings, then File, Export, Export Config (one `.ini`). In OrcaSlicer, export the
+machine, process and filament presets and give all three `.json` files.
+
+**What has been tried.** Every family is tested against a stand-in that answers the way
+the family's documentation says. None has been tried on a real printer yet. PrusaSlicer has
+been run for real; OrcaSlicer's command line has not. Stay with the first print.
+
+**What keeps it safe.**
+
+- Starting or resuming a print always needs your yes, on this computer or in Concord. One yes is one print.
+  A yes given in Concord needs a signing key on the server (`node scripts/generate-receipt-signing-key.mjs <file>`,
+  once, by whoever runs it). Without one, approve here: `concord-local approvals list`, then `approve <id>`.
+- Pausing and stopping happen at once.
+- It refuses a print that would run off the plate, a busy printer, and, where the
+  printer can tell, the wrong material in its first slot. It looks again after your yes.
+- It reports what the printer says, not what it was told. If the printer does not confirm, you are told to go and look.
+- The printer's code and address never leave this computer.
+- It cannot see the plate. Check it is empty before you say yes.
+
 ## Safety model (enforced on-device)
 
 - **Grants**: named folders, mode `read` / `read+propose` (default) /

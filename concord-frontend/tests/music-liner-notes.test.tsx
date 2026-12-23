@@ -72,6 +72,19 @@ describe('ReleasePage', () => {
     expect(screen.getByText('E')).toBeTruthy();
   });
 
+  it('binds checkout to the displayed version and rejects mismatched receipts', async () => {
+    handler = a => a === 'release-get' ? ok({ release: release({ offerVersion: 'v2', available: true }) })
+      : a === 'release-buy' ? ok({ release: release({ owned: true, receipt: { id: 'copy', version: 'v1', price: 10, paidAt: 1 } }) })
+      : ok({ tracks: [] });
+    render(<ReleasePage id="rel_paper" onRelease={() => {}} onArtist={() => {}} />);
+    fireEvent.click(await screen.findByTestId('ln-buy'));
+    expect(screen.getByText(/No download, stems, remix or resale/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId('ln-buy-confirm'));
+    expect(await screen.findByTestId('ln-buy-error')).toBeTruthy();
+    expect(calls.find(c => c.action === 'release-buy')?.input.version).toBe('v2');
+    expect(screen.queryByTestId('ln-owned')).toBeNull();
+  });
+
   it('buy asks to confirm, pays through release-buy, and only shows Owned when the server returns it', async () => {
     handler = (a) => {
       if (a === 'release-get') return ok({ release: release() });
@@ -160,6 +173,41 @@ describe('ForArtists', () => {
     const publish = await screen.findByTestId('ln-publish');
     expect((publish as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/○ At least one song/)).toBeTruthy();
+  });
+
+  it('keeps a signed draft private until an independent distribution review', async () => {
+    const draft = release({ status: 'draft', review: { status: 'unsigned', version: 'v1', policy: 'p1' } });
+    handler = a => a === 'release-list-mine' ? ok({ releases: [draft], artist: null, salesGrossCC: 0 })
+      : a === 'release-submit' ? ok({ release: { ...draft, review: { status: 'review', error: 'Awaiting review' } } })
+      : ok({ profile: { bio: '', links: [] } });
+    render(<ForArtists onRelease={() => {}} onArtist={() => {}} focusId={draft.id} onFocus={() => {}} />);
+    const submit = await screen.findByText('Sign and submit for review');
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Private evidence reference'), { target: { value: 'case-1' } });
+    fireEvent.click(screen.getByLabelText(/I sign as the person/));
+    fireEvent.click(submit);
+    expect(await screen.findByText('Awaiting review')).toBeTruthy();
+    expect((screen.getByTestId('ln-publish') as HTMLButtonElement).disabled).toBe(true);
+    expect(calls.find(c => c.action === 'release-submit')?.input).toEqual({
+      id: draft.id, version: 'v1', policy: 'p1', evidence: 'case-1', attest: true,
+    });
+  });
+
+  it('shows the saved terms and appeals only the displayed distribution decision', async () => {
+    const draft = release({ status: 'draft', review: { status: 'deny', version: 'v1', policy: 'p1', appealDecision: 8 } });
+    handler = a => a === 'release-list-mine' ? ok({ releases: [draft], artist: null, salesGrossCC: 0 })
+      : a === 'release-appeal' ? ok({ release: { ...draft, review: { status: 'review', error: 'Appeal submitted' } } })
+      : ok({ profile: { bio: '', links: [] } });
+    render(<ForArtists onRelease={() => {}} onArtist={() => {}} focusId={draft.id} onFocus={() => {}} />);
+    fireEvent.click(await screen.findByText(/Preview buyer terms/));
+    expect(screen.getByText(/30-second previews. Buy to listen/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Private appeal reference'), { target: { value: 'case-2' } });
+    fireEvent.click(screen.getByText('Submit appeal'));
+    expect(await screen.findByText('Appeal submitted')).toBeTruthy();
+    expect(calls.find(c => c.action === 'release-appeal')?.input).toEqual({
+      id: draft.id, version: 'v1', decision: 8, evidence: 'case-2',
+    });
+    expect((screen.getByTestId('ln-publish') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows the real money split for the price being typed', async () => {

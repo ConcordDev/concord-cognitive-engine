@@ -44,6 +44,7 @@ export const DEFAULT_POLICY = Object.freeze({
   maxGrantMode: "read+write",
   execAllowed: true,
   pairingAllowed: true,
+  printersAllowed: true,
   workspaceRoots: Object.freeze({ mode: "any", roots: Object.freeze([]) }),
 });
 
@@ -59,6 +60,7 @@ function envPolicy() {
   for (const [envKey, key] of [
     ["CONCORD_LOCAL_EXEC_ALLOWED", "execAllowed"],
     ["CONCORD_LOCAL_PAIRING_ALLOWED", "pairingAllowed"],
+    ["CONCORD_LOCAL_PRINTERS_ALLOWED", "printersAllowed"],
   ]) {
     const v = process.env[envKey];
     if (v === undefined || v === "") continue;
@@ -83,7 +85,7 @@ export function sanitizePolicy(raw) {
     if (!GRANT_MODES.includes(raw.maxGrantMode)) throw new Error(`maxGrantMode must be one of ${GRANT_MODES.join("|")}`);
     out.maxGrantMode = raw.maxGrantMode;
   }
-  for (const k of ["execAllowed", "pairingAllowed"]) {
+  for (const k of ["execAllowed", "pairingAllowed", "printersAllowed"]) {
     if (raw[k] !== undefined) {
       if (typeof raw[k] !== "boolean") throw new Error(`${k} must be a boolean`);
       out[k] = raw[k];
@@ -117,6 +119,7 @@ export function effectivePolicy() {
     maxGrantMode: pickMode,
     execAllowed: DEFAULT_POLICY.execAllowed && admin.execAllowed !== false && env.execAllowed !== false,
     pairingAllowed: DEFAULT_POLICY.pairingAllowed && admin.pairingAllowed !== false && env.pairingAllowed !== false,
+    printersAllowed: DEFAULT_POLICY.printersAllowed && admin.printersAllowed !== false && env.printersAllowed !== false,
     workspaceRoots: admin.workspaceRoots && ["any", "allowlist", "denylist"].includes(admin.workspaceRoots.mode)
       ? { mode: admin.workspaceRoots.mode, roots: Array.isArray(admin.workspaceRoots.roots) ? [...admin.workspaceRoots.roots] : [] }
       : { mode: "any", roots: [] },
@@ -220,6 +223,7 @@ export function approvalKindAllowed(kind, policy = effectivePolicy()) {
   // Binary read-back is read-class: a mode cap never forbids reading
   // what the grant already exposes; the approval itself is the gate.
   if (kind === "file_read_binary") return true;
+  if (kind === "printer_print") return policy.printersAllowed !== false;
   return false;
 }
 
@@ -238,5 +242,6 @@ export function mergePolicyCaps(policy, caps, source = "org") {
   }
   if (caps.execAllowed === false && out.execAllowed) { out.execAllowed = false; out.cappedBy = source; }
   if (caps.pairingAllowed === false && out.pairingAllowed) { out.pairingAllowed = false; out.cappedBy = source; }
+  if (caps.printersAllowed === false && out.printersAllowed) { out.printersAllowed = false; out.cappedBy = source; }
   return out;
 }

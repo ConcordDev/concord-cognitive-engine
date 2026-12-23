@@ -23,6 +23,7 @@ import { verifyCandidate } from "../lib/verify-gate/gate.js";
 import { candidateOf } from "../lib/verify-gate/service.js";
 import { collectWebSources } from "../lib/dtu-grounding.js";
 import { dtuListedOwner, dtuExcludedFromUserList } from "../lib/dtu-list-source.js";
+import { mayRemixMusic } from "../lib/dtu-product.js";
 
 const STATE = () => globalThis._concordSTATE;
 const persist = (d) => { try { globalThis._concordUpsertDTU?.(d); } catch { /* in-memory copy still serves */ } };
@@ -349,6 +350,10 @@ export default function registerDtusBinder(registerLensAction) {
   async function derive(ctx, viewer, parents, { title, note, citationType }) {
     for (const p of parents) {
       const owner = dtuListedOwner(p);
+      if (p.meta?.offerVersion && (p.origin?.kind === "acquired" || owner !== viewer) &&
+          !mayRemixMusic(STATE().db, viewer, p.meta.purchasedFrom || p.id)) {
+        return { ok: false, error: "A listening license does not include remix rights." };
+      }
       if (owner !== viewer && !isPublished(p)) return { ok: false, error: `“${clean(p.title, 60)}” is private to its owner; only published cards can be built on` };
       const s = shelfCached(p).shelf;
       if (s === "records" || s === "system") return { ok: false, error: `“${clean(p.title, 60)}” is ${shelfCached(p).reason}; it can't be built on` };
@@ -375,7 +380,9 @@ export default function registerDtusBinder(registerLensAction) {
     });
     if (!created?.ok || !created.dtu) return { ok: false, error: created?.error || created?.reason || "the new card could not be made" };
     const dtu = STATE()?.dtus?.get?.(created.dtu.id) || created.dtu;
-    if (!parentsOf(dtu).length) { dtu.lineage = { ...(dtu.lineage || {}), parents: parents.map((p) => p.id), citationType }; persist(dtu); }
+    if (!parentsOf(dtu).length) dtu.lineage = { ...(dtu.lineage || {}), parents: parents.map((p) => p.id), citationType };
+    dtu.origin = { kind: "derived", recordedAt: dtu.createdAt };
+    persist(dtu);
     // FIX-fork-009 (card-remix leg): a derivative is a fork, so it must
     // also land in the Fork lens list — lineage alone left the lens at
     // Total Forks 0. Same record shape the fork routes write; listing

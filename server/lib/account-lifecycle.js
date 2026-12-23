@@ -434,6 +434,16 @@ export function executeAccountDeletion(db, userId) {
       db.prepare("DELETE FROM research_writer_keys WHERE user_id = ?").run(userId);
     } catch (err) { console.warn('[account-lifecycle] failed to delete research paper text', { userId, err: err.message }); errors.push({ step: 'delete_research_text', err }); }
 
+    // 14c. Listening history and measurement go; purchase receipts stay as money records, without the name
+    try {
+      db.prepare("DELETE FROM dtu_music_positions WHERE copy_id IN (SELECT copy_id FROM dtu_music_receipts WHERE buyer = ?)").run(userId);
+      db.prepare("DELETE FROM dtu_music_use_days WHERE pseudonym IN (SELECT pseudonym FROM dtu_music_participants WHERE user_id = ?)").run(userId);
+      db.prepare("DELETE FROM dtu_music_participants WHERE user_id = ?").run(userId);
+      // One row per release and buyer, so each deleted buyer needs a different placeholder.
+      db.prepare("UPDATE dtu_music_receipts SET buyer = ? WHERE buyer = ?").run(tombstone, userId);
+      db.prepare("UPDATE dtu_music_receipts SET seller = ? WHERE seller = ?").run(tombstone, userId);
+    } catch (err) { console.warn('[account-lifecycle] failed to clear music listening records', { userId, err: err.message }); errors.push({ step: 'delete_music_listening', err }); }
+
     // 15. Remove from leaderboards
     try {
       db.prepare("DELETE FROM leaderboard_entries WHERE user_id = ?").run(userId);

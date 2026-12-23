@@ -169,6 +169,10 @@ function publicApproval(a) {
   };
 }
 
+/** What an approval acts on: an announced printer for a print, else an announced workspace. */
+const scopeOf = (device, kind, id) =>
+  ((kind === "printer_print" ? device.printers : device.grants) || []).find((g) => g.id === id);
+
 /** Daemon creates a pending approval for itself. */
 export function createApproval({ deviceId, deviceToken, kind, workspaceId, workspaceName, summary, detail, argsHash, ttlMs, now } = {}) {
   const device = authenticateDevice({ deviceId, deviceToken });
@@ -180,16 +184,16 @@ export function createApproval({ deviceId, deviceToken, kind, workspaceId, works
   if (!approvalKindAllowed(kind)) {
     return fail(403, "policy_forbidden", kind === "code_execute"
       ? "Institution policy forbids running commands through Concord Local on this instance. Nothing was queued."
+      : kind === "printer_print" ? "Institution policy forbids printers through Concord Local on this instance. Nothing was queued."
       : "Institution policy caps Concord Local below read+write on this instance, so write approvals cannot queue.");
   }
   // The phone card must name a workspace this device actually announced
   // (heartbeat grants, already policy-capped). A queue request for an
   // unannounced workspace would let the card lie about its scope —
   // including when no grants were announced at all.
-  const grant = (Array.isArray(device.grants) ? device.grants : [])
-    .find((g) => g.id === workspaceId);
+  const grant = scopeOf(device, kind, workspaceId);
   if (!grant) {
-    return fail(403, "unknown_workspace", "This device has not announced that workspace, so the approval cannot queue.");
+    return fail(403, "unknown_workspace", "This device has not announced that workspace or printer, so the approval cannot queue.");
   }
   // The kind must fit the announced grant: an exec approval for a
   // no-exec grant (or write for read-only) would mint a token for an
@@ -277,8 +281,7 @@ export function decideApproval({ userId, approvalId, decision, via, now } = {}) 
   }
   const t = nowMs(now);
   if (decision === "approved") {
-    const grant = (Array.isArray(device.grants) ? device.grants : [])
-      .find((g) => g.id === a.workspaceId);
+    const grant = scopeOf(device, a.kind, a.workspaceId);
     if (!grant
       || (a.kind === "code_execute" && grant.exec !== true)
       || (a.kind === "file_write" && grant.mode !== "read+write")) {

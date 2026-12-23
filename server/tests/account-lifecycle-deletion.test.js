@@ -43,6 +43,7 @@ import {
 } from "../lib/account-lifecycle.js";
 import { owner as paperTextOwner } from "../lib/research/ask.js";
 import { up as addResearchTables } from "../migrations/542_research_paper_text.js";
+import { up as addMusicTables } from "../migrations/546_dtu_music_products.js";
 
 function createDb() {
   const db = new Database(":memory:");
@@ -182,6 +183,7 @@ function createDb() {
     );
   `);
   addResearchTables(db);
+  addMusicTables(db);
   return db;
 }
 
@@ -240,6 +242,13 @@ function seedUserData(db, userId, { asSenderTo, asRecipientFrom } = {}) {
   db.prepare("INSERT INTO research_paper_text (owner, reference_id, page, body) VALUES (?, 'ref1', 1, 'the words of a paper')").run(paperTextOwner(userId));
   db.prepare("INSERT INTO research_writer_keys (id, user_id, name, key_hash, created_at) VALUES (?,?, 'Word', ?, datetime('now'))").run(`${userId}_writer`, userId, `${userId}_hash`);
 
+  // Bought one release, sold another, and took part in listening measurement.
+  db.prepare("INSERT INTO dtu_music_receipts (copy_id,release_id,dtu_id,buyer,seller,price,version,manifest,paid_at) VALUES (?, 'rel1', 'd1', ?, 'an_artist', 5, 'v1', '{}', 1), (?, ?, 'd2', 'a_fan', ?, 5, 'v1', '{}', 1)")
+    .run(`${userId}_bought`, userId, `${userId}_sold`, `${userId}_release`, userId);
+  db.prepare("INSERT INTO dtu_music_positions (copy_id,media_id,seconds,updated_at) VALUES (?, 'm1', 42, 1), (?, 'm2', 7, 1)").run(`${userId}_bought`, `${userId}_sold`);
+  db.prepare("INSERT INTO dtu_music_participants (user_id,pseudonym,consented_at) VALUES (?,?,1)").run(userId, `${userId}_pseudonym`);
+  db.prepare("INSERT INTO dtu_music_use_days (pseudonym,day,segment) VALUES (?, 1, 'paid')").run(`${userId}_pseudonym`);
+
   db.prepare("INSERT INTO user_xp (user_id, total_xp) VALUES (?, 100)").run(userId);
   db.prepare("INSERT INTO quest_completions (id, user_id, quest_id) VALUES (?,?, 'q1')").run(`${userId}_quest`, userId);
   db.prepare("INSERT INTO creative_xp (user_id, total_xp) VALUES (?, 50)").run(userId);
@@ -257,6 +266,21 @@ describe("executeAccountDeletion — real seed/delete/assert-survivors functiona
     // step's two-party behavior is actually exercised in both directions.
     seedUserData(db, TARGET, { asSenderTo: CONTROL, asRecipientFrom: CONTROL });
     seedUserData(db, CONTROL, { asSenderTo: TARGET, asRecipientFrom: TARGET });
+  });
+
+  it("removes listening history and keeps the purchase record without the name", () => {
+    executeAccountDeletion(db, TARGET);
+    const count = (sql, ...a) => db.prepare(`SELECT COUNT(*) c FROM ${sql}`).get(...a).c;
+    assert.equal(count("dtu_music_participants WHERE user_id = ?", TARGET), 0);
+    assert.equal(count("dtu_music_use_days WHERE pseudonym = ?", `${TARGET}_pseudonym`), 0);
+    assert.equal(count("dtu_music_positions WHERE copy_id = ?", `${TARGET}_bought`), 0);
+    assert.equal(count("dtu_music_receipts WHERE buyer = ? OR seller = ?", TARGET, TARGET), 0);
+    assert.match(db.prepare("SELECT buyer FROM dtu_music_receipts WHERE copy_id = ?").get(`${TARGET}_bought`).buyer, /^deleted_/);
+    // a fan who bought from the person keeps the purchase and their place in it
+    assert.equal(db.prepare("SELECT buyer FROM dtu_music_receipts WHERE copy_id = ?").get(`${TARGET}_sold`).buyer, "a_fan");
+    assert.equal(count("dtu_music_positions WHERE copy_id = ?", `${TARGET}_sold`), 1);
+    assert.equal(count("dtu_music_participants WHERE user_id = ?", CONTROL), 1);
+    assert.equal(count("dtu_music_use_days WHERE pseudonym = ?", `${CONTROL}_pseudonym`), 1);
   });
 
   it("returns ok:true with no unhandled step errors against the real schema", () => {
