@@ -6,6 +6,7 @@
 // Account deletion is REAL — not a stub. Data export gives users everything.
 // Seller verification gates marketplace listing. Refund policy enforces rules.
 
+import { forgetPaperText } from "./research/ask.js";
 import { randomUUID } from "crypto";
 import { anonymizeAttribution } from "./consent.js";
 import { listProtectedDtuIdsForOwner } from "./dtu-protection.js";
@@ -426,6 +427,12 @@ export function executeAccountDeletion(db, userId) {
         db.prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId);
       } catch (err) { console.warn(`[account-lifecycle] failed to delete from ${table}`, { userId, err: err.message }); errors.push({ step: `delete_${table}`, err }); }
     }
+
+    // 14b. The text of the person's papers, and their Word and Google Docs keys
+    try {
+      forgetPaperText(db, userId);
+      db.prepare("DELETE FROM research_writer_keys WHERE user_id = ?").run(userId);
+    } catch (err) { console.warn('[account-lifecycle] failed to delete research paper text', { userId, err: err.message }); errors.push({ step: 'delete_research_text', err }); }
 
     // 15. Remove from leaderboards
     try {

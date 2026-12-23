@@ -7,7 +7,25 @@ import { autoSource, publishAutoSourceSummary, buildSummaryPrompt, autoSourceEna
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { crossrefAuthorName } from "../lib/crossref-authors.js";
+import { arxivTextSearchQuery, mapArxivWork, mapOpenAlexWork, plainText, searchWorks } from "../lib/research/search.js";
+import { checkedFacts, checkRecord, judgeById, judgeBySearch } from "../lib/research/verify.js";
+import logger from "../logger.js";
+import { askModel, jsonIn } from "../lib/research/act.js";
+import { forgetPaperText, registerAskActions } from "../lib/research/ask.js";
+import { registerWriterKeys } from "../lib/research/writer-keys.js";
+import { registerClaimActions } from "../lib/research/claims.js";
+import { bringInPapers, registerPaperActions, storeOldPdf } from "../lib/research/papers.js";
+import { bringInRooms } from "../lib/research/rooms.js";
 import { computeContentHash } from "../lib/dtu-protocol.js";
+import {
+  CITATION_FILE_FORMATS, arxivDoi, arxivIdOf, citationKeyFor, parseCitationFile, toBibtex, toCsl, toRis, uniqueKeys,
+} from "../lib/research/citation-files.js";
+import {
+  AUTHORS_MAX, byFamilyName, CITATION_STYLE_NAMES, citeDocument, formatCitation, formatCitationHtml, plainAuthors, STYLE_LIST,
+} from "../lib/research/styles.js";
+
+/** Unknown stays unknown: Number(null) is 0, which would file a paper under the year 0. */
+const numberOrNull = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
 
 export default function registerResearchActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -477,7 +495,13 @@ export default function registerResearchActions(registerLensAction) {
     const s = getResearchState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = researchActor(ctx);
-    const title = String(params.title || "").trim();
+    const mine = [...(s.notes.get(userId)?.values() || [])];
+    let title = String(params.title || "").trim();
+    if (!title && params.untitled === true) {
+      // Links go by title, so two notes can't both be "Untitled".
+      const taken = new Set(mine.map((n) => n.title));
+      for (let i = 1; !title || taken.has(title); i += 1) title = i === 1 ? "Untitled" : `Untitled ${i}`;
+    }
     if (!title) return { ok: false, error: "title required" };
     if (title.length > 200) return { ok: false, error: "title too long (max 200)" };
     const body = String(params.body || "");
@@ -505,7 +529,14 @@ export default function registerResearchActions(registerLensAction) {
     const map = s.notes.get(userId);
     if (!map || !map.has(id)) return { ok: false, error: "not found" };
     const n = map.get(id);
-    if (typeof params.title === "string") n.title = params.title.trim().slice(0, 200);
+    if (typeof params.title === "string" && params.title.trim()) {
+      const was = n.title;
+      n.title = params.title.trim().slice(0, 200);
+      // A renamed note keeps the links that point at it, unless another note has the old name.
+      if (n.title !== was && ![...map.values()].some((o) => o !== n && o.title === was)) {
+        for (const o of map.values()) o.body = o.body.split(`[[${was}]]`).join(`[[${n.title}]]`);
+      }
+    }
     if (typeof params.body === "string") n.body = params.body.slice(0, 100_000);
     if (Array.isArray(params.tags)) n.tags = params.tags.slice(0, 20).map(String);
     n.updatedAt = nowIsoRes();
@@ -534,6 +565,7 @@ export default function registerResearchActions(registerLensAction) {
   });
 
   registerLensAction("research", "notes-list", (ctx, _artifact, _params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState();
     if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = researchActor(ctx);
@@ -681,329 +713,27 @@ export default function registerResearchActions(registerLensAction) {
   const findRef = (s, userId, id) => (s.references.get(userId) || []).find((r) => r.id === id) || null;
   const REF_TYPES = ["article", "book", "chapter", "conference", "thesis", "report", "webpage", "preprint", "dataset"];
   const READ_STATUS = ["to_read", "reading", "read"];
+  const ANNOTATION_COLORS = ["yellow", "green", "blue", "pink", "purple"];
 
   function normTags(raw) {
     if (!Array.isArray(raw)) return [];
     return [...new Set(raw.map((t) => rfClean(t, 40).toLowerCase()).filter(Boolean))].slice(0, 30);
   }
-  function citationKey(ref) {
-    const firstAuthor = rfClean(ref.authors, 400).split(/[,;&]/)[0].trim().split(/\s+/).pop() || "ref";
-    return `${firstAuthor.toLowerCase().replace(/[^a-z]/g, "")}${ref.year || ""}`;
-  }
-
-  // ── S7 (F10): citation strictness — CSL-as-data ────────────────────
-  // The four styles genuinely reformatted before S7, but the output was
-  // not strict: APA printed full first names ("David Silver, Aja
-  // Huang, …") where APA requires surnames + initials. Style rules now
-  // live in CITATION_STYLES as data (author form, list truncation /
-  // et-al rule, separators, year placement, title casing, DOI form),
-  // and formatCitation — the ONE engine behind reference-detail,
-  // cite-format, bibliography-build and generate-bibliography —
-  // consumes the table. No external CSL processor and no new
-  // dependency: the style set is small and the rules are data, per
-  // research.md §7 S7 ("CSL-as-data rather than hand-rolled formats").
-  //
-  // Stored refs carry authors as ONE display string in natural order
-  // ("David Silver, Aja Huang, …"): every importer joins display names
-  // with ", " (Crossref maps given+family, OpenAlex uses display_name,
-  // the arXiv parser takes feed names). parseAuthors therefore treats
-  // comma/semicolon segments as natural-order names, with two guarded
-  // recognitions for hand-entered inverted text: alternating
-  // "Family, Initials" pairs ("Vaswani, A.", "Silver, D., Hassabis,
-  // D."), and a lone single-token "Family, Given…" pair ("Silver,
-  // David" — the manual-add fixture form). Anything that cannot be
-  // split safely — a single token, an organisation, an all-caps name —
-  // is kept literal and renders exactly as stored: the parser never
-  // invents a split it cannot justify.
-  const NAME_PARTICLES = new Set(["van", "von", "der", "den", "ten", "ter", "de", "del", "della", "di", "da", "du", "la", "le", "bin", "ibn", "al"]);
-  const NAME_SUFFIXES = { jr: "Jr.", sr: "Sr.", ii: "II", iii: "III", iv: "IV" };
-  const ORG_TOKENS = new Set(["university", "institute", "institution", "organization", "organisation", "association", "society", "committee", "commission", "council", "foundation", "consortium", "group", "team", "corporation", "company", "inc", "ltd", "llc", "gmbh", "laboratory", "laboratories", "centre", "center", "department", "ministry", "agency", "academy", "college", "school", "hospital", "press", "publishers", "publishing", "editors", "editorial", "board", "network", "initiative", "project", "consortium"]);
-  const isInitialsOnly = (seg) => seg.length > 0 && seg.split(/\s+/).every((t) => /^(\p{Lu}\.)+$/u.test(t) || /^\p{Lu}$/u.test(t));
-
-  function splitSuffix(tokens) {
-    const out = [...tokens];
-    let suffix = null;
-    while (out.length > 1) {
-      const key = out[out.length - 1].toLowerCase().replace(/\.$/, "");
-      if (NAME_SUFFIXES[key]) { suffix = NAME_SUFFIXES[key]; out.pop(); } else break;
+  const citationKey = (ref) => citationKeyFor(ref, plainAuthors(ref));
+  // The references an export or a bibliography covers: chosen ones, a
+  // collection, a tag, or the whole library.
+  function refsInScope(s, userId, params) {
+    if (Array.isArray(params.ids)) {
+      return { refs: params.ids.slice(0, 5000).map((id) => findRef(s, userId, id)).filter(Boolean), scope: "selection" };
     }
-    return { tokens: out, suffix };
-  }
-  function makeInvertedAuthor(familyRaw, givenTokens) {
-    const fam = splitSuffix(familyRaw.split(/\s+/).filter(Boolean));
-    return { family: fam.tokens.join(" "), given: givenTokens, suffix: fam.suffix, literal: false, raw: null };
-  }
-  function parseNaturalAuthor(seg) {
-    const tokens = seg.split(/\s+/).filter(Boolean);
-    if (tokens.length <= 1) return { family: tokens[0] || seg, given: [], suffix: null, literal: true, raw: seg };
-    // Organisations and all-caps names render as stored, never split.
-    const plain = tokens.map((t) => t.toLowerCase().replace(/[^\p{L}]/gu, ""));
-    if (plain.some((t) => ORG_TOKENS.has(t))) return { family: seg, given: [], suffix: null, literal: true, raw: seg };
-    if (seg === seg.toUpperCase() && /\p{L}{2,}/u.test(seg)) return { family: seg, given: [], suffix: null, literal: true, raw: seg };
-    const { tokens: rest, suffix } = splitSuffix(tokens);
-    if (rest.length <= 1) return { family: rest[0] || seg, given: [], suffix, literal: true, raw: seg };
-    // Family name = last token plus any preceding name particles
-    // ("George van den Driessche" → family "van den Driessche"),
-    // always leaving at least one given-name token.
-    let famStart = rest.length - 1;
-    while (famStart > 1 && NAME_PARTICLES.has(rest[famStart - 1].toLowerCase())) famStart -= 1;
-    return { family: rest.slice(famStart).join(" "), given: rest.slice(0, famStart), suffix, literal: false, raw: null };
-  }
-  function parseAuthors(rawAuthors) {
-    const raw = rfClean(rawAuthors, 400);
-    if (!raw) return [];
-    const segments = raw
-      .replace(/\bet\s+al\.?\s*$/i, "")
-      .split(/\s*[;,]\s*|\s+&\s+/)
-      .map((s) => s.replace(/^and\s+/i, "").trim())
-      .filter((s) => s && !/^et\s+al\.?$/i.test(s));
-    if (!segments.length) return [];
-    // Inverted text, recognised only when the pattern is unambiguous:
-    // an even run of segments alternating family / initials-only, or a
-    // lone pair whose first segment is a single token ("Silver, David"
-    // / "Silver, David J") — importers never produce either shape for
-    // a multi-author natural-order list (their first segment always
-    // carries a given name), so the recognition cannot misfire on
-    // imported records.
-    if (segments.length >= 2 && segments.length % 2 === 0) {
-      let inverted = true;
-      for (let i = 0; i < segments.length; i += 2) {
-        if (isInitialsOnly(segments[i]) || !isInitialsOnly(segments[i + 1])) { inverted = false; break; }
-      }
-      if (inverted) {
-        const out = [];
-        for (let i = 0; i < segments.length; i += 2) out.push(makeInvertedAuthor(segments[i], segments[i + 1].split(/\s+/)));
-        return out;
-      }
+    if (params.collectionId) {
+      const col = (s.collections.get(userId) || []).find((c) => c.id === params.collectionId);
+      if (!col) return { error: "collection not found" };
+      return { refs: col.referenceIds.map((id) => findRef(s, userId, id)).filter(Boolean), scope: col.name };
     }
-    if (segments.length === 2 && !segments[0].includes(" ")) {
-      return [makeInvertedAuthor(segments[0], segments[1].split(/\s+/))];
-    }
-    return segments.map(parseNaturalAuthor);
-  }
-  function initialGroups(author) {
-    return author.given
-      .map((tok) => tok.split("-").map((part) => {
-        const m = part.match(/\p{L}/u);
-        return m ? m[0].toUpperCase() : "";
-      }).filter(Boolean))
-      .filter((g) => g.length);
-  }
-  // "C. J." — hyphenated given names keep the hyphen: "Jean-Luc" → "J.-L."
-  const initialsSpaced = (a) => initialGroups(a).map((g) => g.map((l) => `${l}.`).join("-")).join(" ");
-  const initialsCompact = (a) => initialGroups(a).flat().join("");
-  function authorApaForm(a) {
-    if (a.literal) return a.raw;
-    const ini = initialsSpaced(a);
-    let out = ini ? `${a.family}, ${ini}` : a.family;
-    if (a.suffix) out += `, ${a.suffix}`;
-    return out;
-  }
-  function authorInvertedFull(a) {
-    if (a.literal) return a.raw;
-    const given = a.given.join(" ");
-    let out = given ? `${a.family}, ${given}` : a.family;
-    if (a.suffix) out += `, ${a.suffix}`;
-    return out;
-  }
-  function authorNaturalForm(a) {
-    if (a.literal) return a.raw;
-    const given = a.given.join(" ");
-    let out = given ? `${given} ${a.family}` : a.family;
-    if (a.suffix) out += ` ${a.suffix}`;
-    return out;
-  }
-  function authorVancouverForm(a) {
-    if (a.literal) return a.raw;
-    const ini = initialsCompact(a);
-    let out = ini ? `${a.family} ${ini}` : a.family;
-    if (a.suffix) out += ` ${a.suffix}`;
-    return out;
-  }
-  function formatAuthorList(authors, def) {
-    let forms;
-    if (def.authorForm === "first-inverted-rest-natural") {
-      forms = authors.map((a, i) => (i === 0 ? authorInvertedFull(a) : authorNaturalForm(a)));
-    } else if (def.authorForm === "family-initials-compact") {
-      forms = authors.map(authorVancouverForm);
-    } else {
-      forms = authors.map(authorApaForm);
-    }
-    if (def.etAl && authors.length >= def.etAl.minAuthors) {
-      return `${forms.slice(0, def.etAl.listCount).join(def.separator)}, et al.`;
-    }
-    if (def.ellipsisAfter && authors.length > def.ellipsisAfter) {
-      // APA 7 §9.8: 21+ authors → first 19, an ellipsis, the last one.
-      return `${forms.slice(0, def.ellipsisAfter - 1).join(def.separator)}, … ${forms[forms.length - 1]}`;
-    }
-    if (forms.length === 1) return forms[0];
-    if (def.lastSeparator) return forms.slice(0, -1).join(def.separator) + def.lastSeparator + forms[forms.length - 1];
-    return forms.join(def.separator);
-  }
-  const HEADLINE_MINOR = new Set(["a", "an", "the", "and", "but", "or", "nor", "for", "so", "yet", "at", "by", "from", "in", "into", "of", "off", "on", "onto", "out", "over", "past", "to", "up", "upon", "with", "as", "via", "per"]);
-  function capFirstLetter(s, from = 0) {
-    const rest = s.slice(from);
-    const idx = rest.search(/\p{L}/u);
-    if (idx < 0) return s;
-    const i = from + idx;
-    return s.slice(0, i) + rest[idx].toUpperCase() + s.slice(i + 1);
-  }
-  // APA sentence case: capitalise the first word and the first word of
-  // a subtitle. The rest of the title is left EXACTLY as stored —
-  // downcasing would corrupt proper nouns the record carries ("Go",
-  // "COVID-19"), so the transform only ever raises, never lowers.
-  function sentenceCaseTitle(t) {
-    if (!t) return t;
-    let out = capFirstLetter(t);
-    const colon = out.indexOf(": ");
-    if (colon >= 0) out = capFirstLetter(out, colon + 2);
-    return out;
-  }
-  function headlineCaseTitle(t) {
-    if (!t) return t;
-    const parts = t.split(/(\s+)/);
-    const wordIdx = [];
-    parts.forEach((p, i) => { if (p.trim()) wordIdx.push(i); });
-    let prevEndsColon = true; // first word always capitalised
-    for (const i of wordIdx) {
-      const w = parts[i];
-      const isLast = i === wordIdx[wordIdx.length - 1];
-      const minor = !prevEndsColon && !isLast && HEADLINE_MINOR.has(w.toLowerCase().replace(/[^\p{L}]/gu, ""));
-      if (!minor) {
-        parts[i] = w.split("-").map((part, j) =>
-          (j > 0 && HEADLINE_MINOR.has(part.toLowerCase())) || /\p{Lu}/u.test(part.slice(1))
-            ? part : capFirstLetter(part)).join("-");
-      }
-      prevEndsColon = /:$/.test(w);
-    }
-    return parts.join("");
-  }
-  const withDot = (s) => (/[.!?…]$/.test(s) ? s : `${s}.`);
-  // Author lists can already end a sentence ("…, et al."); never double it.
-  const endSentence = (s) => (/[.!?…]$/.test(s) ? s : `${s}.`);
-  const quotedTitle = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
-
-  // The style table (CSL-as-data). journalForm is "as-stored" for every
-  // style: the records carry no abbreviation source (Vancouver's NLM
-  // abbreviations are not in the data), so no style invents one.
-  const CITATION_STYLES = {
-    apa: {
-      authorForm: "family-initials", // Silver, D.
-      separator: ", ", lastSeparator: ", & ",
-      ellipsisAfter: 20,
-      year: "paren-after-authors", titleCase: "sentence", journalForm: "as-stored",
-      doi: "url", // https://doi.org/…
-    },
-    mla: {
-      authorForm: "first-inverted-rest-natural", // Silver, David / David Silver
-      separator: ", ", lastSeparator: ", and ",
-      etAl: { minAuthors: 3, listCount: 1 },
-      year: "end-after-journal", titleCase: "headline", journalForm: "as-stored",
-      doi: "url-end",
-    },
-    chicago: {
-      authorForm: "first-inverted-rest-natural",
-      separator: ", ", lastSeparator: ", and ",
-      etAl: { minAuthors: 11, listCount: 7 }, // bibliography: ≤10 listed in full
-      year: "paren-after-journal", titleCase: "headline", journalForm: "as-stored",
-      doi: "url-end",
-    },
-    vancouver: {
-      authorForm: "family-initials-compact", // Silver D
-      separator: ", ", lastSeparator: null,
-      etAl: { minAuthors: 7, listCount: 6 },
-      year: "after-journal", titleCase: "as-stored", journalForm: "as-stored",
-      doi: "doi-tag", // doi:10.…
-    },
-  };
-  const CITATION_STYLE_NAMES = [...Object.keys(CITATION_STYLES), "bibtex"];
-
-  function formatCitation(ref, style) {
-    const year = ref.year || "n.d.";
-    const title = rfClean(ref.title, 400);
-    const journal = rfClean(ref.journal, 200);
-    const doi = rfClean(ref.doi, 120);
-    // FIX-research-007: the bibliographic locator (volume / issue / pages)
-    // is part of every journal style — APA wants "Journal, 50(3), 367",
-    // MLA "vol. 50, no. 3, ... pp. 367", Chicago "50, no. 3 (year): 367",
-    // Vancouver "year;50(3):367". Refs predating the storage fix simply
-    // lack the fields and format as before.
-    const volume = rfClean(ref.volume, 40);
-    const issue = rfClean(ref.issue, 40);
-    const pages = rfClean(ref.pages, 60);
-    const pageLabel = pages ? (/[-–—]/.test(pages) ? `pp. ${pages}` : `p. ${pages}`) : "";
-    if (style === "bibtex") {
-      const authors = rfClean(ref.authors, 400) || "Unknown";
-      const fields = [
-        `  title={${title}}`,
-        `  author={${authors}}`,
-        ref.year ? `  year={${ref.year}}` : null,
-        journal ? `  journal={${journal}}` : null,
-        volume ? `  volume={${volume}}` : null,
-        issue ? `  number={${issue}}` : null,
-        pages ? `  pages={${pages.replace(/[-–—]/g, "--")}}` : null,
-        doi ? `  doi={${doi}}` : null,
-      ].filter(Boolean).join(",\n");
-      return `@${ref.type === "book" ? "book" : "article"}{${citationKey(ref)},\n${fields}\n}`;
-    }
-    const def = CITATION_STYLES[style] || CITATION_STYLES.apa;
-    const parsed = parseAuthors(ref.authors);
-    const authorStr = parsed.length ? formatAuthorList(parsed, def) : "Unknown";
-    const titleOut = def.titleCase === "sentence" ? sentenceCaseTitle(title)
-      : def.titleCase === "headline" ? headlineCaseTitle(title) : title;
-    switch (style) {
-      case "mla": {
-        let out = `${endSentence(authorStr)} "${quotedTitle(titleOut)}"`;
-        if (journal) {
-          out += ` ${journal},`;
-          if (volume) out += ` vol. ${volume},`;
-          if (issue) out += ` no. ${issue},`;
-        }
-        out += ` ${year}`;
-        if (pages) out += `, ${pageLabel}`;
-        if (doi) out += `, https://doi.org/${doi}`;
-        return `${out}.`;
-      }
-      case "chicago": {
-        let out = `${endSentence(authorStr)} "${quotedTitle(titleOut)}"`;
-        if (journal) {
-          out += ` ${journal}`;
-          if (volume) out += ` ${volume}`;
-          if (issue) out += `, no. ${issue}`;
-        }
-        out += ` (${year})`;
-        if (pages) out += `: ${pages}`;
-        out += `.`;
-        if (doi) out += ` https://doi.org/${doi}.`;
-        return out;
-      }
-      case "vancouver": {
-        let out = `${endSentence(authorStr)} ${withDot(titleOut)}`;
-        if (journal) out += ` ${withDot(journal)}`;
-        out += ` ${year}`;
-        if (volume) {
-          out += `;${volume}`;
-          if (issue) out += `(${issue})`;
-          if (pages) out += `:${pages}`;
-        }
-        out += `.`;
-        if (doi) out += ` doi:${doi}.`;
-        return out;
-      }
-      case "apa":
-      default: {
-        let out = `${authorStr} (${year}). ${withDot(titleOut)}`;
-        if (journal) {
-          let seg = journal;
-          if (volume) seg += `, ${volume}`;
-          if (issue && volume) seg += `(${issue})`;
-          if (pages) seg += `, ${pages}`;
-          out += ` ${withDot(seg)}`;
-        }
-        if (doi) out += ` https://doi.org/${doi}`;
-        return out;
-      }
-    }
+    const all = s.references.get(userId) || [];
+    const tag = rfClean(params.tag, 40).toLowerCase();
+    return tag ? { refs: all.filter((r) => (r.tags || []).includes(tag)), scope: tag } : { refs: [...all], scope: "library" };
   }
 
   // ── References ──────────────────────────────────────────────────────
@@ -1016,13 +746,13 @@ export default function registerResearchActions(registerLensAction) {
     // answering with the existing record beats filing a twin by hand.
     const dup = findDuplicateRef(rfListB(s.references, rfAid(ctx)), {
       doi: params.doi, title,
-      year: Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null,
+      year: numberOrNull(params.year),
     });
     if (dup) return { ok: true, result: { reference: dup, duplicate: true } };
     const ref = {
       id: rfId("ref"), title,
-      authors: rfClean(params.authors, 400) || null,
-      year: Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null,
+      authors: rfClean(params.authors, AUTHORS_MAX) || null,
+      year: numberOrNull(params.year),
       type: REF_TYPES.includes(String(params.type).toLowerCase()) ? String(params.type).toLowerCase() : "article",
       journal: rfClean(params.journal, 200) || null,
       volume: rfClean(params.volume, 40) || null,
@@ -1043,6 +773,7 @@ export default function registerResearchActions(registerLensAction) {
 });
 
   registerLensAction("research", "reference-list", (ctx, _a, params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let refs = [...(s.references.get(rfAid(ctx)) || [])];
     if (params.type) refs = refs.filter((r) => r.type === String(params.type).toLowerCase());
@@ -1089,13 +820,19 @@ export default function registerResearchActions(registerLensAction) {
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const ref = findRef(s, rfAid(ctx), params.id);
     if (!ref) return { ok: false, error: "reference not found" };
+    const before = checkedFacts(ref);
     if (params.title != null) { const t = rfClean(params.title, 400); if (t) ref.title = t; }
-    if (params.authors != null) ref.authors = rfClean(params.authors, 400) || null;
-    if (params.year != null) ref.year = Number.isFinite(Number(params.year)) ? Math.round(Number(params.year)) : null;
+    if (params.authors != null) { ref.authors = rfClean(params.authors, AUTHORS_MAX) || null; delete ref.authorList; }
+    if (params.year != null) ref.year = numberOrNull(params.year);
     if (params.journal != null) ref.journal = rfClean(params.journal, 200) || null;
     if (params.doi != null) ref.doi = rfClean(params.doi, 120) || null;
     if (params.abstract != null) ref.abstract = rfClean(params.abstract, 4000) || null;
+    for (const [f, max] of [["volume", 40], ["issue", 40], ["pages", 60], ["url", 500]]) {
+      if (params[f] != null) ref[f] = rfClean(params[f], max) || null;
+    }
+    if (REF_TYPES.includes(params.type)) ref.type = params.type;
     if (Array.isArray(params.tags)) ref.tags = normTags(params.tags);
+    if (checkedFacts(ref) !== before) delete ref.check; // the tick was for the old details
     saveResearchState();
     return { ok: true, result: { reference: ref } };
   });
@@ -1107,9 +844,13 @@ export default function registerResearchActions(registerLensAction) {
     const i = arr.findIndex((r) => r.id === params.id);
     if (i < 0) return { ok: false, error: "reference not found" };
     arr.splice(i, 1);
+    for (const k of ["annotations", "pdfs"]) {
+      if (s[k]?.has?.(userId)) s[k].set(userId, s[k].get(userId).filter((x) => x.referenceId !== params.id));
+    }
     for (const c of s.collections.get(userId) || []) c.referenceIds = c.referenceIds.filter((x) => x !== params.id);
     for (const r of arr) r.relatedIds = r.relatedIds.filter((x) => x !== params.id);
     saveResearchState();
+    forgetPaperText(ctx?.db, userId, params.id);
     return { ok: true, result: { deleted: params.id } };
   });
 
@@ -1163,6 +904,7 @@ export default function registerResearchActions(registerLensAction) {
   });
 
   registerLensAction("research", "collection-list", (ctx, _a, _params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const collections = (s.collections.get(rfAid(ctx)) || [])
       .map((c) => ({ ...c, referenceCount: c.referenceIds.length }));
@@ -1265,7 +1007,7 @@ export default function registerResearchActions(registerLensAction) {
       page: (Math.max(0, Math.round(rfNum(params.page))) || null) ?? anchor?.page ?? null,
       quote: quote || null, text: text || null,
       ...(anchor ? { anchor } : {}),
-      color: ["yellow", "green", "blue", "pink", "purple"].includes(String(params.color).toLowerCase())
+      color: ANNOTATION_COLORS.includes(String(params.color).toLowerCase())
         ? String(params.color).toLowerCase() : "yellow",
       createdAt: rfNow(),
     };
@@ -1274,7 +1016,32 @@ export default function registerResearchActions(registerLensAction) {
     return { ok: true, result: { annotation } };
   });
 
+  registerLensAction("research", "annotation-update", (ctx, _a, params = {}) => {
+    const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ann = (s.annotations.get(rfAid(ctx)) || []).find((x) => x.id === params.id);
+    if (!ann) return { ok: false, error: "That highlight isn't in your library." };
+    if (params.text != null) {
+      const text = rfClean(params.text, 2000) || null;
+      if (!text && !ann.quote) return { ok: false, error: "A note with no highlight needs some words. Delete it instead." };
+      ann.text = text;
+    }
+    if (ANNOTATION_COLORS.includes(params.color)) ann.color = params.color;
+    saveResearchState();
+    return { ok: true, result: { annotation: ann } };
+  });
+
+  registerLensAction("research", "annotation-delete", (ctx, _a, params = {}) => {
+    const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.annotations.get(rfAid(ctx)) || [];
+    const i = list.findIndex((x) => x.id === params.id);
+    if (i < 0) return { ok: false, error: "That highlight isn't in your library." };
+    list.splice(i, 1);
+    saveResearchState();
+    return { ok: true, result: { deleted: params.id } };
+  });
+
   registerLensAction("research", "annotation-list", (ctx, _a, params = {}) => {
+    withOldPapers(ctx);
     const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let annotations = [...(s.annotations.get(rfAid(ctx)) || [])];
     if (params.referenceId) annotations = annotations.filter((a) => a.referenceId === params.referenceId);
@@ -1290,7 +1057,7 @@ export default function registerResearchActions(registerLensAction) {
     if (!ref) return { ok: false, error: "reference not found" };
     const style = CITATION_STYLE_NAMES.includes(String(params.style).toLowerCase())
       ? String(params.style).toLowerCase() : "apa";
-    return { ok: true, result: { style, citation: formatCitation(ref, style), key: citationKey(ref) } };
+    return { ok: true, result: { style, citation: formatCitation(ref, style), html: formatCitationHtml(ref, style), key: citationKey(ref) } };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
@@ -1300,26 +1067,90 @@ export default function registerResearchActions(registerLensAction) {
     const userId = rfAid(ctx);
     const style = CITATION_STYLE_NAMES.includes(String(params.style).toLowerCase())
       ? String(params.style).toLowerCase() : "apa";
-    let refs;
-    if (params.collectionId) {
-      const col = (s.collections.get(userId) || []).find((c) => c.id === params.collectionId);
-      if (!col) return { ok: false, error: "collection not found" };
-      refs = col.referenceIds.map((id) => findRef(s, userId, id)).filter(Boolean);
-    } else {
-      refs = [...(s.references.get(userId) || [])];
-    }
-    refs.sort((a, b) => rfClean(a.authors, 400).localeCompare(rfClean(b.authors, 400)));
+    const { refs, error } = refsInScope(s, userId, params);
+    if (error) return { ok: false, error };
+    refs.sort(byFamilyName);
     const entries = refs.map((r) => formatCitation(r, style));
     return {
       ok: true,
       result: {
         style, count: entries.length,
+        html: style === "bibtex" || style === "ris" ? null : refs.map((r) => `<p>${formatCitationHtml(r, style)}</p>`).join(""),
         entries,
         bibliography: entries.join(style === "bibtex" ? "\n\n" : "\n"),
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // Everything a word processor needs: the styles, and a whole document's citations at once.
+  registerLensAction("research", "cite-styles", () => ({ ok: true, result: { styles: STYLE_LIST } }));
+  registerLensAction("research", "cite-document", (ctx, _a, params = {}) => {
+    try {
+      const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const style = String(params.style || "apa").toLowerCase();
+      const marks = Array.isArray(params.citations) ? params.citations : null;
+      if (!marks) return { ok: false, error: "citations must be a list" };
+      if (marks.length > 5000 || marks.some((m) => !Array.isArray(m?.ids) || m.ids.length > 100)) return { ok: false, error: "That document has more citations than Concord can update at once.", reason: "too_many" };
+      const mine = new Map((s.references.get(rfAid(ctx)) || []).map((r) => [r.id, r]));
+      const out = citeDocument(marks.map((m) => ({ ids: m.ids.map(String), page: m.page })), style, (id) => mine.get(id) || null);
+      return out ? { ok: true, result: { style, ...out } } : { ok: false, error: "That style isn’t available for documents. Pick another.", reason: "style" };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  const mine = { state: getResearchStateExt, actor: researchActor };
+  registerAskActions(registerLensAction, mine);
+  registerWriterKeys(registerLensAction, mine);
+  registerPaperActions(registerLensAction, {
+    state: getResearchStateExt, save: saveResearchState, actor: researchActor, findDuplicate: findDuplicateRef,
+    facts: checkedFacts, key: citationKey, cite: citeAs,
+  });
+  registerClaimActions(registerLensAction, {
+    state: getResearchStateExt, save: saveResearchState, actor: researchActor,
+    cite: (ref, style) => citeAs(ref, style === "bibtex" ? "apa" : style), bringIn: withOldPapers,
+  });
+
+  // ── Reference files in and out (BibTeX, RIS, CSL JSON) ──────────────
+  registerLensAction("research", "library-export", (ctx, _a, params = {}) => {
+    try {
+      const s = getResearchState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const format = String(params.format || "bibtex").toLowerCase();
+      if (!Object.hasOwn(CITATION_FILE_FORMATS, format)) return { ok: false, error: "format must be bibtex, ris or csljson" };
+      const { refs, scope, error } = refsInScope(s, rfAid(ctx), params);
+      if (error) return { ok: false, error };
+      if (!refs.length) return { ok: false, error: "There are no references to export yet.", reason: "no_references" };
+      refs.sort(byFamilyName);
+      const people = refs.map(plainAuthors);
+      const keys = uniqueKeys(refs.map((r, i) => citationKeyFor(r, people[i])));
+      const content = format === "bibtex" ? `${refs.map((r, i) => toBibtex(r, people[i], keys[i])).join("\n\n")}\n`
+        : format === "ris" ? refs.map((r, i) => toRis(r, people[i])).join("\r\n")
+          : JSON.stringify(refs.map((r, i) => toCsl(r, people[i], keys[i])), null, 2);
+      const { extension, mime, label } = CITATION_FILE_FORMATS[format];
+      const slug = String(scope).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 60) || "references";
+      return { ok: true, result: { format, label, count: refs.length, filename: `${slug}.${extension}`, mime, content } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("research", "library-import", (ctx, _a, params = {}) => {
+    try {
+      const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
+      if (typeof params.content !== "string" || !params.content.trim()) return { ok: false, error: "Choose a file, or paste its text." };
+      const parsed = parseCitationFile(params.content, params.format);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const col = params.collectionId ? (s.collections.get(rfAid(ctx)) || []).find((c) => c.id === params.collectionId) : null;
+      if (params.collectionId && !col) return { ok: false, error: "collection not found" };
+      if (!parsed.works.length && !parsed.skipped.length) return { ok: false, error: "There are no references in this file." };
+      const added = []; const duplicates = [];
+      for (const w of parsed.works) {
+        const out = importWorkToLibrary(s, ctx, { ...w, source: "file" }, w.tags);
+        if (!out) continue;
+        (out.duplicate ? duplicates : added).push({ id: out.reference.id, title: out.reference.title });
+        if (col && !col.referenceIds.includes(out.reference.id)) col.referenceIds.push(out.reference.id);
+      }
+      saveResearchState();
+      return { ok: true, result: { format: parsed.format, added: added.length, duplicates: duplicates.length, skipped: parsed.skipped, references: added } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
 
   // ── Library stats ───────────────────────────────────────────────────
   registerLensAction("research", "library-stats", (ctx, _a, _params = {}) => {
@@ -1358,6 +1189,13 @@ export default function registerResearchActions(registerLensAction) {
     }
     return s;
   }
+  // What someone kept on the old Papers screen joins the library the first
+  // time any part of it is asked for. A failure there never hides the library.
+  function withOldPapers(ctx) {
+    const s = getResearchStateExt(); if (!s) return;
+    try { bringInPapers(ctx, s, researchActor(ctx), { findDuplicate: findDuplicateRef, save: saveResearchState }); bringInRooms(s, researchActor(ctx), { save: saveResearchState }); } catch (e) { logger.warn("research", "old_papers_not_brought_in", { error: String(e?.message || e) }); }
+  }
+  function citeAs(ref, style) { return formatCitation(ref, CITATION_STYLE_NAMES.includes(String(style)) && style !== "ris" ? style : "apa"); }
   // Extract [[wikilink]] targets from note body.
   function wikiLinksOf(body) {
     const out = [];
@@ -1371,18 +1209,21 @@ export default function registerResearchActions(registerLensAction) {
   }
 
   // ── Note graph — backlink network for Obsidian-style graph view ─────
-  registerLensAction("research", "note-graph", (ctx, _a, _params = {}) => {
+  registerLensAction("research", "note-graph", (ctx, _a, params = {}) => {
   try {
     const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = researchActor(ctx);
     const map = s.notes.get(userId);
-    if (!map || map.size === 0) return { ok: true, result: { nodes: [], edges: [], orphans: [] } };
-    const notes = [...map.values()];
+    const refs = params.includeReferences === true ? s.references.get(userId) || [] : [];
+    if ((!map || map.size === 0) && !refs.length) return { ok: true, result: { nodes: [], edges: [], orphans: [] } };
+    const notes = [...(map?.values() || [])];
     const byTitle = new Map();
-    for (const n of notes) byTitle.set(n.title, n);
-    const nodes = notes.map((n) => ({
+    for (const r of refs) byTitle.set(r.title, r);
+    for (const n of notes) byTitle.set(n.title, n); // a note wins a shared title
+    const nodes = [...notes, ...refs].map((n) => ({
       id: n.id,
       title: n.title,
+      ...(refs.length ? { kind: refs.includes(n) ? "source" : "note" } : {}),
       tags: n.tags || [],
       degree: 0,
       updatedAt: n.updatedAt,
@@ -1410,7 +1251,7 @@ export default function registerResearchActions(registerLensAction) {
         nodes: nodes.sort((a, b) => b.degree - a.degree),
         edges,
         orphans,
-        stats: { noteCount: nodes.length, linkCount: edges.length, orphanCount: orphans.length },
+        stats: { noteCount: notes.length, linkCount: edges.length, orphanCount: orphans.length },
       },
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
@@ -1626,6 +1467,7 @@ export default function registerResearchActions(registerLensAction) {
     rfListB(s.pdfs, userId).push(attachment);
     ref.hasPdf = true;
     saveResearchState();
+    forgetPaperText(ctx?.db, userId, ref.id); // a new PDF is read afresh
     return { ok: true, result: { attachment } };
   });
 
@@ -1649,6 +1491,7 @@ export default function registerResearchActions(registerLensAction) {
     const ref = findRef(s, userId, removed.referenceId);
     if (ref && !stillHas) ref.hasPdf = false;
     saveResearchState();
+    forgetPaperText(ctx?.db, userId, removed.referenceId); // read again from whatever PDF is left
     return { ok: true, result: { deleted: params.id } };
   });
 
@@ -1687,8 +1530,8 @@ export default function registerResearchActions(registerLensAction) {
     const atts = (s.pdfs.get(userId) || [])
       .filter((p) => p.referenceId === ref.id)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    if (atts.length) {
-      const att = atts[0];
+    for (const att of atts) {
+      if (!(await storeOldPdf(ctx, userId, att, { save: saveResearchState }))) continue;
       return { ok: true, result: { ...base,
         pdfUrl: att.url, source: att.url.startsWith("/api/artifact/") ? "upload" : "attached",
         filename: att.filename, attachmentId: att.id, pages: att.pages ?? null } };
@@ -1733,81 +1576,17 @@ export default function registerResearchActions(registerLensAction) {
       message: "No PDF is attached and this reference has no DOI or arXiv ID to look up an open copy. Attach or upload a PDF to read it here." } };
   });
 
-  // ── Live academic search — OpenAlex / arXiv (free, keyless) ─────────
-  function mapOpenAlexWork(w) {
-    const authors = (w.authorships || [])
-      .map((a) => a.author?.display_name)
-      .filter(Boolean);
-    let abstract = null;
-    if (w.abstract_inverted_index && typeof w.abstract_inverted_index === "object") {
-      const positions = [];
-      for (const [word, idxs] of Object.entries(w.abstract_inverted_index)) {
-        for (const i of idxs) positions[i] = word;
-      }
-      abstract = positions.filter(Boolean).join(" ").slice(0, 4000) || null;
-    }
-    const doi = w.doi ? String(w.doi).replace(/^https?:\/\/doi\.org\//i, "") : null;
-    return {
-      id: w.id || null,
-      title: w.display_name || w.title || "Untitled",
-      authors,
-      year: w.publication_year || null,
-      venue: w.primary_location?.source?.display_name || w.host_venue?.display_name || null,
-      // FIX-research-007: OpenAlex biblio carries the same locator fields.
-      volume: w.biblio?.volume ? String(w.biblio.volume) : null,
-      issue: w.biblio?.issue ? String(w.biblio.issue) : null,
-      pages: w.biblio?.first_page
-        ? (w.biblio.last_page && w.biblio.last_page !== w.biblio.first_page
-          ? `${w.biblio.first_page}-${w.biblio.last_page}` : String(w.biblio.first_page))
-        : null,
-      doi,
-      citationCount: typeof w.cited_by_count === "number" ? w.cited_by_count : 0,
-      openAccessUrl: w.open_access?.oa_url || w.primary_location?.pdf_url || null,
-      url: w.id || (doi ? `https://doi.org/${doi}` : null),
-      abstract,
-      source: "openalex",
-    };
-  }
+  // ── Live academic search — see lib/research/search.js ───────────────
 
-  function mapArxivWork(xml) {
-    const entries = [];
-    const entryRe = /<entry>([\s\S]*?)<\/entry>/g;
-    let m;
-    while ((m = entryRe.exec(xml)) !== null) {
-      const e = m[1];
-      const get = (tag) => {
-        const mm = e.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`));
-        return mm ? mm[1].replace(/\s+/g, " ").trim() : null;
-      };
-      const id = get("id");
-      const authors = [];
-      const ar = /<author>\s*<name>([^<]+)<\/name>/g;
-      let am;
-      while ((am = ar.exec(e)) !== null) authors.push(am[1].trim());
-      const published = get("published");
-      const arxivId = id?.match(/arxiv\.org\/abs\/(.+)$/)?.[1] || null;
-      entries.push({
-        id, title: get("title"), authors,
-        year: published ? Number(published.slice(0, 4)) : null,
-        venue: "arXiv", doi: null, citationCount: null,
-        openAccessUrl: arxivId ? `https://arxiv.org/pdf/${arxivId}.pdf` : null,
-        url: id, abstract: get("summary"), source: "arxiv",
-      });
-    }
-    return entries;
-  }
-
-  // arXiv search_query for free text (S8, F9): one `all:` clause per
-  // term, AND-joined. Encoding the whole query as a single field value
-  // makes arXiv's parser OR its words (live-verified — see
-  // research-live.js buildArxivRequest, which builds the same way).
-  function arxivTextSearchQuery(query) {
-    const terms = String(query || "").split(/\s+/)
-      .map((t) => t.replace(/["()]/g, ""))
-      .filter(Boolean)
-      .slice(0, 10);
-    return terms.map((t) => `all:${encodeURIComponent(t)}`).join("+AND+");
-  }
+  // The one search at the top of Research. Marks what the caller already has.
+  registerLensAction("research", "works-search", async (ctx, _a, params = {}) => {
+    const found = await searchWorks(params);
+    if (!found.ok) return found;
+    const s = getResearchStateExt();
+    const mine = s ? rfListB(s.references, rfAid(ctx)) : [];
+    for (const w of found.result.results) w.libraryId = findDuplicateRef(mine, w)?.id || null;
+    return found;
+  });
 
   registerLensAction("research", "academic-search", async (_ctx, _a, params = {}) => {
     const query = String(params.query || "").trim();
@@ -1818,7 +1597,7 @@ export default function registerResearchActions(registerLensAction) {
       ? String(params.provider) : "openalex";
     try {
       if (provider === "arxiv") {
-        const url = `http://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(query)}&start=0&max_results=${limit}&sortBy=relevance`;
+        const url = `https://export.arxiv.org/api/query?search_query=${arxivTextSearchQuery(query)}&start=0&max_results=${limit}&sortBy=relevance`;
         // FIX-research-006: one retry on a transient failure, then a
         // provider-named unreachable error — the panel's only options
         // used to be results or a bare "arXiv unreachable" with no
@@ -1897,6 +1676,8 @@ export default function registerResearchActions(registerLensAction) {
       const rYear = Number.isFinite(rYearRaw) ? Math.round(rYearRaw) : null;
       if (year != null && rYear != null && year === rYear) return r;
       if (doi && !rDoi) return r;
+      // Web pages often have no date: the same title by the same first author, both undated, is the same page.
+      if (!year && !rYear && cand?.authorList && (cand.authorList[0]?.family || "") === (r.authorList?.[0]?.family || "")) return r;
     }
     return null;
   }
@@ -1907,11 +1688,22 @@ export default function registerResearchActions(registerLensAction) {
   // the metadata came from (S1: the record names its source). Returns
   // { reference, duplicate } — on a duplicate the reference is the
   // record already in the library and nothing new is filed (S3, F8).
+  function cleanAuthorList(list) {
+    if (!Array.isArray(list)) return null;
+    const out = list.slice(0, 5000).map((a) => {
+      const family = rfClean(a?.family, 200); const given = rfClean(a?.given, 200); const suffix = rfClean(a?.suffix, 20);
+      if (!family) return null;
+      return { family, given, ...(suffix ? { suffix } : {}), ...(a.literal || !given ? { literal: true } : {}) };
+    }).filter(Boolean);
+    return out.length ? out : null;
+  }
+  const displayName = (a) => [a.given, a.family, a.suffix].filter(Boolean).join(" ");
+
   function importWorkToLibrary(s, ctx, w, tags) {
     const title = rfClean(w?.title, 400);
     if (!title) return null;
     const list = rfListB(s.references, rfAid(ctx));
-    const dup = findDuplicateRef(list, { doi: w.doi, title, year: w.year });
+    const dup = findDuplicateRef(list, { doi: w.doi, title, year: w.year, authorList: w.authorList });
     if (dup) {
       // FIX-research-007 (return leg): a record filed before the locator
       // fix carries null volume/issue/pages — a re-import of the same work
@@ -1925,12 +1717,17 @@ export default function registerResearchActions(registerLensAction) {
       if (healed) saveResearchState();
       return { reference: dup, duplicate: true };
     }
-    const authors = Array.isArray(w.authors) ? w.authors.join(", ") : rfClean(w.authors, 400);
+    const authorList = cleanAuthorList(w.authorList);
+    const authors = authorList ? authorList.map(displayName).join(", ")
+      : Array.isArray(w.authors) ? w.authors.join(", ") : rfClean(w.authors, AUTHORS_MAX);
     const ref = {
       id: rfId("ref"), title,
-      authors: rfClean(authors, 400) || null,
-      year: Number.isFinite(Number(w.year)) ? Math.round(Number(w.year)) : null,
-      type: w.source === "arxiv" ? "preprint" : "article",
+      authors: rfClean(authors, AUTHORS_MAX) || null,
+      ...(authorList ? { authorList } : {}),
+      year: numberOrNull(w.year),
+      type: w.source === "arxiv" ? "preprint" : REF_TYPES.includes(w.type) ? w.type : "article",
+      ...(arxivIdOf(w) ? { arxivId: arxivIdOf(w) } : {}),
+      ...(/^[a-z-]+(\.[A-Za-z-]+)?$/.test(w.primaryClass || "") ? { primaryClass: w.primaryClass } : {}),
       journal: rfClean(w.venue, 200) || null,
       volume: rfClean(w.volume, 40) || null,
       issue: rfClean(w.issue, 40) || null,
@@ -1942,7 +1739,7 @@ export default function registerResearchActions(registerLensAction) {
       tags: normTags(tags),
       status: "to_read",
       relatedIds: [],
-      citationCount: Number.isFinite(Number(w.citationCount)) ? Number(w.citationCount) : null,
+      citationCount: numberOrNull(w.citationCount),
       createdAt: rfNow(),
     };
     list.push(ref);
@@ -1990,16 +1787,22 @@ export default function registerResearchActions(registerLensAction) {
   function mapCrossrefWorkMessage(msg) {
     if (!msg || typeof msg !== "object") return null;
     const abstract = typeof msg.abstract === "string"
-      ? msg.abstract.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000) || null
+      ? plainText(msg.abstract)?.slice(0, 4000) || null
       : null;
     return {
       id: msg.URL || (msg.DOI ? `https://doi.org/${msg.DOI}` : null),
-      title: (msg.title || [])[0] || null,
-      authors: (msg.author || []).slice(0, 50).map(crossrefAuthorName),
+      title: plainText((msg.title || [])[0]),
+      authors: (msg.author || []).slice(0, 5000).map(crossrefAuthorName),
+      // Crossref says which part is the family name; keep that.
+      authorList: (msg.author || []).map((a) => (a?.family
+        ? (a.given && crossrefAuthorName(a) === `${a.family} ${a.given}`
+          ? { family: a.given, given: a.family } // recorded the wrong way round (lib/crossref-authors.js)
+          : { family: a.family, given: a.given, suffix: a.suffix })
+        : { family: crossrefAuthorName(a), literal: true })),
       year: msg["published-print"]?.["date-parts"]?.[0]?.[0]
         || msg["published-online"]?.["date-parts"]?.[0]?.[0]
         || msg.issued?.["date-parts"]?.[0]?.[0] || null,
-      venue: (msg["container-title"] || [])[0] || null,
+      venue: plainText((msg["container-title"] || [])[0]),
       // FIX-research-007: Crossref carries the bibliographic locator —
       // dropping it here is why formatted citations omitted it downstream.
       volume: msg.volume ? String(msg.volume) : null,
@@ -2049,10 +1852,22 @@ export default function registerResearchActions(registerLensAction) {
 
   async function fetchArxivWork(id) {
     const xml = await (await fetch(
-      `http://export.arxiv.org/api/query?id_list=${encodeURIComponent(id)}`,
+      `https://export.arxiv.org/api/query?id_list=${encodeURIComponent(id)}`,
       { signal: AbortSignal.timeout(9000) },
     )).text();
     return mapArxivWork(xml)[0] || null;
+  }
+
+  // `down` only when no source gave an answer, so an outage never reads as "not found".
+  async function fetchByIdentifier({ kind, id, doi }) {
+    const tries = kind === "arxiv"
+      ? [() => fetchArxivWork(id), () => fetchOpenAlexWorkByDoi(arxivDoi(id))]
+      : [() => fetchCrossrefWork(doi), () => fetchOpenAlexWorkByDoi(doi)];
+    let failed = 0;
+    for (const attempt of tries) {
+      try { const work = await attempt(); if (work) return { work, down: false }; } catch { failed += 1; }
+    }
+    return { work: null, down: failed === tries.length };
   }
 
   registerLensAction("research", "academic-resolve-import", async (ctx, _a, params = {}) => {
@@ -2064,24 +1879,9 @@ export default function registerResearchActions(registerLensAction) {
       return { ok: false, error: "unsupported_identifier",
         message: "That doesn't look like a DOI, an arXiv ID, or a doi.org / arxiv.org link — those are the identifiers this library can resolve." };
     }
-    let work = null;
-    let hardFailures = 0;
-    let sourcesTried = 0;
-    if (parsed.kind === "arxiv") {
-      sourcesTried = 1;
-      try { work = await fetchArxivWork(parsed.id); }
-      catch { hardFailures = 1; }
-    } else {
-      sourcesTried = 2;
-      try { work = await fetchCrossrefWork(parsed.doi); }
-      catch { hardFailures += 1; }
-      if (!work) {
-        try { work = await fetchOpenAlexWorkByDoi(parsed.doi); }
-        catch { hardFailures += 1; }
-      }
-    }
+    const { work, down } = await fetchByIdentifier(parsed);
     if (!work) {
-      if (hardFailures >= sourcesTried) {
+      if (down) {
         return { ok: false, error: "resolve failed: scholarly APIs unreachable" };
       }
       return { ok: false, error: "not_found",
@@ -2100,7 +1900,41 @@ export default function registerResearchActions(registerLensAction) {
     }
     const out = importWorkToLibrary(s, ctx, work, params.tags);
     if (!out) return { ok: false, error: "title required" };
+    // This record came straight from the source, so it can carry the tick.
+    if (judgeById(out.reference, work) === "verified") { out.reference.check = checkRecord("verified", work); saveResearchState(); }
     return { ok: true, result: { reference: out.reference, work, source: work.source || null, ...(out.duplicate ? { duplicate: true } : {}) } };
+  });
+
+  // The ink tick. Looks the paper up and only says "verified" when an outside
+  // source returned a record that fits. An outage is never saved as a result.
+  registerLensAction("research", "reference-verify", async (ctx, _a, params = {}) => {
+    const s = getResearchStateExt(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const ref = findRef(s, rfAid(ctx), params.id);
+    if (!ref) return { ok: false, error: "reference not found" };
+    const about = checkedFacts(ref);
+    const parsed = parseScholarlyIdentifier(ref.doi) || (arxivIdOf(ref) ? { kind: "arxiv", id: arxivIdOf(ref) } : null);
+    let check = null;
+    if (parsed) {
+      const { work, down } = await fetchByIdentifier(parsed);
+      if (down) return { ok: false, reason: "source_down", error: "The paper databases aren't answering right now. Try again in a minute." };
+      if (work?.title) check = checkRecord(judgeById(ref, work), work);
+    }
+    if (!check) {
+      const people = plainAuthors(ref);
+      if (!people.length && !ref.year) {
+        check = checkRecord("unchecked", null, { reason: "Add an author, a year or a DOI so Concord can look this up." });
+      } else {
+        const found = await searchWorks({ query: ref.title.slice(0, 300) });
+        if (!found.ok) return { ok: false, reason: found.reason, error: found.error };
+        const work = judgeBySearch(ref, people, found.result.results);
+        check = work ? checkRecord("verified", work) : checkRecord("not_found", null, { reason: "No matching paper turned up in OpenAlex or Crossref." });
+      }
+    }
+    // The person may have edited or deleted it while the lookup ran.
+    if (findRef(s, rfAid(ctx), ref.id) !== ref || checkedFacts(ref) !== about) return { ok: false, reason: "changed", error: "This reference changed while it was being checked. Check it again." };
+    ref.check = check;
+    saveResearchState();
+    return { ok: true, result: { reference: ref } };
   });
 
   // ── CrossRef browse search with canonical preference (S8, F9) ──────
@@ -2267,8 +2101,8 @@ export default function registerResearchActions(registerLensAction) {
   // Builds an Elicit-style finding-extraction matrix. Without an LLM it
   // falls back to a deterministic heuristic extraction (no fake data —
   // every value is derived from the real paper input).
+  const NOT_REPORTED = "Not reported in abstract";
   function heuristicExtract(paper, dimension) {
-    const text = `${paper.abstract || ""} ${paper.title || ""}`.toLowerCase();
     const sentences = String(paper.abstract || "").split(/(?<=[.!?])\s+/).filter(Boolean);
     const dim = String(dimension).toLowerCase();
     const cueMap = {
@@ -2280,7 +2114,8 @@ export default function registerResearchActions(registerLensAction) {
     };
     const cues = cueMap[dim] || dim.split(/\s+/);
     const hit = sentences.find((sn) => cues.some((c) => sn.toLowerCase().includes(c)));
-    return hit ? hit.trim().slice(0, 280) : (sentences[0]?.slice(0, 200) || "Not reported in abstract");
+    // Never fall back to some other sentence: it would sit under a heading it says nothing about.
+    return hit ? hit.trim().slice(0, 280) : NOT_REPORTED;
   }
 
   registerLensAction("research", "literature-review", async (ctx, _a, params = {}) => {
@@ -2297,7 +2132,7 @@ export default function registerResearchActions(registerLensAction) {
     if (!papers || papers.length === 0) {
       return { ok: false, error: "papers or referenceIds required" };
     }
-    if (papers.length > 30) papers = papers.slice(0, 30);
+    if (papers.length > 30) return { ok: false, error: "Compare up to 30 sources at a time.", reason: "too_many_papers" };
     const rawDims = Array.isArray(params.dimensions) && params.dimensions.length
       ? params.dimensions : ["method", "finding", "sample", "limitation"];
     const dimensions = rawDims.map((d) => String(d).trim().slice(0, 60)).filter(Boolean).slice(0, 8);
@@ -2317,17 +2152,17 @@ Respond ONLY with strict JSON: {"rows":[{"paper":<index 1-based>,${dimensions.ma
 Keep each cell under 200 characters. Use only information present in the abstract; write "Not reported" if absent.
 
 ${corpus}`;
-        const out = await llm.chat(prompt, { maxTokens: 2000, temperature: 0.2 });
-        const txt = typeof out === "string" ? out : (out?.content || out?.text || "");
-        const jsonMatch = txt.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
+        const parsed = jsonIn(await askModel(llm, { prompt, maxTokens: 2000 }));
+        if (parsed) {
           if (Array.isArray(parsed.rows)) {
-            matrix = parsed.rows.map((r) => {
-              const idx = Math.max(0, Math.min(papers.length - 1, (Number(r.paper) || 1) - 1));
+            const byPaper = new Map(parsed.rows.map((r) => [Number(r?.paper) - 1, r]));
+            // One row for every paper asked about. A paper with no abstract gave
+            // the model nothing to read, so whatever it wrote there is not used.
+            matrix = papers.map((p, idx) => {
+              const row = p.abstract ? byPaper.get(idx) : null;
               const cells = {};
-              for (const d of dimensions) cells[d] = String(r[d] || "Not reported").slice(0, 280);
-              return { paperIndex: idx, title: papers[idx]?.title || "Untitled", year: papers[idx]?.year || null, cells };
+              for (const d of dimensions) cells[d] = row ? String(row[d] || NOT_REPORTED).slice(0, 280) : heuristicExtract(p, d);
+              return { paperIndex: idx, referenceId: p.id || null, title: p.title || "Untitled", year: p.year || null, hasAbstract: !!p.abstract, cells };
             });
             summary = String(parsed.synthesis || "").slice(0, 800) || null;
             mode = "llm";
@@ -2339,11 +2174,11 @@ ${corpus}`;
       matrix = papers.map((p, idx) => {
         const cells = {};
         for (const d of dimensions) cells[d] = heuristicExtract(p, d);
-        return { paperIndex: idx, title: p.title || "Untitled", year: p.year || null, cells };
+        return { paperIndex: idx, referenceId: p.id || null, title: p.title || "Untitled", year: p.year || null, hasAbstract: !!p.abstract, cells };
       });
       const yearsKnown = papers.map((p) => p.year).filter((y) => Number.isFinite(Number(y)));
       const span = yearsKnown.length ? `${Math.min(...yearsKnown)}–${Math.max(...yearsKnown)}` : "unknown period";
-      summary = `Compared ${papers.length} paper(s) spanning ${span} across ${dimensions.length} dimension(s). Heuristic extraction — open an LLM-enabled session for deeper synthesis.`;
+      summary = `Compared ${papers.length} paper(s) spanning ${span} across ${dimensions.length} dimension(s). Each box is a sentence from that paper's abstract.`;
     }
     const review = {
       id: nextResId("review"),
@@ -2408,8 +2243,7 @@ ${corpus}`;
     if (llm && typeof llm.chat === "function" && process.env.CONCORD_RESEARCH_GENERATE_LLM !== "0") {
       try {
         const prompt = `You are a research-methods advisor. Give a concise, rigorous analysis of this ${kind}:\n\n"${hypothesis}"\n\nCover: key constructs, a testable framing (variables + null hypothesis), a suitable study design, operationalization, threats to validity, and concrete next steps. Use markdown headings. Be specific; do not invent citations.`;
-        const out = await llm.chat(prompt, { maxTokens: 900, temperature: 0.4 });
-        const content = (typeof out === "string" ? out : (out?.content || out?.text || "")).trim();
+        const content = await askModel(llm, { prompt, maxTokens: 900, temperature: 0.4 });
         if (content) return { ok: true, result: { title, content, mode: "llm" } };
       } catch (_e) { /* fall through to deterministic */ }
     }
@@ -2460,18 +2294,12 @@ ${corpus}`;
       const userId = rfAid(ctx);
       const style = CITATION_STYLE_NAMES.includes(String(params.style).toLowerCase())
         ? String(params.style).toLowerCase() : "apa";
-      let refs;
-      if (params.collectionId) {
-        const col = (s.collections.get(userId) || []).find((c) => c.id === params.collectionId);
-        if (!col) return { ok: false, error: "collection not found" };
-        refs = col.referenceIds.map((id) => findRef(s, userId, id)).filter(Boolean);
-      } else {
-        refs = [...(s.references.get(userId) || [])];
-      }
+      const { refs, error } = refsInScope(s, userId, params);
+      if (error) return { ok: false, error };
       if (refs.length === 0) {
         return { ok: false, error: "references required", reason: "no_references" };
       }
-      refs.sort((a, b) => rfClean(a.authors, 400).localeCompare(rfClean(b.authors, 400)));
+      refs.sort(byFamilyName);
       const entries = refs.map((r) => formatCitation(r, style));
       return {
         ok: true,
