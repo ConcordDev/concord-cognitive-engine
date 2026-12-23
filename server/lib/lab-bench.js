@@ -62,7 +62,7 @@ export function endpointOf(points) {
   if (!(Math.abs(d1[k].v) > 2 * typical)) return { found: false, why: "No clear jump yet, so no endpoint is claimed." };
   const d2 = d1.slice(1).map((d, i) => ({ x: (d.x + d1[i].x) / 2, v: (d.v - d1[i].v) / (d.x - d1[i].x) }));
   const a = d2[k - 1], b = d2[k];
-  const x = a && b && a.v * b.v < 0 ? a.x + ((b.x - a.x) * a.v) / (a.v - b.v) : d1[k].x;
+  const x = a && b && a.v !== b.v && a.v * b.v <= 0 ? a.x + ((b.x - a.x) * a.v) / (a.v - b.v) : d1[k].x;
   return { found: true, x: Number(x.toPrecision(5)), between: [pts[k].x, pts[k + 1].x], points: pts.length, method: "Steepest change, refined where the second derivative crosses zero" };
 }
 
@@ -87,6 +87,8 @@ export function testStepsFor(pack, quantities) {
   return steps;
 }
 
+const utc = (iso) => `${String(iso).slice(0, 16).replace("T", " ")} UTC`;
+
 /** A finished run as the words of a notebook page. */
 export function runAsPage(run) {
   const line = (s) => {
@@ -94,7 +96,7 @@ export function runAsPage(run) {
     const fixes = (s.amended || []).map((a) => `\n   corrected from "${a.was}": ${a.reason}`).join("");
     return `${s.order}. ${s.text}\n   ${state}${s.reading ? `, reading ${s.reading}` : ""}${s.finding ? `\n   ${s.finding}` : ""}${fixes}`;
   };
-  const out = [`Protocol: ${run.protocolName || run.name}, version ${run.protocolVersion}`, `Started ${run.startedAt}${run.completedAt ? `, finished ${run.completedAt}` : ""}`, "", ...run.steps.map(line)];
+  const out = [`Protocol: ${run.protocolName || run.name}, version ${run.protocolVersion}`, `Started ${utc(run.startedAt)}${run.completedAt ? `, finished ${utc(run.completedAt)}` : ""}`, "", ...run.steps.map(line)];
   if (run.used?.length) out.push("", "Used from stock:", ...run.used.map((u) => `- ${u.amount} ${u.unit} ${u.name}${u.lot ? `, lot ${u.lot}` : ""}`));
   const kept = (run.points || []).filter((p) => !p.struck);
   if (kept.length) {

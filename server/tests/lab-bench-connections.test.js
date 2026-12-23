@@ -156,3 +156,20 @@ test("an agent asks the person before it signs or asks someone to witness", () =
   const id = page(); ada("notebook-sign", { id });
   assert.equal(ada("record-line", { action: "notebook-witness-request", input: { id, witness: "ben" } }).result.text, '"Titration", signed, asking ben');
 });
+
+test("a half design still tries every level of every factor equally", () => {
+  const factors = ["A", "B", "C"].map((name) => ({ name, levels: ["low", "high"] }));
+  const { runs } = ada("experimentDesign", { factors, type: "fractional" }).result;
+  assert.equal(runs.length, 4);
+  for (const f of ["A", "B", "C"]) assert.equal(runs.filter((r) => r[f] === "high").length, 2, `${f} is tried at both levels`);
+});
+
+test("a bottle named with its strength is looked up as the compound", async () => {
+  const asked = [];
+  const fetchJson = async (url) => { asked.push(decodeURIComponent(url)); const e = new Error("404"); e.status = 404; throw e; };
+  const look = (name) => actions.get("safety-lookup")({ db, userId: "u_ada", fetchJson }, { data: {} }, { name });
+  assert.equal((await look("Sodium hydroxide 0.100 M")).result.compound, "Sodium hydroxide");
+  assert.equal((await look("Acetic acid (5%)")).result.compound, "Acetic acid");
+  assert.equal((await look("2-propanol")).result.compound, "2-propanol");
+  assert.match(asked[0], /name\/Sodium hydroxide\/cids/);
+});

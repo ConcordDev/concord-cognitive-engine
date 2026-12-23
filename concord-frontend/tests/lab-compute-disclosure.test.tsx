@@ -44,8 +44,8 @@ describe("lab compute disclosure", () => {
     // disclosure now sits on the step runner's reading entry.
     expect(screen.queryByText("Run Experiment")).toBeNull();
     const label = await screen.findByTestId("lab-compute-disclosure");
-    expect(label.textContent).toMatch(/not executed/i);
-    expect(label.textContent).toMatch(/no GPU/i);
-    expect(label.textContent).toMatch(/no cost/i);
+    // nothing runs on a machine, so the words say who takes the reading
+    expect(label.textContent).toMatch(/You take each reading/);
+    expect(label.textContent).toMatch(/does not control or read any instrument/);
   });
 });

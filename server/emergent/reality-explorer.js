@@ -14,6 +14,7 @@
 
 import crypto from "crypto";
 import logger from '../logger.js';
+import { viewerCanReadDtu } from '../lib/dtu-ownership.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -30,25 +31,29 @@ const MAX_EXPLORATIONS = 200;
 
 // ── Retrieval Helpers ───────────────────────────────────────────────────────
 
-function constraintsToQuery(constraints) {
-  return Object.entries(constraints)
-    .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
-    .join(", ");
+// The names of what is being limited, and any exact values. A range's own
+// numbers are not search words.
+function constraintsToQuery(constraints, domain) {
+  return [domain, ...Object.entries(constraints).map(([k, v]) => (v && typeof v === "object" ? k : `${k} ${v}`))].filter(Boolean).join(" ");
 }
 
+// opts.viewerId limits the search to what that person may read. Left undefined
+// (the owner's command line) it searches everything.
 async function retrieveDTUs(query, opts = {}) {
+  const mayRead = (dtu) => opts.viewerId === undefined || viewerCanReadDtu(dtu, opts.viewerId);
   // Use global retrieval if available
   if (typeof globalThis._concordRetrieve === "function") {
-    try { return await globalThis._concordRetrieve(query, opts); } catch (_e) { logger.debug('emergent:reality-explorer', 'fallback', { error: _e?.message }); }
+    try { return (await globalThis._concordRetrieve(query, opts)).filter(mayRead); } catch (_e) { logger.debug('emergent:reality-explorer', 'fallback', { error: _e?.message }); }
   }
   // Fallback: basic keyword search over STATE.dtus
   const STATE = getSTATE();
   if (!STATE?.dtus) return [];
 
-  const terms = query.toLowerCase().split(/\s+/).filter(t => t.length > 2);
+  const terms = query.toLowerCase().split(/[^\p{L}\p{N}_]+/u).filter(t => t.length > 2);
   const results = [];
   for (const dtu of STATE.dtus.values()) {
-    const text = `${dtu.human?.summary || ""} ${(dtu.tags || []).join(" ")}`.toLowerCase();
+    const text = `${dtu.human?.summary || ""} ${(dtu.tags || []).join(" ")} ${Object.keys(dtu.machine || {}).join(" ")}`.toLowerCase();
+    if (!mayRead(dtu)) continue;
     const matchCount = terms.filter(t => text.includes(t)).length;
     if (matchCount > 0) {
       results.push({ ...dtu, _score: matchCount / terms.length });
@@ -135,7 +140,10 @@ async function checkPhysicsConstraints(variation, domain) {
   const issues = [];
   for (const [key, value] of Object.entries(variation)) {
     if (typeof value === "number") {
-      if (key.includes("temperature") && value < 0) issues.push(`${key} below absolute zero`);
+      // -459.67 is absolute zero in Fahrenheit, the lowest reading any scale gives;
+      // a name that says its unit is held to that unit
+      const floor = /kelvin|_k$/i.test(key) ? 0 : /celsius|_c$/i.test(key) ? -273.15 : -459.67;
+      if (key.toLowerCase().includes("temperature") && value < floor) issues.push(`${key} below absolute zero`);
       if (key.includes("pressure") && value < 0) issues.push(`${key} negative pressure`);
       if (key.includes("mass") && value <= 0) issues.push(`${key} non-positive mass`);
       if (key.includes("energy") && value < 0) issues.push(`${key} negative energy`);
@@ -178,12 +186,12 @@ function suggestNextStep(variation, confidence, physicsCheck) {
 
 // ── Main Exploration ────────────────────────────────────────────────────────
 
-export async function exploreAdjacent(constraints, domain) {
+export async function exploreAdjacent(constraints, domain, viewerId) {
   const STATE = getSTATE();
   if (!STATE) return { ok: false, error: "STATE not available" };
 
   // 1. Find existing DTUs that match
-  const known = await retrieveDTUs(constraintsToQuery(constraints), { topK: 20 });
+  const known = await retrieveDTUs(constraintsToQuery(constraints, domain), { topK: 20, viewerId });
   const matching = known.filter(dtu => satisfiesConstraints(dtu, constraints));
 
   // 2. Extract parameter space
@@ -239,7 +247,7 @@ export async function exploreAdjacent(constraints, domain) {
   };
 
   // Save exploration
-  _explorations.set(result.id, result);
+  _explorations.set(result.id, { ...result, by: viewerId });
   if (_explorations.size > MAX_EXPLORATIONS) {
     const oldest = _explorations.keys().next().value;
     _explorations.delete(oldest);
@@ -287,8 +295,9 @@ export function saveExploration(explorationId) {
 
 // ── Query Helpers ───────────────────────────────────────────────────────────
 
-export function getExplorationHistory(limit = 20) {
+export function getExplorationHistory(limit = 20, viewerId) {
   const explorations = Array.from(_explorations.values())
+    .filter((e) => viewerId === undefined || e.by === viewerId)
     .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
     .slice(0, limit);
 

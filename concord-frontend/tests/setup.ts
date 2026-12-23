@@ -28,6 +28,8 @@ vi.mock('next/font/google', () => {
     Source_Serif_4: face('Source Serif 4'),
     Instrument_Serif: face('Instrument Serif'),
     Montserrat: face('Montserrat'),
+    // Lab, The Bench (components/lab/benchFonts.ts)
+    Inter: face('Inter'),
     // Film Studios — the Production Office (components/film-studios/office/officeFonts.ts)
     Oswald: face('Oswald'),
     Manrope: face('Manrope'),

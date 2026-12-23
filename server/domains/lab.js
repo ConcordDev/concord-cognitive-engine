@@ -462,14 +462,14 @@ export default function registerLabActions(registerLensAction) {
         }
       }
     } else if (type === "fractional") {
-      // Half-fraction: take every other combination
-      const combinations = cartesianProduct(levelArrays);
-      const halfIdx = combinations.length > 4 ? Math.ceil(combinations.length / 2) : combinations.length;
-      // Use defining relation: select based on XOR of first two factor indices
-      const selected = combinations.filter((_, i) => {
-        // Balanced selection: use modular arithmetic to get orthogonal fraction
-        return i % 2 === 0 || combinations.length <= 4;
-      }).slice(0, halfIdx);
+      // Half-fraction by the defining relation: keep the combinations whose level
+      // numbers add up to an even total (for 2 levels, I = ABC...). Every level of every
+      // factor still appears equally often. Taking every other row did not do that: with
+      // an even number of levels it left the last factor stuck on one level.
+      const every = cartesianProduct(levelArrays.map(levels => levels.map((value, n) => ({ value, n }))));
+      const selected = every
+        .filter(combo => every.length <= 4 || combo.reduce((sum, c) => sum + c.n, 0) % 2 === 0)
+        .map(combo => combo.map(c => c.value));
 
       runs = [];
       for (let rep = 0; rep < replicates; rep++) {
@@ -1938,11 +1938,15 @@ export default function registerLabActions(registerLensAction) {
   const ghsCache = new Map(); // name -> { at, value }
   const GHS_TTL = 24 * 60 * 60 * 1000;
   registerLensAction("lab", "safety-lookup", async (ctx, _a, params = {}) => {
-    const name = labClean(params.name, 200);
+    // A bottle is often named with its strength ("Sodium hydroxide 0.100 M"); PubChem knows the compound.
+    const asked = labClean(params.name, 200);
+    const name = asked.replace(/[\s,(]+\d[\d.,]*\s*(?:[mµun]?M|N|mol\/L|g\/L|mg\/mL|%(?:\s*(?:w\/v|v\/v|w\/w))?)\)?$/, "").trim() || asked;
     if (!name) return { ok: false, error: "compound name required" };
     const keep = (value) => {
       if (params.itemId) {
-        const L = getLabState(), item = L && labFind(labArr(L, "reagents", labActor(ctx)), labClean(params.itemId, 64));
+        const L = getLabState(), orgId = labClean(params.orgId, 64);
+        if (orgId) { const gate = requireLabOrgAccess(ctx?.db, orgId, labActor(ctx), "editInventory"); if (!gate.ok) return { ok: true, result: value }; }
+        const item = L && labFind(orgId ? labArr(L, "orgReagents", orgId) : labArr(L, "reagents", labActor(ctx)), labClean(params.itemId, 64));
         if (item) { item.safety = value; saveLab(); }
       }
       return { ok: true, result: value };

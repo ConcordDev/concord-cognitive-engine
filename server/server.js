@@ -75221,11 +75221,11 @@ app.delete("/api/apps/:id", requireAuth(), perEndpointRateLimit("write.apps"), a
 // Reality Explorer
 app.post("/api/explore", requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
-  res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || ""));
+  res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || "", req.user.id));
 }));
-app.get("/api/explore/history", requireAuth(), asyncHandler(async (_req, res) => {
+app.get("/api/explore/history", requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
-  res.json(m.getExplorationHistory());
+  res.json(m.getExplorationHistory(20, req.user.id));
 }));
 
 // Promotion Pipeline
