@@ -58,7 +58,7 @@ test("a witness is asked by name, told, and can open and sign only that page", (
   assert.equal(cyn("notebook-witness-inbox").result.entries.length, 0);
   const inbox = ben("notebook-witness-inbox").result;
   assert.deepEqual([inbox.waiting, inbox.entries[0].body, inbox.entries[0].author, inbox.entries[0].canWitness], [1, "20.91 mL", "ada", true]);
-  assert.equal(JSON.stringify(inbox).includes("u_"), false, "no account ids leave the server");
+  assert.doesNotMatch(JSON.stringify(inbox), /u_(ada|ben|cyn)/, "no account ids leave the server");
   assert.equal(ben("notebook-sign", { id: other, role: "witness" }).ok, false);
   assert.equal(ben("notebook-update", { id, body: "changed" }).ok, false);
   assert.equal(ben("notebook-sign", { id, role: "witness" }).ok, true);

@@ -506,6 +506,9 @@ const REVIEWED = {
   "domains/ingest.js": 1,
   // domains/genesis.js (1) — NEW (GB-1917, desk-reviewed 2026-12-12): the connected-emergents lookup interpolates `${[...connectedIds].map(() => "?").join(",")}` inside `IN (...)`: "?"-count placeholders only; the ids are bound, given_name filter is literal.
   "domains/genesis.js": 1,
+  // lib/event-timeline.js (1) — reviewed 2026-12-23: "?"-count placeholders over the fixed PRIVATE_CHANNELS
+  // list; the cutoff and channels are bound.
+  "lib/event-timeline.js": 1,
 };
 
 function walk(dir, out = []) {

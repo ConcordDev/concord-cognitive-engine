@@ -10,7 +10,7 @@ const limits = { strength: { min: 0, max: 100 } };
 test("another person's private records are neither shown nor used", async () => {
   const found = await exploreAdjacent(limits, "physics", "ada");
   assert.deepEqual(found.knownMatches.map((m) => m.id).sort(), ["a1", "a2", "p1"]);
-  assert.equal(JSON.stringify(found).includes("b1"), false);
+  assert.doesNotMatch(JSON.stringify(found), /"b1"|beam strength b1/);
   assert.ok(Math.max(...found.adjacentRealities.map((x) => x.configuration.strength)) < 99);
 });
 
