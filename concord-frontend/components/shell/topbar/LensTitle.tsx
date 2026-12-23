@@ -1,9 +1,14 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getLensById } from '@/lib/lens-registry';
+import { ChevronDown } from 'lucide-react';
+import { getLensById, type LensEntry } from '@/lib/lens-registry';
 import { lensIdentity } from '@/lib/shell/lens-identity';
 import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
+import { pagesInside, resolveApp, useAppDirectory, type AppEntry } from '@/lib/shell/app-directory';
+import { homeLens } from '@/lib/shell/shelf';
+import { useTopbarPopover } from './useTopbarPopover';
 import styles from './Topbar.module.css';
 
 /** Non-lens routes whose first path segment doesn't read well title-cased. */
@@ -11,6 +16,37 @@ const ROUTE_TITLES: Record<string, string> = {
   hub: 'Concord',
   dtu: 'DTU',
 };
+
+/** The title of an app with more than one page: opens the list of what's inside it. */
+function AppTitle({ name, app, pages, pathname }: { name: string; app: AppEntry; pages: LensEntry[]; pathname: string }) {
+  const { open, dismiss, triggerProps, panelProps } = useTopbarPopover();
+  const home = `/lenses/${homeLens(app.shelf!)}`;
+  const row = (href: string, lens: LensEntry, label: string) => (
+    <li key={href}>
+      <Link href={href} className={styles.row} prefetch={false} onClick={dismiss}
+        aria-current={pathname === href ? 'page' : undefined}>
+        <LensIdentityMark lens={lens} size={28} className="rounded-lg" />
+        <span className="min-w-0"><span className="block text-sm text-white">{label}</span>
+          <span className="block truncate text-xs text-gray-400">{lens.description}</span></span>
+      </Link>
+    </li>
+  );
+  return (
+    <>
+      <button {...triggerProps} type="button" className={styles.appTitle} title={`Everything in ${app.name}`}>
+        <span className="truncate">{name}</span><ChevronDown size={16} aria-hidden />
+      </button>
+      {open && (
+        <nav {...panelProps} aria-label={`Everything in ${app.name}`} className={`${styles.popover} ${styles.appPages}`}>
+          <ul>
+            {row(home, app, app.name)}
+            {pages.map((page) => row(page.path, page, page.name))}
+          </ul>
+        </nav>
+      )}
+    </>
+  );
+}
 
 /**
  * The page title in the Topbar, derived from the URL. It used to read the
@@ -24,8 +60,11 @@ export function LensTitle() {
 
   const lensEntry = slug ? getLensById(slug) : null;
   const first = segments[0];
+  const apps = useAppDirectory();
+  const app = slug ? resolveApp(slug, apps) : undefined;
+  const pages = app?.shelf ? pagesInside(app, apps) : [];
   const displayName =
-    lensEntry?.name ||
+    (app && !app.page ? app.name : lensEntry?.name) ||
     (slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : null) ||
     (first ? ROUTE_TITLES[first] ?? first.charAt(0).toUpperCase() + first.slice(1).replace(/-/g, ' ') : 'Dashboard');
 
@@ -46,11 +85,18 @@ export function LensTitle() {
       <div className="flex min-w-0 items-baseline gap-2">
         <h1
           className={`truncate tracking-tight ${first === 'hub' ? 'text-base font-normal sm:text-xl' : 'text-sm font-medium sm:text-lg'}`}
-          title={displayName}
+          title={pages.length ? undefined : displayName}
         >
-          {displayName}
+          {app && pages.length ? (
+            <AppTitle key={pathname} name={displayName} app={app} pages={pages} pathname={pathname} />
+          ) : displayName}
         </h1>
-        {family && (
+        {app?.page && (
+          <Link href={`/lenses/${homeLens(app.shelf!)}`} className="hidden shrink-0 text-xs text-stone-300 hover:text-white sm:inline">
+            in {app.name}
+          </Link>
+        )}
+        {family && !app?.page && (
           <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-400 lg:inline">
             {family}
           </span>

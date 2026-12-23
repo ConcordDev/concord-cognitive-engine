@@ -120,6 +120,24 @@
   font-size: .8125rem;
 }
 
+/* The name of an app that has more pages is the button that lists them. */
+.appTitle {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  max-width: 100%;
+  min-height: 2.5rem;
+  margin: -.375rem;
+  padding: 0 .375rem;
+  border-radius: .625rem;
+}
+.appTitle > svg { flex-shrink: 0; color: var(--muted); transition: transform .15s ease; }
+.appTitle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.appTitle:is(:hover, [aria-expanded="true"]) { background: rgb(255 255 255 / 8%); }
+.popover.appPages { left: .5rem; right: auto; letter-spacing: normal; }
+.appPages .row[aria-current] { background: rgb(255 255 255 / 10%); }
+@media (prefers-reduced-motion: reduce) { .appTitle > svg { transition: none; } }
+
 .row, .workspace {
   display: flex;
   align-items: center;
