@@ -223,6 +223,8 @@ export const LENS_STATE_KEYS = Object.freeze([
   // Maps (_settings). Sequence counters are numbers next to those Maps.
   // Reports people make, and what moderators decided, must outlive a restart.
   "_moderation",
+  // Pinned apps and the order of Home, per account.
+  "hubDesks",
   "_settings", "_personas", "_lawEnforcement",
   "playerProfiles", "profileVisitors", "_profileVisitorSeq",
   "game", "entityGraph",

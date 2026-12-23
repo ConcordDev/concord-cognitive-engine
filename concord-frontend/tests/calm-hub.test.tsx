@@ -18,6 +18,9 @@ vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
 }));
 vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => <div data-testid="session-rail" /> }));
 
+// Home's own panels are covered in home-desk.test.tsx.
+vi.mock('@/components/hub/HomeDesk', () => ({ HomeDesk: ({ start }: { start: React.ReactNode }) => <div data-testid="home-desk">{start}</div> }));
+
 import LensHubPage from '@/app/hub/page';
 import { GuestProvider } from '@/lib/guest';
 import { TRY_LENSES } from '@/lib/try-lenses';
@@ -94,9 +97,11 @@ describe('calm hub', () => {
   it('calm hub: members get the continue row (it hides itself when empty); guests never', () => {
     render(<GuestProvider value={false}><LensHubPage /></GuestProvider>);
     expect(screen.getByTestId('session-rail')).toBeTruthy();
+    expect(screen.getByTestId('home-desk')).toBeTruthy();
     cleanup();
     render(<GuestProvider value><LensHubPage /></GuestProvider>);
     expect(screen.queryByTestId('session-rail')).toBeNull();
+    expect(screen.queryByTestId('home-desk')).toBeNull();
   });
 
   it('a guest opening the explorer never mounts SessionRail (its write-shaped call bounces guests to signup)', () => {

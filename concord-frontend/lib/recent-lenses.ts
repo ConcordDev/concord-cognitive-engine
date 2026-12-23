@@ -59,8 +59,43 @@ function snapshot(): string[] {
   return cache;
 }
 
+export const VISIT_DAYS_KEY = 'concord:lens-days';
+const VISIT_DAYS_KEPT = 14;
+
+/** The person's own calendar day, YYYY-MM-DD. */
+export function localDay(at = new Date()): string {
+  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+}
+
+/** The days each lens was opened in this browser over the last two weeks. */
+export function readVisitDays(): Record<string, string[]> {
+  try {
+    const days: unknown = JSON.parse(window.localStorage.getItem(VISIT_DAYS_KEY) || '{}');
+    if (!days || typeof days !== 'object') return {};
+    return Object.fromEntries(Object.entries(days).filter(([, list]) =>
+      Array.isArray(list) && list.every((day) => typeof day === 'string')));
+  } catch {
+    return {};
+  }
+}
+
+function recordVisitDay(id: string): void {
+  const today = localDay();
+  const days = readVisitDays();
+  if (days[id]?.includes(today)) return;
+  days[id] = [...(days[id] ?? []), today];
+  const oldest = new Date();
+  oldest.setDate(oldest.getDate() - VISIT_DAYS_KEPT);
+  const cutoff = localDay(oldest);
+  const kept = Object.entries(days).map(([lens, list]) => [lens, list.filter((day) => day > cutoff)] as const);
+  try {
+    window.localStorage.setItem(VISIT_DAYS_KEY, JSON.stringify(Object.fromEntries(kept.filter(([, list]) => list.length))));
+  } catch { /* private mode: Home just has nothing to suggest */ }
+}
+
 export function recordLensVisit(id: string): void {
   if (typeof window === 'undefined' || !id) return;
+  recordVisitDay(id);
   const cur = snapshot();
   if (cur[0] === id) return;
   const next = pushRecentLens(cur, id);

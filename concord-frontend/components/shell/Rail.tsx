@@ -8,6 +8,9 @@ import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
 import { lensIdFromPath, recordLensVisit } from '@/lib/recent-lenses';
 import { appName, resolveApps, useAppDirectory } from '@/lib/shell/app-directory';
 import { parentApp } from '@/lib/shell/shelf';
+import { useDeskSync } from '@/lib/shell/desk';
+import { useGuest } from '@/lib/guest';
+import { safeGetItem } from '@/lib/safe-storage';
 import { useUIStore } from '@/store/ui';
 import styles from './Rail.module.css';
 
@@ -21,6 +24,8 @@ export function Rail() {
   const pins = useUIStore((s) => s.pinnedApps);
   const apps = useAppDirectory();
   useEffect(() => { if (here) recordLensVisit(here); }, [here]);
+  const guest = useGuest();
+  useDeskSync(!guest && typeof window !== 'undefined' && !!safeGetItem(window.localStorage, 'concord_entered'));
 
   return (
     <nav aria-label="Concord" data-testid="rail" data-app-navigation

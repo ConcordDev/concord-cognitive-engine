@@ -9,6 +9,12 @@ export interface LayoutSlice {
   sidebarView: 'apps' | 'pins' | 'recent';
   pinnedApps: string[];
   toggleAppPin: (id: string) => void;
+  /** Home's sections in this person's order, and the ones they put away. */
+  homeOrder: string[];
+  homeHidden: string[];
+  /** Apps they asked Home to stop suggesting. */
+  mutedApps: string[];
+  setDesk: (desk: Partial<Pick<LayoutSlice, 'pinnedApps' | 'homeOrder' | 'homeHidden' | 'mutedApps'>>) => void;
   sidebarCollapsed: boolean;
   commandPaletteOpen: boolean;
   theme: 'dark' | 'light';
@@ -40,6 +46,10 @@ export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> =
       ? pinnedApps.filter((pin) => pinOf(pin) !== id)
       : [...pinnedApps, id],
   })),
+  homeOrder: [],
+  homeHidden: [],
+  mutedApps: [],
+  setDesk: (desk) => set(desk),
   // Thin icon rail by default (lens north stars); users can still expand it.
   sidebarCollapsed: true,
   commandPaletteOpen: false,

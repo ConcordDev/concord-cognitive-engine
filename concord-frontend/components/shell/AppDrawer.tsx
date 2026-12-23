@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Pin, Plus, Search, X } from 'lucide-react';
 import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
+import { useGuest } from '@/lib/guest';
 import { useRecentLenses, lensIdFromPath } from '@/lib/recent-lenses';
 import { appName, resolveApps, searchApps, useAppDirectory } from '@/lib/shell/app-directory';
 import { RAIL_ANCHORS } from '@/lib/shell/rail-anchors';
@@ -33,6 +34,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
   const [group, setGroup] = useState('');
   const pathname = usePathname();
   const apps = useAppDirectory();
+  const guest = useGuest();
   const pins = useUIStore((s) => s.pinnedApps);
   const toggle = useUIStore((s) => s.toggleAppPin);
   const setOpen = useUIStore((s) => s.setSidebarOpen);
@@ -87,7 +89,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
             </div>
             {!searching && (view === 'apps' || view === 'pins') && (
               <>
-                <div className={styles.label}>Pinned on this device
+                <div className={styles.label}>{guest ? 'Pinned on this device' : 'Pinned'}
                   <button onClick={() => navigate(view === 'pins' ? 'apps' : 'pins')}>{view === 'pins' ? 'Done' : 'Edit'}</button>
                 </div>
                 <div className={styles.shelf}>

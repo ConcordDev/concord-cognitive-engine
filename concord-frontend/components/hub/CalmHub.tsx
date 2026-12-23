@@ -13,6 +13,7 @@ import { appName, resolveApp, resolveApps, useAppDirectory } from '@/lib/shell/a
 import { useUIStore } from '@/store/ui';
 import { SessionRail, type SessionRow } from '@/components/lens/SessionRail';
 import { LensIdentityCard, LensIdentityMark } from './LensIdentityCard';
+import { HomeDesk } from './HomeDesk';
 import { SportsBall } from './SportsBall';
 import styles from './CosmicHub.module.css';
 
@@ -53,7 +54,7 @@ function Orrery({ sessions = [], refresh, error }: {
 
   return (
     <>
-    <section className={styles.orbit} data-consent={consentVisible} aria-label="Workspaces" aria-roledescription="carousel"
+    <section className={styles.orbit} data-desk={!!refresh} data-consent={consentVisible} aria-label="Workspaces" aria-roledescription="carousel"
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -138,15 +139,10 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
     router.push(q ? `/lenses/chat?q=${encodeURIComponent(q.slice(0, 2000))}` : '/lenses/chat');
   };
 
-  return (
-    <div data-testid="calm-hub">
-      {guest ? <Orrery /> : (
-        <SessionRail limit={8} renderSessions={(sessions, refresh, error) =>
-          <Orrery sessions={sessions} refresh={refresh} error={error} />} />
-      )}
-      <section className={styles.start}>
+  const start = (
+    <>
         <div className={styles.heading}>
-          <h2>Where to start</h2>
+          {guest && <h2>Where to start</h2>}
           <button onClick={onExplore} data-testid="calm-hub-explore">Explore everything <ArrowUpRight size={18} /></button>
         </div>
         <div className={styles.grid}>
@@ -163,7 +159,16 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
         <div className={styles.prompts}>
           {PROMPTS.map((s) => <button key={s} type="button" onClick={() => setText(s)}>{s}</button>)}
         </div>
-      </section>
+    </>
+  );
+
+  return (
+    <div data-testid="calm-hub">
+      {guest ? <Orrery /> : (
+        <SessionRail limit={8} renderSessions={(sessions, refresh, error) =>
+          <Orrery sessions={sessions} refresh={refresh} error={error} />} />
+      )}
+      {guest ? <section className={styles.start}>{start}</section> : <HomeDesk start={start} />}
     </div>
   );
 }
