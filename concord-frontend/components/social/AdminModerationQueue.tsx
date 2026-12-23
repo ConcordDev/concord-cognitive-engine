@@ -10,6 +10,9 @@ interface QueueItem {
   severity?: string;
   status?: string;
   contentId?: string;
+  title?: string;
+  reason?: string;
+  reportCount?: number;
 }
 
 /** Admin queue from GET /api/moderation/queue. A 403 stays on screen; it is not an empty queue. */
@@ -43,10 +46,10 @@ export function AdminModerationQueue() {
     return () => { cancel = true; };
   }, []);
 
-  async function approve(reportId: string) {
+  async function decide(reportId: string, action: 'approve' | 'remove') {
     setMessage(null);
     try {
-      const res = await api.post<{ ok?: boolean; error?: string }>(`/api/moderation/resolve/${reportId}`, { action: 'approve' });
+      const res = await api.post<{ ok?: boolean; error?: string }>(`/api/moderation/resolve/${reportId}`, { action });
       if (res.data?.ok === false) {
         setMessage(res.data.error || 'Could not resolve that report.');
         return;
@@ -65,13 +68,18 @@ export function AdminModerationQueue() {
       <ul className="space-y-2">
         {items?.map((item) => (
           <li key={item.id || item.reportId} className="flex items-center gap-2 text-xs text-zinc-300">
-            <span>{item.category || 'report'}</span>
+            <span className="min-w-0">{item.title ? `${item.title}: ` : ''}{item.reason || item.category || 'report'}{(item.reportCount ?? 1) > 1 ? ` (${item.reportCount} reports)` : ''}</span>
             <span className="text-zinc-400">{item.severity}</span>
             <span className="text-zinc-400">{item.status}</span>
             {item.reportId && (
-              <button type="button" onClick={() => void approve(item.reportId!)} className="ml-auto rounded bg-white/10 px-2 py-1">
-                Approve
-              </button>
+              <span className="ml-auto flex shrink-0 gap-2">
+                <button type="button" onClick={() => void decide(item.reportId!, 'approve')} className="rounded bg-white/10 px-2 py-1">
+                  Leave it up
+                </button>
+                <button type="button" onClick={() => void decide(item.reportId!, 'remove')} className="rounded bg-white/10 px-2 py-1">
+                  Take it down
+                </button>
+              </span>
             )}
           </li>
         ))}
