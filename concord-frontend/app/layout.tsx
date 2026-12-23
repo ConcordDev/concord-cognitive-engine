@@ -1,4 +1,5 @@
 import './globals.css';
+import './always-dark.css';
 import { Providers } from '@/components/Providers';
 import type { Metadata, Viewport } from 'next';
 import { DM_Sans, JetBrains_Mono, Source_Serif_4 } from 'next/font/google';

@@ -29,7 +29,6 @@ import {
   Edit3,
   Trash2,
   CheckCircle2,
-  BarChart3,
   AlertTriangle,
   Calendar,
   Clock,
@@ -85,7 +84,7 @@ import {
 } from '@/components/services/services-model';
 import { activateOnEnterOrSpace } from '@/lib/a11y/editable-target';
 
-export function ServicesDeskPanel() {
+export function ServicesDeskPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   useLensCommand(
     [
@@ -358,7 +357,7 @@ export function ServicesDeskPanel() {
 
     const revenueToday = transactions.reduce((sum, i) => {
       const d = i.data as unknown as TransactionData;
-      return sum + (d.total || 0);
+      return d.date === todayKey ? sum + (d.total || 0) : sum;
     }, 0);
 
     const noShowRate = (() => {
@@ -854,15 +853,21 @@ export function ServicesDeskPanel() {
       {/* Header */}
       <header className={ds.sectionHeader}>
         <div className="flex items-center gap-3">
-          <Scissors className="w-8 h-8 text-pink-400" />
-          <div>
-            <h1 className={ds.heading1}>Service Business</h1>
-            <p className={ds.textMuted}>Appointments, clients, service menu, staff, point-of-sale &amp; inventory</p>
-          </div>
+          {embedded ? (
+            <h2 className="rl-display text-2xl font-semibold text-white">Bookings desk</h2>
+          ) : (
+            <>
+              <Scissors className="w-8 h-8 text-pink-400" />
+              <div>
+                <h1 className={ds.heading1}>Service Business</h1>
+                <p className={ds.textMuted}>Appointments, clients, service menu, staff, point-of-sale &amp; inventory</p>
+              </div>
+            </>
+          )}
 
       {/* Real-time Enhancement Toolbar */}
       <div className="flex items-center gap-2 flex-wrap">
-        <DTUExportButton domain="services" data={realtimeData || {}} compact />
+        {!embedded && <DTUExportButton domain="services" data={realtimeData || {}} compact />}
         {realtimeAlerts.length > 0 && (
           <span className="text-xs px-2 py-0.5 rounded bg-yellow-500/10 text-yellow-400">
             {realtimeAlerts.length} alert{realtimeAlerts.length !== 1 ? 's' : ''}
@@ -895,7 +900,7 @@ export function ServicesDeskPanel() {
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
           <Scissors className="w-5 h-5 text-pink-400" />
           <div>
-            <p className="text-lg font-bold text-white">{items.length}</p>
+            <p className="text-lg font-bold text-white">{serviceItems.length}</p>
             <p className="text-xs text-gray-400">Services</p>
           </div>
         </motion.div>
@@ -914,22 +919,23 @@ export function ServicesDeskPanel() {
           </div>
         </motion.div>
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 3 * 0.05 }} className={ds.panel + ' flex items-center gap-3'}>
-          <BarChart3 className="w-5 h-5 text-purple-400" />
+          <UserCheck className="w-5 h-5 text-purple-400" />
           <div>
-            <p className="text-lg font-bold text-white">{appointments.length + staff.length}</p>
-            <p className="text-xs text-gray-400">Appointments + staff</p>
+            <p className="text-lg font-bold text-white">{staff.length}</p>
+            <p className="text-xs text-gray-400">Staff</p>
           </div>
         </motion.div>
       </div>
 
       {/* Tabs */}
-      <nav className="flex items-center gap-2 border-b border-lattice-border pb-4 flex-wrap">
+      <nav aria-label="Desk sections" className="flex items-center gap-2 border-b border-lattice-border pb-4 flex-wrap">
         {MODE_TABS.map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               onClick={() => { setMode(tab.id); setStatusFilter('all'); setSearchQuery(''); }}
+              aria-current={mode === tab.id ? 'page' : undefined}
               className={cn(
                 'flex items-center gap-2 px-4 py-2 rounded-lg transition-colors whitespace-nowrap',
                 mode === tab.id
@@ -948,7 +954,7 @@ export function ServicesDeskPanel() {
         <div className="flex items-center gap-3 flex-wrap">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <input className={cn(ds.input, 'pl-10')} placeholder={`Search ${mode.toLowerCase()}...`} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
+            <input ref={searchInputRef} className={cn(ds.input, 'pl-10')} aria-label={`Search ${mode.toLowerCase()}`} placeholder={`Search ${mode.toLowerCase()}...`} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} />
           </div>
           <div className="flex items-center gap-1">
             <Filter className="w-4 h-4 text-gray-400" />
@@ -1294,8 +1300,6 @@ export function ServicesDeskPanel() {
           compact
         />
       )}
-
-      <a href="#services-skip" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">Skip to services content</a>
 
       {/* Per-appointment action dock (Booksy-style) */}
       <AnimatePresence>

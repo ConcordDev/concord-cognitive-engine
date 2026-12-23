@@ -26,3 +26,7 @@ concord-frontend/public/apple-touch-icon.png !filter !diff !merge -text
 concord-frontend/public/icons/icon-192x192.png !filter !diff !merge -text
 concord-frontend/public/icons/icon-512x512.png !filter !diff !merge -text
 concord-frontend/public/icons/icon-512x512-maskable.png !filter !diff !merge -text
+
+# Icons for the Word add-in and the browser extension (~20KB total). Same reason.
+concord-frontend/public/word/*.png !filter !diff !merge -text
+concord-frontend/public/save/extension/*.png !filter !diff !merge -text

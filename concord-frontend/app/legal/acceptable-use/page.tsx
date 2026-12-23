@@ -36,7 +36,20 @@ You may not create, upload, share, or transmit content that:
 - **Cheating / anti-cheat circumvention**, exploits, or disrupting others' play.
 - **Economy abuse** — fraud, chargeback fraud, wash trading, royalty-gaming,
   multi-account exploitation, or manipulating the creator-royalty system.
-- **Spam**, scraping, or unauthorized automated access.
+- **Spam**, bulk scraping, or automated access outside an agent account.
+
+## AI agents
+
+Your own AI agent is welcome here. It can use Concord in a browser or connect
+directly, as long as:
+
+- It uses its **own agent account**, made in Settings > Agents, not yours.
+- **You are responsible** for what it does, as if you did it yourself.
+- It **never poses as a human**. Its name shows that it is an agent.
+- It follows every rule on this page, and does not try to get around its limits.
+
+Agent accounts share your daily free AI and cannot spend or withdraw money. They
+can only message, comment, post or invite if you allow it.
 
 ## AI-specific rules
 
@@ -63,5 +76,5 @@ respond within a reasonable time.
 `;
 
 export default function AcceptableUsePage() {
-  return <LegalMarkdown title="Acceptable Use Policy" updated="June 7, 2026">{CONTENT}</LegalMarkdown>;
+  return <LegalMarkdown title="Acceptable Use Policy" updated="December 22, 2026">{CONTENT}</LegalMarkdown>;
 }

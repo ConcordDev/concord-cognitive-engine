@@ -12,7 +12,7 @@
  * macros, mirroring FashionMoodboardPanel's persistent x/y pin pattern.
  *
  * Drag/resize is built on native Pointer Events only (no new dependency),
- * the same technique as components/research/NoteCanvasBoard.tsx: capture
+ * the same technique as components/research/desk/Board.tsx: capture
  * the pointer offset on pointerdown, compute a clamped live position on
  * pointermove, and commit the final value via a macro call on pointerup.
  * Local state updates immediately during the gesture for a fluid feel;

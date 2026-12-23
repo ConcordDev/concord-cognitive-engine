@@ -213,15 +213,16 @@ export default function registerPrivacyActions(registerLensAction) {
       }
       const s = privacyState();
       const bucket = userMap(s.dsars, uid);
+      const submittedAt = now(); // read once: the due date is exactly 30 days after it
       const req = {
         id: rid("dsar"),
         kind,
         note,
         status: "received",
-        submittedAt: now(),
+        submittedAt,
         // GDPR: controller must respond within one month.
-        dueAt: now() + 30 * 24 * 3600 * 1000,
-        history: [{ status: "received", at: now() }],
+        dueAt: submittedAt + 30 * 24 * 3600 * 1000,
+        history: [{ status: "received", at: submittedAt }],
         resolvedAt: null,
       };
       bucket.set(req.id, req);

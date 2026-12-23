@@ -360,7 +360,7 @@ export function ProjectsSection() {
                   </button>
                   <button type="button" onClick={() => closeChip(p.id)} aria-label={`Close ${p.name}`}
                     title="Close — the project stays in Portfolio"
-                    className="text-gray-300/70 hover:text-white">×</button>
+                    className="text-gray-400 hover:text-white">×</button>
                 </span>
               ))}
             </div>

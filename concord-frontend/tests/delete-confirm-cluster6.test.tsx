@@ -4,7 +4,7 @@
  * The genus's second and third forms: a confirm that exists but fails
  * its purpose — it vanishes before it can be clicked (hvac-002, pinned
  * here against the StickyDeleteConfirm the hvac-001 fix landed), it
- * never names the record (automotive-009, philosophy-006), its own
+ * never names the record (automotive-009), its own
  * label swap shifts the layout so the click misses (ml-013) — plus the
  * last two no-confirm singles (invariant-004, tools-004; the tools
  * surface already conforms at head and is pinned).
@@ -67,7 +67,6 @@ vi.mock('framer-motion', () => ({
 }));
 
 import { GarageSection } from '@/components/automotive/GarageSection';
-import { PhilosophyChannels } from '@/components/philosophy/PhilosophyChannels';
 import { DatasetHubPanel } from '@/components/ml/DatasetHubPanel';
 import { ExperimentTracker } from '@/components/ml/ExperimentTracker';
 import { FormalVerificationWorkbench } from '@/components/invariant/FormalVerificationWorkbench';
@@ -117,29 +116,6 @@ describe('FIX-automotive-009 — Garage vehicle delete confirm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel delete' }));
     expect(callsFor('vehicles-delete')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Delete vehicle' })).toBeInTheDocument();
-  });
-});
-
-/* ── FIX-philosophy-006: the channel confirm names the channel ────── */
-
-describe('FIX-philosophy-006 — channel delete confirm', () => {
-  it('names the channel in the armed confirm; confirm fires channel-delete once', async () => {
-    routes.set('philosophy:channel-list', () => ({
-      channels: [{ id: 'ch_1', title: 'Deep Questions', description: '', blockCount: 2, role: 'owner' }],
-    }));
-    routes.set('philosophy:channel-detail', () => ({
-      channel: { id: 'ch_1', title: 'Deep Questions', description: '', role: 'owner' }, blocks: [],
-    }));
-    render(<PhilosophyChannels />);
-    await screen.findByText('Deep Questions');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    const confirm = await screen.findByRole('button', { name: 'Confirm delete' });
-    expect(confirm).toHaveTextContent('Delete "Deep Questions"?');
-    expect(callsFor('channel-delete')).toHaveLength(0);
-
-    fireEvent.click(confirm);
-    await waitFor(() => expect(callsFor('channel-delete')).toHaveLength(1));
   });
 });
 

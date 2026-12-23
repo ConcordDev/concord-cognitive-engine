@@ -292,16 +292,28 @@ export function byoFallbackNotice(fb) {
   const provider = String(fb.provider);
   const error = safeProviderError(fb.error || "unknown_error");
   const name = PROVIDER_INFO[provider]?.name || provider;
-  const why = error === "key_undecryptable"
-    ? "your saved key could not be read (paste it again)"
-    : /_401|_403|auth_failed|forbidden/.test(error) ? "the provider rejected the key"
-      : /_429|rate_limited/.test(error) ? "the provider is rate limiting the key"
-        : /_402|payment_required/.test(error) ? "the provider account needs payment"
-          : "the provider call failed";
   return {
     provider,
     error,
-    message: `Your ${name} key didn't work: ${why} (${error}). Concord's free brain answered instead.`,
+    message: `Your ${name} key didn't work: ${whyKeyFailed(error)} (${error}). Concord's free brain answered instead.`,
+  };
+}
+
+function whyKeyFailed(error) {
+  if (error === "key_undecryptable") return "your saved key could not be read (paste it again)";
+  if (/_401|_403|auth_failed|forbidden/.test(error)) return "the provider rejected the key";
+  if (/_429|rate_limited/.test(error)) return "the provider is rate limiting the key";
+  if (/_402|payment_required/.test(error)) return "the provider account needs payment";
+  return "the provider call failed";
+}
+
+/** The user's key failed and they chose to stop rather than use Concord's AI (lib/own-key.js). */
+export function ownKeyStoppedNotice(provider, rawError) {
+  const error = safeProviderError(rawError || "unknown_error");
+  const name = PROVIDER_INFO[provider]?.name || provider;
+  return {
+    provider, error, action: { label: "Check your key", href: "/lenses/byo-keys" },
+    message: `Your ${name} key didn't work: ${whyKeyFailed(error)}. No other AI answered, because that's what you chose. Check the key, or let Concord's free AI step in.`,
   };
 }
 

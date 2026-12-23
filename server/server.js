@@ -2127,6 +2127,11 @@ import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getAc
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
+import { configureAiAllowance } from "./lib/ai-allowance.js";
+import { agentAccount, agentActionRefusal, agentAccountGate, guardAgentAction } from "./lib/agent-accounts.js";
+import createAgentAccountsRouter from "./routes/agent-accounts.js";
+import { aiCallerMiddleware, currentAiCaller, runAsAiCaller, noteAiFeature } from "./lib/ai-caller.js";
+import { ownKeyProvider } from "./lib/own-key.js";
 // Every brain request: num_ctx pinned per model (so ollama loads each model
 // once instead of reloading on every caller's different window) and, opt-in,
 // OLLAMA_NUM_THREAD / BRAIN_<NAME>_NUM_THREAD capping llama.cpp's threads to
@@ -7079,6 +7084,11 @@ if (db && !READ_REPLICA) {
   // refusal-field persistence layer). Modules that already capture `db`
   // via closure are unaffected.
   STATE.db = db;
+  // Every shared-model call is counted here (lib/ai-allowance.js). A read
+  // replica's handle turns read-only, so it opens a small one of its own;
+  // worker threads do the same from CONCORD_ALLOWANCE_DB.
+  if (DB_PATH !== ":memory:") process.env.CONCORD_ALLOWANCE_DB = DB_PATH;
+  configureAiAllowance(READ_REPLICA ? { dbPath: DB_PATH } : { db });
 
   // Sprint 32 — load durable csk_ API keys from the api_keys table into
   // the in-memory HASH_INDEX so previously-issued tokens survive pm2
@@ -9123,6 +9133,17 @@ function authMiddleware(req, res, next) {
     }
   }
 
+  // The Word and Google Docs tools: a key that can only read a Research library and
+  // write citations (lib/research/writer-keys.js). It never reaches any other route.
+  if (authHeader.startsWith(`Bearer ${WRITER_PREFIX}`)) {
+    const found = writerKeyUser(db, authHeader.slice(7), req);
+    const user = found.userId ? AuthDB.getUser(found.userId) : null;
+    if (!user) return res.status(found.status || 401).json({ ok: false, error: found.error || "This key doesn’t work any more." });
+    req.user = user;
+    req.authMethod = "writerKey";
+    return next();
+  }
+
   // 2. Try API key if enabled by AUTH_MODE (keys are stored hashed)
   // Optimization: hash the incoming key once and do O(1) lookup instead of O(n) iteration.
   // Sprint 32 — accept csk_ keys from the Authorization: Bearer header as
@@ -9131,7 +9152,8 @@ function authMiddleware(req, res, next) {
   // is no longer silently demoted to "anonymous" because the JWT path
   // above rejects csk_ tokens (verifyToken is JWT-only).
   let _bearerKey = "";
-  if (authHeader.startsWith("Bearer csk_")) _bearerKey = authHeader.slice(7);
+  // generateApiKey() issues ck_ keys; both kinds are looked up the same way.
+  if (/^Bearer (csk|ck)_/.test(authHeader)) _bearerKey = authHeader.slice(7);
   if (AUTH_USES_APIKEY && (apiKey || _bearerKey)) {
     const _cskToCheck = apiKey || _bearerKey;
     let keyData = null;
@@ -12041,6 +12063,10 @@ async function tryInitWebSockets(server) {
     socket.on("proximity:chat:send", (data) => {
       const userId = socket.data?.userId;
       if (!userId) return;
+      if (agentActionRefusal(agentAccount(db, userId), "world", "message-send")) {
+        socket.emit("proximity:chat:nack", { reason: "agent_contact_not_allowed" });
+        return;
+      }
       const built = proximityChat.buildProximityChatMessage(userId, data?.body, {
         radius: data?.radius,
         senderName: socket.data?.username || null,
@@ -12995,6 +13021,7 @@ async function tryInitWebSockets(server) {
     // session. Without these handlers (the original state) the frontend
     // sat in "joining" forever and no peer connections ever formed.
     socket.on("voice:join", () => {
+      if (agentActionRefusal(agentAccount(db, socket.data?.userId), "world", "message-send")) return;
       const room = "voice";
       socket.join(room); try { _socketRoomBridge?.writeBehindJoin(room, socket.id); } catch (_e) { /* fail-soft */ }
       // Tell existing peers a new one arrived
@@ -15678,6 +15705,15 @@ function _recordInvariantViolation(domain, name, result) {
 }
 
 async function runMacro(domain, name, input, ctx) {
+  // Name who any AI call below is for, when no request already has.
+  if (ctx?.actor?.userId && !currentAiCaller()) {
+    return runAsAiCaller({ userId: ctx.actor.userId, feature: typeof domain === "string" ? domain : null }, () => runMacro(domain, name, input, ctx));
+  }
+  noteAiFeature(typeof domain === "string" ? domain : null);
+  if (db && ctx?.actor?.userId && ctx.actor.internal !== true) {
+    const _agentNo = agentActionRefusal(agentAccount(db, ctx.actor.userId), domain, name);
+    if (_agentNo) return _agentNo;
+  }
   // Gate A — arg-shape guard (docs/CONTRACT_ENFORCEMENT_STRATEGY.md). The
   // signature is (domain, name, input, ctx); the #1 recurring bug is calling it
   // runMacro(ctx, "dtu", "cluster", …) so an object lands as `domain` and gets
@@ -19665,11 +19701,9 @@ function makeCtx(req=null) {
           ? maxTokens
           : (slot === "conscious" ? resolveChatMaxTokens() : 1500);
         maxTokens = _resolvedMaxTokens;
-        // Private/High Power Mode (migration 397). Private is the
-        // whole-account "no exceptions" guarantee — skip BOTH the BYO
-        // override branch below AND the platform-provider attempt
-        // entirely, straight to local Ollama, even if this account has its
-        // own BYO key configured for this slot. Already on resolvedActor
+        // Private/High Power Mode (migration 397). Private skips the
+        // platform-provider attempt entirely. The account's own key is a
+        // separate choice (lib/own-key.js). Already on resolvedActor
         // for free (AuthDB.getUser reads it, makeCtx's resolvedActor
         // carries it) — no extra DB round trip here.
         const _brainMode = resolvedActor?.brainMode === "high_power" ? "high_power" : "private";
@@ -19682,7 +19716,7 @@ function makeCtx(req=null) {
         // real active override. Any failure falls through to the
         // default brain below; a BYO outage never blocks the user.
         const _byoUserId = resolvedActor?.userId;
-        if (_brainMode !== "private" && db && _byoUserId && _byoUserId !== "anon") {
+        if (db && _byoUserId && _byoUserId !== "anon" && (_brainMode !== "private" || ownKeyProvider(db, _byoUserId, slot))) {
           let _byoOverride = null;
           try { _byoOverride = byoGetOverride(db, _byoUserId, slot); } catch { _byoOverride = null; }
           if (_byoOverride?.provider && _byoOverride.provider !== "concord_default" && _byoOverride.provider !== "ollama") {
@@ -19973,7 +20007,7 @@ function makeCtx(req=null) {
               callerId: resolvedActor?.userId, latencyMs: elapsed,
               error: json?.error || `ollama_error_${res.status}`,
             });
-            return { ok: false, status: res.status, error: json?.error || "ollama_error", brain: _useBrainName, source: "ollama" };
+            return { ok: false, status: res.status, error: json?.error || "ollama_error", ...(json?.message && res.status === 429 ? { message: json.message, reason: json.message } : {}), brain: _useBrainName, source: "ollama" };
           } catch (err) {
             _brain.stats.errors++;
             const elapsed = Date.now() - startMs;
@@ -24095,6 +24129,11 @@ ${_sharedToolRules}` : "";
     brain.stats.requests++;
     brain.stats.lastCallAt = nowISO();
 
+    if (response.status === 429) {
+      // A limit of Concord's or of the user's own key (lib/ai-checkpoint.js).
+      const limit = await response.json().catch(() => null);
+      if (limit?.message) return { ok: false, error: limit.error, message: limit.message, retryAfterMs: limit.retryAfterMs, source: brainName };
+    }
     if (!response.ok) {
       brain.stats.errors++;
       throw new Error(`Brain ${brainName} error: ${response.status}`);
@@ -31454,7 +31493,7 @@ Available tools:
 - run_compute: Run a physics/chemistry/math/quantum/engineering calculation. Params: {"key": "domain.function", "input": {...}}
   Key examples: "chemistry.molecularAnalysis" with {formula:"H2SO4"}, "chemistry.balanceReaction" with {equation:"H2 + O2 → H2O"},
   "physics.beamDeflection" with {loadLbs:1000,lengthFt:20,modulusE:29000000,momentI:200}, "quantum.simulateCircuit" with {qubits:2,gates:[{"type":"H","target":0},{"type":"CNOT","control":0,"target":1}]},
-  "engineering.columnBuckling" with {loadLbs:50000,lengthFt:12,area:8.25,momentI:82.8,elasticModulus:29000000},
+  "engineering.columnBuckling" with {loadLbs:50000,lengthFt:12,area:8.25,momentI:82.8,elasticModulus:29000000} (elastic limit, not a safe load; for a steel column use "engineering.steelColumnStrength" with {loadKips:50,lengthFt:12,area:7.08,momentI:18.3,yieldKsi:50}),
   "statistics.linearRegression" with {x:[1,2,3],y:[2,4,6]}, "chemistry.gibbsFreeEnergy" with {deltaH:-286,deltaS:-163,tempK:298}
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only the ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
 - get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
@@ -32063,7 +32102,7 @@ ${_operatorV6Block}` : "";
       _llmSpan.end("error", { error: r.error });
       _byoLimit = r.byoLimit;
       finalReply = r.byoLimit.message;
-    } else if (String(r?.error || "").startsWith("free_brain_")) {
+    } else if (/^(free_brain_|ai_allowance_)/.test(String(r?.error || ""))) {
       // The free conscious brain's daily budget is spent: say so plainly.
       // No direct-brain fallback here, that would bypass the budget.
       _brainFailure = { status: null, error: r.error };
@@ -35050,6 +35089,8 @@ registerHeartbeat("agent-marathon-cycle", {
 // Chat/ConKay long tasks get their own unref'd pump: the governor tick above
 // skips while the site is idle, and a background job must keep going after
 // the user closes the tab.
+import { createPdfRoute } from "./lib/research/pdf-route.js";
+import { WRITER_PREFIX, writerKeyUser } from "./lib/research/writer-keys.js";
 import { startLongTaskPump, startLongTask as _startResearchJob, kickLongTask as _kickResearchJob, longTaskStatus as _researchJobStatus } from "./lib/long-task.js";
 startLongTaskPump({ getDb: () => STATE?.db || globalThis._concordDB });
 
@@ -41141,6 +41182,10 @@ installGlobalMetrics();
 
 // ---- Request Tracing (unified observability across all subsystems) ----
 app.use(traceMiddleware);
+// Whose request this is, for the daily AI allowance (lib/ai-allowance.js).
+app.use(aiCallerMiddleware);
+// People's own agents are held to their rules on every request (lib/agent-accounts.js).
+if (db) app.use(agentAccountGate(db));
 app.use((req, res, next) => {
   // Store completed traces in the ring buffer for debugging
   res.on("finish", () => {
@@ -45216,6 +45261,7 @@ import { createBackupScheduler } from "./lib/backup-scheduler.js";
 import registerCodeEngineRoutes from "./routes/code-engine.js";
 
 if (db) {
+  app.use("/api/agent-accounts", createAgentAccountsRouter({ db, requireAuth: requireAuth(), AuthDB, hashPassword, generateApiKey, hashApiKey, bustUserCache, auditLog }));
   app.use("/api/account", createAccountLifecycleRouter({ db, requireAuth, adminOnly: economyAdminOnly }));
   app.use("/api/user-memory", createUserMemoryRouter({ db, requireAuth }));
   app.use("/api/consent", createConsentRouter({ db, requireAuth }));
@@ -53143,6 +53189,7 @@ function registerLensAction(domain, action, handler, spec) {
   // Feed actions run as a feed ingest: dtu.create inside them stamps the
   // server-only meta.feedIngest provenance marker (lib/feed-ingest-provenance.js).
   if (action === "feed") handler = wrapFeedIngestHandler(domain, action, handler);
+  handler = guardAgentAction(domain, action, handler);
   LENS_ACTIONS.set(`${domain}.${action}`, handler);
   rememberLensActionSpec(`${domain}.${action}`, spec);
 }
@@ -53312,7 +53359,10 @@ try {
       if (actor?.userId && _mcpDb) {
         try { actor = enrichActorIdentity(_mcpDb, actor); } catch { /* identity stays as constructed */ }
       }
-      return { db: _mcpDb, actor, state: STATE };
+      // The same full context an HTTP call gets (log, llm, ...): the bare
+      // { db, actor } this used to pass made dtu.create throw on every call.
+      const base = makeCtx(null);
+      return { ...base, db: _mcpDb, actor: actor || base.actor, state: STATE };
     },
   });
   structuredLog("info", "mcp_server_mounted", { endpoint: "/mcp", message: "Concord exposed as MCP server. Connect via any MCP client (Claude Desktop, Cursor, etc.)." });
@@ -56261,6 +56311,7 @@ registerUniversalLensActions();
     const p = { ...artifact?.data, ...params };
     return { ok: true, results: {
       buckling:  eng.columnBuckling?.(p) ?? null,
+      column:    eng.steelColumnStrength?.(p) ?? null,
       bending:   eng.reinforcedConcreteWall?.(p) ?? null,
       weld:      eng.weldStrength?.(p) ?? null,
     }};
@@ -60257,6 +60308,10 @@ app.get("/api/research/jobs/:id", requireAuth(), (req, res) => {
   }
 });
 
+// The PDF of a reference in the caller's own library, for the in-app reader.
+app.get("/api/research/references/:id/pdf", requireAuth(), createPdfRoute((userId, referenceId) =>
+  LENS_ACTIONS.get("research.reference-pdf")({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { referenceId })));
+
 // --- Heartbeat Integration for New Capabilities ---
 // These functions are called from the existing heartbeat cycle:
 // Every 100th tick: detectUserPatterns for active users
@@ -60892,7 +60947,7 @@ function initChatSocketHandlers(io) {
     import("./lib/concord-local/tier1-relay.js")
       .then((m) => m.registerTier1Socket(socket))
       .catch(() => {});
-    socket.on("chat:message", async (data, ack) => {
+    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, async () => {
       try {
         const { sessionId, prompt, lens } = data || {};
         if (!sessionId || !prompt) {
@@ -61067,17 +61122,15 @@ function initChatSocketHandlers(io) {
             // token event + chat:complete. Honest trade: no token-by-token
             // animation on BYOK, but the user's chosen model actually runs.
             //
-            // Private/High Power Mode: Private skips this ENTIRE block
-            // (BYO override AND platform provider) — even if this account
-            // has its own BYO key configured, straight to local streaming
-            // below. Mirrors the same gate already wired into
+            // Private skips the platform provider; the account's own key is a
+            // separate choice (lib/own-key.js). Same gate as
             // byo-router.js#brainChat and ctx.llm.chat.
             let _streamByo = null;
             let _streamByoLimit = null;
             let _streamPlatform = null;
             const _streamUserId = socket.data?.userId || null;
             const _streamMode = byoGetBrainMode(db, _streamUserId);
-            if (_streamMode !== "private" && db && _streamUserId) {
+            if (db && _streamUserId && (_streamMode !== "private" || ownKeyProvider(db, _streamUserId, "conscious"))) {
               let _ov = null;
               try { _ov = byoGetOverride(db, _streamUserId, "conscious"); } catch { _ov = null; }
               if (_ov?.provider && _ov.provider !== "concord_default" && _ov.provider !== "ollama") {
@@ -61112,7 +61165,7 @@ function initChatSocketHandlers(io) {
               }
               // Platform provider (High Power Mode) — only when the BYO
               // attempt above didn't already produce a result.
-              if (!_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
+              if (_streamMode !== "private" && !_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
                 try {
                   const pg = await platformProviderChat({
                     slot: "conscious",
@@ -61410,7 +61463,7 @@ function initChatSocketHandlers(io) {
         });
         ack?.({ ok: false, error: err?.message });
       }
-    });
+    }));
   });
 }
 

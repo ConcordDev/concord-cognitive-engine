@@ -144,7 +144,7 @@ function NumField({
 }
 function SelectField({
   label, value, onChange, options,
-}: { label: string; value: string; onChange: (v: string) => void; options: string[] }) {
+}: { label: string; value: string; onChange: (v: string) => void; options: (string | [string, string])[] }) {
   return (
     <div>
       <label className="text-[10px] text-gray-400 block mb-0.5">{label}</label>
@@ -154,7 +154,10 @@ function SelectField({
         onChange={(e) => onChange(e.target.value)}
         className="w-full bg-black/30 border border-white/10 rounded px-2 py-1 text-xs"
       >
-        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        {options.map((o) => {
+          const [id, text] = typeof o === 'string' ? [o, o] : o;
+          return <option key={id} value={id}>{text}</option>;
+        })}
       </select>
     </div>
   );
@@ -162,6 +165,8 @@ function SelectField({
 
 type Num = number | '';
 const n = (v: Num, fb: number) => (v === '' ? fb : v);
+// A blank field goes as null so the server asks for it, never as a made-up number.
+const given = (v: Num | undefined) => (v === '' || v === undefined ? null : v);
 type Rec = Record<string, unknown>;
 
 // Bind a NumField / SelectField to one key of a saved section's `inp` object.
@@ -187,14 +192,14 @@ function SectionHead({ icon, title, save, testId }: { icon: ReactNode; title: st
 // ════════════════════════════════════════════════════════════════════════
 // Structural — engineering.structuralCheck → { buckling, bending, weld }
 // ════════════════════════════════════════════════════════════════════════
-type StructRes = { buckling: CalcResult; bending: CalcResult; weld: CalcResult };
+type StructRes = { buckling: CalcResult; column?: CalcResult; bending: CalcResult; weld: CalcResult };
 const STRUCT_DEFAULTS = {
   inp: {
-    loadKips: 50 as Num, lengthFt: 12 as Num, modulusE: 29000000 as Num, momentI: 82.8 as Num, kFactor: 1 as Num,
-    windMph: 110 as Num, wallHeightFt: 10 as Num, wallThicknessIn: 8 as Num, concreteFc: 4000 as Num, rebarSpacingIn: 12 as Num, rebarSize: '5',
+    loadKips: 50 as Num, lengthFt: 12 as Num, modulusE: 29000000 as Num, momentI: 18.3 as Num, area: 7.08 as Num, yieldKsi: 50 as Num, kFactor: 1 as Num,
+    windMph: 110 as Num, wallHeightFt: 10 as Num, wallThicknessIn: 8 as Num, concreteFc: 4000 as Num, rebarSpacingIn: 12 as Num, rebarSize: '5', wallSupport: 'cantilever', rebarPlacement: 'center', windExposure: 'C',
     weldSize: 0.25 as Num, weldLength: 10 as Num, weldMaterial: 'e70xx',
   },
-  conn: { boltDiameter: 0.75 as Num, boltGrade: 'a325', numBolts: 4 as Num, loadType: 'single' },
+  conn: { boltDiameter: 0.75 as Num, boltGrade: 'a325', numBolts: 4 as Num, loadType: 'single', threads: 'included' },
   result: null as StructRes | null,
   resultAt: null as string | null,
   resultSig: '',
@@ -215,13 +220,15 @@ function StructuralSection() {
   // The inputs a structural run actually sends — a displayed result is
   // scoped to these; editing any of them afterwards marks it stale.
   const structInputs = () => ({
-    loadKips: n(i.loadKips, 0), lengthFt: n(i.lengthFt, 1), modulusE: n(i.modulusE, 1), momentI: n(i.momentI, 1), kFactor: n(i.kFactor, 1),
-    windMph: n(i.windMph, 0), wallHeightFt: n(i.wallHeightFt, 1), wallThicknessIn: n(i.wallThicknessIn, 1),
-    concreteFc: n(i.concreteFc, 4000), rebarSpacingIn: n(i.rebarSpacingIn, 12), rebarSize: parseInt(i.rebarSize, 10),
-    weldSize: n(i.weldSize, 0.25), length: n(i.weldLength, 1), material: i.weldMaterial,
+    loadKips: n(i.loadKips, 0), lengthFt: given(i.lengthFt), modulusE: given(i.modulusE), momentI: given(i.momentI),
+    area: given(i.area), yieldKsi: given(i.yieldKsi), kFactor: given(i.kFactor),
+    windMph: given(i.windMph), wallHeightFt: given(i.wallHeightFt), wallThicknessIn: given(i.wallThicknessIn),
+    concreteFc: given(i.concreteFc), rebarSpacingIn: given(i.rebarSpacingIn), rebarSize: parseInt(i.rebarSize, 10),
+    wallSupport: i.wallSupport || 'cantilever', rebarPlacement: i.rebarPlacement || 'center', windExposure: i.windExposure || 'C',
+    weldSize: given(i.weldSize), length: given(i.weldLength), material: i.weldMaterial,
   });
   const structStale = !!st.result && st.resultSig !== '' && st.resultSig !== JSON.stringify(structInputs());
-  const connInputs = () => ({ boltDiameter: n(c.boltDiameter, 0.75), boltGrade: c.boltGrade, numBolts: n(c.numBolts, 1), loadType: c.loadType });
+  const connInputs = () => ({ boltDiameter: given(c.boltDiameter), boltGrade: c.boltGrade, numBolts: given(c.numBolts), loadType: c.loadType, threads: c.threads || 'included' });
   const connStale = !!st.connResult && st.connSig !== '' && st.connSig !== JSON.stringify(connInputs());
 
   const run = async () => {
@@ -251,24 +258,29 @@ function StructuralSection() {
 
   return (
     <div className="panel p-4 space-y-3" data-testid="calc-structural">
-      <SectionHead icon={<Building2 className="w-4 h-4 text-blue-400" />} title="Structural — column buckling · concrete shear wall · fillet weld" save={save} testId="calc-structural-save" />
+      <SectionHead icon={<Building2 className="w-4 h-4 text-blue-400" />} title="Structural — steel column · concrete wall · fillet weld" save={save} testId="calc-structural-save" />
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div className="space-y-1.5">
-          <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Column (Euler buckling)</p>
+          <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Steel column (AISC 360 E3)</p>
           <NumField label="Axial load (kips)" value={i.loadKips} onChange={b('loadKips')} min={0} />
           <NumField label="Unbraced length (ft)" value={i.lengthFt} onChange={b('lengthFt')} />
           <NumField label="Modulus E (psi)" value={i.modulusE} onChange={b('modulusE')} />
-          <NumField label="Moment of inertia I (in⁴)" value={i.momentI} onChange={b('momentI')} />
+          <NumField label="Weak-axis moment of inertia I (in⁴)" value={i.momentI} onChange={b('momentI')} />
+          <NumField label="Cross-section area (in²)" value={i.area ?? ''} onChange={b('area')} />
+          <NumField label="Yield strength Fy (ksi)" value={i.yieldKsi ?? ''} onChange={b('yieldKsi')} />
           <NumField label="Effective length factor k" value={i.kFactor} onChange={b('kFactor')} step="0.1" />
         </div>
         <div className="space-y-1.5">
-          <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Concrete shear wall</p>
+          <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Concrete wall in wind (ACI 318)</p>
           <NumField label="Design wind (mph)" value={i.windMph} onChange={b('windMph')} />
           <NumField label="Wall height (ft)" value={i.wallHeightFt} onChange={b('wallHeightFt')} />
           <NumField label="Wall thickness (in)" value={i.wallThicknessIn} onChange={b('wallThicknessIn')} />
           <NumField label="Concrete f'c (psi)" value={i.concreteFc} onChange={b('concreteFc')} />
           <NumField label="Rebar spacing (in)" value={i.rebarSpacingIn} onChange={b('rebarSpacingIn')} />
           <SelectField label="Rebar size (#)" value={i.rebarSize} onChange={b('rebarSize')} options={['3', '4', '5', '6', '7', '8']} />
+          <SelectField label="Bars placed at" value={i.rebarPlacement || 'center'} onChange={b('rebarPlacement')} options={[['center', 'Center of the wall'], ['tension-face', 'Tension face']]} />
+          <SelectField label="Wall held at" value={i.wallSupport || 'cantilever'} onChange={b('wallSupport')} options={[['cantilever', 'Base only (freestanding)'], ['supported', 'Top and base']]} />
+          <SelectField label="Site exposure" value={i.windExposure || 'C'} onChange={b('windExposure')} options={[['B', 'B: town or woods'], ['C', 'C: open ground'], ['D', 'D: by open water']]} />
         </div>
         <div className="space-y-1.5">
           <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Fillet weld (AWS D1.1)</p>
@@ -294,9 +306,10 @@ function StructuralSection() {
               inputs; run the check again for the current ones.
             </p>
           )}
-          <div className={`grid grid-cols-1 md:grid-cols-3 gap-2 ${structStale ? 'opacity-50' : ''}`}>
-            <ResultCard title="Column — critical buckling load (Pcr)" result={st.result.buckling} />
-            <ResultCard title="Wall — shear factor of safety" result={st.result.bending} />
+          <div className={`grid grid-cols-1 md:grid-cols-2 gap-2 ${structStale ? 'opacity-50' : ''}`}>
+            <ResultCard title="Column — safe axial load (ASD)" result={st.result.column} />
+            <ResultCard title="Column — elastic buckling limit, not a safe load" result={st.result.buckling} />
+            <ResultCard title="Wall — strength against wind (1.0 is the limit)" result={st.result.bending} />
             <ResultCard title="Weld — allowable shear capacity" result={st.result.weld} />
           </div>
           <Computed at={st.resultAt} testId="calc-structural-at" />
@@ -306,12 +319,13 @@ function StructuralSection() {
       <div className="pt-2 border-t border-white/5 space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold md:col-span-4">
-            Bolted connection (AISC allowable shear)
+            Bolt shear (AISC 360 J3)
           </p>
           <NumField label="Bolt diameter (in)" value={c.boltDiameter} onChange={bc('boltDiameter')} step="0.0625" />
           <SelectField label="Bolt grade" value={c.boltGrade} onChange={bc('boltGrade')} options={['a307', 'a325', 'a490']} />
           <NumField label="Number of bolts" value={c.numBolts} onChange={bc('numBolts')} step="1" />
           <SelectField label="Load type" value={c.loadType} onChange={bc('loadType')} options={['single', 'double']} />
+          <SelectField label="Threads in the shear plane" value={c.threads || 'included'} onChange={bc('threads')} options={[['included', 'Yes, or not sure (N)'], ['excluded', 'No (X)']]} />
         </div>
         <button
           onClick={runConnection}
@@ -331,7 +345,7 @@ function StructuralSection() {
               </p>
             )}
             <div className={`grid grid-cols-1 md:grid-cols-3 gap-2 ${connStale ? 'opacity-50' : ''}`}>
-              <ResultCard title="Connection — allowable shear capacity" result={st.connResult} />
+              <ResultCard title="Bolts — allowable shear (ASD)" result={st.connResult} />
             </div>
             <Computed at={st.connAt} testId="calc-connection-at" />
           </>

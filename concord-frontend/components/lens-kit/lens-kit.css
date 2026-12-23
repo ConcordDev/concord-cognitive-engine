@@ -36,3 +36,9 @@
 @media (prefers-reduced-motion: reduce) {
   .lk-tokens *, .lk-tokens *::before, .lk-tokens *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* The phone's menu bar and help button are drawn above the lens, so they covered a dialog's
+   buttons. Nothing behind an open dialog can be used, so they step aside until it closes. */
+@media (max-width: 767px) {
+  body:has([data-testid="lens-dialog-backdrop"]) :is(nav[aria-label="Mobile navigation"], button.fixed[aria-label="Help and feedback"]) { visibility: hidden; }
+}

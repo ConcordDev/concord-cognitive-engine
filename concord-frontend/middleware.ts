@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { TAB_LABEL_REDIRECTS } from './lib/lens-tab-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
 import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
+import { WORD_PANEL_CSP, WORD_PANEL_PATH } from '@/lib/research/wordPanelCsp';
 
 // Signed-out browsing of Music + Market (GB-0664). Kept literal here (not imported from lib/anon-browse.tsx,
 // a client module) because middleware runs on the edge runtime; tests pin the two copies equal.
@@ -298,6 +299,11 @@ const PUBLIC_PREFIXES = [
   // CC-SBX-03: the isolated runner frame and its two generated worker bundles
   // (public/runner/). Static, no secrets; the frame gets its own CSP below.
   '/runner/',
+  // The Word panel, the Google Docs script and the browser save button (public/word, docs-tool, save).
+  // Word loads its panel with no Concord cookie; the panel sends a read-only key instead.
+  '/word/',
+  '/docs-tool/',
+  '/save/',
   // Unity living world — scripts/export-unity-web.mjs writes the export to
   // public/unity-client/ (index.html nonce-injected by
   // app/unity-client/index.html/route.ts). Static render-pipeline asset
@@ -497,6 +503,7 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
     if (pathname === RUNNER_FRAME_PATH) {
       effectiveCsp = runnerFrameCsp(browserOrigin(request.headers, request.nextUrl.origin));
     }
+    if (pathname === WORD_PANEL_PATH) effectiveCsp = WORD_PANEL_CSP;
     response.headers.set('Content-Security-Policy', effectiveCsp);
     response.headers.set('x-nonce', nonce);
     return response;

@@ -8,7 +8,7 @@
  */
 
 import {
-  BookOpen, Boxes, Briefcase, Calculator, CalendarDays, Code2, Compass, FileText, Globe2, Hammer,
+  BookOpen, Boxes, Briefcase, Calculator, CalendarDays, Code2, Compass, Globe2, Hammer,
   HeartPulse, Home, Image as ImageIcon, Library, LineChart, Mail, MessageSquare, Mic, Music,
   Network, Palette, PenLine, PencilRuler, Scale, ShoppingBag, Sparkles, Wallet, type LucideIcon,
 } from 'lucide-react';
@@ -44,7 +44,6 @@ const CREATE: RailTile[] = [
   { id: 'studio', name: 'Studio', href: lens('studio'), icon: Mic, color: '#fb923c', blurb: 'Record and arrange tracks' },
   { id: 'art', name: 'Art', href: lens('art'), icon: Palette, color: '#c084fc', blurb: 'Paint, draw and exhibit' },
   { id: 'photography', name: 'Photography', href: lens('photography'), icon: ImageIcon, color: '#fbbf24', blurb: 'Rolls, frames and EXIF' },
-  { id: 'paper', name: 'Paper', href: lens('paper'), icon: FileText, color: '#e7e5e4', blurb: 'Write long-form documents' },
   { id: 'creative-writing', name: 'Writing', href: lens('creative-writing'), icon: PenLine, color: '#fda4af', blurb: 'Stories, drafts and worlds' },
   { id: 'poetry', name: 'Poetry', href: lens('poetry'), icon: BookOpen, color: '#a5b4fc', blurb: 'Poems, forms and readings' },
   { id: 'podcast', name: 'Podcast', href: lens('podcast'), icon: Mic, color: '#34d399', blurb: 'Shows and episodes' },

@@ -8,6 +8,7 @@
  * The Notebook (Chat lens). Page.tsx is a thin shell; this panel is the app.
  */
 
+import { AiLeftMeter } from '@/components/ai/AiLeftMeter';
 import { useGuest, useGuestAction, useRestoredDraft } from '@/lib/guest';
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import Image from 'next/image';
@@ -3411,6 +3412,7 @@ export function ChatWorkspacePanel(_props: ChatWorkspacePanelProps = {}) {
               'max-w-3xl mx-auto pointer-events-auto',
               'rounded-2xl border border-[color:var(--nb-rule,rgba(255,255,255,0.1))] bg-[var(--nb-sheet,#161616)] shadow-[0_12px_40px_rgba(0,0,0,0.55)] px-3 pt-3 pb-2',
             )}>
+              <AiLeftMeter className="mb-2" />
               {/* Quoted message indicator */}
               {quotedMessage && (
                 <div className="flex items-center gap-2 mb-2 p-2 bg-[var(--nb-paper,rgb(var(--lattice-bg-rgb)))] border border-[color:var(--nb-rule,rgb(var(--lattice-border-rgb)))] rounded-lg">

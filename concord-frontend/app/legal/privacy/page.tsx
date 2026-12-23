@@ -72,8 +72,10 @@ We share only as needed to run the Service, with:
 - **Infrastructure / hosting & CDN** — to serve the app.
 - **STUN/TURN servers** — to establish peer-to-peer voice in the world (these may
   see IP addresses; audio is peer-to-peer and does not flow through our servers).
-- **AI processing** — performed on infrastructure we operate; we do not hand your
-  private content to third-party AI providers for their own purposes.
+- **AI processing** — for now, Concord's AI runs on cloud models from an outside provider.
+  What you send to the AI, and any saved work it uses, goes to that provider to
+  produce the reply. The rest of the site does not use it. We do not hand your
+  private content to it for its own purposes.
 
 We do **not sell** your personal information and do **not share** it for
 cross-context behavioural advertising. We may disclose data if required by law or to
@@ -151,5 +153,5 @@ changes will be notified in-app.
 `;
 
 export default function PrivacyPage() {
-  return <LegalMarkdown title="Privacy Policy" updated="June 7, 2026">{CONTENT}</LegalMarkdown>;
+  return <LegalMarkdown title="Privacy Policy" updated="December 22, 2026">{CONTENT}</LegalMarkdown>;
 }

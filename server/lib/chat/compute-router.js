@@ -87,7 +87,7 @@ const ROUTES = [
       if (kFactor == null) return null;
       return { loadKips: 0, lengthFt: lenFt, modulusE, momentI: num(I[1]), kFactor, assumed };
     },
-    run: (p) => { const r = columnBuckling(p); return r?.value ? { value: r.value, text: `Euler critical buckling load Pcr = ${fmt(r.value)} kips (${fmt(r.value * 1000, 5)} lb), from Pcr = π²EI/(KL)² with K = ${p.kFactor}.`, assumed: p.assumed, engine: "engineering.columnBuckling" } : null; },
+    run: (p) => { const r = columnBuckling(p); return r?.value ? { value: r.value, text: `Euler critical buckling load Pcr = ${fmt(r.value)} kips (${fmt(r.value * 1000, 5)} lb), from Pcr = π²EI/(KL)² with K = ${p.kFactor}. This is the elastic buckling limit, not a safe load: yielding can govern well below it.`, assumed: p.assumed, engine: "engineering.columnBuckling" } : null; },
   },
   {
     id: "voltage-drop",

@@ -1,0 +1,305 @@
+{
+ "events": [
+  {
+   "id": "401926156",
+   "date": "2026-12-22T17:00Z",
+   "name": "Saint Mary of the Woods Pomeroys at Southeast Missouri State Redhawks",
+   "shortName": "SMWC @ SEMO",
+   "status": {
+    "clock": 1074.0,
+    "displayClock": "17:54",
+    "period": 1,
+    "type": {
+     "id": "2",
+     "name": "STATUS_IN_PROGRESS",
+     "state": "in",
+     "completed": false,
+     "description": "In Progress",
+     "detail": "17:54 - 1st Half",
+     "shortDetail": "17:54 - 1st"
+    }
+   },
+   "season": {
+    "year": 2027,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401926156",
+     "date": "2026-12-22T17:00Z",
+     "venue": {
+      "id": "1917",
+      "fullName": "Show Me Center",
+      "address": {
+       "city": "Cape Girardeau",
+       "state": "MO"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "2546",
+       "homeAway": "home",
+       "team": {
+        "id": "2546",
+        "location": "Southeast Missouri State",
+        "name": "Redhawks",
+        "abbreviation": "SEMO",
+        "displayName": "Southeast Missouri State Redhawks",
+        "shortDisplayName": "SE Missouri",
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2546.png"
+       },
+       "score": "2",
+       "linescores": [
+        {
+         "value": 2.0,
+         "displayValue": "2",
+         "period": 1
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "2",
+           "athlete": {
+            "id": "5462445",
+            "displayName": "Fontaine Williams Jr.",
+            "shortName": "F. Williams Jr.",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "3",
+           "athlete": {
+            "id": "5144381",
+            "displayName": "Darrion Sutton",
+            "shortName": "D. Sutton",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "10"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "3 REB",
+           "athlete": {
+            "id": "5144381",
+            "displayName": "Darrion Sutton",
+            "shortName": "D. Sutton",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "10"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Season",
+         "type": "total",
+         "summary": "6-8"
+        },
+        {
+         "name": "Home",
+         "abbreviation": "Home",
+         "type": "home",
+         "summary": "5-1"
+        },
+        {
+         "name": "Road",
+         "abbreviation": "AWAY",
+         "type": "road",
+         "summary": "1-7"
+        },
+        {
+         "name": "vs. Conf.",
+         "abbreviation": "VS CONF",
+         "type": "vsconf",
+         "summary": "0-0"
+        }
+       ],
+       "curatedRank": {
+        "current": 99
+       }
+      },
+      {
+       "id": "126824",
+       "homeAway": "away",
+       "team": {
+        "id": "126824",
+        "location": "Saint Mary of the Woods",
+        "name": "Pomeroys",
+        "abbreviation": "SMWC",
+        "displayName": "Saint Mary of the Woods Pomeroys",
+        "shortDisplayName": "St Mary's"
+       },
+       "score": "1",
+       "linescores": [
+        {
+         "value": 1.0,
+         "displayValue": "1",
+         "period": 1
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "1",
+           "athlete": {
+            "id": "5464628",
+            "displayName": "EJ Reese",
+            "shortName": "E. Reese",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "35"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "2",
+           "athlete": {
+            "id": "5464628",
+            "displayName": "EJ Reese",
+            "shortName": "E. Reese",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "35"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "1 PTS",
+           "athlete": {
+            "id": "5464628",
+            "displayName": "EJ Reese",
+            "shortName": "E. Reese",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "35"
+           }
+          }
+         ]
+        }
+       ],
+       "curatedRank": {
+        "current": 99
+       }
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 1074.0,
+      "displayClock": "17:54",
+      "period": 1,
+      "type": {
+       "id": "2",
+       "name": "STATUS_IN_PROGRESS",
+       "state": "in",
+       "completed": false,
+       "description": "In Progress",
+       "detail": "17:54 - 1st Half",
+       "shortDetail": "17:54 - 1st"
+      }
+     },
+     "broadcast": "ESPN+",
+     "situation": {
+      "lastPlay": {
+       "id": "401926156123415354",
+       "type": {
+        "id": "587",
+        "text": "Defensive Rebound"
+       },
+       "text": "Landren Blocker Defensive Rebound.",
+       "scoreValue": 0,
+       "team": {
+        "id": "2546"
+       },
+       "probability": {
+        "tiePercentage": 0.0,
+        "homeWinPercentage": 0.996,
+        "awayWinPercentage": 0.0040000000000000036
+       },
+       "athletesInvolved": [
+        {
+         "id": "5242134",
+         "fullName": "Landren Blocker",
+         "displayName": "Landren Blocker",
+         "shortName": "L. Blocker",
+         "links": [
+          {
+           "rel": [
+            "playercard",
+            "desktop",
+            "athlete"
+           ],
+           "href": "https://www.espn.com/mens-college-basketball/player/_/id/5242134/landren-blocker"
+          }
+         ],
+         "headshot": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5242134.png",
+         "jersey": "7",
+         "position": "G",
+         "team": {
+          "id": "2546"
+         }
+        }
+       ]
+      }
+     },
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

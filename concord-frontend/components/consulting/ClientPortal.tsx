@@ -37,7 +37,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
     queryKey: ['consulting', 'portal'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'portal-list', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load client portal');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load client portal');
     const res = r.data?.result as { shares?: Share[]; awaiting?: number; approved?: number } | null;
       return {
         shares: res?.shares || [],
@@ -55,7 +55,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
       title: form.title.trim(), engagementId: form.engagementId || undefined,
       client: form.client.trim(), summary: form.summary.trim(), link: form.link.trim(),
     });
-    if (!r.data?.ok) { setError(r.data?.error || 'Failed'); return; }
+    if (!r.data?.ok) { setError(r.data?.message || r.data?.error || 'Failed'); return; }
     setForm({ title: '', engagementId: '', client: '', summary: '', link: '' });
     setOpen(false);
     await refetch();
@@ -63,7 +63,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
   async function revoke(id: string) {
     setError('');
     const r = await lensRun('consulting', 'portal-revoke', { id });
-    if (!r.data?.ok) setError(`The link is still live: ${r.data?.error || 'could not revoke it'}`);
+    if (!r.data?.ok) setError(`The link is still live: ${r.data?.message || r.data?.error || 'could not revoke it'}`);
     await refetch();
   }
   async function copyLink(sh: Share) {
@@ -73,7 +73,7 @@ export function ClientPortal({ engagements }: { engagements: EngagementOption[] 
   async function del(id: string) {
     setError('');
     const r = await lensRun('consulting', 'portal-delete', { id });
-    if (!r.data?.ok) setError(r.data?.error || 'Could not delete that deliverable');
+    if (!r.data?.ok) setError(r.data?.message || r.data?.error || 'Could not delete that deliverable');
     await refetch();
   }
 

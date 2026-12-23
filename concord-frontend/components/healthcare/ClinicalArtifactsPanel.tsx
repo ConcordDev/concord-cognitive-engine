@@ -3578,10 +3578,11 @@ export function ClinicalArtifactsPanel() {
                       <input
                         className={ds.input}
                         placeholder="e.g., Pain score 0-10, PHQ-9, FIM score"
+                        value={formNotes.match(/\[OUTCOME\] ?(.*)/)?.[1] ?? ''}
                         onChange={(e) =>
                           setFormNotes(
                             (prev) =>
-                              prev.replace(/\[OUTCOME\].*/, '') + `\n[OUTCOME] ${e.target.value}`
+                              prev.replace(/\n?\[OUTCOME\].*/, '') + `\n[OUTCOME] ${e.target.value}`
                           )
                         }
                       />

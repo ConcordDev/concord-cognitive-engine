@@ -52,6 +52,11 @@ export function rememberKernel(key, result) {
   results.set(key, result);
 }
 
+/** Forget one result, so the next request runs again (an engine that was off may be back). */
+export function forgetKernel(key) {
+  results.delete(key);
+}
+
 /** Forget results (tests that change the kernel environment). */
 export function clearKernelResults() {
   results.clear();

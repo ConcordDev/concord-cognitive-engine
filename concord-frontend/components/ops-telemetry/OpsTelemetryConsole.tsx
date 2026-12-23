@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AdminRequiredState } from '@/components/common/EmptyState';
+import { AiAllowancePanel } from '@/components/ops-telemetry/AiAllowancePanel';
 import { LivenessPanel } from '@/components/admin/LivenessPanel';
 import { RuntimeConstellationPanel } from '@/components/runtime/RuntimeConstellationPanel';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -497,9 +498,9 @@ export function OpsTelemetryConsole({ view }: { view: OpsView }) {
         body: JSON.stringify(suite ? { suite } : {}),
       });
       const json = await res.json();
+      // refresh() clears the message line, so only refresh when the run started.
       if (!json.ok) setMissionError(json.reason || 'benchmark failed');
-      else setMissionError(null);
-      refresh();
+      else { setMissionError(null); refresh(); }
     } catch (e) {
       setMissionError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -1306,6 +1307,7 @@ export function OpsTelemetryConsole({ view }: { view: OpsView }) {
           </div>
           )}
 
+          {view === 'brains' && <AiAllowancePanel />}
           {view === 'brains' && (
             <>
           <div className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-3">
