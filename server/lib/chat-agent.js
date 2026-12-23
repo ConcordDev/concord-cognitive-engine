@@ -2960,6 +2960,8 @@ export async function runAgentLoop({ db, userId, message, runMacro, lensActions,
     if (!r.ok) {
       return {
         ok: false, error: r.error || "brain_failed",
+        // Free AI used up: the limit's own words (when it resets, what still works) are the reply.
+        ...(/^(free_brain|ai_allowance)_/.test(String(r.error || "")) && r.message ? { answer: r.message } : {}),
         toolCalls: allToolCalls, artifacts: allArtifacts, turns: turnsTaken,
         provider: r.provider, model: r.model,
       };

@@ -66,6 +66,12 @@ function plannerFailure(error, message, extra = {}) {
 export function classifyPlannerFailure(r) {
   const detail = String(r?.error || r?.code || r?.message || "model unavailable");
   const hay = `${detail} ${r?.message || ""} ${r?.limitNotice || ""} ${r?.budgetReason || ""}`.toLowerCase();
+  // Free AI used up (lib/ai-allowance.js, lib/free-brain-budget.js): the model is
+  // reachable, so pass on their own words: when it resets and how to go on.
+  if (/^(free_brain|ai_allowance)_/.test(detail) && r?.message) {
+    return { code: "planner_budget", terminal: true, detail,
+      message: `${r.message} Nothing was built. A known design stated in full still builds without AI.` };
+  }
   if (r?.plannerTimeout || /\b(timed?\s*out|timeout|deadline exceeded|abort(ed)?)\b/.test(hay)) {
     return { code: "planner_timeout", terminal: false, detail,
       message: "Planning timed out: my language model did not answer in time, so nothing was built. Try again, or state a simpler design in full." };
