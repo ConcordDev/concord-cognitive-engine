@@ -1,9 +1,10 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
-import { getLensById, type LensEntry } from '@/lib/lens-registry';
+import { getLensById, getSubLensTree, type LensEntry, type SubLensTreeNode } from '@/lib/lens-registry';
 import { lensIdentity } from '@/lib/shell/lens-identity';
 import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
 import { pagesInside, resolveApp, useAppDirectory, type AppEntry } from '@/lib/shell/app-directory';
@@ -17,10 +18,23 @@ const ROUTE_TITLES: Record<string, string> = {
   dtu: 'DTU',
 };
 
+const topicHref = (id: string) => `/lenses/${id.replace('.', '/')}`;
+const topicName = (id: string) => id.slice(id.indexOf('.') + 1).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
 /** The title of an app with more than one page: opens the list of what's inside it. */
 function AppTitle({ name, app, pages, pathname }: { name: string; app: AppEntry; pages: LensEntry[]; pathname: string }) {
   const { open, dismiss, triggerProps, panelProps } = useTopbarPopover();
   const home = `/lenses/${homeLens(app.shelf!)}`;
+  const [topics, setTopics] = useState<SubLensTreeNode[]>([]);
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void getSubLensTree().then((tree) => {
+      const inside = new Set([app.id, ...app.shelf!.folds]);
+      if (live) setTopics(tree.filter((node) => inside.has(node.id)).flatMap((node) => node.children));
+    });
+    return () => { live = false; };
+  }, [open, app]);
   const row = (href: string, lens: LensEntry, label: string) => (
     <li key={href}>
       <Link href={href} className={styles.row} prefetch={false} onClick={dismiss}
@@ -42,6 +56,17 @@ function AppTitle({ name, app, pages, pathname }: { name: string; app: AppEntry;
             {row(home, app, app.name)}
             {pages.map((page) => row(page.path, page, page.name))}
           </ul>
+          {topics.length > 0 && (
+            <details className={styles.topics} open={topics.some((topic) => pathname === topicHref(topic.id)) || undefined}>
+              <summary>Topics <small>{topics.length}</small></summary>
+              <ul>
+                {topics.map(({ id }) => (
+                  <li key={id}><Link href={topicHref(id)} prefetch={false} onClick={dismiss}
+                    aria-current={pathname === topicHref(id) ? 'page' : undefined}>{topicName(id)}</Link></li>
+                ))}
+              </ul>
+            </details>
+          )}
         </nav>
       )}
     </>
@@ -79,7 +104,7 @@ export function LensTitle() {
           // The lens's artwork (or generated atmosphere), ringed in its accent.
           style={{ boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 45%, transparent), 0 0 14px -4px ${color}` }}
         >
-          <LensIdentityMark lens={lensEntry} size={28} className="rounded-lg" />
+          <LensIdentityMark lens={app ?? lensEntry} size={28} className="rounded-lg" />
         </span>
       )}
       <div className="flex min-w-0 items-baseline gap-2">

@@ -94,6 +94,9 @@
 .group small, .tile small, .results small, .recent small { color: #b8bfc9; font-size: 12px; display: block; }
 .group svg:last-child { margin-left: auto; width: 16px; }
 .group[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
+.place { display: block; padding: 9px 6px; border-radius: 12px; }
+.place small { display: block; color: #b8bfc9; font-size: 12px; }
+.place:hover, .place[aria-current] { background: #ffffff0d; }
 .tile { padding-left: 22px; font-size: 14px; }
 .results { margin-top: 18px; }
 .results > div { border-bottom: var(--edge); }

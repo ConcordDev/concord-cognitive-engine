@@ -8,12 +8,12 @@ import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
 import { useGuest } from '@/lib/guest';
 import { useRecentLenses, lensIdFromPath } from '@/lib/recent-lenses';
 import { appName, resolveApps, searchApps, useAppDirectory } from '@/lib/shell/app-directory';
-import { RAIL_ANCHORS } from '@/lib/shell/rail-anchors';
+import { SHELF_CATEGORIES } from '@/lib/shell/shelf';
 import { useUIStore, type LayoutSlice } from '@/store/ui';
 import styles from './Rail.module.css';
 
 type View = LayoutSlice['sidebarView'] | 'all' | 'more';
-const titles = { apps: 'Apps', pins: 'Edit pins', recent: 'Recently opened', all: 'All apps', more: 'More places' };
+const titles = { apps: 'Apps', pins: 'Edit pins', recent: 'Recently opened', all: 'All apps', more: 'Account and data' };
 
 export function AppDrawer({ children }: { children: ReactNode }) {
   const open = useUIStore((s) => s.sidebarOpen);
@@ -121,22 +121,25 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
                   </>
                 )}
                 <h3 className={styles.label}>Browse by purpose</h3>
-                {RAIL_ANCHORS.map(({ id, icon: Icon, tiles, label }) => tiles && (
-                  <div key={id}>
-                    <button className={styles.group} aria-expanded={group === id}
-                      onClick={() => setGroup(group === id ? '' : id)}>
-                      <Icon />{label}<small>{tiles.slice(0, 3).map((tile) => tile.name).join(', ')}</small><ChevronRight />
-                    </button>
-                    {group === id && tiles.map((tile) => (
-                      <Link className={styles.tile} key={tile.id} href={tile.href} prefetch={false}
-                        aria-current={pathname === tile.href ? 'page' : undefined}>
-                        <tile.icon style={{ color: tile.color }} /><span>{tile.name}<small>{tile.blurb}</small></span>
-                      </Link>
-                    ))}
-                  </div>
-                ))}
+                {Object.entries(SHELF_CATEGORIES).map(([id, label]) => {
+                  const inside = apps.filter((app) => app.shelf?.category === id);
+                  return inside.length > 0 && (
+                    <div key={id}>
+                      <button className={styles.group} aria-expanded={group === id}
+                        onClick={() => setGroup(group === id ? '' : id)}>
+                        {label}<small>{inside.slice(0, 3).map(appName).join(', ')}</small><ChevronRight />
+                      </button>
+                      {group === id && inside.map((app) => (
+                        <Link className={styles.tile} key={app.id} href={app.path} prefetch={false}
+                          aria-current={pathname === app.path ? 'page' : undefined}>
+                          <LensIdentityMark lens={app} size={32} /><span>{appName(app)}<small>{app.description}</small></span>
+                        </Link>
+                      ))}
+                    </div>
+                  );
+                })}
                 <button className={styles.all} onClick={() => navigate('all')}>All apps <ArrowRight /></button>
-                <button className={styles.more} onClick={() => navigate('more')}>More places &amp; settings</button>
+                <button className={styles.more} onClick={() => navigate('more')}>Account and data</button>
                 <button className={styles.more} onClick={() => { setOpen(false); window.dispatchEvent(new Event('concord:open-help')); }}>Help &amp; feedback</button>
               </>
             ) : (

@@ -384,7 +384,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* The rail and the phone controls open the same app drawer. */}
       <Rail />
-      <Sidebar launcher />
+      <Sidebar />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}

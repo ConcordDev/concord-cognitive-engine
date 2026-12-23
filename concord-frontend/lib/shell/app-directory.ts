@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useHUDContext } from '@/components/world/concordia-hud/HUDContextProvider';
 import { LENS_REGISTRY, isLensVisible, meetsExpertiseGate, type LensEntry } from '@/lib/lens-registry';
 import { scoreEntry, WEAK_MATCH } from '@/lib/palette-search';
-import { PLATFORM_PAGES, SHELF, homeLens, parentApp, type ShelfApp } from '@/lib/shell/shelf';
+import { PLATFORM_PAGES, SEPARATE_PAGES, SHELF, homeLens, parentApp, type ShelfApp } from '@/lib/shell/shelf';
 import { useUIStore } from '@/store/ui';
 
 /** One app on the shelf, carrying the look and address of the page it opens on. */
@@ -59,10 +59,12 @@ export function resolveApps(ids: readonly string[], apps: AppDirectory): AppEntr
 
 /** The older pages kept inside an app that this person may open, each followed by its own sub-pages. */
 export function pagesInside(app: AppEntry, apps: AppDirectory): LensEntry[] {
-  return (app.shelf?.folds ?? []).flatMap((id) => {
+  const separate = (SEPARATE_PAGES[app.id] ?? []).map((page) => ({ ...app, ...page, keywords: [] }));
+  const older = (app.shelf?.folds ?? []).flatMap((id) => {
     const under = [...apps.pages.values()].filter((page) => page.path.startsWith(`/lenses/${id}/`));
     return [...(apps.pages.get(id) ? [apps.pages.get(id)!] : []), ...under];
   });
+  return [...older, ...separate];
 }
 
 export function appName(app: { name: string }) {

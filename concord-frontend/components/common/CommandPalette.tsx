@@ -119,8 +119,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   const expertiseLevel = useHUDContext((s) => s.expertiseLevel);
   // Real user role (synced in Providers.tsx from /api/auth/me) — gates
   // sovereign lenses (admin/command-center) out of search results for
-  // non-admin/sovereign users, mirroring Sidebar.tsx's use of the same
-  // store field so Ctrl+K search can't bypass the sidebar's hiding.
+  // non-admin/sovereign users, the same as the app drawer.
   const userRole = useUIStore((s) => s.userRole);
 
   // The apps, from the pages this person may open.

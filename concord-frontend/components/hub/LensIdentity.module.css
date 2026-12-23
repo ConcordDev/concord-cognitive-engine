@@ -194,6 +194,30 @@
   color: #fff; opacity: 0.88; filter: drop-shadow(0 0 6px var(--g));
 }
 
+/* ---------- app icon: a lit glass tile with one bright symbol ---------- */
+.app {
+  position: relative; flex-shrink: 0; display: inline-grid; place-items: center; overflow: hidden;
+  border-radius: 24%; container-type: size; color: #fff;
+  background:
+    radial-gradient(120% 90% at 50% -25%, rgb(255 255 255 / 42%), transparent 58%),
+    linear-gradient(165deg, oklch(.64 .15 var(--h)), oklch(.4 .13 var(--h)) 62%, oklch(.29 .09 var(--h)));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%), inset 0 -1px 2px rgb(0 0 0 / 35%);
+}
+.app > svg {
+  width: 58cqw; height: 58cqw; stroke-width: 1.9;
+  filter: drop-shadow(0 1.5cqw 1.5cqw oklch(.2 .08 var(--h) / 75%));
+}
+.app::after {
+  content: ''; position: absolute; inset: -40% auto -40% -60%; width: 40%; transform: rotate(20deg);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 45%), transparent); opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-reduced-motion='true'])) :is(a, button):is(:hover, :focus-visible) .app > svg { animation: wake .45s cubic-bezier(.3,1.6,.5,1); }
+  :global(html:not([data-reduced-motion='true'])) :is(a, button):is(:hover, :focus-visible) .app::after { animation: glint .6s ease-out; }
+}
+@keyframes wake { 40% { transform: translateY(-6%) scale(1.12); } }
+@keyframes glint { from { opacity: 1; } to { opacity: 1; transform: translateX(500%) rotate(20deg); } }
+
 @media (max-width: 640px) {
   .card { min-height: 220px; }
 }

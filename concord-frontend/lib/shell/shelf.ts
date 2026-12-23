@@ -133,6 +133,16 @@ export const PLATFORM_PAGES: readonly string[] = [
   'admin', 'all', 'announcements', 'audit', 'byo-keys', 'event-timeline', 'export', 'federation', 'import', 'ingest', 'integrations', 'offline', 'ops', 'plugins', 'privacy', 'saved', 'sessions', 'settings', 'sync', 'transfer',
 ];
 
+/** Screens that belong to an app but live at an address of their own. */
+export const SEPARATE_PAGES: Readonly<Record<string, readonly { path: string; name: string; description: string }[]>> = {
+  research: [
+    { path: '/research', name: 'Research Jobs', description: 'Set a long search running and follow it' },
+    { path: '/cri', name: 'CRI Dashboard', description: 'Research institutes, their members, programs and summits' },
+  ],
+  council: [{ path: '/council', name: 'Council Console', description: 'Five voices weigh each decision' }],
+  agents: [{ path: '/agents', name: 'Agent Monitor', description: 'Watch, pause and stop running agents' }],
+};
+
 /** Screens for whoever runs the site. Never listed as apps. */
 export const OPERATOR_PAGES: readonly string[] = [
   'bridge', 'command-center', 'debug', 'invariant', 'lattice', 'lock', 'mesh', 'meta', 'ops-telemetry', 'platform', 'psyops', 'queue', 'repair-telemetry', 'system', 'tick', 'ux-suite', 'world-observatory',

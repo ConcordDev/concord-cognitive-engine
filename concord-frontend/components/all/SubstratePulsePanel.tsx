@@ -58,7 +58,7 @@ export function SubstratePulsePanel() {
     return (
       <section className="panel p-4">
         <div className="flex items-center gap-2 text-xs text-gray-400">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Reading the substrate…
+          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading what’s new…
         </div>
       </section>
     );
@@ -70,12 +70,12 @@ export function SubstratePulsePanel() {
   return (
     <section className="panel p-4">
       <h2 className="text-sm uppercase tracking-wider text-neon-cyan flex items-center gap-2 mb-3">
-        <Activity className="w-4 h-4" /> Substrate pulse
+        <Activity className="w-4 h-4" /> Lately in every app
       </h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <p className="text-[11px] text-gray-400 mb-2">
-            {stats?.totalDtus.toLocaleString()} DTUs across {stats?.domains} domains · top by volume
+            {stats?.totalDtus.toLocaleString()} saved across {stats?.domains} areas, largest first
           </p>
           <div className="space-y-1.5">
             {(stats?.topDomains || []).slice(0, 6).map((d) => {
@@ -116,7 +116,7 @@ export function SubstratePulsePanel() {
           </div>
         </div>
         <div>
-          <p className="text-[11px] text-gray-400 mb-2">Recent activity, every domain</p>
+          <p className="text-[11px] text-gray-400 mb-2">Newest</p>
           <div className="space-y-1 max-h-40 overflow-y-auto">
             {feed.map((row) => {
               const lensPath = row.domain ? domainChipHref(row.domain) : null;

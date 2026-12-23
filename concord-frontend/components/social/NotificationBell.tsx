@@ -120,7 +120,7 @@ export function NotificationBell({ userId, className, placement = 'below', onVie
   const handleNavigateToContent = useCallback(
     (contentId: string) => {
       setIsOpen(false);
-      router.push(`/lenses/all?dtu=${contentId}`);
+      router.push(`/lenses/dtus?id=${encodeURIComponent(contentId)}`);
     },
     [router]
   );

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 let pathname = '/lenses/trades';
@@ -8,6 +8,11 @@ import { SHELF } from '@/lib/shell/shelf';
 
 afterEach(cleanup);
 const at = (path: string) => { pathname = path; render(<LensTitle />); };
+
+const TREE = [{ id: 'trades', children: [{ id: 'trades.hvac-service', children: [] }] }, { id: 'math', children: [{ id: 'math.algebra', children: [] }] }];
+const answer = (ok: boolean) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok, json: async () => ({ tree: TREE }) })));
+beforeEach(() => answer(false));
+afterEach(() => vi.unstubAllGlobals());
 
 describe('the title of an app with older pages inside it', () => {
   it('lists every page in the app, the app first, and marks where you are', () => {
@@ -27,6 +32,20 @@ describe('the title of an app with older pages inside it', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it('offers the topics filed under this app, and only this app', async () => {
+    answer(true);
+    at('/lenses/trades');
+    fireEvent.click(screen.getByRole('button', { name: 'Trades' }));
+    expect(await screen.findByText('Hvac Service')).toHaveAttribute('href', '/lenses/trades/hvac-service');
+    expect(screen.queryByText('Algebra')).toBeNull();
+  });
+
+  it('includes the screens that keep an address of their own', () => {
+    at('/lenses/council');
+    fireEvent.click(screen.getByRole('button', { name: 'Council' }));
+    expect(screen.getByRole('link', { name: /^Council Console/ })).toHaveAttribute('href', '/council');
   });
 
   it('is a plain title when there is nothing else inside, on account pages, and on Home', () => {

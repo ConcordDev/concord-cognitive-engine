@@ -8,7 +8,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, LayoutGrid, Plus, Send } from 
 import { useGuest } from '@/lib/guest';
 import { useCookieConsentVisible } from '@/lib/first-run';
 import { TRY_LENSES } from '@/lib/try-lenses';
-import { getLensById, type LensEntry } from '@/lib/lens-registry';
+import type { LensEntry } from '@/lib/lens-registry';
 import { appName, resolveApp, resolveApps, useAppDirectory } from '@/lib/shell/app-directory';
 import { useUIStore } from '@/store/ui';
 import { SessionRail, type SessionRow } from '@/components/lens/SessionRail';
@@ -43,7 +43,7 @@ function Orrery({ sessions = [], refresh, error }: {
     const app = resolveApp(session.lensId, apps);
     if (app) items.push({ app, session, key: session.id });
   }
-  for (const app of resolveApps(SCULPTURES, apps)) {
+  for (const app of [...resolveApps(SCULPTURES, apps), ...pinned]) {
     if (!items.some((item) => item.app.id === app.id)) items.push({ app, key: app.id });
   }
   const index = Math.max(0, items.findIndex((item) => item.key === selection));
@@ -132,6 +132,7 @@ function Orrery({ sessions = [], refresh, error }: {
 export function CalmHub({ onExplore }: { onExplore: () => void }) {
   const router = useRouter();
   const guest = useGuest();
+  const apps = useAppDirectory();
   const [text, setText] = useState('');
   const go = (event: FormEvent) => {
     event.preventDefault();
@@ -146,10 +147,9 @@ export function CalmHub({ onExplore }: { onExplore: () => void }) {
           <button onClick={onExplore} data-testid="calm-hub-explore">Explore everything <ArrowUpRight size={18} /></button>
         </div>
         <div className={styles.grid}>
-          {TRY_LENSES.map(({ lensId }) => {
-            const lens = getLensById(lensId);
-            return lens && <LensIdentityCard key={lensId} lens={lens} variant="tile" />;
-          })}
+          {resolveApps(TRY_LENSES.map(({ lensId }) => lensId), apps).map((app) => (
+            <LensIdentityCard key={app.id} lens={app} variant="tile" />
+          ))}
         </div>
         <form className={styles.ask} onSubmit={go}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Concord anything…"

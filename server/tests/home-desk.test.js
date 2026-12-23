@@ -5,10 +5,11 @@ import registerHub from "../domains/hub.js";
 import registerProductivity from "../domains/productivity.js";
 import registerProjects from "../domains/projects.js";
 import registerCalendar from "../domains/calendar.js";
+import registerAll from "../domains/all.js";
 import { hydrateLensState, serializeLensState } from "../lib/lens-state-persistence.js";
 
 const actions = new Map();
-for (const domain of [registerHub, registerProductivity, registerProjects, registerCalendar]) {
+for (const domain of [registerHub, registerProductivity, registerProjects, registerCalendar, registerAll]) {
   domain((d, name, handler) => actions.set(`${d}.${name}`, handler));
 }
 const me = { actor: { userId: "u_me" } };
@@ -94,6 +95,15 @@ describe("the saved desk", () => {
     const { desk } = await must("hub.desk-get");
     assert.deepEqual([desk.pins, desk.order, desk.hidden], [["trades", "music"], ["projects", "today"], ["recent"]]);
     assert.equal((await must("hub.desk-get", {}, other)).desk, null);
+  });
+
+  it("carries over pins from the old launcher until the person pins here", async () => {
+    await must("all.pin-toggle", { lensId: "welding" });
+    assert.deepEqual((await must("hub.desk-get")).desk, { pins: ["welding"] });
+    await must("hub.desk-save", { order: ["today"] });
+    assert.deepEqual((await must("hub.desk-get")).desk.pins, ["welding"]);
+    await must("hub.desk-save", { pins: [] });
+    assert.deepEqual((await must("hub.desk-get")).desk.pins, []);
   });
 
   it("refuses visitors and anything that is not a short list of names", async () => {

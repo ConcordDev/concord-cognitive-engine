@@ -390,7 +390,10 @@ export default function registerHubActions(registerLensAction) {
 
   registerLensAction("hub", "desk-get", (ctx) => {
     const no = refuseAnonWrite(ctx); if (no) return no;
-    return { ok: true, result: { desk: globalThis._concordSTATE?.hubDesks?.get(aid(ctx)) || null } };
+    const saved = globalThis._concordSTATE?.hubDesks?.get(aid(ctx));
+    // Pins made on the old launcher page carry over.
+    const pins = globalThis.__concordLensActions?.get("all.pin-list")?.(ctx, null, {})?.result?.pins;
+    return { ok: true, result: { desk: saved || pins?.length ? { ...(pins?.length && { pins }), ...saved } : null } };
   });
 
   registerLensAction("hub", "desk-save", (ctx, _artifact, params = {}) => {

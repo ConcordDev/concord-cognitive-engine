@@ -13,6 +13,8 @@ import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import type { LensEntry } from '@/lib/lens-registry';
 import { getLensWorld } from '@/lib/lens-world';
+import type { AppEntry } from '@/lib/shell/app-directory';
+import { APP_ICONS } from '@/lib/shell/app-icons';
 import styles from './LensIdentity.module.css';
 
 export type LensIdentityVariant = 'card' | 'tile' | 'row' | 'chip';
@@ -112,16 +114,18 @@ export function LensIdentityCard({ lens, variant = 'tile', line, index = 0, prio
 const SCULPTED_MARKS = new Set(['conkay', 'research', 'studio', 'music', 'creative-writing', 'projects', 'sports']);
 
 /**
- * LensIdentityMark — the lens's artwork (or its generated atmosphere) at icon
- * size, for app chrome: sidebar items, the top bar title, the lens header.
- * Not a link; the caller owns the control. Same metadata, same fallback.
+ * LensIdentityMark — the icon-size identity for app chrome: the rail, menus,
+ * the top bar title. An app on the shelf wears its own drawn icon, or its
+ * sculpted one; an older page keeps its artwork, or its generated atmosphere.
+ * Not a link; the caller owns the control, and the icon comes alive when that
+ * control is pointed at or focused.
  */
 export function LensIdentityMark({
   lens,
   size = 28,
   className,
 }: {
-  lens: LensEntry;
+  lens: AppEntry;
   size?: number;
   className?: string;
 }) {
@@ -137,6 +141,16 @@ export function LensIdentityMark({
     width: size,
     height: size,
   } as CSSProperties;
+  const icon = lens.shelf && (broken || !SCULPTED_MARKS.has(lens.id)) ? APP_ICONS[lens.id] : undefined;
+  if (icon) {
+    const [Glyph, hue] = icon;
+    return (
+      <span className={className ? `${styles.app} ${className}` : styles.app} aria-hidden="true"
+        style={{ '--h': hue, width: size, height: size } as CSSProperties} data-app-icon={lens.id}>
+        <Glyph />
+      </span>
+    );
+  }
   return (
     <span
       className={className ? `${styles.mark} ${className}` : styles.mark}
