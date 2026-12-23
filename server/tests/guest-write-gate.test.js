@@ -83,6 +83,7 @@ const ALLOWLIST = [
   { prefix: "/api/esign/", reason: "unguessable single-signer token, token-scoped server-side" },
   { prefix: "/api/calendar/book/", reason: "unguessable booking-page token, token-scoped server-side, rate-limited" },
   { prefix: "/api/calendar/invite/", reason: "unguessable single-invitee token (RSVP only), rate-limited" },
+  { prefix: "/api/local/pair/claim", reason: "exact path: trades a short-lived one-time pairing code for a device token" },
   { prefix: "/api/receipts/verify", reason: "exact path: verifies an Ed25519 signature, writes nothing" },
   { prefix: "/api/receipts/sheet", reason: "exact path: renders a calc sheet for a verified receipt, writes nothing" },
   { prefix: "/api/public-share/", reason: "proof-link reviewer comment only: token-scoped, rate-limited (PUBLIC_PROOF_COMMENT_RE)" },

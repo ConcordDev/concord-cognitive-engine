@@ -19,6 +19,7 @@ import { registerSolver } from "../physics/registry.js";
 import { requestKernel, runPythonKernel } from "../cad/kernel-queue.js";
 import { resolveKernelPython, UNAVAILABLE } from "../cad/body-kernel.js";
 import { PROFILE_SHAPES } from "./shapes.js";
+import { framePoses, localPart } from "../build/place.js";
 import { sectionPoints } from "./profiles.js";
 import { geometryVolumeM3 } from "../physics/solvers/mass-cost.js";
 
@@ -28,13 +29,18 @@ const SOLID_SHAPES = new Set([...PROFILE_SHAPES, "box", "plate", "cylinder", "ro
 export const AGREEMENT = 1e-6;
 
 /** The kernel's request for one compiled node (SI), or null when it has no solid. */
-export function solidRequest(node) {
+export function solidRequest(node, pose = null) {
   const g = node?.geometry;
   if (!g || !SOLID_SHAPES.has(g.shape)) return null;
   const geometry = { ...g };
   delete geometry.derived;
   if (g.shape === "loft") geometry.stations = g.sections.map((s) => ({ at: s.at, pts: sectionPoints(s) }));
   if (g.shape === "extrude") geometry.circles = (g.circles || []).map((c) => ({ at: c.at, d: c.d }));
+  // a part on angled joints: built along x, then turned (rows of a 3 × 3 rotation) and moved
+  if (pose) {
+    const t = localPart(node, pose);
+    return { id: node.id, name: node.name || node.id, geometry, axis: "x", rotation: [0, 1, 2].map((k) => t.cols.map((c) => c[k])), position: t.at };
+  }
   const p = node.position;
   return {
     id: node.id, name: node.name || node.id, geometry,
@@ -52,7 +58,8 @@ export async function runSolids(parts, { stepPath = null, timeoutMs = 300000 } =
 
 /** Every solid of a compiled graph as one STEP file's text. */
 export async function buildStep(graph) {
-  const parts = [...graph.nodes.values()].map(solidRequest).filter(Boolean);
+  const poses = framePoses(graph.nodes);
+  const parts = [...graph.nodes.values()].map((n) => solidRequest(n, poses.get(n.id))).filter(Boolean);
   if (!parts.length) return { ok: false, error: "this build has no solid parts" };
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "conkay-step-"));
   const stepPath = path.join(dir, "build.step");

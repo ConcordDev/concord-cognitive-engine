@@ -26,7 +26,7 @@ defineEngine({
   envVar: "CONKAY_ENGINE_PYBAMM_BIN",
   defaultPath: "/opt/concord-engines/pybamm/bin/python",
   healthOp: "health",
-  ops: ["health", "discharge"],
+  ops: ["health", "discharge", "pack-cell"],
   kernel: KERNEL,
   installHint:
     "PyBaMM not provisioned on this host: provision the pybamm driver env (PyBaMM 25.1.0) at /opt/concord-engines/pybamm (see docs/conkay/engines/pybamm.md). Until then battery tiers are NOT_COMPUTED engine_unavailable:pybamm.",
@@ -40,6 +40,10 @@ defineEngine({
     "discharge": {
       request: { cRate: "number" },
       result: { capacityAh: "number", nominalAh: "number", relDeviation: "number" },
-    }
+    },
+    "pack-cell": {
+      request: { parameters: "string", powerW: "number", ambientK: "number", heatTransfer: "number", cutoffV: "number", thermal: "boolean" },
+      result: { runtimeS: "number", capacityAh: "number", maxCurrentA: "number", minVoltageV: "number" },
+    },
   },
 });

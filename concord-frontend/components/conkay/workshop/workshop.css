@@ -200,3 +200,12 @@
 .pg-run[data-verdict='FAIL'] { border-color: color-mix(in srgb, var(--ws-red) 55%, transparent); }
 .pg-run[data-verdict='MISMATCH'], .pg-run[data-verdict='NOT_CHECKED'] { border-color: color-mix(in srgb, var(--ws-amber) 55%, transparent); }
 @media (max-width: 640px) { .pg-spec { font-size: 10px; } }
+
+/* The phone drawer: every control is a full touch target, and inputs are 16px so iOS doesn't zoom. */
+.phone-sheet-body button,
+.phone-sheet-body select,
+.phone-sheet-body summary { min-height: 44px; }
+.phone-sheet-body a { display: inline-flex; align-items: center; min-height: 44px; }
+.phone-sheet-body input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 44px; min-width: 6.5rem; font-size: 16px; }
+.phone-sheet-body select { font-size: 16px; }
+.phone-sheet-body [role='radio'] { min-width: 44px; padding-inline: 12px; font-size: 13px; }

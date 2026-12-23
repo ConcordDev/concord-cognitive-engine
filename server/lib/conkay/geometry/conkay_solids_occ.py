@@ -5,7 +5,7 @@ Builds each part of a ConKay build as a B-rep solid from the same compiled
 geometry ConKay's own math uses (SI metres), measures it with OpenCascade's
 own mass properties, and optionally writes every solid into one STEP file.
 
-stdin:  {"parts": [{"id", "name", "geometry": {...compiled...}, "axis": "x"|"y"|"z", "position": [x, y, z]}],
+stdin:  {"parts": [{"id", "name", "geometry": {...compiled...}, "axis": "x"|"y"|"z", "position": [x, y, z], "rotation"?: 3x3 rows}],
          "stepPath": "/path/out.step" | null}
 stdout: {"ok": true, "parts": [{"id", "ok", "volume", "area", "error"?}], "step": "/path" | null}
 
@@ -135,6 +135,11 @@ def build(part):
         shape = primitive(g, axis)
     if shape is None:
         raise ValueError(f'no B-rep builder for shape "{g["shape"]}"')
+    r = part.get("rotation")
+    if r:
+        t = gp_Trsf()
+        t.SetValues(r[0][0], r[0][1], r[0][2], 0, r[1][0], r[1][1], r[1][2], 0, r[2][0], r[2][1], r[2][2], 0)
+        shape = BRepBuilderAPI_Transform(shape, t, True).Shape()
     px, py, pz = part.get("position") or (0, 0, 0)
     if any((px, py, pz)):
         t = gp_Trsf()

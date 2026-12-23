@@ -33,6 +33,11 @@ kept for provenance and should not be read as current counts.
 
 ---
 
+## 2026-12-22 — Concord Local device approvals accepted as a public write (owner-authorized)
+
+- `authz-coverage` / `authz_write_auth_bypass`: `/api/local/device/approvals/` in `WRITE_AUTH_PUBLIC_PATHS` (PR #3338). A paired computer reports that it used an approval (`POST /api/local/device/approvals/:id/consume`). It has no user session; `authenticateDevice` checks its device id and pairing token and answers 401 otherwise. Deciding an approval still needs the signed-in person. The owner authorized accepting this one entry on 2026-12-22; nothing else in the baseline changed.
+- Because of the shared-fingerprint limit described below, the other Concord Local paths on the list were reviewed by reading `server/routes/concord-local.js`: heartbeat, result and approvals use the same device check, and `pair/claim` needs a pairing code.
+
 ## 2026-12-22 — calendar invite replies accepted as a public write (owner-authorized)
 
 - `authz-coverage` / `authz_write_auth_bypass`: `/api/calendar/invite/` in `WRITE_AUTH_PUBLIC_PATHS`. A guest with no account answers an event invite from the link they were sent (`POST /api/calendar/invite/:token/rsvp`). The random token is the access control, and the route is rate-limited (`write.calendar-rsvp`). The owner authorized accepting this one entry on 2026-12-22; nothing else in the baseline changed.

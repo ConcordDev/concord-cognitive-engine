@@ -9,9 +9,9 @@
 import "./entries/index.js";
 import { getEngine, listEngines, defineEngine, validateManifestEntry } from "./manifest.js";
 import { runEngine, runProcessKernel, engineHealth, resolveEngineBinary, kernelHash } from "./run-engine.js";
-import { runRemoteEngine, createEngineHost, resolveRpcEndpoint } from "./rpc.js";
+import { runRemoteEngine, createEngineHost, resolveRpcEndpoint, remoteEngines } from "./rpc.js";
 
-export { getEngine, listEngines, defineEngine, validateManifestEntry, runEngine, runProcessKernel, engineHealth, resolveEngineBinary, runRemoteEngine, createEngineHost, resolveRpcEndpoint };
+export { getEngine, listEngines, defineEngine, validateManifestEntry, runEngine, runProcessKernel, engineHealth, resolveEngineBinary, runRemoteEngine, createEngineHost, resolveRpcEndpoint, remoteEngines };
 
 /**
  * One row per manifest entry. `engineDependent: true` on every row — the
@@ -32,4 +32,15 @@ export function engineListReport(env = process.env) {
     kernelHash: kernelHash(entry),
   }));
   return { engines, total: engines.length };
+}
+
+/** The same report with what the second machine carries: a row is `remote` when it can run there and not here. */
+export async function engineFleetReport(env = process.env) {
+  const report = engineListReport(env);
+  const host = await remoteEngines(env);
+  return {
+    ...report,
+    engines: report.engines.map((e) => ({ ...e, remote: !e.present && host.engines.has(e.id) })),
+    computeHost: { configured: host.configured, reachable: host.reachable },
+  };
 }
