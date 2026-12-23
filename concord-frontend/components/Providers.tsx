@@ -122,10 +122,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
 
   const [userScopes, setUserScopes] = useState<string[]>([]);
-  // The landing page ("/") is itself the branded splash, so the boot overlay
-  // is skipped there; it used to draw a second CONCORD wordmark and mark on
-  // top of the landing's own for its first ~1.4 s.
-  const [splashVisible, setSplashVisible] = useState(() => pathname !== '/');
+  // The welcome, Home and account screens already carry the brand. Don't
+  // cover the first control with a second wordmark after an auth redirect.
+  const [splashVisible, setSplashVisible] = useState(() =>
+    !['/', '/hub', '/auth', '/login', '/login/2fa', '/register', '/forgot-password', '/reset-password',
+      '/onboarding/confirm-age', '/onboarding/brain-mode'].includes(pathname)
+  );
 
   // FE-018: Start performance observation
   useEffect(() => {

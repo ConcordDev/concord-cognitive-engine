@@ -22,13 +22,25 @@
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { BrainChoice } from '@/components/onboarding/BrainChoice';
-import { validateReturnTo } from '@/lib/return-to';
+import { DEFAULT_RETURN_TO, validateReturnTo } from '@/lib/return-to';
+import { LENS_REGISTRY } from '@/lib/lens-registry';
+
+function destinationLabel(returnTo: string) {
+  const path = returnTo.split(/[?#]/, 1)[0];
+  if (path === DEFAULT_RETURN_TO || path === '/') return 'Continue to Home';
+  // Prefer the most specific registered route, never the raw URL or its query.
+  const app = LENS_REGISTRY
+    .filter(({ path: route }) => path === route || path.startsWith(`${route}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+  return app ? `Return to ${app.name}` : 'Continue';
+}
 
 function BrainModeForm() {
   const searchParams = useSearchParams();
   const returnTo = validateReturnTo(searchParams.get('from'));
   return (
     <BrainChoice
+      continueLabel={destinationLabel(returnTo)}
       onComplete={() => {
         window.location.href = returnTo;
       }}

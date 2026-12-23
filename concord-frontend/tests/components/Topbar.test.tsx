@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -87,6 +87,8 @@ vi.mock('@/store/ui', () => ({
 }));
 
 import { Topbar } from '@/components/shell/Topbar';
+import { GuestProvider } from '@/lib/guest';
+import { api } from '@/lib/api/client';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -142,16 +144,43 @@ describe('Topbar', () => {
     expect(screen.getByText('Custom')).toBeInTheDocument();
   });
 
-  it('shows the system health chip on platform lenses', () => {
+  it('keeps routine health and wallet in one disclosure and opens the existing details panel', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { health: { brains: { mode: 'five_brain', onlineCount: 5 } } } });
+    const details = vi.fn();
+    window.addEventListener('concord:system-status-open', details, { once: true });
     render(<Topbar />, { wrapper: createWrapper() });
-    expect(screen.getByRole('button', { name: /System health/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/System health/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Wallet/ })).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/api/economy/balance');
+
+    const toggle = screen.getByRole('button', { name: 'Status and tools' });
+    fireEvent.click(toggle);
+    const health = await screen.findByRole('button', { name: /System health: 5 brains online/ });
+    expect(health).toHaveFocus();
+    expect(health.title).toContain('Heartbeat is not reported to this account');
+    expect(await screen.findByText('Balance unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Wallet/ })).toHaveAttribute('href', '/lenses/wallet');
+    fireEvent.click(health);
+    expect(details).toHaveBeenCalledOnce();
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('surfaces a real outage before opening the status panel', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { health: { brains: { mode: 'fallback', onlineCount: 0 } } } });
+    render(<Topbar />, { wrapper: createWrapper() });
+    const toggle = screen.getByRole('button', { name: 'Status and tools' });
+    expect(await within(toggle).findByText('Brains offline')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('keeps the system health chip ("Brains offline") off the music-only Studio', () => {
     nav.pathname = '/lenses/studio';
     render(<Topbar />, { wrapper: createWrapper() });
-    expect(screen.queryByRole('status', { name: /System health/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Status and tools' }));
+    expect(screen.queryByLabelText(/System health/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Brains offline/)).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/api/system/health');
   });
 
   it('shows "Dashboard" at the root', () => {
@@ -164,15 +193,28 @@ describe('Topbar', () => {
     mockUIStoreState.activeLens = 'agriculture'; // stale store value
     nav.pathname = '/hub';
     render(<Topbar />, { wrapper: createWrapper() });
-    expect(screen.getByText('Hub')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Concord' })).toBeInTheDocument();
     expect(screen.queryByText('Agriculture')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('lens-title-chip')).not.toBeInTheDocument();
   });
 
   it('opens command palette when search button is clicked', () => {
     render(<Topbar />, { wrapper: createWrapper() });
     const searchBtn = screen.getByLabelText('Open command palette');
+    expect(searchBtn).toHaveTextContent('⌘K');
+    expect(screen.getByRole('link', { name: 'Ask Concord' })).toHaveAttribute('href', '/lenses/chat');
     fireEvent.click(searchBtn);
     expect(mockSetCommandPaletteOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('exposes both guest auth controls without a disclosure or member probes', () => {
+    nav.pathname = '/hub';
+    render(<GuestProvider value><Topbar /></GuestProvider>, { wrapper: createWrapper() });
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign up' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('User menu')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Status and tools')).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalled();
   });
 
   it('renders mobile menu button', () => {
@@ -188,6 +230,18 @@ describe('Topbar', () => {
     render(<Topbar />, { wrapper: createWrapper() });
     const userMenuBtn = screen.getByLabelText('User menu');
     expect(userMenuBtn).toBeInTheDocument();
+  });
+
+  it('shares the signed-in account read between the avatar and account menu', async () => {
+    const client = new QueryClient();
+    client.setQueryData(['auth-me'], { user: { username: 'River', email: 'river@example.org' } });
+    render(<QueryClientProvider client={client}><Topbar /></QueryClientProvider>);
+    const trigger = screen.getByRole('button', { name: 'User menu' });
+    expect(trigger).toHaveTextContent('R');
+    fireEvent.click(trigger);
+    expect(await screen.findByText('River')).toBeInTheDocument();
+    expect(screen.getByText('river@example.org')).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith('/api/auth/me');
   });
 
   it('toggles user menu on click', () => {
@@ -215,9 +269,24 @@ describe('Topbar', () => {
     expect(screen.getByTitle('Online')).toBeInTheDocument();
   });
 
-  it('renders trailing controls inside the header', () => {
-    render(<Topbar trailing={<button>extra-control</button>} />, { wrapper: createWrapper() });
-    expect(screen.getByRole('banner')).toContainElement(screen.getByText('extra-control'));
+  it('keeps trailing controls usable in the header disclosure and restores focus on Escape', () => {
+    const extra = vi.fn();
+    render(<Topbar trailing={<button onClick={extra}>extra-control</button>} />, { wrapper: createWrapper() });
+    const toggle = screen.getByRole('button', { name: 'Status and tools' });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const control = screen.getByRole('button', { name: 'extra-control' });
+    expect(screen.getByRole('banner')).toContainElement(control);
+    fireEvent.keyDown(control, { key: 'Escape' });
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'extra-control' }));
+    expect(extra).toHaveBeenCalledOnce();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('region', { name: 'Status and tools' })).not.toBeInTheDocument();
   });
 
   it('renders notification bell', () => {
@@ -228,11 +297,16 @@ describe('Topbar', () => {
   it('closes user menu on Escape key', () => {
     render(<Topbar />, { wrapper: createWrapper() });
 
-    fireEvent.click(screen.getByLabelText('User menu'));
+    const trigger = screen.getByLabelText('User menu');
+    fireEvent.click(trigger);
     expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'System Health' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(screen.getByRole('menuitem', { name: 'Sign Out' })).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
   });
 
   it('closes user menu on outside click', () => {

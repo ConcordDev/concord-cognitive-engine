@@ -14,7 +14,7 @@
  * macros — no fake events, no placeholder steps.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import {
   X, Pencil, MessageSquarePlus, Pause, Play, CheckCircle2, XCircle,
@@ -88,6 +88,12 @@ export function SessionDetail({
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState('');
   const [annotateValue, setAnnotateValue] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -158,11 +164,11 @@ export function SessionDetail({
   const active = session && (session.status === 'open' || session.status === 'paused');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 p-4 overflow-y-auto">
-      <div className="w-full max-w-3xl rounded-xl border border-zinc-800 bg-zinc-950 shadow-2xl my-8">
+    <dialog ref={dialog} onCancel={onClose} aria-labelledby="session-title"
+      className="shell-dark fixed inset-0 m-auto w-full max-w-3xl max-h-[90dvh] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl backdrop:bg-black/70">
         <header className="flex items-center justify-between border-b border-zinc-800 p-4">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-zinc-100 truncate">
+            <h2 id="session-title" className="text-lg font-semibold text-zinc-100 truncate">
               {session?.title || (session ? `Untitled session in ${session.lensId}` : 'Session')}
             </h2>
             {session && (
@@ -390,7 +396,6 @@ export function SessionDetail({
             </>
           )}
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }

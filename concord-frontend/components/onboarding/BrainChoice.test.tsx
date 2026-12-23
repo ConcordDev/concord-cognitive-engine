@@ -20,11 +20,18 @@ describe('BrainChoice', () => {
     });
   });
 
-  it('shows exactly two choices, Shared brain selected, and no High Power wording', () => {
+  it('defaults to Shared brain and reveals the available key providers with the arrow keys', async () => {
     const { container } = render(<BrainChoice onComplete={() => {}} />);
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
     expect(screen.getByTestId('brain-choice-shared')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('brain-choice-byok')).toHaveAttribute('aria-checked', 'false');
     expect(container.textContent).not.toMatch(/high power/i);
+    expect(screen.queryByLabelText(/api key/i)).toBeNull();
+    fireEvent.keyDown(screen.getByTestId('brain-choice-shared'), { key: 'ArrowDown' });
+    expect(screen.getByTestId('brain-choice-byok')).toHaveFocus();
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    fireEvent.keyDown(screen.getByTestId('brain-choice-byok'), { key: 'ArrowUp' });
+    expect(screen.getByTestId('brain-choice-shared')).toHaveFocus();
     expect(screen.queryByLabelText(/api key/i)).toBeNull();
   });
 

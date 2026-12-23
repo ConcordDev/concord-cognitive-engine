@@ -4,13 +4,8 @@ import { useGuest } from '@/lib/guest';
 import { showsLegalFooter, showsPlayerBar } from '@/lib/lens-chrome';
 import { TOGGLE_SESSIONS_EVENT } from './RailAccount';
 import { PanelRight } from 'lucide-react';
-import { useState, useEffect, useSyncExternalStore } from 'react';
-
-// Stable hooks for the client-mounted flag below — module scope so
-// useSyncExternalStore never re-subscribes (identity churn).
-const emptySubscribe = () => () => {};
-const getTrue = () => true;
-const getFalse = () => false;
+import { useState, useEffect } from 'react';
+import { useHydrated } from '@/lib/hooks/use-hydrated';
 import { usePathname } from 'next/navigation';
 import { installOverlayKeyboard } from '@/lib/a11y/overlay-keyboard';
 import dynamic from 'next/dynamic';
@@ -154,7 +149,7 @@ const NowPlayingBar = dynamic(
 // Same fix, same reasoning as the /onboarding entry above: standalone here
 // stops that chrome (and its fetch/prefetch burst) from mounting at exactly
 // the moment the page has the least reason to show it.
-const STANDALONE_PREFIXES = ['/about', '/legal/', '/welding-portal/', '/meet/', '/invite/', '/share/animation/', '/onboarding/confirm-age', '/onboarding/brain-mode', '/register', '/login', '/conkay/demo', '/portal/', '/book/'];
+const STANDALONE_PREFIXES = ['/about', '/legal/', '/welding-portal/', '/meet/', '/invite/', '/share/animation/', '/onboarding/confirm-age', '/onboarding/brain-mode', '/register', '/login', '/forgot-password', '/reset-password', '/conkay/demo', '/portal/', '/book/'];
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -162,7 +157,7 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   // GB-1536: a guest renders the NORMAL shell (guest ≠ standalone) —
-  // the flag only adds the guest banner + Topbar auth buttons.
+  // the flag switches the Topbar to its auth buttons.
   const guest = useGuest();
   // Central event-router — subscribes to every namespaced CustomEvent
   // dispatched across the app and routes it to the right macro /
@@ -199,11 +194,7 @@ export function AppShell({ children }: AppShellProps) {
   // World Lens's manual "hide HUD" toggle (H key) — see the hook doc
   // comment. No effect on any lens other than World.
   const worldHudHidden = useWorldHudHidden();
-  // Client-mounted flag — the canonical useSyncExternalStore replacement
-  // for the old `useState(false)` + `useEffect(() => setMounted(true))`
-  // hydration gate: false during the SSR/hydration render, true on the
-  // client afterwards, with no setState-in-effect render cascade.
-  const mounted = useSyncExternalStore(emptySubscribe, getTrue, getFalse);
+  const mounted = useHydrated();
   const [sessionSidebarOpen, setSessionSidebarOpen] = useState(false);
   const quickCapture = useQuickCapture();
   const router = useRouter();
@@ -311,7 +302,7 @@ export function AppShell({ children }: AppShellProps) {
     return () => { cancelled = true; };
   }, [pathname, router]);
 
-  // The sessions button (Topbar trailing; RailAccount in the phone drawer) toggles the session sidebar.
+  // The sessions command toggles the same sidebar as Status and tools.
   useEffect(() => {
     const toggle = () => setSessionSidebarOpen((prev) => !prev);
     window.addEventListener(TOGGLE_SESSIONS_EVENT, toggle);
@@ -341,14 +332,10 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [commandPaletteOpen, setCommandPaletteOpen]);
 
-  // Full page mode OR standalone route OR diegetic (in-world station) frame:
-  // render children without shell chrome.
-  // GB-1536: guests are NOT standalone — a signed-out visitor on any
-  // browsable lens (Music/Market included) gets the normal shell with
-  // the guest banner; read-only is enforced at the action layer, not
-  // by hiding the chrome.
-  const isStandalone = STANDALONE_PREFIXES.some((p) => pathname.startsWith(p));
-  if (mounted && (fullPageMode || isStandalone || diegetic)) {
+  // Standalone routes are known on the server. Switching wrappers after
+  // hydration would remount the account form and discard early input.
+  const isStandalone = pathname === '/auth' || STANDALONE_PREFIXES.some((p) => pathname.startsWith(p));
+  if (isStandalone || (mounted && (fullPageMode || diegetic))) {
     return <>{children}</>;
   }
 
@@ -395,9 +382,9 @@ export function AppShell({ children }: AppShellProps) {
         Skip to main content
       </a>
 
-      {/* Desktop: the rail. Phones: the drawer. */}
+      {/* The rail and the phone controls open the same app drawer. */}
       <Rail />
-      <Sidebar mobileOnly />
+      <Sidebar launcher />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}

@@ -11,7 +11,7 @@ import { hydrateRoot } from "react-dom/client";
 
 // --- next/navigation -------------------------------------------------------
 const mockPush = vi.fn();
-const mockPathname = '/lenses/dashboard';
+let mockPathname = '/lenses/dashboard';
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush }),
   usePathname: () => mockPathname,
@@ -160,7 +160,11 @@ describe('AppShell hydration', () => {
     mockApiGet.mockResolvedValue({ data: { ok: true, needsDob: false } });
   });
 
-  it('keeps the page mounted once when the chrome arrives after hydration', async () => {
+  it.each([
+    ['/lenses/dashboard', true],
+    ['/register', false],
+  ] as const)('hydrates %s without remounting the page', async (path, withChrome) => {
+    mockPathname = path;
     const html = renderToString(<AppShell><Page /></AppShell>);
     // Server output carries the page and no chrome yet.
     expect(html).toContain('page body');
@@ -175,8 +179,7 @@ describe('AppShell hydration', () => {
       hydrateRoot(container, <AppShell><Page /></AppShell>);
     });
 
-    // The chrome is now in place…
-    expect(container.querySelector('[data-testid="topbar"]')).not.toBeNull();
+    expect(!!container.querySelector('[data-testid="topbar"]')).toBe(withChrome);
     // …and the page was hydrated in place, not torn down and rebuilt.
     expect(pageMounts).toBe(1);
     expect(container.querySelectorAll('[data-testid="page"]')).toHaveLength(1);

@@ -109,6 +109,8 @@ export function LensIdentityCard({ lens, variant = 'tile', line, index = 0, prio
   );
 }
 
+const SCULPTED_MARKS = new Set(['conkay', 'research', 'studio', 'music', 'creative-writing', 'projects', 'sports']);
+
 /**
  * LensIdentityMark — the lens's artwork (or its generated atmosphere) at icon
  * size, for app chrome: sidebar items, the top bar title, the lens header.
@@ -126,7 +128,8 @@ export function LensIdentityMark({
   const world = getLensWorld(lens);
   const [broken, setBroken] = useState(false);
   const Icon = lens.icon;
-  const showArt = !!world.art && !broken;
+  const art = SCULPTED_MARKS.has(lens.id) ? `/orrery/${lens.id}-icon.webp` : world.art;
+  const showArt = !!art && !broken;
   const vars = {
     '--p': world.palette.primary,
     '--s': world.palette.secondary,
@@ -145,7 +148,7 @@ export function LensIdentityMark({
       {showArt ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={world.art}
+          src={art}
           alt=""
           width={size}
           height={size}

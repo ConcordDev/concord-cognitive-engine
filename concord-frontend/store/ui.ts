@@ -13,7 +13,7 @@
  * │  - UI chrome state (sidebar, palette, theme)         │
  * │  - Ephemeral: toasts, fullPageMode                   │
  * │  - Persisted to localStorage: sidebarCollapsed,      │
- * │    theme, activeLens                                 │
+ * │    theme, pinnedApps, activeLens                     │
  * ├──────────────────────────────────────────────────────┤
  * │ React Query (TanStack Query)                         │
  * │  - Server data (DTUs, status, resonance, etc.)       │
@@ -72,6 +72,7 @@ export const useUIStore = create<UIState>()(
       name: 'concord-ui-store',
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
+        pinnedApps: state.pinnedApps,
         theme: state.theme,
         activeLens: state.activeLens,
         accessibility: state.accessibility,

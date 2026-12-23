@@ -69,15 +69,15 @@ describe('ConKay title block: checks cell', () => {
 });
 
 describe('MobileNav gem', () => {
-  it('raises the gem as the centre "All lenses" tab and marks the active tab', async () => {
+  it('uses the gem for the app drawer, separate from Home, and marks the active tab', async () => {
     nav.pathname = '/lenses/chat';
     const { MobileNav } = await import('@/components/shell/MobileNav');
     render(<MobileNav />);
     const gem = screen.getByTestId('mobile-nav-gem');
-    expect(gem.getAttribute('href')).toBe('/lenses');
-    expect(gem.getAttribute('aria-label')).toBe('All lenses');
+    expect(gem).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(gem).toHaveAccessibleName('Apps');
     const links = screen.getAllByRole('link');
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/', '/lenses/chat', '/lenses', '/lenses/wallet', '/profile']);
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/hub', '/lenses/chat', '/lenses/wallet', '/profile']);
     expect(screen.getByRole('link', { name: 'Chat' }).getAttribute('aria-current')).toBe('page');
   });
 });

@@ -99,6 +99,27 @@ lens is shown in, then the doorway.
 
 ## 2. Design direction for the Concord layer
 
+**Implemented direction: the Orrery.** This supersedes the visual proposals
+in §2–2b below. The public `/` and the account screens share the eclipse,
+crystal and warm ivory controls. Registration, sign-in and guest exploration
+have separate entry points. New accounts pass through the AI choice (and
+age confirmation first when required), then return to the validated
+destination or `/hub`. Existing accounts skip that choice.
+
+Home rotates between ConKay, Studio and Research with a drag, swipe,
+arrow keys or buttons. The objects are app illustrations, not previews of
+personal work. Members' open and paused sessions take priority; **Open
+session** opens the real session inspector, while **Open app** goes to the
+app, not a promised document restore. Guests don't request sessions.
+
+The 64px rail and the mobile gem open the same Apps drawer. Pins start
+with the three featured apps, are editable on this device and stay separate
+from recent visits. The drawer and Home explorer (`/hub?view=explore`)
+share a role- and expertise-filtered directory. Home always goes to
+`/hub`, even from an active search. Search (⌘K / Ctrl+K) and Ask Concord are
+separate. The top bar keeps the app's identity and controls, and puts
+health, wallet and session tools behind **Status and tools**.
+
 The Concord layer should look like the landing page, everywhere, and step
 back the moment a lens is open. Three directions; **A is recommended**.
 

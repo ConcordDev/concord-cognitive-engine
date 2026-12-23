@@ -1,0 +1,162 @@
+'use client';
+
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Pin, Plus, Search, X } from 'lucide-react';
+import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
+import { useRecentLenses, lensIdFromPath } from '@/lib/recent-lenses';
+import { appName, resolveApps, searchApps, useAppDirectory } from '@/lib/shell/app-directory';
+import { RAIL_ANCHORS } from '@/lib/shell/rail-anchors';
+import { useUIStore, type LayoutSlice } from '@/store/ui';
+import styles from './Rail.module.css';
+
+type View = LayoutSlice['sidebarView'] | 'all' | 'more';
+const titles = { apps: 'Apps', pins: 'Edit pins', recent: 'Recently opened', all: 'All apps', more: 'More places' };
+
+export function AppDrawer({ children }: { children: ReactNode }) {
+  const open = useUIStore((s) => s.sidebarOpen);
+  const palette = useUIStore((s) => s.commandPaletteOpen);
+  const setOpen = useUIStore((s) => s.setSidebarOpen);
+  const initial = useUIStore((s) => s.sidebarView);
+  const pathname = usePathname();
+  useEffect(() => { setOpen(false); }, [pathname, setOpen]);
+  useEffect(() => { if (palette) setOpen(false); }, [palette, setOpen]);
+  return open ? <DrawerContent initial={initial}>{children}</DrawerContent> : null;
+}
+
+function DrawerContent({ initial, children }: { initial: View; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const [view, setView] = useState(initial);
+  const [query, setQuery] = useState('');
+  const [group, setGroup] = useState('');
+  const pathname = usePathname();
+  const apps = useAppDirectory();
+  const pins = useUIStore((s) => s.pinnedApps);
+  const toggle = useUIStore((s) => s.toggleAppPin);
+  const setOpen = useUIStore((s) => s.setSidebarOpen);
+  const pinned = resolveApps(pins, apps);
+  const recent = resolveApps(useRecentLenses(), apps).filter((app) => app.id !== lensIdFromPath(pathname));
+  const searching = !!query.trim();
+  const matches = searching ? searchApps(apps, query) : view === 'recent' ? recent
+    : [...apps].sort((a, b) => a.name.localeCompare(b.name));
+
+  useLayoutEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  function navigate(next: View) {
+    setQuery('');
+    setGroup('');
+    setView(next);
+    if (dialog.current) dialog.current.scrollTop = 0;
+    dialog.current?.querySelector<HTMLElement>('#drawer-title')?.focus();
+  }
+
+  return (
+    <dialog ref={dialog} className={`shell-dark ${styles.drawer}`} aria-labelledby="drawer-title" data-app-navigation
+      onCancel={() => setOpen(false)}
+      onClick={(event) => {
+        if (event.target === event.currentTarget || (event.target instanceof Element && event.target.closest('a'))) setOpen(false);
+      }}>
+      <div className={styles.panel}>
+        <div className={styles.heading}>
+          {view !== 'apps' && <button onClick={() => navigate('apps')} aria-label="Back to apps"><ArrowLeft /></button>}
+          <h2 id="drawer-title" tabIndex={-1}>{titles[view]}</h2>
+          <button onClick={() => setOpen(false)} aria-label="Close app drawer"><X /></button>
+        </div>
+        {view === 'more' ? children : (
+          <>
+            <div className={styles.search}>
+              <Search />
+              <input ref={search} value={query} onChange={(e) => setQuery(e.target.value)}
+                placeholder="Find an app or tool" aria-label="Find an app or tool"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && searching && matches.length && !e.nativeEvent.isComposing) {
+                    dialog.current?.querySelector<HTMLElement>('[data-match]')?.click();
+                  } else if (e.key === 'Escape' && query) {
+                    e.preventDefault();
+                    setQuery('');
+                  }
+                }} />
+              {query && <button aria-label="Clear search" onClick={() => { setQuery(''); search.current?.focus(); }}><X /></button>}
+            </div>
+            {!searching && (view === 'apps' || view === 'pins') && (
+              <>
+                <div className={styles.label}>Pinned on this device
+                  <button onClick={() => navigate(view === 'pins' ? 'apps' : 'pins')}>{view === 'pins' ? 'Done' : 'Edit'}</button>
+                </div>
+                <div className={styles.shelf}>
+                  {pinned.map((app) => view === 'pins' ? (
+                    <button key={app.id} onClick={() => toggle(app.id)} aria-label={`Unpin ${appName(app)}`}>
+                      <LensIdentityMark lens={app} size={44} />{appName(app)}<X />
+                    </button>
+                  ) : (
+                    <Link key={app.id} href={app.path} prefetch={false}>
+                      <LensIdentityMark lens={app} size={44} />{appName(app)}
+                    </Link>
+                  ))}
+                  {view === 'apps' && <button onClick={() => navigate('pins')}><Plus />Pin app</button>}
+                </div>
+              </>
+            )}
+            {view === 'apps' && !searching ? (
+              <>
+                {recent.length > 0 && (
+                  <>
+                    <div className={styles.label}>Recently opened<button onClick={() => navigate('recent')}>View all</button></div>
+                    <div className={styles.recent}>
+                      {recent.slice(0, 2).map((app) => (
+                        <Link key={app.id} href={app.path} prefetch={false}>
+                          <LensIdentityMark lens={app} size={32} />{appName(app)}
+                        </Link>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <h3 className={styles.label}>Browse by purpose</h3>
+                {RAIL_ANCHORS.map(({ id, icon: Icon, tiles, label }) => tiles && (
+                  <div key={id}>
+                    <button className={styles.group} aria-expanded={group === id}
+                      onClick={() => setGroup(group === id ? '' : id)}>
+                      <Icon />{label}<small>{tiles.slice(0, 3).map((tile) => tile.name).join(', ')}</small><ChevronRight />
+                    </button>
+                    {group === id && tiles.map((tile) => (
+                      <Link className={styles.tile} key={tile.id} href={tile.href} prefetch={false}
+                        aria-current={pathname === tile.href ? 'page' : undefined}>
+                        <tile.icon style={{ color: tile.color }} /><span>{tile.name}<small>{tile.blurb}</small></span>
+                      </Link>
+                    ))}
+                  </div>
+                ))}
+                <button className={styles.all} onClick={() => navigate('all')}>All apps <ArrowRight /></button>
+                <button className={styles.more} onClick={() => navigate('more')}>More places &amp; settings</button>
+              </>
+            ) : (
+              <div className={styles.results}>
+                {matches.length === 0 && <p role="status">{searching ? 'No app matches. Try another word.' : 'Apps you open will appear here.'}</p>}
+                {matches.map((app) => {
+                  const saved = pins.includes(app.id);
+                  const name = `${saved ? 'Unpin' : 'Pin'} ${appName(app)}`;
+                  return (
+                    <div key={app.id}>
+                      <Link data-match href={app.path} prefetch={false} aria-current={pathname === app.path ? 'page' : undefined}>
+                        <LensIdentityMark lens={app} size={34} />{appName(app)}
+                      </Link>
+                      <button title={name} aria-label={name} aria-pressed={saved} onClick={() => toggle(app.id)}>
+                        {saved ? <Check /> : <Pin />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </dialog>
+  );
+}

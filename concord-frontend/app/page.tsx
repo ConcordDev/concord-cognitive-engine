@@ -1,8 +1,8 @@
 /**
  * Canonical entry point (`/`).
  *
- * Logged-out visitors get the minimal splash: orb logo, wordmark, quote of
- * the day, tagline and a single "Enter" link. It is server-rendered inside
+ * Logged-out visitors can create an account, sign in or explore as a guest.
+ * The welcome screen and quote of the day are server-rendered inside
  * #ssr-landing so it is the first paint (and what crawlers see).
  *
  * Signed-in visitors never see it: middleware.ts 307s `/` to `/hub` when a
