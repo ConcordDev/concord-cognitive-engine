@@ -146,6 +146,8 @@ jobs:
 
   frontend:
     name: Frontend vitest + tsc
+    # PRs run these tests once, in ci.yml's "Frontend tests" jobs, where any failure blocks.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
