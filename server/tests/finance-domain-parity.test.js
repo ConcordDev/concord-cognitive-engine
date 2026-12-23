@@ -565,6 +565,20 @@ describe("finance.assistant-ask", () => {
   });
 });
 
+describe("finance.assistant-ask when the AI gives nothing back", () => {
+  const ask = (chat) => call("assistant-ask", { actor: { userId: userA }, userId: userA, llm: { chat } }, { question: "Where did it go?" });
+  it("an empty or failed reply is a refusal in words, never a blank answer", async () => {
+    for (const chat of [async () => ({ ok: false, error: "fetch failed" }), async () => ({ text: "  " }), async () => { throw new Error("down"); }]) {
+      const r = await ask(chat);
+      assert.equal(r.ok, false); assert.equal(r.error, "ai_unavailable"); assert.match(r.message, /couldn't answer/);
+    }
+  });
+  it("a spent daily allowance is said in its own words", async () => {
+    const r = await ask(async () => ({ ok: false, error: "ai_allowance_person", message: "You have used today's AI." }));
+    assert.equal(r.ok, false); assert.equal(r.message, "You have used today's AI.");
+  });
+});
+
 describe("finance.dashboard-summary (FinanceShell data source)", () => {
   it("aggregates cash / investments / credit / loans into net worth", () => {
     call("accounts-link", ctxA, { institution: "Chase", name: "Checking", kind: "checking", balance: 5000 });

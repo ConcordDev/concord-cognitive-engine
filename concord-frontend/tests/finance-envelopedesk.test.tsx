@@ -232,6 +232,7 @@ describe('estimates', () => {
     await press('Delete', calc('Credit score')); await press('Delete reading'); await says('Deleted.');
     await press('Look up'); await says('ECB reference rates are unavailable right now.'); expect(screen.queryByText('FX_UNAVAILABLE')).toBeNull();
     await fill('Ask about your numbers', { Question: 'Where did it go?' }, 'Ask'); await says('Mostly groceries.');
+    refuse = { 'assistant-ask': { ok: false, error: 'ai_unavailable', message: 'The AI couldn\'t answer just now.' } }; await fill('Ask about your numbers', { Question: 'And now?' }, 'Ask'); await says(/couldn't answer just now/); expect(screen.queryByText('Thinking…')).toBeNull();
     refuse = { 'fx-rates': { ok: true, result: { base: 'USD', date: today(), rates: { EUR: 0.9 } } } }; await press('Look up'); await says('90');
   });
 });

@@ -86,7 +86,7 @@ export function EstimatesRoom({ desk }: { desk: Ready }) {
       <ScoreLog desk={desk} />
       <Exchange desk={desk} />
       <section className={s.calc}><h2>Ask about your numbers</h2>
-        <form className={s.form} onSubmit={send(desk.act, async (v) => { setAnswer(''); setAnswer((await ask<{ answer: string }>('assistant-ask', { question: v.question })).answer); return ''; }, () => undefined)}><label>Question<input name="question" required maxLength={500} placeholder="What did I spend most on this month?" /></label><button type="submit" className={s.quiet} disabled={desk.busy}>Ask</button></form>
+        <form className={s.form} onSubmit={send(desk.act, async (v) => { setAnswer('Thinking…'); try { setAnswer((await ask<{ answer: string }>('assistant-ask', { question: v.question })).answer); } catch (e) { setAnswer(''); throw e; } return ''; }, () => undefined)}><label>Question<input name="question" required maxLength={500} placeholder="What did I spend most on this month?" /></label><button type="submit" className={s.quiet} disabled={desk.busy}>Ask</button></form>
         {answer && <p className={s.prose} role="status">{answer}</p>}<p className={s.hint}>This uses AI and sends your totals, budgets, bills and goals with the question. Nothing else on this page does.</p></section>
     </div>
   );

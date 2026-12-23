@@ -1712,6 +1712,7 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
 
   // ── AI finance assistant (Monarch 2026-style) ──────────────────
 
+  const AI_SILENT = "The AI couldn't answer just now. Try again in a minute. Everything else in Finance works without it.";
   registerLensAction("finance", "assistant-ask", async (ctx, _a, params = {}) => {
     const question = String(params.question || "").trim();
     if (!question) return { ok: false, error: "question required" };
@@ -1750,9 +1751,12 @@ ${summary}`,
         temperature: 0.4, maxTokens: 500, slot: "conscious",
       });
       const text = String(out?.text || out?.content || "").trim();
-      return { ok: true, result: { answer: text, source: "conscious-brain" } };
-    } catch (e) {
-      return { ok: true, result: { answer: "The AI couldn't answer just now. Try again in a minute.", error: true } };
+      if (text) return { ok: true, result: { answer: text, source: "conscious-brain" } };
+      // A failed call comes back without throwing. A spent daily allowance has its own words.
+      const spent = String(out?.error || "").startsWith("ai_allowance") && out.message;
+      return { ok: false, error: spent ? out.error : "ai_unavailable", message: spent || AI_SILENT };
+    } catch {
+      return { ok: false, error: "ai_unavailable", message: AI_SILENT };
     }
   });
 

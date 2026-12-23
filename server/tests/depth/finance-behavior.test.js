@@ -938,16 +938,19 @@ describe("finance — LLM macros fall back deterministically under no-egress (un
     assert.notEqual(r.result.error, true);
   });
 
-  it("assistant-ask rejects an empty question, then answers from the conscious brain when asked", async () => {
+  it("assistant-ask rejects an empty question, then answers, or says plainly that it cannot", async () => {
     const actx = await depthCtx("finance-cov-assistant");
     const bad = await lensRun("finance", "assistant-ask", { params: { question: "   " } }, actx);
     assert.equal(bad.result.ok, false);
     assert.ok(bad.result.error.includes("question required"));
     const r = await lensRun("finance", "assistant-ask", { params: { question: "How much do I have invested?" } }, actx);
-    assert.equal(r.ok, true);
-    assert.equal(typeof r.result.answer, "string");
-    // chat resolved → tagged conscious-brain, not the fallback/error branch
-    assert.equal(r.result.source, "conscious-brain");
-    assert.notEqual(r.result.error, true);
+    // With no brain running, an empty answer used to come back as a success.
+    if (r.result.ok === false) {
+      assert.equal(r.result.error, "ai_unavailable");
+      assert.match(r.result.message, /couldn't answer/);
+    } else {
+      assert.ok(r.result.answer.trim().length > 0);
+      assert.equal(r.result.source, "conscious-brain");
+    }
   });
 });
