@@ -1629,11 +1629,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === ACCOUNTING ===
   {
     domain: 'accounting',
-    label: 'Accounting & Finance',
+    label: 'Accounting — Day Book',
     artifacts: ['Account', 'Transaction', 'Invoice', 'PayrollEntry', 'Budget', 'Property', 'TaxItem', 'Reconciliation'],
     macros: { list: 'lens.accounting.list', get: 'lens.accounting.get', create: 'lens.accounting.create', update: 'lens.accounting.update', delete: 'lens.accounting.delete', run: 'lens.accounting.run', export: 'lens.accounting.export' },
     exports: ['json', 'csv', 'pdf', 'qbo', 'xlsx'],
-    actions: ['trialBalance', 'profitLoss', 'invoiceAging', 'budgetVariance', 'rentRoll', 'reconcile', 'categorize', 'taxEstimate', 'auditReport'],
+    actions: ['daybook-overview', 'je-post', 'je-reverse', 'reconcile-suggest', 'reconcile-confirm', 'reports-summary', 'tax-pack', 'finance-import', 'trades-invoice-import', 'period-close'],
     category: 'finance',
     // The books are the user's own persisted CoA + journal entries
     // (server/domains/accounting.js), not a simulation — same tier as the
@@ -1641,15 +1641,15 @@ export const LENS_MANIFESTS: LensManifest[] = [
     // "Simulated · Not real data" chip over real ledgers.
     dataTier: 'REAL_FREE',
     emptyState: {
-      headline: "Books that close themselves.",
-      caption: "Accounts, transactions, invoices, payroll, tax \u2014 reconcile, categorize, audit.",
-      firstActionLabel: "Add your accounts",
+      headline: "A day book that balances, or says by how much it doesn't.",
+      caption: "Double-entry entries, reconcile with your confirmation, reports from the journal, tax pack checklist. Records only \u2014 no payments, filing or advice.",
+      firstActionLabel: "Post your first entry",
     },
     firstRunGuide: {
       steps: [
-        { caption: "trialBalance + profitLoss render live from the ledger." },
-        { caption: "categorize uses transaction patterns to auto-tag entries." },
-        { caption: "auditReport bundles everything an accountant needs." },
+        { caption: "Unbalanced entries are refused with the difference named." },
+        { caption: "Reconcile suggestions never match themselves \u2014 you confirm every tick." },
+        { caption: "Corrections reverse; originals stay in the book." },
       ],
     },
   },

@@ -779,6 +779,9 @@ export default function registerAccountingActions(registerLensAction) {
     if (!s.recurringBills) s.recurringBills = new Map(); // userId -> Array<recurringBill>
     if (!s.auditLog) s.auditLog = new Map();        // userId -> Array<auditEntry>
     if (!s.institutions) s.institutions = new Map();// userId -> Array<linkedInstitution>
+    if (!s.daybookSettings) s.daybookSettings = new Map(); // userId -> {currency,taxLabel,bookName}
+    if (!s.periods) s.periods = new Map();          // userId -> Array<periodClose>
+    if (!s.taxPackMarks) s.taxPackMarks = new Map(); // userId -> {`${year}:${key}`: mark}
     return s;
   }
   // Append-only per-transaction edit audit trail. Records who/when/what
@@ -810,6 +813,68 @@ export default function registerAccountingActions(registerLensAction) {
   function ensureList(map, userId) {
     if (!map.has(userId)) map.set(userId, []);
     return map.get(userId);
+  }
+  const dbR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  function dbSettings(s, userId) {
+    if (!s.daybookSettings) s.daybookSettings = new Map();
+    if (!s.daybookSettings.has(userId)) {
+      // Currency/tax start UNSET. The book never assumes USD, GBP, VAT or
+      // any locale — the user states them in Books, or amounts render plain.
+      s.daybookSettings.set(userId, { currency: null, taxLabel: null, bookName: null });
+    }
+    return s.daybookSettings.get(userId);
+  }
+  function dbLockedThrough(s, userId) {
+    if (!s.periods) s.periods = new Map();
+    let max = null;
+    for (const per of ensureList(s.periods, userId)) {
+      if (per.status === "closed" && (!max || per.throughDate > max)) max = per.throughDate;
+    }
+    return max;
+  }
+  function dbPeriodLockError(s, userId, date) {
+    const locked = dbLockedThrough(s, userId);
+    if (locked && date <= locked) return `period closed through ${locked} — posting into a locked period is refused; reopen with a reason or date the entry after ${locked}`;
+    return null;
+  }
+  // Shared balanced posting for Day Book actions. Refuses unbalanced,
+  // unknown/archived accounts and locked-period dates. Originals are
+  // never edited or deleted; corrections are reversing entries.
+  function dbPostEntry(s, userId, { date, memo, lines, source = "daybook", sourceId = null, reversalOf = null }) {
+    seedDefaultCoA(userId, s);
+    const lockErr = dbPeriodLockError(s, userId, date);
+    if (lockErr) return { ok: false, error: lockErr };
+    const coa = s.coa.get(userId);
+    let td = 0, tc = 0;
+    const normalized = [];
+    for (const l of lines || []) {
+      const acct = coa.get(String(l.accountId || ""));
+      if (!acct) return { ok: false, error: `unknown account: ${l.accountId}` };
+      if (acct.archived) return { ok: false, error: `account archived: ${acct.code} ${acct.name}` };
+      const debit = finiteOrNull(l.debit), credit = finiteOrNull(l.credit);
+      if (debit === null || credit === null || debit < 0 || credit < 0) return { ok: false, error: "debit/credit must be finite and >= 0" };
+      if ((debit > 0 && credit > 0) || (debit === 0 && credit === 0)) return { ok: false, error: "each line needs exactly one of debit or credit" };
+      td += debit; tc += credit;
+      normalized.push({ accountId: acct.id, debit: dbR2(debit), credit: dbR2(credit), memo: String(l.memo || "").slice(0, 120) });
+    }
+    if (normalized.length < 2) return { ok: false, error: "journal entry needs at least 2 lines" };
+    if (Math.abs(td - tc) > 0.01) return { ok: false, error: `unbalanced: debits ${td.toFixed(2)} != credits ${tc.toFixed(2)} (difference ${Math.abs(td - tc).toFixed(2)})` };
+    const seq = ensureSeq(s, userId);
+    const entry = {
+      id: nextId("je"), number: `JE-${String(seq.je).padStart(5, "0")}`,
+      date, memo: String(memo || "").slice(0, 200), citedDtuId: null,
+      source, sourceId: sourceId || null, reversalOf: reversalOf || null, reversedBy: null,
+      status: "posted", reconciledTxnId: null,
+      lines: normalized, totalDebit: dbR2(td), totalCredit: dbR2(tc), postedAt: nowIso(),
+    };
+    seq.je++;
+    ensureList(s.journal, userId).push(entry);
+    recordAudit(s, userId, {
+      action: reversalOf ? "je-reverse" : "je-post", entityType: "journal-entry", entityId: entry.id,
+      summary: `Posted ${entry.number} — ${normalized.length} lines, ${dbR2(td).toFixed(2)} balanced${reversalOf ? `, reversing ${reversalOf}` : ""}`,
+      after: { number: entry.number, date, memo: entry.memo, totalDebit: entry.totalDebit, totalCredit: entry.totalCredit, source, sourceId: entry.sourceId, reversalOf },
+    });
+    return { ok: true, entry };
   }
   function saveAccountingState() {
     if (typeof globalThis._concordSaveStateDebounced === "function") {
@@ -998,6 +1063,8 @@ function seedDefaultCoA(userId, s) {
     if (lines.length < 2) return { ok: false, error: "journal entry needs at least 2 lines" };
     const date = params.date ? calendarDateOrNull(params.date) : nowIso().slice(0, 10);
     if (!date) return { ok: false, error: "date must be a real date as YYYY-MM-DD" };
+    const lockErr = dbPeriodLockError(s, userId, date);
+    if (lockErr) return { ok: false, error: lockErr };
     const memo = String(params.memo || "").slice(0, 200);
     // Provenance. A journal entry posted from a lens (Finance posts its
     // ingested ledger rows here) carries the DTU it was built from so the
@@ -1030,6 +1097,7 @@ function seedDefaultCoA(userId, s) {
     for (const l of lines) {
       const accountId = String(l.accountId || "");
       if (!coa.has(accountId)) return { ok: false, error: `unknown account: ${accountId}` };
+      if (coa.get(accountId).archived) return { ok: false, error: `account archived: ${coa.get(accountId).code} ${coa.get(accountId).name}` };
       // Fail-CLOSED on poisoned numerics: a non-finite supplied amount
       // (Infinity from "1e999"/"Infinity", or NaN) is rejected outright so it
       // can never enter the persisted journal. `Inf - Inf` is NaN and the
@@ -1047,7 +1115,7 @@ function seedDefaultCoA(userId, s) {
     }
     // Balance guard — debits must equal credits (within 0.01 tolerance for floats).
     if (Math.abs(totalDebit - totalCredit) > 0.01) {
-      return { ok: false, error: `unbalanced: debits ${totalDebit.toFixed(2)} != credits ${totalCredit.toFixed(2)}` };
+      return { ok: false, error: `unbalanced: debits ${totalDebit.toFixed(2)} != credits ${totalCredit.toFixed(2)} (difference ${Math.abs(totalDebit - totalCredit).toFixed(2)})` };
     }
     if (!s.journal.has(userId)) s.journal.set(userId, []);
     if (!s.seq.has(userId)) s.seq.set(userId, { je: 1, inv: 1 });
@@ -1057,6 +1125,7 @@ function seedDefaultCoA(userId, s) {
       number: `JE-${String(seq.je).padStart(5, "0")}`,
       date, memo,
       citedDtuId, source, sourceId: sourceId || null,
+      reversalOf: null, reversedBy: null, status: "posted", reconciledTxnId: null,
       lines: normalized,
       totalDebit, totalCredit,
       postedAt: nowIso(),
@@ -1104,6 +1173,10 @@ function seedDefaultCoA(userId, s) {
           citedDtuId: e.citedDtuId || null,
           source: e.source || "accounting-workbench",
           sourceId: e.sourceId || null,
+          status: e.status || "posted",
+          reversalOf: e.reversalOf || null,
+          reversedBy: e.reversedBy || null,
+          reconciledTxnId: e.reconciledTxnId || null,
           dimensions: Array.isArray(e.dimensions) ? e.dimensions : [],
         });
       }
@@ -2169,35 +2242,66 @@ function seedDefaultCoA(userId, s) {
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = actId(ctx);
     const seq = ensureSeq(s, userId);
-    const rows = Array.isArray(params.txns) ? params.txns : [];
+    const rows = Array.isArray(params.txns) ? [...params.txns] : [];
     const description = String(params.description || "").trim();
-    const amount = Number(params.amount);
-    // Accept either bulk import or single-txn add.
-    let imported = [];
-    if (rows.length === 0 && description && Number.isFinite(amount) && amount !== 0) {
-      rows.push({ description, amount, date: params.date, bankRef: params.bankRef });
+    const singleManual = rows.length === 0 && !!description;
+    if (singleManual) {
+      rows.push({ description, amount: params.amount, date: params.date, bankRef: params.bankRef, externalId: params.externalId, currency: params.currency });
     }
-    for (const row of rows) {
+    if (rows.length === 0) return { ok: false, error: "no rows supplied to import" };
+    // Source is stated, never implied to be a live bank sync.
+    const source = String(params.source || "manual-import").slice(0, 40);
+    const list = ensureList(s.bankTxns, userId);
+    // A bank reference identifies the line across import routes: the same
+    // ref arriving as manual-import then statement-import is one line,
+    // never two. Ref-less bulk rows dedupe within their stated source.
+    const keyOf = (t) => {
+      const ref = t.externalId || t.bankRef || "";
+      const tail = `${t.date}|${Number(t.amount).toFixed(2)}|${String(t.description || "").trim().toLowerCase()}`;
+      return ref ? `ref|${ref}|${tail}` : (t.importKey || `${t.source || "manual-import"}||${tail}`);
+    };
+    const seen = new Set(list.map(keyOf));
+    const imported = [], rejected = [];
+    let deduped = 0;
+    rows.forEach((row, index) => {
       const desc = String(row.description || "").trim();
-      const amt = Number(row.amount);
-      if (!desc || !Number.isFinite(amt) || amt === 0) continue;
+      const amt = finiteOrNull(row.amount);
+      // Bulk/statement rows must carry their real date. A single manual
+      // add with no date is recorded as today and labelled as such.
+      const date = row.date ? calendarDateOrNull(row.date) : (singleManual ? nowIso().slice(0, 10) : null);
+      const dateAssumedToday = !row.date && singleManual;
+      if (!desc) { rejected.push({ index, reason: "description required" }); return; }
+      if (amt === null || amt === 0) { rejected.push({ index, reason: "amount must be a finite non-zero number" }); return; }
+      if (!date) { rejected.push({ index, reason: "date must be a real date as YYYY-MM-DD" }); return; }
+      const currency = row.currency ? String(row.currency).trim().toUpperCase() : (params.currency ? String(params.currency).trim().toUpperCase() : null);
+      if (currency && !/^[A-Z]{3}$/.test(currency)) { rejected.push({ index, reason: "currency must be a 3-letter ISO code" }); return; }
+      const bankRef = String(row.bankRef || "").slice(0, 80);
+      const externalId = row.externalId ? String(row.externalId).slice(0, 120) : null;
+      // Dedupe keyed imports (statement/bulk or any ref). A ref-less
+      // manual add may legitimately repeat (two coffees, same day).
+      const importKey = (externalId || bankRef)
+        ? `ref|${externalId || bankRef}|${date}|${amt.toFixed(2)}|${desc.toLowerCase()}`
+        : (!singleManual ? `${source}||${date}|${amt.toFixed(2)}|${desc.toLowerCase()}` : null);
+      if (importKey && seen.has(importKey)) { deduped++; return; }
+      if (importKey) seen.add(importKey);
       const txn = {
         id: nextId("btxn"),
         number: `BT-${String(seq.btxn).padStart(6, "0")}`,
-        date: String(row.date || nowIso().slice(0, 10)),
-        description: desc.slice(0, 200),
-        amount: amt,                              // negative = withdrawal, positive = deposit
-        bankRef: String(row.bankRef || ""),
-        accountId: null,                          // null = uncategorized
-        jeEntryId: null,
+        date, description: desc.slice(0, 200), amount: dbR2(amt),
+        bankRef, externalId, importKey, source, currency,
+        accountId: null, jeEntryId: null, matchedEntryId: null, status: "unmatched", dateAssumedToday,
         importedAt: nowIso(),
       };
       seq.btxn++;
-      ensureList(s.bankTxns, userId).push(txn);
+      list.push(txn);
       imported.push(txn);
-    }
+    });
+    if (imported.length) recordAudit(s, userId, {
+      action: "bank-feeds-import", entityType: "bank-txn", entityId: imported[0].id,
+      summary: `Imported ${imported.length} statement line(s) from ${source}; ${deduped} duplicate(s) skipped, ${rejected.length} rejected`,
+    });
     saveAccountingState();
-    return { ok: true, result: { imported, count: imported.length } };
+    return { ok: true, result: { imported, count: imported.length, deduped, rejected, source } };
     } catch (e) { return handlerFailure(e); }
 });
 
@@ -2213,6 +2317,9 @@ function seedDefaultCoA(userId, s) {
     const coa = s.coa.get(userId);
     if (!coa.has(accountId)) return { ok: false, error: "accountId invalid" };
     if (txn.accountId) return { ok: false, error: "txn already categorized" };
+    if (txn.matchedEntryId) return { ok: false, error: "txn already matched to a journal entry — unmatch before categorizing" };
+    const lockErr = dbPeriodLockError(s, userId, txn.date);
+    if (lockErr) return { ok: false, error: lockErr };
     const cashAcct = Array.from(coa.values()).find(a => a.code === "1000" && a.category === "asset");
     if (!cashAcct) return { ok: false, error: "cash account 1000 not found" };
     const seq = ensureSeq(s, userId);
@@ -2236,12 +2343,15 @@ function seedDefaultCoA(userId, s) {
           ],
       totalDebit: abs, totalCredit: abs,
       postedAt: nowIso(),
-      autoFrom: txn.id,
+      autoFrom: txn.id, source: "bank-feed", sourceId: txn.id,
+      reversalOf: null, reversedBy: null, status: "posted", reconciledTxnId: txn.id,
     };
     seq.je++;
     ensureList(s.journal, userId).push(entry);
     txn.accountId = accountId;
     txn.jeEntryId = entry.id;
+    txn.matchedEntryId = entry.id;
+    txn.status = "categorized";
     saveAccountingState();
     return { ok: true, result: { txn, entry } };
     } catch (e) { return handlerFailure(e); }
@@ -2254,14 +2364,29 @@ function seedDefaultCoA(userId, s) {
     if (!txn) return { ok: false, error: "txn not found" };
     if (!txn.accountId) return { ok: false, error: "txn already uncategorized" };
     const journal = ensureList(s.journal, userId);
-    if (txn.jeEntryId) {
-      const i = journal.findIndex(e => e.id === txn.jeEntryId);
-      if (i >= 0) journal.splice(i, 1);
+    const original = txn.jeEntryId ? journal.find(e => e.id === txn.jeEntryId) : null;
+    let reversal = null;
+    if (original) {
+      if (original.reversedBy) return { ok: false, error: "categorization entry already reversed" };
+      const date = params.date ? calendarDateOrNull(params.date) : nowIso().slice(0, 10);
+      if (!date) return { ok: false, error: "date must be a real date as YYYY-MM-DD" };
+      const r = dbPostEntry(s, userId, {
+        date, memo: `Reversal of ${original.number} — uncategorize ${txn.description}`.slice(0, 200),
+        lines: original.lines.map(l => ({ accountId: l.accountId, debit: l.credit, credit: l.debit, memo: l.memo })),
+        source: "bank-feed-uncategorize", sourceId: txn.id, reversalOf: original.id,
+      });
+      if (!r.ok) return r;
+      reversal = r.entry;
+      original.reversedBy = reversal.id;
+      original.status = "reversed";
     }
     txn.accountId = null;
     txn.jeEntryId = null;
+    txn.matchedEntryId = null;
+    txn.status = "unmatched";
+    txn.lastReversalId = reversal ? reversal.id : null;
     saveAccountingState();
-    return { ok: true, result: { txn } };
+    return { ok: true, result: { txn, reversal, originalKept: !!original } };
   });
 
   // ── AI-suggest a category for an uncategorized bank txn ────────
@@ -3607,9 +3732,13 @@ Output the single best account code:`;
 
   function getCurrencyState(s, userId) {
     if (!s.currencies.has(userId)) {
-      s.currencies.set(userId, { base: "USD", rates: {} });
+      // No default currency. Base is whatever the user stated in book
+      // settings (null until stated) — never an assumed USD/GBP.
+      s.currencies.set(userId, { base: dbSettings(s, userId).currency, rates: {} });
     }
-    return s.currencies.get(userId);
+    const cs = s.currencies.get(userId);
+    if (!cs.base) cs.base = dbSettings(s, userId).currency;
+    return cs;
   }
 
   registerLensAction("accounting", "currency-list", (ctx, _a, _p = {}) => {
@@ -3633,6 +3762,7 @@ Output the single best account code:`;
     if (!/^[A-Z]{3}$/.test(code)) return { ok: false, error: "base must be a 3-letter ISO currency code" };
     const cs = getCurrencyState(s, userId);
     cs.base = code;
+    dbSettings(s, userId).currency = code;
     saveAccountingState();
     return { ok: true, result: { base: cs.base } };
   });
@@ -3641,6 +3771,7 @@ Output the single best account code:`;
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = actId(ctx);
     const cs = getCurrencyState(s, userId);
+    if (!cs.base) return { ok: false, error: "set your book currency first — Concord does not assume one" };
     const symbols = Array.isArray(params.symbols)
       ? params.symbols.map(x => String(x).toUpperCase()).filter(x => /^[A-Z]{3}$/.test(x))
       : [];
@@ -3675,6 +3806,7 @@ Output the single best account code:`;
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = actId(ctx);
     const cs = getCurrencyState(s, userId);
+    if (!cs.base) return { ok: false, error: "set your book currency first — Concord does not assume one" };
     // positions: [{ accountId?, label, currency, foreignBalance, bookedRate }]
     const positions = Array.isArray(params.positions) ? params.positions : [];
     if (!positions.length) return { ok: false, error: "positions array required (foreign-currency balances to revalue)" };
@@ -4417,4 +4549,464 @@ Output the single best account code:`;
     };
     } catch (e) { return handlerFailure(e); }
 });
+
+  // ── Day Book (Accounting redesign) ─────────────────────────────────
+  // Records / reconcile / reports only. No payments, fees, filing or
+  // advice. Posted entries are immutable: corrections reverse, originals
+  // stay. Suggestions never match themselves — a person confirms.
+
+  registerLensAction("accounting", "book-settings-get", (ctx, _a, _p = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const settings = dbSettings(s, actId(ctx));
+    return { ok: true, result: { settings, lockedThrough: dbLockedThrough(s, actId(ctx)) } };
+  });
+
+  registerLensAction("accounting", "book-settings-set", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const settings = dbSettings(s, userId);
+    if (params.currency !== undefined) {
+      if (params.currency === null || params.currency === "") settings.currency = null;
+      else {
+        const code = String(params.currency).trim().toUpperCase();
+        if (!/^[A-Z]{3}$/.test(code)) return { ok: false, error: "currency must be a 3-letter ISO code" };
+        settings.currency = code;
+        if (!s.currencies) s.currencies = new Map();
+        const cs = s.currencies.get(userId) || { base: null, rates: {} };
+        cs.base = code; s.currencies.set(userId, cs);
+      }
+    }
+    if (params.taxLabel !== undefined) settings.taxLabel = params.taxLabel ? String(params.taxLabel).trim().slice(0, 60) : null;
+    if (params.bookName !== undefined) settings.bookName = params.bookName ? String(params.bookName).trim().slice(0, 80) : null;
+    recordAudit(s, userId, { action: "book-settings-set", entityType: "book", entityId: userId, summary: `Book settings: currency ${settings.currency || "unset"}, tax label ${settings.taxLabel || "unset"}` });
+    saveAccountingState();
+    return { ok: true, result: { settings } };
+  });
+
+  registerLensAction("accounting", "je-edit", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const entry = ensureList(s.journal, actId(ctx)).find(e => e.id === String(params.entryId || ""));
+    if (!entry) return { ok: false, error: "journal entry not found" };
+    return { ok: false, error: `posted entry ${entry.number} cannot be edited — post a reversing correction (je-reverse) and a new entry; the original stays in the book` };
+  });
+  registerLensAction("accounting", "je-delete", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const entry = ensureList(s.journal, actId(ctx)).find(e => e.id === String(params.entryId || ""));
+    if (!entry) return { ok: false, error: "journal entry not found" };
+    return { ok: false, error: `posted entry ${entry.number} cannot be deleted — post a reversing correction (je-reverse); the original stays in the book` };
+  });
+
+  registerLensAction("accounting", "je-reverse", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const original = ensureList(s.journal, userId).find(e => e.id === String(params.entryId || ""));
+    if (!original) return { ok: false, error: "journal entry not found" };
+    if (original.reversedBy) return { ok: false, error: `${original.number} was already reversed by ${original.reversedBy}` };
+    const reason = String(params.reason || "").trim();
+    if (!reason) return { ok: false, error: "reason required — a correction states why" };
+    const date = params.date ? calendarDateOrNull(params.date) : nowIso().slice(0, 10);
+    if (!date) return { ok: false, error: "date must be a real date as YYYY-MM-DD" };
+    const r = dbPostEntry(s, userId, {
+      date, memo: `Reversal of ${original.number} — ${reason}`.slice(0, 200),
+      lines: original.lines.map(l => ({ accountId: l.accountId, debit: l.credit, credit: l.debit, memo: l.memo })),
+      source: "daybook-reversal", sourceId: original.id, reversalOf: original.id,
+    });
+    if (!r.ok) return r;
+    original.reversedBy = r.entry.id;
+    original.status = "reversed";
+    saveAccountingState();
+    return { ok: true, result: { entry: r.entry, original } };
+  });
+
+  registerLensAction("accounting", "period-list", (ctx, _a, _p = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    if (!s.periods) s.periods = new Map();
+    return { ok: true, result: { periods: ensureList(s.periods, userId).slice().sort((a, b) => b.throughDate.localeCompare(a.throughDate)), lockedThrough: dbLockedThrough(s, userId) } };
+  });
+  registerLensAction("accounting", "period-close", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const throughDate = calendarDateOrNull(params.throughDate);
+    if (!throughDate) return { ok: false, error: "throughDate must be a real date as YYYY-MM-DD" };
+    if (!s.periods) s.periods = new Map();
+    const periods = ensureList(s.periods, userId);
+    if (periods.some(p => p.throughDate === throughDate && p.status === "closed")) return { ok: false, error: `period through ${throughDate} is already closed` };
+    const entriesInPeriod = ensureList(s.journal, userId).filter(e => e.date <= throughDate).length;
+    const period = { id: nextId("per"), throughDate, status: "closed", note: String(params.note || "").slice(0, 200), entriesInPeriod, closedAt: nowIso(), closedBy: userId, reopenedAt: null, reopenReason: null };
+    periods.push(period);
+    recordAudit(s, userId, { action: "period-close", entityType: "period", entityId: period.id, summary: `Closed period through ${throughDate} (${entriesInPeriod} entries in book to that date)` });
+    saveAccountingState();
+    return { ok: true, result: { period, lockedThrough: dbLockedThrough(s, userId) } };
+  });
+  registerLensAction("accounting", "period-reopen", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const reason = String(params.reason || "").trim();
+    if (!reason) return { ok: false, error: "reason required to reopen a closed period" };
+    if (!s.periods) s.periods = new Map();
+    const period = ensureList(s.periods, userId).find(p => p.throughDate === String(params.throughDate || "") && p.status === "closed");
+    if (!period) return { ok: false, error: "closed period not found" };
+    period.status = "reopened";
+    period.reopenedAt = nowIso();
+    period.reopenReason = reason.slice(0, 200);
+    recordAudit(s, userId, { action: "period-reopen", entityType: "period", entityId: period.id, summary: `Reopened period through ${period.throughDate}: ${reason}`.slice(0, 240) });
+    saveAccountingState();
+    return { ok: true, result: { period, lockedThrough: dbLockedThrough(s, userId) } };
+  });
+
+  // Reconcile: statement lines (bankTxns) vs cash lines of posted entries.
+  // Suggest-only matching on exact amount + sign + date proximity; a
+  // person confirms. One state per item: unmatched | matched | categorized.
+  function dbCashLineForEntry(s, userId, entry) {
+    seedDefaultCoA(userId, s);
+    const coa = s.coa.get(userId);
+    for (const l of entry.lines) {
+      const acct = coa.get(l.accountId);
+      if (acct && isCashAccount(acct)) {
+        return { accountId: l.accountId, signed: dbR2(l.debit - l.credit) };
+      }
+    }
+    return null;
+  }
+  function dbReconcileProgress(s, userId) {
+    const txns = ensureList(s.bankTxns, userId);
+    const matched = txns.filter(t => t.matchedEntryId).length;
+    return { matched, unmatched: txns.length - matched, total: txns.length, pct: txns.length ? dbR2((matched / txns.length) * 100) : null };
+  }
+  registerLensAction("accounting", "reconcile-suggest", (ctx, _a, _p = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    seedDefaultCoA(userId, s);
+    const txns = ensureList(s.bankTxns, userId).filter(t => !t.matchedEntryId && !t.accountId);
+    const journal = ensureList(s.journal, userId).filter(e => !e.reconciledTxnId && !e.reversalOf);
+    const suggestions = [];
+    const usedEntries = new Set();
+    for (const txn of txns) {
+      const candidates = [];
+      for (const entry of journal) {
+        if (usedEntries.has(entry.id)) continue;
+        const cash = dbCashLineForEntry(s, userId, entry);
+        if (!cash) continue;
+        if (dbR2(cash.signed) !== dbR2(txn.amount)) continue; // exact amount + sign only
+        const days = Math.abs((Date.parse(txn.date) - Date.parse(entry.date)) / 86400000);
+        if (!Number.isFinite(days) || days > 14) continue;
+        const descTokens = String(txn.description).toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 3);
+        const memo = String(entry.memo || "").toLowerCase();
+        const tokenHits = descTokens.filter(t => memo.includes(t)).length;
+        candidates.push({ txnId: txn.id, entryId: entry.id, entryNumber: entry.number, amount: txn.amount, txnDate: txn.date, entryDate: entry.date, daysApart: Math.round(days), basis: `exact amount and sign; ${Math.round(days)} day(s) apart${tokenHits ? `; ${tokenHits} description word(s) in entry memo` : ""}`, score: 100 - Math.round(days) * 2 + tokenHits * 5 });
+      }
+      candidates.sort((a, b) => b.score - a.score);
+      if (candidates.length) { suggestions.push(candidates[0]); usedEntries.add(candidates[0].entryId); }
+    }
+    return { ok: true, result: { suggestions, progress: dbReconcileProgress(s, userId), note: "Suggestions only — nothing is matched until you confirm." } };
+  });
+  registerLensAction("accounting", "reconcile-confirm", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const txn = ensureList(s.bankTxns, userId).find(t => t.id === String(params.txnId || ""));
+    if (!txn) return { ok: false, error: "statement line not found" };
+    if (txn.matchedEntryId || txn.accountId) return { ok: false, error: "statement line already matched/categorized — one state only" };
+    const entry = ensureList(s.journal, userId).find(e => e.id === String(params.entryId || ""));
+    if (!entry) return { ok: false, error: "journal entry not found" };
+    if (entry.reconciledTxnId) return { ok: false, error: `${entry.number} is already reconciled to another statement line` };
+    const cash = dbCashLineForEntry(s, userId, entry);
+    if (!cash) return { ok: false, error: `${entry.number} has no cash-account line to reconcile` };
+    if (dbR2(cash.signed) !== dbR2(txn.amount)) return { ok: false, error: `amount mismatch: statement ${dbR2(txn.amount).toFixed(2)} vs entry cash line ${dbR2(cash.signed).toFixed(2)} — refused` };
+    txn.matchedEntryId = entry.id;
+    txn.status = "matched";
+    txn.matchedAt = nowIso();
+    entry.reconciledTxnId = txn.id;
+    recordAudit(s, userId, { action: "reconcile-confirm", entityType: "bank-txn", entityId: txn.id, summary: `Matched statement line ${txn.number || txn.id} to ${entry.number} (${dbR2(txn.amount).toFixed(2)}) — confirmed by user` });
+    saveAccountingState();
+    return { ok: true, result: { txn, entry, progress: dbReconcileProgress(s, userId) } };
+  });
+  registerLensAction("accounting", "reconcile-unmatch", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const txn = ensureList(s.bankTxns, userId).find(t => t.id === String(params.txnId || ""));
+    if (!txn) return { ok: false, error: "statement line not found" };
+    if (!txn.matchedEntryId) return { ok: false, error: "statement line is not matched" };
+    if (txn.accountId) return { ok: false, error: "categorized lines unmatch by uncategorizing (reversing entry), not here" };
+    const entry = ensureList(s.journal, userId).find(e => e.id === txn.matchedEntryId);
+    if (entry) entry.reconciledTxnId = null;
+    txn.matchedEntryId = null;
+    txn.status = "unmatched";
+    txn.matchedAt = null;
+    recordAudit(s, userId, { action: "reconcile-unmatch", entityType: "bank-txn", entityId: txn.id, summary: `Unmatched statement line ${txn.number || txn.id}` });
+    saveAccountingState();
+    return { ok: true, result: { txn, progress: dbReconcileProgress(s, userId) } };
+  });
+
+  registerLensAction("accounting", "reports-summary", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    seedDefaultCoA(userId, s);
+    const today = nowIso().slice(0, 10);
+    const start = params.start ? calendarDateOrNull(params.start) : `${today.slice(0, 4)}-01-01`;
+    const end = params.end ? calendarDateOrNull(params.end) : today;
+    if (!start || !end || end < start) return { ok: false, error: "start/end must be real dates with end >= start" };
+    const coa = s.coa.get(userId);
+    const cashIds = new Set(Array.from(coa.values()).filter(isCashAccount).map(a => a.id));
+    let openingCash = 0, moneyIn = 0, moneyOut = 0, revenue = 0, cogs = 0, expenses = 0, entryCount = 0;
+    const byAccount = new Map();
+    for (const e of ensureList(s.journal, userId)) {
+      for (const l of e.lines) {
+        if (cashIds.has(l.accountId)) {
+          if (e.date < start) openingCash += l.debit - l.credit;
+          else if (e.date <= end) { moneyIn += l.debit; moneyOut += l.credit; }
+        }
+        if (e.date < start || e.date > end) continue;
+        const acct = coa.get(l.accountId);
+        if (!acct) continue;
+        const cur = byAccount.get(acct.id) || { id: acct.id, code: acct.code, name: acct.name, category: acct.category, debit: 0, credit: 0 };
+        cur.debit += l.debit; cur.credit += l.credit;
+        byAccount.set(acct.id, cur);
+        if (acct.category === "revenue") revenue += l.credit - l.debit;
+        else if (acct.category === "cogs") cogs += l.debit - l.credit;
+        else if (acct.category === "expense") expenses += l.debit - l.credit;
+      }
+      if (e.date >= start && e.date <= end) entryCount++;
+    }
+    const whatsLeft = dbR2(moneyIn - moneyOut);
+    const grossProfit = dbR2(revenue - cogs);
+    const netIncome = dbR2(grossProfit - expenses);
+    return { ok: true, result: {
+      period: { start, end }, currency: dbSettings(s, userId).currency,
+      openingCash: dbR2(openingCash), moneyIn: dbR2(moneyIn), moneyOut: dbR2(moneyOut),
+      whatsLeft, closingCash: dbR2(openingCash + whatsLeft),
+      revenue: dbR2(revenue), cogs: dbR2(cogs), expenses: dbR2(expenses), grossProfit, netIncome,
+      expensePctOfRevenue: revenue > 0 ? dbR2((expenses / revenue) * 100) : null,
+      netMarginPct: revenue > 0 ? dbR2((netIncome / revenue) * 100) : null,
+      entryCount,
+      lines: Array.from(byAccount.values()).map(l => ({ ...l, debit: dbR2(l.debit), credit: dbR2(l.credit), balance: dbR2(l.debit - l.credit) })).sort((a, b) => a.code.localeCompare(b.code)),
+      basis: "Computed from posted journal entries only. Money in/out are cash-account lines; reversals count in the period they are dated. Percentages are null when revenue is not positive — never invented.",
+    } };
+  });
+
+  function dbTaxPack(s, userId, year) {
+    const start = `${year}-01-01`, end = `${year}-12-31`;
+    const journal = ensureList(s.journal, userId).filter(e => e.date >= start && e.date <= end);
+    const invoices = ensureList(s.invoices, userId).filter(i => String(i.createdAt || i.issueDate || "").slice(0, 10) >= start && String(i.createdAt || i.issueDate || "").slice(0, 10) <= end);
+    const bills = ensureList(s.bills, userId).filter(b => String(b.issueDate || b.createdAt || "").slice(0, 10) >= start && String(b.issueDate || b.createdAt || "").slice(0, 10) <= end);
+    const expenses = ensureList(s.expenses, userId).filter(x => String(x.date || "").slice(0, 10) >= start && String(x.date || "").slice(0, 10) <= end);
+    const taxCodes = ensureList(s.taxCodes, userId);
+    const vendors1099 = ensureList(s.vendors, userId).filter(v => v.is1099);
+    const payRuns = ensureList(s.payRuns, userId).filter(r => String(r.payDate || r.periodEnd || "").slice(0, 4) === String(year));
+    const bankTxns = ensureList(s.bankTxns, userId).filter(t => t.date >= start && t.date <= end);
+    const reconciled = bankTxns.filter(t => t.matchedEntryId).length;
+    let salesTaxPayable = 0;
+    seedDefaultCoA(userId, s);
+    const taxAcct = Array.from(s.coa.get(userId).values()).find(a => a.code === "2100");
+    if (taxAcct) for (const e of ensureList(s.journal, userId)) if (e.date <= end) for (const l of e.lines) if (l.accountId === taxAcct.id) salesTaxPayable += l.credit - l.debit;
+    if (!s.taxPackMarks) s.taxPackMarks = new Map();
+    if (!s.taxPackMarks.has(userId)) s.taxPackMarks.set(userId, {});
+    const marks = s.taxPackMarks.get(userId);
+    const item = (key, label, count, detail) => {
+      const mark = marks[`${year}:${key}`];
+      return { key, label, count, detail, status: mark?.status || (count > 0 ? "gathered" : "missing"), note: mark?.note || null, markedAt: mark?.markedAt || null };
+    };
+    const settings = dbSettings(s, userId);
+    const items = [
+      item("journal", "Journal entries for the year", journal.length, `${journal.length} posted entr${journal.length === 1 ? "y" : "ies"} dated in ${year}`),
+      item("invoices", "Sales invoices issued", invoices.length, `${invoices.length} invoice record(s) in ${year}`),
+      item("bills", "Bills received", bills.length, `${bills.length} bill record(s) in ${year}`),
+      item("expenses", "Expense records", expenses.length, `${expenses.length} expense record(s) in ${year}`),
+      item("receipts", "Receipts / supporting documents", 0, "Mark gathered when your receipt folder for the year is complete — Concord cannot see files you have not added"),
+      item("bank", "Statement lines reconciled", reconciled, bankTxns.length ? `${reconciled} of ${bankTxns.length} statement line(s) matched in ${year}` : `No statement lines imported for ${year}`),
+      item("tax-codes", settings.taxLabel ? `${settings.taxLabel} codes you defined` : "Tax codes you defined", taxCodes.length, taxCodes.length ? taxCodes.map(t => `${t.name} ${t.rate}%`).join(", ") : "No tax codes defined — Concord assumes no tax regime"),
+      item("1099", "1099 vendor records", vendors1099.length, `${vendors1099.length} vendor(s) flagged 1099`),
+      item("payroll", "Payroll runs", payRuns.length, `${payRuns.length} pay run(s) in ${year}`),
+    ];
+    return {
+      year, currency: settings.currency, taxLabel: settings.taxLabel,
+      items,
+      gathered: items.filter(i => i.status === "gathered").length,
+      missing: items.filter(i => i.status === "missing").length,
+      recordedSalesTaxPayable: dbR2(salesTaxPayable),
+      disclaimer: "A gathered/missing checklist from your own records — not tax filing, not tax advice, and not an estimate of tax owed. Recorded sales-tax payable is the journal balance of account 2100 only.",
+    };
+  }
+  registerLensAction("accounting", "tax-pack", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const year = Number(params.year) || new Date().getUTCFullYear();
+    if (!Number.isInteger(year) || year < 1900 || year > 2200) return { ok: false, error: "year invalid" };
+    return { ok: true, result: dbTaxPack(s, actId(ctx), year) };
+  });
+  registerLensAction("accounting", "tax-pack-mark", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const year = Number(params.year) || new Date().getUTCFullYear();
+    const key = String(params.key || "");
+    const status = String(params.status || "");
+    if (!["gathered", "missing"].includes(status)) return { ok: false, error: "status must be gathered or missing" };
+    const pack = dbTaxPack(s, userId, year);
+    if (!pack.items.some(i => i.key === key)) return { ok: false, error: "unknown tax pack item" };
+    if (!s.taxPackMarks) s.taxPackMarks = new Map();
+    if (!s.taxPackMarks.has(userId)) s.taxPackMarks.set(userId, {});
+    s.taxPackMarks.get(userId)[`${year}:${key}`] = { status, note: String(params.note || "").slice(0, 200) || null, markedAt: nowIso() };
+    recordAudit(s, userId, { action: "tax-pack-mark", entityType: "tax-pack", entityId: `${year}:${key}`, summary: `Tax pack ${year} ${key} marked ${status} by user` });
+    saveAccountingState();
+    return { ok: true, result: dbTaxPack(s, userId, year) };
+  });
+
+  // Finance → Accounting import. Reads current-main Finance ledger records
+  // (STATE.financeLens.ledger); Plaid-linked records from PR #3368 land in
+  // the same ledger shape, so this stays compatible when that merges.
+  function dbFinancePending(s, userId) {
+    const STATE = globalThis._concordSTATE;
+    const ledgerMap = STATE?.financeLens?.ledger;
+    const ledger = ledgerMap instanceof Map ? (ledgerMap.get(userId) || []) : [];
+    const importedIds = new Set(ensureList(s.journal, userId).filter(e => e.source === "finance-transaction").map(e => e.sourceId));
+    const pending = [], alreadyImported = [];
+    for (const t of ledger) {
+      const row = { id: t.id, externalId: t.externalId || null, date: String(t.date || "").slice(0, 10), description: String(t.description || ""), amount: dbR2(t.amount), category: String(t.category || "Uncategorized"), source: t.source || "finance", currency: t.currency || null, accountId: t.accountId || null };
+      if (importedIds.has(t.id)) alreadyImported.push(row); else pending.push(row);
+    }
+    pending.sort((a, b) => b.date.localeCompare(a.date));
+    return { pending, alreadyImportedCount: alreadyImported.length };
+  }
+  registerLensAction("accounting", "finance-import-preview", (ctx, _a, _p = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    const { pending, alreadyImportedCount } = dbFinancePending(s, userId);
+    const categories = [...new Set(pending.map(t => t.category))].sort();
+    return { ok: true, result: { pending, categories, alreadyImportedCount, note: "Preview only. Import posts one balanced journal entry per transaction, mapped by category you confirm. Already-imported transactions are never posted twice." } };
+  });
+  registerLensAction("accounting", "finance-import", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    seedDefaultCoA(userId, s);
+    const cashAccountId = String(params.cashAccountId || "acct_1000");
+    const coa = s.coa.get(userId);
+    if (!coa.has(cashAccountId)) return { ok: false, error: "cashAccountId invalid" };
+    const mapping = params.mapping && typeof params.mapping === "object" ? params.mapping : {};
+    const wanted = Array.isArray(params.transactionIds) && params.transactionIds.length ? new Set(params.transactionIds.map(String)) : null;
+    const { pending, alreadyImportedCount } = dbFinancePending(s, userId);
+    const bookCurrency = dbSettings(s, userId).currency;
+    let imported = 0, deduped = 0;
+    const skipped = [], entries = [];
+    // Count already-imported among wanted as deduped.
+    if (wanted) {
+      const importedIds = new Set(ensureList(s.journal, userId).filter(e => e.source === "finance-transaction").map(e => e.sourceId));
+      for (const id of wanted) if (importedIds.has(id)) deduped++;
+    }
+    for (const t of pending) {
+      if (wanted && !wanted.has(t.id)) continue;
+      const accountId = mapping[t.category] ? String(mapping[t.category]) : null;
+      if (!accountId || !coa.has(accountId)) { skipped.push({ id: t.id, category: t.category, reason: "category not mapped to an account — not guessed" }); continue; }
+      if (!calendarDateOrNull(t.date)) { skipped.push({ id: t.id, reason: "transaction date is not a real date" }); continue; }
+      if (!t.amount) { skipped.push({ id: t.id, reason: "zero amount" }); continue; }
+      if (t.currency && bookCurrency && t.currency !== bookCurrency) { skipped.push({ id: t.id, reason: `currency ${t.currency} differs from book currency ${bookCurrency}` }); continue; }
+      const abs = Math.abs(t.amount);
+      const lines = t.amount > 0
+        ? [{ accountId: cashAccountId, debit: abs, credit: 0, memo: t.description }, { accountId, debit: 0, credit: abs, memo: t.category }]
+        : [{ accountId, debit: abs, credit: 0, memo: t.category }, { accountId: cashAccountId, debit: 0, credit: abs, memo: t.description }];
+      const r = dbPostEntry(s, userId, { date: t.date, memo: `Finance · ${t.description}`.slice(0, 200), lines, source: "finance-transaction", sourceId: t.id });
+      if (!r.ok) { skipped.push({ id: t.id, reason: r.error }); continue; }
+      imported++; entries.push(r.entry);
+    }
+    if (!wanted) deduped = alreadyImportedCount;
+    saveAccountingState();
+    return { ok: true, result: { imported, deduped, skipped, entries } };
+  });
+
+  // Trades → Accounting: invoice recognition + recorded payment, once each.
+  function dbTradesInvoices(userId) {
+    const STATE = globalThis._concordSTATE;
+    const map = STATE?.tradesLens?.invoices;
+    return map instanceof Map ? (map.get(userId) || []) : [];
+  }
+  function dbTradesPending(s, userId) {
+    const journal = ensureList(s.journal, userId);
+    const recognized = new Set(journal.filter(e => e.source === "trades-invoice").map(e => e.sourceId));
+    const payments = new Set(journal.filter(e => e.source === "trades-invoice-payment").map(e => e.sourceId));
+    return dbTradesInvoices(userId).map(inv => ({
+      id: inv.id, number: inv.number || inv.id, customerName: inv.customerName || "",
+      subtotal: dbR2(inv.subtotal ?? (Number(inv.total || 0) - Number(inv.tax || 0))),
+      tax: dbR2(inv.tax || 0), total: dbR2(inv.total || 0), amountPaid: dbR2(inv.amountPaid || 0),
+      status: inv.status || "unpaid", date: String(inv.createdAt || inv.issueDate || "").slice(0, 10),
+      recognized: recognized.has(inv.id), paymentRecorded: payments.has(inv.id),
+    }));
+  }
+  registerLensAction("accounting", "trades-invoice-import-preview", (ctx, _a, _p = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const all = dbTradesPending(s, actId(ctx));
+    const pending = all.filter(i => !i.recognized || (i.amountPaid > 0 && !i.paymentRecorded));
+    return { ok: true, result: { pending, total: all.length, note: "Preview only. Import recognises Dr Accounts Receivable / Cr Sales Revenue (+ Cr Sales Tax Payable for recorded tax), and a separate cash entry for amount already recorded paid in Trades. Each posts once." } };
+  });
+  registerLensAction("accounting", "trades-invoice-import", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    seedDefaultCoA(userId, s);
+    const wanted = Array.isArray(params.invoiceIds) && params.invoiceIds.length ? new Set(params.invoiceIds.map(String)) : null;
+    let imported = 0, deduped = 0;
+    const skipped = [], entries = [];
+    for (const inv of dbTradesPending(s, userId)) {
+      if (wanted && !wanted.has(inv.id)) continue;
+      if (!(inv.total > 0)) { skipped.push({ id: inv.id, reason: "invoice total is not positive" }); continue; }
+      if (!calendarDateOrNull(inv.date)) { skipped.push({ id: inv.id, reason: "invoice date is not a real date" }); continue; }
+      let didWork = false;
+      if (!inv.recognized) {
+        const lines = [{ accountId: "acct_1100", debit: inv.total, credit: 0, memo: `${inv.number} ${inv.customerName}`.slice(0, 120) },
+          { accountId: "acct_4000", debit: 0, credit: inv.subtotal, memo: "Sales revenue" }];
+        if (inv.tax > 0) lines.push({ accountId: "acct_2100", debit: 0, credit: inv.tax, memo: "Recorded tax on invoice" });
+        // Guard: subtotal + tax must equal total within a cent, else refuse
+        // rather than plug the difference somewhere invented.
+        if (Math.abs(inv.subtotal + inv.tax - inv.total) > 0.01) { skipped.push({ id: inv.id, reason: `subtotal + tax (${dbR2(inv.subtotal + inv.tax)}) does not equal total (${inv.total})` }); continue; }
+        const r = dbPostEntry(s, userId, { date: inv.date, memo: `Trades invoice ${inv.number} — ${inv.customerName}`.slice(0, 200), lines, source: "trades-invoice", sourceId: inv.id });
+        if (!r.ok) { skipped.push({ id: inv.id, reason: r.error }); continue; }
+        entries.push(r.entry); didWork = true;
+      }
+      if (inv.amountPaid > 0 && !inv.paymentRecorded) {
+        const paid = Math.min(inv.amountPaid, inv.total);
+        const r = dbPostEntry(s, userId, { date: inv.date, memo: `Trades invoice ${inv.number} — recorded payment`.slice(0, 200),
+          lines: [{ accountId: "acct_1000", debit: paid, credit: 0, memo: "Recorded paid in Trades" }, { accountId: "acct_1100", debit: 0, credit: paid, memo: "Receivable collected" }],
+          source: "trades-invoice-payment", sourceId: inv.id });
+        if (!r.ok) { skipped.push({ id: inv.id, reason: r.error }); continue; }
+        entries.push(r.entry); didWork = true;
+      }
+      if (didWork) imported++; else deduped++;
+    }
+    saveAccountingState();
+    return { ok: true, result: { imported, deduped, skipped, entries } };
+  });
+
+  registerLensAction("accounting", "daybook-overview", (ctx, _a, params = {}) => {
+    const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = actId(ctx);
+    seedDefaultCoA(userId, s);
+    const coa = s.coa.get(userId);
+    const journal = ensureList(s.journal, userId);
+    const balances = new Map();
+    for (const e of journal) for (const l of e.lines) balances.set(l.accountId, (balances.get(l.accountId) || 0) + l.debit - l.credit);
+    const accounts = Array.from(coa.values()).sort((a, b) => a.code.localeCompare(b.code)).map(a => ({
+      ...a, balance: dbR2(balances.get(a.id) || 0),
+      normalBalance: dbR2((COA_CATEGORIES[a.category]?.normal === "credit" ? -1 : 1) * (balances.get(a.id) || 0)),
+    }));
+    const enrich = (e) => ({ ...e, lines: e.lines.map(l => ({ ...l, accountCode: coa.get(l.accountId)?.code || "?", accountName: coa.get(l.accountId)?.name || l.accountId, category: coa.get(l.accountId)?.category || null })) });
+    const entries = journal.slice().sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number)).slice(0, 200).map(enrich);
+    const today = nowIso().slice(0, 10);
+    const start = params.start && calendarDateOrNull(params.start) ? params.start : `${today.slice(0, 4)}-01-01`;
+    const end = params.end && calendarDateOrNull(params.end) ? params.end : today;
+    const year = Number(params.year) || Number(today.slice(0, 4));
+    return { ok: true, result: {
+      settings: dbSettings(s, userId),
+      lockedThrough: dbLockedThrough(s, userId),
+      periods: ensureList(s.periods || new Map(), userId),
+      accounts, categories: COA_CATEGORIES,
+      entries, entryTotal: journal.length,
+      bankTxns: ensureList(s.bankTxns, userId).slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 200),
+      reconcile: dbReconcileProgress(s, userId),
+      invoices: ensureList(s.invoices, userId).slice(-50).reverse(),
+      bills: ensureList(s.bills, userId).slice(-50).reverse(),
+      expenses: ensureList(s.expenses, userId).slice(-50).reverse(),
+      taxCodes: ensureList(s.taxCodes, userId),
+      audit: ensureList(s.auditLog || new Map(), userId).slice(-50).reverse(),
+      financePending: dbFinancePending(s, userId).pending.length,
+      tradesPending: dbTradesPending(s, userId).filter(i => !i.recognized || (i.amountPaid > 0 && !i.paymentRecorded)).length,
+      period: { start, end }, year,
+    } };
+  });
+
 };

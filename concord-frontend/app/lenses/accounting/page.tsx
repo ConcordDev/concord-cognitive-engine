@@ -1,153 +1,81 @@
 'use client';
 
+/**
+ * Accounting — The Day Book (approved 2026-12-22, Tier 2 #3).
+ * Primary surface: Books · Entries · Reconcile · Reports · Tax Pack
+ * over the one server-authoritative chart of accounts + journal.
+ * Records / reconcile / reports only — no payments, fees, filing or
+ * advice; money stays off. Posted entries never edit or delete.
+ * Previous books tools remain collapsed below on the same journal.
+ * The platform CC wallet strip was removed: a different concept from
+ * the books' cash, it read as a balance here.
+ */
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api/client';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
-import { Calculator } from 'lucide-react';
-import { useRealtimeLens } from '@/hooks/useRealtimeLens';
-import { LiveIndicator } from '@/components/lens/LiveIndicator';
-import { RealtimeDataPanel } from '@/components/lens/RealtimeDataPanel';
-import IndicatorChart, { type IndicatorPayload } from '@/components/lens/IndicatorChart';
-import AccountingWorkbench from '@/components/accounting/AccountingWorkbench';
+import { Calculator, ChevronDown } from 'lucide-react';
+import DayBook, { type DayBookRoom } from '@/components/accounting/DayBook';
 import { BooksSection } from '@/components/accounting/BooksSection';
-import type { BooksNav } from '@/components/accounting/BooksShell';
-import { CategoryRulesPanel } from '@/components/accounting/CategoryRulesPanel';
-import { PipingProvider } from '@/components/panel-polish';
-
-/* ------------------------------------------------------------------ */
-/*  Accounting & Finance lens                                          */
-/*                                                                      */
-/*  This lens is a real double-entry books engine (QuickBooks Online / *
- *  Xero-class parity — chart of accounts, journal, bills, invoices,   *
- *  vendors, customers, payroll, budgets, tax, bank-feed AI            *
- *  categorization, purchase orders, 1099/W-2 e-file). All of it is    *
- *  server-authoritative: every macro reads/writes a persistent        *
- *  per-user CoA + journal (`server/domains/accounting.js`), not a     *
- *  client-editable sandbox.                                           *
- *                                                                      *
- *  BooksSection is the primary surface (sidebar-nav "books" shell —   *
- *  dashboard / banking / invoices / bills / customers / vendors /     *
- *  reports). AccountingWorkbench is a companion drawer for the raw    *
- *  CoA / journal-entry / ledger / balance-sheet / AR-aging power-user *
- *  flows. A prior generation of this page duplicated all of this      *
- *  behind a disconnected generic-artifact CRUD sandbox (client-typed  *
- *  "Account"/"Transaction"/"Invoice" records with no relationship to  *
- *  the real ledger) whose "Server-Computed Trial Balance" button      *
- *  always returned an empty, trivially-balanced report because it     *
- *  ran the trialBalance macro against a mismatched artifact shape —   *
- *  a phantom-success bug, not a working feature. That system has been *
- *  removed; this page now has exactly one book of record.             */
-/* ------------------------------------------------------------------ */
+import AccountingWorkbench from '@/components/accounting/AccountingWorkbench';
 
 export default function AccountingLensPage() {
   useLensNav('accounting');
-  const { latestData: realtimeData, isLive, lastUpdated, insights } = useRealtimeLens('accounting');
-
-  // Wallet balance — the platform CC wallet, a distinct concept from the
-  // books' own "cash on hand" (fed by /api/economy/balance vs the real
-  // dashboard-summary macro inside BooksSection).
-  const walletQuery = useQuery({
-    queryKey: ['accounting-wallet'],
-    queryFn: async () => {
-      const res = await api.get<{ ok: boolean; balance: number; tier?: string }>('/api/economy/balance').catch(() => null);
-      return res?.data || null;
-    },
-    refetchInterval: 30_000,
-    staleTime: 15_000,
-  });
-
+  const [room, setRoom] = useState<DayBookRoom>('entries');
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
-  const [booksNav, setBooksNav] = useState<BooksNav>('dashboard');
+  const [moreOpen, setMoreOpen] = useState(false);
 
-  // Lens-scoped keyboard commands — each one drives a real state change
-  // in the real books shell, not a decorative no-op.
   useLensCommand(
     [
-      { id: 'nav-dashboard', keys: 'd', description: 'Dashboard', category: 'navigation', action: () => setBooksNav('dashboard') },
-      { id: 'nav-banking',   keys: 'b', description: 'Banking (AI categorize)', category: 'navigation', action: () => setBooksNav('banking') },
-      { id: 'nav-invoices',  keys: 'i', description: 'Invoices', category: 'navigation', action: () => setBooksNav('invoices') },
-      { id: 'nav-bills',     keys: 'x', description: 'Bills', category: 'navigation', action: () => setBooksNav('bills') },
-      { id: 'nav-reports',   keys: 'p', description: 'P&L report', category: 'navigation', action: () => setBooksNav('pl') },
-      { id: 'nav-actions',   keys: 'a', description: 'CFO bench', category: 'navigation', action: () => setBooksNav('actions') },
+      { id: 'nav-books', keys: 'b', description: 'Books', category: 'navigation', action: () => setRoom('books') },
+      { id: 'nav-entries', keys: 'e', description: 'Entries', category: 'navigation', action: () => setRoom('entries') },
+      { id: 'nav-reconcile', keys: 'r', description: 'Reconcile', category: 'navigation', action: () => setRoom('reconcile') },
+      { id: 'nav-reports', keys: 'p', description: 'Reports', category: 'navigation', action: () => setRoom('reports') },
+      { id: 'nav-taxpack', keys: 't', description: 'Tax Pack', category: 'navigation', action: () => setRoom('taxpack') },
       { id: 'open-workbench', keys: 'w', description: 'Open workbench', category: 'actions', action: () => setWorkbenchOpen(true) },
+      { id: 'toggle-more-tools', keys: 'm', description: 'More books tools', category: 'actions', action: () => setMoreOpen((v) => !v) },
     ],
-    { lensId: 'accounting' }
+    { lensId: 'accounting' },
   );
-
-  const balance = walletQuery.data?.balance ?? null;
-  const tier = walletQuery.data?.tier;
 
   return (
     <LensShell lensId="accounting" asMain={false}>
-
-      <div data-lens-theme="accounting" className="relative min-h-full space-y-5 px-8 pb-28 pt-6">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Accounting</h1>
-          </div>
-          <div className="flex shrink-0 items-center gap-3 pt-2">
-            {balance != null && (
-              <div className="text-right leading-tight">
-                <div className="text-[10px] uppercase tracking-wider text-zinc-400">Wallet</div>
-                <div className="font-mono text-sm tabular-nums text-zinc-100">
-                  {Math.round(balance).toLocaleString()} CC
-                  {tier && <span className="ml-1 text-[10px] uppercase text-zinc-400">{tier}</span>}
-                </div>
-              </div>
-            )}
-            <LiveIndicator isLive={isLive} lastUpdated={lastUpdated} />
-            <DepthBadge lensId="accounting" size="sm" />
-          </div>
+      <div data-lens-theme="accounting" className="relative min-h-full space-y-4 px-3 pb-10 pt-4 sm:px-6">
+        <div className="flex items-center justify-end">
+          <DepthBadge lensId="accounting" size="sm" />
         </div>
-
-        {/* Primary surface — the real books shell */}
-        <BooksSection nav={booksNav} onNavChange={setBooksNav} />
-
-        {/* Macro context — World Bank economic indicators, real external feed. */}
-        <details className="rounded-xl border border-lattice-border bg-lattice-surface/40 backdrop-blur-sm overflow-hidden">
-          <summary className="px-4 py-2 text-[10px] uppercase tracking-wider text-gray-400 cursor-pointer hover:bg-white/[0.02] flex items-center justify-between">
-            <span>Macro context — World Bank indicators</span>
-            <span className="text-gray-400">expand</span>
-          </summary>
-          <div className="p-2 border-t border-white/10">
-            <IndicatorChart
-              data={realtimeData as IndicatorPayload | null}
-              isLive={isLive}
-              lastUpdated={lastUpdated}
-            />
-          </div>
-        </details>
-
-        <RealtimeDataPanel domain="accounting" data={realtimeData} isLive={isLive} lastUpdated={lastUpdated} insights={insights} compact />
-
-        {/* Lens Features (reference / discoverability, collapsed by default —
-            the designed nav above is the primary surface). */}
-
+        <DayBook room={room} onRoomChange={setRoom} />
+        <section className="overflow-hidden rounded-2xl border border-white/10 bg-black/25">
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((v) => !v)}
+            className="flex min-h-12 w-full items-center gap-2 px-4 text-left text-sm text-zinc-200 hover:bg-white/[0.04] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-300"
+          >
+            <ChevronDown className={`h-4 w-4 transition-transform motion-reduce:transition-none ${moreOpen ? 'rotate-180' : ''}`} />
+            More books tools — invoices, bills, customers, vendors, payroll, budgets, inventory, ratios
+            <span className="text-xs text-zinc-400">(same journal, collapsed so the Day Book stays the product)</span>
+          </button>
+          {moreOpen && (
+            <div className="border-t border-white/10 p-3">
+              <BooksSection />
+            </div>
+          )}
+        </section>
         <button
           type="button"
           onClick={() => setWorkbenchOpen(true)}
           title="Open the accounting workbench (W)"
-          className="fixed bottom-8 right-8 z-30 inline-flex items-center gap-2 rounded-full bg-teal-400 px-6 py-3.5 text-[15px] font-medium text-black shadow-[0_8px_32px_rgba(45,212,191,0.25)] transition-colors hover:bg-teal-300"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[#1d2a4a]/40 bg-[#f7f1df] px-5 text-sm font-medium text-[#1d2a4a] transition-colors hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#1d2a4a]"
         >
           <Calculator className="h-4 w-4" />
           Workbench
         </button>
+        <CrossLensRecentsPanel lensId="accounting" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
       </div>
-
-      {/* Companion drawer — raw CoA / journal-entry / ledger / balance
-          sheet / AR-aging power-user flows over the same real backend. */}
       <AccountingWorkbench open={workbenchOpen} onClose={() => setWorkbenchOpen(false)} />
-
-      <PipingProvider>
-        <section className="mt-6 max-w-7xl mx-auto px-4">
-          <CategoryRulesPanel />
-        </section>
-      </PipingProvider>      <CrossLensRecentsPanel lensId="accounting" sinceDays={7} limit={6} hideWhenEmpty className="mt-3" />
     </LensShell>
   );
 }

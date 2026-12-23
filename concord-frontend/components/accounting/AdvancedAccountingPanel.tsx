@@ -198,7 +198,7 @@ interface RevalLine {
 }
 
 function CurrencyTab() {
-  const [base, setBase] = useState('USD');
+  const [base, setBase] = useState('');
   const [rates, setRates] = useState<FxRate[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -212,7 +212,7 @@ function CurrencyTab() {
     setLoading(true);
     const r = await lensRun('accounting', 'currency-list', {});
     if (r.data?.ok && r.data.result) {
-      setBase(r.data.result.base || 'USD');
+      setBase(r.data.result.base || '');
       setRates(r.data.result.rates || []);
     }
     setLoading(false);
