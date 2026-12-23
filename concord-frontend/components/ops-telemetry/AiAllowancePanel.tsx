@@ -117,7 +117,7 @@ export function AiAllowancePanel() {
                       onChange={(e) => setDraft((d) => ({ ...d, [s.key]: e.target.value }))}
                       className="w-full rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1.5 text-sm tabular-nums text-zinc-100"
                     />
-                    <button type="button" disabled={!dirty} onClick={() => void save(s)} className="rounded-md bg-teal-600 px-3 text-xs font-medium text-white disabled:bg-zinc-800 disabled:text-zinc-400">Save</button>
+                    <button type="button" disabled={!dirty} onClick={() => void save(s)} className="rounded-md bg-teal-700 px-3 text-xs font-medium text-white disabled:bg-zinc-800 disabled:text-zinc-400">Save</button>
                   </span>
                 </li>
               );
