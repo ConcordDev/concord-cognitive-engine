@@ -1,7 +1,7 @@
 'use client';
 
 import { useGuest } from '@/lib/guest';
-import { showsLegalFooter, showsPlayerBar } from '@/lib/lens-chrome';
+import { isLensPath, showsLegalFooter, showsPlayerBar } from '@/lib/lens-chrome';
 import { TOGGLE_SESSIONS_EVENT } from './RailAccount';
 import { PanelRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
@@ -424,9 +424,7 @@ export function AppShell({ children }: AppShellProps) {
           id="main-content"
           role="main"
           tabIndex={-1}
-          className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad focus-visible:ring-inset focus-visible:ring-offset-0 ${
-            'lg:ml-16'
-          }`}
+          className={`flex-1 overflow-auto transition-all duration-300 mobile-nav-pad ${isLensPath(pathname) ? 'mobile-nav-pad--lens ' : ''}focus-visible:ring-inset focus-visible:ring-offset-0 lg:ml-16`}
           style={mounted && installBannerFootprint > 0 ? { paddingBottom: `${installBannerFootprint + 16}px` } : undefined}
         >
           <LensErrorBoundary name="Main Content">{children}</LensErrorBoundary>
