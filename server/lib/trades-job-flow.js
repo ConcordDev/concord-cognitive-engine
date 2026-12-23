@@ -7,7 +7,7 @@
 // A person's button and an agent call these same actions.
 
 import crypto from "node:crypto";
-import { designForQuote, designDiff, keepNeedsPrice, unpriced } from "./trades-design-quote.js";
+import { designForQuote, designDiff, keepNeedsPrice, partLine, unpriced } from "./trades-design-quote.js";
 import { loadBuild, tryEdit, editBuild } from "./conkay/build/index.js";
 import { listParameters } from "./conkay/build/edit.js";
 import { parseAmount } from "./conkay/units/universal.js";
@@ -28,22 +28,36 @@ const fingerprint = (build) => crypto.createHash("sha256").update(JSON.stringify
 /** The design the customer has agreed to so far: the quote's, or the last approved change's. */
 export const agreed = (job, quote) => (job.changeOrders || []).filter((o) => o.status === "approved").at(-1)?.design || quote.design;
 
+/** What `design` has that `other` doesn't, part by part: two alike parts on one line are still two parts. */
+function onlyIn(design, other) {
+  const specOf = (p) => partLine(p, [""]).desc;
+  const eachCopy = (p) => p.ids.length === p.qty;
+  const has = new Map(other.sheet.parts.flatMap((p) => p.ids.map((id) => [`${id} ${specOf(p)}`, eachCopy(p) ? 1 : p.qty])));
+  return design.sheet.parts.flatMap((p) => {
+    const missing = (id) => (eachCopy(p) ? 1 : p.qty) - (has.get(`${id} ${specOf(p)}`) || 0);
+    const at = p.ids.map((id, i) => i).filter((i) => missing(p.ids[i]) > 0);
+    if (!at.length) return [];
+    const whole = partLine(p);
+    return [{ ...partLine(p, at.map((i) => p.names[i])), qty: at.reduce((n, i) => n + missing(p.ids[i]), 0), quotedAs: whole.desc }];
+  });
+}
+
 /** Lines for what is different: more is charged, less is credited at what the customer was quoted. */
 function changeLines(base, now, quotedLines, earlier) {
   const count = (lines) => lines.reduce((m, l) => m.set(l.desc, { ...l, qty: (m.get(l.desc)?.qty || 0) + l.qty }), new Map());
-  const a = count(base.lines), b = count(now.lines);
+  const a = count(onlyIn(base, now)), b = count(onlyIn(now, base));
   const priceOf = (desc) => [...(earlier || []), ...quotedLines].find((l) => l.desc === desc && Number(l.unitPrice) > 0)?.unitPrice;
   const out = [];
   for (const [desc, l] of b) {
     const more = l.qty - (a.get(desc)?.qty || 0);
     if (more <= 0) continue;
-    const unitPrice = priceOf(desc) || l.unitPrice || 0;
+    const unitPrice = priceOf(desc) || priceOf(l.quotedAs) || l.unitPrice || 0;
     out.push({ desc, qty: more, unitPrice, ...(unitPrice > 0 ? {} : { needsPrice: true }) });
   }
   for (const [desc, l] of a) {
     const less = l.qty - (b.get(desc)?.qty || 0);
     if (less <= 0) continue;
-    const name = `Less: ${desc}`, unitPrice = priceOf(desc) || priceOf(name) || l.unitPrice || 0;
+    const name = `Less: ${desc}`, unitPrice = priceOf(name) || priceOf(desc) || priceOf(l.quotedAs) || l.unitPrice || 0;
     out.push({ desc: name, qty: less, unitPrice, credit: true, ...(unitPrice > 0 ? {} : { needsPrice: true }) });
   }
   const labour = priceOf(CHANGE_LABOUR) || 0;
@@ -154,7 +168,9 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
       return { ok: true, changed: false };
     }
     if (draft?.design.version === now.design.version) return { ok: true, changed: true, existing: true, changeOrder: draft, diff };
-    const lineItems = changeLines(base, now.design, quote.lineItems, draft?.lineItems);
+    // A part added by an earlier change is credited at what that change charged.
+    const approved = (job.changeOrders || []).filter((o) => o.status === "approved").reverse().flatMap((o) => o.lineItems.filter((l) => !l.credit && l.desc !== CHANGE_LABOUR));
+    const lineItems = changeLines(base, now.design, [...approved, ...quote.lineItems], draft?.lineItems);
     const order = draft || { id: uid("chg"), number: orders.length + 1, status: "draft", createdAt: at() };
     Object.assign(order, { reason: [draft?.reason, why].filter(Boolean).join(" ").slice(0, 1000), lineItems, ...money(lineItems, quote.taxRate), design: now.design, updatedAt: at() });
     if (!draft) orders.push(order);

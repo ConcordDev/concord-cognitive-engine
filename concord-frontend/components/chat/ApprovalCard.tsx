@@ -33,7 +33,7 @@ export function ApprovalCard({ id, title, about, domain, action, input }: {
 
   const press = async () => {
     setState('busy'); setError('');
-    const { data } = await lensRun({ domain, action, input });
+    const { data } = await lensRun({ domain, action, input, inlineError: true });
     if (data?.ok) {
       try { if (id) localStorage.setItem(key(id), '1'); } catch { /* private window: the card still shows done */ }
       setState('done');

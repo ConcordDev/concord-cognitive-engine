@@ -5,7 +5,7 @@ import { FileText, Plus, Loader2, Send, Check, X, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
-import { tradesAct } from '@/lib/trades/act';
+import { designSays, tradesAct } from '@/lib/trades/act';
 
 interface LineItem { desc: string; qty: number; unitPrice: number; needsPrice?: boolean }
 interface Quote {
@@ -84,16 +84,17 @@ export function QuotesPanel() {
   async function create() {
     const validLines = lines.filter(l => l.desc.trim() && l.qty > 0);
     if (!form.customerId.trim() || !form.title.trim() || validLines.length === 0) return;
+    setRefused(null);
     try {
       const input = { customerId: form.customerId, title: form.title, lineItems: validLines.map(l => ({ ...l, qty: Number(l.qty), unitPrice: Number(l.unitPrice) })), taxRate: Number(form.taxRate) || 0 };
       if (editingId) {
-        await lensRun({ domain: 'trades', action: 'quotes-update', input: { id: editingId, ...input } });
+        await tradesAct('quotes-update', { id: editingId, ...input });
       } else {
-        await lensRun({ domain: 'trades', action: 'quotes-create', input });
+        await tradesAct('quotes-create', input);
       }
       cancelEdit();
       await refresh();
-    } catch (e) { console.error('[Quotes] save', e); }
+    } catch (e) { setRefused({ id: 'form', text: e instanceof Error ? e.message : 'That did not save. Try again.' }); }
   }
 
   async function action(id: string, act: 'send' | 'accept' | 'reject') {
@@ -137,6 +138,7 @@ export function QuotesPanel() {
             {editingId && <button onClick={cancelEdit} className="px-2 py-1.5 text-xs rounded bg-white/[0.06] text-gray-300 hover:bg-white/[0.12]">Cancel edit</button>}
             <button onClick={create} className="ml-auto px-3 py-1.5 text-xs rounded bg-violet-500 text-white font-bold hover:bg-violet-400">{editingId ? 'Save changes' : 'Create quote'}</button>
           </div>
+          {refused?.id === 'form' && <p role="alert" className="text-[11px] text-rose-300">{refused.text}</p>}
         </div>
       )}
 
@@ -172,7 +174,7 @@ export function QuotesPanel() {
                   )}
                 </div>
                 <div className="text-[10px] text-gray-400 mt-0.5">{customerName(q.customerId)} · {q.lineItems.length} line{q.lineItems.length === 1 ? '' : 's'} · subtotal ${q.subtotal.toFixed(2)} + ${q.tax.toFixed(2)} tax</div>
-                {q.design && <div className={cn('text-[11px] mt-0.5', q.design.ready ? 'text-gray-400' : 'text-amber-300')}>From your ConKay design. {q.design.headline}</div>}
+                {q.design && <div className={cn('text-[11px] mt-0.5', q.design.ready ? 'text-gray-400' : 'text-amber-300')}>From your ConKay design. {designSays(q.design.headline)}</div>}
                 {q.status === 'draft' && q.lineItems.some(l => l.needsPrice) && <div className="text-[11px] text-amber-300 mt-0.5">Needs a price: {q.lineItems.filter(l => l.needsPrice).map(l => l.desc).join('; ')}</div>}
                 {refused?.id === q.id && <div role="alert" className="text-[11px] text-rose-300 mt-0.5">{refused.text}</div>}
               </li>

@@ -16,7 +16,7 @@ import type { BuildCheck, BuildParameter, BuildPart, BuildReport, BuildSizing, B
 import { parseNumberText } from '@/lib/conkay/field-units';
 import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
 import { BuiltIt, MakeIt } from './BuildMakePanel';
-import { byUse, partNames, plainCheck, tightest } from '@/lib/conkay/plain-check';
+import { byUse, checkName, partNames, plainCheck, tightest } from '@/lib/conkay/plain-check';
 import { passGateForReport, type ReportGate } from '@/lib/conkay/proving-ground';
 
 export type BuildEdit = { id: string; value: string };
@@ -149,7 +149,7 @@ function defaultBounds(value: string): { min: string; max: string } {
   return { min: `${fmt(n / 4)} ${m[2]}`, max: `${fmt(n * 4)} ${m[2]}` };
 }
 
-function SizeResultView({ sizing }: { sizing: BuildSizing }) {
+function SizeResultView({ sizing, names }: { sizing: BuildSizing; names: Map<string, string> }) {
   const kg = (x?: number) => (Number.isFinite(x) ? `${Number((x as number).toPrecision(3))} kg` : '—');
   return (
     <div className="mt-1.5 space-y-0.5 text-[11px]" data-testid="build-size-result">
@@ -157,13 +157,13 @@ function SizeResultView({ sizing }: { sizing: BuildSizing }) {
         <p key={c.id}><span className="text-[color:var(--ws-text)]">{c.label}</span>: <span className="ws-num">{c.from} → {c.to}</span>{c.atBound ? <span className="text-[color:var(--ws-faint)]"> (at its {c.atBound})</span> : null}</p>
       ))}
       <p className="ws-num">mass {kg(sizing.before.mass)} → {kg(sizing.after?.mass)}</p>
-      {sizing.binding?.length ? <p className="text-[10.5px] text-[color:var(--ws-faint)]">set by: {sizing.binding.map((b) => b.check).join('; ')}</p> : null}
+      {sizing.binding?.length ? <p className="text-[10.5px] text-[color:var(--ws-faint)]">set by: {[...new Set(sizing.binding.map((b) => checkName(b, names)))].join('; ')}</p> : null}
       <p className="text-[10.5px] text-[color:var(--ws-faint)]">{sizing.evaluations} solver runs</p>
     </div>
   );
 }
 
-function SizePanel({ params, busy, onSize }: { params: BuildParameter[]; busy: boolean; onSize: (v: SizeVariable[]) => Promise<SizeResult> }) {
+function SizePanel({ params, names, busy, onSize }: { params: BuildParameter[]; names: Map<string, string>; busy: boolean; onSize: (v: SizeVariable[]) => Promise<SizeResult> }) {
   const [rows, setRows] = useState(() => params.map((p) => ({ p, on: SECTION_LABEL.test(p.label), ...defaultBounds(p.value) })));
   const [result, setResult] = useState<SizeResult | null>(null);
   const chosen = rows.filter((r) => r.on);
@@ -196,10 +196,10 @@ function SizePanel({ params, busy, onSize }: { params: BuildParameter[]; busy: b
       {result?.ok && result.sizing && !result.sizing.feasible ? (
         <div className="mt-1.5 text-[11px]" data-testid="build-size-infeasible">
           <p className="text-[color:var(--ws-amber)]">{result.sizing.message}</p>
-          <ul className="mt-1">{(result.sizing.failingAtLimits || []).map((f, i) => <li key={i}>· {f.check} ({Math.round(f.utilization * 100)} %)</li>)}</ul>
+          <ul className="mt-1">{(result.sizing.failingAtLimits || []).map((f, i) => <li key={i}>· {checkName(f, names)} ({Math.round(f.utilization * 100)} %)</li>)}</ul>
         </div>
       ) : null}
-      {result?.ok && result.sizing?.feasible ? <SizeResultView sizing={result.sizing} /> : null}
+      {result?.ok && result.sizing?.feasible ? <SizeResultView sizing={result.sizing} names={names} /> : null}
     </div>
   );
 }
@@ -215,7 +215,7 @@ export function formatProbability(pr: UncertaintyProbability, samples: number): 
   return `${pct(pr.p)} (${num(pr.low)}–${pct(pr.high)})`;
 }
 
-function UncertaintyRunView({ run, title, testId }: { run: UncertaintyRun; title: string; testId: string }) {
+function UncertaintyRunView({ run, names, title, testId }: { run: UncertaintyRun; names: Map<string, string>; title: string; testId: string }) {
   return (
     <div className="mt-2" data-testid={testId}>
       <p className="text-[11px] font-medium text-[color:var(--ws-text)]">{title}</p>
@@ -223,7 +223,7 @@ function UncertaintyRunView({ run, title, testId }: { run: UncertaintyRun; title
       <ul className="mt-1 space-y-1">
         {run.checks.slice(0, 8).map((c, i) => (
           <li key={`${c.target}-${i}`} className="text-[11px]">
-            <span className="block truncate text-[color:var(--ws-text)]" title={c.check}>{c.check}</span>
+            <span className="block text-[color:var(--ws-text)]" title={c.check}>{checkName(c, names)}</span>
             <span className="ws-num block">use {Math.round(c.nominalUtilization * 100)} % · 90 % of samples {Math.round(c.utilization.p05 * 100)}–{Math.round(c.utilization.p95 * 100)} % · not met {formatProbability(c.probabilityNotMet, run.samples)}</span>
             {c.driver ? <span className="block text-[10.5px] text-[color:var(--ws-faint)]">moved most by {c.driver.input} (r = {c.driver.correlation})</span> : null}
           </li>
@@ -233,7 +233,7 @@ function UncertaintyRunView({ run, title, testId }: { run: UncertaintyRun; title
   );
 }
 
-function UncertaintyPanel({ busy, onRun }: { busy: boolean; onRun: (o: UncertaintyOptions) => Promise<UncertaintyResult> }) {
+function UncertaintyPanel({ names, busy, onRun }: { names: Map<string, string>; busy: boolean; onRun: (o: UncertaintyOptions) => Promise<UncertaintyResult> }) {
   const [samples, setSamples] = useState('1000');
   const [load, setLoad] = useState('10');
   const [size, setSize] = useState('1');
@@ -268,8 +268,8 @@ function UncertaintyPanel({ busy, onRun }: { busy: boolean; onRun: (o: Uncertain
       {result && !result.ok ? <p role="alert" className="mt-1.5 text-[10.5px] text-[color:var(--ws-amber)]">{(result.errors || []).join('; ')}</p> : null}
       {u ? (
         <>
-          <UncertaintyRunView run={u.asWritten} title="Checks as written (with their safety factors)" testId="build-uncertainty-as-written" />
-          {u.withoutSafetyFactors ? <UncertaintyRunView run={u.withoutSafetyFactors} title="Does it really break? (safety factors set to 1)" testId="build-uncertainty-real" /> : null}
+          <UncertaintyRunView names={names} run={u.asWritten} title="Checks as written (with their safety factors)" testId="build-uncertainty-as-written" />
+          {u.withoutSafetyFactors ? <UncertaintyRunView names={names} run={u.withoutSafetyFactors} title="Does it really break? (safety factors set to 1)" testId="build-uncertainty-real" /> : null}
           {u.asWritten.warnings.length ? <ul className="mt-1.5 text-[10.5px] text-[color:var(--ws-amber)]">{u.asWritten.warnings.map((w, i) => <li key={i}>· {w}</li>)}</ul> : null}
           <details className="mt-1.5 text-[10.5px] text-[color:var(--ws-faint)]">
             <summary className="cursor-pointer">What was varied, and from where</summary>
@@ -411,13 +411,13 @@ export function BuildReportCard({ part = 'all', headlineShown = false, onSeeAll,
         )}
         {shows('design') && onSize && params.some((p) => p.dim === 'length' && !isCondition(p)) ? (
           <Section title="Size it with the solvers" count={params.filter((p) => p.dim === 'length' && !isCondition(p)).length} open={Boolean(lastSizing?.feasible)} testId="build-size-section">
-            {lastSizing?.feasible ? <SizeResultView sizing={lastSizing} /> : null}
-            <SizePanel key={params.map((p) => `${p.id}=${p.value}`).join('|')} params={params.filter((p) => p.dim === 'length' && !isCondition(p))} busy={busy} onSize={onSize} />
+            {lastSizing?.feasible ? <SizeResultView sizing={lastSizing} names={names} /> : null}
+            <SizePanel names={names} key={params.map((p) => `${p.id}=${p.value}`).join('|')} params={params.filter((p) => p.dim === 'length' && !isCondition(p))} busy={busy} onSize={onSize} />
           </Section>
         ) : null}
         {shows('test') && onUncertainty && report.checked.length > 0 ? (
           <Section title="How sure is it?" count={report.checked.length} open={false} testId="build-uncertainty-section">
-            <UncertaintyPanel key={params.map((p) => `${p.id}=${p.value}`).join('|')} busy={busy} onRun={onUncertainty} />
+            <UncertaintyPanel names={names} key={params.map((p) => `${p.id}=${p.value}`).join('|')} busy={busy} onRun={onUncertainty} />
           </Section>
         ) : null}
         {shows('make') && !buildId && part === 'make' ? <p className="px-3 py-3">This build was not saved, so there are no files for it. Ask Kay to build it again.</p> : null}

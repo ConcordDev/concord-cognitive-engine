@@ -20,7 +20,7 @@ describe('ApprovalCard', () => {
     expect(lensRun).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Yes, do it' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Done');
-    expect(lensRun).toHaveBeenCalledExactlyOnceWith({ domain: 'trades', action: 'invoices-record-payment', input: card.input });
+    expect(lensRun).toHaveBeenCalledExactlyOnceWith({ domain: 'trades', action: 'invoices-record-payment', input: card.input, inlineError: true });
     first.unmount();
     render(<ChatArtifacts artifacts={[card]} />);
     expect(screen.queryByRole('button', { name: 'Yes, do it' })).toBeNull();

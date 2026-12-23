@@ -20,17 +20,17 @@ const arm = { design: { id: "arm", name: "wall arm" },
 const actions = new Map();
 registerTradesActions((d, n, h) => actions.set(`${d}.${n}`, h));
 
-async function quotedJob() {
+async function quotedJob(ir = arm, partPrice = null) {
   globalThis._concordSTATE = {};
   const db = new Database(":memory:"); migrate518(db);
-  const ran = await checkBuild(arm, { text: "in mm", settle: false });
-  const buildId = saveBuild(db, { userId: "ana", brief: "in mm", answers: [], result: { ok: true, summary: "an arm", ir: arm, plan: { questions: [], assumptions: [], sources: [] }, report: ran.report } });
+  const ran = await checkBuild(ir, { text: "in mm", settle: false });
+  const buildId = saveBuild(db, { userId: "ana", brief: "in mm", answers: [], result: { ok: true, summary: "an arm", ir, plan: { questions: [], assumptions: [], sources: [] }, report: ran.report } });
   const ctx = (userId) => ({ db, userId, actor: { userId, id: userId } });
   const as = (userId) => async (name, params = {}) => actions.get(`trades.${name}`)(ctx(userId), { data: {} }, params);
   const run = as("ana");
   const customerId = (await run("customer-upsert", { name: "Sam" })).result.customer.id;
   const { quote } = (await run("quote-from-design", { buildId, customerId, taxRate: 10 })).result;
-  const lineItems = quote.lineItems.map(({ desc, qty, unitPrice }) => ({ desc, qty, unitPrice: desc === "Labour" ? 100 : unitPrice }));
+  const lineItems = quote.lineItems.map(({ desc, qty, unitPrice }) => ({ desc, qty, unitPrice: desc === "Labour" ? 100 : partPrice ?? unitPrice }));
   await run("quotes-update", { id: quote.id, customerId, title: "Arm", lineItems, taxRate: 10 });
   const { job } = (await run("quotes-accept", { id: quote.id })).result;
   const width = (await run("site-measure", { jobId: job.id })).result.dimensions.find((d) => d.what === "width");
@@ -174,4 +174,27 @@ test("an agent does the same steps, and only the person can agree to a change or
 test("drafting stays free of approval; sending, agreeing and billing do not", () => {
   for (const a of ["quote-from-design", "site-measure", "change-order-from-design", "job-build-sheet"]) assert.notEqual(classifyLensActionRisk("trades", a), "high", a);
   for (const a of ["quotes-send", "quotes-accept", "change-order-approve", "invoice-from-job", "notifications-send", "payments-mark-paid"]) assert.equal(classifyLensActionRisk("trades", a), "high", a);
+});
+
+test("one of two alike parts changes: only that one is on the change order, at the quoted price, and a second change credits the first", async () => {
+  const pair = structuredClone(arm);
+  pair.nodes[0].props.frameModel.nodes.push({ id: "C", x: "1000 mm", y: 0, z: 0 });
+  pair.nodes[0].props.frameModel.members.push({ id: "N", i: "B", j: "C", part: "BAR2" });
+  pair.nodes.push({ ...structuredClone(arm.nodes[1]), id: "BAR2", name: "bar two", position: { x: "750 mm", y: 0, z: 0 } });
+  pair.edges.push({ from: "ARM", to: "BAR2", type: "CONTAINS" });
+  const { run, job, quote } = await quotedJob(pair, 40);
+  const bars = quote.lineItems.find((l) => /^bar, bar two \(/.test(l.desc));
+  assert.equal(bars?.qty, 2);
+  const width = (await run("site-measure", { jobId: job.id })).result.dimensions.find((d) => d.what === "width" && d.part === "bar two");
+  const measure = async (value) => {
+    const { change } = (await run("site-measure", { jobId: job.id, dimension: width.id, value })).result;
+    return (await run("site-change-apply", { jobId: job.id, changeId: change.id })).result.changeOrder;
+  };
+  const one = await measure("40 mm");
+  assert.deepEqual(one.lineItems.map((l) => [l.desc.split(" (")[0], l.qty, !!l.credit]), [["bar two", 1, false], ["Less: bar two", 1, true], ["Labour for this change", 1, false]]);
+  assert.equal(one.lineItems[1].unitPrice, 40);
+  await run("change-order-update", { jobId: job.id, changeOrderId: one.id, lineItems: one.lineItems.map((l, i) => ({ ...l, unitPrice: [55, 40, 10][i] })) });
+  assert.equal((await run("change-order-approve", { jobId: job.id, changeOrderId: one.id })).ok, true);
+  const two = await measure("50 mm");
+  assert.deepEqual(two.lineItems.filter((l) => l.credit).map((l) => [l.qty, l.unitPrice]), [[1, 55]]);
 });

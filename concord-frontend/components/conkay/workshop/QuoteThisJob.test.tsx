@@ -27,6 +27,6 @@ describe('QuoteThisJob', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make draft' }));
     expect(await screen.findByTestId('quote-drafted')).toHaveTextContent('Still needs a price: Labour.');
     expect(lensRun.mock.calls.filter(([c]) => c.action === 'customer-upsert')).toHaveLength(1);
-    expect(lensRun).toHaveBeenLastCalledWith({ domain: 'trades', action: 'quote-from-design', input: { buildId: 'bld_1', customerId: 'c1' } });
+    expect(lensRun).toHaveBeenLastCalledWith({ domain: 'trades', action: 'quote-from-design', input: { buildId: 'bld_1', customerId: 'c1' }, inlineError: true });
   });
 });

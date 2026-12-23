@@ -74,6 +74,12 @@ export function plainCheck(c: Pick<BuildCheck, 'check' | 'targetName' | 'demand'
   return { title: `${capital(subject)} ${kind}`, detail, numbers, known: true };
 }
 
+/** Just the name, for a list that carries its own numbers: "Left Rail strength, bump 2g". */
+export function checkName(c: { check: string; target: string }, names: Map<string, string>): string {
+  const p = plainCheck({ check: c.check, targetName: names.get(c.target) ?? c.target, demand: '', capacity: '', utilization: null }, names);
+  return [p.title, p.known && p.detail?.split(' · ').filter((d) => !d.startsWith('includes a ')).join(' · ')].filter(Boolean).join(', ');
+}
+
 /** The tightest check of each kind on each part, tightest first: not one rail three times. */
 export function tightest(checks: BuildCheck[], names: Map<string, string>, n: number): BuildCheck[] {
   const seen = new Set<string>();

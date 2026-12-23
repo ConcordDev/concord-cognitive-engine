@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { HardHat, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { tradesAct, usd } from '@/lib/trades/act';
+import { designSays, tradesAct, usd } from '@/lib/trades/act';
 
 interface Line { desc: string; qty: number; unitPrice: number; credit?: boolean; needsPrice?: boolean; noCharge?: boolean }
 interface ChangeOrder { id: string; number: number; status: 'draft' | 'approved' | 'declined'; reason: string; lineItems: Line[]; total: number; taxRate: number }
@@ -20,7 +20,7 @@ interface Job {
   siteChanges?: SiteChange[]; changeOrders?: ChangeOrder[];
 }
 interface Dimension { id: string; part: string; what: string; now: string }
-interface Sheet { design: { headline: string; ready: boolean }; parts: { names: string[]; qty: number; stock?: string; size?: string; material?: string }[]; stock: { stock?: string; material?: string; buy?: number }[]; steps: { text: string }[] }
+interface Sheet { design: { headline: string; ready: boolean }; parts: { names: string[]; qty: number; stock?: string; size?: string; material?: string }[]; stock: { material: string | null; section: string; stockLength: string; buy: number; bars: { cuts: { name: string; length: string }[]; left: string }[] }[]; steps: { text: string }[] }
 
 const card = 'rounded-xl border border-white/10 bg-[#111] p-4';
 const primary = 'inline-flex min-h-10 items-center gap-1.5 rounded-full bg-teal-400 px-4 text-[13px] font-medium text-black hover:bg-teal-300 disabled:opacity-50';
@@ -68,7 +68,7 @@ function QuotedJob({ job, reload }: { job: Job; reload: () => Promise<void> }) {
         <span className="text-[13px] text-zinc-400">{job.customerName} · {STATUS[job.status] ?? job.status}</span>
         <span className="ml-auto text-[15px] tabular-nums text-teal-300">{usd(total)}</span>
       </header>
-      {job.design ? <p className={cn('mt-1 text-[13px]', job.design.ready ? 'text-zinc-400' : 'text-amber-300')}>{job.design.headline}</p> : null}
+      {job.design ? <p className={cn('mt-1 text-[13px]', job.design.ready ? 'text-zinc-400' : 'text-amber-300')}>{designSays(job.design.headline)}</p> : null}
 
       <div className="mt-3 flex flex-wrap gap-2">
         {job.design ? <button type="button" disabled={busy} className={quiet} aria-expanded={!!sheet} onClick={() => (sheet ? setSheet(null) : void run(async () => { setSheet(await tradesAct<Sheet>('job-build-sheet', { jobId: job.id })); }))}>{sheet ? 'Hide build sheet' : 'Build sheet'}</button> : null}
@@ -93,7 +93,7 @@ function QuotedJob({ job, reload }: { job: Job; reload: () => Promise<void> }) {
       {open ? measured.map((c) => (
         <section key={c.id} className="mt-3 rounded-lg border border-white/10 p-3 text-[13px] text-zinc-300">
           <p className="text-zinc-100">{c.part} {c.what}: {c.to} measured, {c.from} in the design.</p>
-          <p className={cn('mt-1', c.verdict === 'passes_checked' ? 'text-emerald-300' : 'text-amber-300')}>At that size: {c.headline}</p>
+          <p className={cn('mt-1', c.verdict === 'passes_checked' ? 'text-emerald-300' : 'text-amber-300')}>At that size: {designSays(c.headline)}</p>
           {c.failing.length ? <p className="mt-1 text-amber-300">{c.failing.join('; ')}</p> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <button type="button" disabled={busy} className={primary} onClick={() => void run(async () => { await tradesAct('site-change-apply', { jobId: job.id, changeId: c.id }); setSheet(null); })}>Update the design</button>
@@ -175,9 +175,10 @@ function DraftChange({ order, busy, onSave, onAgree, onDecline }: { order: Chang
 function BuildSheet({ sheet }: { sheet: Sheet }) {
   return (
     <section className="mt-3 rounded-lg border border-white/10 p-3 text-[13px] text-zinc-300" aria-label="Build sheet">
-      {!sheet.design.ready ? <p className="mb-2 text-amber-300">{sheet.design.headline}</p> : null}
+      {!sheet.design.ready ? <p className="mb-2 text-amber-300">{designSays(sheet.design.headline)}</p> : null}
       <h4 className="font-medium text-zinc-100">Parts</h4>
       <ul className="mt-1 space-y-1">{sheet.parts.map((p, i) => <li key={i}>{p.qty} × {p.names.join(', ')}{[p.stock, p.size, p.material].filter(Boolean).length ? `: ${[p.stock, p.size, p.material].filter(Boolean).join(', ')}` : ''}</li>)}</ul>
+      {sheet.stock.length ? <><h4 className="mt-3 font-medium text-zinc-100">Buy and cut</h4><ul className="mt-1 space-y-1">{sheet.stock.map((b, i) => <li key={i}>{b.buy} × {[b.section, b.material].filter(Boolean).join(', ')}, {b.stockLength} long{b.bars.map((bar, k) => <span key={k} className="block pl-4 text-zinc-400">Bar {k + 1}: {bar.cuts.map((c) => `${c.name} ${c.length}`).join(', ')}; {bar.left} left over</span>)}</li>)}</ul></> : null}
       {sheet.steps.length ? <><h4 className="mt-3 font-medium text-zinc-100">Order of work</h4><ol className="mt-1 list-decimal space-y-1 pl-5">{sheet.steps.map((s, i) => <li key={i}>{s.text}</li>)}</ol></> : null}
     </section>
   );

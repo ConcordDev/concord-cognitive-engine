@@ -12,10 +12,11 @@ import { HOW_TEXT } from "./conkay/build/make.js";
 
 export const LABOUR = "Labour";
 
-function partLine(p) {
+/** A part as one line. `only` names some of its copies, when just those changed. */
+export function partLine(p, only) {
   const what = [HOW_TEXT[p.how], p.stock, p.size, p.material].filter(Boolean).join(", ");
   const priced = p.costUsd > 0;
-  const names = p.names.slice(0, 3).join(", ") + (p.names.length > 3 ? ` and ${p.names.length - 3} more` : "");
+  const of = only || p.names, names = of.slice(0, 3).join(", ") + (of.length > 3 ? ` and ${of.length - 3} more` : "");
   return { desc: what ? `${names} (${what})` : names, qty: p.qty, unitPrice: priced ? p.costUsd : 0, ...(priced ? {} : { needsPrice: true }) };
 }
 
@@ -24,7 +25,7 @@ export async function designForQuote(db, { buildId, userId }) {
   const r = await makePackForBuild(db, { id: buildId, userId });
   if (!r.ok) return r.error === "not_found" ? { ok: false, error: "design_not_found", message: "That design wasn't found in your account." } : { ok: false, error: r.error, message: r.message || "This design can't be opened yet. Ask Kay to finish it first." };
   const { parts, stock, steps, test, missing, cost, verdict, headline, ready, name, origin, totalMass } = r.pack;
-  const lines = parts.map(partLine);
+  const lines = parts.map((p) => partLine(p));
   const version = crypto.createHash("sha256").update(JSON.stringify([lines, stock, steps, verdict])).digest("hex").slice(0, 12);
   return {
     ok: true,
