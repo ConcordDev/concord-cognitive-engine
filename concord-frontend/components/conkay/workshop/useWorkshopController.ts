@@ -129,6 +129,15 @@ export function useWorkshopController({ guest = false, onDesigned, studyActive }
   const [blank, setBlank] = useState(false);
   /** What the side panel (the drawer on a phone) shows: the design, or Kay. */
   const [panelTab, setPanelTab] = useState<'design' | 'kay'>('design');
+  // "Summon Kay" from the toolbar, palette or Ctrl/Cmd+J, on the page Kay already lives on.
+  useEffect(() => {
+    const show = () => {
+      setPanelTab('kay');
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-label="Message ConKay"]')?.focus());
+    };
+    window.addEventListener('conkay:focus-page', show);
+    return () => window.removeEventListener('conkay:focus-page', show);
+  }, []);
   /** A new design opened from the box (showcase or solved brief); null = the I-beam study. */
   const [design, setDesign] = useState<WorkspaceDesign | null>(null);
   /** The latest ConKay-designed 3D model (conkay_design mesh): shown in the main viewport in place of the I-beam study. */
