@@ -75218,12 +75218,16 @@ app.delete("/api/apps/:id", requireAuth(), perEndpointRateLimit("write.apps"), a
   res.json(m.deleteApp(req.params.id));
 }));
 
-// Reality Explorer
-app.post("/api/explore", requireAuth(), perEndpointRateLimit("write.explore"), asyncHandler(async (req, res) => {
+// Reality Explorer. Each search reads every record the person may see, so it is counted per person.
+const _exploreLimiter = expressRateLimit({
+  windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: (req) => `explore:${req.user?.id || "anon"}`, message: { ok: false, error: "Too many searches. Try again in a minute." },
+});
+app.post("/api/explore", requireAuth(), _exploreLimiter, asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
   res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || "", req.user.id));
 }));
-app.get("/api/explore/history", requireAuth(), perEndpointRateLimit("read.default"), asyncHandler(async (req, res) => {
+app.get("/api/explore/history", requireAuth(), _exploreLimiter, asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
   res.json(m.getExplorationHistory(20, req.user.id));
 }));
