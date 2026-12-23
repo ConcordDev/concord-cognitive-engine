@@ -89,7 +89,7 @@
 .recent { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .recent a { font-size: 14px; gap: 9px; background: #ffffff08; border: var(--edge); border-radius: 14px; padding: 12px 9px; overflow-wrap: anywhere; }
 .group, .tile, .results a { width: 100%; text-align: left; min-height: 49px; border-radius: 12px; padding: 6px; }
-.group small, .tile small { color: #b8bfc9; font-size: 12px; display: block; }
+.group small, .tile small, .results small, .recent small { color: #b8bfc9; font-size: 12px; display: block; }
 .group svg:last-child { margin-left: auto; width: 16px; }
 .group[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
 .tile { padding-left: 22px; font-size: 14px; }

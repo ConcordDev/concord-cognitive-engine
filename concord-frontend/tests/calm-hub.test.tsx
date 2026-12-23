@@ -82,7 +82,7 @@ describe('calm hub', () => {
     // Twenty main apps first; the whole list is one more click.
     expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBe(20);
     fireEvent.click(screen.getByRole('button', { name: 'Show every app' }));
-    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBeGreaterThan(200);
+    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBe(83);
     expect(screen.getByLabelText('Grid view')).toBeTruthy();
     // and back
     fireEvent.click(screen.getByRole('button', { name: /where to start/i }));
@@ -114,14 +114,14 @@ describe('calm hub', () => {
   it('Home leaves an active search and clears it for the next visit', () => {
     window.history.replaceState(null, '', '/hub?view=explore');
     const { rerender } = render(<LensHubPage />);
-    fireEvent.change(screen.getByLabelText('Search lenses'), { target: { value: 'music' } });
+    fireEvent.change(screen.getByLabelText('Search apps'), { target: { value: 'music' } });
     expect(screen.queryByTestId('calm-hub')).toBeNull();
     window.history.pushState(null, '', '/hub');
     rerender(<LensHubPage />);
     expect(screen.getByTestId('calm-hub')).toBeTruthy();
     fireEvent.click(screen.getByTestId('calm-hub-explore'));
     rerender(<LensHubPage />);
-    expect(screen.getByLabelText('Search lenses')).toHaveValue('');
+    expect(screen.getByLabelText('Search apps')).toHaveValue('');
   });
 
   it('landing and hub share one try-these list', () => {

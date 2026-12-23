@@ -37,7 +37,8 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
   const toggle = useUIStore((s) => s.toggleAppPin);
   const setOpen = useUIStore((s) => s.setSidebarOpen);
   const pinned = resolveApps(pins, apps);
-  const recent = resolveApps(useRecentLenses(), apps).filter((app) => app.id !== lensIdFromPath(pathname));
+  const here = lensIdFromPath(pathname);
+  const recent = resolveApps(useRecentLenses().filter((id) => id !== here), apps);
   const searching = !!query.trim();
   const matches = searching ? searchApps(apps, query) : view === 'recent' ? recent
     : [...apps].sort((a, b) => a.name.localeCompare(b.name));
@@ -111,7 +112,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
                     <div className={styles.recent}>
                       {recent.slice(0, 2).map((app) => (
                         <Link key={app.id} href={app.path} prefetch={false}>
-                          <LensIdentityMark lens={app} size={32} />{appName(app)}
+                          <LensIdentityMark lens={app} size={32} /><span>{appName(app)}{app.page && <small>{app.page}</small>}</span>
                         </Link>
                       ))}
                     </div>
@@ -140,12 +141,12 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
               <div className={styles.results}>
                 {matches.length === 0 && <p role="status">{searching ? 'No app matches. Try another word.' : 'Apps you open will appear here.'}</p>}
                 {matches.map((app) => {
-                  const saved = pins.includes(app.id);
+                  const saved = pinned.some((pin) => pin.id === app.id);
                   const name = `${saved ? 'Unpin' : 'Pin'} ${appName(app)}`;
                   return (
                     <div key={app.id}>
                       <Link data-match href={app.path} prefetch={false} aria-current={pathname === app.path ? 'page' : undefined}>
-                        <LensIdentityMark lens={app} size={34} />{appName(app)}
+                        <LensIdentityMark lens={app} size={34} /><span>{appName(app)}{app.page && <small>{app.page}</small>}</span>
                       </Link>
                       <button title={name} aria-label={name} aria-pressed={saved} onClick={() => toggle(app.id)}>
                         {saved ? <Check /> : <Pin />}

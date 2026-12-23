@@ -9,7 +9,7 @@ import { useGuest } from '@/lib/guest';
 import { useCookieConsentVisible } from '@/lib/first-run';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import { getLensById, type LensEntry } from '@/lib/lens-registry';
-import { appName, resolveApps, useAppDirectory } from '@/lib/shell/app-directory';
+import { appName, resolveApp, resolveApps, useAppDirectory } from '@/lib/shell/app-directory';
 import { useUIStore } from '@/store/ui';
 import { SessionRail, type SessionRow } from '@/components/lens/SessionRail';
 import { LensIdentityCard, LensIdentityMark } from './LensIdentityCard';
@@ -39,7 +39,7 @@ function Orrery({ sessions = [], refresh, error }: {
   const router = useRouter();
   const items: OrbitItem[] = [];
   for (const session of sessions) {
-    const app = apps.find((a) => a.id === session.lensId);
+    const app = resolveApp(session.lensId, apps);
     if (app) items.push({ app, session, key: session.id });
   }
   for (const app of resolveApps(SCULPTURES, apps)) {

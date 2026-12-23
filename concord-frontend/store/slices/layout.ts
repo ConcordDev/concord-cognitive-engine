@@ -1,5 +1,9 @@
 import type { StateCreator } from 'zustand';
 
+import { getShelfApp, parentApp } from '@/lib/shell/shelf';
+
+const pinOf = (id: string) => (getShelfApp(id) ?? parentApp(id))?.id ?? id;
+
 export interface LayoutSlice {
   sidebarOpen: boolean;
   sidebarView: 'apps' | 'pins' | 'recent';
@@ -31,7 +35,10 @@ export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> =
   sidebarView: 'apps',
   pinnedApps: ['conkay', 'studio', 'research'],
   toggleAppPin: (id) => set(({ pinnedApps }) => ({
-    pinnedApps: pinnedApps.includes(id) ? pinnedApps.filter((pin) => pin !== id) : [...pinnedApps, id],
+    // A pin saved on an older page is a pin on the app that page now belongs to.
+    pinnedApps: pinnedApps.some((pin) => pinOf(pin) === id)
+      ? pinnedApps.filter((pin) => pinOf(pin) !== id)
+      : [...pinnedApps, id],
   })),
   // Thin icon rail by default (lens north stars); users can still expand it.
   sidebarCollapsed: true,
