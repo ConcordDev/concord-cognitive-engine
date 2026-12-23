@@ -338,7 +338,8 @@ export async function tickRun(a) {
         emit({ type: "cockpit:confirm", runId, stepId: step.id, kind: "question", label: step.goal, message: String(r.call.args?.question || "") });
         return { ok: true, status: "awaiting_confirm", advanced: false };
       }
-      if (forced && forced !== "answer" && ["done", "answer"].includes(r.call.tool)) {
+      // A lane's "no patch" is a real answer: it ends the run with the reason (concord-code/lane-step.js).
+      if (forced && forced !== "answer" && run.surface !== LANE_SURFACE && ["done", "answer"].includes(r.call.tool)) {
         return failStep("bad_args", `This step requires ${forced}, not a written reply.`, null);
       }
       if (r.call.tool === "done") {
