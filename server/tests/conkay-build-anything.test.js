@@ -298,3 +298,11 @@ test("an unmatched brace in prose doesn't hide the plan after it", () => {
   const text = `Sure { here it is:\n${JSON.stringify(goodPlan())}`;
   assert.ok(extractJson(text).ir);
 });
+
+test("a tube wall that buckles marks its part as failing, not just the frame", async () => {
+  const { partStatuses } = await import("../lib/conkay/build/report.js");
+  const nodes = new Map([["ASM", { id: "ASM", props: { frameModel: { members: [{ id: "RAIL_1", part: "RAIL" }] } } }], ["RAIL", { id: "RAIL", geometry: {} }]]);
+  const rows = [{ target: "ASM", check: "bump: RAIL_1 von Mises ≤ Fy / 1.5", pass: true }, { target: "ASM", check: "bump: RAIL_1 thin-wall local buckling ≤ σcr / 1.5", pass: false }];
+  assert.equal(partStatuses({ nodes, node: (id) => nodes.get(id) }, rows, []).RAIL, "fail");
+  assert.equal(rows[1].part, "RAIL");
+});
