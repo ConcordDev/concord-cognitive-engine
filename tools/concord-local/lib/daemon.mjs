@@ -16,7 +16,11 @@ import { deviceApi, handleRevoked, HttpError } from './client.mjs';
 import { isNeverPath, heartbeatGrant, listGrants } from './grants.mjs';
 import { ensureDeviceKey } from './keys.mjs';
 import { createReceipt } from './receipts.mjs';
+import { executePrinterTool, heartbeatPrinter, listPrinters, PRINT_APPROVAL_TIMEOUT_MS, PRINTER_TOOLS } from './printers.mjs';
 import { executeTool } from './tools.mjs';
+
+// The phone queue's deadline starts with the call; slicing comes before the question.
+const SLICE_ALLOWANCE_MS = 10 * 60_000;
 
 export function createDaemon({
   configDir,
@@ -25,6 +29,7 @@ export function createDaemon({
   pollWaitMs = 20_000,
   heartbeatIntervalMs = 30_000,
   approvalTimeoutMs,
+  printerFetch = fetch,
   watch = true,
   logger = () => {},
 } = {}) {
@@ -111,6 +116,7 @@ export function createDaemon({
     const api = deviceApi({ configDir, fetchImpl, keyOpts });
     const payload = {
       grants: grants.map((g) => heartbeatGrant(g, loadDevice(configDir)?.policy)),
+      printers: listPrinters(configDir).map(heartbeatPrinter),
       paused: isPaused(configDir),
       version: VERSION,
       watchEvents: drainWatchEvents(),
@@ -206,8 +212,13 @@ export function createDaemon({
     return queue;
   }
 
-  /** One poll cycle: fetch at most one call, execute it, post the result. */
-  async function pollOnce() {
+  /**
+   * One poll cycle: fetch at most one call, execute it, post the result.
+   * With `background`, a printer call is left running and the cycle returns:
+   * slicing and waiting for a yes take minutes, and a person has to be able to
+   * stop the printer, and see this device online, in the meantime.
+   */
+  async function pollOnce({ background = false } = {}) {
     if (revoked) return { ok: false, revoked: true };
     if (isPaused(configDir)) return { ok: true, paused: true, call: null };
     const api = deviceApi({ configDir, fetchImpl, keyOpts });
@@ -220,7 +231,14 @@ export function createDaemon({
     }
     const call = polled?.call ?? null;
     if (!call) return { ok: true, call: null };
+    if (background && PRINTER_TOOLS.has(call.tool)) {
+      runCall(api, call).catch((err) => logger(`daemon error: ${err.message}`));
+      return { ok: true, call, background: true };
+    }
+    return runCall(api, call);
+  }
 
+  async function runCall(api, call) {
     const key = ensureDeviceKey(configDir, keyOpts);
     let result;
     let grant = null;
@@ -228,6 +246,12 @@ export function createDaemon({
       result = { ok: false, errorCode: 'paused', message: 'Concord Local is paused on this device' };
     } else if (call.expiresAt && Date.parse(call.expiresAt) <= Date.now()) {
       result = { ok: false, errorCode: 'call_expired', message: 'call expired before execution' };
+    } else if (PRINTER_TOOLS.has(call.tool)) {
+      ({ result } = await executePrinterTool({
+        configDir, tool: call.tool, input: call.input ?? {}, approvalTimeoutMs, keyOpts,
+        fetchImpl: printerFetch, policy: loadDevice(configDir)?.policy ?? null,
+        remoteApprovalQueue: remoteApprovalQueue(api, Date.now() + (approvalTimeoutMs ?? PRINT_APPROVAL_TIMEOUT_MS) + SLICE_ALLOWANCE_MS),
+      }));
     } else {
       // Approval-shaped fields in input are stripped inside executeTool.
       // The one approval-bearing thing the server may attach is a phone
@@ -295,7 +319,7 @@ export function createDaemon({
           continue;
         }
         const pollStarted = Date.now();
-        await pollOnce();
+        await pollOnce({ background: true });
         backoffMs = 1000;
         // A real server holds the long-poll; never spin if it answers fast.
         const elapsed = Date.now() - pollStarted;

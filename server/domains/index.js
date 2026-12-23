@@ -79,6 +79,7 @@ import fractal from './fractal.js';
 import globalDomain from './global.js';
 import market from './market.js';
 import markets from './markets.js';
+import printers from './printers.js';
 import publicLookup from './public-lookup.js';
 import message from './message.js';
 import meta from './meta.js';
@@ -417,6 +418,7 @@ export default [
   globalDomain,
   market,
   markets,
+  printers,
   publicLookup,
   message,
   meta,

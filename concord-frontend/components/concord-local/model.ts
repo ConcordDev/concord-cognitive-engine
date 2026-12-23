@@ -830,6 +830,7 @@ export function approvalActionLabel(kind: string): string {
   switch (kind) {
     case 'file_write': return 'Write a file';
     case 'code_execute': return 'Run a command';
+    case 'printer_print': return 'Start the 3D printer';
     default: return kind.replace(/_/g, ' ');
   }
 }

@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Concord Local CLI — the local person's controls. Approvals decided here
 // are the only approvals that exist; the server/model cannot self-approve.
+import { createInterface } from 'node:readline/promises';
 import { isPaused, loadDevice, resolveConfigDir, saveDevice, setPaused, VERSION } from '../lib/config.mjs';
 import { pairDevice } from '../lib/client.mjs';
 import { createDaemon } from '../lib/daemon.mjs';
 import { addGrant, listGrants, MODES, publicGrant, removeGrant } from '../lib/grants.mjs';
 import { decideApproval, getApproval, listApprovals } from '../lib/approvals.mjs';
+import { addPrinter, findPrinter, heartbeatPrinter, listPrinters, removePrinter, setMaterial, setSlicer, executePrinterTool } from '../lib/printers.mjs';
+import { CONNECTORS } from '../lib/printer-connectors.mjs';
 import { rollbackSnapshot } from '../lib/tools.mjs';
 import { checkForUpdate } from '../lib/update.mjs';
 
@@ -29,7 +32,7 @@ function flag(name) {
   return idx >= 0 ? args[idx + 1] : undefined;
 }
 const hasFlag = (name) => args.includes(name);
-const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--server', '--name', '--mode', '--manifest'].includes(args[i - 1])));
+const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--server', '--name', '--mode', '--manifest', '--size', '--model', '--serial', '--family'].includes(args[i - 1])));
 
 const HELP = `concord-local ${VERSION} — paired local companion for Concord
 
@@ -44,10 +47,59 @@ const HELP = `concord-local ${VERSION} — paired local companion for Concord
   approvals approve <id> | reject <id>    decide a pending write/exec
   approvals trust-key <base64-pubkey>     pin the phone-approval approver key
   update check --manifest URL             verify signed update manifest
+  printer add <${Object.keys(CONNECTORS).join('|')}> <address> --size 220x220x250
+                     [--name NAME] [--model MODEL] [--serial SN] [--centre-origin]
+  printer slicer <printer> <slicer program> [--family prusa|orca]
+  printer material <printer> <PLA> <settings file> [more files]
+  printer list | status <printer> | remove <printer>
   rollback <snapshotId>                   restore a pre-write snapshot
   run [--once]                            run the daemon (outbound-only)
 
 Global: --config-dir DIR (default ~/.concord-local), --json`;
+
+/** Ask for a code at the keyboard, so it stays out of the command history. */
+async function askFor(what) {
+  if (process.env.CONCORD_PRINTER_CODE !== undefined) return process.env.CONCORD_PRINTER_CODE;
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  try { return (await rl.question(`${what}: `)).trim(); } finally { rl.close(); }
+}
+
+const describePrinter = (p) => {
+  const h = heartbeatPrinter(p);
+  return `${p.id}  ${p.name}  ${CONNECTORS[p.kind].label}  ${p.bedMm.join(' x ')} mm  ${!h.canSlice ? 'no slicer set up' : h.materials.length ? `prints ${h.materials.join(', ')}` : 'no materials set up'}`;
+};
+
+async function printerCommand(sub) {
+  const which = positional[2];
+  if (sub === 'add') {
+    const c = CONNECTORS[which];
+    if (!c || !positional[3] || !flag('--size')) {
+      throw new Error(`usage: concord-local printer add <family> <address> --size 220x220x250\n${Object.entries(CONNECTORS).map(([k, v]) => `  ${k.padEnd(11)}${v.examples}${v.needs.serial ? ' (also --serial SN)' : ''}`).join('\n')}`);
+    }
+    const code = await askFor(`${c.needs.codeName}${c.needs.code === 'optional' ? ' (press Enter if it has none)' : ''}`);
+    const { printer, status } = await addPrinter(configDir, {
+      kind: which, address: positional[3], code, name: flag('--name'), model: flag('--model'), serial: flag('--serial'), bed: flag('--size'), centreOrigin: hasFlag('--centre-origin'),
+    });
+    out({ printer: heartbeatPrinter(printer), status }, `Added ${printer.name}. It answered: ${status.state}.\nNext: concord-local printer slicer "${printer.name}" <path to your slicer>`);
+  } else if (sub === 'list') {
+    const all = listPrinters(configDir);
+    out(all.map(heartbeatPrinter), all.length ? all.map(describePrinter).join('\n') : 'No printers set up.');
+  } else if (sub === 'status') {
+    const { result } = await executePrinterTool({ configDir, tool: 'printer_status', input: { printerId: findPrinter(configDir, which).id } });
+    if (!result.ok) throw new Error(result.message);
+    const s = result.status;
+    out(result, `${result.printer}: ${s.state}${s.file ? `, ${s.file}` : ''}${s.progress === null ? '' : `, ${Math.round(s.progress * 100)}%`}${s.message ? `\n${s.message}` : ''}`);
+  } else if (sub === 'slicer') {
+    const p = setSlicer(configDir, which, positional[3], flag('--family'));
+    out(heartbeatPrinter(p), `${p.name} uses ${p.slicer.app} (${p.slicer.family}).\nNext: concord-local printer material "${p.name}" PLA <settings file saved from your slicer>`);
+  } else if (sub === 'material') {
+    const p = setMaterial(configDir, which, positional[3], positional.slice(4));
+    out(heartbeatPrinter(p), describePrinter(p));
+  } else if (sub === 'remove') {
+    const p = removePrinter(configDir, which);
+    out({ removed: p.id }, `Removed ${p.name} and forgot its code.`);
+  } else throw new Error('usage: concord-local printer add|slicer|material|list|status|remove');
+}
 
 async function main() {
   const [cmd, sub] = positional;
@@ -86,6 +138,9 @@ async function main() {
       } else throw new Error('usage: concord-local grant add|list|remove');
       break;
     }
+    case 'printer':
+      await printerCommand(sub);
+      break;
     case 'pause':
       setPaused(configDir, true);
       out({ paused: true }, 'Paused. No tool calls will execute on this device until: concord-local resume');
@@ -177,7 +232,8 @@ async function main() {
         approvalTimeoutMs: process.env.CONCORD_LOCAL_APPROVAL_TIMEOUT_MS
           ? Number(process.env.CONCORD_LOCAL_APPROVAL_TIMEOUT_MS) : undefined,
       });
-      process.on('SIGINT', () => daemon.stop());
+      // A print being handed over is left to finish; a second Ctrl+C ends it now.
+      process.on('SIGINT', () => { if (daemon.stopped) process.exit(130); daemon.stop(); });
       process.on('SIGTERM', () => daemon.stop());
       if (hasFlag('--once')) {
         const hb = await daemon.heartbeat();

@@ -139,7 +139,7 @@ export function mountConcordLocal(app, { requireAuth } = {}) {
     const b = body(req);
     return send(res, heartbeat({
       ...deviceAuthOf(req),
-      grants: b.grants, paused: b.paused, version: b.version, watchEvents: b.watchEvents,
+      grants: b.grants, printers: b.printers, paused: b.paused, version: b.version, watchEvents: b.watchEvents,
     }));
   });
 
