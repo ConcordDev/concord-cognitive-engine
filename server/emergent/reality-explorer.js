@@ -142,8 +142,10 @@ async function checkPhysicsConstraints(variation, domain) {
     if (typeof value === "number") {
       // -459.67 is absolute zero in Fahrenheit, the lowest reading any scale gives;
       // a name that says its unit is held to that unit
-      const floor = /kelvin|_k$/i.test(key) ? 0 : /celsius|_c$/i.test(key) ? -273.15 : -459.67;
-      if (key.toLowerCase().includes("temperature") && value < floor) issues.push(`${key} below absolute zero`);
+      const name = key.toLowerCase();
+      const floor = name.includes("kelvin") || name.endsWith("_k") ? 0
+        : name.includes("celsius") || name.endsWith("_c") ? -273.15 : -459.67;
+      if (name.includes("temperature") && value < floor) issues.push(`${key} below absolute zero`);
       if (key.includes("pressure") && value < 0) issues.push(`${key} negative pressure`);
       if (key.includes("mass") && value <= 0) issues.push(`${key} non-positive mass`);
       if (key.includes("energy") && value < 0) issues.push(`${key} negative energy`);

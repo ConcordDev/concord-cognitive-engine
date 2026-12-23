@@ -29,8 +29,11 @@ type Step = { action: string; timestamp?: string; operator?: string };
 const Chain = ({ steps }: { steps: Step[] }) => <ol className="my-2 border-l-2 border-[color:var(--edge)]">{steps.map((c, i) => <li key={i} className="py-2 pl-4 text-sm"><span className="font-medium">{c.action}</span> <span className={`${css.num} text-[color:var(--muted)]`}>{c.timestamp?.replace('T', ' ') || 'no time'}</span> <span className={c.operator ? chip : chipAmber}>{c.operator || 'No name, a gap'}</span></li>)}</ol>;
 const mins = (m: number) => (m < 120 ? `${Math.round(m)} min` : m < 2880 ? `${+(m / 60).toFixed(1)} hours` : `${+(m / 1440).toFixed(1)} days`);
 
-/** Fisher-Yates with the browser's cryptographic randomness. */
-const shuffle = <T,>(list: T[]) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+/** Give every run a random key from the browser's secure source and sort by it, so every order is equally likely. */
+const shuffle = <T,>(list: T[]) => {
+  const keys = crypto.getRandomValues(new Uint32Array(list.length));
+  return list.map((item, i) => ({ item, key: keys[i] })).sort((a, b) => a.key - b.key).map(({ item }) => item);
+};
 
 export default function AnalysisRoom({ bench }: { bench: BenchState }) {
   const { act, busy } = bench;

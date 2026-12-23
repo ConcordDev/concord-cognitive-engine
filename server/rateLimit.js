@@ -57,6 +57,8 @@ const LIMITS = {
   // App Maker mutations (create / edit / promote / delete): the in-memory app store has no
   // per-author cap, so bound the write rate instead. 60/min covers any editing session.
   'write.apps': { max: 60, windowMs: 60000 },
+  // Each search reads every record the person may see.
+  'write.explore': { max: 30, windowMs: 60000 },
 };
 
 /**
