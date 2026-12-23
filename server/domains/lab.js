@@ -8,7 +8,8 @@
 // type and 4 member roles. See the LAB_TIER_* mapping below.
 import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
-import { createHash } from "node:crypto";
+import { createNotification } from "../emergent/social-layer.js";
+import { endpointOf, labPerson, parseGhs, runAsPage, sealHolds, sealOf, testStepsFor } from "../lib/lab-bench.js";
 import {
   createOrganization,
   getOrganization,
@@ -554,6 +555,8 @@ export default function registerLabActions(registerLensAction) {
       // ever read/written through requireLabOrgAccess()-gated macros below;
       // the per-user stores above are untouched when no orgId is supplied.
       "orgNotebook", "orgReagents", "orgProtocols",
+      // pages someone asked this person to witness: userId -> [{ id, store, key }]
+      "witnessInbox",
     ]) {
       if (!(L[k] instanceof Map)) L[k] = new Map(); // userId -> Array (org* keyed by orgId -> Array)
     }
@@ -568,20 +571,20 @@ export default function registerLabActions(registerLensAction) {
   // Storage / authz key — always the raw user id.
   const labActor = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
   // INC-SWEEP lab F9 — wire label (displayName/username/"member"), never raw uuid.
+  // Another person is named from their own account: naming the viewer
+  // instead put the reader's name on a page someone else had signed.
   const labPublicActor = (ctx, userId = null) => {
     const actor = ctx?.actor || {};
-    const uid = userId || actor.userId || ctx?.userId || null;
-    if (uid && actor.userId && uid === actor.userId) {
+    const me = actor.userId || ctx?.userId || null;
+    const uid = userId || me;
+    if (!uid) return "anon";
+    if (uid === me) {
       const self = actor.displayName || actor.username;
-      if (typeof self === "string" && self.trim()) return String(self).trim().slice(0, 80);
+      if (typeof self === "string" && self.trim()) return self.trim().slice(0, 80);
     }
-    const fallback = actor.displayName || actor.username;
-    if (typeof fallback === "string" && fallback.trim()) return String(fallback).trim().slice(0, 80);
-    if (uid && typeof uid === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uid)) {
-      return "member";
-    }
-    if (uid && typeof uid === "string" && /^user[_-]/i.test(uid)) return "member";
-    return uid || "anon";
+    const known = labPerson(ctx?.db, uid);
+    if (known) return known.name.slice(0, 80);
+    return /^(?:user[_-]|[0-9a-f]{8}-[0-9a-f]{4}-)/i.test(uid) ? "member" : uid;
   };
   const labPresentEntry = (ctx, entry) => {
     if (!entry || typeof entry !== "object") return entry;
@@ -591,6 +594,15 @@ export default function registerLabActions(registerLensAction) {
       if (typeof out[key] === "string" && out[key] && out[key] !== "anon") {
         out[key] = labPublicActor(ctx, out[key]);
       }
+    }
+    if ("contentHash" in entry || "witnessedBy" in entry) {
+      const me = labActor(ctx);
+      out.mine = entry.author === me;
+      out.canWitness = entry.status === "signed" && !entry.witnessedBy && entry.author !== me && entry.signedBy !== me;
+      out.sealHolds = sealHolds(entry);
+      out.witness = entry.witnessUserId ? labPublicActor(ctx, entry.witnessUserId) : null;
+      delete out.witnessUserId;
+      if (entry.addenda) out.addenda = entry.addenda.map((a) => ({ ...a, by: labPublicActor(ctx, a.by) }));
     }
     return out;
   };
@@ -608,6 +620,30 @@ export default function registerLabActions(registerLensAction) {
     return L[store].get(userId);
   };
   const labFind = (arr, id) => arr.find(x => x.id === id);
+  const labTell = (userId, fromUserId, content) => {
+    try { if (globalThis._concordSTATE && userId) createNotification(globalThis._concordSTATE, { userId: String(userId), type: "lab-witness", fromUserId, content }); } catch { /* the page still shows it */ }
+  };
+  // The one place a page is found: your own, your bench's (checked against
+  // `cap`), or one you were asked to witness. Returns { entry, arr } or a refusal.
+  const labPage = (ctx, L, params, cap) => {
+    const userId = labActor(ctx), id = labClean(params.id, 64);
+    const orgId = params.orgId ? labClean(params.orgId, 64) : null;
+    let store = "notebook", key = userId;
+    if (orgId) {
+      const gate = requireLabOrgAccess(ctx?.db, orgId, userId, cap);
+      if (!gate.ok) return gate;
+      store = "orgNotebook"; key = orgId;
+    }
+    const arr = labArr(L, store, key), entry = labFind(arr, id);
+    return entry ? { ok: true, entry, arr, store, key } : { ok: false, error: "entry not found" };
+  };
+  const labAsked = (L, userId) => labArr(L, "witnessInbox", userId)
+    .map((r) => ({ ...r, entry: labFind(labArr(L, r.store, r.key), r.id) }))
+    .filter((r) => r.entry && (r.entry.witnessUserId === userId || r.entry.witnessedBy === userId));
+  const labUnask = (L, entry) => {
+    if (!entry.witnessUserId || !L.witnessInbox.has(entry.witnessUserId)) return;
+    L.witnessInbox.set(entry.witnessUserId, L.witnessInbox.get(entry.witnessUserId).filter((r) => r.id !== entry.id));
+  };
 
   /* ── Multi-user lab roles (PI / tech / guest) ──────────────────────────
    *
@@ -735,6 +771,7 @@ export default function registerLabActions(registerLensAction) {
       if (!gate.ok) return gate;
       const members = getOrgMembers(ctx?.db, orgId).map(m => ({
         userId: labPublicActor(ctx, m.userId),
+        you: m.userId === userId,
         orgRole: m.role,
         tier: labTierForOrgRole(m.role) || "guest",
       }));
@@ -755,9 +792,9 @@ export default function registerLabActions(registerLensAction) {
     try {
       const userId = labActor(ctx);
       const orgId = labClean(params.orgId, 64);
-      const targetUserId = labClean(params.userId, 120);
+      const targetUserId = labPerson(ctx?.db, params.username || params.userId)?.id || labClean(params.userId, 120);
       const tier = params.tier;
-      if (!orgId || !targetUserId) return { ok: false, error: "orgId and userId required" };
+      if (!orgId || !targetUserId) return { ok: false, error: "orgId and username required" };
       if (!LAB_ORG_ROLE_BY_TIER[tier]) return { ok: false, error: "tier must be pi, tech, or guest" };
       const gate = requireLabOrgAccess(ctx?.db, orgId, userId, "manageMembers");
       if (!gate.ok) return gate;
@@ -819,14 +856,13 @@ export default function registerLabActions(registerLensAction) {
   registerLensAction("lab", "notebook-delete", (ctx, _a, params = {}) => {
     try {
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
-      const userId = labActor(ctx);
-      const arr = labArr(L, "notebook", userId);
-      const i = arr.findIndex((entry) => entry.id === String(params.id || ""));
-      if (i < 0) return { ok: false, error: "entry not found" };
-      if (arr[i].status === "signed" || arr[i].status === "witnessed") {
+      const at = labPage(ctx, L, params, "editNotebook");
+      if (!at.ok) return at;
+      if (at.entry.status !== "draft") {
         return { ok: false, error: "signed entry stays on the record", message: "A signed or witnessed entry stays on the record." };
       }
-      arr.splice(i, 1);
+      if (at.entry.author !== labActor(ctx)) return { ok: false, error: "only the author can delete this draft" };
+      at.arr.splice(at.arr.indexOf(at.entry), 1);
       saveLab();
       return { ok: true, result: { deleted: params.id } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
@@ -895,16 +931,13 @@ export default function registerLabActions(registerLensAction) {
     try {
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
       const userId = labActor(ctx);
-      const orgId = params.orgId ? labClean(params.orgId, 64) : null;
-      let store = "notebook", key = userId;
-      if (orgId) {
-        const gate = requireLabOrgAccess(ctx?.db, orgId, userId, "editNotebook");
-        if (!gate.ok) return gate;
-        store = "orgNotebook"; key = orgId;
+      let at = labPage(ctx, L, params, "editNotebook");
+      if (!at.ok && params.role === "witness") {
+        const asked = labAsked(L, userId).find((r) => r.id === labClean(params.id, 64));
+        if (asked) at = { ok: true, entry: asked.entry };
       }
-      const arr = labArr(L, store, key);
-      const entry = labFind(arr, labClean(params.id, 64));
-      if (!entry) return { ok: false, error: "entry not found" };
+      if (!at.ok) return at;
+      const { entry } = at;
       const role = params.role === "witness" ? "witness" : "author";
       // Signing integrity (Bench v2): identity comes from the signed-in
       // account, never a typed name. Author signs first and locks the
@@ -913,16 +946,18 @@ export default function registerLabActions(registerLensAction) {
       const who = userId;
       const now = new Date().toISOString();
       if (role === "witness") {
+        if (sealHolds(entry) === false) return { ok: false, error: "the words on this page are not the ones that were signed" };
         if (entry.status !== "signed") return { ok: false, error: "author must sign before a witness can countersign" };
         if (who === entry.author || who === entry.signedBy) return { ok: false, error: "signer and witness must differ" };
         if (entry.witnessedBy) return { ok: false, error: "already witnessed" };
         entry.witnessedBy = who; entry.witnessedAt = now;
         entry.status = "witnessed";
+        labTell(entry.author, who, `witnessed your lab page "${entry.title}"`);
       } else {
         if (entry.status !== "draft") return { ok: false, error: "already signed" };
         if (who !== entry.author) return { ok: false, error: "only the author can sign this page" };
         entry.signedBy = who; entry.signedAt = now;
-        entry.contentHash = createHash("sha256").update(`${entry.title}\n${entry.body}`).digest("hex");
+        entry.contentHash = sealOf(entry);
         entry.status = "signed";
       }
       entry.updatedAt = now;
@@ -931,37 +966,64 @@ export default function registerLabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
-  // notebook-witness-request — the signer asks for a countersignature.
-  // Only the author/signer, only once the page is signed (a draft has
-  // nothing to witness; a witnessed page needs no request). Re-requesting
-  // updates the recorded time/note and says so (alreadyRequested).
+  // notebook-witness-request — the signer asks someone to countersign.
+  // `witness` is a username. A page of your own needs one, because nobody
+  // else can open it; on a shared bench leaving it out asks every member
+  // who may sign. They are told, and the page appears under notebook-witness-inbox.
   registerLensAction("lab", "notebook-witness-request", (ctx, _a, params = {}) => {
     try {
       const no = refuseAnonWrite(ctx); if (no) return no;
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
       const userId = labActor(ctx);
-      const orgId = params.orgId ? labClean(params.orgId, 64) : null;
-      let store = "notebook", key = userId;
-      if (orgId) {
-        const gate = requireLabOrgAccess(ctx?.db, orgId, userId, "editNotebook");
-        if (!gate.ok) return gate;
-        store = "orgNotebook"; key = orgId;
-      }
-      const entry = labFind(labArr(L, store, key), labClean(params.id, 64));
-      if (!entry) return { ok: false, error: "entry not found" };
-      if (userId !== entry.author && userId !== entry.signedBy) {
-        return { ok: false, error: "only the signer can request a witness" };
-      }
+      const at = labPage(ctx, L, params, "editNotebook");
+      if (!at.ok) return at;
+      const { entry } = at;
+      if (userId !== entry.author && userId !== entry.signedBy) return { ok: false, error: "only the signer can request a witness" };
       if (entry.status === "draft") return { ok: false, error: "sign the page before requesting a witness" };
       if (entry.status === "witnessed") return { ok: false, error: "already witnessed — no witness request needed" };
-      if (entry.status !== "signed") return { ok: false, error: `cannot request a witness for a ${entry.status} entry` };
+      const named = labClean(params.witness, 120);
+      const person = named ? labPerson(ctx?.db, named) : null;
+      if (named && !person) return { ok: false, error: `${named.replace(/^@/, "")} doesn't have a Concord account` };
+      if (!person && at.store === "notebook") return { ok: false, error: "witness_required", message: "Say who should witness this page. Only they will be able to open it." };
+      if (person?.id === userId) return { ok: false, error: "signer and witness must differ" };
       const alreadyRequested = !!entry.witnessRequestedAt;
+      labUnask(L, entry);
+      entry.witnessUserId = person?.id || null;
       entry.witnessRequestedAt = new Date().toISOString();
       entry.witnessRequestedBy = userId;
       entry.witnessRequestedNote = labClean(params.note, 500) || null;
       entry.updatedAt = entry.witnessRequestedAt;
+      const ask = person ? [person.id] : getOrgMembers(ctx?.db, at.key).filter((m) => m.userId !== userId && LAB_TIER_CAPS[labTierForOrgRole(m.role) || "guest"].editNotebook).map((m) => m.userId);
+      if (person) labArr(L, "witnessInbox", person.id).push({ id: entry.id, store: at.store, key: at.key });
+      for (const who of ask) labTell(who, userId, `asked you to witness the lab page "${entry.title}". Open Lab to read and sign it.`);
       saveLab();
-      return { ok: true, result: { entry: labPresentEntry(ctx, entry), alreadyRequested } };
+      return { ok: true, result: { entry: labPresentEntry(ctx, entry), alreadyRequested, told: ask.length } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // notebook-witness-inbox — pages this person was asked to witness, and the ones they did.
+  registerLensAction("lab", "notebook-witness-inbox", (ctx) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const entries = labAsked(L, labActor(ctx)).map((r) => labPresentEntry(ctx, r.entry)).sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
+      return { ok: true, result: { entries, waiting: entries.filter((e) => e.canWitness).length } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // notebook-addendum — add to a signed page without touching what was signed.
+  registerLensAction("lab", "notebook-addendum", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const at = labPage(ctx, L, params, "editNotebook");
+      if (!at.ok) return at;
+      if (at.entry.status === "draft") return { ok: false, error: "edit the draft instead — an addendum is for a signed page" };
+      const text = labClean(params.text, 4000);
+      if (!text) return { ok: false, error: "addendum text required" };
+      if ((at.entry.addenda || []).length >= 50) return { ok: false, error: "this page has 50 addenda — start a new page" };
+      at.entry.updatedAt = new Date().toISOString();
+      at.entry.addenda = [...(at.entry.addenda || []), { text, by: labActor(ctx), at: at.entry.updatedAt }];
+      saveLab();
+      return { ok: true, result: { entry: labPresentEntry(ctx, at.entry) } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -1067,7 +1129,7 @@ export default function registerLabActions(registerLensAction) {
       saveLab();
       return {
         ok: true, result: {
-          item,
+          item: labPresentEntry(ctx, item),
           lowStock: item.lowThreshold > 0 && item.quantity <= item.lowThreshold,
         },
       };
@@ -1099,6 +1161,13 @@ export default function registerLabActions(registerLensAction) {
 
   /* ── Protocol / SOP Library ──────────────────────────────────────────── */
 
+  const labSteps = (list) => (Array.isArray(list) ? list : []).slice(0, 200).map((s) => ({
+    text: labClean(typeof s === "string" ? s : s?.text, 2000),
+    durationMinutes: Math.max(0, labNum(s?.durationMinutes)),
+    critical: !!s?.critical,
+    ...(labClean(s?.why, 2000) ? { why: labClean(s.why, 2000) } : {}),
+  })).filter((s) => s.text).map((s, i) => ({ order: i + 1, ...s }));
+
   // protocol-create — author a protocol with ordered, timed steps.
   // Optional params.orgId scopes it into the lab org's SHARED SOP library;
   // requires editProtocols, which ONLY the PI tier has (tech cannot author
@@ -1117,12 +1186,7 @@ export default function registerLabActions(registerLensAction) {
       }
       const name = labClean(params.name, 200);
       if (!name) return { ok: false, error: "protocol name required" };
-      const steps = (Array.isArray(params.steps) ? params.steps : []).map((s, i) => ({
-        order: i + 1,
-        text: labClean(typeof s === "string" ? s : s.text, 2000),
-        durationMinutes: Math.max(0, labNum(typeof s === "object" ? s.durationMinutes : 0)),
-        critical: !!(typeof s === "object" && s.critical),
-      })).filter(s => s.text);
+      const steps = labSteps(params.steps);
       const protocol = {
         id: labId("proto"),
         name,
@@ -1180,17 +1244,12 @@ export default function registerLabActions(registerLensAction) {
       const arr = labArr(L, store, key);
       const p = labFind(arr, labClean(params.id, 64));
       if (!p) return { ok: false, error: "protocol not found" };
+      const steps = Array.isArray(params.steps) ? labSteps(params.steps) : null;
+      if (steps && !steps.length) return { ok: false, error: "a protocol needs at least one step" };
       p.history.push({ version: p.version, steps: p.steps, at: p.updatedAt });
       if (p.history.length > 30) p.history.shift();
       p.version += 1;
-      if (Array.isArray(params.steps)) {
-        p.steps = params.steps.map((s, i) => ({
-          order: i + 1,
-          text: labClean(typeof s === "string" ? s : s.text, 2000),
-          durationMinutes: Math.max(0, labNum(typeof s === "object" ? s.durationMinutes : 0)),
-          critical: !!(typeof s === "object" && s.critical),
-        })).filter(s => s.text);
-      }
+      if (steps) p.steps = steps;
       if (params.description != null) p.description = labClean(params.description, 4000);
       p.updatedAt = new Date().toISOString();
       saveLab();
@@ -1229,6 +1288,7 @@ export default function registerLabActions(registerLensAction) {
         steps: p.steps.map(s => ({ ...s, done: false })),
         currentStep: 1,
         startedAt,
+        stepStartedAt: startedAt,
         importedAt: startedAt,
         estimatedMinutes: p.steps.reduce((s, st) => s + (st.durationMinutes || 0), 0),
         recordCount: p.steps.length,
@@ -1699,13 +1759,18 @@ export default function registerLabActions(registerLensAction) {
 
   /* ── Bench v2: step runner, PubChem safety, ConKay handoffs ────────── */
 
+  const labRun = (L, ctx, params) => {
+    const run = labFind(labArr(L, "runs", labActor(ctx)), labClean(params.runId, 64));
+    return run?.kind === "protocol" ? run : null;
+  };
+
   // protocol-run-step — advance a run one step. Skip requires a reason;
   // readings are recorded verbatim (provenance: entered by the runner).
   registerLensAction("lab", "protocol-run-step", (ctx, _a, params = {}) => {
     try {
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
-      const run = labFind(labArr(L, "runs", labActor(ctx)), labClean(params.runId, 64));
-      if (!run || run.kind !== "protocol") return { ok: false, error: "run not found" };
+      const run = labRun(L, ctx, params);
+      if (!run) return { ok: false, error: "run not found" };
       if (run.status === "completed") return { ok: false, error: "run already completed" };
       const step = run.steps[(run.currentStep || 1) - 1];
       if (!step) return { ok: false, error: "no current step" };
@@ -1716,6 +1781,7 @@ export default function registerLabActions(registerLensAction) {
       if (action === "skip") step.skipReason = labClean(params.reason, 500);
       if (params.reading != null && String(params.reading).trim()) step.reading = labClean(params.reading, 200);
       step.at = new Date().toISOString();
+      run.stepStartedAt = step.at;
       run.currentStep = (run.currentStep || 1) + 1;
       if (run.currentStep > run.steps.length) { run.status = "completed"; run.completedAt = step.at; }
       saveLab();
@@ -1732,8 +1798,8 @@ export default function registerLabActions(registerLensAction) {
     try {
       const no = refuseAnonWrite(ctx); if (no) return no;
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
-      const run = labFind(labArr(L, "runs", labActor(ctx)), labClean(params.runId, 64));
-      if (!run || run.kind !== "protocol") return { ok: false, error: "run not found" };
+      const run = labRun(L, ctx, params);
+      if (!run) return { ok: false, error: "run not found" };
       if (!Array.isArray(params.checks) || params.checks.length === 0) {
         return { ok: false, error: "checks required — record at least one safety confirmation" };
       }
@@ -1758,120 +1824,229 @@ export default function registerLabActions(registerLensAction) {
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
-  // safety-lookup — GHS from PubChem only, source + retrieved date.
-  // Not found shows nothing; no keyword/regex classification ever.
+  // run-amend-reading — correct a reading that was typed wrong. The old
+  // value and the reason stay on the record.
+  registerLensAction("lab", "run-amend-reading", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const run = labRun(L, ctx, params);
+      const step = run?.steps[labNum(params.order) - 1];
+      if (!step) return { ok: false, error: "step not found" };
+      if (!step.done) return { ok: false, error: "this step has no reading to correct yet" };
+      const reading = labClean(params.reading, 200), reason = labClean(params.reason, 300);
+      if (!reading || !reason) return { ok: false, error: "give the right reading and why it changed" };
+      if (run.pageId) return { ok: false, error: "this run is already written up — add to that page instead" };
+      step.amended = [...(step.amended || []), { was: step.reading || "nothing", reason, at: new Date().toISOString() }];
+      step.reading = reading;
+      saveLab();
+      return { ok: true, result: { run: labPresentRun(ctx, run) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // run-log-point — one more point on the run's curve (volume against pH,
+  // time against temperature). `strike` crosses out a point and keeps it.
+  registerLensAction("lab", "run-log-point", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const run = labRun(L, ctx, params);
+      if (!run) return { ok: false, error: "run not found" };
+      if (run.pageId) return { ok: false, error: "this run is already written up — add to that page instead" };
+      run.points = Array.isArray(run.points) ? run.points : [];
+      if (params.strike != null) {
+        const point = run.points[Number(params.strike)];
+        if (!point) return { ok: false, error: "point not found" };
+        point.struck = !point.struck;
+      } else {
+        const num = (v) => (v == null || String(v).trim() === "" ? NaN : Number(v));
+        const x = num(params.x), y = num(params.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: "both values must be numbers" };
+        if (run.points.length >= 500) return { ok: false, error: "500 points is the most a run keeps — import a CSV instead" };
+        run.points.push({ x, y, at: new Date().toISOString() });
+        run.axes = { x: labClean(params.xLabel, 60) || run.axes?.x || "Volume added (mL)", y: labClean(params.yLabel, 60) || run.axes?.y || "pH" };
+      }
+      saveLab();
+      return { ok: true, result: { run: labPresentRun(ctx, run), endpoint: endpointOf(run.points) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // run-use-stock — take an amount from stock for this run. The stock goes
+  // down and the run keeps the lot, so a result can be traced to its bottle.
+  registerLensAction("lab", "run-use-stock", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const run = labRun(L, ctx, params);
+      if (!run) return { ok: false, error: "run not found" };
+      if (run.pageId) return { ok: false, error: "this run is already written up — add to that page instead" };
+      const orgId = params.orgId ? labClean(params.orgId, 64) : null;
+      if (orgId) {
+        const gate = requireLabOrgAccess(ctx?.db, orgId, labActor(ctx), "editInventory");
+        if (!gate.ok) return gate;
+      }
+      const item = labFind(orgId ? labArr(L, "orgReagents", orgId) : labArr(L, "reagents", labActor(ctx)), labClean(params.itemId, 64));
+      if (!item) return { ok: false, error: "reagent not found" };
+      const amount = Number(params.amount);
+      if (!(amount > 0) || !Number.isFinite(amount)) return { ok: false, error: "say how much" };
+      if (amount > item.quantity + 1e-9) return { ok: false, error: `only ${item.quantity} ${item.unit} left` };
+      item.quantity = Math.max(0, Math.round((item.quantity - amount) * 1000) / 1000);
+      run.used = [...(run.used || []), { itemId: item.id, name: item.name, lot: item.lot || null, amount, unit: item.unit, step: run.currentStep, at: new Date().toISOString() }];
+      saveLab();
+      return { ok: true, result: { run: labPresentRun(ctx, run), item: labPresentEntry(ctx, item) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  const labWriteUp = (L, ctx, run, params) => {
+    const userId = labActor(ctx);
+    const orgId = params.orgId ? labClean(params.orgId, 64) : null;
+    if (orgId) {
+      const gate = requireLabOrgAccess(ctx?.db, orgId, userId, "editNotebook");
+      if (!gate.ok) return gate;
+    }
+    const arr = orgId ? labArr(L, "orgNotebook", orgId) : labArr(L, "notebook", userId);
+    const now = new Date().toISOString();
+    const entry = {
+      id: labId("nb"), title: `${run.protocolName || run.name}: results`.slice(0, 200), project: run.sourceLink ? "ConKay tests" : "Protocol runs",
+      body: runAsPage(run), tags: [], protocolId: run.protocolId || null, status: "draft", orgId, author: userId,
+      signedBy: null, signedAt: null, witnessedBy: null, witnessedAt: null, witnessRequestedAt: null, witnessRequestedBy: null, witnessRequestedNote: null,
+      revisions: [], runId: run.id, sourceLink: run.sourceLink || null, warnings: run.warnings || [], createdAt: now, updatedAt: now,
+    };
+    arr.push(entry);
+    run.pageId = entry.id; run.pageOrgId = orgId;
+    return { ok: true, entry };
+  };
+  const labPageOf = (L, run) => run.pageId && labFind(run.pageOrgId ? labArr(L, "orgNotebook", run.pageOrgId) : [...L.notebook.values()].flat(), run.pageId);
+
+  // run-write-up — a finished run becomes a draft notebook page to read and
+  // sign. Asking twice opens the same page.
+  registerLensAction("lab", "run-write-up", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const run = labRun(L, ctx, params);
+      if (!run) return { ok: false, error: "run not found" };
+      if (run.status !== "completed") return { ok: false, error: "finish the run first" };
+      const before = labPageOf(L, run);
+      if (before) return { ok: true, result: { entry: labPresentEntry(ctx, before), existing: true } };
+      const made = labWriteUp(L, ctx, run, params);
+      if (!made.ok) return made;
+      saveLab();
+      return { ok: true, result: { entry: labPresentEntry(ctx, made.entry), existing: false } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // safety-lookup — GHS from PubChem only, with its source and the time it
+  // was really read. Nothing is ever classified from a name. With itemId,
+  // the answer is kept on that stock record.
+  const ghsCache = new Map(); // name -> { at, value }
+  const GHS_TTL = 24 * 60 * 60 * 1000;
   registerLensAction("lab", "safety-lookup", async (ctx, _a, params = {}) => {
     const name = labClean(params.name, 200);
     if (!name) return { ok: false, error: "compound name required" };
-    const fetchJson = typeof ctx?.fetchJson === "function" ? ctx.fetchJson
-      : (url) => cachedFetchJson(url, { ttlMs: 24 * 60 * 60 * 1000 });
-    const retrievedAt = new Date().toISOString();
-    try {
-      const ids = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(name)}/cids/JSON`);
-      const cid = ids?.IdentifierList?.CID?.[0];
-      if (!cid) return { ok: true, result: { found: false, compound: name, pictograms: [], hazardStatements: [], signalWord: null, source: "PubChem GHS", retrievedAt } };
-      const view = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON?heading=GHS+Classification`);
-      const sections = [];
-      const walk = (s) => { if (!s || typeof s !== "object") return; sections.push(s); (s.Section || []).forEach(walk); };
-      walk(view?.Record);
-      const ghs = sections.find(s => s.TOCHeading === "GHS Classification");
-      const info = ghs?.Information || [];
-      const strings = (label) => info.filter(i => i.Name === label)
-        .flatMap(i => (i.Value?.StringWithMarkup || []).map(m => m.String).filter(Boolean));
-      const pictograms = [...new Set(strings("Pictogram(s)").join(" ").match(/GHS\d{2}/g) || [])];
-      return { ok: true, result: {
-        found: true, compound: name, cid, pictograms,
-        signalWord: strings("Signal")[0] || null,
-        hazardStatements: strings("GHS Hazard Statements"),
-        precautionaryStatements: strings("Precautionary Statement Codes"),
-        source: "PubChem GHS", retrievedAt,
-        url: `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`,
-        note: "Not for safety decisions. Check the SDS and your lab's chemical hygiene plan.",
-      } };
-    } catch (e) {
-      if (e?.status === 404 || /404|not found/i.test(String(e?.message || ""))) {
-        return { ok: true, result: { found: false, compound: name, pictograms: [], hazardStatements: [], signalWord: null, source: "PubChem GHS", retrievedAt } };
+    const keep = (value) => {
+      if (params.itemId) {
+        const L = getLabState(), item = L && labFind(labArr(L, "reagents", labActor(ctx)), labClean(params.itemId, 64));
+        if (item) { item.safety = value; saveLab(); }
       }
-      return { ok: false, error: `PubChem lookup failed: ${e?.message || e}` };
+      return { ok: true, result: value };
+    };
+    const hit = ghsCache.get(name.toLowerCase());
+    if (hit && Date.now() - hit.at < GHS_TTL) return keep(hit.value);
+    const injected = typeof ctx?.fetchJson === "function";
+    const fetchJson = injected ? ctx.fetchJson : (url) => cachedFetchJson(url, { ttlMs: 60_000 });
+    const missing = (e) => e?.status === 404 || /\b404\b|not found/i.test(String(e?.message || ""));
+    const base = { compound: name, pictograms: [], hazardStatements: [], precautions: [], sources: [], signalWord: null, source: "PubChem GHS", retrievedAt: new Date().toISOString(), note: "Not for safety decisions. Check the supplier's safety data sheet and your lab's rules." };
+    const done = (value) => {
+      if (!injected) { if (ghsCache.size >= 500) ghsCache.delete(ghsCache.keys().next().value); ghsCache.set(name.toLowerCase(), { at: Date.now(), value }); }
+      return keep(value);
+    };
+    try {
+      let cid;
+      try { cid = (await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(name)}/cids/JSON`))?.IdentifierList?.CID?.[0]; } catch (e) { if (!missing(e)) throw e; }
+      if (!cid) return done({ ...base, found: false, classified: false });
+      const url = `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`;
+      let view = null;
+      try { view = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON?heading=GHS+Classification`); } catch (e) { if (!missing(e)) throw e; }
+      const ghs = view ? parseGhs(view) : null;
+      // PubChem knowing a compound and having no hazard record for it is not the same as it being safe.
+      return done({ ...base, ...(ghs || {}), found: true, cid, url, classified: !!(ghs && (ghs.hazardStatements.length || ghs.pictograms.length || ghs.signalWord)) });
+    } catch {
+      return { ok: false, error: "pubchem_unreachable", message: "PubChem could not be reached, so nothing is shown. Use the supplier's safety data sheet, or try again in a minute." };
     }
   });
 
-  function readDesignForLab(ctx, userId, designId) {
-    const db = ctx?.db;
-    if (!db || !designId) return null;
-    let row;
-    try { row = db.prepare("SELECT * FROM conkay_designs WHERE id = ?").get(String(designId)); } catch { return null; }
-    if (!row || row.owner_id !== userId) return null;
-    let ir = {};
-    try { ir = JSON.parse(row.ir_json || "{}"); } catch { ir = {}; }
-    const version = row.revision ?? ir.meta?.revision ?? ir.revision ?? 0;
-    const verdict = String(ir.meta?.verdict || ir.verdict || "NOT CHECKED").toUpperCase();
-    return { id: row.id, name: row.name || "Design", version, verdict };
-  }
-
-  // test-plan-from-design — ConKay → Lab handoff (PRODUCT_CONNECTIONS_PLAN).
-  // One server action for button and agent; idempotent per design version.
-  registerLensAction("lab", "test-plan-from-design", (ctx, _a, params = {}) => {
+  // test-plan-from-design — ConKay -> Lab (docs/PRODUCT_CONNECTIONS_PLAN.md).
+  // The design's own load test and predictions become a protocol whose steps
+  // know what they measure. Asking twice for the same design opens the same plan.
+  registerLensAction("lab", "test-plan-from-design", async (ctx, _a, params = {}) => {
     try {
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
-      const userId = labActor(ctx);
-      const design = readDesignForLab(ctx, userId, params.designId);
-      if (!design) return { ok: false, error: "design not found" };
+      const userId = labActor(ctx), buildId = labClean(params.buildId || params.designId, 64);
+      if (!buildId) return { ok: false, error: "design_required", message: "Pick a design to test." };
+      const { designForQuote } = await import("../lib/trades-design-quote.js");
+      const { measurementsForBuild } = await import("../lib/conkay/build/index.js");
+      const made = await designForQuote(ctx?.db, { buildId, userId });
+      if (!made.ok) return made;
+      const { design } = made;
       const protocols = labArr(L, "protocols", userId);
-      const existing = protocols.find(p => p.sourceLink?.product === "conkay" && p.sourceLink.id === design.id && p.sourceLink.version === design.version);
-      if (existing) return { ok: true, result: { protocol: existing, alreadyExisted: true } };
-      const warnings = design.verdict === "PASS" ? []
-        : design.verdict === "FAIL" ? ["Design verdict: FAIL — this test plan carries the failure; it is not a passed design."]
-        : ["Design not checked — verdict NOT CHECKED travels with this record."];
+      const existing = protocols.find((p) => p.sourceLink?.product === "conkay" && p.sourceLink.id === design.id && p.sourceLink.version === design.version);
+      if (existing) return { ok: true, result: { protocol: labPresentEntry(ctx, existing), existing: true } };
+      const m = await measurementsForBuild(ctx.db, { id: buildId, userId });
+      const now = new Date().toISOString();
       const protocol = {
-        id: labId("proto"),
-        name: `Test plan — ${design.name}`,
-        category: "ConKay test",
-        description: `Physical test of ConKay design ${design.id} v${design.version}. Record measured values; do not edit the design from here.`,
-        version: 1,
-        steps: [
-          { order: 1, text: "Inspect the built part against the design; record dimensions measured", durationMinutes: 0, critical: true },
-          { order: 2, text: "Run the load/functional test the design specifies; record the measured result", durationMinutes: 0, critical: true },
-          { order: 3, text: "Record pass/fail against the design verdict and any deviation", durationMinutes: 0, critical: true },
-        ],
-        history: [], orgId: null, author: userId,
-        sourceLink: { product: "conkay", id: design.id, version: design.version },
-        designVerdict: design.verdict, warnings,
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+        id: labId("proto"), name: `Test ${design.name}`.slice(0, 200), category: "ConKay test",
+        description: `Checks the built ${design.name} against what ConKay predicts.`, version: 1,
+        steps: testStepsFor(design.sheet, m.ok ? m.quantities : []).map((s, i) => ({ order: i + 1, ...s })),
+        history: [], orgId: null, author: userId, sourceLink: { product: "conkay", id: design.id, version: design.version, name: design.name },
+        warnings: design.ready ? [] : [`This design has not passed its checks: ${design.headline}`], createdAt: now, updatedAt: now,
       };
       protocols.push(protocol);
       saveLab();
-      return { ok: true, result: { protocol } };
+      return { ok: true, result: { protocol: labPresentEntry(ctx, protocol), existing: false } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
-  // test-results-to-design — completed run → notebook results record
-  // linked back to the design version. Idempotent per run.
-  registerLensAction("lab", "test-results-to-design", (ctx, _a, params = {}) => {
+  // test-results-to-design — Lab -> ConKay. Each reading taken against a
+  // prediction is recorded on the design, which says whether they agree and
+  // what would explain a difference; then the run is written up. Nothing in
+  // the design changes until the person picks a cause in ConKay.
+  const labSending = new Set();
+  registerLensAction("lab", "test-results-to-design", async (ctx, _a, params = {}) => {
     try {
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
-      const userId = labActor(ctx);
-      const run = labFind(labArr(L, "runs", userId), labClean(params.runId, 64));
+      const run = labRun(L, ctx, params);
       if (!run) return { ok: false, error: "run not found" };
-      if (!run.sourceLink) return { ok: false, error: "run is not linked to a design" };
-      if (run.status !== "completed") return { ok: false, error: "run not completed" };
-      const notebook = labArr(L, "notebook", userId);
-      const existing = notebook.find(e => e.sourceRunId === run.id);
-      if (existing) return { ok: true, result: { entry: existing, sourceLink: run.sourceLink, alreadyExisted: true } };
-      const body = run.steps.map(s => `${s.order}. ${s.text} — ${s.skipped ? `skipped (${s.skipReason})` : "done"}${s.reading ? ` · reading: ${s.reading}` : ""}`).join("\n");
-      const entry = {
-        id: labId("nb"), title: `Test results — ${run.protocolName || run.name}`,
-        project: "ConKay test", body, tags: ["test-results"], protocolId: run.protocolId || null,
-        status: "draft", orgId: null, author: userId,
-        signedBy: null, signedAt: null, witnessedBy: null, witnessedAt: null,
-        revisions: [], sourceLink: run.sourceLink, sourceRunId: run.id,
-        warnings: run.warnings || [],
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      };
-      notebook.push(entry);
+      if (run.sourceLink?.product !== "conkay") return { ok: false, error: "run is not linked to a design" };
+      if (run.status !== "completed") return { ok: false, error: "finish the run first" };
+      const { measureBuild } = await import("../lib/conkay/build/index.js");
+      const problems = [];
+      if (labSending.has(run.id)) return { ok: false, error: "these results are already being sent" };
+      labSending.add(run.id);
+      try {
+        for (const step of run.steps) {
+          if (!step.measure || !step.reading || step.measurementId) continue;
+          const r = await measureBuild(ctx?.db, { id: run.sourceLink.id, userId: labActor(ctx), quantity: step.measure.quantity, value: step.reading, share: step.measure.share, note: `Lab run ${run.id}, step ${step.order}` });
+          if (r.ok) Object.assign(step, { measurementId: r.measurementId, finding: r.headline, agrees: r.agrees, danger: r.danger || null });
+          else problems.push({ step: step.order, reading: step.reading, why: r.message || (r.error === "not_found" ? "That design was deleted." : "ConKay could not compare this reading.") });
+        }
+      } finally { labSending.delete(run.id); }
+      const sent = run.steps.filter((s) => s.measurementId);
+      if (!sent.length) { saveLab(); return { ok: false, error: "nothing_to_send", message: problems[0]?.why || "No step in this run has a reading the design predicts.", problems }; }
+      let entry = labPageOf(L, run), existing = !!entry;
+      if (!entry) entry = labWriteUp(L, ctx, run, {}).entry;
       saveLab();
-      return { ok: true, result: { entry, sourceLink: run.sourceLink } };
+      return { ok: true, result: {
+        entry: labPresentEntry(ctx, entry), existing, run: labPresentRun(ctx, run), sourceLink: run.sourceLink, problems,
+        findings: sent.map((s) => ({ step: s.order, reading: s.reading, headline: s.finding, agrees: s.agrees, danger: s.danger })),
+      } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
+  // record-line — what an approval card says it is about, from the stored page.
+  registerLensAction("lab", "record-line", (ctx, _a, params = {}) => {
+    const L = getLabState(), input = params.input || {};
+    if (!L) return { ok: true, result: { text: "" } };
+    const id = labClean(input.id, 64);
+    const at = labPage(ctx, L, input, null), entry = at.ok ? at.entry : labAsked(L, labActor(ctx)).find((r) => r.id === id)?.entry;
+    if (!entry) return { ok: true, result: { text: "" } };
+    const to = params.action === "notebook-witness-request" && input.witness ? `, asking ${labClean(input.witness, 80)}` : "";
+    return { ok: true, result: { text: `"${entry.title}", ${entry.status}${to}` } };
+  });
 }
