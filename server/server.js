@@ -150,6 +150,7 @@ import {
 } from "./lib/inference-lens-kb.js";
 import { validateMimeType } from "./lib/upload-mime.js";
 import { mountArtifactUploadRoutes } from "./lib/artifact-upload-routes.js";
+import { mountMarketHallRoutes } from "./lib/market-hall.js";
 import { bytesForViewer, viewerHasFullArtAccess } from "./lib/art-paywall.js";
 import { dtuMatchesDomain, dtuKind } from "./lib/art-dtu-filter.js";
 import { MACRO_INPUT_HINTS } from "./lib/macro-input-hints.js";
@@ -52661,6 +52662,8 @@ mountArtifactUploadRoutes(app, {
   validateMimeType,
   saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } },
 });
+// Marketplace photos (public while on a shelf) and files (only for whoever holds the order).
+mountMarketHallRoutes(app, { STATE, makeCtx });
 
 // Thumbnail/poster bytes for an artifact. Currently populated for
 // video uploads (Reels, studio clips) via ffmpeg frame extraction.
