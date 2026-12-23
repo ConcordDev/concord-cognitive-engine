@@ -4,7 +4,6 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { getLiveData, _resetLiveDataForTest } from "../lib/chat/live-data.js";
 import { PUBLIC_INFO, publicInfoCatalogue } from "../lib/chat/public-info.js";
-import { callPublicMcp, PUBLIC_MCP_SERVERS } from "../lib/public-mcp.js";
 import { AGENT_TOOL_SPECS } from "../lib/cockpit/agent-tool-specs.js";
 import { formatToolResults, TOOL_SCHEMA_BLOCK } from "../lib/chat-agent.js";
 import registerPublicLookupActions from "../domains/public-lookup.js";
@@ -121,36 +120,6 @@ test("every kind can be switched off, and signed-out callers never reach a sourc
     assert.deepEqual(publicInfoCatalogue().filter((k) => ["news", "recalls"].includes(k.kind)), []);
   } finally { delete process.env.CONCORD_PUBLIC_INFO_OFF; }
   assert.match((await getLiveData({}, { kind: "news" }, { newsPool: () => assert.fail("must not call") })).error, /sign in/);
-});
-
-test("open data asks only the approved server, by dataset id or words", async () => {
-  const seen = [];
-  const mcp = async (...a) => { seen.push(a); return { ok: true, text: "1. Prix des carburants" }; };
-  const r = await ask({ kind: "open_data", query: "carburants" }, { mcp });
-  assert.match(r.value.text, /carburants/);
-  await ask({ kind: "open_data", dataset: "abc-123" }, { mcp });
-  assert.deepEqual(seen.map((s) => [s[0], s[1]]), [["datagouv", "search_datasets"], ["datagouv", "get_dataset_info"]]);
-  assert.match((await ask({ kind: "open_data", dataset: "../x" }, { mcp })).error, /must be an id/);
-});
-
-test("approved MCP: unknown server or tool refused, errors and hangs reported, connection always closed", async () => {
-  const never = () => assert.fail("must not connect");
-  for (const id of ["evil", "__proto__", "constructor"]) assert.equal((await callPublicMcp(id, "x", {}, { open: never })).ok, false);
-  assert.match((await callPublicMcp("datagouv", "delete_dataset", {}, { open: never })).error, /tool is not/);
-  let closed = 0;
-  const open = (callTool) => async (url) => { assert.equal(url, PUBLIC_MCP_SERVERS.datagouv.url); return { callTool, close: async () => { closed++; } }; };
-  assert.deepEqual(await callPublicMcp("datagouv", "search_datasets", {}, { open: open(async () => ({ content: [{ type: "text", text: "hi" }] })) }), { ok: true, text: "hi" });
-  assert.equal((await callPublicMcp("datagouv", "search_datasets", {}, { open: open(async () => ({ isError: true, content: [{ type: "text", text: "bad" }] })) })).error, "bad");
-  assert.match((await callPublicMcp("datagouv", "search_datasets", {}, { timeoutMs: 30, open: open(() => new Promise(() => {})) })).error, /no answer/);
-  await new Promise((r) => setTimeout(r, 5));
-  assert.equal(closed, 3);
-
-  let tries = 0;
-  const flaky = async () => { if (++tries === 1) throw new Error("fetch failed"); return { callTool: async () => ({ content: [{ type: "text", text: "second time" }] }), close: async () => { closed++; } }; };
-  assert.equal((await callPublicMcp("datagouv", "search_datasets", {}, { open: flaky })).text, "second time");
-  tries = 0;
-  assert.match((await callPublicMcp("datagouv", "search_datasets", {}, { open: async () => { tries++; throw new Error("fetch failed"); } })).error, /fetch failed/);
-  assert.equal(tries, 2, "one retry, then an honest error");
 });
 
 test("instructions planted in outside text reach the model labelled as data", async () => {

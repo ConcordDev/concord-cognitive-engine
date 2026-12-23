@@ -16,7 +16,6 @@ import { getNewsRssPool } from "../news-sources.js";
 import { getFdaFoodRecalls } from "../food-feed-sources.js";
 import { getEonetEvents, getFemaDisasters, getGutendexBooks, getNvdCves, getUsgsQuakes, USGS_FEEDS, NVD_SEVERITIES } from "../public-data-sources.js";
 import { getWikiSearch, getWikiSummary, LOOKUP_ATTRIBUTION } from "../public-lookup-sources.js";
-import { callPublicMcp } from "../public-mcp.js";
 
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const no = (error) => ({ ok: false, error });
@@ -238,17 +237,6 @@ async function securityAlerts(p, d) {
   };
 }
 
-async function openData(p, d) {
-  const call = d.mcp || callPublicMcp;
-  const id = text(p.dataset, 80);
-  if (id && !/^[\w-]+$/.test(id)) return no("dataset must be an id from an earlier open_data search");
-  const q = text(p.query);
-  if (!id && !q) return no("open_data needs a query (French words find more), or a dataset id from an earlier search");
-  const r = id ? await call("datagouv", "get_dataset_info", { dataset_id: id }) : await call("datagouv", "search_datasets", { query: q, page_size: count(p) });
-  if (!r.ok) return upstream("data.gouv.fr", r);
-  return { ok: true, query: id || q, value: { text: r.text.slice(0, 4000) }, source: { name: "data.gouv.fr", url: "https://www.data.gouv.fr" } };
-}
-
 export const PUBLIC_INFO = Object.freeze({
   news: { label: "News headlines", params: `category: ${NEWS_CATEGORIES.join("|")}; optional query, limit`, license: "Headlines and links belong to each outlet. Name the outlet and link to it.", ttlMs: 5 * MIN, run: news },
   weather: { label: "US weather and alerts", params: "place (US city) or zip", license: "National Weather Service: US public domain. Credit the source named.", ttlMs: 10 * MIN, run: weather },
@@ -260,7 +248,6 @@ export const PUBLIC_INFO = Object.freeze({
   encyclopedia: { label: "Wikipedia", params: "query", license: LOOKUP_ATTRIBUTION.wikipedia.text, ttlMs: DAY, run: encyclopedia },
   books: { label: "Free books", params: "query: title, author or subject", license: "Books listed by Project Gutenberg; most are public domain in the US. Check your own country's rules.", ttlMs: DAY, run: books },
   security_alerts: { label: "Software security alerts", params: `query: product; or severity: ${NVD_SEVERITIES.join("|")}`, license: "This uses data from the NVD API but is not endorsed or certified by the NVD.", ttlMs: HOUR, run: securityAlerts },
-  open_data: { label: "French government open data", params: "query, or dataset (an id from an earlier search)", license: "Each dataset names its own licence; check it before reuse.", ttlMs: HOUR, run: openData },
 });
 
 export function publicInfoOff() {

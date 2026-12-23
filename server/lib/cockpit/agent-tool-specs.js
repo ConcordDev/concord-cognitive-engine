@@ -40,9 +40,9 @@ export const AGENT_TOOL_SPECS = {
     { aliases: ["search_dtus", "dtu.search"] }),
   get_live_data: spec("Look up live data", "Look up live public information: news headlines, US weather, air quality, recalls, country figures, earthquakes, disasters, Wikipedia, free books, security alerts, French open data, compound properties or exchange rates.",
     obj(["kind"], {
-      kind: { type: "string", enum: ["compound", "fx", "news", "weather", "air_quality", "recalls", "economy", "earthquakes", "disasters", "encyclopedia", "books", "security_alerts", "open_data"] },
+      kind: { type: "string", enum: ["compound", "fx", "news", "weather", "air_quality", "recalls", "economy", "earthquakes", "disasters", "encyclopedia", "books", "security_alerts"] },
       name: S, property: S, base: S, symbols: { type: "array", items: S }, query: S, category: S, place: S, zip: S, type: S,
-      make: S, model: S, year: I, country: S, topic: S, feed: S, state: S, severity: S, dataset: S, limit: I,
+      make: S, model: S, year: I, country: S, topic: S, feed: S, state: S, severity: S, limit: I,
     }), "read", true, 20000, ["web_search"]),
   list_recipes: spec("Look up tested calculations", "List tested multi-step calculations, optionally filtered by a query.",
     obj([], { query: S }), "read", true, 5000, []),
