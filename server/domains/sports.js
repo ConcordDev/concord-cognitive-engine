@@ -15,7 +15,7 @@ function sportsDbKey() {
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { listSports, findLeague } from "../lib/sports/registry.js";
-import { ESPN_DOWN, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
+import { ESPN_DOWN, isWeek, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
 import { readTeamPage } from "../lib/sports/teams.js";
 import { readPlayerPage } from "../lib/sports/players.js";
 import { todayFor, todayEverywhere, safeZone, localDay } from "../lib/sports/today.js";
@@ -439,13 +439,14 @@ export default function registerSportsActions(registerLensAction) {
     return { ok: true, result: { sports, fetchedAt: spNow() } };
   }, { guestRead: true });
 
-  // params: { league, date?: YYYYMMDD }
+  // params: { league, date?: YYYYMMDD, week?: "2026-2-16" (season, 1 pre / 2 regular / 3 post, week), for sports played by the week }
   registerLensAction("sports", "sport-board", async (_ctx, _a, params = {}) => {
     const found = findLeague(params.league);
     if (!found) return { ok: false, error: "That league isn't in the lens." };
     const date = /^\d{8}$/.test(String(params.date || "")) ? String(params.date) : null;
+    const week = found.sport.nav === "week" && isWeek(params.week) ? params.week : null;
     try {
-      const board = await readBoard(found, date);
+      const board = await readBoard(found, date, week);
       return { ok: true, result: { sport: found.sport.id, league: found.league.id, leagueName: found.league.name, nav: found.sport.nav, ...board, source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });

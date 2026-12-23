@@ -18,9 +18,13 @@ export interface SportEvent<D = unknown> {
   away: Side; home: Side; detail: D | null;
 }
 
+export interface SeasonWeek { key: string; label: string; part: string | null; dates: string | null }
+
 export interface Board<D = unknown> {
   sport: string; league: string; leagueName: string; nav: 'day' | 'week';
   date: string | null; week: number | null; events: SportEvent<D>[]; fetchedAt: string; source: string;
+  /** Sports played by the week only: the season's weeks, which one this is, and who isn't playing. */
+  weeks?: SeasonWeek[]; weekKey?: string | null; byes?: string[];
 }
 
 export interface EventPage<D = unknown> {

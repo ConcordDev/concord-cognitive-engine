@@ -9,9 +9,10 @@ import type { SportEvent } from '../types';
 import { SPORT_INFO, type SportInfo } from './leagues';
 import { BasketballRow } from './basketball/BasketballRow';
 import { BaseballRow } from './baseball/BaseballRow';
+import { FootballRow } from './football/FootballRow';
 import { SimpleRow } from './simple/SimpleRow';
 
-export interface BoardPageProps { sport: SportDef; league: string; date: string | null }
+export interface BoardPageProps { sport: SportDef; league: string; date: string | null; /** Season, part and week ("2026-2-16"), for a sport played by the week. */ week?: string | null }
 export interface GamePageProps { sport: SportDef; league: string; eventId: string }
 
 export interface SportDef extends SportInfo {
@@ -25,6 +26,11 @@ export interface SportDef extends SportInfo {
 const SimpleBoard = dynamic(() => import('./simple/SimpleBoard').then((m) => m.SimpleBoard));
 
 const EXPERIENCES: Record<string, Pick<SportDef, 'Row' | 'Board' | 'Game'>> = {
+  football: {
+    Row: FootballRow as SportDef['Row'],
+    Board: dynamic(() => import('./football/FootballBoard').then((m) => m.FootballBoard)),
+    Game: dynamic(() => import('./football/FootballGame').then((m) => m.FootballGame)),
+  },
   basketball: {
     Row: BasketballRow as SportDef['Row'],
     Board: dynamic(() => import('./basketball/BasketballBoard').then((m) => m.BasketballBoard)),

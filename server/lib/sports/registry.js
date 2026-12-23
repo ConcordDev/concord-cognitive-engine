@@ -7,7 +7,7 @@
 //               "simple" shows scores only until its own pages are built
 //   follows     what a fan follows: "team" (tennis and golf will use "player")
 //   nav         "day"  boards are asked for by date
-//               "week" ESPN's own current week is shown
+//               "week" boards are asked for by week; with none, ESPN's current week is shown
 //   module      { boardDetail(raw, event, league), eventDetail(raw, event, league) }
 //
 // The screen-side registry (concord-frontend/components/sports/app/sports/
@@ -15,6 +15,7 @@
 
 import * as basketball from "./basketball.js";
 import * as baseball from "./baseball.js";
+import * as football from "./football.js";
 
 const SPORTS = new Map();
 
@@ -40,10 +41,10 @@ export function findLeague(code) {
 }
 
 registerSport({
-  id: "football", name: "Football", nav: "week",
+  id: "football", name: "Football", nav: "week", experience: "full", module: football,
   leagues: [
-    { id: "nfl", name: "NFL", path: "football/nfl" },
-    { id: "ncaaf", name: "College", path: "football/college-football", query: "groups=80&limit=300" },
+    { id: "nfl", name: "NFL", path: "football/nfl", periods: 4 },
+    { id: "ncaaf", name: "College", path: "football/college-football", query: "groups=80&limit=300", periods: 4 },
   ],
 });
 registerSport({

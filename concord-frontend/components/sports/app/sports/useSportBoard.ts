@@ -3,10 +3,10 @@ import { lensCall } from '@/lib/lens-kit/api';
 import type { Board, EventPage, SportEvent } from '../types';
 import { useLiveBoard } from '../shared/useLiveBoard';
 
-export function useSportBoard<D>(league: string, date: string | null) {
+export function useSportBoard<D>(league: string, date: string | null, week: string | null = null) {
   return useLiveBoard<Board<D>>(
-    `${league}:${date || 'now'}`,
-    () => lensCall<Board<D>>('sports', 'sport-board', date ? { league, date: date.replaceAll('-', '') } : { league }),
+    `${league}:${date || week || 'now'}`,
+    () => lensCall<Board<D>>('sports', 'sport-board', date ? { league, date: date.replaceAll('-', '') } : week ? { league, week } : { league }),
     (b) => b.events.some((e) => e.state === 'live'),
   );
 }

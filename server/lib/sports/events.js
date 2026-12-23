@@ -77,3 +77,48 @@ export function rawSides(e) {
     home: cs.find((c) => c.homeAway === "home") || cs[0] || {},
   };
 }
+
+/** Which side of `event` ESPN means by a team: its id where there is one, else its letters. */
+export const sideFinder = (event) => (team) => {
+  if (!team) return null;
+  if (team.id != null) return String(team.id) === event.home.id ? "home" : String(team.id) === event.away.id ? "away" : null;
+  if (!team.abbreviation) return null;
+  return team.abbreviation === event.home.abbrev ? "home" : team.abbreviation === event.away.abbrev ? "away" : null;
+};
+
+export function periodLabel(n, regulation) {
+  if (n <= regulation) return regulation === 2 ? `${n}H` : String(n);
+  const ot = n - regulation;
+  return ot === 1 ? "OT" : `${ot}OT`;
+}
+
+/** Points by quarter or half. A period not played yet is null, which isn't 0. */
+export function periodScores(e, league) {
+  const { away, home } = rawSides(e);
+  const a = lineScores(away), h = lineScores(home);
+  const count = Math.max(league.periods, a.length, h.length);
+  const pad = (row) => Array.from({ length: count }, (_, i) => row[i] ?? null);
+  return { periods: Array.from({ length: count }, (_, i) => periodLabel(i + 1, league.periods)), away: pad(a), home: pad(h) };
+}
+
+/** Both teams' totals side by side, in the order given; a stat neither has is left out. */
+export function compareStats(raw, event, list) {
+  const sideOf = sideFinder(event), teams = {};
+  for (const t of raw.boxscore?.teams || []) teams[sideOf(t.team)] = t.statistics || [];
+  const stat = (side, key) => (teams[side] || []).find((s) => (key instanceof RegExp ? key.test(s.name) : s.name === key))?.displayValue ?? null;
+  return list.map(([key, label]) => ({ label, away: stat("away", key), home: stat("home", key) }))
+    .filter((s) => s.away != null || s.home != null);
+}
+
+/** One group of player lines from a box score. */
+export function statTable(group) {
+  if (!group) return null;
+  return {
+    columns: group.labels || group.names || [],
+    players: (group.athletes || []).filter((a) => (a.stats || []).length > 0).map((a) => ({
+      id: a.athlete?.id || null, name: a.athlete?.displayName || "", short: a.athlete?.shortName || null,
+      position: a.athlete?.position?.abbreviation || null, starter: !!a.starter, stats: a.stats,
+    })),
+    totals: group.totals?.length ? group.totals : null,
+  };
+}

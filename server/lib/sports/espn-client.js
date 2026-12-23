@@ -8,7 +8,7 @@
 
 import { fetchJsonWithTimeout } from "../external-fetch.js";
 import { registerSource, hasSource, getOrThrow, clearSource } from "../feed-cache.js";
-import { shapeEvent } from "./events.js";
+import { num, shapeEvent } from "./events.js";
 
 export const SITE = "https://site.api.espn.com/apis/site/v2/sports";
 const SOURCE = "sports-espn";
@@ -33,19 +33,40 @@ export function read(key, url, ttlMs, shape) {
   });
 }
 
+const WEEK = /^(\d{4})-([1-4])-(\d{1,2})$/;
+export const isWeek = (w) => typeof w === "string" && WEEK.test(w);
+
+/** The season's weeks as ESPN's calendar names them, and which one this board is. Keys are season-part-week. */
+function shapeWeeks(raw) {
+  const year = num(raw.season?.year ?? raw.leagues?.[0]?.season?.year);
+  const calendar = raw.leagues?.[0]?.calendar;
+  const key = (part, n) => `${year}-${part}-${n}`;
+  const weeks = !year || !Array.isArray(calendar) ? [] : calendar.flatMap((part) => (part?.entries || []).map((w) => ({
+    key: key(part.value, w.value), label: w.label || `Week ${w.value}`, part: part.label || null, dates: w.detail || null,
+  }))).filter((w) => isWeek(w.key) && !/^\d{4}-4-/.test(w.key));
+  const part = num(raw.season?.type), n = num(raw.week?.number);
+  return {
+    weeks, weekKey: year && part && n ? key(part, n) : null,
+    byes: (raw.week?.teamsOnBye || []).map((t) => t.shortDisplayName || t.displayName).filter(Boolean),
+  };
+}
+
 /**
- * One league's scoreboard. With no date ESPN picks its current day (or the
- * next one with games, out of season) and `date` says which it used.
+ * One league's scoreboard. With no date or week ESPN picks its current one (or
+ * the next with games, out of season) and the reply says which it used.
  * ESPN refuses date ranges, so a date is always a single YYYYMMDD day.
  */
-export function readBoard({ sport, league }, date = null) {
-  const q = [league.query, date ? `dates=${date}` : null].filter(Boolean).join("&");
+export function readBoard({ sport, league }, date = null, week = null) {
+  const [, year, part, n] = WEEK.exec(week || "") || [];
+  const when = date ? `dates=${date}` : year ? `dates=${year}&seasontype=${part}&week=${n}` : null;
+  const q = [league.query, when].filter(Boolean).join("&");
   const url = `${SITE}/${league.path}/scoreboard${q ? `?${q}` : ""}`;
-  return read(`board:${league.id}:${date || "now"}`, url, 30_000, (raw) => {
+  return read(`board:${league.id}:${date || week || "now"}`, url, 30_000, (raw) => {
     if (!Array.isArray(raw?.events)) throw new Error("espn scoreboard: no events list");
     return {
       date: date ? `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}` : (raw.day?.date || raw.eventsDate?.date || "").slice(0, 10) || null,
       week: raw.week?.number ?? null,
+      ...(sport.nav === "week" ? shapeWeeks(raw) : {}),
       events: raw.events.map((e) => {
         const event = shapeEvent(e, sport, league);
         return { ...event, detail: sport.module.boardDetail?.(e, event, league) || null };

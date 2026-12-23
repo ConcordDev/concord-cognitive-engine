@@ -137,7 +137,7 @@ describe('the older tools', () => {
 });
 
 describe('each sport’s own pages', () => {
-  it('opens a board for every sport, and a game page for the two that have one', async () => {
+  it('opens a board for every sport, and a game page for the three that have one', async () => {
     replies['sport-board'] = replies['sport-event'] = () => ({ ok: false, error: 'ESPN isn’t answering.' });
     for (const sport of SPORTS) {
       const league = sport.leagues[0].id;
@@ -148,7 +148,7 @@ describe('each sport’s own pages', () => {
         v.unmount();
       }
     }
-    expect(SPORTS.filter((s) => s.Game).map((s) => s.id)).toEqual(['basketball', 'baseball']);
+    expect(SPORTS.filter((s) => s.Game).map((s) => s.id)).toEqual(['football', 'basketball', 'baseball']);
     expect(new Set(calls('sport-board').map((c) => c.league)).size).toBe(5);
   });
 });
