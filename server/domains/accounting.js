@@ -2362,10 +2362,10 @@ function seedDefaultCoA(userId, s) {
       list.push(txn);
       imported.push(txn);
     });
-    if (imported.length) recordAudit(s, userId, {
+    if (imported.length) {recordAudit(s, userId, {
       action: "bank-feeds-import", entityType: "bank-txn", entityId: imported[0].id,
       summary: `Imported ${imported.length} statement line(s) from ${source}; ${deduped} duplicate(s) skipped, ${rejected.length} rejected`,
-    });
+    });}
     saveAccountingState();
     return { ok: true, result: { imported, count: imported.length, deduped, rejected, source } };
     } catch (e) { return handlerFailure(e); }
