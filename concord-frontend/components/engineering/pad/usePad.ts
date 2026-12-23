@@ -94,7 +94,7 @@ export function usePad() {
     if (id === active) setActive(next[0].id);
   };
   const example = () => edit(convertFields(EXAMPLE_SI, 'si', system));
-  const fail = (e: unknown) => { const err = e as Error & { field?: string }; setProblem({ sheet: sheet.id, field: fieldFor(err.field), text: err.message }); };
+  const fail = (e: unknown) => { const err = e as Error & { field?: string }; setProblem({ sheet: sheet.id, field: fieldFor(err.field), text: err.message.replace(/^(Give the .*) \([^)]*\)\.$/, '$1.') }); /* the box shows its own unit */ };
 
   const check = async () => {
     setBusy('check'); setProblem(null);

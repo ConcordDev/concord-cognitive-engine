@@ -175,7 +175,7 @@
   .titleBlock { grid-template-columns: 1.3fr 1fr 0.6fr 1fr 2.2fr; } .titleBlock > * { border-top: 0; margin-top: 0; } .seal { grid-column: auto; }
 }
 @media (min-width: 901px) { .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .split .blank { min-height: calc(100dvh - 270px); } .tall { min-height: calc(100dvh - 190px); display: flex; flex-direction: column; } .tall .ruled { flex: 1; } }
-@media (min-width: 901px) { .railFoot .hint { min-height: 34px; padding-left: 26px; display: flex; align-items: center; } .split > div { min-width: 0; } }
+@media (min-width: 901px) { .railFoot .hint { min-height: 34px; padding-left: 42px; display: flex; align-items: center; } .split > div { min-width: 0; } }
 @media (min-width: 1240px) { .cols { grid-template-columns: minmax(0, 1.15fr) minmax(360px, 1fr); } }
 @media (max-width: 900px) {
   .rail { border-right: 0; } .railFoot { position: sticky; bottom: 0; z-index: 5; } .railFoot .hint, .run kbd { display: none; }
