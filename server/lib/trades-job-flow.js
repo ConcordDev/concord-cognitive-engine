@@ -6,8 +6,7 @@
 // out is never rewritten (docs/PRODUCT_CONNECTIONS_PLAN.md, steps 4 to 6).
 // A person's button and an agent call these same actions.
 
-import crypto from "node:crypto";
-import { designForQuote, designDiff, keepNeedsPrice, partLine, unpriced } from "./trades-design-quote.js";
+import { designForQuote, designDiff, drawingForQuote, fingerprint, keepNeedsPrice, partLine, unpriced } from "./trades-design-quote.js";
 import { loadBuild, tryEdit, editBuild } from "./conkay/build/index.js";
 import { listParameters } from "./conkay/build/edit.js";
 import { parseAmount } from "./conkay/units/universal.js";
@@ -24,9 +23,11 @@ const refuse = (error, message) => ({ ok: false, error, message });
 const askForPrices = (lines) => refuse("needs_price", `Set a price for, or remove: ${lines.map((l) => l.desc).join("; ")}.`);
 export const CHANGE_LABOUR = "Labour for this change";
 
-const fingerprint = (build) => crypto.createHash("sha256").update(JSON.stringify(build.plan.ir)).digest("hex").slice(0, 16);
 /** The design the customer has agreed to so far: the quote's, or the last approved change's. */
-export const agreed = (job, quote) => (job.changeOrders || []).filter((o) => o.status === "approved").at(-1)?.design || quote.design;
+export const agreed = (job, quote) => (job.changeOrders || []).filter((o) => o.status === "approved" && o.design).at(-1)?.design || quote.design;
+
+/** A cancelled-out draft leaves its number unused, so numbers are never shared. */
+const nextNumber = (orders) => orders.reduce((n, o) => Math.max(n, o.number), 0) + 1;
 
 /** What `design` has that `other` doesn't, part by part: two alike parts on one line are still two parts. */
 function onlyIn(design, other) {
@@ -131,7 +132,7 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
   registerLensAction("trades", "site-change-apply", onJob({ design: true, open: true }, async ({ db, userId, job, quote, params }) => {
     const change = (job.siteChanges || []).find((c) => c.id === String(params.changeId || ""));
     if (!change) return refuse("change_not_found", "That measurement wasn't found.");
-    if (change.status === "applied") return { ok: true, result: { jobId: job.id, change, existing: true, changeOrder: (job.changeOrders || []).find((o) => o.status === "draft") || null } };
+    if (change.status === "applied") return { ok: true, result: { jobId: job.id, change, existing: true, changeOrder: (job.changeOrders || []).find((o) => o.status === "draft" && o.design) || null } };
     if (change.status !== "proposed") return refuse("change_closed", "A newer measurement took this one's place.");
     const build = loadBuild(db, quote.design.id, userId);
     const p = build?.plan?.ir && listParameters(build.plan.ir).find((x) => x.id === change.dimension);
@@ -161,7 +162,7 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
     if (!now.ok) return now;
     const base = agreed(job, quote), diff = designDiff(base, now.design);
     const orders = (job.changeOrders ||= []);
-    const draft = orders.find((o) => o.status === "draft");
+    const draft = orders.find((o) => o.status === "draft" && o.design);
     if (!diff.changed) {
       // the design went back to what was agreed: nothing left to charge
       if (draft) { orders.splice(orders.indexOf(draft), 1); stamp(job); }
@@ -171,7 +172,7 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
     // A part added by an earlier change is credited at what that change charged.
     const approved = (job.changeOrders || []).filter((o) => o.status === "approved").reverse().flatMap((o) => o.lineItems.filter((l) => !l.credit && l.desc !== CHANGE_LABOUR));
     const lineItems = changeLines(base, now.design, [...approved, ...quote.lineItems], draft?.lineItems);
-    const order = draft || { id: uid("chg"), number: orders.length + 1, status: "draft", createdAt: at() };
+    const order = draft || { id: uid("chg"), number: nextNumber(orders), status: "draft", createdAt: at() };
     Object.assign(order, { reason: [draft?.reason, why].filter(Boolean).join(" ").slice(0, 1000), lineItems, ...money(lineItems, quote.taxRate), design: now.design, updatedAt: at() });
     if (!draft) orders.push(order);
     stamp(job);
@@ -188,6 +189,45 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
     if (!r.ok) return r;
     return { ok: true, result: { jobId: a.job.id, changed: r.changed, existing: !!r.existing, changeOrder: r.changeOrder || null, toPrice: unpriced(r.changeOrder?.lineItems).map((l) => l.desc) } };
   }));
+
+  /**
+   * change-order-create
+   * input: { jobId: string, desc: string, amount: number }
+   * Extra work agreed on site that has nothing to do with a design: one draft
+   * for the customer to agree to, at the quote's tax. A negative amount takes work off.
+   */
+  registerLensAction("trades", "change-order-create", onJob({ open: true }, ({ job, quote, params }) => {
+    if (!quote) return refuse("no_quote", "This job has no quote to change. Put the extra work on its invoice.");
+    const desc = String(params.desc || "").trim().slice(0, 500), amount = Number(params.amount);
+    if (!desc) return refuse("desc_required", "Say what the extra work is.");
+    if (!Number.isFinite(amount) || !cents(amount) || Math.abs(amount) > 1e9) return refuse("amount_required", "Enter what it costs.");
+    const orders = (job.changeOrders ||= []);
+    const lineItems = [{ desc, qty: 1, unitPrice: Math.abs(cents(amount)), ...(amount < 0 ? { credit: true } : {}) }];
+    const order = { id: uid("chg"), number: nextNumber(orders), status: "draft", reason: "", lineItems, ...money(lineItems, Number(quote.taxRate) || 0), createdAt: at(), updatedAt: at() };
+    orders.push(order);
+    stamp(job);
+    return { ok: true, result: { jobId: job.id, changeOrder: order } };
+  }));
+
+  /** change-order-list input: { jobId: string } */
+  registerLensAction("trades", "change-order-list", onJob({}, ({ job }) => ({ ok: true, result: { jobId: job.id, changeOrders: job.changeOrders || [] } })));
+
+  /**
+   * quote-drawing
+   * input: { quoteId: string }
+   * The design behind a quote as blueprint lines, with a place for each quoted part.
+   */
+  registerLensAction("trades", "quote-drawing", (ctx, _a, params = {}) => {
+    try {
+      const s = state(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = actor(ctx);
+      const quote = bucket(s, "quotes", userId).find((q) => q.id === String(params.quoteId || ""));
+      if (!quote?.design) return refuse("no_design", "This quote didn't come from a ConKay design.");
+      const job = s.jobs.get(userId)?.get(quote.jobId);
+      const drawing = drawingForQuote(ctx?.db, { design: job ? agreed(job, quote) : quote.design, userId });
+      return drawing ? { ok: true, result: { quoteId: quote.id, drawing } } : refuse("design_not_found", "The design behind this quote is no longer in your account.");
+    } catch (e) { return handlerFailure(e); }
+  });
 
   const onDraft = (fn) => onJob({ open: true }, (a) => {
     const order = (a.job.changeOrders || []).find((o) => o.id === String(a.params.changeOrderId || ""));

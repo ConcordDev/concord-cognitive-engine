@@ -7,17 +7,19 @@
 // tradesperson and the quote cannot be sent until each has a price.
 
 import crypto from "node:crypto";
-import { makePackForBuild } from "./conkay/build/index.js";
+import { loadBuild, makePackForBuild, openBuild } from "./conkay/build/index.js";
+import { blueprintOf } from "./conkay/build/blueprint.js";
 import { HOW_TEXT } from "./conkay/build/make.js";
 
 export const LABOUR = "Labour";
+export const fingerprint = (build) => crypto.createHash("sha256").update(JSON.stringify(build.plan.ir)).digest("hex").slice(0, 16);
 
 /** A part as one line. `only` names some of its copies, when just those changed. */
 export function partLine(p, only) {
   const what = [HOW_TEXT[p.how], p.stock, p.size, p.material].filter(Boolean).join(", ");
   const priced = p.costUsd > 0;
   const of = only || p.names, names = of.slice(0, 3).join(", ") + (of.length > 3 ? ` and ${of.length - 3} more` : "");
-  return { desc: what ? `${names} (${what})` : names, qty: p.qty, unitPrice: priced ? p.costUsd : 0, ...(priced ? {} : { needsPrice: true }) };
+  return { desc: what ? `${names} (${what})` : names, source: "ConKay design", qty: p.qty, unitPrice: priced ? p.costUsd : 0, ...(priced ? {} : { needsPrice: true }) };
 }
 
 /** The design as it is now: the lines it would quote, and what to keep with the quote. */
@@ -29,23 +31,38 @@ export async function designForQuote(db, { buildId, userId }) {
   const version = crypto.createHash("sha256").update(JSON.stringify([lines, stock, steps, verdict])).digest("hex").slice(0, 12);
   return {
     ok: true,
-    lines: [...lines, { desc: LABOUR, qty: 1, unitPrice: 0, needsPrice: true }],
+    lines: [...lines, { desc: LABOUR, source: "You set this", qty: 1, unitPrice: 0, needsPrice: true }],
     design: {
-      product: "conkay", id: r.id, version, name, verdict, headline, ready,
+      product: "conkay", id: r.id, version, drawn: fingerprint(loadBuild(db, r.id, userId)), name, verdict, headline, ready,
       lines, priceBasis: cost.basis, currency: "USD",
       sheet: { parts, stock, steps, origin, test, missing, totalMass },
     },
   };
 }
 
+/**
+ * The design's own line work with the quoted lines placed on it. It is drawn
+ * from the design as saved now, and `changed` says when that is no longer
+ * the one that was agreed.
+ */
+export function drawingForQuote(db, { design, userId }) {
+  const { build, artifact } = openBuild(db, design.id, userId) || {};
+  const sheet = build && blueprintOf(artifact);
+  if (!sheet) return null;
+  const pins = design.lines.map((l, i) => ({ desc: l.desc, at: (design.sheet.parts[i]?.ids || []).map((id) => sheet.pins[id]).filter(Boolean) })).filter((l) => l.at.length);
+  return { ...sheet, pins, changed: design.drawn !== fingerprint(build) };
+}
+
 /** Lines that still have no price. */
 export const unpriced = (lines) => (lines || []).filter((l) => l.needsPrice && !(Number(l.unitPrice) > 0));
 
-/** Edited lines keep "needs a price" until they have one, even when the editor sends only the text and numbers. */
+/** Edited lines keep where they came from, and "needs a price" until they have one, even when the editor sends only the text and numbers. */
 export function keepNeedsPrice(before, after) {
   const open = new Set(unpriced(before).map((l) => l.desc));
+  const from = new Map((before || []).filter((l) => l.source).map((l) => [l.desc, l.source]));
   return after.map((l) => {
-    const { needsPrice: _n, ...rest } = l || {};
+    const { needsPrice: _n, ...given } = l || {};
+    const rest = { ...(from.has(given.desc) ? { source: from.get(given.desc) } : {}), ...given };
     return open.has(rest.desc) && !(Number(rest.unitPrice) > 0) ? { ...rest, needsPrice: true } : rest;
   });
 }

@@ -12,7 +12,7 @@ import { FileText, Loader2 } from 'lucide-react';
 import { tradesAct as trades } from '@/lib/trades/act';
 
 interface Customer { id: string; name: string }
-interface Drafted { quote: { total: number; title: string }; existing: boolean; designChanged: boolean; toPrice: string[] }
+interface Drafted { quote: { id: string; total: number; title: string }; existing: boolean; designChanged: boolean; toPrice: string[] }
 const NEW = 'new';
 const field = 'rounded border border-[color:var(--ws-line-strong)] bg-transparent px-1.5 py-1 text-[11px] text-[color:var(--ws-text)]';
 const button = 'flex w-fit items-center gap-1.5 rounded-md border border-[color:var(--ws-arc)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-40';
@@ -53,7 +53,7 @@ export function QuoteThisJob({ buildId, ready }: { buildId: string; ready: boole
         <p className="text-[color:var(--ws-text)]">{drafted.existing ? 'You already have a draft for this customer.' : 'Draft quote ready in Trades.'}</p>
         {drafted.designChanged ? <p className="mt-0.5 text-[color:var(--ws-amber)]">The design has changed since that draft. Its lines were not updated.</p> : null}
         {drafted.toPrice.length ? <p className="mt-0.5">Still needs a price: {drafted.toPrice.join(', ')}.</p> : null}
-        <Link href="/lenses/trades" className="mt-1 inline-block text-[color:var(--ws-arc)] underline underline-offset-2">Open Trades</Link>
+        <Link href={`/lenses/trades?quote=${encodeURIComponent(drafted.quote.id)}`} className="mt-1 inline-block text-[color:var(--ws-arc)] underline underline-offset-2">Open Trades</Link>
       </div>
     );
   }
