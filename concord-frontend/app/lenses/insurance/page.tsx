@@ -1,23 +1,27 @@
 'use client';
 
+/** Insurance: the Policy Folder. Records only; the old quote, scoring and agency panels stay unmounted while money and advice are off. */
+import { useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
-import PolicyFolder from '@/components/insurance/PolicyFolder';
+import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+import PolicyFolder, { ROOMS, type Room } from '@/components/insurance/PolicyFolder';
+import { useLensCommand } from '@/hooks/useLensCommand';
+import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useLensNav } from '@/hooks/useLensNav';
 
-/**
- * Insurance — The Policy Folder (approved look 2026-12-22, Tier 2).
- * Money and advice are off: recorded policies/documents/claims/renewals
- * only. No selling, quotes, pricing, coverage determination, claim
- * filing, or payout prediction. The old quote-shopping, coverage-score,
- * agency-workbench and mutual-aid-pact panels remain in the tree
- * unmounted; death pacts belong to the Death Insurance lens, and the
- * quote/advice surfaces must not be re-wired while money is off.
- */
+const KEY: Record<Room, string> = { cover: 'v', policies: 'p', claims: 'c', documents: 'd', belongings: 'b', renewals: 'r' };
+
 export default function InsuranceLensPage() {
   useLensNav('insurance');
+  useLensIdentity('insurance');
+  const [room, setRoom] = useState<Room>('cover');
+  useLensCommand(ROOMS.map(([id, description]) => ({ id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const, action: () => setRoom(id) })), { lensId: 'insurance' });
   return (
-    <LensShell lensId="insurance" asMain={false} disableAgentFab={true}>
-      <PolicyFolder />
+    <LensShell lensId="insurance" asMain={false}>
+      <div data-lens-theme="insurance">
+        <PolicyFolder room={room} onRoomChange={setRoom} />
+        <CrossLensRecentsPanel lensId="insurance" hideWhenEmpty />
+      </div>
     </LensShell>
   );
 }

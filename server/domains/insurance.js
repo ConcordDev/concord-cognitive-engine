@@ -66,11 +66,6 @@ const ASSET_KINDS = ["vehicle", "property", "valuable", "electronics", "jewelry"
 // recorded period can never read "active" and a future start is
 // distinguished from a gap in the records. A user-recorded
 // lapsed/cancelled/pending state is kept as their record (userStatus).
-function isRealDateStr(v) {
-  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
-}
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 function daysUntilDate(dateStr, today = todayStr()) {
   if (!isRealDateStr(dateStr) || !isRealDateStr(today)) return null;
@@ -113,7 +108,6 @@ function normalizeChecklist(raw, incidentDate) {
   }
   return out;
 }
-const DOCUMENT_SOURCES = ["recorded_here", "on_your_computer", "linked", "uploaded_record"];
 
 // Snapshot bounds for inheritPacts and insAms. Creates reject before the
 // row is stored. Premium totals and payout splits are not rewritten;
@@ -125,6 +119,7 @@ export const STATEMENT_LINE_CAP = 200;
 export const FNOL_TIMELINE_CAP = 200;
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { PREMIUM_EVERY, addMonths, claimItems, documentRow, dropFiles, isRealDate as isRealDateStr, policyExtras, registerFolderActions } from "../lib/insurance-folder.js";
 export default function registerInsuranceActions(register) {
   register = guardAnonWrites(register); // anonymous callers can read, not write (lib/lens-authz.js)
   // Legacy-convention shim: adapt canonical register(ctx, input) → the
@@ -396,7 +391,7 @@ export default function registerInsuranceActions(register) {
     const s = STATE.insLens;
     for (const k of [
       "policies", "claims", "documents", "payments", "agents",
-      "reminders", "beneficiaries", "assets", "clients", "producerCompliance",
+      "reminders", "beneficiaries", "assets", "clients", "producerCompliance", "settings",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -549,13 +544,8 @@ export default function registerInsuranceActions(register) {
     if (params.insuredName != null && String(params.insuredName).trim().length > 120) return { ok: false, error: "insuredName must be 120 characters or fewer" };
     // Dates, when supplied, must be real calendar dates, and the
     // renewal may not precede the start.
-    const isRealDate = (v) => {
-      if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-      const d = new Date(`${v}T00:00:00Z`);
-      return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
-    };
-    if (params.effectiveDate != null && params.effectiveDate !== "" && !isRealDate(params.effectiveDate)) return { ok: false, error: "effectiveDate must be a real date (YYYY-MM-DD)" };
-    if (params.renewalDate != null && params.renewalDate !== "" && !isRealDate(params.renewalDate)) return { ok: false, error: "renewalDate must be a real date (YYYY-MM-DD)" };
+    if (params.effectiveDate != null && params.effectiveDate !== "" && !isRealDateStr(params.effectiveDate)) return { ok: false, error: "effectiveDate must be a real date (YYYY-MM-DD)" };
+    if (params.renewalDate != null && params.renewalDate !== "" && !isRealDateStr(params.renewalDate)) return { ok: false, error: "renewalDate must be a real date (YYYY-MM-DD)" };
     if (params.effectiveDate && params.renewalDate && String(params.renewalDate) < String(params.effectiveDate)) return { ok: false, error: "renewalDate must not be before effectiveDate" };
     const badNum = badNumericField(params, ["annualPremium", "deductible", "liabilityLimit"]);
     if (badNum) return { ok: false, error: `invalid_${badNum}` };
@@ -567,6 +557,8 @@ export default function registerInsuranceActions(register) {
     if (ref.error) return { ok: false, error: ref.error };
     const kind = pickEnum(params.kind, POLICY_KINDS, null);
     if (kind === undefined) return { ok: false, error: "invalid kind" };
+    const extras = policyExtras(params);
+    if (extras.error) return { ok: false, error: extras.error };
     if (!state.policies.has(userId)) state.policies.set(userId, []);
     const policy = {
       id: `pol_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -581,6 +573,7 @@ export default function registerInsuranceActions(register) {
       userStatus: null, documents: 0,
       clientId: ref.clientId,
       insuredName: ref.client ? ref.client.name : (String(params.insuredName || "").trim() || null),
+      ...extras.changes,
       createdAt: new Date().toISOString(),
     };
     policy.status = derivePolicyStatus(policy);
@@ -654,6 +647,8 @@ export default function registerInsuranceActions(register) {
       const pc = (state.clients.get(userId) || []).find((c) => c.id === policy.clientId);
       if (pc) { clientId = pc.id; claimantName = claimantName || pc.name; }
     }
+    const lost = claimItems(params.items ?? [], state.assets.get(userId) || []);
+    if (lost.error) return { ok: false, error: lost.error };
     if (!state.claims.has(userId)) state.claims.set(userId, []);
     const claim = {
       id: `clm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -673,6 +668,8 @@ export default function registerInsuranceActions(register) {
       checklist: normalizeChecklist(params.checklist, params.incidentDate || null),
       outcomeNote: String(params.outcomeNote || "").trim().slice(0, 500) || null,
       documents: 0,
+      claimNumber: String(params.claimNumber ?? "").trim().slice(0, 64) || null,
+      items: lost.items,
       clientId,
       claimantName,
     };
@@ -736,9 +733,8 @@ export default function registerInsuranceActions(register) {
 
   function dueState(dateStr) {
     if (!dateStr) return "none";
-    const t = new Date(dateStr + "T00:00:00Z").getTime();
-    if (isNaN(t)) return "none";
-    const days = Math.floor((t - Date.now()) / INS_DAY);
+    const days = daysUntilDate(dateStr);
+    if (days === null) return "none";
     if (days < 0) return "overdue";
     if (days <= 30) return "due_soon";
     return "scheduled";
@@ -761,34 +757,34 @@ export default function registerInsuranceActions(register) {
     if (nextEff && nextRen && nextRen < nextEff) return { ok: false, error: "renewalDate must not be before effectiveDate" };
     const badNum = badNumericField(params, ["annualPremium", "deductible", "liabilityLimit"]);
     if (badNum) return { ok: false, error: `invalid_${badNum}` };
+    const extras = policyExtras(params);
+    if (extras.error) return { ok: false, error: extras.error };
+    // Everything is checked before anything is written, so a refused edit changes nothing.
+    const next = { ...extras.changes, effectiveDate: nextEff, renewalDate: nextRen };
     if (params.kind !== undefined) {
-      const kind = pickEnum(params.kind, POLICY_KINDS, null);
-      if (kind === undefined) return { ok: false, error: "invalid kind" };
-      policy.kind = kind;
+      next.kind = pickEnum(params.kind, POLICY_KINDS, null);
+      if (next.kind === undefined) return { ok: false, error: "invalid kind" };
     }
     if (params.carrier != null) {
-      const carrier = String(params.carrier).trim();
-      if (!carrier || carrier.length > 120) return { ok: false, error: "carrier must be 1-120 characters" };
-      policy.carrier = carrier;
+      next.carrier = String(params.carrier).trim();
+      if (!next.carrier || next.carrier.length > 120) return { ok: false, error: "carrier must be 1-120 characters" };
     }
     if (params.policyNumber != null) {
-      const num = String(params.policyNumber).trim();
-      if (!num || num.length > 64) return { ok: false, error: "policyNumber must be 1-64 characters" };
-      policy.policyNumber = num;
+      next.policyNumber = String(params.policyNumber).trim();
+      if (!next.policyNumber || next.policyNumber.length > 64) return { ok: false, error: "policyNumber must be 1-64 characters" };
     }
-    if (params.insuredName !== undefined) policy.insuredName = String(params.insuredName || "").trim().slice(0, 120) || null;
+    if (params.insuredName !== undefined) next.insuredName = String(params.insuredName || "").trim().slice(0, 120) || null;
     for (const f of ["annualPremium", "deductible", "liabilityLimit"]) {
-      if (params[f] !== undefined) policy[f] = params[f] === "" || params[f] == null ? null : Number(params[f]);
+      if (params[f] !== undefined) next[f] = params[f] === "" || params[f] == null ? null : Number(params[f]);
     }
-    policy.effectiveDate = nextEff;
-    policy.renewalDate = nextRen;
     if (params.status !== undefined) {
       // Only a user-recorded state can be set; "active"/"expired" are
       // derived from recorded dates and cannot be asserted by hand.
-      if (params.status === "" || params.status === null || params.status === "recorded") policy.userStatus = null;
-      else if (["lapsed", "cancelled", "pending"].includes(params.status)) policy.userStatus = params.status;
+      if (params.status === "" || params.status === null || params.status === "recorded") next.userStatus = null;
+      else if (["lapsed", "cancelled", "pending"].includes(params.status)) next.userStatus = params.status;
       else return { ok: false, error: "status is derived from recorded dates; record lapsed, cancelled or pending, or clear it" };
     }
+    Object.assign(policy, next);
     policy.status = derivePolicyStatus(policy);
     policy.updatedAt = insNow();
     saveInsState();
@@ -800,9 +796,21 @@ export default function registerInsuranceActions(register) {
     const arr = s.policies.get(insAid(ctx)) || [];
     const i = arr.findIndex((p) => p.id === params.id);
     if (i < 0) return { ok: false, error: "policy not found" };
-    arr.splice(i, 1);
-    s.documents.delete(params.id);
-    s.payments.delete(params.id);
+    const userId = insAid(ctx);
+    const [policy] = arr.splice(i, 1);
+    const filesRemoved = dropFiles(s.documents.get(params.id), userId);
+    for (const map of [s.documents, s.payments, s.beneficiaries]) map.delete(params.id);
+    const reminders = s.reminders.get(userId) || [];
+    const remindersKept = reminders.filter((rem) => rem.policyId !== params.id);
+    if (remindersKept.length !== reminders.length) s.reminders.set(userId, remindersKept);
+    // Claims and belongings are records of their own: they stay, without the link.
+    for (const c of s.claims.get(userId) || []) {
+      if (c.policyId === params.id) { c.policyId = ""; c.policyNumber = c.policyNumber || policy.policyNumber; }
+    }
+    for (const a of s.assets.get(userId) || []) if (a.policyId === params.id) a.policyId = null;
+    if (policy.calendar?.eventId) {
+      try { globalThis.__concordLensActions?.get?.("calendar.events-delete")?.(ctx, { data: {} }, { id: policy.calendar.eventId }); } catch { /* the policy is gone either way */ }
+    }
     // Certificate-follows-policy (F6): a certificate is a rendering of its
     // policy, so the policy's certificates are removed with it — an orphaned
     // certificate of insurance for a policy that no longer exists is a
@@ -816,7 +824,7 @@ export default function registerInsuranceActions(register) {
       if (certificatesRemoved) ams.certificates.set(insAid(ctx), kept);
     }
     saveInsState();
-    return { ok: true, result: { deleted: params.id, certificatesRemoved } };
+    return { ok: true, result: { deleted: params.id, certificatesRemoved, filesRemoved, remindersRemoved: reminders.length - remindersKept.length } };
   });
 
   registerLensAction("insurance", "policy-detail", (ctx, _a, params = {}) => {
@@ -844,17 +852,9 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const policy = findPolicy(s, insAid(ctx), params.policyId);
     if (!policy) return { ok: false, error: "policy not found" };
-    const title = insClean(params.title, 120);
-    if (!title) return { ok: false, error: "title required" };
-    const source = pickEnum(params.source, DOCUMENT_SOURCES, "recorded_here");
-    if (source === undefined) return { ok: false, error: "invalid source" };
-    const doc = {
-      id: insId("doc"), policyId: policy.id, title,
-      kind: insClean(params.kind, 40).toLowerCase() || "other",
-      url: insClean(params.url, 500) || null,
-      source,
-      createdAt: insNow(),
-    };
+    const made = documentRow(params, insAid(ctx), "other", insId("doc"));
+    if (made.error) return { ok: false, error: made.error };
+    const doc = { ...made.doc, policyId: policy.id };
     insListB(s.documents, policy.id).push(doc);
     policy.documents = s.documents.get(policy.id).length;
     saveInsState();
@@ -876,17 +876,9 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const claim = findClaim(s, insAid(ctx), params.claimId);
     if (!claim) return { ok: false, error: "claim not found" };
-    const title = insClean(params.title, 120);
-    if (!title) return { ok: false, error: "title required" };
-    const source = pickEnum(params.source, DOCUMENT_SOURCES, "recorded_here");
-    if (source === undefined) return { ok: false, error: "invalid source" };
-    const doc = {
-      id: insId("doc"), claimId: claim.id, title,
-      kind: insClean(params.kind, 40).toLowerCase() || "photo",
-      url: insClean(params.url, 500) || null,
-      source,
-      createdAt: insNow(),
-    };
+    const made = documentRow(params, insAid(ctx), "photo", insId("doc"));
+    if (made.error) return { ok: false, error: made.error };
+    const doc = { ...made.doc, claimId: claim.id };
     insListB(s.documents, claim.id).push(doc);
     claim.documents = s.documents.get(claim.id).length;
     saveInsState();
@@ -908,7 +900,7 @@ export default function registerInsuranceActions(register) {
     const arr = s.documents.get(policy.id) || [];
     const i = arr.findIndex((d) => d.id === params.id);
     if (i < 0) return { ok: false, error: "document not found" };
-    arr.splice(i, 1);
+    dropFiles(arr.splice(i, 1), insAid(ctx));
     policy.documents = arr.length;
     saveInsState();
     return { ok: true, result: { deleted: params.id, documents: arr.length } };
@@ -921,7 +913,7 @@ export default function registerInsuranceActions(register) {
     const arr = s.documents.get(claim.id) || [];
     const i = arr.findIndex((d) => d.id === params.id);
     if (i < 0) return { ok: false, error: "document not found" };
-    arr.splice(i, 1);
+    dropFiles(arr.splice(i, 1), insAid(ctx));
     claim.documents = arr.length;
     saveInsState();
     return { ok: true, result: { deleted: params.id, documents: arr.length } };
@@ -936,6 +928,11 @@ export default function registerInsuranceActions(register) {
     if (badNum) return { ok: false, error: `invalid_${badNum}` };
     const amount = insNum(params.amount);
     if (amount <= 0) return { ok: false, error: "amount must be > 0" };
+    if (params.date != null && params.date !== "") {
+      if (!isRealDateStr(params.date)) return { ok: false, error: "date must be a real date (YYYY-MM-DD)" };
+      // One day of slack: "today" can be a day ahead of UTC.
+      if (daysUntilDate(params.date) > 1) return { ok: false, error: "That date is in the future. Record a payment once it is made." };
+    }
     const payment = {
       id: insId("pay"), policyId: policy.id,
       amount: Math.round(amount * 100) / 100,
@@ -964,8 +961,9 @@ export default function registerInsuranceActions(register) {
     const s = getInsState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const policy = findPolicy(s, insAid(ctx), params.policyId);
     if (!policy) return { ok: false, error: "policy not found" };
-    const freq = ["monthly", "quarterly", "semiannual", "annual"].includes(params.frequency)
-      ? params.frequency : null;
+    const asked = params.frequency || policy.premiumEvery;
+    const freq = Object.hasOwn(PREMIUM_EVERY, asked || "") ? asked : null;
+    const perYear = freq ? PREMIUM_EVERY[freq] : null;
     const payments = (s.payments.get(policy.id) || [])
       .slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     // No recorded payments (or no stated frequency) → no next due date is
@@ -973,10 +971,9 @@ export default function registerInsuranceActions(register) {
     // a recorded annual premium at a frequency the user states.
     if (!payments.length || !freq) {
       return { ok: true, result: {
-        frequency: freq,
+        frequency: freq, perYear,
         installment: freq && policy.annualPremium != null
-          ? Math.round((policy.annualPremium / { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[freq]) * 100) / 100
-          : null,
+          ? Math.round((policy.annualPremium / perYear) * 100) / 100 : null,
         annualPremium: policy.annualPremium ?? null,
         lastPaymentDate: payments[0]?.date || null,
         nextDueDate: null, nextDueStatus: "none",
@@ -985,10 +982,8 @@ export default function registerInsuranceActions(register) {
           : "State a frequency to estimate the next date from your last recorded payment.",
       } };
     }
-    const perYear = { monthly: 12, quarterly: 4, semiannual: 2, annual: 1 }[freq];
     const last = payments[0].date;
-    const intervalDays = Math.round(365 / perYear);
-    const nextDue = insDay(new Date(new Date(`${last}T00:00:00Z`).getTime() + intervalDays * INS_DAY).toISOString());
+    const nextDue = addMonths(last, 12 / perYear);
     return { ok: true, result: {
       frequency: freq,
       installment: policy.annualPremium != null
@@ -1012,6 +1007,13 @@ export default function registerInsuranceActions(register) {
         return { ok: false, error: `${f} must be a real date (YYYY-MM-DD)` };
       }
     }
+    let description = null;
+    if (params.description != null) {
+      description = String(params.description).trim();
+      if (!description || description.length > 5000) return { ok: false, error: "description must be 1-5,000 characters" };
+    }
+    const lost = params.items === undefined ? null : claimItems(params.items, s.assets.get(insAid(ctx)) || []);
+    if (lost?.error) return { ok: false, error: lost.error };
     if (params.status != null) {
       if (!["recorded", "submitted", "under_review", "approved", "denied", "paid", "closed"].includes(params.status)) {
         return { ok: false, error: "invalid status" };
@@ -1043,15 +1045,15 @@ export default function registerInsuranceActions(register) {
     if (params.outcomeNote !== undefined) {
       claim.outcomeNote = String(params.outcomeNote || "").trim().slice(0, 500) || null;
     }
-    if (params.description != null) {
-      const d = String(params.description).trim();
-      if (!d || d.length > 5000) return { ok: false, error: "description must be 1-5,000 characters" };
-      claim.description = d;
-    }
+    if (description) claim.description = description;
+    if (lost) claim.items = lost.items;
+    if (params.claimNumber !== undefined) claim.claimNumber = insClean(params.claimNumber, 64) || null;
+    if (params.adjusterPhone !== undefined) claim.adjusterPhone = insClean(params.adjusterPhone, 40) || null;
     if (params.adjuster != null) claim.adjuster = insClean(params.adjuster, 120) || null;
     if (params.note != null) {
       claim.notes = claim.notes || [];
-      claim.notes.push({ text: insClean(params.note, 300), at: insNow() });
+      const text = insClean(params.note, 300);
+      if (text) claim.notes.push({ text, at: insNow() });
     }
     claim.updatedAt = insNow();
     saveInsState();
@@ -1081,6 +1083,7 @@ export default function registerInsuranceActions(register) {
     const i = arr.findIndex((c) => c.id === params.id);
     if (i < 0) return { ok: false, error: "claim not found" };
     const [claim] = arr.splice(i, 1);
+    dropFiles(s.documents.get(params.id), insAid(ctx));
     s.documents.delete(params.id);
     // FIX-insurance-004 (mirror leg): a claim filed from an FNOL intake
     // carries fnolId, so deleting the claim must delete that FNOL too —
@@ -1398,11 +1401,12 @@ export default function registerInsuranceActions(register) {
     if (!policy) return { ok: false, error: "policy not found" };
     const name = insClean(params.name, 120);
     if (!name) return { ok: false, error: "beneficiary name required" };
+    const share = params.sharePct == null || params.sharePct === "" ? null : Number(params.sharePct);
+    if (share !== null && !(share >= 0 && share <= 100)) return { ok: false, error: "The share must be between 0 and 100" };
     const bene = {
       id: insId("ben"), policyId: policy.id, name,
       relationship: insClean(params.relationship, 60) || null,
-      sharePct: params.sharePct == null || params.sharePct === "" ? null
-        : Math.max(0, Math.min(100, Math.round(insNum(params.sharePct)))),
+      sharePct: share === null ? null : Math.round(share * 100) / 100,
       isPrimary: params.isPrimary !== false,
       createdAt: insNow(),
     };
@@ -1422,7 +1426,7 @@ export default function registerInsuranceActions(register) {
       result: {
         beneficiaries, totalShare,
         sharesRecorded: recorded.length,
-        balanced: beneficiaries.length > 0 && recorded.length === beneficiaries.length && totalShare === 100,
+        balanced: beneficiaries.length > 0 && recorded.length === beneficiaries.length && Math.abs(totalShare - 100) < 0.05,
       },
     };
   });
@@ -1440,12 +1444,17 @@ export default function registerInsuranceActions(register) {
     if (kind === undefined) return { ok: false, error: "invalid kind" };
     const policyId = params.policyId ? String(params.policyId) : null;
     if (policyId && !findPolicy(s, insAid(ctx), policyId)) return { ok: false, error: "policy not found" };
+    const badNum = badNumericField(params, ["value"]);
+    if (badNum) return { ok: false, error: "The value must be an amount" };
+    if (params.boughtOn != null && params.boughtOn !== "" && !isRealDateStr(params.boughtOn)) return { ok: false, error: "boughtOn must be a real date" };
     const asset = {
       id: insId("ast"), name,
       kind,
-      value: params.value == null || params.value === "" ? null : Math.max(0, insNum(params.value)),
+      value: params.value == null || params.value === "" ? null : Math.round(insNum(params.value) * 100) / 100,
       policyId,
       serialNumber: insClean(params.serialNumber, 60) || null,
+      room: insClean(params.room, 60) || null,
+      boughtOn: params.boughtOn || null,
       createdAt: insNow(),
     };
     insListB(s.assets, insAid(ctx)).push(asset);
@@ -1479,6 +1488,9 @@ export default function registerInsuranceActions(register) {
           status: derivePolicyStatus(policy),
           deductible: policy.deductible ?? null,
           liabilityLimit: policy.liabilityLimit ?? null,
+          insuredName: policy.insuredName ?? null,
+          claimsPhone: policy.claimsPhone ?? null,
+          website: policy.website ?? null,
         },
       },
     };
@@ -1569,6 +1581,8 @@ export default function registerInsuranceActions(register) {
       submittedDate: c.submittedDate ?? null,
       claimAmount: c.claimAmount ?? null,
       payoutAmount: c.payoutAmount ?? null,
+      items: c.items || [],
+      files: s.documents.get(c.id) || [],
       checklist: normalizeChecklist(c.checklist, c.incidentDate),
       policyNumber: c.policyNumber
         || (c.policyId ? (policies.find((p) => p.id === c.policyId)?.policyNumber ?? null) : null),
@@ -1576,18 +1590,37 @@ export default function registerInsuranceActions(register) {
     const reminders = (s.reminders.get(userId) || [])
       .map((r) => ({ ...r, status: r.done ? "done" : dueState(r.dueDate), daysUntil: daysUntilDate(r.dueDate, today) }))
       .sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")));
+    // The next instalment, only for policies with a recorded payment and a stated rhythm.
+    for (const p of policies) {
+      const lastPaid = (s.payments.get(p.id) || []).map((x) => String(x.date)).sort().at(-1);
+      p.nextPayment = lastPaid && PREMIUM_EVERY[p.premiumEvery] ? addMonths(lastPaid, 12 / PREMIUM_EVERY[p.premiumEvery]) : null;
+    }
     const renewals = policies
       .filter((p) => isRealDateStr(p.renewalDate))
       .map((p) => ({
         policyId: p.id, carrier: p.carrier, kind: p.kind, policyNumber: p.policyNumber,
         renewalDate: p.renewalDate, daysUntil: daysUntilDate(p.renewalDate, today),
         policyStatus: p.status,
-        reminderRecorded: reminders.some((r) => !r.done && r.policyId === p.id && r.dueDate === p.renewalDate),
+        reminderRecorded: reminders.some((r) => !r.done && r.policyId === p.id && r.dueDate && (r.dueDate === p.renewalDate || (r.kind === "renewal" && r.dueDate < p.renewalDate))),
       }))
       .sort((a, b) => String(a.renewalDate).localeCompare(String(b.renewalDate)));
     const nextRenewal = renewals.find((r) => r.daysUntil >= 0) || null;
+    const running = policies.filter((p) => p.status === "active");
+    const priced = running.filter((p) => p.annualPremium != null);
+    const paid = policies.flatMap((p) => (s.payments.get(p.id) || []).map((x) => ({ ...x, policyId: p.id })))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const beneficiaries = policies.flatMap((p) => (s.beneficiaries.get(p.id) || []).map((x) => ({ ...x, policyId: p.id })));
+    const assets = (s.assets.get(userId) || []).map((x) => ({ ...x, files: s.documents.get(x.id) || [] }));
+    const cents = (rows, k) => Math.round(rows.reduce((n, x) => n + insNum(x[k]), 0) * 100) / 100;
     return { ok: true, result: {
       today, policies, documents, missingDocuments, claims, reminders, renewals, nextRenewal,
+      payments: paid, beneficiaries, assets,
+      currency: s.settings.get(userId)?.currency || null,
+      totals: {
+        yearlyPremium: cents(priced, "annualPremium"), policiesRunning: running.length, policiesPriced: priced.length,
+        paidThisYear: cents(paid.filter((x) => String(x.date).startsWith(today.slice(0, 4))), "amount"),
+        belongings: cents(assets, "value"), belongingsUncovered: assets.filter((x) => !x.policyId).length,
+      },
       counts: {
         policies: policies.length,
         types: new Set(policies.map((p) => p.kind || "not_recorded")).size,
@@ -1600,6 +1633,10 @@ export default function registerInsuranceActions(register) {
       basis: "Counts are your recorded policies, document records, claim records and reminders in this folder.",
       note: "This shows what you have recorded. It is not advice. No cover recorded here — check your documents.",
     } };
+  });
+
+  registerFolderActions(registerLensAction, {
+    getState: getInsState, save: saveInsState, uid: insAid, newId: insId, list: insListB, withStatus: withDerivedPolicy,
   });
 
   // ════════════════════════════════════════════════════════════════════

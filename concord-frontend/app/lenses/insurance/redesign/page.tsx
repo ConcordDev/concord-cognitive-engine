@@ -1,15 +1,6 @@
-'use client';
+import { redirect } from 'next/navigation';
 
-/** /lenses/insurance/redesign — same Policy Folder as the live lens. */
-import { LensShell } from '@/components/lens/LensShell';
-import PolicyFolder from '@/components/insurance/PolicyFolder';
-import { useLensNav } from '@/hooks/useLensNav';
-
+/** The redesign is the live page now; old links to the preview land there. */
 export default function InsuranceRedesignPage() {
-  useLensNav('insurance');
-  return (
-    <LensShell lensId="insurance" asMain={false} disableAgentFab={true}>
-      <PolicyFolder />
-    </LensShell>
-  );
+  redirect('/lenses/insurance');
 }

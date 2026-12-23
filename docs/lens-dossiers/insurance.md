@@ -185,43 +185,40 @@ clunky or confusing, functionally:
   Epic class) for the AMS half; personal policy aggregators for the wallet
   half.
 
-## 8. Policy Folder redesign (2026-12-23, Tier 2)
+## 8. Policy Folder redesign (2026-12-23)
 
-Approved look: The Policy Folder (Ramaj 2026-12-22 13:19 ET) — manila
-folder tabs, cream paper, deep teal ink, amber sole action (Add renewal
-reminder). Rooms once: Policies · Cover · Claims · Documents · Renewals.
-Cover timeline hero: one row per policy type, solid = recorded period,
-hatched = "No cover recorded here — check your documents", pale =
-not yet started, diamond = recorded renewal date, real today line,
-countdown computed from the same recorded date it displays. Banner:
-"This shows what you have recorded. It is not advice."
+The whole lens is one folder with six rooms: Cover, Policies, Claims,
+Documents, Belongings, Renewals. Records only. Nothing here sells, prices,
+advises, decides cover, files a claim or takes a payment.
 
-Money and advice are off. No selling, quotes, pricing, recommendations,
-coverage determination, claim filing, or payout prediction anywhere on
-the surface. Server honesty (pins in
-`server/tests/insurance-policyfolder-honesty.test.js`): empty means
-unrecorded (no invented kind/dates/premium/deductible/status); status
-derives from recorded dates (expired never active, future =
-not_yet_started, no dates = dates_unrecorded; lapsed/cancelled/pending
-only as user-recorded state); claim records start "recorded" with a
-user-marked 4-step checklist and no auto-payout (claimAmount −
-deductible is a prediction, stored only when the user records an actual
-payout); `coverage-analyze` refuses instead of scoring/recommending/
-pricing; `coverageGap` speaks recorded-period language only;
-`premium-schedule` invents no next due date without recorded payments;
-documents carry source tags and missing documents name their policy;
-`folder-summary` aggregates with stated count basis and per-user
-isolation. Manifest tier REAL_WORKSPACE (own records, no carrier feed).
+- **Cover:** the year as one row per kind of policy, solid where a policy is
+  written down and striped where none is. An empty stretch is never called
+  uninsured. Beside it: the next renewal, who to call, and what to do if
+  something happened.
+- **Policies:** a card with the claims number and a copy button, cover lines
+  with limits and deductibles, payments made, papers, and who a life policy is
+  for. Status follows the dates; lapsed, cancelled and waiting are the person's word.
+- **Claims:** a record of the claim, never a filing. Steps, claim number, who is
+  handling it, notes, photos and a list of what was lost, taken from Belongings.
+  No payout is predicted.
+- **Documents:** PDFs and photos in the person's own private storage, opened by
+  its owner only. If the record cannot be kept, the upload is taken back.
+  Links must be http or https. Deleting a policy deletes its files.
+- **Belongings:** by room, with value, serial number, photos and the policy they
+  are on. Vehicles come over from Automotive once each.
+- **Renewals:** renewing keeps the old term and its price. Reminders ring on the
+  bell once (heartbeat `insurance-reminders`).
+- **Handoffs** (`renewal-to-calendar`, `belongings-from-automotive`): one server
+  action each, the same for the button and for an agent. Calendar holds one
+  entry per policy, which moves on renewal.
 
-Unsurfaced by design: agency AMS (carriers, renewal pipeline, FNOL,
-certificates, e-sign/binders, producer compliance, book-of-business,
-commission/loss-ratio/risk analytics), quote comparison (refuses
-without a broker API; no quote surface), coverage score/advice, and
-death-insurance pacts (their own lens). Old panels remain in tree
-unmounted. Ecosystem: Docs, Calendar (renewal reminder + add-to-calendar
-only on user action, server-confirmed), Wallet (payments not open),
-Accounting records.
+Still in the tree, not shown: agency tools, quote comparison and cover scoring.
+Inheritance pacts are in their own lens, Death Insurance.
 
-Classification: Product Standard — standalone recorded-policy folder;
-not ready until merge/deploy + independent live second walk (desktop +
-true 390px).
+Pinned by `server/tests/insurance-folder-integrity.test.js`,
+`server/tests/insurance-policyfolder-honesty.test.js` and
+`concord-frontend/tests/insurance-policyfolder.test.tsx`, which presses the
+controls against the real server actions.
+
+Known limits: one folder per person and one currency per folder. No insurer
+connection, so details are typed in from the papers.
