@@ -39,7 +39,7 @@ below and does not make its own copy.
 | 6 | Bill it | `trades.invoice-from-job {jobId}` | One invoice: quote lines and approved change orders, same tax. Logged hours are shown and not added, because the quote already priced the labour. |
 
 Built: all six. A person starts with "Quote this job" in ConKay and finishes in
-Trades under Quoted jobs. Kay runs the same actions. Sending, agreeing and billing
+Trades on the Blueprint Table. Kay runs the same actions. Sending, agreeing and billing
 are on the ask-first list (`server/lib/ask-first.js`): Kay prepares them and
 shows a card, and only the person's press runs them.
 
@@ -48,8 +48,9 @@ These hold for every step:
 - A failed design cannot be quoted as passed. Its draft carries the failure.
 - A test covers the whole chain, once as a person and once as an agent.
 
-This chain uses the Trades job, quote and invoice stores. The project desk still
-keeps older copies of its own; the Trades redesign should read these and drop those.
+This chain uses the Trades job, quote and invoice stores. The Blueprint Table
+reads only these. The project desk, a tool in the Jobs room, still holds older job
+records people saved there; it says so, and nothing is moved without them.
 
 ## Next connections
 

@@ -2515,7 +2515,7 @@ export default function ProjectDeskPanel() {
             <div className="flex items-center gap-2">
               <h1 className={cn(ds.heading1, 'text-slate-100')}>Project desk</h1>
             </div>
-            <p className={ds.textMuted}>Jobs, estimates, materials, permits, equipment, and clients</p>
+            <p className={ds.textMuted}>Your own records: permits, materials, equipment and clients. Quoted jobs stay in the Jobs list.</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
