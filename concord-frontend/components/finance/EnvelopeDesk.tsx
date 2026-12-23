@@ -682,7 +682,7 @@ function Budgets(p: any) {
               ))}
             </ul>
           )}
-          {insights?.trends?.length > 0 && (
+          {insights && insights.trends?.length > 0 && (
             <div className="mt-3">
               <h3 className="text-sm font-bold">Spending by category — {insights.latestMonth} vs {insights.priorMonth || 'prior month'}</h3>
               <ul className="mt-1 grid gap-1 text-sm">
@@ -1871,7 +1871,7 @@ function RolloverCard({ envelopes, act }: { envelopes: Rec[]; act: any }) {
             {envelopes.map((e) => <option key={e.id} value={e.id}>{e.category}</option>)}
           </select>
         </Field>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <Field label="Mode">
             <select value={form.mode} onChange={(e) => setForm({ ...form, mode: e.target.value })} className={inputCls}>
               <option value="full">Carry full leftover</option><option value="capped">Carry up to cap, rest to goal</option>
@@ -1977,7 +1977,7 @@ function ManualImportCard({ accounts, act }: { accounts: Rec[]; act: any }) {
           </select>
         </Field>
         {!accountId && (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Field label="Account name"><input value={create.name} onChange={(e) => setCreate({ ...create, name: e.target.value })} placeholder="Checking" className={inputCls} /></Field>
             <Field label="Institution"><input value={create.institution} onChange={(e) => setCreate({ ...create, institution: e.target.value })} className={inputCls} /></Field>
             <Field label="Balance you state"><input inputMode="decimal" value={create.balance} onChange={(e) => setCreate({ ...create, balance: e.target.value })} className={inputCls} /></Field>
