@@ -7,7 +7,9 @@
  * Settings (profile → Settings, next to UniverseSettings). Brain mode
  * defaults to Private for every account; this is where a user must
  * actively pick High Power to leave it. The choice governs whether
- * anything the user does can ever touch a cloud LLM provider.
+ * messages can go to the High Power providers or the user's own keys.
+ * Private is not a promise that nothing leaves our hardware: Concord's shared
+ * models run at an outside provider for now, and the copy says so.
  *
  * The copy here is deliberately plain and specific (not euphemistic):
  * it names the actual third-party providers and states outright that
@@ -92,7 +94,7 @@ export function ChooseYourBrain({ onComplete }: Props) {
           </div>
           <h1 className="text-3xl font-bold text-white mb-2">How should Concord think for you?</h1>
           <p className="text-gray-400 max-w-xl mx-auto">
-            This decides whether anything you do here ever leaves our own hardware. You can change it later in Settings.
+            This decides which AI reads your messages. You can change it later in Settings.
           </p>
         </div>
 
@@ -118,9 +120,9 @@ export function ChooseYourBrain({ onComplete }: Props) {
                 </span>
               )}
             </div>
-            <h3 className="text-lg font-bold text-white mb-1">Private — local only</h3>
+            <h3 className="text-lg font-bold text-white mb-1">Private — Concord&rsquo;s shared AI</h3>
             <p className="text-sm text-gray-300 leading-snug">
-              Every response comes from Concord&rsquo;s own brains running on our hardware. Nothing you do here ever reaches an outside AI provider. No exceptions.
+              For now, Concord&rsquo;s AI runs on a cloud model from an outside provider. What you send to the AI, and any saved work it uses, goes to that provider. Everything else you do on the site does not.
             </p>
             <p className="text-[11px] text-neon-cyan/80 mt-3 font-medium">Default. Recommended.</p>
           </button>
@@ -152,7 +154,7 @@ export function ChooseYourBrain({ onComplete }: Props) {
             <h3 className="text-lg font-bold text-white mb-1">High Power — faster, more capable, not private</h3>
             <p className="text-sm text-gray-300 leading-snug">
               Your messages are sent to third-party AI providers (<strong className="text-white">Google Gemini, Mistral, and Groq</strong>) to give you stronger responses.{' '}
-              <strong className="text-amber-300">Some of these providers may use your messages to improve their own AI models</strong> — Groq does not, Gemini and Mistral&rsquo;s free tiers do. Private Mode never shares your data with anyone.
+              <strong className="text-amber-300">Some of these providers may use your messages to improve their own AI models</strong> — Groq does not, Gemini and Mistral&rsquo;s free tiers do. Private Mode does not use these three.
             </p>
             {highPowerAllowed ? (
               <p className="text-[11px] text-amber-400/80 mt-3 font-medium">You can switch back at any time in Settings.</p>

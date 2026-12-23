@@ -1,9 +1,8 @@
 /**
  * Honest copy for the five brain slots and the High Power confirm.
  *
- * Brains run on Concord's GPU pod (Ollama on the pod), and fall back to
- * the operator's Mac when that pod is offline. They do not run on a public
- * "concord-os.org Ollama" the browser can reach. Model names come from
+ * Where the shared brains run depends on the deployment, so this copy never
+ * names a machine or promises that messages stay on one. Model names come from
  * `/api/brain/status` — this module never invents one.
  */
 
@@ -34,12 +33,12 @@ export function brainRecordForSlot(
 
 export function slotRouteCopy(slot: string, brain: PodBrain | undefined, statusLoaded: boolean): string {
   const name = SLOT_LABELS[slot] || slot;
-  if (!statusLoaded) return `Concord GPU pod · ${name} brain`;
+  if (!statusLoaded) return `Concord's shared AI · ${name} brain`;
   const model = typeof brain?.model === 'string' ? brain.model.trim() : '';
   if (!model) {
-    return `Concord GPU pod · ${name} brain. The pod did not report a model name. Falls back to the Mac when the pod is offline.`;
+    return `Concord's shared AI · ${name} brain. It did not report a model name.`;
   }
-  return `Concord GPU pod · ${name} · ${model}. Falls back to the Mac when the pod is offline.`;
+  return `Concord's shared AI · ${name} · ${model}`;
 }
 
 export function highPowerConfirmCopy(): string {
