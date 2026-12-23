@@ -99,3 +99,11 @@ describe('the sheet', () => {
     expect(screen.getByText(/Your places still work from the list/)).toBeInTheDocument();
   });
 });
+
+describe('comments in a GPX file', () => {
+  it('a commented-out place is not imported, closed or not', () => {
+    const at = (n: string) => `<wpt lat="1" lon="2"><name>${n}</name></wpt>`;
+    expect(readPlaces(`<gpx>${at('A')}<!-- ${at('B')} -->${at('C')}</gpx>`).map((p) => p.name)).toEqual(['A', 'C']);
+    expect(readPlaces(`<gpx>${at('A')}<!-- ${at('B')}</gpx>`).map((p) => p.name)).toEqual(['A']);
+  });
+});

@@ -102,7 +102,8 @@ export function readPlaces(text: string): { name: string; notes: string; lat: nu
     return (j.features ?? []).flatMap((f) => (f.geometry?.type === 'Point' && f.properties?.record !== 'visit' ? keep(f.properties?.name ?? f.properties?.title, f.properties?.notes ?? f.properties?.description, f.geometry.coordinates?.[1], f.geometry.coordinates?.[0]) : []));
   }
   if (!/<(?:\w+:)?gpx[\s>]/i.test(text)) throw new Error('not readable');
-  const body = text.replace(/<!--[\s\S]*?-->/g, '');
+  // Comments are cut out by walking the text; one that never closes hides everything after it.
+  const body = text.split('<!--').map((part, i) => { if (!i) return part; const end = part.indexOf('-->'); return end < 0 ? '' : part.slice(end + 3); }).join(' ');
   return [...body.matchAll(/<(?:\w+:)?wpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?wpt\s*>)/g)].flatMap(([, attrs, inside = '']) => keep(tagText(inside, 'name'), tagText(inside, 'desc'), attrOf(attrs, 'lat'), attrOf(attrs, 'lon')));
 }
 // A waypoint is two attributes and two plain-text tags, so the file is read as text and never handed to the page's own parser.
