@@ -26,8 +26,8 @@ Those checks were on finished and upcoming events. These need a game in progress
 ## What ESPN doesn't send
 
 These are left out rather than guessed:
-- **Tennis:** aces and other match stats, career tables, player photos, and positions in the draw. Rounds are listed in order, not drawn as a bracket, because ESPN doesn't say who meets whom next.
-- **Golf:** course details, world rankings and a marked cut line. Players who stopped after two rounds are grouped as "Didn't play round 3", because ESPN doesn't say whether they missed the cut or withdrew. Most LPGA events have no hole-by-hole scores.
+- **Tennis:** aces and other match stats, career tables, photos beyond the top 50, and positions in the draw. Rounds are listed in order, not drawn as a bracket, because ESPN doesn't say who meets whom next.
+- **Golf:** world rankings, sand saves (ESPN shows 0 for everyone) and a marked cut line. Course facts are the name, par and length only. Players who stopped after two rounds are grouped as "Didn't play round 3", because ESPN doesn't say whether they missed the cut or withdrew. Most LPGA events have no hole-by-hole scores.
 - **Soccer:** smaller leagues often have no line-ups or commentary.
 
 ## How the code is laid out

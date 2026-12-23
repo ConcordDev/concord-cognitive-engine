@@ -150,7 +150,8 @@ function readOverview({ league }, id) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.code) throw new Error("espn overview: no page");
     const s = raw.statistics;
     return {
-      ranks: raw.seasonRankings?.categories?.length ? raw.seasonRankings.categories.filter((c) => c.displayValue != null).map((c) => ({ label: c.abbreviation, name: c.displayName, value: String(c.displayValue), rank: text(c.rankDisplayValue) })) : [],
+      // With no value behind it, the "0" ESPN shows (sand saves, for everyone) is only a stand-in.
+      ranks: raw.seasonRankings?.categories?.length ? raw.seasonRankings.categories.filter((c) => c.value != null && c.displayValue != null).map((c) => ({ label: c.abbreviation, name: c.displayName, value: String(c.displayValue), rank: text(c.rankDisplayValue) })) : [],
       career: s?.labels && s.splits?.length ? [{ id: "competitions", name: s.displayName || "This season", columns: columnsOf(s), rows: s.splits.map((x) => ({ season: x.displayName || "", team: null, cells: x.stats || [] })), total: null }] : [],
       tournaments: (raw.recentTournaments || []).flatMap((t) => t.eventsStats || []).flatMap((e) => {
         const c = e.competitions?.[0]?.competitors?.[0];
@@ -158,7 +159,7 @@ function readOverview({ league }, id) {
           id: String(e.id), name: e.name, start: iso(e.date), position: statusOf(c.status) === "cut" ? null : text(c.status?.position?.displayName), status: statusOf(c.status),
           score: text(c.score?.displayValue), rounds: (c.linescores?.items || c.linescores || []).map((l) => num(l.value)).filter((v) => v > 0),
         }] : [];
-      }),
+      }).sort((a, b) => (Date.parse(b.start) || 0) - (Date.parse(a.start) || 0)),
     };
   });
 }

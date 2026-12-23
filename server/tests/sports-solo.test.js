@@ -169,6 +169,22 @@ describe("golf", () => {
     assert.equal(p.career[0].id, "competitions");
   });
 
+  it("leaves out a ranked stat that ESPN sends no number for", async () => {
+    const raw = fx("golf-player-overview");
+    Object.assign(raw.seasonRankings.categories.find((c) => c.name === "sandSaves"), { rank: 40, rankDisplayValue: "40th" });
+    espn([/overview$/, raw], [/athletes\/9478$/, fx("golf-player")]);
+    const names = (await ok("sport-player", { league: "pga", athleteId: "9478" })).season.stats.map((x) => x.name);
+    assert.ok(names.includes("Greens Hit") && !names.includes("Sand save %"), names.join());
+  });
+
+  it("puts a golfer's tournaments newest first, whichever tour they were on", async () => {
+    const raw = fx("golf-player-overview");
+    raw.recentTournaments = [...raw.recentTournaments].flatMap((t) => t.eventsStats.map((e) => ({ eventsStats: [e] }))).reverse();
+    espn([/overview$/, raw], [/athletes\/9478$/, fx("golf-player")]);
+    const p = await ok("sport-player", { league: "pga", athleteId: "9478" });
+    assert.deepEqual(p.tournaments.map((t) => t.name), ["Hero World Challenge", "TOUR Championship", "BMW Championship"]);
+  });
+
   it("orders the season by points", async () => {
     espn([/byathlete/, fx("golf-leaders")]);
     const r = await ok("sport-ranking", { league: "pga" });
