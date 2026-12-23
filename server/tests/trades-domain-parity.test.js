@@ -483,7 +483,9 @@ describe("trades.report-overview (reporting dashboard)", () => {
     assert.equal(r.result.revenue.total, 600);
     assert.equal(r.result.sales.closeRate, 50);
     assert.equal(r.result.jobs.completed, 1);
-    assert.equal(r.result.jobs.completionRate, 100);
+    // Accepting Q1 now creates its job (quote→job chain), so 1 of 2 jobs
+    // is completed.
+    assert.equal(r.result.jobs.completionRate, 50);
     assert.ok(r.result.labor.utilization >= 0);
   });
   it("INVARIANT: report scoped per-user", () => {

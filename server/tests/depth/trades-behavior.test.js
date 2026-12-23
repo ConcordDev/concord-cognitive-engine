@@ -416,7 +416,7 @@ describe("trades — invoices, pricebook & reporting (wave 15 top-up)", () => {
     const r = await lensRun("trades", "report-overview", {}, rc);
     assert.equal(r.result.sales.closeRate, 50);          // 1 accepted / 2 decided
     assert.equal(r.result.jobs.completed, 1);
-    assert.equal(r.result.jobs.completionRate, 50);      // 1 / 2 jobs
+    assert.equal(r.result.jobs.completionRate, 33.3);      // 1 / 3 jobs (accepted quote creates its job)
     assert.equal(r.result.labor.utilization, 0);         // no clocked timesheets
   });
 });
@@ -833,7 +833,7 @@ describe("trades — list aggregators & dispatch/dashboard (wave 15 top-up)", ()
 
     const d = await lensRun("trades", "dashboard-summary", {}, sc);
     assert.equal(d.result.customerCount, 1);
-    assert.equal(d.result.totalJobs, 2);
+    assert.equal(d.result.totalJobs, 3); // 2 manual + 1 from accepted quote
     assert.equal(d.result.jobsCompleted, 1);
     assert.equal(d.result.quotesAccepted, 1);
     assert.equal(d.result.quotesPending, 1);          // qB sent, not decided
