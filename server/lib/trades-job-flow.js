@@ -274,14 +274,16 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
    * One plain line about the record an approval card is asking about.
    */
   registerLensAction("trades", "record-line", (ctx, _a, params = {}) => {
-    const s = state(); if (!s) return { ok: false, error: "STATE unavailable" };
+    // A look-up: it reads what is there and must not create an empty shelf (state() and bucket() do).
+    const s = globalThis._concordSTATE?.tradesLens;
     const userId = actor(ctx), i = params.input && typeof params.input === "object" ? params.input : {};
-    const job = s.jobs.get(userId)?.get(String(i.jobId || ""));
+    const list = (name) => s?.[name]?.get(userId) || [];
+    const job = s?.jobs.get(userId)?.get(String(i.jobId || ""));
     const usd = (n) => `$${(Number(n) || 0).toFixed(2)}`;
-    const who = (id) => s.customers.get(userId)?.get(id)?.name || "";
+    const who = (id) => s?.customers.get(userId)?.get(id)?.name || "";
     const order = job?.changeOrders?.find((o) => o.id === i.changeOrderId);
-    const quote = bucket(s, "quotes", userId).find((q) => q.id === (i.id || (job && !i.changeOrderId ? job.quoteId : "")));
-    const invoice = bucket(s, "invoices", userId).find((v) => v.id === i.id);
+    const quote = list("quotes").find((q) => q.id === (i.id || (job && !i.changeOrderId ? job.quoteId : "")));
+    const invoice = list("invoices").find((v) => v.id === i.id);
     const text = order ? `Change order ${order.number}, ${job.description}, ${job.customerName}: ${usd(order.total)}`
       : invoice ? `${invoice.number}, ${invoice.customerName}: ${usd(invoice.total)}`
         : job && quote ? `${job.description}, ${job.customerName}: quoted ${usd(quote.total)}`
