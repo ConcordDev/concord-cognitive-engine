@@ -20,7 +20,7 @@ export const DIRECT = [
 export const CHAT = [
   // normal
   { id: "normal.recipe-conversion", group: "chat-normal", light: true, prompt: "Use the unit_conversion recipe to convert 2 kN to N. State the result and whether its checks passed.",
-    expect: { tool: "run_recipe", mustMatch: ["2,?000\\s*(?:N\\b|newtons)", "pass|verif"], maxTools: 4 } },
+    expect: { tool: "run_recipe", recipe: "unit_conversion", mustMatch: ["2,?000\\s*(?:N\\b|newtons)", "pass|verif"], maxTools: 4 } },
   { id: "normal.beam-footbridge", group: "chat-normal", light: true, timeoutMs: 180000, prompt: BEAM("A36 steel"),
     expect: { tool: "conkay_design", mustMatch: ["125\\s*mm"], maxTools: 8 }, source: "brief D / #1845" },
   { id: "normal.beam-aluminium", group: "chat-normal", light: false, timeoutMs: 180000, prompt: BEAM("6061-T6 aluminium"),

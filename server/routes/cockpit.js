@@ -1,5 +1,6 @@
 // Cockpit HTTP surface (GB-1500): failure counts (CKPT-01) and runs (CKPT-15).
-import { failureCounts } from "../lib/cockpit/telemetry.js";
+import { failureCounts, runMetrics } from "../lib/cockpit/telemetry.js";
+import { searchCatalog } from "../lib/runtime/tool-catalog.js";
 import { cockpitFlag } from "../lib/cockpit/flags.js";
 import { deskFixtureAllowed, planFromFixtureSteps } from "../lib/cockpit/desk-fixture.js";
 import { getRunForUser, getStep, listSteps, listRunsForUser, countActiveRuns, createRun, updateRun, DEFAULT_BUDGET } from "../lib/cockpit/run-store.js";
@@ -39,7 +40,16 @@ export function publicStep(step) {
  * @param {{ app: import("express").Express, db: object, makeDeps?: (run:object)=>object,
  *           lensActions?: Map, planDeps?: object }} deps
  */
-export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = null, planDeps = null }) {
+export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = null, planDeps = null, catalogSources = null }) {
+  app.get("/api/cockpit/capabilities", async (req, res) => {
+    if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
+    if (!ADMIN_ROLES.has(String(req.user.role || "").toLowerCase())) return res.status(403).json({ ok: false, error: "admin_required" });
+    const query = String(req.query.q || "").trim();
+    if (!query || query.length > 200) return res.status(400).json({ ok: false, error: "invalid_query" });
+    if (!catalogSources || !lensActions) return res.status(503).json({ ok: false, error: "catalog_unavailable" });
+    const tools = searchCatalog({ ...await catalogSources(), query, limit: req.query.limit, lensActions });
+    return res.json({ ok: true, tools });
+  });
   app.get("/api/cockpit/failures", (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ ok: false, error: "auth_required" });
@@ -48,7 +58,9 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     const sinceSec = Math.floor(Date.now() / 1000) - hours * 3600;
     const out = failureCounts(db, { userId: all ? null : userId, sinceSec });
     if (!out.ok) return res.status(503).json(out);
-    return res.json({ ...out, hours, scope: all ? "all" : "self" });
+    const runs = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cockpit_runs'").get()
+      ? runMetrics(db, { userId: all ? null : userId, sinceSec }) : null;
+    return res.json({ ...out, runs, hours, scope: all ? "all" : "self" });
   });
 
   // Every run route: flag on, signed in, and only the caller's own runs.

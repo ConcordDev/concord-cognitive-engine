@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { login, httpJson, chatStream, sleep, classify, redact, renderSummary, UA, listLensTools, builtinSucceeded } from "./lib.mjs";
+import { login, httpJson, chatStream, sleep, classify, redact, renderSummary, UA, listLensTools, builtinSucceeded, benchmark } from "./lib.mjs";
 import { DIRECT, CHAT, MCP_READ_ONLY, MCP_NEVER_CALL } from "./cases.mjs";
 
 const argv = process.argv.slice(2);
@@ -37,6 +37,7 @@ const record = (row) => { rows.push(row); jsonl.write(redact(row) + "\n"); conso
 const overBudget = () => Date.now() - started > maxMs;
 
 async function main() {
+  if (!["light", "full"].includes(profile) || !Number.isFinite(maxMs) || maxMs <= 0 || !Number.isFinite(delayMs) || delayMs < 0) throw new Error("invalid harness options");
   const { H, role } = await login(base, account);
   const anon = { "content-type": "application/json", accept: "application/json", "user-agent": UA };
 
@@ -118,11 +119,12 @@ async function main() {
 
   // 4. Chat-driven cases.
   for (const c of CHAT.filter(wanted)) {
-    if (overBudget()) { record({ id: c.id, group: c.group, verdict: "CONFUSED", reason: "timeout", why: "harness time budget reached before this case" }); continue; }
+    if (overBudget()) { record({ id: c.id, group: c.group, expectedTool: c.expect.tool, verdict: "CONFUSED", reason: "timeout", why: "harness time budget reached before this case" }); continue; }
     await sleep(delayMs);
     const r = await chatStream(base, H, c.prompt, { timeoutMs: c.timeoutMs || 120000 });
     const cl = classify(c, r);
-    record({ id: c.id, group: c.group, ...cl, elapsedMs: r.elapsedMs, tools: r.tools, stages: r.stages?.length || 0, note: c.note || null, replyPreview: redact(String(r.reply).slice(0, 600)) });
+    const dispatchOk = r.calls?.some((t) => t?.tool === c.expect.tool && t.ok === true && t.passed !== false) || false;
+    record({ id: c.id, group: c.group, ...cl, expectedTool: c.expect.tool, dispatchOk, elapsedMs: r.elapsedMs, tools: r.tools, stages: r.stages?.length || 0, note: c.note || null, replyPreview: redact(String(r.reply).slice(0, 600)) });
   }
 }
 
@@ -130,6 +132,7 @@ main().catch((e) => { record({ id: "harness", group: "harness", verdict: "FAIL",
   .finally(() => {
     const summary = renderSummary(rows, { startedAt: new Date(started).toISOString(), base, profile, account: `verify (role from login; credentials not logged)` });
     fs.writeFileSync(path.join(outDir, "summary.txt"), summary);
+    fs.writeFileSync(path.join(outDir, "benchmark.json"), JSON.stringify(benchmark(rows), null, 2));
     jsonl.end();
     console.log("\n" + summary + `Output: ${outDir}`);
     process.exitCode = rows.some((r) => r.group === "harness") ? 2 : rows.some((r) => ["FAIL", "CONFUSED"].includes(r.verdict)) ? 1 : 0;

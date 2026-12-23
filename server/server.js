@@ -30389,13 +30389,14 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
       } catch (_ckErr) { console.warn("[cockpit] chat entry failed, using the old route:", _ckErr?.message || _ckErr); }
       if (_cockpitTurn?.handled) {
         const _ckReply = _cockpitTurn.reply;
-        const _ckMeta = { llmUsed: true, mode, source: "chat_agent", agentRoute: "cockpit", cockpit: _cockpitTurn.meta.cockpit, toolCallCount: 0, tools: [] };
+        const { calls: toolCalls = [], ...cockpit } = _cockpitTurn.meta.cockpit;
+        const _ckMeta = { llmUsed: !!cockpit.modelCalls, mode, source: "chat_agent", agentRoute: "cockpit", cockpit, toolCallCount: toolCalls.length, tools: toolCalls.map(t => t.tool), toolCalls };
         sess.messages.push({ role: "assistant", content: _ckReply, ts: nowISO(), meta: _ckMeta });
         _persistDeterministicTurn(_ckReply, _ckMeta);
         saveStateDebounced();
         return {
-          ok: true, reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: true,
-          route: "chat_agent", agentRoute: "cockpit", toolCalls: [], artifacts: [], sources: [],
+          ok: !["failed", "cancelled"].includes(cockpit.status), reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: _ckMeta.llmUsed,
+          route: "chat_agent", agentRoute: "cockpit", toolCalls, artifacts: [], sources: [],
           meta: { panel: "chat", sessionId, ..._ckMeta },
         };
       }
@@ -53288,7 +53289,14 @@ try {
     emit: (e) => _cockpitPublish(e.runId, e),
     tierGate: _ccTierGateForRun(run),
   });
-  mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
+  mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS,
+    catalogSources: async () => ({
+      toolsEnabled: STATE.__chicken3?.toolsEnabled,
+      sdk: (await import("./lib/mcp-server-host.js")).listExposedTools(),
+      builtins: MCP_TOOLS.map((t) => ({ ...t, auth: MCP_TOOLS_REQUIRE_REAL_AUTH.has(t.name) ? "real"
+        : MCP_TOOLS_LOCAL_OR_REAL_AUTH.has(t.name) ? "local" : "anonymous" })),
+    }),
+  });
 } catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
 
 // GB-1500 cockpit pump: resumes due runs. Does nothing unless CONCORD_COCKPIT_RUNS is on.

@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { buildMcpServer } from "../lib/mcp-server-host.js";
+import { buildMcpServer, mountMcpServer } from "../lib/mcp-server-host.js";
+import { probeOAuth } from "../scripts/harness-ops.mjs";
+import { randomBytes } from "node:crypto";
 import { callMCPTool, MCP_TOOLS, validateMcpToolArgs } from "../lib/mcp-tools.js";
 import { MCP_READ_ONLY } from "../../scripts/chat-harness/cases.mjs";
 import { load, depthCtx } from "./depth/_harness.js";
@@ -43,6 +45,22 @@ test("every read-only probe matches the builtin catalog and its required fields"
 test("SDK discovery and registered recipe execution agree with the builtin dispatcher", async (t) => {
   await load();
   const ctx = await depthCtx("mcp-recipes");
+  await t.test("HTTP PKCE, session initialization, bounded concurrent recipe calls and teardown", async (t) => {
+    const original = process.env.MCP_TOKEN_SECRET;
+    process.env.MCP_TOKEN_SECRET = randomBytes(32).toString("hex");
+    t.after(() => { if (original == null) delete process.env.MCP_TOKEN_SECRET; else process.env.MCP_TOKEN_SECRET = original; });
+    const app = express();
+    app.use(express.json());
+    mountMcpServer({ app, runMacro: globalThis.__concordRunMcpTool, ctxFor: () => ctx,
+      authMW: (req, _res, next) => { if (req.path === "/mcp/authorize") req.user = { id: "recipe-test" }; next(); } });
+    const http = app.listen(0, "127.0.0.1");
+    t.after(() => http.close());
+    await once(http, "listening");
+    const result = await probeOAuth(`http://127.0.0.1:${http.address().port}`, { "content-type": "application/json" }, 4);
+    assert.equal(result.calls, 12);
+    assert.ok(result.p95Ms >= result.p50Ms);
+    t.diagnostic(JSON.stringify(result));
+  });
   const server = buildMcpServer({ runMacro: globalThis.__concordRunMcpTool, ctxFor: () => ctx });
   const client = new Client({ name: "recipe-test", version: "1" });
   const [left, right] = InMemoryTransport.createLinkedPair();

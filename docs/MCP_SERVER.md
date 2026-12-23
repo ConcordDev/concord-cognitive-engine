@@ -86,7 +86,35 @@ mcp-publisher publish server/mcp-server.json
 
 Also list in community registries (cursor.directory, mcpindex, smithery).
 
-> **Live-only steps (need a deployed public URL):** the registry publish, a real
-> MCP-client handshake, and the full OAuth flow. The server code (confined + rate-
-> limited tools, the verified-compute surface, the PRM/discovery routes) is in
-> place and unit-tested; bringing it online is a deploy step.
+## Tool discovery and runtime operations
+
+`GET /api/cockpit/capabilities?q=run_recipe&limit=20` is operator-only. Search
+results distinguish chat, agent, cockpit, builtin, SDK and lens names (maximum
+50). Missing schema, risk or auth metadata is unknown, not permission to run.
+The transport still enforces its own authorization.
+
+The following cockpit switches default off. Set each to `1` separately in staging
+with cockpit runs enabled; unset it to stop using that policy for new decisions.
+
+- `CONCORD_COCKPIT_SEMANTIC`: add embedding matches within the allowed menu.
+  A 500 ms deadline falls back to lexical results.
+- `CONCORD_COCKPIT_ADAPTIVE`: allow one same-risk, idempotent replacement per
+  failed node, preserving dependencies and checks. Compute alternatives require
+  a range check. Never substitute for a recipe or retry an uncertain write.
+- `CONCORD_COCKPIT_WORKFLOWS`: look for matching goals and lens context in the
+  caller's last 25 completed runs. Reuse checked read/compute plan structure,
+  not stored arguments, approvals or outputs. Receipts are not necessarily signed.
+
+Resumed runs expose earlier evidence IDs and field names within the context
+budget. Mission `parallel_batch` accepts up to 50 tasks with at most eight
+concurrent dispatches. `worker_execute` with `review: true` requires a second
+local brain slot to accept the result. This is model review, not proof or a
+guarantee of distinct model weights. Cloud review is not enabled.
+
+`GET /api/cockpit/failures?hours=24` reports up to 50,000 recent tool events
+and run totals for runs created in the window. Completion includes failed and
+cancelled terminal runs in the denominator. USD estimates cover only priced
+step calls with token data, not all inference or invoices. See the
+[staging runbook](../scripts/chat-harness/README.md) for the terminal dashboard
+and OAuth probe. Loopback SDK tests do not certify deployed login, proxies,
+live model performance, public registry publication or capacity.

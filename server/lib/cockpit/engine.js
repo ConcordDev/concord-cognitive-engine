@@ -14,6 +14,8 @@ import { buildContextPacket } from "./context-packet.js";
 import { requestStepCall } from "./step-llm.js";
 import { summarizeResult } from "./result-summary.js";
 import { nextAction } from "./retry-policy.js";
+import { recoveryTool } from "./planner.js";
+import { cockpitFlag } from "./flags.js";
 import { runTool } from "./executor.js";
 import { getEffect, failEffect } from "./idempotency.js";
 import { needsConfirm, buildConfirmCard } from "./confirm.js";
@@ -207,6 +209,17 @@ export async function tickRun(a) {
       // A write may have partly happened: never re-run a non-idempotent tool in place.
       if (action.kind === "retry" && spec && spec.idempotent === false) action = step.required ? { kind: "ask_user" } : { kind: "skip" };
       if (action.kind === "fallback_tool" && allowed && !allowed.has(action.tool)) action = { kind: "ask_user" };
+      if (cockpitFlag("ADAPTIVE") && run.surface !== LANE_SURFACE && !step.idempotencyKey
+        && action.kind === "ask_user" && failedTool && !repairs.some((r) => r.kind === "replan")
+        && ["disabled_tool", "unsupported_input", "not_found", "external", "tool_error"].includes(errorClass)) {
+        const alternate = await recoveryTool({ run, step, failedTool, tried, lensActions: deps.lensActions });
+        const stopped = interrupted();
+        if (stopped) return stopped;
+        if (alternate) {
+          repairs.push({ kind: "replan", from: failedTool, to: alternate, errorClass });
+          action = { kind: "fallback_tool", tool: alternate };
+        }
+      }
       if (step.idempotencyKey || (failedTool && ["verify_failed", "fake_success"].includes(errorClass) && !spec?.idempotent)) {
         if (action.kind !== "stop_run") action = { kind: "ask_user" };
       }
@@ -280,7 +293,8 @@ export async function tickRun(a) {
       if (vr.ok) { call = vr.call; repairs.push(...vr.repairs); }
     }
     if (!call && !resumed) {
-      const forced = step.tool && !step.fallbackTool ? step.tool : null;
+      const replan = repairs.find((r) => r.kind === "replan" && r.to === step.fallbackTool);
+      const forced = replan?.to || (step.tool && !step.fallbackTool ? step.tool : null);
       const exclude = tried.filter((t) => t !== forced);
       const { menu } = await buildToolMenu({
         goal: step.goal, runGoal: run.goal, declaredTool: step.fallbackTool || step.tool, lensContext: run.lensContext,
@@ -291,7 +305,7 @@ export async function tickRun(a) {
         constraints: userAnswer ? [
           `User said: ${String(userAnswer).slice(0, 300)}`,
           ...(step.tool === "run_recipe" && args?.inputs ? [`Keep supplied inputs unless corrected: ${JSON.stringify(args.inputs).slice(0, 500)}`] : []),
-        ] : [],
+        ] : replan ? [`${replan.from} failed (${replan.errorClass}). Bind ${replan.to} from the original goal and evidence.`] : [],
       });
       try { deps.onPacket?.(packet); } catch { /* test hook only */ }
       const beforeModel = interrupted();
@@ -304,7 +318,8 @@ export async function tickRun(a) {
       const r = run.surface === LANE_SURFACE && !deps.stepCall
         ? await laneStepCall({ db, userId: run.userId, run, step, reask, deps: deps.lane })
         : await stepCall({ db, userId: run.userId, profile: run.modelProfile, packet, forcedTool: forced, reask, recipeId });
-      addUsage(db, runId, { modelCalls: r.modelCalls || 0, tokensIn: r.tokensIn || 0, tokensOut: r.tokensOut || 0 });
+      addUsage(db, runId, { modelCalls: r.modelCalls || 0, tokensIn: r.tokensIn || 0, tokensOut: r.tokensOut || 0,
+        estimatedUsd: r.estimatedUsd || 0, pricedCalls: r.pricedCalls || 0 });
       const afterModel = interrupted();
       if (afterModel) return afterModel;
       if (!r.ok) return failStep(r.errorClass || "model_malformed", r.raw || "The model gave no usable answer.", null);
@@ -326,6 +341,7 @@ export async function tickRun(a) {
         doneSummary = { ok: true, result: { summary: text, answer: text } };
       } else {
         const bound = resolveRefs(r.call.args, steps, unresolved);
+        if (replan && r.call.tool !== forced) return failStep("bad_args", `Use ${forced}.`, null);
         if (unresolved.length) return failStep("bad_args", `Unresolved input: ${unresolved[0]}`, null);
         if (recipeId && (r.call.tool !== "run_recipe" || bound?.recipe !== recipeId)) {
           return failStep("bad_args", `Use the selected recipe: ${recipeId}.`, null);
@@ -380,7 +396,11 @@ export async function tickRun(a) {
         updateStep(db, step.id, { tool: call.tool, args: call.args, fallbackTool: null });
         return failStep("needs_confirm", res.error, call.tool);
       }
-      if (!res.ok) { lastRaw = res.raw; return failStep(res.errorClass || "tool_error", res.error, call.tool); }
+      if (!res.ok) {
+        lastRaw = res.raw;
+        // Hold the lease through asynchronous recovery selection.
+        return await failStep(res.errorClass || "tool_error", res.error, call.tool);
+      }
     }
 
     // 11. Verify.
@@ -398,7 +418,8 @@ export async function tickRun(a) {
     if (v.pass) {
       let receipt = null;
       try { receipt = makeStepReceipt({ run, step: stepNow, call, result: res, checks: v.checks }); } catch { receipt = null; }
-      updateStep(db, step.id, { status: "done", finishedAt: nowSec(), errorClass: null, ...(receipt ? { receipt } : {}) });
+      updateStep(db, step.id, { status: "done", finishedAt: nowSec(), errorClass: null, errorText: null,
+        ...(call ? { tool: call.tool, fallbackTool: null } : {}), ...(receipt ? { receipt } : {}) });
       backToRunning();
       emit({ type: "cockpit:step", runId, seq: step.seq, total, status: "done", label: getSpec(call?.tool)?.title || step.goal, receiptId: receipt ? step.id : null });
       if (afterVerify) return afterVerify;

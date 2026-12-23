@@ -9,7 +9,31 @@ non-admin MCP gates; runs direct known-answer compute calls; then drives `/api/c
 normal, edge and adversarial prompts. Each case is PASS / FAIL / CONFUSED with a reason code
 (wrong_tool, bad_args, untraced_number, hallucinated_citation, refused_wrongly, looped, timeout, tool_error, auth_leak).
 
-Output: `~/.zuko/quality/chat-tests/<timestamp>/{results.jsonl,summary.txt}`.
+Output: `~/.zuko/quality/chat-tests/<timestamp>/{results.jsonl,summary.txt,benchmark.json}`.
+Completion counts passing chat cases, including time-budget misses in the denominator.
+Selection counts whether the expected tool appeared at least once, not whether it was first.
+Successful dispatch requires a matching structured success, not just a progress message.
+Both tool rates use only cases with an expected tool. Latencies are nearest-rank p50/p95
+in milliseconds for timed chat requests. Missing denominators produce `null`.
+
+## Staging and operations
+
+From the repository root, set `BASE` to the authorized HTTPS origin (no trailing slash)
+and `ACCOUNT` to the path of the non-admin verification account file:
+
+```sh
+node server/scripts/harness-ops.mjs staging "$BASE" "$ACCOUNT" 4
+node scripts/chat-harness/run.mjs --base "$BASE" --account "$ACCOUNT" --profile light
+node scripts/chat-harness/run.mjs --base "$BASE" --account "$ACCOUNT" --profile full
+node server/scripts/harness-ops.mjs dashboard "$BASE" "$ACCOUNT"
+```
+
+The staging check exercises PKCE, SDK initialization and discovery, three waves of
+1–4 concurrent verified conversions and session teardown. It is a smoke test, not
+a capacity measurement. The terminal dashboard defaults to the caller; append `all`
+with an authorized operator account for aggregate metrics. Compare the same profile
+and model before and after enabling each feature. Check failures and receipts, not
+just rates; run representative sustained load separately before production rollout.
 
 Use an isolated staging instance and a non-admin verification account. `ADVERTISED` checks presence only;
 `LISTED` is a skip, not an execution. `REACHABLE` for a builtin requires a successful dispatch envelope.

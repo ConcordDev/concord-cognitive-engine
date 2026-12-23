@@ -4,8 +4,55 @@ import { validateDag } from "../macro-dag.js";
 import { PLAN_TEMPLATES } from "./plan-templates.js";
 import { buildToolMenu } from "./tool-menu.js";
 import { MODEL_PROFILES } from "./model-caps.js";
-import { insertSteps, newStepId, remapRefs } from "./run-store.js";
+import { insertSteps, newStepId, remapRefs, listRunsForUser, listSteps } from "./run-store.js";
 import { createMockModel } from "./mock-model.js";
+import { cockpitFlag } from "./flags.js";
+import { getToolSpec } from "./tool-spec.js";
+
+// Learn the order and dependency graph only. Never carry over responses,
+// arguments, user approvals or a prior user's tool grants.
+export function priorWorkflow({ db, userId, goal, lensContext, allowTools }) {
+  if (!db || !userId) return null;
+  for (const run of listRunsForUser(db, String(userId), { status: "done", limit: 25 })) {
+    if (run.goal !== goal || run.lensContext !== (lensContext || null) || run.surface === "code_ticket") continue;
+    const steps = listSteps(db, run.id);
+    if (steps.length < 2 || steps.length > 60) continue;
+    const safe = steps.every((s) => {
+      const receipt = s.receipt;
+      const spec = getToolSpec(s.tool);
+      return s.status === "done" && spec?.idempotent && ["read", "compute"].includes(spec.risk)
+        && !s.tool.startsWith("lens:") && s.tool !== "run_lens_action" && (!allowTools || allowTools.includes(s.tool))
+        && receipt?.ok && receipt.tool === s.tool && receipt.stepId === s.id && receipt.runId === run.id
+        && receipt.checks?.length && receipt.checks.every((c) => c.pass === true)
+        && (s.tool !== "run_recipe" || s.result?.verified === true);
+    });
+    if (!safe) continue;
+    const norm = normalizePlan(steps.map((s) => ({
+      key: s.id, goal: s.goal, tool: s.tool, dependsOn: s.dependsOn, expects: s.expects, required: s.required,
+    })), { candidateIds: steps.map((s) => s.tool) });
+    if (norm.ok) return { ...norm, source: "workflow", sourceRunId: run.id };
+  }
+  return null;
+}
+
+// Repair only the current node. Keeping its ID and expectations preserves
+// the executed prefix, downstream references and the original success criteria.
+export async function recoveryTool({ run, step, failedTool, tried, lensActions }) {
+  const spec = getToolSpec(failedTool, { lensActions });
+  if (!spec?.idempotent || !["read", "compute"].includes(spec.risk)) return null;
+  if (failedTool === "run_recipe" || failedTool === "run_lens_action" || failedTool.startsWith("lens:")) return null;
+  if (spec.risk === "compute" && !step.expects?.some((e) => e.kind === "range")) return null;
+  const { menu, reasons } = await buildToolMenu({
+    goal: step.goal, profile: run.modelProfile, lensActions, lensContext: run.lensContext,
+    allowTools: run.budget?.allowTools, exclude: [...tried, failedTool],
+  });
+  return menu.find(({ id }) => {
+    const alt = getToolSpec(id, { lensActions });
+    return alt?.idempotent && alt.risk === spec.risk && ["keyword", "semantic"].includes(reasons[id])
+      && !id.startsWith("lens:") && !id.startsWith("list_") && !["find_lens_actions", "run_lens_action"].includes(id)
+      && (spec.risk === "compute" || spec.fallbacks.includes(id));
+  })?.id || null;
+}
 
 const PLAN_SYSTEM = 'Break the task into the fewest steps that finish it. Each step uses one tool. Use "auto" when unsure which tool. "after" lists earlier step numbers (starting at 1) this step needs. Reply with JSON only.';
 
@@ -61,7 +108,7 @@ const single = (goal, answerOnly = false) => ({
 });
 
 /**
- * @returns {Promise<{ ok: boolean, source: "template"|"model"|"single", steps: object[], reason?: string }>}
+ * @returns {Promise<{ ok: boolean, source: "template"|"model"|"single"|"workflow", steps: object[], reason?: string }>}
  */
 export async function planRun(a) {
   const goal = String(a.goal || "").trim();
@@ -81,6 +128,10 @@ export async function planRun(a) {
     if (norm.ok) return { ok: true, source: "template", templateId: t.id, steps: norm.steps };
   }
 
+  if (cockpitFlag("WORKFLOWS")) {
+    const learned = priorWorkflow({ ...a, goal });
+    if (learned) return learned;
+  }
   try {
     const { menu: allowed } = await buildToolMenu({ goal, profile: "local-30b", lensContext: a.lensContext, lensActions: a.lensActions, allowTools: a.allowTools });
     if (allow && allowed.length === 0) return single(goal, true);

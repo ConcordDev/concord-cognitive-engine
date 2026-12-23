@@ -9,6 +9,13 @@ import { recipeForGoal } from "../../lib/chat/tool-recipes/index.js";
 const f = () => {};
 const lensActions = new Map([["physics.power", f], ["tasks.task-add", f], ["tasks.list", f]]);
 const ids = (r) => r.menu.map((m) => m.id);
+test("semantic candidates stay inside the allowed set and outages preserve lexical results", async () => {
+  const args = { goal: "locate my diary", profile: "local-2b", allowTools: ["dtu_search", "web_search"] };
+  const r = await buildToolMenu({ ...args, embed: async (text, type) => type === "query" || text.startsWith("dtu_search:") ? [1, 0] : [0, 1] });
+  assert.equal(r.reasons.dtu_search, "semantic");
+  const failed = await buildToolMenu({ ...args, embed: async () => { throw Error("offline"); } });
+  assert.deepEqual(ids(failed), ids(await buildToolMenu(args)));
+});
 
 for (const [goal, first, recipe] of [
   ["convert 2 kN to N", "list_recipes", "unit_conversion"],

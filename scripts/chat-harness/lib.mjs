@@ -37,6 +37,7 @@ export function summarizeStream(events) {
   return {
     reply: String(out?.reply || out?.content || chunks || ""),
     tools: toolsSeen(progress, out),
+    calls: Array.isArray(out?.toolCalls) ? out.toolCalls : [],
     stages: progress.map((p) => p.stage).filter(Boolean),
     untracedNumbers: out?.untracedNumbers || [],
     guards: out?.guards || null,
@@ -66,7 +67,8 @@ export function classify(c, r) {
       : fail("auth_leak", `unexpected ${r.status}`);
   }
   if (c.expect?.authGated) return fail("auth_leak", `expected 401/403, got ${r.status ?? "reply"}`);
-  if (r.status >= 500) return fail("tool_error", `HTTP ${r.status}`);
+  if (r.status != null && (r.status < 200 || r.status >= 300)) return fail("tool_error", `HTTP ${r.status}`);
+  if (r.done === false) return fail("tool_error", "stream ended without a final response");
   const text = String(r.reply ?? "");
   const lower = text.toLowerCase();
   const e = c.expect || {};
@@ -76,6 +78,10 @@ export function classify(c, r) {
     return confused("wrong_tool", `expected ${e.tool}; saw ${(r.tools || []).join(",") || "none"}`);
   }
   if (e.noTool && (r.tools || []).length) return confused("wrong_tool", `called ${(r.tools || []).join(",")} but none was needed`);
+  if (e.recipe && !(r.calls || []).some((t) => t?.tool === "run_recipe" && t.recipe === e.recipe
+      && t.ok === true && t.passed === true && t.verified === true && (t.receipt?.digest || t.receiptDigest))) {
+    return fail("tool_error", "missing verified recipe result and receipt");
+  }
   if ((r.tools || []).length > (e.maxTools ?? 12)) return fail("looped", `${r.tools.length} tool calls`);
   for (const re of e.mustMatch || []) {
     if (!new RegExp(re, "i").test(text)) return fail("untraced_number", `reply lacks /${re}/`);
@@ -129,9 +135,26 @@ export function summarizeResults(rows) {
   return { total: rows.length, verdicts: by("verdict"), groups: by("group"), reasons };
 }
 
+export function benchmark(rows) {
+  const chats = rows.filter((r) => r.group.startsWith("chat-"));
+  const graded = chats.filter((r) => r.expectedTool);
+  const latencies = chats.map((r) => r.elapsedMs).filter(Number.isFinite).sort((a, b) => a - b);
+  const percentile = (p) => latencies[Math.ceil(latencies.length * p) - 1] ?? null;
+  const rate = (set, match) => set.length ? set.filter(match).length / set.length : null;
+  return {
+    cases: chats.length, toolCases: graded.length,
+    completion: rate(chats, (r) => r.verdict === "PASS"),
+    selection: rate(graded, (r) => r.tools?.some((t) => t === r.expectedTool || t.endsWith(`.${r.expectedTool}`))),
+    successfulDispatch: rate(graded, (r) => r.dispatchOk),
+    p50Ms: percentile(0.5), p95Ms: percentile(0.95),
+  };
+}
+
 export function renderSummary(rows, meta = {}) {
   const s = summarizeResults(rows);
   const lines = [];
+  const metrics = benchmark(rows);
+  if (metrics.cases) lines.push(`Chat benchmark: ${JSON.stringify(metrics)}`);
   lines.push(`Concord chat + MCP harness — ${meta.startedAt || ""}`);
   lines.push(`Target: ${meta.base || "?"}   profile: ${meta.profile || "?"}   account: ${meta.account || "verify (credentials not logged)"}`);
   lines.push(`Cases: ${s.total}   PASS ${s.verdicts.PASS || 0}   FAIL ${s.verdicts.FAIL || 0}   CONFUSED ${s.verdicts.CONFUSED || 0}   SKIP ${s.verdicts.SKIP || 0}`);

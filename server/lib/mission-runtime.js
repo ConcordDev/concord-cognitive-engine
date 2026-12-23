@@ -539,6 +539,8 @@ export async function tickMission({ db, missionId, dispatchMCP, STATE = null }) 
         missionId,
         traceId: mission.trace_id,
         tasks,
+        concurrency: step.args?.concurrency,
+        allowed: (tool) => isToolAllowed(tool, mission.source) && !INTERNAL_RUNTIME_TOOLS.has(tool),
         dispatchMCP,
         ctx: gateCtx,
       });
@@ -617,12 +619,14 @@ export async function tickMission({ db, missionId, dispatchMCP, STATE = null }) 
     } else if (step.tool === "worker_execute") {
       const { executeWorkerTask } = await import("./runtime/worker-adapters.js");
       const worker = await executeWorkerTask({
-        workerId: step.args?.worker || mission.assigned_worker_id,
+        workerId: step.args?.worker || mission.assigned_worker_id || executivePrep.workerId,
         task: step.args?.task || step.tool,
         content: step.args?.content || mission.goal,
         taskClass: step.args?.taskClass || "coding",
+        review: step.args?.review === true,
       });
-      gateResult = { ok: worker.ok !== false, result: worker };
+      executivePrep.workerId = worker.workerId;
+      gateResult = { ok: worker.ok === true, result: worker };
     } else if (step.tool === "marathon_spawn") {
       const { spawnMarathonForMission } = await import("./mission-marathon-bridge.js");
       const spawn = spawnMarathonForMission(db, mission, step.args || {});
@@ -663,7 +667,8 @@ export async function tickMission({ db, missionId, dispatchMCP, STATE = null }) 
   }
 
   const durationMs = Date.now() - started;
-  let stepOk = gateResult?.ok !== false && gateResult?.result?.ok !== false;
+  let stepOk = gateResult?.ok === true && gateResult.result != null && gateResult.result.ok !== false
+    && !gateResult.result.isError && !gateResult.result.error && gateResult.result.passed !== false;
   let executiveEval = null;
 
   try {

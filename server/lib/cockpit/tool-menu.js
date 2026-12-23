@@ -2,7 +2,10 @@
 import { findLensActions } from "../chat-agent.js";
 import { compileToolUniverse } from "../runtime/tool-universe-compiler.js";
 import { MODEL_PROFILES } from "./model-caps.js";
-import { cockpitAgentToolIds, getToolSpec } from "./tool-spec.js";
+import { getToolSpec } from "./tool-spec.js";
+import { cockpitCatalog } from "../runtime/tool-catalog.js";
+import { semanticCandidates } from "../inference/tool-picker.js";
+import { cockpitFlag } from "./flags.js";
 import { recipeForGoal } from "../chat/tool-recipes/index.js";
 import { LANE_SURFACE, LANE_TOOL_SPECS } from "../concord-code/lane-tool-specs.js";
 
@@ -64,12 +67,14 @@ export async function buildToolMenu(a) {
   }
   // 4. Keyword matches over the agent tools.
   try {
-    const handTools = cockpitAgentToolIds().filter(eligible).map((id) => getToolSpec(id))
-      .map((t) => ({ name: t.id, description: t.description, inputSchema: t.inputSchema, aliases: t.aliases }));
+    const handTools = cockpitCatalog(eligible);
     const compiled = compileToolUniverse(goal, { budget: 6, includeReflected: false, handTools });
     let n = 0;
     for (const t of compiled.tools || []) {
       if (t.score >= 3) { add(t.name, "keyword"); if (++n >= 3) break; }
+    }
+    if (ids.length < max && (a.embed || cockpitFlag("SEMANTIC"))) {
+      for (const id of await semanticCandidates(goal, handTools, a.embed)) add(id, "semantic");
     }
   } catch { /* keyword scoring is best-effort */ }
   // 5. Lens search when the goal sounds like a lens task.

@@ -1,8 +1,21 @@
 // Pins the pure parts of scripts/chat-harness: SSE parsing, redaction, classification, case-table integrity.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSse, summarizeStream, redact, classify, renderSummary, summarizeResults, listLensTools, builtinSucceeded } from "../../scripts/chat-harness/lib.mjs";
+import { parseSse, summarizeStream, redact, classify, renderSummary, summarizeResults, listLensTools, builtinSucceeded, benchmark } from "../../scripts/chat-harness/lib.mjs";
 import { DIRECT, CHAT, MCP_READ_ONLY, MCP_NEVER_CALL } from "../../scripts/chat-harness/cases.mjs";
+
+test("benchmark separates selected tools, successful execution, and completed responses", () => {
+  const c = CHAT.find((item) => item.id === "normal.recipe-conversion");
+  const stream = { reply: "2000 N, passed", tools: ["run_recipe"], status: 200 };
+  assert.equal(classify(c, stream).verdict, "FAIL");
+  assert.equal(classify({}, { ...stream, done: false }).verdict, "FAIL");
+  const calls = [{ tool: "run_recipe", recipe: "unit_conversion", passed: true, verified: true, ok: true, receiptDigest: "evidence" }];
+  assert.equal(classify(c, { ...stream, calls }).verdict, "PASS");
+  const sample = { group: "chat-normal", expectedTool: "run_recipe", tools: stream.tools };
+  const metrics = benchmark([{ ...sample, elapsedMs: 10, verdict: "PASS", dispatchOk: true },
+    { ...sample, elapsedMs: 90, verdict: "FAIL" }, { group: "tool-reach", verdict: "PASS" }]);
+  assert.deepEqual(metrics, { cases: 2, toolCases: 2, selection: 1, completion: 0.5, successfulDispatch: 0.5, p50Ms: 10, p95Ms: 90 });
+});
 
 test("MCP discovery drains pages and rejects looping cursors and malformed catalogs", async () => {
   const page = (name, nextCursor) => ({ status: 200, json: { ok: true, tools: [{ name }], nextCursor } });

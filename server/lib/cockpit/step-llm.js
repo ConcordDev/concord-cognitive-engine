@@ -5,6 +5,7 @@ import { MODEL_PROFILES } from "./model-caps.js";
 import { pickSchema, fillSchema, nativeTools, safeName, ASK_USER_SCHEMA, DONE_SCHEMA, ANSWER_SCHEMA } from "./call-schema.js";
 import { getToolSpec } from "./tool-spec.js";
 import { recipeCallSchema } from "../chat/tool-recipes/index.js";
+import { estimateByoCost, PRICE_TABLE } from "../byo-limits.js";
 import { loadMockFromEnv } from "./mock-model.js";
 
 const SYSTEM = [
@@ -19,6 +20,10 @@ export function packetMessages(packet, { reask = null } = {}) {
   if (packet.runGoal) lines.push(`Task: ${packet.runGoal}`);
   if (packet.goal) lines.push(`Step: ${packet.goal}`);
   if (packet.doneWhen) lines.push(`Done when: ${packet.doneWhen}`);
+  if (packet.memory?.length) {
+    lines.push("Earlier completed steps (reference fields by step ID; do not repeat):");
+    for (const m of packet.memory) lines.push(`[${m.id}] ${m.tool}: ${m.fields.join(", ")}`);
+  }
   if (packet.constraints?.length) {
     lines.push("Rules:");
     for (const c of packet.constraints) lines.push(`- ${c}`);
@@ -73,7 +78,7 @@ export async function requestStepCall(a) {
   const menuIds = menu.map((m) => m.id);
   const messages = packetMessages(a.packet, { reask: a.reask });
   const timeoutMs = a.timeoutMs || 60000;
-  const acc = { modelCalls: 0, tokensIn: 0, tokensOut: 0, provider: null, model: null };
+  const acc = { modelCalls: 0, tokensIn: 0, tokensOut: 0, provider: null, model: null, pricedCalls: 0, estimatedUsd: 0 };
   const fail = (errorClass, transport, raw) => ({ ok: false, errorClass, transport, raw, ...acc });
   const call1 = async (msgs, opts) => {
     const r = await chat({ db: a.db, userId: a.userId, slot: p.slot, messages: msgs, opts: { timeoutMs, ...opts } });
@@ -81,6 +86,10 @@ export async function requestStepCall(a) {
     acc.tokensIn += r?.tokensIn || 0;
     acc.tokensOut += r?.tokensOut || 0;
     acc.provider = r?.provider ?? acc.provider;
+    if (Object.hasOwn(PRICE_TABLE, r?.provider) && Number.isFinite(r.tokensIn) && Number.isFinite(r.tokensOut)) {
+      acc.pricedCalls++;
+      acc.estimatedUsd += estimateByoCost(r.provider, r.tokensIn, r.tokensOut);
+    }
     acc.model = r?.model ?? acc.model;
     return r || {};
   };

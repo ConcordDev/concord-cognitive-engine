@@ -24,6 +24,46 @@ function setup(steps, { mockFixture = { steps: {} }, table = {}, surface = "chat
 }
 const ws = (n, extra = {}) => ({ goal: `search ${n}`, tool: "web_search", args: { query: `q${n}` }, ...extra });
 
+test("adaptive recovery rebinds one failed compute node without repeating its prefix or changing its checks", async (ctx) => {
+  const saved = process.env.CONCORD_COCKPIT_ADAPTIVE;
+  process.env.CONCORD_COCKPIT_ADAPTIVE = "1";
+  ctx.after(() => { if (saved == null) delete process.env.CONCORD_COCKPIT_ADAPTIVE; else process.env.CONCORD_COCKPIT_ADAPTIVE = saved; });
+  const t = setup([ws(1), {
+    goal: "compute 2 plus 2", tool: "conkay_solve", args: { solver_id: "example" }, dependsOn: ["stp_1"],
+    expects: [{ kind: "range", path: "value", min: 4, max: 4 }],
+  }], { table: {
+    web_search: [ok("web_search")], conkay_solve: [fail("conkay_solve", "solver is disabled")],
+    run_compute: [ok("run_compute", { value: 4 })],
+  } });
+  store.updateRun(t.db, t.run.id, { budget: { ...t.get().budget, allowTools: ["web_search", "conkay_solve", "run_compute"] } });
+  t.deps.stepCall = ({ forcedTool }) => {
+    assert.equal(forcedTool, "run_compute");
+    return { ok: true, call: { tool: forcedTool, args: { key: "symbolic.evaluate", input: { expression: "2+2" } } } };
+  };
+  await t.drive();
+  assert.deepEqual(t.exec.calls.map((c) => c.tool), ["web_search", "conkay_solve", "run_compute"]);
+  assert.equal(t.get().status, "done");
+  assert.ok(t.steps()[1].receipt.checks.some((c) => c.kind === "range" && c.pass));
+  assert.equal(t.steps()[1].repairs.filter((r) => r.kind === "replan").length, 1);
+});
+
+test("workflow reuse learns only the caller's verified graph and rebinds all input", async (ctx) => {
+  const saved = process.env.CONCORD_COCKPIT_WORKFLOWS;
+  process.env.CONCORD_COCKPIT_WORKFLOWS = "1";
+  ctx.after(() => { if (saved == null) delete process.env.CONCORD_COCKPIT_WORKFLOWS; else process.env.CONCORD_COCKPIT_WORKFLOWS = saved; });
+  const t = setup([ws(1), ws(2, { dependsOn: ["stp_1"] })], { table: { web_search: [ok("web_search", { value: 42 })] } });
+  await t.drive();
+  const plan = (userId, allowTools) => planRun({ db: t.db, goal: t.run.goal, userId, allowTools, deps: { brainChat: async () => ({ text: "{}" }) } });
+  const learned = await plan("u1");
+  assert.equal(learned.source, "workflow");
+  assert.deepEqual(learned.steps[1].dependsOn, [learned.steps[0].key]);
+  assert.ok(learned.steps.every((s) => s.args === null));
+  assert.notEqual((await plan("u2")).source, "workflow");
+  assert.notEqual((await plan("u1", ["dtu_search"])).source, "workflow");
+  store.updateStep(t.db, "stp_1", { receipt: null });
+  assert.notEqual((await plan("u1")).source, "workflow");
+});
+
 test("recipe plan carries the schema through model binding, verifies and finishes at the exact budget", async () => {
   const db = memDb();
   const goal = "please convert two kN to N";
