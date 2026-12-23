@@ -28225,7 +28225,7 @@ register("dtu", "create", async (ctx, input) => {
     lineage,
     source,
     meta,
-    origin: { kind: lineage.length ? "derived" : "native", recordedAt: nowISO() },
+    origin: { kind: lineage.length ? "derived" : "native" }, // made here; createdAt says when
     // SECURITY: ownerId always comes from the authenticated actor — never
     // from input.authorId, which would let callers forge ownership.
     ownerId: ctx?.actor?.userId || ctx?.actor?.id || null,
