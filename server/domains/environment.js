@@ -6,6 +6,7 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { loadAirQuality, nwsHeaders } from "../lib/keyless-atmosphere.js";
+import { placeNow } from "../lib/place-now.js";
 
 const EPA_ENVIROFACTS = "https://data.epa.gov/dmapservice";
 const USGS_WATER = "https://waterservices.usgs.gov/nwis";
@@ -117,6 +118,13 @@ export default function registerEnvironmentActions(registerLensAction) {
       return { ok: false, error: `epa envirofacts unreachable: ${e instanceof Error ? e.message : String(e)}` };
     }
   });
+
+  /**
+   * place-now: weather, air, nearest river gauges, earthquakes and tides for
+   * one point, each with its source and reading time (lib/place-now.js).
+   *   input: { latitude, longitude, radiusKm }
+   */
+  registerLensAction("environment", "place-now", async (_ctx, _artifact, params = {}) => placeNow(params));
 
   /**
    * usgs-water-realtime — Real-time USGS streamflow / gauge height /

@@ -244,6 +244,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "environment.emissions-log",
+      "name": "emissions-log"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "environment.emissions-trend",
       "name": "emissions-trend"
     },
@@ -454,6 +467,19 @@
       ],
       "macro_id": "environment.pin",
       "name": "pin"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.place-now",
+      "name": "place-now"
     },
     {
       "_derived": true,
@@ -822,5 +848,5 @@
   ],
   "domain": "environment",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 63
+  "macroCount": 65
 }

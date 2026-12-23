@@ -4,7 +4,7 @@
  * WebGL GPU-stall warnings concern the map canvas, not markup —
  * filed as a rider in the fix record.)
  *
- * All 46 selects in the tree are pinned by the brace-aware sweep:
+ * All 47 selects in the tree are pinned by the brace-aware sweep:
  * each carries an accessible name (aria-label taken from the field's
  * own adjacent label text where one exists) and the min-h-11 floor.
  */
@@ -40,7 +40,7 @@ describe('FIX-environment-007 — environment a11y bundle', () => {
     expect(screen.getByLabelText('Emission factor')).toBeTruthy();
   });
 
-  it('source sweep: all 46 selects named + floored; no h3 titles remain', () => {
+  it('source sweep: all 47 selects named + floored; no h3 titles remain', () => {
     const root = path.join(process.cwd(), 'components', 'environment');
     let count = 0;
     for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.tsx'))) {
@@ -59,6 +59,6 @@ describe('FIX-environment-007 — environment a11y bundle', () => {
       }
       expect(src.includes('<h3'), `${f}: h3 title remains`).toBe(false);
     }
-    expect(count).toBe(46); // +2 FlagLine visit selects (Earth, 2026-12-23)
+    expect(count).toBe(47); // +3 FlagLine: kit, sort and place filters (2026-12-23)
   });
 });

@@ -269,34 +269,29 @@ describe("forestry — carbon-credit registry state machine (shared ctx)", () =>
   let ctx;
   before(async () => { ctx = await depthCtx("forestry-credits"); });
 
-  it("issue → verify → retire enforces ordered state transitions", async () => {
+  it("bought → retired; Concord never verifies a credit or makes up a serial", async () => {
     const issue = await lensRun("forestry", "carbon-credit-issue", {
       params: { projectName: "Watershed Reforest", tonsCO2: 100, pricePerTon: 30, vintageYear: 2024, registry: "verra" },
     }, ctx);
     assert.equal(issue.ok, true);
-    assert.equal(issue.result.credit.status, "pending_verification");
+    assert.equal(issue.result.credit.status, "bought");
     assert.equal(issue.result.credit.tonsCO2, 100);
     assert.equal(issue.result.credit.estimatedValue, 3000); // round(100*30)
+    assert.equal(issue.result.credit.serialNumber, null);
     const id = issue.result.credit.id;
 
-    // cannot retire before verify
-    const earlyRetire = await lensRun("forestry", "carbon-credit-retire", { params: { id } }, ctx);
-    assert.equal(earlyRetire.result.ok, false);
-
     const verify = await lensRun("forestry", "carbon-credit-verify", { params: { id, verifier: "SCS Global" } }, ctx);
-    assert.equal(verify.ok, true);
-    assert.equal(verify.result.credit.status, "verified");
-    assert.equal(verify.result.credit.verifier, "SCS Global");
-    assert.ok(verify.result.credit.serialNumber.startsWith("VERRA-2024-"));
-
-    // double-verify rejected (status no longer pending)
-    const reVerify = await lensRun("forestry", "carbon-credit-verify", { params: { id, verifier: "X" } }, ctx);
-    assert.equal(reVerify.result.ok, false);
+    assert.equal(verify.result.ok, false);
+    const held = await lensRun("forestry", "carbon-credit-list", {}, ctx);
+    assert.equal(held.result.credits.find((c) => c.id === id).status, "bought");
+    assert.equal(held.result.credits.find((c) => c.id === id).serialNumber, null);
 
     const retire = await lensRun("forestry", "carbon-credit-retire", { params: { id, retiredBy: "Acme Corp", reason: "offset 2024 ops" } }, ctx);
     assert.equal(retire.ok, true);
     assert.equal(retire.result.credit.status, "retired");
     assert.equal(retire.result.credit.retiredBy, "Acme Corp");
+    const again = await lensRun("forestry", "carbon-credit-retire", { params: { id, retiredBy: "Someone Else" } }, ctx);
+    assert.equal(again.result.ok, false);
   });
 
   it("carbon-credit-issue: tonsCO2 must be > 0 and vintageYear in range", async () => {
