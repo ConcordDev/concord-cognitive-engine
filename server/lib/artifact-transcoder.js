@@ -135,7 +135,7 @@ function mp3DurationSec(buf) {
     if (!rate) continue;
     const padding = (buf[i + 2] >> 1) & 0x1;
     const next = i + Math.floor(((version === 3 ? 144 : 72) * bitrateKbps * 1000) / rate) + padding;
-    if (next + 1 < buf.length && (buf[next] !== 0xff || (buf[next + 1] & 0xfe) !== (buf[i + 1] & 0xfe))) continue;
+    if (next + 1 < buf.byteLength && (buf[next] !== 0xff || (buf[next + 1] & 0xfe) !== (buf[i + 1] & 0xfe))) continue;
     const audioBytes = Math.max(0, buf.length - i);
     const sec = (audioBytes * 8) / (bitrateKbps * 1000);
     return Number.isFinite(sec) && sec > 0 ? sec : null;
