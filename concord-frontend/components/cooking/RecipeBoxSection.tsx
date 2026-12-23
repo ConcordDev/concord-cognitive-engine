@@ -79,7 +79,6 @@ export function RecipeBoxSection() {
   const [notice, setNotice] = useState<string | null>(null);
   const announce = useCallback((text: string) => {
     setNotice(text);
-    window.dispatchEvent(new CustomEvent('cooking:changed'));
   }, []);
   // Two-step delete confirm (names the recipe; no native dialog).
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

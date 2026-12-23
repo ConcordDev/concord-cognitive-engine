@@ -29,13 +29,14 @@ export default defineConfig({
   // serial execution, not contention. Two workers halve the wall-
   // clock time without measurably increasing flake rate.
   workers: process.env.CI ? 2 : undefined,
-  // Hard cap on the entire test run. 248 tests took 17.8 and 18.8 minutes on
-  // two green runs and were cut off at 20 with 13 still to run and none failed
-  // on a third (2026-12-22), so 25. The job timeout in .github/workflows/ci.yml
-  // leaves room for the build and the artifact upload. Without this, playwright will
-  // happily run for an hour and the GitHub runner gives up first
-  // ('hosted runner lost communication') — a confusing failure mode.
-  globalTimeout: 25 * 60 * 1000,
+  // Hard cap on the entire test run. Without it, playwright will happily
+  // run for an hour and the GitHub runner gives up first ('hosted runner
+  // lost communication') — a confusing failure mode. Raised 20 → 28 min
+  // on 2026-12-22: the suite had grown to ~20 min of real work, so the
+  // cap was cutting it off mid-run (231 passed, 3 never ran) on main and
+  // on PRs alike. The E2E Core job timeout in ci.yml moved 35 → 45 to keep
+  // room for the ~11.5-min prod build plus upload and cleanup.
+  globalTimeout: 28 * 60 * 1000,
   // Multiple reporters so:
   //   - `html`: human-browsable report at playwright-report/index.html
   //     (uploaded as the artifact on every PR)

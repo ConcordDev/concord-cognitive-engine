@@ -6,7 +6,7 @@
   "invariants": [
     "typeof output === 'object' && output !== null",
     "typeof output.ok === 'boolean'",
-    "output.ok === false || (output.result && typeof output.result.streak === 'number' && output.result.streak >= 0)",
+    "output.ok === false || (output.result && Number.isInteger(output.result.daysShowedUp) && output.result.daysShowedUp >= 0 && output.result.daysShowedUp <= 30)",
     "output.ok === false || (typeof output.result.sessionsThisWeek === 'number' && output.result.sessionsThisWeek >= 0)",
     "output.ok === false || (output.result.latestMood === null || (output.result.latestMood >= 1 && output.result.latestMood <= 5))",
     "output.ok === false || (output.result.avgSleepHours === null || typeof output.result.avgSleepHours === 'number')"
