@@ -22,8 +22,13 @@
 const MAX_PAYLOAD_BYTES = 8 * 1024;
 const PRUNE_OLDER_THAN_SECONDS = 30 * 24 * 3600; // 30 days
 
+// One person's messages. They never belong on this shared timeline, and the
+// prune removes any that an older build wrote (the owner keeps the original).
+const PRIVATE_CHANNELS = ["initiative:new"];
+
 export function recordEvent(db, channel, payload, opts = {}) {
   if (!db || !channel) return { ok: false, reason: "missing_inputs" };
+  if (PRIVATE_CHANNELS.includes(channel)) return { ok: false, reason: "private_channel" };
   try {
     let payloadJson = "";
     if (payload !== undefined && payload !== null) {
@@ -108,7 +113,7 @@ export function pruneOld(db, opts = {}) {
   if (!db) return { ok: false, reason: "no_db" };
   const cutoff = Math.floor(Date.now() / 1000) - (opts.olderThanSeconds || PRUNE_OLDER_THAN_SECONDS);
   try {
-    const r = db.prepare(`DELETE FROM event_timeline_log WHERE created_at < ?`).run(cutoff);
+    const r = db.prepare(`DELETE FROM event_timeline_log WHERE created_at < ? OR channel IN (${PRIVATE_CHANNELS.map(() => "?").join(",")})`).run(cutoff, ...PRIVATE_CHANNELS);
     return { ok: true, deleted: r.changes };
   } catch {
     return { ok: false, reason: "prune_failed" };

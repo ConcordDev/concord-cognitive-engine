@@ -151,7 +151,7 @@ export function useChatProactive({
         dismissed: false,
         timestamp: d.createdAt || new Date().toISOString(),
       };
-      setProactiveMessages(prev => [...prev.slice(-4), msg]); // Keep max 5
+      setProactiveMessages(prev => (prev.some(m => m.id === msg.id) ? prev : [...prev.slice(-4), msg])); // Keep max 5
     };
 
     onSocket('initiative:new', handleInitiative);
