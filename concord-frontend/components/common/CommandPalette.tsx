@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * FE-007: Global Command Palette — Cmd/Ctrl+K to search across all lenses.
+ * FE-007: Global Command Palette — Cmd/Ctrl+K to search the 83 apps, the
+ * pages inside them, and the things you can do from here.
  *
  * - Reads lens list from the canonical lens registry via getCommandPaletteLenses()
  * - Open/close state managed by Zustand UI store (commandPaletteOpen)
@@ -25,7 +26,6 @@ import {
   getCommandPaletteLenses,
   LENS_CATEGORIES,
   type LensEntry,
-  type LensCategory,
 } from '@/lib/lens-registry';
 import { useHUDContext } from '@/components/world/concordia-hud/HUDContextProvider';
 import { allPanels } from '@/lib/panel-registry';
@@ -35,6 +35,8 @@ import { cn } from '@/lib/utils';
 // commands as findable actions (see lensActions below).
 import { useKeyboardOptional, type Shortcut } from '@/lib/keyboard';
 import { scoreEntry, WEAK_MATCH } from '@/lib/palette-search';
+import { buildAppDirectory, scoreApps, type AppEntry } from '@/lib/shell/app-directory';
+import { OPERATOR_PAGES, SHELF_CATEGORIES } from '@/lib/shell/shelf';
 
 // ── Fuzzy matching ──────────────────────────────────────────────
 
@@ -47,6 +49,31 @@ function scoreLens(lens: LensEntry, query: string): number {
   const s = scoreEntry(lens, query);
   // Panels are pieces of a lens: list them after the lenses that match as well.
   return s !== -1 && query && lens.id.startsWith('panel:') ? s + 6 : s;
+}
+
+interface PaletteGroup { category: string; label: string; color: string; lenses: LensEntry[] }
+
+const SHELF_ORDER = Object.keys(SHELF_CATEGORIES);
+
+/** Apps under their shelf category, everything else under its own, first seen first. */
+function byGroup(lenses: readonly LensEntry[]): PaletteGroup[] {
+  const groups = new Map<string, PaletteGroup>();
+  const shelfRank = (lens: AppEntry) => (lens.shelf ? SHELF_ORDER.indexOf(lens.shelf.category) : 0);
+  const apps = lenses.filter((l: AppEntry) => l.shelf).sort((a, b) => shelfRank(a) - shelfRank(b));
+  let next = 0;
+  for (const entry of lenses) {
+    const lens: AppEntry = (entry as AppEntry).shelf ? apps[next++] : entry;
+    const key = lens.shelf ? `shelf-${lens.shelf.category}` : lens.category;
+    let group = groups.get(key);
+    if (!group) {
+      group = lens.shelf
+        ? { category: key, label: SHELF_CATEGORIES[lens.shelf.category], color: 'text-gray-400', lenses: [] }
+        : { category: key, label: LENS_CATEGORIES[lens.category].label, color: LENS_CATEGORIES[lens.category].color, lenses: [] };
+      groups.set(key, group);
+    }
+    group.lenses.push(lens);
+  }
+  return [...groups.values()];
 }
 
 /** A lens action has only its description to match on. */
@@ -96,10 +123,17 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   // store field so Ctrl+K search can't bypass the sidebar's hiding.
   const userRole = useUIStore((s) => s.userRole);
 
-  // All command-palette-eligible lenses. ConKay — Kay, Concord's
+  // The apps, from the pages this person may open.
+  const apps = useMemo(
+    () => buildAppDirectory(getCommandPaletteLenses(expertiseLevel, userRole)),
+    [expertiseLevel, userRole],
+  );
+
+  // Everything that is not an app: actions, panels, modes, and, for whoever
+  // runs the site, the operator screens. ConKay — Kay, Concord's
   // voice-native AI majordomo — is prepended as a "hidden staple" so it
   // can be summoned from anywhere; selecting it opens the ⌘J overlay here.
-  const allLenses = useMemo(() => {
+  const extras = useMemo(() => {
     const conkay: LensEntry = {
       // Distinct from the 'conkay' registry lens (the full workspace): this
       // entry summons the ⌘J overlay on the current lens.
@@ -347,8 +381,11 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
         keywords: ['concord', 'link', 'status', 'inventory', 'effects', 'bars'],
       },
     ];
-    return [conkay, ...getCommandPaletteLenses(expertiseLevel, userRole), ...panelEntries, ...modeEntries, ...systemEntries, ...hudEntries];
-  }, [expertiseLevel, userRole]);
+    const operator = userRole === 'admin' || userRole === 'sovereign'
+      ? OPERATOR_PAGES.flatMap((id) => apps.pages.get(id) ?? [])
+      : [];
+    return [conkay, ...operator, ...panelEntries, ...modeEntries, ...systemEntries, ...hudEntries];
+  }, [apps, userRole]);
 
   // FIX-crafting-007: the current lens's registered commands are
   // palette actions. A lens registers data items as keyless commands
@@ -386,10 +423,13 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   // FIX-crafting-007: keep the scores — flatItems merges lenses and
   // lens actions by score so an exact piece-name match sorts first.
   const allScoredResults = useMemo(() => {
-    if (!query.trim()) return allLenses.map((lens) => ({ lens, score: 0 }));
+    // Unfiltered, the list order is the order on screen, so the arrow keys
+    // move to the row you can see next.
+    if (!query.trim()) return byGroup([...extras.slice(0, 1), ...apps, ...extras.slice(1)]).flatMap((g) => g.lenses).map((lens) => ({ lens, score: 0 }));
 
-    const scored: { lens: LensEntry; score: number }[] = [];
-    for (const lens of allLenses) {
+    const scored: { lens: LensEntry; score: number }[] = scoreApps(apps, query)
+      .map(({ app, score }) => ({ lens: app, score }));
+    for (const lens of extras) {
       const s = scoreLens(lens, query.trim());
       if (s !== -1) {
         scored.push({ lens, score: s });
@@ -398,7 +438,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
 
     scored.sort((a, b) => a.score - b.score);
     return scored;
-  }, [query, allLenses]);
+  }, [query, apps, extras]);
   // Loose letter matches are guesses: list them only when nothing — lens or
   // action — matched on real words.
   const [scoredResults, scoredActions] = useMemo(() => {
@@ -427,29 +467,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
         ? [{ category: 'search', label: 'Best matches', color: 'text-gray-400', lenses: results }]
         : [];
     }
-    const groups: { category: string; label: string; color: string; lenses: LensEntry[] }[] = [];
-    const categoryMap = new Map<LensCategory, LensEntry[]>();
-
-    for (const lens of results) {
-      const existing = categoryMap.get(lens.category);
-      if (existing) {
-        existing.push(lens);
-      } else {
-        categoryMap.set(lens.category, [lens]);
-      }
-    }
-
-    for (const [cat, lenses] of categoryMap) {
-      const config = LENS_CATEGORIES[cat];
-      groups.push({
-        category: cat,
-        label: config.label,
-        color: config.color,
-        lenses,
-      });
-    }
-
-    return groups;
+    return byGroup(results);
   }, [query, results]);
 
   // FIX-crafting-007: one flat list drives selection — lenses and the
@@ -727,9 +745,9 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search lenses..."
+                  placeholder="Search apps and actions"
                   className="flex-1 bg-transparent text-white text-sm placeholder:text-gray-400 outline-none"
-                  aria-label="Search lenses"
+                  aria-label="Search apps and actions"
                   aria-activedescendant={selectedItemId}
                   role="combobox"
                   aria-expanded="true"
@@ -752,7 +770,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                 {flatItems.length === 0 ? (
                   <div className="px-4 py-8 text-center">
                     <p className="text-sm text-gray-400">
-                      No lenses matching &ldquo;{query}&rdquo;
+                      Nothing matches &ldquo;{query}&rdquo;
                     </p>
                   </div>
                 ) : (
@@ -812,7 +830,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                                 {lens.name}
                               </div>
                               <div className="text-xs text-gray-400 truncate">
-                                {lens.description}
+                                {(lens as AppEntry).page ? `Opens ${(lens as AppEntry).page}` : lens.description}
                               </div>
                             </div>
 

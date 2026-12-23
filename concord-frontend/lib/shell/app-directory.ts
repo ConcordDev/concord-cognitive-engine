@@ -17,8 +17,9 @@ export interface AppDirectory extends ReadonlyArray<AppEntry> {
   pages: ReadonlyMap<string, LensEntry>;
 }
 
-export function buildAppDirectory(visible: (lens: LensEntry) => boolean): AppDirectory {
-  const pages = new Map(LENS_REGISTRY.filter(visible).map((lens) => [lens.id, lens]));
+/** Pass only the pages this person may open. */
+export function buildAppDirectory(allowed: readonly LensEntry[]): AppDirectory {
+  const pages = new Map(allowed.map((lens) => [lens.id, lens]));
   const apps = SHELF.flatMap((shelf): AppEntry[] => {
     const lens = pages.get(homeLens(shelf));
     return lens ? [{ ...lens, id: shelf.id, name: shelf.name, shelf }] : [];
@@ -29,9 +30,9 @@ export function buildAppDirectory(visible: (lens: LensEntry) => boolean): AppDir
 export function useAppDirectory(): AppDirectory {
   const role = useUIStore((s) => s.userRole);
   const level = useHUDContext((s) => s.expertiseLevel);
-  return useMemo(() => buildAppDirectory((lens) =>
+  return useMemo(() => buildAppDirectory(LENS_REGISTRY.filter((lens) =>
     isLensVisible(lens.id, role) && meetsExpertiseGate(lens, level)
-  ), [role, level]);
+  )), [role, level]);
 }
 
 /**
@@ -73,7 +74,7 @@ export function appName(app: { name: string }) {
  * An app appears once. When something inside it is the better match, the
  * result opens that page and says which one.
  */
-export function searchApps(apps: AppDirectory, query: string): AppEntry[] {
+export function scoreApps(apps: AppDirectory, query: string): { app: AppEntry; score: number }[] {
   if (!query.trim()) return [];
   const hits: { app: AppEntry; score: number; order: number }[] = [];
   for (const app of apps) {
@@ -92,7 +93,12 @@ export function searchApps(apps: AppDirectory, query: string): AppEntry[] {
     const score = page ? scoreEntry(page, query) : -1;
     if (page && score !== -1) hits.push({ app: page, score, order: 1000 + i });
   });
-  hits.sort((a, b) => a.score - b.score || a.order - b.order);
+  return hits.sort((a, b) => a.score - b.score || a.order - b.order);
+}
+
+/** Best first. Guesses are listed only when nothing matched on real words. */
+export function searchApps(apps: AppDirectory, query: string): AppEntry[] {
+  const hits = scoreApps(apps, query);
   const strong = hits.filter(({ score }) => score < WEAK_MATCH);
   return (strong.length ? strong : hits).map(({ app }) => app);
 }

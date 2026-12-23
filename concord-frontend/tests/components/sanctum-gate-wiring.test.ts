@@ -61,7 +61,7 @@ describe('CommandPalette.tsx reads the real expertise level and threads it into 
 
   it('passes it into getCommandPaletteLenses and depends on it in the memo', () => {
     expect(paletteSrc).toMatch(/getCommandPaletteLenses\(expertiseLevel, userRole\)/);
-    expect(paletteSrc).toMatch(/\}, \[expertiseLevel, userRole\]\);/);
+    expect(paletteSrc).toMatch(/buildAppDirectory\(getCommandPaletteLenses\(expertiseLevel, userRole\)\),\s*\[expertiseLevel, userRole\],/);
   });
 });
 

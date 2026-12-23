@@ -3,7 +3,7 @@ import { LENS_REGISTRY, isLensVisible } from '@/lib/lens-registry';
 import { OPERATOR_PAGES, PLATFORM_PAGES, SHELF } from '@/lib/shell/shelf';
 import { buildAppDirectory, pagesInside, resolveApps, searchApps } from '@/lib/shell/app-directory';
 
-const apps = buildAppDirectory((lens) => isLensVisible(lens.id, 'user'));
+const apps = buildAppDirectory(LENS_REGISTRY.filter((lens) => isLensVisible(lens.id, 'user')));
 const find = (q: string) => searchApps(apps, q);
 
 describe('the app menu', () => {
