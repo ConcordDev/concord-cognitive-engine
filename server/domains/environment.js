@@ -5,6 +5,7 @@
 // USGS Water Services, and Open-Meteo air quality (no key).
 
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { loadAirQuality, nwsHeaders } from "../lib/keyless-atmosphere.js";
 
@@ -13,7 +14,7 @@ const USGS_WATER = "https://waterservices.usgs.gov/nwis";
 
 // EPA's own tables, extracted once and committed: the Emission Factors
 // Hub and the eGRID subregion rates with EPA's ZIP code lookup.
-const carbonData = (name) => JSON.parse(readFileSync(new URL(`../../content/carbon/${name}`, import.meta.url), "utf8"));
+const carbonData = (name) => JSON.parse(readFileSync(path.join(import.meta.dirname, `../../content/carbon/${name}`), "utf8"));
 const EPA_HUB = carbonData("epa-factors-2025.json");
 const EGRID = carbonData("egrid2023.json");
 const EGRID_EDITION = "EPA eGRID2023 rev2 (2023 data, released 2025-06-12)";
@@ -1009,7 +1010,7 @@ export default function registerEnvironmentActions(registerLensAction) {
     }
   });
 
-  // ── Dashboard summary (ClimateShell data source) ────────────
+  // ── Dashboard summary ────────────
 
   /**
    * GHG Protocol Scope 2 asks for two totals. Location-based is the
