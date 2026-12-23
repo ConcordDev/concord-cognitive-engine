@@ -52,6 +52,16 @@ Cockpit plans bind `{"$ref":"s1.result.value"}` to the stored step ID at
 materialization. Declare `s1` in `dependsOn`. Missing values block dispatch.
 A failed recipe keeps the original inputs and verdict instead of retrying with
 different numbers. Agent runs retain their selected tools across resume.
+The menu applies the agent's tool list before ranking and truncation. Automatic
+argument defaults use only completed dependencies with one unambiguous value;
+use explicit references when multiple inputs share a name. The recipe template
+binds canonical conversions such as `convert 125.5kN to N` without a model.
+Other recipe calls can request missing fields and resume with the user's reply.
+`verify_failed` in tool telemetry includes calculations that ran but failed checks.
+
+Pause lets the current successful tool finish verification before stopping.
+Cancellation prevents further dispatch, but cannot undo an external action
+already in flight. Check its effect before requesting another run.
 See the [harness](../scripts/chat-harness/README.md) for the release checks.
 
 ## Connect (Claude Desktop / Cursor)

@@ -3,6 +3,7 @@ import { findLensActions } from "../chat-agent.js";
 import { compileToolUniverse } from "../runtime/tool-universe-compiler.js";
 import { MODEL_PROFILES } from "./model-caps.js";
 import { cockpitAgentToolIds, getToolSpec } from "./tool-spec.js";
+import { recipeForGoal } from "../chat/tool-recipes/index.js";
 import { LANE_SURFACE, LANE_TOOL_SPECS } from "../concord-code/lane-tool-specs.js";
 
 const LENS_INTENT_RE = /\b(lens|log|add|create|schedule|track|record|plan)\b/i;
@@ -10,17 +11,19 @@ const ALWAYS_LENS = new Set(["find_lens_actions", "list_lens_actions", "run_lens
 
 /**
  * @param {{ goal: string, runGoal?: string, declaredTool?: string|null, lensContext?: string|null,
- *           profile: string, lensActions?: Map<string,Function>, role?: string|null, exclude?: string[] }} a
+ *           profile: string, lensActions?: Map<string,Function>, role?: string|null, exclude?: string[], allowTools?: string[] }} a
  * @returns {Promise<{ menu: Array<{id:string,description:string,inputSchema:object}>, reasons: Record<string,string> }>}
  */
 export async function buildToolMenu(a) {
   const max = (MODEL_PROFILES[a.profile] || MODEL_PROFILES["marker-only"]).maxMenu;
   const exclude = new Set(a.exclude || []);
+  const allow = Array.isArray(a.allowTools) ? new Set(a.allowTools) : null;
+  const eligible = (id) => !exclude.has(id) && (!allow || allow.has(id));
   const ids = [];
   const reasons = {};
   const specs = new Map();
   const add = (id, why) => {
-    if (!id || ids.includes(id) || exclude.has(id)) return;
+    if (!id || ids.includes(id) || !eligible(id)) return;
     let spec = specs.get(id);
     if (!spec) {
       spec = getToolSpec(id, { lensActions: a.lensActions, role: a.role, surface: a.surface });
@@ -45,6 +48,11 @@ export async function buildToolMenu(a) {
     const d = getToolSpec(a.declaredTool, { lensActions: a.lensActions, role: a.role });
     if (d?.fallbacks?.[0]) add(d.fallbacks[0], "fallback");
   }
+  const recipe = recipeForGoal(goal);
+  if (recipe) {
+    add("list_recipes", `recipe:${recipe}`);
+    add("run_recipe", `recipe:${recipe}`);
+  }
   // 3. Actions of the lens the person is in.
   if (a.lensContext && a.lensActions) {
     let n = 0;
@@ -56,7 +64,8 @@ export async function buildToolMenu(a) {
   }
   // 4. Keyword matches over the agent tools.
   try {
-    const handTools = cockpitAgentToolIds().map((id) => getToolSpec(id)).map((t) => ({ name: t.id, description: t.description, inputSchema: t.inputSchema }));
+    const handTools = cockpitAgentToolIds().filter(eligible).map((id) => getToolSpec(id))
+      .map((t) => ({ name: t.id, description: t.description, inputSchema: t.inputSchema, aliases: t.aliases }));
     const compiled = compileToolUniverse(goal, { budget: 6, includeReflected: false, handTools });
     let n = 0;
     for (const t of compiled.tools || []) {
@@ -73,6 +82,10 @@ export async function buildToolMenu(a) {
   }
   // 6. Defaults.
   if (ids.length < 3) { add("find_lens_actions", "default"); add("web_search", "default"); }
+  if (allow) for (const id of allow) {
+    if (ids.length >= max) break;
+    add(id, "agent");
+  }
 
   const cut = ids.slice(0, max);
   const menu = cut.map((id) => ({ id, description: specs.get(id).description, inputSchema: specs.get(id).inputSchema }));

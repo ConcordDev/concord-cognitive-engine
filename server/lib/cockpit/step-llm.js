@@ -4,6 +4,7 @@ import { parseToolCalls } from "../chat-agent.js";
 import { MODEL_PROFILES } from "./model-caps.js";
 import { pickSchema, fillSchema, nativeTools, safeName, ASK_USER_SCHEMA, DONE_SCHEMA, ANSWER_SCHEMA } from "./call-schema.js";
 import { getToolSpec } from "./tool-spec.js";
+import { recipeCallSchema } from "../chat/tool-recipes/index.js";
 import { loadMockFromEnv } from "./mock-model.js";
 
 const SYSTEM = [
@@ -141,7 +142,11 @@ export async function requestStepCall(a) {
   }
 
   // Phase 2: fill the chosen tool's own schema.
-  const schema = tool === "ask_user" ? ASK_USER_SCHEMA : tool === "done" ? DONE_SCHEMA : tool === "answer" ? ANSWER_SCHEMA : fillSchema(getToolSpec(tool) || menu.find((m) => m.id === tool));
+  const recipeSchema = tool === "run_recipe" && recipeCallSchema(a.recipeId);
+  const schema = recipeSchema || (tool === "ask_user" ? ASK_USER_SCHEMA
+    : tool === "done" ? DONE_SCHEMA
+    : tool === "answer" ? ANSWER_SCHEMA
+    : fillSchema(getToolSpec(tool) || menu.find((m) => m.id === tool)));
   const msgs2 = messages.map((m, i) => i === 1 ? { ...m, content: `${m.content}\nChosen tool: ${tool}. Give its arguments as JSON.` } : m);
   const r2 = await call1(msgs2, { temperature: 0, maxTokens: 400, format: schema, ...thinkOpt });
   if (!r2.ok && !r2.text) return failFrom(r2, "format");

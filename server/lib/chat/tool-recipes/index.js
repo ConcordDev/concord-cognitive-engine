@@ -8,13 +8,14 @@
 // required input: it returns the missing names so the agent can ask or retry.
 
 import { RECIPES } from "./recipes.js";
-import { toSI } from "../compute-si.js";
+import { conversionPair, toSI } from "../compute-si.js";
 import { independentRecompute, referenceMatch } from "./verify.js";
 import { canonicalJson, sha256Hex } from "../../receipts/attest.js";
 
 export const RECIPE_VERSION = "1.1.0";
 
-const words = (s) => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const COMMON = new Set(["a", "an", "and", "or", "of", "the", "same", "give", "between", "through", "general", "number", "numbers"]);
+const words = (s) => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !COMMON.has(w));
 
 function schemaOf(r) {
   return Object.fromEntries(Object.entries(r.inputs).map(([k, d]) => [k, {
@@ -24,14 +25,54 @@ function schemaOf(r) {
   }]));
 }
 
+const catalog = RECIPES.map((recipe) => ({
+  recipe, terms: new Set(words([recipe.id, recipe.title, ...recipe.keywords].join(" "))),
+}));
+
+function matches(query) {
+  const q = new Set(words(query));
+  const identifiers = new Set(String(query).toLowerCase().split(/[^a-z0-9_]+/));
+  return catalog.map(({ recipe, terms }) => {
+    const hits = [...q].filter((w) => terms.has(w) || (w.length >= 4 && w.endsWith("s") && terms.has(w.slice(0, -1))));
+    const exact = identifiers.has(recipe.id);
+    const phrase = recipe.keywords.some((term) => term.includes(" ") && String(query).toLowerCase().includes(term));
+    return { recipe, hits, exact, score: hits.length + (exact ? 20 : 0) + (phrase ? 2 : 0) };
+  }).filter((m) => m.score > 0).sort((a, b) => b.score - a.score);
+}
+
+// Discovery can be broad. Taking over a plan also needs a subject, not just
+// an imperative such as "compare" or "size".
+const GENERIC = new Set(["compare", "size", "balance", "convert", "flow", "pressure", "specific", "heat", "library"]);
+export function recipeForGoal(goal) {
+  const [top, next] = matches(goal);
+  if (!top || top.score === next?.score) return null;
+  if (top.exact && /\b(run|use|execute)\b/i.test(goal)) return top.recipe.id;
+  if (!/\b(size|check|calculate|compute|compare|convert|balance|estimate|evaluate)\b/i.test(goal)) return null;
+  if (top.recipe.id === "unit_conversion" && conversionPair(goal)) return top.recipe.id;
+  return top.hits.some((w) => !GENERIC.has(w) && !GENERIC.has(w.replace(/s$/, ""))) ? top.recipe.id : null;
+}
+
+// This is the model's input shape, not a replacement for runRecipe validation.
+// Allow omissions so a constrained decoder isn't forced to invent missing numbers.
+export function recipeCallSchema(id) {
+  const recipe = RECIPES.find((r) => r.id === id);
+  if (!recipe) return null;
+  const properties = Object.fromEntries(Object.entries(recipe.inputs).map(([name, field]) => [name, {
+    type: field.dim ? "string" : field.type,
+    ...(field.type === "array" ? { items: { type: "string" } } : {}),
+    description: `${field.desc}${field.dim ? `; copy the quantity with units (SI: ${field.unit})` : ""}. Omit if not given.`,
+  }]));
+  return {
+    type: "object", additionalProperties: false, required: ["recipe", "inputs"],
+    properties: {
+      recipe: { type: "string", enum: [id] },
+      inputs: { type: "object", additionalProperties: false, properties },
+    },
+  };
+}
+
 export function listRecipes(query = "") {
-  const q = words(query);
-  const scored = RECIPES.map((r) => {
-    const hay = new Set([...r.keywords, ...words(r.title), ...words(r.id)]);
-    const hits = q.filter((w) => hay.has(w) || [...hay].some((h) => h.startsWith(w) && w.length > 2)).length;
-    return { r, hits };
-  });
-  const rows = (q.length ? scored.filter((s) => s.hits > 0).sort((a, b) => b.hits - a.hits) : scored).map((s) => s.r);
+  const rows = String(query).trim() ? matches(query).map((m) => m.recipe) : RECIPES;
   return rows.map((r) => ({ id: r.id, title: r.title, inputs: schemaOf(r) }));
 }
 

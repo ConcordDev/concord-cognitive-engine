@@ -24,12 +24,13 @@ export function normalizePlan(rawSteps, { candidateIds = [], maxSteps = 60 } = {
       dependsOn: Array.isArray(s.dependsOn) ? s.dependsOn.map(String) : [], required: s.required !== false,
     }));
   if (!steps.length) return { ok: false, reason: "empty_plan" };
+  if (steps.length > maxSteps) return { ok: false, reason: "plan_too_large" };
   const byKey = new Map(steps.map((s) => [s.key, s]));
   if (byKey.size !== steps.length) return { ok: false, reason: "duplicate_step" };
   if (steps.some((s) => s.dependsOn.some((k) => !byKey.has(k)))) return { ok: false, reason: "missing_dependency" };
   const dag = validateDag({ steps: steps.map((s) => ({ id: s.key, macro: "plan.step", dependsOn: s.dependsOn })) });
   if (!dag.ok) return { ok: false, reason: "cycle" };
-  return { ok: true, steps: dag.order.slice(0, maxSteps).map((key) => byKey.get(key)) };
+  return { ok: true, steps: dag.order.map((key) => byKey.get(key)) };
 }
 
 function planSchema(candidateIds) {
@@ -37,7 +38,7 @@ function planSchema(candidateIds) {
     type: "object", additionalProperties: false, required: ["steps"],
     properties: {
       steps: {
-        type: "array",
+        type: "array", minItems: 1, maxItems: 60,
         items: {
           type: "object", additionalProperties: false, required: ["goal", "tool"],
           properties: {
@@ -81,8 +82,7 @@ export async function planRun(a) {
   }
 
   try {
-    const { menu } = await buildToolMenu({ goal, profile: "local-30b", lensContext: a.lensContext, lensActions: a.lensActions });
-    const allowed = (allow ? menu.filter((m) => allow.has(m.id)) : menu).slice(0, 8);
+    const { menu: allowed } = await buildToolMenu({ goal, profile: "local-30b", lensContext: a.lensContext, lensActions: a.lensActions, allowTools: a.allowTools });
     if (allow && allowed.length === 0) return single(goal, true);
     const candidateIds = allowed.map((m) => m.id);
     const slot = (MODEL_PROFILES[a.profile] || MODEL_PROFILES["local-2b"]).slot;
@@ -107,7 +107,8 @@ export async function planRun(a) {
       dependsOn: Array.isArray(s?.after) ? s.after.map((n) => `s${n}`) : [], required: true,
     })).filter((s) => s.goal);
     const norm = normalizePlan(planSteps, { candidateIds });
-    if (norm.ok) return { ok: true, source: "model", steps: norm.steps };
+    if (norm.ok && norm.steps.length === raw.length) return { ok: true, source: "model", steps: norm.steps };
+    return { ...single(goal), reason: norm.reason || "invalid_step" };
   } catch { /* fall through to the single-step plan */ }
 
   return single(goal);

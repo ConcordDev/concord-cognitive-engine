@@ -4,10 +4,38 @@ import assert from "node:assert/strict";
 import { buildToolMenu, menuSchemaBlock } from "../../lib/cockpit/tool-menu.js";
 import { MODEL_PROFILES } from "../../lib/cockpit/model-caps.js";
 import { TOOL_SCHEMA_BLOCK } from "../../lib/chat-agent.js";
+import { recipeForGoal } from "../../lib/chat/tool-recipes/index.js";
 
 const f = () => {};
 const lensActions = new Map([["physics.power", f], ["tasks.task-add", f], ["tasks.list", f]]);
 const ids = (r) => r.menu.map((m) => m.id);
+
+for (const [goal, first, recipe] of [
+  ["convert 2 kN to N", "list_recipes", "unit_conversion"],
+  ["check column buckling", "list_recipes", "column_buckling"],
+  ["size a footbridge beam", "list_recipes", "beam_sizing"],
+  ["compare steel and aluminum", "list_recipes", "material_compare"],
+  ["calculate heat conduction through a wall", "list_recipes", "wall_conduction"],
+  ["calculate pressure drop in a pipe", "list_recipes", "pipe_flow"],
+  ["check pressure vessel stress", "list_recipes", "pressure_vessel"],
+  ["balance the reaction H2 + O2 -> H2O", "list_recipes", "reaction_balance"],
+  ["calculate the average of these numbers", "run_compute"],
+  ["search the web for heat pump prices", "web_search"],
+  ["find my notes on thermodynamics", "dtu_search"],
+  ["look up the weather in Portland", "get_live_data"],
+  ["write a new DTU note about cats", "create_dtu"],
+]) {
+  test(`routing: ${goal}`, async () => {
+    const menu = ids(await buildToolMenu({ goal, profile: "local-2b", lensActions }));
+    assert.equal(menu[0], first);
+    assert.equal(recipeForGoal(goal), recipe ?? null);
+    if (recipe) assert.ok(menu.includes("run_recipe"));
+  });
+}
+test("a narrow agent sees allowed tools before menu truncation", async () => {
+  const r = await buildToolMenu({ goal: "search the web for cats", profile: "local-2b", allowTools: ["export_dtu"] });
+  assert.deepEqual(ids(r), ["export_dtu"]);
+});
 
 test("web search goal", async () => {
   const r = await buildToolMenu({ goal: "search the web for heat pump prices", profile: "local-2b", lensActions });

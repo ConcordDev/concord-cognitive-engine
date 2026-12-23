@@ -11,6 +11,7 @@ import { recordAction } from "../agent-action-log.js";
 export function recordToolOutcomeEvent(db, e) {
   try {
     if (!cockpitFlag("TELEMETRY") || !db || !e?.userId || !e.call || !e.result) return;
+    const failedCheck = e.call.tool === "run_recipe" && e.result.passed === false;
     const p = recordAction(db, {
       userId: e.userId,
       sessionId: e.sessionId || null,
@@ -18,7 +19,8 @@ export function recordToolOutcomeEvent(db, e) {
       input: e.call.params ?? null,
       output: e.result.result ?? e.result.error ?? null,
       tool: e.call.tool,
-      outcome: e.result.ok ? `ok|${e.surface}` : `error:${classifyFailure(e.result).class}|${e.surface}`,
+      outcome: failedCheck ? `error:verify_failed|${e.surface}` :
+        e.result.ok ? `ok|${e.surface}` : `error:${classifyFailure(e.result).class}|${e.surface}`,
     });
     if (p && typeof p.catch === "function") p.catch(() => {});
   } catch { /* telemetry never blocks a turn */ }

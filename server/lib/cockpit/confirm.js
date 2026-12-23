@@ -20,7 +20,7 @@ export function needsConfirm(a) {
   if (policy === "none") return { needed: false };
   const hash = argsHashOf(a.call.args);
   const list = Array.isArray(a.approvals) ? a.approvals : [];
-  const stepOk = list.some((x) => x.scope === "step" && x.stepId === a.step.id && x.argsHash === hash);
+  const stepOk = list.some((x) => x.scope === "step" && x.stepId === a.step.id && x.tool === a.call.tool && x.argsHash === hash);
   if (stepOk) return { needed: false };
   if (policy === "once" && list.some((x) => x.scope === "run_tool" && x.tool === a.call.tool)) return { needed: false };
   return { needed: true, reason: a.spec.risk };

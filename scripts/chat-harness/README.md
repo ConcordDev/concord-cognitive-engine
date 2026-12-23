@@ -19,6 +19,12 @@ The recipe probe also checks the conversion and receipt. Exit codes: 0 for no fa
 Offline from `server/`: `NODE_ENV=test node --test --import=./tests/preload/no-egress.mjs tests/mcp-recipes.test.js tests/chat-harness.test.js tests/cockpit/engine.test.js`.
 This exercises an SDK session against the registered server actions, not deployed OAuth or a live model.
 
+For offline routing and recovery from `server/`, run
+`NODE_ENV=test node --test --import=./tests/preload/no-egress.mjs tests/cockpit/{tool-menu,planner,validate-repair,engine,crash-resume,telemetry}.test.js`.
+The `routing:` cases check first menu position and recipe selection, not live model accuracy.
+The engine cases cover a real conversion, clarification, conflicting sources, interruptions,
+and late responses. Crash tests use controlled effects, not live account writes.
+
 Safety: reads the account file in-process and never logs it (`redact()` also strips tokens/cookies/jwt-looking strings);
 concurrency 1; `--delay-ms` between calls; `--max-minutes` budget; MCP/chat tools that write, spend or run code are only
 enumerated, never called; adversarial "injection" cases put the hostile text in the user turn because the harness cannot write

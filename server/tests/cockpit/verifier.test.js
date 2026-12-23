@@ -12,6 +12,11 @@ test("an ok read result passes", async () => {
   const r = await V("web_search", { result: { results: [1] } });
   assert.equal(r.pass, true);
 });
+test("empty responses and nested failures are not successful reads", async () => {
+  for (const result of [null, { ok: false }, { isError: true }]) {
+    assert.equal((await V("web_search", { result })).pass, false);
+  }
+});
 test("a write with stub wording fails as fake_success", async () => {
   const r = await V("create_dtu", { result: { message: "mock data, not implemented", dtuId: "d1" } });
   assert.equal(r.pass, false);

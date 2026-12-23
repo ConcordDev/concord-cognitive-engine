@@ -2,7 +2,10 @@
 // action comes only from the rows in cockpit_runs / cockpit_steps. Model calls
 // and tool calls are the only non-deterministic activities, and each one is
 // written to the store before the cursor moves.
+import { randomUUID } from "node:crypto";
 import { canonicalJson } from "../receipts/attest.js";
+import { verifyStep } from "./verifier.js";
+import { recipeForGoal } from "../chat/tool-recipes/index.js";
 import { acquireLease, releaseLease, getRun, listSteps, updateRun, updateStep, addUsage, getApprovals } from "./run-store.js";
 import { getToolSpec } from "./tool-spec.js";
 import { validateAndRepair } from "./validate-repair.js";
@@ -90,14 +93,16 @@ export function resolveRefs(args, steps, unresolved = []) {
  * @returns {Promise<{ ok: boolean, status: string, advanced: boolean, reason?: string }>}
  */
 export async function tickRun(a) {
-  const { db, runId, owner } = a;
+  const { db, runId } = a;
+  // Two concurrent requests from the same process share a driver name.
+  const owner = `${a.owner}:${randomUUID()}`;
   const deps = a.deps || {};
   const nowMs = () => (deps.now ? deps.now() : Date.now());
   const nowSec = () => Math.floor(nowMs() / 1000);
   const sleep = deps.sleep || ((ms) => new Promise((r) => { setTimeout(r, ms); }));
   const emit = (e) => { try { (deps.emit || (() => {}))(e); } catch { /* listeners never break a run */ } };
   const stepCall = deps.stepCall || requestStepCall;
-  const verify = deps.verify || (async () => ({ pass: true, checks: [] }));
+  const verify = deps.verify || verifyStep;
   // `run` is read when getSpec is called, so a code_ticket run sees its lane tools (lane-tool-specs.js).
   const getSpec = (id) => getToolSpec(id, { lensActions: deps.lensActions, surface: run?.surface });
 
@@ -110,6 +115,13 @@ export async function tickRun(a) {
   }
   if (!acquireLease(db, runId, owner, 90, nowSec())) return { ok: true, status: run.status, advanced: false, reason: "leased" };
 
+  const interrupted = () => {
+    const current = getRun(db, runId);
+    if (!current) return { ok: false, status: "not_found", advanced: false };
+    if (current.leaseOwner !== owner) return { ok: true, status: current.status, advanced: false, reason: "lease_lost" };
+    if (current.status === "paused" || TERMINAL_RUN.has(current.status)) return { ok: true, status: current.status, advanced: false };
+    return null;
+  };
   try {
     if (run.status === "planned" || run.status === "paused") {
       updateRun(db, runId, { status: "running", statusReason: null, resumeAt: null });
@@ -159,7 +171,7 @@ export async function tickRun(a) {
     }
     // Resume branch: the step was `running` when loaded, so a previous process died or timed out.
     let resumed = null;
-    if (step.status === "running" && step.idempotencyKey) {
+    if ((step.status === "running" || step.status === "verifying") && step.idempotencyKey) {
       const eff = getEffect(db, step.idempotencyKey);
       if (eff?.status === "completed" && eff.result) {
         resumed = eff;
@@ -178,14 +190,26 @@ export async function tickRun(a) {
     const total = steps.length;
     const tried = step.repairs.filter((r) => r.kind === "tried").map((r) => r.tool);
     const repairs = [...step.repairs];
-    const prior = steps.filter((s) => s.status === "done").sort((x, y) => y.seq - x.seq).map((s) => ({ values: s.resultSummary?.values || {} }));
+    const prior = steps.filter((s) => s.status === "done" && step.dependsOn.includes(s.id))
+      .map((s) => ({ values: s.resultSummary?.values || {} }));
 
     let lastRaw = null;
     const failStep = async (errorClass, errorText, failedTool) => {
+      const stop = interrupted();
+      if (stop) {
+        if (stop.status === "paused" && !stop.reason) {
+          updateStep(db, step.id, { status: step.required ? "failed" : "skipped", errorClass, errorText, finishedAt: nowSec() });
+        }
+        return stop;
+      }
       const spec = failedTool ? getSpec(failedTool) : (step.tool ? getSpec(step.tool) : null);
       let action = nextAction({ errorClass, attempt, required: step.required, spec, triedTools: [...tried, ...(failedTool ? [failedTool] : [])] });
       // A write may have partly happened: never re-run a non-idempotent tool in place.
       if (action.kind === "retry" && spec && spec.idempotent === false) action = step.required ? { kind: "ask_user" } : { kind: "skip" };
+      if (action.kind === "fallback_tool" && allowed && !allowed.has(action.tool)) action = { kind: "ask_user" };
+      if (step.idempotencyKey || (failedTool && ["verify_failed", "fake_success"].includes(errorClass) && !spec?.idempotent)) {
+        if (action.kind !== "stop_run") action = { kind: "ask_user" };
+      }
       // A failed optional step is skipped, not escalated (its permission problems still reach the person).
       if (action.kind === "ask_user" && !step.required && errorClass !== "scope_denied") action = { kind: "skip" };
       // A Concord Code lane has no person watching the run: a step that would wait for one ends the run
@@ -248,7 +272,7 @@ export async function tickRun(a) {
     let doneSummary = null;
     if (resumed) {
       call = { tool: resumed.tool, args: step.args || {} };
-    } else if (step.tool && !step.fallbackTool && step.tool !== "answer" && !(run.surface === LANE_SURFACE && step.args == null)) {
+    } else if (step.tool && userAnswer === undefined && !step.fallbackTool && step.tool !== "answer" && !(run.surface === LANE_SURFACE && step.args == null)) {
       // (A lane step planned with no args is written by the lane, never filled from earlier values.)
       // "answer" is a pseudo-tool (CC-PRE-06): never validated or executed as a
       // real tool — it falls through to the model call below, which fills its text.
@@ -258,28 +282,40 @@ export async function tickRun(a) {
     if (!call && !resumed) {
       const forced = step.tool && !step.fallbackTool ? step.tool : null;
       const exclude = tried.filter((t) => t !== forced);
-      const { menu: candidates } = await buildToolMenu({
+      const { menu } = await buildToolMenu({
         goal: step.goal, runGoal: run.goal, declaredTool: step.fallbackTool || step.tool, lensContext: run.lensContext,
-        profile: run.modelProfile, lensActions: deps.lensActions, exclude, surface: run.surface,
+        profile: run.modelProfile, lensActions: deps.lensActions, exclude, surface: run.surface, allowTools: run.budget?.allowTools,
       });
-      const menu = allowed ? candidates.filter((m) => allowed.has(m.id)) : candidates;
       const packet = await buildContextPacket({
         run, step, priorSteps: steps, menu, profile: run.modelProfile, userId: run.userId, deps: { recall: deps.recall, exec: deps.exec, lensActions: deps.lensActions },
-        constraints: userAnswer ? [`User said: ${String(userAnswer).slice(0, 300)}`] : [],
+        constraints: userAnswer ? [
+          `User said: ${String(userAnswer).slice(0, 300)}`,
+          ...(step.tool === "run_recipe" && args?.inputs ? [`Keep supplied inputs unless corrected: ${JSON.stringify(args.inputs).slice(0, 500)}`] : []),
+        ] : [],
       });
       try { deps.onPacket?.(packet); } catch { /* test hook only */ }
+      const beforeModel = interrupted();
+      if (beforeModel) return beforeModel;
       const reask = REASK_CLASSES.has(step.errorClass) ? step.errorText : null;
+      const discovery = step.dependsOn.length === 1 ? byId.get(step.dependsOn[0]) : null;
+      const recipeId = forced === "run_recipe" && discovery?.tool === "list_recipes"
+        ? recipeForGoal(discovery.args?.query) : null;
       // A lane step writes a fix from whole files, so it has its own call (concord-code/lane-step.js).
       const r = run.surface === LANE_SURFACE && !deps.stepCall
         ? await laneStepCall({ db, userId: run.userId, run, step, reask, deps: deps.lane })
-        : await stepCall({ db, userId: run.userId, profile: run.modelProfile, packet, forcedTool: forced, reask });
+        : await stepCall({ db, userId: run.userId, profile: run.modelProfile, packet, forcedTool: forced, reask, recipeId });
       addUsage(db, runId, { modelCalls: r.modelCalls || 0, tokensIn: r.tokensIn || 0, tokensOut: r.tokensOut || 0 });
+      const afterModel = interrupted();
+      if (afterModel) return afterModel;
       if (!r.ok) return failStep(r.errorClass || "model_malformed", r.raw || "The model gave no usable answer.", null);
       if (r.call.tool === "ask_user") {
         updateStep(db, step.id, { status: "awaiting_confirm", errorText: String(r.call.args?.question || "").slice(0, 400), repairs });
         updateRun(db, runId, { status: "awaiting_confirm", statusReason: "question" });
         emit({ type: "cockpit:confirm", runId, stepId: step.id, kind: "question", label: step.goal, message: String(r.call.args?.question || "") });
         return { ok: true, status: "awaiting_confirm", advanced: false };
+      }
+      if (forced && forced !== "answer" && ["done", "answer"].includes(r.call.tool)) {
+        return failStep("bad_args", `This step requires ${forced}, not a written reply.`, null);
       }
       if (r.call.tool === "done") {
         doneSummary = { ok: true, result: { summary: r.call.args?.summary || "" } };
@@ -291,6 +327,9 @@ export async function tickRun(a) {
       } else {
         const bound = resolveRefs(r.call.args, steps, unresolved);
         if (unresolved.length) return failStep("bad_args", `Unresolved input: ${unresolved[0]}`, null);
+        if (recipeId && (r.call.tool !== "run_recipe" || bound?.recipe !== recipeId)) {
+          return failStep("bad_args", `Use the selected recipe: ${recipeId}.`, null);
+        }
         const vr = validateAndRepair({ ...r.call, args: bound }, { menuIds: menu.map((m) => m.id), getSpec, prior });
         repairs.push(...vr.repairs);
         if (!vr.ok) return failStep("bad_args", vr.reask, null);
@@ -335,15 +374,25 @@ export async function tickRun(a) {
       // 10. Execute.
       res = await runTool({ db, run, step, call, deps: { ...deps, getSpec } });
       addUsage(db, runId, { toolCalls: 1 });
+      if (!res.ok && call.tool === "run_recipe" && (res.raw?.missing?.length || res.raw?.invalid?.length)) {
+        const stop = interrupted();
+        if (stop) return stop;
+        updateStep(db, step.id, { tool: call.tool, args: call.args, fallbackTool: null });
+        return failStep("needs_confirm", res.error, call.tool);
+      }
       if (!res.ok) { lastRaw = res.raw; return failStep(res.errorClass || "tool_error", res.error, call.tool); }
     }
 
     // 11. Verify.
+    const afterTool = interrupted();
+    if (afterTool && (afterTool.status !== "paused" || afterTool.reason)) return afterTool;
     const summary = summarizeResult(res.result, { tool: call?.tool || "done" });
     updateStep(db, step.id, { status: "verifying", result: res.result, resultSummary: summary, repairs });
-    updateRun(db, runId, { status: "verifying" });
+    if (!afterTool) updateRun(db, runId, { status: "verifying" });
     const stepNow = { ...step, status: "verifying", result: res.result, resultSummary: summary };
     const v = await verify({ db, run, step: stepNow, call, result: res });
+    const afterVerify = interrupted();
+    if (afterVerify && (afterVerify.status !== "paused" || afterVerify.reason)) return afterVerify;
     // A pause the person asked for while this step ran must survive: only leave `verifying`.
     const backToRunning = () => { if (getRun(db, runId)?.status === "verifying") updateRun(db, runId, { status: "running" }); };
     if (v.pass) {
@@ -352,6 +401,7 @@ export async function tickRun(a) {
       updateStep(db, step.id, { status: "done", finishedAt: nowSec(), errorClass: null, ...(receipt ? { receipt } : {}) });
       backToRunning();
       emit({ type: "cockpit:step", runId, seq: step.seq, total, status: "done", label: getSpec(call?.tool)?.title || step.goal, receiptId: receipt ? step.id : null });
+      if (afterVerify) return afterVerify;
       return { ok: true, status: "running", advanced: true };
     }
     backToRunning();

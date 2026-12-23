@@ -35,14 +35,15 @@ test("add a task picks find_and_act", async () => {
   assert.equal(r.templateId, "find_and_act");
   assert.equal(r.steps[0].tool, "find_lens_actions");
 });
-test("a model plan drops tools outside the candidates", async () => {
+test("a model plan with an unavailable final step cannot complete as a partial prefix", async () => {
   const r = await planRun({
     ...base, goal: "decide what to name my cat",
     deps: { brainChat: chatReturning({ steps: [{ goal: "look up names", tool: "web_search" }, { goal: "do magic", tool: "bogus_tool", after: [1] }] }) },
   });
-  assert.equal(r.source, "model");
+  assert.equal(r.source, "single");
+  assert.equal(r.reason, "invalid_step");
   assert.equal(r.steps.length, 1);
-  assert.equal(r.steps[0].tool, "web_search");
+  assert.equal(r.steps[0].goal, "decide what to name my cat");
 });
 test("nonsense from the model falls back to a single step", async () => {
   const r = await planRun({ ...base, goal: "decide what to name my cat", deps: { brainChat: chatReturning("nonsense") } });
@@ -68,11 +69,12 @@ test("materializePlan stores real step ids in dependsOn", () => {
   assert.deepEqual(steps[1].dependsOn, [steps[0].id]);
   assert.match(steps[0].id, /^stp_/);
 });
-test("negative control: 100 model steps are cut to at most 60", async () => {
+test("an oversized plan falls back to the original goal instead of executing only its prefix", async () => {
   const many = Array.from({ length: 100 }, (_, i) => ({ goal: `step ${i}`, tool: "auto" }));
   const r = await planRun({ ...base, goal: "decide what to name my cat", deps: { brainChat: chatReturning({ steps: many }) } });
-  assert.ok(r.steps.length <= 60);
-  assert.equal(r.steps.length, 60);
+  assert.equal(r.reason, "plan_too_large");
+  assert.equal(r.source, "single");
+  assert.equal(r.steps[0].goal, "decide what to name my cat");
 });
 test("empty goal is refused", async () => {
   assert.equal((await planRun({ ...base, goal: "  " })).reason, "empty_goal");
