@@ -52,6 +52,7 @@ import TechniciansPanel from '@/components/trades/TechniciansPanel';
 import FieldTrackingPanel from '@/components/trades/FieldTrackingPanel';
 import RouteOptimizerPanel from '@/components/trades/RouteOptimizerPanel';
 import QuotesPanel from '@/components/trades/QuotesPanel';
+import QuotedJobsPanel from '@/components/trades/QuotedJobsPanel';
 import BookingsPanel from '@/components/trades/BookingsPanel';
 import TimesheetsPanel from '@/components/trades/TimesheetsPanel';
 import InvoicesPanel from '@/components/trades/InvoicesPanel';
@@ -74,6 +75,7 @@ type TradesView =
   | 'field'
   | 'route'
   | 'quotes'
+  | 'quoted'
   | 'bookings'
   | 'timesheets'
   | 'invoices'
@@ -110,6 +112,7 @@ const GROUPS: { label: string; items: { id: TradesView; label: string; icon: typ
     label: 'Billing & CRM',
     items: [
       { id: 'quotes', label: 'Quotes', icon: FileText },
+      { id: 'quoted', label: 'Quoted jobs', icon: HardHat },
       { id: 'invoices', label: 'Invoices', icon: Receipt },
       { id: 'payments', label: 'Payments', icon: CreditCard },
       { id: 'portal', label: 'Portal', icon: Globe },
@@ -137,6 +140,7 @@ const PANELS: Record<TradesView, ComponentType> = {
   field: FieldTrackingPanel,
   route: RouteOptimizerPanel,
   quotes: QuotesPanel,
+  quoted: QuotedJobsPanel,
   bookings: BookingsPanel,
   timesheets: TimesheetsPanel,
   invoices: InvoicesPanel,

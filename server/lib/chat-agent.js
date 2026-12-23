@@ -1299,7 +1299,7 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
             };
           }
           // Only the person may do this one: hand them the exact action to press.
-          if (bridge?.risk === "high" && (bridge.reason === "approval_required" || bridge.reason === "scope_denied") && lensActions?.has?.(`${domain}.${action}`)) {
+          if (bridge?.risk === "high" && (bridge.reason === "approval_required" || (bridge.reason === "scope_denied" && cockpitFlag("STRIP_APPROVAL"))) && lensActions?.has?.(`${domain}.${action}`)) {
             const { approvalCard } = await import("./ask-first.js");
             return {
               tool: call.tool, ok: false, domain, action, reason: "approval_required", risk: "high", audited: bridge.audited === true, via: "mcp_execution_bridge",

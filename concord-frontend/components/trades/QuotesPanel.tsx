@@ -5,13 +5,15 @@ import { FileText, Plus, Loader2, Send, Check, X, Pencil } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { cn } from '@/lib/utils';
+import { tradesAct } from '@/lib/trades/act';
 
-interface LineItem { desc: string; qty: number; unitPrice: number }
+interface LineItem { desc: string; qty: number; unitPrice: number; needsPrice?: boolean }
 interface Quote {
   id: string; customerId: string; title: string; description: string;
   lineItems: LineItem[]; subtotal: number; taxRate: number; tax: number; total: number;
   status: 'draft' | 'sent' | 'accepted' | 'rejected';
   createdAt: string;
+  design?: { id: string; name: string; ready: boolean; headline: string };
 }
 interface Customer { id: string; name: string }
 
@@ -27,6 +29,7 @@ export function QuotesPanel() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null);
   const [sendArmed, setSendArmed] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ customerId: '', title: '', taxRate: '8' });
@@ -94,10 +97,11 @@ export function QuotesPanel() {
   }
 
   async function action(id: string, act: 'send' | 'accept' | 'reject') {
+    setRefused(null);
     try {
-      await lensRun({ domain: 'trades', action: `quotes-${act}`, input: { id } });
+      await tradesAct(`quotes-${act}`, { id });
       await refresh();
-    } catch (e) { console.error('[Quotes]', act, e); }
+    } catch (e) { setRefused({ id, text: e instanceof Error ? e.message : 'That did not work. Try again.' }); }
   }
 
   return (
@@ -168,6 +172,9 @@ export function QuotesPanel() {
                   )}
                 </div>
                 <div className="text-[10px] text-gray-400 mt-0.5">{customerName(q.customerId)} · {q.lineItems.length} line{q.lineItems.length === 1 ? '' : 's'} · subtotal ${q.subtotal.toFixed(2)} + ${q.tax.toFixed(2)} tax</div>
+                {q.design && <div className={cn('text-[11px] mt-0.5', q.design.ready ? 'text-gray-400' : 'text-amber-300')}>From your ConKay design. {q.design.headline}</div>}
+                {q.status === 'draft' && q.lineItems.some(l => l.needsPrice) && <div className="text-[11px] text-amber-300 mt-0.5">Needs a price: {q.lineItems.filter(l => l.needsPrice).map(l => l.desc).join('; ')}</div>}
+                {refused?.id === q.id && <div role="alert" className="text-[11px] text-rose-300 mt-0.5">{refused.text}</div>}
               </li>
             ))}
           </ul>

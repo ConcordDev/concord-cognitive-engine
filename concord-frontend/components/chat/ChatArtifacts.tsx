@@ -14,6 +14,7 @@ import { useMediaStore } from '@/store/media';
 import type { ComposedSong } from '@/lib/daw/render-song';
 import type { BuildReport, BuildSizing } from '@/lib/conkay/build-report';
 import { SongArtifactPlayer } from './SongArtifactPlayer';
+import { ApprovalCard } from './ApprovalCard';
 
 // three.js only loads when a reply actually carries a 3D model.
 const MeshArtifactView = dynamic(() => import('./MeshArtifactView'), {
@@ -63,6 +64,11 @@ export interface ChatArtifact {
   sizing?: BuildSizing;
   summary?: string;
   buildId?: string | null;
+  /** kind 'approval': an action Kay prepared that only the person may take. */
+  domain?: string;
+  action?: string;
+  input?: Record<string, unknown>;
+  about?: string;
 }
 
 function meshSizeCaption(a: ChatArtifact): string {
@@ -89,6 +95,9 @@ export function ChatArtifacts({ artifacts, onShowMesh }: {
       {list.map((a, i) => {
         const kind = a.kind || a.type;
         const src = a.url || a.dataUrl || '';
+        if (kind === 'approval' && a.domain && a.action) {
+          return <ApprovalCard key={a.id ?? i} id={a.id} title={a.title || 'Do this'} about={a.about} domain={a.domain} action={a.action} input={a.input ?? {}} />;
+        }
         if (kind === 'song' && a.song) {
           return (
             <SongArtifactPlayer

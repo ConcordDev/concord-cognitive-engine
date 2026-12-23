@@ -34,19 +34,22 @@ below and does not make its own copy.
 | 1 | Quote this design | `trades.quote-from-design {buildId, customerId, title?, taxRate?}` | Draft quote with parts, stock and ConKay's material estimate. Labour and markup are blank for the tradesperson. |
 | 2 | Customer approves | `trades.quotes-accept {id}` | One job, linked to the quote and the design. |
 | 3 | Do the work | `trades.job-build-sheet {jobId}` | Cut list, build order, drawings and load test from the quoted version. |
-| 4 | Measure on site | `trades.site-measure {jobId, dimension, value, unit}` | Proposed change in ConKay, solved again. |
-| 5 | Design changed | `trades.quote-design-diff {quoteId}` | Quantity and cost differences. A sent or accepted quote is never rewritten; the change becomes a change order. |
-| 6 | Bill it | `trades.invoice-from-job {jobId}` | Quote lines, logged time and approved change orders, same tax. |
+| 4 | Measure on site | `trades.site-measure {jobId, dimension, value, unit}`, then `trades.site-change-apply {jobId, changeId}` | The design solved at the measured size, shown before anything changes. Applying it updates ConKay and drafts the change order. |
+| 5 | Design changed | `trades.quote-design-diff {quoteId}` | Quantity and cost differences. A sent or accepted quote is never rewritten; `trades.change-order-from-design {jobId}` drafts a change order for the customer to agree to. |
+| 6 | Bill it | `trades.invoice-from-job {jobId}` | One invoice: quote lines and approved change orders, same tax. Logged hours are shown and not added, because the quote already priced the labour. |
 
-Built: 1, 2, 3 and 5. A person starts step 1 with "Quote this job" in ConKay.
+Built: all six. A person starts with "Quote this job" in ConKay and finishes in
+Trades under Quoted jobs. Kay runs the same actions. Sending, agreeing and billing
+are on the ask-first list (`server/lib/ask-first.js`): Kay prepares them and
+shows a card, and only the person's press runs them.
 
 These hold for every step:
 - Prices ConKay does not know are left blank and marked, never guessed.
 - A failed design cannot be quoted as passed. Its draft carries the failure.
 - A test covers the whole chain, once as a person and once as an agent.
 
-Trades must first have one job store, one status list and one invoice store.
-Today it has three of each, so step 2 has nowhere single to land.
+This chain uses the Trades job, quote and invoice stores. The project desk still
+keeps older copies of its own; the Trades redesign should read these and drop those.
 
 ## Next connections
 

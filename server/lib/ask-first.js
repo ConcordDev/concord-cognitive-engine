@@ -6,6 +6,8 @@
 // each as high risk, and Kay's reply carries a card with the exact action for
 // the person to press. Add a product's actions here when it gets them.
 
+import crypto from "node:crypto";
+
 const ASK_FIRST = Object.freeze({
   "trades.quotes-send": "Send this quote",
   "trades.quotes-accept": "Mark this quote accepted and open the job",
@@ -29,5 +31,5 @@ export async function approvalCard({ ctx, lensActions, domain, action, input }) 
     const line = lensActions?.get?.(`${domain}.record-line`);
     if (line) about = String((await line(ctx, { data: {} }, { action, input }))?.result?.text || "").slice(0, 300);
   } catch { /* the card still shows the action and what will be sent */ }
-  return { kind: "approval", title: askFirst(domain, action) || `Run ${String(action).replace(/[-_.]+/g, " ")}`, domain, action, input, about };
+  return { kind: "approval", id: `ask_${crypto.randomUUID()}`, title: askFirst(domain, action) || `Run ${String(action).replace(/[-_.]+/g, " ")}`, domain, action, input, about };
 }
