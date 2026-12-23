@@ -280,7 +280,12 @@ export function getModerationQueue(STATE, options = {}) {
 
   return {
     ok: true,
-    queue: items.slice(offset, offset + limit),
+    // A moderator needs to see what was reported and why, not just an id.
+    queue: items.slice(offset, offset + limit).map((i) => ({
+      ...i,
+      title: marketListing(STATE, i.contentId)?.listing.title || STATE.dtus?.get?.(i.contentId)?.title || "",
+      reason: mod.reports.get(i.reportId)?.reason || "",
+    })),
     total: items.length,
     pendingCount: items.filter(i => i.status === "pending").length,
   };
@@ -375,6 +380,16 @@ export function resolveReport(STATE, reportId, moderatorId, params) {
   report.resolvedBy = moderatorId;
   report.updatedAt = now;
 
+  // One decision settles every open report about the same thing.
+  if (report.status === "resolved" || report.status === "dismissed") {
+    for (const other of mod.reports.values()) {
+      if (other.contentId !== report.contentId || other.status !== "pending" || other.contentType !== report.contentType) continue;
+      Object.assign(other, { status: report.status, resolution: report.resolution, resolvedAt: now, resolvedBy: moderatorId, updatedAt: now });
+      mod.metrics.pendingReports = Math.max(0, mod.metrics.pendingReports - 1);
+      mod.metrics[report.status === "resolved" ? "resolvedReports" : "dismissedReports"]++;
+    }
+  }
+
   // Update queue item
   for (const [, queueItem] of mod.queue) {
     if (queueItem.contentId === report.contentId) {
@@ -409,6 +424,8 @@ export function restoreContent(STATE, contentId, moderatorId, reason) {
   removal.restored = true;
   removal.restoredAt = new Date().toISOString();
   removal.restoredBy = moderatorId;
+  const market = marketListing(STATE, contentId);
+  if (market) market.listing.held = "";
 
   mod.metrics.contentRestored++;
 
@@ -534,6 +551,15 @@ export function addCustomPattern(STATE, params) {
 /**
  * Remove content from the system.
  */
+/** A Marketplace listing and its seller, or null. */
+function marketListing(STATE, contentId) {
+  for (const [sellerId, list] of STATE.marketplaceLens?.listings || []) {
+    const listing = list.find((l) => l.id === contentId);
+    if (listing) return { listing, sellerId };
+  }
+  return null;
+}
+
 function removeContent(STATE, contentId, contentType, moderatorId, reason) {
   const mod = getModerationState(STATE);
 
@@ -548,6 +574,10 @@ function removeContent(STATE, contentId, contentType, moderatorId, reason) {
     restoredAt: null,
     restoredBy: null,
   });
+
+  // A listing leaves every shelf, and stays off until a moderator restores it.
+  const market = marketListing(STATE, contentId);
+  if (market) market.listing.held = reason || "Removed by a moderator";
 
   // In production: actually hide/delete the content
   // For media DTUs
@@ -572,6 +602,8 @@ function removeContent(STATE, contentId, contentType, moderatorId, reason) {
  * Restrict content visibility.
  */
 function restrictContent(STATE, contentId, contentType) {
+  const market = marketListing(STATE, contentId);
+  if (market) market.listing.held = "Restricted by a moderator";
   if (STATE._media && STATE._media.mediaDTUs.has(contentId)) {
     const dtu = STATE._media.mediaDTUs.get(contentId);
     dtu.privacy = "private";
@@ -599,7 +631,7 @@ function getContentAuthor(STATE, contentId, _contentType) {
     const dtu = STATE.dtus.get(contentId);
     return dtu.author || dtu.meta?.authorId;
   }
-  return null;
+  return marketListing(STATE, contentId)?.sellerId ?? null;
 }
 
 /**

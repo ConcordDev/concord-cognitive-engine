@@ -75,8 +75,34 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.accounts-update",
+      "name": "accounts-update"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.accounts-update-balance",
       "name": "accounts-update-balance"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.add-to-calendar",
+      "name": "add-to-calendar"
     },
     {
       "_derived": true,
@@ -220,6 +246,32 @@
       ],
       "macro_id": "finance.bills-pay",
       "name": "bills-pay"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.bills-unpay",
+      "name": "bills-unpay"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.bills-update",
+      "name": "bills-update"
     },
     {
       "_derived": true,
@@ -504,8 +556,47 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.envelopes-update",
+      "name": "envelopes-update"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.feed",
       "name": "feed"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.finance-insights",
+      "name": "finance-insights"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.fx-rates",
+      "name": "fx-rates"
     },
     {
       "_derived": true,
@@ -532,6 +623,19 @@
       ],
       "macro_id": "finance.goals-contribute",
       "name": "goals-contribute"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.goals-contribution-delete",
+      "name": "goals-contribution-delete"
     },
     {
       "_derived": true,
@@ -582,6 +686,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.goals-update",
+      "name": "goals-update"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.holdings-add",
       "name": "holdings-add"
     },
@@ -610,6 +727,19 @@
       ],
       "macro_id": "finance.holdings-remove",
       "name": "holdings-remove"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.holdings-update",
+      "name": "holdings-update"
     },
     {
       "_derived": true,
@@ -660,6 +790,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.household-budget-delete",
+      "name": "household-budget-delete"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.household-budget-spend",
       "name": "household-budget-spend"
     },
@@ -686,6 +829,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.household-delete",
+      "name": "household-delete"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.household-get",
       "name": "household-get"
     },
@@ -701,6 +857,19 @@
       ],
       "macro_id": "finance.household-remove-member",
       "name": "household-remove-member"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.household-respond",
+      "name": "household-respond"
     },
     {
       "_derived": true,
@@ -779,6 +948,32 @@
       ],
       "macro_id": "finance.lock",
       "name": "lock"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.month-review",
+      "name": "month-review"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.month-review-save",
+      "name": "month-review-save"
     },
     {
       "_derived": true,
@@ -881,8 +1076,99 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.plaid-delete-all-data",
+      "name": "plaid-delete-all-data"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.plaid-disconnect",
+      "name": "plaid-disconnect"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.plaid-exchange",
+      "name": "plaid-exchange"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.plaid-link-token",
+      "name": "plaid-link-token"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.plaid-status",
+      "name": "plaid-status"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.plaid-sync",
+      "name": "plaid-sync"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.portfolioAnalysis",
       "name": "portfolioAnalysis"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.preferences-set",
+      "name": "preferences-set"
     },
     {
       "_derived": true,
@@ -1219,6 +1505,45 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.statement-import",
+      "name": "statement-import"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.statement-list",
+      "name": "statement-list"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.statement-undo",
+      "name": "statement-undo"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.status",
       "name": "status"
     },
@@ -1247,6 +1572,19 @@
       ],
       "macro_id": "finance.subscriptions-detect",
       "name": "subscriptions-detect"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.subscriptions-mark",
+      "name": "subscriptions-mark"
     },
     {
       "_derived": true,
@@ -1362,6 +1700,32 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "finance.transactions-to-books",
+      "name": "transactions-to-books"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "finance.transactions-update",
+      "name": "transactions-update"
+    },
+    {
+      "_derived": true,
+      "domain": "finance",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "finance.vote",
       "name": "vote"
     },
@@ -1381,5 +1745,5 @@
   ],
   "domain": "finance",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 106
+  "macroCount": 134
 }

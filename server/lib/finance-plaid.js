@@ -164,9 +164,9 @@ export function mapPlaidAccount(acct, { itemLocalId, institutionName, asOf }) {
     : "checking";
   const current = Number(acct.balances?.current);
   const owed = kind === "credit" || kind === "loan" || kind === "mortgage";
-  // Card/loan "current" is what is owed; store negative so
-  // Assets − Debts = Net worth reconciles with manual records.
-  const balance = Number.isFinite(current) ? Math.round((owed ? -Math.abs(current) : current) * 100) / 100 : 0;
+  // Card/loan "current" is what is owed, so it is stored negative. An overpaid
+  // card reports a negative "current": that is money the person is owed.
+  const balance = Number.isFinite(current) ? Math.round((owed ? -current : current) * 100) / 100 || 0 : 0;
   return {
     plaidAccountId: String(acct.account_id || ""),
     plaidItemLocalId: itemLocalId,

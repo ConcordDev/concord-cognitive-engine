@@ -59,7 +59,8 @@ export function ReportButton({
         contentId,
         contentType,
         category: selectedCategory,
-        reason: reason.trim() || undefined,
+        // The server needs a few words; the chosen category says them when the box is empty.
+        reason: reason.trim().length >= 5 ? reason.trim() : `${REPORT_CATEGORIES.find((c) => c.id === selectedCategory)?.desc ?? selectedCategory} ${reason.trim()}`.trim(),
       });
       setSubmitted(true);
     } catch (e: unknown) {
