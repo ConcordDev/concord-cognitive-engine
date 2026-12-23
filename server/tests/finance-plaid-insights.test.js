@@ -50,21 +50,21 @@ function mockPlaid() {
       assert.equal(body.public_token, "public-sandbox-xyz");
       return json({ access_token: ACCESS, item_id: "item_123", request_id: "r2" });
     }
-    if (path === "/accounts/get") return json({
+    if (path === "/accounts/get") {return json({
       accounts: [
         { account_id: "plaid_acct_1", name: "TEST Checking", official_name: "TEST Checking Plus", type: "depository", subtype: "checking", mask: "6789", balances: { current: 1500.25, available: 1400, limit: null, iso_currency_code: "USD" } },
         { account_id: "plaid_acct_2", name: "TEST Card", type: "credit", subtype: "credit card", mask: "4321", balances: { current: 300, available: 4700, limit: 5000, iso_currency_code: "USD" } },
       ],
       item: { item_id: "item_123", institution_id: "ins_test" }, request_id: "r3",
-    });
+    });}
     if (path === "/transactions/sync") {
-      if (!body.cursor) return json({
+      if (!body.cursor) {return json({
         added: [
           { transaction_id: "txn_1", account_id: "plaid_acct_1", amount: 42.5, date: "2026-12-20", authorized_date: "2026-12-19", name: "TEST MARKET", merchant_name: "Test Market", pending: false, personal_finance_category: { primary: "FOOD_AND_DRINK", detailed: "FOOD_AND_DRINK_GROCERIES" }, iso_currency_code: "USD" },
           { transaction_id: "txn_p", account_id: "plaid_acct_1", amount: 15, date: "2026-12-22", name: "TESTSTREAM", pending: true, personal_finance_category: { primary: "ENTERTAINMENT" }, iso_currency_code: "USD" },
         ],
         modified: [], removed: [], next_cursor: "cursor_1", has_more: false, request_id: "r4",
-      });
+      });}
       return json({
         added: [{ transaction_id: "txn_2", account_id: "plaid_acct_1", amount: 15, date: "2026-12-23", name: "TESTSTREAM", pending: false, pending_transaction_id: "txn_p", personal_finance_category: { primary: "ENTERTAINMENT" }, iso_currency_code: "USD" }],
         modified: [], removed: [{ transaction_id: "txn_1" }], next_cursor: "cursor_2", has_more: false, request_id: "r5",
