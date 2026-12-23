@@ -1,6 +1,6 @@
 # The shelf: 83 apps
 
-Status: the owner's choice, Dec 17, 2026 · replaces the 164 count in `docs/SUPER_APPS_MERGE_MAP.md` · nothing in the code changes because of this file
+Status: the owner's choice, Dec 17, 2026 · replaces the 164 count in `docs/SUPER_APPS_MERGE_MAP.md` · the app table below is generated from `concord-frontend/lib/shell/shelf.ts`, so change apps there
 
 ## How we got here
 
@@ -20,91 +20,99 @@ So: 32 apps from the merge map + 3 splits + 21 standalone products + 14 apps tha
 
 The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into Language, Voice stays its own app.
 
-| # | App | Home lens | Plan | Walk dossier (tier) |
-|---|---|---|---|---|
-| 1 | Healthcare | `healthcare` | `docs/lens-specs/healthcare-product-sheet.md` | healthcare.md (Not ready) |
-| 2 | Mind | `mental-health` | `docs/lens-specs/mental-health-product-sheet.md` | mind.md (Not ready) |
-| 3 | Legal (Chambers) | `legal` | `docs/lens-specs/legal-product-sheet.md` | legal.md (Not ready) |
-| 4 | HR (The Punch Clock) | `hr` | `docs/lens-specs/hr-product-sheet.md` | hr.md (Not ready) |
-| 5 | Writing | `creative-writing` | `docs/lens-specs/creative-writing-product-sheet.md` | writing.md (Not ready) |
-| 6 | Trades | `trades` | `docs/lens-specs/trades-product-sheet.md` | trades.md (Not ready) |
-| 7 | Projects | `projects` | `docs/lens-specs/projects-product-sheet.md` | projects.md (Not ready) |
-| 8 | Operations | `manufacturing` | `docs/lens-specs/manufacturing-product-sheet.md` | operations.md (Not ready) |
-| 9 | Research | `research` | `docs/lens-specs/research-product-sheet.md` | research.md (Not ready) |
-| 10 | Lab | `lab` | `docs/lens-specs/lab-product-sheet.md` | lab.md (Not ready) |
-| 11 | Calendar | `calendar` | `docs/lens-specs/calendar-product-sheet.md` | calendar.md (Not ready) |
-| 12 | Messages | `message` | `docs/lens-specs/message-product-sheet.md` | messages.md (Not ready) |
-| 13 | Social | `social` | `docs/lens-specs/social-product-sheet.md` | social.md (Not ready) |
-| 14 | Home | `household` | `docs/lens-specs/household-product-sheet.md` | home.md (Not ready) |
-| 15 | Food | `food` | `docs/lens-specs/food-product-sheet.md` | food-walk.md (Not ready) |
-| 16 | Earth | `environment` | `docs/lens-specs/environment-product-sheet.md` | earth.md (Not ready) |
-| 17 | Carbon | `environment` (carbon desk) + forestry credits | `docs/lens-specs/carbon-product-sheet.md` | earth.md (Not ready) |
-| 18 | Mine | `mining` | `docs/lens-specs/mining-product-sheet.md` | earth.md (Not ready) |
-| 19 | Sky | `astronomy` | `docs/lens-specs/astronomy-product-sheet.md` | sky.md (Not ready) |
-| 20 | Engineering | `engineering` | `docs/lens-specs/engineering-product-sheet.md` | engineering.md (Not ready) |
-| 21 | Language | `linguistics` | `docs/lens-specs/linguistics-product-sheet.md` | language.md (Not ready) |
-| 22 | Council | `council` | `docs/lens-specs/council-product-sheet.md` | council.md (Not ready) |
-| 23 | Analytics | `analytics` | `docs/lens-specs/analytics-product-sheet.md` | analytics-walk.md (Not ready) |
-| 24 | Restaurant | `food` (kitchen and listing parts) | `docs/lens-specs/restaurant-product-sheet.md` | not yet |
-| 25 | Productivity | `productivity` | `docs/lens-specs/productivity-product-sheet.md` | not yet |
-| 26 | Docs | `docs` | `docs/lens-specs/docs-product-sheet.md` | not yet |
-| 27 | Daily | `daily` | `docs/lens-specs/daily-product-sheet.md` | not yet |
-| 28 | Fitness | `fitness` | `docs/lens-specs/fitness-product-sheet.md` | not yet |
-| 29 | Travel | `travel` | `docs/lens-specs/travel-product-sheet.md` | not yet |
-| 30 | Atlas | `atlas` | `docs/lens-specs/atlas-product-sheet.md` | not yet |
-| 31 | Whiteboard | `whiteboard` | `docs/lens-specs/whiteboard-product-sheet.md` | not yet |
-| 32 | Sports | `sports` | `docs/lens-specs/sports-product-sheet.md` | not yet |
-| 33 | Fashion | `fashion` | `docs/lens-specs/fashion-product-sheet.md` | not yet |
-| 34 | Agents | `agents` | `docs/lens-specs/agents-product-sheet.md` | not yet |
-| 35 | Game Design | `game-design` | `docs/lens-specs/game-design-product-sheet.md` | not yet |
-| 36 | Mind of Concord | `cognition` | `docs/lens-specs/cognition-product-sheet.md` | not yet |
-| 37 | Chat (The Notebook) | `chat` | identity shipped | not yet |
-| 38 | Darkroom | `photos` | identity shipped | not yet |
-| 39 | Code (Proof) | `code` | identity shipped; code-folds.md | not yet |
-| 40 | Education (The Reading Room) | `education` | identity shipped; education-folds.md | not yet |
-| 41 | Graph (The Star Chart) | `graph` | identity shipped; graph-folds.md | not yet |
-| 42 | Film Studios (The Production Office) | `film-studios` | identity shipped; film-studios-folds.md | not yet |
-| 43 | Art (The Atelier) | `art` | identity shipped; art-folds.md | not yet |
-| 44 | Events | `events` | `docs/lens-specs/events-product-sheet.md` | not yet |
-| 45 | Voice | `voice` | `docs/lens-specs/voice-product-sheet.md` | not yet |
-| 46 | Creator | `creator` | `docs/lens-specs/creator-product-sheet.md` | not yet |
-| 47 | Marketing | `marketing` | `docs/lens-specs/marketing-product-sheet.md` | not yet |
-| 48 | Automotive | `automotive` | `docs/lens-specs/automotive-product-sheet.md` | not yet |
-| 49 | App Maker | `app-maker` | `docs/lens-specs/app-maker-product-sheet.md` | not yet |
-| 50 | Database | `database` | to come; database-folds.md | not yet |
-| 51 | Security | `security` | to come; security-folds.md | not yet |
-| 52 | Government | `government` | to come; government-folds.md | not yet |
-| 53 | Nonprofit | `nonprofit` | to come | not yet |
-| 54 | Agriculture | `agriculture` | to come | not yet |
-| 55 | Aviation | `aviation` | to come | not yet |
-| 56 | Public Safety | `law-enforcement` (takes in emergency-services) | to come | not yet |
-| 57 | Defense | `defense` | to come | not yet |
-| 58 | Eco | `eco` | to come | not yet |
-| 59 | Sim | `sim` (takes in worldmodel) | to come | not yet |
-| 60 | Experience | `experience` | to come | not yet |
-| 61 | History | `history` | to come | not yet |
-| 62 | AR | `ar` | to come | not yet |
-| 63 | Observe | `observe` | to come | not yet |
-| 64 | Board (The Cork Wall) | `board` | identity shipped | not yet |
-| 65 | Music (Liner Notes) | `music` | identity shipped | not yet |
-| 66 | News (The Situation Room) | `news` | identity shipped | not yet |
-| 67 | Podcast (The Transcript Page) | `podcast` | identity shipped | not yet |
-| 68 | Retail (The Stall) | `retail` | identity shipped | not yet |
-| 69 | Studio (The Booth) | `studio` | identity shipped | not yet |
-| 70 | Animation (The Light Table) | `animation` | identity shipped | not yet |
-| 71 | DTUs (The Binder) | `dtus` | identity shipped | not yet |
-| 72 | Conkay | `conkay` | identity shipped | not yet |
-| 73 | Concordia | `world` | to come; world-folds.md | not yet |
-| 74 | Finance | `finance` | waits on money work | not yet |
-| 75 | Accounting | `accounting` | waits on money work | not yet |
-| 76 | Insurance | `insurance` | waits on money work | not yet |
-| 77 | Real estate | `realestate` | waits on money work | not yet |
-| 78 | Auction House | `market` | waits on money work | not yet |
-| 79 | Marketplace | `marketplace` | waits on money work | not yet |
-| 80 | Crypto | `crypto` | waits on money work | not yet |
-| 81 | Bounties | `bounties` | waits on money work | not yet |
-| 82 | Vault | `vault` | skipped by the owner | not yet |
-| 83 | Telecom | `telecommunications` | to come (walk findings in `docs/lens-dossiers/engineering.md`) | walked inside Engineering (Not ready) |
+<!-- shelf:start (generated from concord-frontend/lib/shell/shelf.ts; run node scripts/generate-shelf-doc.mjs) -->
+
+| # | App | Home lens | Category | Older pages inside it | Plan | Walk dossier (tier) |
+|---|---|---|---|---|---|---|
+| 1 | Healthcare | `healthcare` | Health | `pharmacy`, `veterinary` | `docs/lens-specs/healthcare-product-sheet.md` | healthcare.md (Not ready) |
+| 2 | Mind | `mental-health` | Health | `meditation`, `mind`, `wellness` | `docs/lens-specs/mental-health-product-sheet.md` | mind.md (Not ready) |
+| 3 | Legal (Chambers) | `legal` | Work | `disputes`, `ethics`, `law`, `tools` | `docs/lens-specs/legal-product-sheet.md` | legal.md (Not ready) |
+| 4 | HR (The Punch Clock) | `hr` | Work | `organ`, `strategic-adds` | `docs/lens-specs/hr-product-sheet.md` | hr.md (Not ready) |
+| 5 | Writing | `creative-writing` | Create | `literary`, `poetry` | `docs/lens-specs/creative-writing-product-sheet.md` | writing.md (Not ready) |
+| 6 | Trades | `trades` | Work | `carpentry`, `construction`, `electrical`, `hvac`, `landscaping`, `masonry`, `plumbing`, `welding` | `docs/lens-specs/trades-product-sheet.md` | trades.md (Not ready) |
+| 7 | Projects | `projects` | Work | `consulting`, `services`, `suffering` | `docs/lens-specs/projects-product-sheet.md` | projects.md (Not ready) |
+| 8 | Operations | `manufacturing` | Work | `logistics`, `supplychain` | `docs/lens-specs/manufacturing-product-sheet.md` | operations.md (Not ready) |
+| 9 | Research | `research` | Learn and explore | `commonsense`, `debate`, `grounding`, `inference`, `paper`, `philosophy`, `reasoning` | `docs/lens-specs/research-product-sheet.md` | research.md (Not ready) |
+| 10 | Lab | `lab` | Learn and explore | `bio`, `chem`, `frontier`, `materials`, `math`, `neuro`, `physics`, `quantum`, `science` | `docs/lens-specs/lab-product-sheet.md` | lab.md (Not ready) |
+| 11 | Calendar | `calendar` | Everyday | `timeline` | `docs/lens-specs/calendar-product-sheet.md` | calendar.md (Not ready) |
+| 12 | Messages | `message` | Talk and meet | `anon`, `mail` | `docs/lens-specs/message-product-sheet.md` | messages.md (Not ready) |
+| 13 | Social | `social` | Talk and meet | `answers`, `artistry`, `feed`, `forum`, `thread` | `docs/lens-specs/social-product-sheet.md` | social.md (Not ready) |
+| 14 | Home | `household` | Everyday | `diy`, `energy`, `home-improvement`, `maker`, `parenting`, `pets` | `docs/lens-specs/household-product-sheet.md` | home.md (Not ready) |
+| 15 | Food | `food` | Everyday | `cooking` | `docs/lens-specs/food-product-sheet.md` | food-walk.md (Not ready) |
+| 16 | Earth | `environment` | Learn and explore | `desert`, `forestry`, `geology`, `ocean` | `docs/lens-specs/environment-product-sheet.md` | earth.md (Not ready) |
+| 17 | Carbon | `carbon`, inside `environment` until its own page ships | Work | none | `docs/lens-specs/carbon-product-sheet.md` | earth.md (Not ready) |
+| 18 | Mine | `mining` | Work | none | `docs/lens-specs/mining-product-sheet.md` | earth.md (Not ready) |
+| 19 | Sky | `astronomy` | Learn and explore | `space` | `docs/lens-specs/astronomy-product-sheet.md` | sky.md (Not ready) |
+| 20 | Engineering | `engineering` | Build and analyse | `robotics` | `docs/lens-specs/engineering-product-sheet.md` | engineering.md (Not ready) |
+| 21 | Language | `linguistics` | Learn and explore | `srs`, `translation` | `docs/lens-specs/linguistics-product-sheet.md` | language.md (Not ready) |
+| 22 | Council | `council` | Talk and meet | `alliance`, `vote` | `docs/lens-specs/council-product-sheet.md` | council.md (Not ready) |
+| 23 | Analytics | `analytics` | Build and analyse | `global`, `hypothesis`, `ml`, `temporal` | `docs/lens-specs/analytics-product-sheet.md` | analytics-walk.md (Not ready) |
+| 24 | Restaurant | `restaurant`, inside `food` until its own page ships | Work | none | `docs/lens-specs/restaurant-product-sheet.md` | not yet |
+| 25 | Productivity | `productivity` | Everyday | `attention`, `goals` | `docs/lens-specs/productivity-product-sheet.md` | not yet |
+| 26 | Docs | `docs` | Work | `collab` | `docs/lens-specs/docs-product-sheet.md` | not yet |
+| 27 | Daily | `daily` | Everyday | `cognitive-replay`, `reflection`, `self` | `docs/lens-specs/daily-product-sheet.md` | not yet |
+| 28 | Fitness | `fitness` | Health | none | `docs/lens-specs/fitness-product-sheet.md` | not yet |
+| 29 | Travel | `travel` | Everyday | none | `docs/lens-specs/travel-product-sheet.md` | not yet |
+| 30 | Atlas | `atlas` | Everyday | none | `docs/lens-specs/atlas-product-sheet.md` | not yet |
+| 31 | Whiteboard | `whiteboard` | Create | none | `docs/lens-specs/whiteboard-product-sheet.md` | not yet |
+| 32 | Sports | `sports` | Play | none | `docs/lens-specs/sports-product-sheet.md` | not yet |
+| 33 | Fashion | `fashion` | Everyday | none | `docs/lens-specs/fashion-product-sheet.md` | not yet |
+| 34 | Agents | `agents` | Talk and meet | `personas` | `docs/lens-specs/agents-product-sheet.md` | not yet |
+| 35 | Game Design | `game-design` | Create | none | `docs/lens-specs/game-design-product-sheet.md` | not yet |
+| 36 | Mind of Concord | `cognition` | Learn and explore | `affect`, `cri`, `dreams`, `genesis`, `metacognition`, `metalearning`, `resonance`, `root`, `understanding` | `docs/lens-specs/cognition-product-sheet.md` | not yet |
+| 37 | Chat (The Notebook) | `chat` | Talk and meet | `expert-mode` | identity shipped | not yet |
+| 38 | Darkroom | `photos` | Create | `gallery`, `photography` | identity shipped | not yet |
+| 39 | Code (Proof) | `code` | Build and analyse | `code-quality`, `dx-platform`, `fork`, `legacy`, `repos` | identity shipped; code-folds.md | not yet |
+| 40 | Education (The Reading Room) | `education` | Learn and explore | `classroom`, `mentorship` | identity shipped; education-folds.md | not yet |
+| 41 | Graph (The Star Chart) | `graph` | Learn and explore | `entity` | identity shipped; graph-folds.md | not yet |
+| 42 | Film Studios (The Production Office) | `film-studios` | Create | `creative` | identity shipped; film-studios-folds.md | not yet |
+| 43 | Art (The Atelier) | `art` | Create | `fractal` | identity shipped; art-folds.md | not yet |
+| 44 | Events | `events` | Talk and meet | none | `docs/lens-specs/events-product-sheet.md` | not yet |
+| 45 | Voice | `voice` | Talk and meet | none | `docs/lens-specs/voice-product-sheet.md` | not yet |
+| 46 | Creator | `creator` | Create | none | `docs/lens-specs/creator-product-sheet.md` | not yet |
+| 47 | Marketing | `marketing` | Work | none | `docs/lens-specs/marketing-product-sheet.md` | not yet |
+| 48 | Automotive | `automotive` | Everyday | none | `docs/lens-specs/automotive-product-sheet.md` | not yet |
+| 49 | App Maker | `app-maker` | Build and analyse | `custom`, `forge` | `docs/lens-specs/app-maker-product-sheet.md` | not yet |
+| 50 | Database | `database` | Build and analyse | `schema` | to come; database-folds.md | not yet |
+| 51 | Security | `security` | Build and analyse | `sentinel` | to come; security-folds.md | not yet |
+| 52 | Government | `government` | Public service | `urban-planning` | to come; government-folds.md | not yet |
+| 53 | Nonprofit | `nonprofit` | Work | none | to come | not yet |
+| 54 | Agriculture | `agriculture` | Work | none | to come | not yet |
+| 55 | Aviation | `aviation` | Public service | none | to come | not yet |
+| 56 | Public Safety | `law-enforcement` | Public service | `emergency-services` | to come | not yet |
+| 57 | Defense | `defense` | Public service | none | to come | not yet |
+| 58 | Eco | `eco` | Everyday | none | to come | not yet |
+| 59 | Sim | `sim` | Build and analyse | `worldmodel` | to come | not yet |
+| 60 | Experience | `experience` | Build and analyse | none | to come | not yet |
+| 61 | History | `history` | Learn and explore | none | to come | not yet |
+| 62 | AR | `ar` | Create | none | to come | not yet |
+| 63 | Observe | `observe` | Build and analyse | none | to come | not yet |
+| 64 | Board (The Cork Wall) | `board` | Create | none | identity shipped | not yet |
+| 65 | Music (Liner Notes) | `music` | Create | none | identity shipped | not yet |
+| 66 | News (The Situation Room) | `news` | Learn and explore | none | identity shipped | not yet |
+| 67 | Podcast (The Transcript Page) | `podcast` | Create | none | identity shipped | not yet |
+| 68 | Retail (The Stall) | `retail` | Work | none | identity shipped | not yet |
+| 69 | Studio (The Booth) | `studio` | Create | none | identity shipped | not yet |
+| 70 | Animation (The Light Table) | `animation` | Create | none | identity shipped | not yet |
+| 71 | DTUs (The Binder) | `dtus` | Learn and explore | none | identity shipped | not yet |
+| 72 | ConKay | `conkay` | Build and analyse | none | identity shipped | not yet |
+| 73 | Concordia | `world` | Play | `achievements`, `black-market`, `careers`, `civic-bonds`, `codex`, `concord-link-frontier`, `courtship`, `crafting`, `creatures`, `crisis-ops`, `deities`, `detective`, `expedition-journal`, `fishing`, `forecast`, `foundry`, `game`, `garage`, `ghost-tracker`, `goddess`, `kingdoms`, `lfg`, `move-builder`, `narrative-walk`, `questmarket`, `quests`, `sandbox`, `society`, `spectate`, `sub-worlds`, `tournaments`, `training-room`, `world-creator` | to come; world-folds.md | not yet |
+| 74 | Finance | `finance` | Money | `billing`, `markets`, `staking`, `wallet` | waits on money work | not yet |
+| 75 | Accounting | `accounting` | Money | `ledger` | waits on money work | not yet |
+| 76 | Insurance | `insurance` | Money | `death-insurance`, `inheritance` | waits on money work | not yet |
+| 77 | Real estate | `realestate` | Money | `housing` | waits on money work | not yet |
+| 78 | Auction House | `market` | Money | `auction` | waits on money work | not yet |
+| 79 | Marketplace | `marketplace` | Money | `sponsorship` | waits on money work | not yet |
+| 80 | Crypto | `crypto` | Money | none | waits on money work | not yet |
+| 81 | Bounties | `bounties` | Money | none | waits on money work | not yet |
+| 82 | Vault | `vault` | Learn and explore | none | skipped by the owner | not yet |
+| 83 | Telecom | `telecommunications` | Public service | none | to come (walk findings in `docs/lens-dossiers/engineering.md`) | walked inside Engineering (Not ready) |
+
+**Account and data pages (20), not apps:** `admin`, `all`, `announcements`, `audit`, `byo-keys`, `event-timeline`, `export`, `federation`, `import`, `ingest`, `integrations`, `offline`, `ops`, `plugins`, `privacy`, `saved`, `sessions`, `settings`, `sync`, `transfer`.
+
+**Operator screens (17), not apps:** `bridge`, `command-center`, `debug`, `invariant`, `lattice`, `lock`, `mesh`, `meta`, `ops-telemetry`, `platform`, `psyops`, `queue`, `repair-telemetry`, `system`, `tick`, `ux-suite`, `world-observatory`.
+
+<!-- shelf:end -->
 
 Plans named `<parent>-folds.md` list every useful capability of each lens that folds into that app and where it lives in the app's navigation. Apps with a product sheet carry the same list in a "Folded lenses" section.
 
