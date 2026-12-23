@@ -68,7 +68,7 @@ export function CounterApp({ initialRoom = 'tonight', footer }: { initialRoom?: 
   const meta = COUNTER_ROOMS.find((r) => r.id === room)!;
   const today = useMemo(() => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), []);
   const tiles = (where: 'top' | 'bar') => (
-    <nav className={where === 'top' ? 'ct-rooms' : 'ct-tabbar'} aria-label={where === 'top' ? 'Kitchen rooms' : 'Kitchen rooms (phone)'}>
+    <nav data-lens-tabbar={where === 'top' ? undefined : ''} className={where === 'top' ? 'ct-rooms' : 'ct-tabbar'} aria-label={where === 'top' ? 'Kitchen rooms' : 'Kitchen rooms (phone)'}>
       {COUNTER_ROOMS.map((r) => {
         const Icon = r.icon;
         return (
