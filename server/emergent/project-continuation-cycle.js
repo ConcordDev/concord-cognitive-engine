@@ -29,10 +29,10 @@
 
 import { runProjectContinuationPass } from "../lib/project-continuation-initiative.js";
 
-export function runProjectContinuationCycle({ db, io } = {}) {
+export function runProjectContinuationCycle({ db, emit } = {}) {
   if (!db) return { ok: true, reason: "no_db", evaluated: 0, proposed: 0 };
   try {
-    return runProjectContinuationPass(db, { io });
+    return runProjectContinuationPass(db, { emit });
   } catch (err) {
     return { ok: true, reason: `error:${err?.message || "unknown"}`, evaluated: 0, proposed: 0 };
   }

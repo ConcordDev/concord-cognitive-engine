@@ -23,8 +23,8 @@
  *   POST /api/initiative/double-text    — Generate a double text
  */
 
+import { announceInitiative, createInitiativeEngine } from "../lib/initiative-engine.js";
 import { asyncHandler } from "../lib/async-handler.js";
-import { createInitiativeEngine } from "../lib/initiative-engine.js";
 
 /**
  * Extract userId from the request using multiple fallbacks.
@@ -168,23 +168,7 @@ export default function registerInitiativeRoutes(app, deps) {
         metadata: context || {},
       });
 
-      // Broadcast via WebSocket so the frontend can display it in real time
-      try {
-        const emit = globalThis.realtimeEmit;
-        if (typeof emit === "function") {
-          emit("initiative:new", {
-            id: initiative.id,
-            triggerType: initiative.triggerType,
-            message: initiative.message,
-            priority: initiative.priority,
-            score: initiative.score,
-            status: initiative.status,
-            channel: initiative.channel,
-            metadata: initiative.metadata,
-            createdAt: initiative.createdAt,
-          });
-        }
-      } catch (_e) { /* best-effort broadcast */ }
+      announceInitiative(initiative);
     }
 
     res.json({
@@ -197,9 +181,9 @@ export default function registerInitiativeRoutes(app, deps) {
   // ── POST /api/initiative/:id/dismiss ─────────────────────────────────
   // Dismiss an initiative
 
-  app.post("/api/initiative/:id/dismiss", asyncHandler(async (req, res) => {
+  app.post("/api/initiative/:id/dismiss", _auth, asyncHandler(async (req, res) => {
     const initiativeId = req.params.id;
-    const result = engine.dismissInitiative(initiativeId);
+    const result = engine.dismissInitiative(initiativeId, _getUserId(req));
 
     res.json({ ok: true, ...result });
   }));
@@ -207,9 +191,9 @@ export default function registerInitiativeRoutes(app, deps) {
   // ── POST /api/initiative/:id/read ────────────────────────────────────
   // Mark initiative as read
 
-  app.post("/api/initiative/:id/read", asyncHandler(async (req, res) => {
+  app.post("/api/initiative/:id/read", _auth, asyncHandler(async (req, res) => {
     const initiativeId = req.params.id;
-    const result = engine.markRead(initiativeId);
+    const result = engine.markRead(initiativeId, _getUserId(req));
 
     res.json({ ok: true, ...result });
   }));
@@ -217,9 +201,9 @@ export default function registerInitiativeRoutes(app, deps) {
   // ── POST /api/initiative/:id/respond ─────────────────────────────────
   // Mark initiative as responded (user engaged)
 
-  app.post("/api/initiative/:id/respond", asyncHandler(async (req, res) => {
+  app.post("/api/initiative/:id/respond", _auth, asyncHandler(async (req, res) => {
     const initiativeId = req.params.id;
-    const result = engine.markResponded(initiativeId);
+    const result = engine.markResponded(initiativeId, _getUserId(req));
 
     res.json({ ok: true, ...result });
   }));
