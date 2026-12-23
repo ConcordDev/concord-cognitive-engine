@@ -10,6 +10,7 @@ import path from "node:path";
 import test, { beforeEach } from "node:test";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
+import express from "express";
 
 import registerPrinterActions from "../domains/printers.js";
 import { approvalCard, askFirst } from "../lib/ask-first.js";
@@ -17,8 +18,9 @@ import { classifyLensActionRisk } from "../lib/mcp-hermes-identity.js";
 import { checkBuild, saveBuild } from "../lib/conkay/build/index.js";
 import { _resetPrintJobsForTests } from "../lib/concord-local/printing.js";
 import { approvalKindAllowed, effectivePolicy, setPolicy } from "../lib/concord-local/policy.js";
-import { createApproval, decideApproval, listApprovals, pollApproval } from "../lib/concord-local/approvals.js";
-import { _resetTier2RegistryForTests, claimPairing, heartbeat, poll, sanitizeDeviceRecord, sanitizePrinters, serializeDevices, startPairing, submitResult } from "../lib/concord-local/tier2-registry.js";
+import { listApprovals } from "../lib/concord-local/approvals.js";
+import { _resetTier2RegistryForTests, sanitizeDeviceRecord, sanitizePrinters, serializeDevices, startPairing } from "../lib/concord-local/tier2-registry.js";
+import { mountConcordLocal } from "../routes/concord-local.js";
 import { up as migrate518 } from "../migrations/518_conkay_builds.js";
 import { pairDevice } from "../../tools/concord-local/lib/client.mjs";
 import { createDaemon } from "../../tools/concord-local/lib/daemon.mjs";
@@ -43,26 +45,21 @@ async function until(fn, ms = 10_000) {
   }
 }
 
-/** The device half of routes/concord-local.js. */
+/** The real routes, as the person's computer meets them. */
 async function deviceServer() {
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, "http://x"), chunks = [];
-    for await (const c of req) chunks.push(c);
-    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : {};
-    const auth = { deviceId: req.headers["x-device-id"], deviceToken: String(req.headers.authorization || "").replace(/^Bearer /, "") };
-    const wait = Number(url.searchParams.get("wait") || 0), one = /^\/api\/local\/device\/approvals\/([^/]+)$/.exec(url.pathname)?.[1];
-    const out = url.pathname === "/api/local/pair/claim" ? claimPairing(body)
-      : url.pathname === "/api/local/device/heartbeat" ? heartbeat({ ...auth, ...body })
-        : url.pathname === "/api/local/device/poll" ? await poll({ ...auth, waitMs: wait })
-          : url.pathname === "/api/local/device/result" ? submitResult({ ...auth, ...body })
-            : url.pathname === "/api/local/device/approvals" ? createApproval({ ...auth, ...body })
-              : one ? await pollApproval({ ...auth, approvalId: one, waitMs: wait }) : { ok: false, status: 404 };
-    res.writeHead(out.status > 99 ? out.status : 200, { "content-type": "application/json" });
-    res.end(JSON.stringify(out.approval && out.ok && req.method === "POST" ? { ...out, id: out.approval.id } : out));
-  });
+  const app = express();
+  app.use(express.json({ limit: "50mb" }));
+  mountConcordLocal(app, { requireAuth: () => (req, _res, next) => { req.user = { id: "maker" }; next(); } });
+  const server = http.createServer(app);
   await new Promise((r) => { server.listen(0, "127.0.0.1", r); });
-  return { url: `http://127.0.0.1:${server.address().port}`, close: () => { server.closeAllConnections(); server.close(); } };
+  const url = `http://127.0.0.1:${server.address().port}`;
+  return { url, close: () => { server.closeAllConnections(); server.close(); } };
 }
+/** The person's yes or no, over the web as their browser sends it. */
+const decide = async (url, id, decision) => {
+  const r = await fetch(`${url}/api/local/approvals/${id}/decide`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision, via: "web" }) });
+  assert.equal(r.status, 200, await r.text());
+};
 
 const part = (id, name, material, size) => ({ id, kind: "Part", name, material, position: { x: id === "A" ? 0 : "200 mm", y: 0, z: 0 }, geometry: { shape: "box", length: size[0], width: size[1], height: size[2] } });
 async function design(nodes, userId) {
@@ -89,11 +86,11 @@ async function shop(t, { nodes = CLIP, bed = "220x220x250" } = {}) {
   const act = (action, input = {}, userId = "maker") => actions.get(`printers.${action}`)({ db, actor: { userId } }, { data: {} }, input);
   await until(async () => (await act("list")).result.printers[0]);
   const waiting = () => until(() => listApprovals({ userId: "maker" }).approvals.find((a) => a.status === "pending"));
-  return { mock, printer, act, buildId: id, waiting, dir };
+  return { mock, printer, act, buildId: id, waiting, url: server.url };
 }
 
 test("design → approval on the person's account → printing → stop, with the printer's own words at each step", async (t) => {
-  const { mock, printer, act, buildId, waiting } = await shop(t);
+  const { mock, printer, act, buildId, waiting, url } = await shop(t);
   const [listed] = (await act("list")).result.printers;
   assert.deepEqual([listed.name, listed.reachable, listed.tested, listed.materials], ["Voron", true, false, ["PLA"]]);
   assert.ok(!JSON.stringify(listed).includes("127.0.0.1"), "the server is never told the address");
@@ -111,7 +108,7 @@ test("design → approval on the person's account → printing → stop, with th
   assert.equal((await act("status", { printerId: printer.id })).result.status.state, "idle");
   assert.equal(mock.stored, null);
 
-  assert.equal(decideApproval({ userId: "maker", approvalId: ask.id, decision: "approved", via: "web" }).ok, true);
+  await decide(url, ask.id, "approved");
   const job = await until(async () => (await act("jobs")).result.jobs.find((j) => j.state !== "waiting"));
   assert.deepEqual([job.state, job.time, job.grams], ["sent", "42m 30s", 12.4]);
   assert.match(job.message, /Voron is printing "clip"/);
@@ -125,9 +122,9 @@ test("design → approval on the person's account → printing → stop, with th
 });
 
 test("a no reaches the job, and nothing was sent to the printer", async (t) => {
-  const { mock, printer, act, buildId, waiting } = await shop(t);
+  const { mock, printer, act, buildId, waiting, url } = await shop(t);
   await act("print", { printerId: printer.id, buildId, part: "clip", material: "pla" });
-  decideApproval({ userId: "maker", approvalId: (await waiting()).id, decision: "rejected", via: "phone" });
+  await decide(url, (await waiting()).id, "rejected");
   const job = await until(async () => (await act("jobs")).result.jobs.find((j) => j.state !== "waiting"));
   assert.equal(job.state, "refused");
   assert.deepEqual([mock.stored, mock.commands], [null, []]);

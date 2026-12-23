@@ -43,20 +43,20 @@ function Setup() {
       <p className="mt-1.5">A small program on your computer, Concord Local, sends parts to your printer. Your printer&apos;s code stays on your computer, and nothing prints until you say yes.</p>
       <ol className="mt-1.5 list-decimal space-y-1 pl-5">
         <li>Connect your computer in <Link href="/settings/local" className="text-[color:var(--ws-arc)] underline underline-offset-2">Settings, Local files</Link>.</li>
-        <li>There, add your printer: <code className="ws-num break-all text-[color:var(--ws-text)]">concord-local printer add</code>. It lists the printers it knows: FlashForge, Prusa, Klipper and OctoPrint.</li>
-        <li>Point it at your slicer and the settings you use for each material: <code className="ws-num break-all text-[color:var(--ws-text)]">concord-local printer slicer</code>, then <code className="ws-num break-all text-[color:var(--ws-text)]">printer material</code>.</li>
+        <li>There, add your printer: <code className="ws-num break-words text-[color:var(--ws-text)]">concord-local printer add</code>. It lists the printers it knows: FlashForge, Prusa, Klipper and OctoPrint.</li>
+        <li>Point it at your slicer and the settings you use for each material: <code className="ws-num break-words text-[color:var(--ws-text)]">concord-local printer slicer</code>, then <code className="ws-num break-words text-[color:var(--ws-text)]">printer material</code>.</li>
       </ol>
       <p className="mt-1.5 text-[color:var(--ws-faint)]">Any other printer: use Download everything and open the STL file in your slicer.</p>
     </details>
   );
 }
 
-function Ask({ approval, onDone }: { approval: PendingApproval; onDone: () => void }) {
+function Ask({ approval, onDone }: { approval: PendingApproval; onDone: (decision: 'approved' | 'rejected') => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const say = async (decision: 'approved' | 'rejected') => {
     setBusy(true); setError('');
-    try { await decideApproval(request, approval.id, decision); onDone(); } catch (e) { setError(e instanceof Error ? e.message : 'That did not go through. Try again.'); setBusy(false); }
+    try { await decideApproval(request, approval.id, decision); onDone(decision); } catch (e) { setError(e instanceof Error ? e.message : 'That did not go through. Try again.'); setBusy(false); }
   };
   return (
     <div className="mt-2 rounded-md border border-[color:var(--ws-arc)] p-2" role="alertdialog" aria-label="Start this print?" data-testid="print-ask">
@@ -111,6 +111,7 @@ export function PrintIt({ buildId }: { buildId: string }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [ask, setAsk] = useState<PendingApproval | null>(null);
+  const [saidYes, setSaidYes] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; anyway?: boolean } | null>(null);
 
@@ -165,7 +166,7 @@ export function PrintIt({ buildId }: { buildId: string }) {
   }, [waiting, active, read, job?.id, printerId]);
 
   const run = async (fn: () => Promise<void>) => {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setSaidYes(false);
     try { await fn(); } catch (e) { setError({ text: e instanceof Error ? e.message : 'That did not work. Try again.', anyway: e instanceof Refused && e.code === 'other_material' }); }
     setBusy(false);
   };
@@ -204,8 +205,8 @@ export function PrintIt({ buildId }: { buildId: string }) {
       {printer?.reachable && !printer.materials.length ? <p className="mt-1">Set up its slicer on {printer.computer} to print from here.</p> : null}
       {printer && !printer.tested ? <p className="mt-1 text-[10.5px] text-[color:var(--ws-faint)]">This kind of printer has not been tried on a real one yet. Stay with the first print.</p> : null}
       {part && part.qty > 1 ? <p className="mt-1 text-[10.5px] text-[color:var(--ws-faint)]">Prints one at a time.</p> : null}
-      {waiting && !ask ? <p className="mt-1.5" role="status">{printer?.computer} is preparing the print. It will ask you before it starts.</p> : null}
-      {waiting && ask ? <Ask approval={ask} onDone={() => setAsk(null)} /> : null}
+      {waiting && !ask ? <p className="mt-1.5" role="status">{saidYes ? `Sending it to ${printer?.name}…` : `${printer?.computer} is preparing the print. It will ask you before it starts.`}</p> : null}
+      {waiting && ask ? <Ask approval={ask} onDone={(d) => { setAsk(null); setSaidYes(d === 'approved'); }} /> : null}
       {job?.state === 'check' && job.message ? <p className="mt-1.5 text-[color:var(--ws-amber)]" role="status">{job.message}</p> : null}
       {error ? <div className="mt-1.5"><p role="alert" className="text-[color:var(--ws-amber)]">{error.text}</p>{error.anyway ? <button type="button" className={`${quiet} mt-1`} onClick={() => void send(true)}>Print it in {material} anyway</button> : null}</div> : null}
       {printer && status ? <Watch printer={printer} status={status} onAct={(a) => void control(a)} busy={busy || waiting} /> : null}

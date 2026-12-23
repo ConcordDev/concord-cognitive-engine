@@ -49,6 +49,7 @@ describe('PrintIt', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yes, start' }));
     await pass(50);
     expect(decideApproval.mock.calls[0].slice(1)).toEqual(['a1', 'approved']);
+    expect(screen.queryByText(/It will ask you/)).toBeNull();
 
     fetchApprovals.mockResolvedValue([]);
     world.jobs = [{ ...world.jobs[0], state: 'sent' }]; world.status = printing;

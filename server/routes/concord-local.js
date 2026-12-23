@@ -101,8 +101,11 @@ import {
 } from "../lib/concord-local/classroom-local.js";
 
 function send(res, envelope) {
+  // A failure's `status` is its HTTP code. On success it is part of the answer
+  // ("approved"), and the paired computer waits for it.
+  if (envelope.ok) return res.status(200).json(envelope);
   const { status, ...body } = envelope;
-  return res.status(envelope.ok ? 200 : status || 400).json(body);
+  return res.status(status || 400).json(body);
 }
 const userIdOf = (req) => req.user?.id || req.user?.userId || null;
 function deviceAuthOf(req) {

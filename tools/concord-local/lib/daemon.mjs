@@ -184,7 +184,7 @@ export function createDaemon({
         }
         return { unavailable: `approval queue: ${err.message}` };
       }
-      const serverApprovalId = created?.id ?? created?.approvalId;
+      const serverApprovalId = created?.id ?? created?.approvalId ?? created?.approval?.id;
       if (!serverApprovalId) return { unavailable: 'approval queue: no approval id returned' };
       queue.serverApprovalId = serverApprovalId;
       while (Date.now() < deadlineMs) {
@@ -195,13 +195,14 @@ export function createDaemon({
         } catch (err) {
           return { unavailable: `approval poll: ${err.message}` };
         }
-        if (polled?.status === 'approved') {
+        const status = polled?.status ?? polled?.approval?.status;
+        if (status === 'approved') {
           if (polled.token) return { token: polled.token, serverApprovalId };
           return { unavailable: polled.tokenNote ?? 'approved_without_token' };
         }
-        if (polled?.status === 'rejected') return { rejected: true, serverApprovalId };
-        if (polled?.status === 'expired' || polled?.status === 'consumed') {
-          return { unavailable: `approval_${polled.status}` };
+        if (status === 'rejected') return { rejected: true, serverApprovalId };
+        if (status === 'expired' || status === 'consumed') {
+          return { unavailable: `approval_${status}` };
         }
       }
       return { unavailable: 'approval_queue_timeout' };
