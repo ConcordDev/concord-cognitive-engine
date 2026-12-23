@@ -20,6 +20,8 @@ test("semantic candidates stay inside the allowed set and outages preserve lexic
 for (const [goal, first, recipe] of [
   ["convert 2 kN to N", "list_recipes", "unit_conversion"],
   ["check column buckling", "list_recipes", "column_buckling"],
+  ["Size a column for 100 kN", "list_recipes", "column_buckling"],
+  ["size a steel column 3 m tall", "list_recipes", "column_buckling"],
   ["size a footbridge beam", "list_recipes", "beam_sizing"],
   ["compare steel and aluminum", "list_recipes", "material_compare"],
   ["calculate heat conduction through a wall", "list_recipes", "wall_conduction"],
@@ -39,6 +41,12 @@ for (const [goal, first, recipe] of [
     if (recipe) assert.ok(menu.includes("run_recipe"));
   });
 }
+test("ambiguous everyday subjects do not select an engineering calculation", () => {
+  for (const goal of ["Evaluate my column for the newspaper", "Check my steel order status",
+    "calculate units sold", "calculate the average of a spreadsheet column", "size a beam and a column"]) {
+    assert.equal(recipeForGoal(goal), null, goal);
+  }
+});
 test("a narrow agent sees allowed tools before menu truncation", async () => {
   const r = await buildToolMenu({ goal: "search the web for cats", profile: "local-2b", allowTools: ["export_dtu"] });
   assert.deepEqual(ids(r), ["export_dtu"]);

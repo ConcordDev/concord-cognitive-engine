@@ -59,7 +59,10 @@ binds canonical conversions such as `convert 125.5kN to N` without a model.
 Other recipe calls can request missing fields and resume with the user's reply.
 `verify_failed` in tool telemetry includes calculations that ran but failed checks.
 
-Pause lets the current successful tool finish verification before stopping.
+An active tick renews its 90-second lease every 30 seconds, including during
+long ConKay and 3D calls. Renewal does not extend the tool's timeout or let
+a former owner reclaim the run. Pause lets the current successful tool finish
+verification before stopping.
 Cancellation prevents further dispatch, but cannot undo an external action
 already in flight. Check its effect before requesting another run.
 See the [harness](../scripts/chat-harness/README.md) for the release checks.

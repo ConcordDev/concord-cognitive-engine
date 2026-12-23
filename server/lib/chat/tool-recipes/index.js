@@ -48,7 +48,12 @@ export function recipeForGoal(goal) {
   if (!top || top.score === next?.score) return null;
   if (top.exact && /\b(run|use|execute)\b/i.test(goal)) return top.recipe.id;
   if (!/\b(size|check|calculate|compute|compare|convert|balance|estimate|evaluate)\b/i.test(goal)) return null;
-  if (top.recipe.id === "unit_conversion" && conversionPair(goal)) return top.recipe.id;
+  if (top.recipe.id === "unit_conversion") {
+    if (conversionPair(goal)) return top.recipe.id;
+    if (!/\b(convert|conversion|psi|mpa|inches|feet)\b/i.test(goal)) return null;
+  }
+  if (top.recipe.id === "material_compare" && !/\b(compare|versus|vs|lighter|stiffer)\b/i.test(goal)) return null;
+  if (top.recipe.id === "column_buckling" && !/\b(buckling|euler|slenderness|strut|compression|axial|load|structural|steel|concrete|timber)\b|\d\s*(?:kN|N|MN|kips?|lbf|mm|cm|m|ft|meters?|metres?|feet)\b/i.test(goal)) return null;
   return top.hits.some((w) => !GENERIC.has(w) && !GENERIC.has(w.replace(/s$/, ""))) ? top.recipe.id : null;
 }
 

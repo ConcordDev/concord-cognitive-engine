@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { canonicalJson } from "../receipts/attest.js";
 import { verifyStep } from "./verifier.js";
 import { recipeForGoal } from "../chat/tool-recipes/index.js";
-import { acquireLease, releaseLease, getRun, listSteps, updateRun, updateStep, addUsage, getApprovals } from "./run-store.js";
+import { acquireLease, renewLease, releaseLease, getRun, listSteps, updateRun, updateStep, addUsage, getApprovals } from "./run-store.js";
 import { getToolSpec } from "./tool-spec.js";
 import { validateAndRepair } from "./validate-repair.js";
 import { buildToolMenu } from "./tool-menu.js";
@@ -115,7 +115,16 @@ export async function tickRun(a) {
   if (run.status === "paused" && (run.resumeAt === null || run.resumeAt === undefined || run.resumeAt > nowSec())) {
     return { ok: true, status: run.status, advanced: false };
   }
-  if (!acquireLease(db, runId, owner, 90, nowSec())) return { ok: true, status: run.status, advanced: false, reason: "leased" };
+  const leaseSec = 90;
+  if (!acquireLease(db, runId, owner, leaseSec, nowSec())) return { ok: true, status: run.status, advanced: false, reason: "leased" };
+  const heartbeat = setInterval(() => {
+    try {
+      if (!renewLease(db, runId, owner, leaseSec, nowSec())) clearInterval(heartbeat);
+    } catch (err) {
+      console.warn("[cockpit] lease renewal failed", runId, err.code || err.name);
+    }
+  }, leaseSec * 1000 / 3);
+  heartbeat.unref?.();
 
   const interrupted = () => {
     const current = getRun(db, runId);
@@ -436,6 +445,7 @@ export async function tickRun(a) {
     const failed = (v.checks || []).filter((c) => c.pass === false).map((c) => c.kind).join(", ");
     return failStep(v.errorClass || "verify_failed", `The result failed these checks: ${failed || "unknown"}.`, call?.tool || null);
   } finally {
+    clearInterval(heartbeat);
     releaseLease(db, runId, owner);
   }
 }

@@ -210,6 +210,12 @@ export function acquireLease(db, runId, owner, ttlSec = 90, now = nowSec()) {
     return info.changes === 1;
   } catch { return false; }
 }
+// Unlike acquisition, a delayed heartbeat must never claim an unowned run.
+export function renewLease(db, runId, owner, ttlSec, now = nowSec()) {
+  return db.prepare(
+    "UPDATE cockpit_runs SET lease_until = ? WHERE id = ? AND lease_owner = ? AND lease_until >= ?",
+  ).run(now + ttlSec, runId, owner, now).changes === 1;
+}
 export function releaseLease(db, runId, owner) {
   try {
     return db.prepare("UPDATE cockpit_runs SET lease_owner = NULL, lease_until = NULL WHERE id = ? AND lease_owner = ?").run(runId, owner).changes === 1;

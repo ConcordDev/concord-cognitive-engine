@@ -145,6 +145,25 @@ test("a second request from the same driver cannot borrow an active tick's lease
   assert.equal(t.exec.calls.length, 1);
 });
 
+test("a 100-second 3D job keeps its lease against a second driver and commits once", async (ctx) => {
+  ctx.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: Date.now() });
+  let finish;
+  const t = setup([{ goal: "Model a bracket", tool: "generate_3d", args: { prompt: "bracket" } }], { table: { generate_3d: [
+    () => new Promise((resolve) => { finish = resolve; }),
+    ok("generate_3d", { modelId: "duplicate" }),
+  ] } });
+  const original = t.drive();
+  await new Promise((resolve) => setImmediate(resolve));
+  for (const ms of [30000, 30000, 30000, 10000]) ctx.mock.timers.tick(ms);
+  const competing = await t.drive({ owner: "pump" });
+  finish(ok("generate_3d", { modelId: "bracket" }));
+  assert.equal((await original).status, "done");
+  assert.equal(competing.reason, "leased");
+  assert.equal(t.exec.calls.length, 1);
+  assert.equal(t.steps()[0].result.modelId, "bracket");
+  assert.equal(t.get().leaseOwner, null);
+});
+
 test("a late response cannot overwrite the result from a replacement driver", async () => {
   let finish;
   const t = setup([ws(1)], { table: { web_search: [
