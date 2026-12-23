@@ -60,7 +60,7 @@ async function weather(p, d) {
       forecast: (r.forecasts || []).slice(0, 6).map((f) => ({ when: f.dtTxt, temp: f.temp, unit: f.temperatureUnit, sky: f.weather, wind: [f.windSpeed, f.windDirection].filter(Boolean).join(" "), chanceOfRain: f.pop })),
       alerts: (r.alerts || []).slice(0, 5).map((a) => ({ event: a.event, severity: a.severity, headline: a.headline, expires: a.expires })),
     },
-    source: { name: r.source, url: /weather\.gov/.test(r.source || "") ? "https://www.weather.gov" : "https://openweathermap.org" },
+    source: { name: r.source, url: r.source === "OpenWeatherMap" ? "https://openweathermap.org" : "https://www.weather.gov" },
     publishedAt: r.updated || undefined,
   };
 }
