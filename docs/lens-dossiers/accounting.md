@@ -98,61 +98,39 @@ reads as clutter without an explanation on the surface; and the
 validation style is inconsistent across panels — some refuse with a
 named inline message, others (until the 015 fix) failed in silence.
 
-## 8. Day Book redesign (2026-12-23, Tier 2 #3, local — not merged)
-Primary surface is now the Day Book: Books · Entries · Reconcile ·
-Reports · Tax Pack once, ruled cream spread, ink-navy sole action
-("Start reconciling"), aligned debit/credit columns, double-ruled
-totals. Records/reconcile/reports only — money off, no payments,
-fees, filing or advice. Previous books tools (invoices, bills,
-customers, vendors, payroll, budgets, inventory, ratios) stay
-collapsed below on the same journal; workbench drawer preserved;
-platform CC wallet strip removed from this page (different concept
-from the books' cash).
+## 8. Day Book redesign (2026-12-23)
+The whole lens is one book. Seven pages read off the same journal: Entries,
+Invoices and bills, Reconcile, Reports, Tax pack, Books, More tools. Records
+only: no page takes a payment, charges a fee or files a return.
 
-Honesty contract, pinned in
-`server/tests/accounting-daybook-honesty.test.js` (11) and
-`concord-frontend/tests/accounting-daybook.test.tsx` (4):
-- Unbalanced posting refused server-side with the difference named;
-  form disables Post and shows the difference in red.
-- Posted entries never edit/delete (`je-edit`/`je-delete` refuse);
-  corrections post a reversing entry with a required reason, original
-  kept and marked; double reversal refused.
-- Period close locks posting into closed dates; reopen requires a
-  recorded reason.
-- Reconcile suggestions are suggest-only (exact amount+sign, cash
-  line, ≤14 days, basis stated); a person confirms every tick;
-  amount mismatch / already-matched refused; uncategorize reverses
-  instead of silently deleting the journal entry.
-- Statement import dedupes (bank ref identifies a line across import
-  routes), validates real dates, reports rejected rows with reasons,
-  source stated (manual/statement import, never implied bank sync).
-- Reports computed from posted journal only; Money in/out/What's
-  left reconcile to cash lines; percentages null when revenue is not
-  positive; balance-sheet imbalance named, never plugged.
-- Tax Pack is a gathered/missing checklist from the user's records
-  with marks/notes; explicitly not filing, not advice, not a
-  tax-owed estimate; recorded sales-tax payable is account 2100's
-  journal balance only.
-- Currency/tax label/book name start unset; no USD/GBP/VAT or locale
-  assumed anywhere (FX actions refuse until the user states a book
-  currency).
-- Connections: Finance transactions → entries (user-confirmed
-  category→account mapping, cash account chosen, unmapped skipped
-  never guessed, source/sourceId idempotent, currency mismatch
-  skipped) against `STATE.financeLens.ledger` — shape verified
-  against merged Finance/Plaid main; Trades invoices → entries
-  (Dr AR / Cr Revenue / Cr recorded Sales Tax Payable; refuses when
-  subtotal+tax ≠ total, no plug; recorded payment posts separately;
-  each recognition/payment once). Ecosystem footer: Wallet record,
-  Local receipts in Docs, Analytics reports, Calendar deadlines,
-  Finance, Trades.
-- Manifest tier was already REAL_FREE (no false Simulated banner);
-  label/actions/copy updated to the Day Book.
+- **Entries:** money in, money out, or debits and credits. A posted entry is
+  never edited or deleted. Undo posts the opposite with a reason and both stay.
+  Search covers the whole book on the server.
+- **Invoices and bills:** item lines, a tax rate, part payments, void before any
+  money arrives, credit after, a printable invoice. Every step posts to the book,
+  and so do recurring invoices and accepted estimates.
+- **Reconcile:** CSV (quoted fields, one or two amount columns, either date
+  order, asked when it cannot be told), OFX and QFX. Rows that cannot be read are
+  named. Nothing matches or posts until the person presses it.
+- **Reports:** profit and loss, balance sheet, cash by month, trial balance.
+- **Closed periods:** every action that posts refuses a date in a closed period
+  before it changes anything. Reopening asks for a reason and keeps it.
+- **Handoffs:** Finance spending and Trades invoices and payments come in once
+  each, by the person's own account choices. Undone ones can come in again.
+- **More tools:** customers, vendors, payroll, stock, purchase orders, budgets,
+  estimates, recurring invoices, currencies, contractor and payroll files. A
+  refusal is shown with its reason and the figures on the cover update.
+- Bank links appear only when the site has a bank-connection service. Card
+  payment links for invoices have a server action but no button while money is off.
 
-Walk: live dev-server walk 33/33 with labelled TEST data (desktop +
-true 390px resize), screenshots in the build folder. Readiness:
-**Not ready** until merge + deploy + independent live second walk
-(desktop + true 390px). Known gaps: old-tools panels keep their own
-older styling inside the collapsed section; Finance/Trades import
-previews walked empty (populated import pinned server-side, not yet
-walked with populated Finance/Trades records in one account).
+Pinned by `server/tests/accounting-book-integrity.test.js`,
+`server/tests/accounting-daybook-honesty.test.js`,
+`concord-frontend/tests/accounting-daybook.test.tsx`,
+`concord-frontend/tests/accounting-more-tools.test.tsx` and
+`concord-frontend/tests/accounting-statement.test.ts`. The interface tests press
+the controls against the real server actions.
+
+Known limits: one book per person, one currency per book (foreign balances are
+revalued, not posted), no attached receipt files, US payroll and contractor
+forms only.
+

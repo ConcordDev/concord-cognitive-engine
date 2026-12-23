@@ -1477,7 +1477,9 @@ describe("accounting — bills/customers/recurring-bills/category-rules delete +
     const list = await lensRun("accounting", "bills-list", { params: { status: "all" } }, ctx);
     assert.ok(!(list.result.bills || []).some((x) => x.id === billId), "deleted bill gone");
     const after = await lensRun("accounting", "ledger-list", { params: { accountId: "acct_6000" } }, ctx);
-    assert.ok(after.result.total < beforeCount, "auto-posted JE reversed on delete");
+    // Nothing leaves the book: the expense stays and an equal credit undoes it.
+    assert.equal(after.result.total, beforeCount + 1, "undone by an opposite entry, not by deletion");
+    assert.equal(after.result.rows.reduce((n, r) => n + r.debit - r.credit, 0), 0);
     const bad = await lensRun("accounting", "bills-delete", { params: { id: billId } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.match(String(bad.result.error), /bill not found/i);

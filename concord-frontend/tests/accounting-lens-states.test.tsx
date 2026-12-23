@@ -1,12 +1,11 @@
 /**
  * /lenses/accounting — Day Book wiring contract.
- * Primary surface is DayBook (Books · Entries · Reconcile · Reports ·
- * Tax Pack) over the one server journal. Previous books tools stay
- * collapsed on the same journal; workbench drawer preserved. The old
+ * The page is the DayBook over the one server journal. The earlier tools are
+ * its More tools page and the workbench drawer is kept. The old
  * generic-artifact CRUD sandbox and the CC wallet strip must not return.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act, fireEvent, screen } from '@testing-library/react';
+import { render, act } from '@testing-library/react';
 import React from 'react';
 
 const registeredCommands: Array<{ id: string; keys: string; action: () => void }> = [];
@@ -31,9 +30,6 @@ vi.mock('@/components/accounting/DayBook', () => ({
     return React.createElement('div', { 'data-testid': 'day-book', 'data-room': props.room });
   },
 }));
-vi.mock('@/components/accounting/BooksSection', () => ({
-  BooksSection: () => React.createElement('div', { 'data-testid': 'books-section' }),
-}));
 const workbenchOpenCalls: boolean[] = [];
 vi.mock('@/components/accounting/AccountingWorkbench', () => ({
   default: (props: { open: boolean }) => {
@@ -51,12 +47,9 @@ beforeEach(() => {
 });
 
 describe('accounting lens — Day Book wiring', () => {
-  it('renders DayBook as primary surface starting in Entries; old tools collapsed', () => {
-    const { getByTestId, queryByTestId } = render(<AccountingLens />);
+  it('renders DayBook as primary surface starting in Entries', () => {
+    const { getByTestId } = render(<AccountingLens />);
     expect(getByTestId('day-book').getAttribute('data-room')).toBe('entries');
-    expect(queryByTestId('books-section')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /More books tools/ }));
-    expect(getByTestId('books-section')).toBeInTheDocument();
   });
 
   it('mounts AccountingWorkbench closed by default', () => {
@@ -67,7 +60,7 @@ describe('accounting lens — Day Book wiring', () => {
   it('keyboard commands drive real room state', () => {
     render(<AccountingLens />);
     const ids = registeredCommands.map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(['nav-books', 'nav-entries', 'nav-reconcile', 'nav-reports', 'nav-taxpack', 'open-workbench']));
+    expect(ids).toEqual(expect.arrayContaining(['nav-books', 'nav-entries', 'nav-owed', 'nav-more', 'nav-reconcile', 'nav-reports', 'nav-taxpack', 'open-workbench']));
     const cmd = registeredCommands.find((c) => c.id === 'nav-reconcile');
     act(() => cmd!.action());
     expect(dayBookProps[dayBookProps.length - 1]?.room).toBe('reconcile');

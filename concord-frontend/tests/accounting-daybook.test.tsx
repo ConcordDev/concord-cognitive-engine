@@ -1,121 +1,184 @@
-/**
- * Day Book pins: rooms once, currency unset until stated, unbalanced
- * posting disabled with difference named, reconcile suggestion needs
- * confirmation, tax pack is a checklist not filing/advice, and no
- * payment/checkout/filing affordances anywhere.
- */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import React from 'react';
+/** The Day Book against its real server actions: what a person presses is what the book holds. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-const calls: Array<{ action: string; input: Record<string, unknown> }> = [];
-const overview = {
-  settings: { currency: null, taxLabel: null, bookName: null },
-  lockedThrough: null, periods: [],
-  accounts: [
-    { id: 'acct_1000', code: '1000', name: 'Cash', category: 'asset', archived: false, balance: 75, normalBalance: 75 },
-    { id: 'acct_4000', code: '4000', name: 'Sales Revenue', category: 'revenue', archived: false, balance: -75, normalBalance: 75 },
-    { id: 'acct_6000', code: '6000', name: 'Office Expense', category: 'expense', archived: false, balance: 0, normalBalance: 0 },
-  ],
-  entries: [{
-    id: 'je1', number: 'JE-00001', date: '2026-01-10', memo: 'TEST sale', source: 'daybook', sourceId: null,
-    status: 'posted', totalDebit: 75, totalCredit: 75,
-    lines: [
-      { accountId: 'acct_1000', accountCode: '1000', accountName: 'Cash', debit: 75, credit: 0, memo: '' },
-      { accountId: 'acct_4000', accountCode: '4000', accountName: 'Sales Revenue', debit: 0, credit: 75, memo: '' },
-    ],
-  }],
-  entryTotal: 1,
-  bankTxns: [{ id: 'bt1', number: 'BT-000001', date: '2026-01-11', description: 'TEST sale deposit', amount: 75, bankRef: 's1', source: 'statement-import', accountId: null, matchedEntryId: null, status: 'unmatched' }],
-  reconcile: { matched: 0, unmatched: 1, total: 1, pct: 0 },
-  invoices: [], bills: [], expenses: [], taxCodes: [], audit: [],
-  financePending: 0, tradesPending: 0,
-};
-const report = {
-  period: { start: '2026-01-01', end: '2026-01-31' }, currency: null,
-  openingCash: 0, moneyIn: 75, moneyOut: 0, whatsLeft: 75, closingCash: 75,
-  revenue: 75, cogs: 0, expenses: 0, grossProfit: 75, netIncome: 75,
-  expensePctOfRevenue: 0, netMarginPct: 100, entryCount: 1,
-  lines: [], basis: 'Computed from posted journal entries only.',
-};
-const suggest = {
-  suggestions: [{ txnId: 'bt1', entryId: 'je1', entryNumber: 'JE-00001', amount: 75, txnDate: '2026-01-11', entryDate: '2026-01-10', daysApart: 1, basis: 'exact amount and sign; 1 day(s) apart' }],
-  progress: { matched: 0, unmatched: 1, total: 1, pct: 0 },
-  note: 'Suggestions only — nothing is matched until you confirm.',
-};
-const taxPack = {
-  year: 2026, currency: null, taxLabel: null, gathered: 1, missing: 1, recordedSalesTaxPayable: 0,
-  disclaimer: 'A gathered/missing checklist from your own records — not tax filing, not tax advice, and not an estimate of tax owed.',
-  items: [
-    { key: 'journal', label: 'Journal entries for the year', count: 1, detail: '1 posted entry dated in 2026', status: 'gathered', note: null },
-    { key: 'receipts', label: 'Receipts / supporting documents', count: 0, detail: 'Mark gathered when your receipt folder is complete', status: 'missing', note: null },
-  ],
-};
-
+type Handler = (ctx: unknown, artifact: unknown, params: unknown) => unknown;
+const actions = vi.hoisted(() => new Map<string, unknown>());
+const down = vi.hoisted(() => ({ on: false }));
+vi.mock('../../server/lib/ssrf-guard.js', () => ({ validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }), fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); } }));
+vi.mock('next/font/google', () => { const f = () => ({ variable: 'f' }); return { Zilla_Slab: f, Commissioner: f, Inconsolata: f }; });
+vi.mock('@/components/accounting/BooksSection', () => ({ BooksSection: () => <div>older tools</div> }));
 vi.mock('@/lib/api/client', () => ({
-  lensRun: vi.fn(async (_domain: string, action: string, input: Record<string, unknown> = {}) => {
-    calls.push({ action, input });
-    const results: Record<string, unknown> = {
-      'daybook-overview': overview,
-      'reports-summary': report,
-      'reconcile-suggest': suggest,
-      'tax-pack': taxPack,
-      'reconcile-confirm': { txn: { ...overview.bankTxns[0], matchedEntryId: 'je1', status: 'matched' }, progress: { matched: 1, unmatched: 0, total: 1, pct: 100 } },
-    };
-    return { data: { ok: true, result: results[action] ?? {}, error: null } };
+  lensRun: vi.fn(async (d: string, n: string, input: unknown) => {
+    if (down.on) throw new Error('No connection.');
+    const r = await (actions.get(`${d}.${n}`) as Handler)({ actor: { userId: 'u1' } }, null, input) as { ok: boolean; result?: unknown; error?: string };
+    return { data: JSON.parse(JSON.stringify(r)) };
   }),
 }));
 
-import DayBook from '@/components/accounting/DayBook';
+// @ts-expect-error the server domains are plain JavaScript
+import registerAccounting from '../../server/domains/accounting.js';
+import DayBook, { type DayBookRoom } from '@/components/accounting/DayBook';
+import { today } from '@/components/accounting/book/kit';
 
-beforeEach(() => { calls.length = 0; });
+const call = async (n: string, input: unknown = {}) => { const r = await (actions.get(`accounting.${n}`) as Handler)({ actor: { userId: 'u1' } }, null, input) as { ok: boolean; result: Record<string, never>; error?: string }; if (!r.ok) throw new Error(r.error); return r.result as Record<string, any>; }; // eslint-disable-line @typescript-eslint/no-explicit-any
+const g = globalThis as Record<string, unknown>;
+beforeEach(() => {
+  down.on = false; actions.clear();
+  g._concordSTATE = { dtus: new Map() }; g._concordSaveStateDebounced = () => {};
+  registerAccounting((d: string, n: string, f: unknown) => actions.set(`${d}.${n}`, f));
+});
+
+const press = (name: string | RegExp, i = 0) => fireEvent.click(screen.getAllByRole('button', { name })[i]);
+const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getAllByLabelText(label)[0], { target: { value } });
+const choose = (name: string | RegExp, value: string) => fireEvent.change(screen.getAllByRole('combobox', { name })[0], { target: { value } });
+const said = (t: RegExp) => screen.findByText(t);
+async function open(room: DayBookRoom) {
+  const move = vi.fn();
+  const view = render(<DayBook room={room} onRoomChange={move} onWorkbench={vi.fn()} />);
+  await screen.findByRole('navigation', { name: 'Accounting rooms' });
+  return { ...view, move };
+}
+const book = async () => (await call('daybook-overview')).entries as { number: string; memo: string; totalDebit: number; reversedBy?: string; source: string }[];
 
 describe('Accounting Day Book', () => {
-  it('rooms appear once; currency unset is stated, no locale assumed', async () => {
-    render(<DayBook />);
-    await screen.findByText(/Currency not set/);
-    for (const label of ['Books', 'Entries', 'Reconcile', 'Reports', 'Tax Pack']) {
-      expect(screen.getAllByRole('button', { name: new RegExp(`^${label}`) })).toHaveLength(1);
-    }
-    expect(screen.getByText(/no payments, fees, filing or advice/i)).toBeInTheDocument();
+  it('opens on Entries with one button per page, and nothing that pays, files or checks out', async () => {
+    const { move } = await open('entries');
+    for (const n of ['Entries', /^Invoices and bills/, /^Reconcile/, 'Reports', 'Tax pack', 'Books', 'More tools']) expect(screen.getAllByRole('button', { name: n })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Entries' })).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('button', { name: /pay now|checkout|file taxes|submit return/i })).toBeNull();
+    expect(screen.getByText(/The book is empty/)).toBeInTheDocument();
+    press('Reports'); expect(move).toHaveBeenCalledWith('reports');
   });
 
-  it('entry spread shows aligned debit/credit totals; unbalanced form names difference and disables posting', async () => {
-    render(<DayBook />);
-    await screen.findByText('JE-00001');
-    expect(screen.getAllByText('Debit').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Credit').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('75.00').length).toBeGreaterThanOrEqual(2);
-    const post = screen.getByRole('button', { name: 'Post entry' });
-    expect(post).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Account', { selector: '#db-line-acct-0' }), { target: { value: 'acct_1000' } });
-    fireEvent.change(screen.getByLabelText('Debit', { selector: '#db-line-dr-0' }), { target: { value: '100' } });
-    fireEvent.change(screen.getByLabelText('Account', { selector: '#db-line-acct-1' }), { target: { value: 'acct_4000' } });
-    fireEvent.change(screen.getByLabelText('Credit', { selector: '#db-line-cr-1' }), { target: { value: '90' } });
-    expect(await screen.findByText(/Unbalanced — difference 10\.00/)).toBeInTheDocument();
-    expect(post).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Credit', { selector: '#db-line-cr-1' }), { target: { value: '100' } });
-    await waitFor(() => expect(post).not.toBeDisabled());
+  it('writes money out, undoes it with a reason, and keeps both', async () => {
+    await open('entries');
+    expect(screen.getByRole('button', { name: 'Post entry' })).toBeDisabled();
+    fill('What was it?', 'Glue'); fill('Amount', '12.34'); choose('What was it spent on?', 'acct_6000');
+    press('Post entry');
+    await said(/JE-00001 is in the book: 12\.34/);
+    press('Undo'); fill('Why is it wrong?', 'Wrong shop'); press('Undo entry');
+    await said(/JE-00001 is undone by JE-00002/);
+    const entries = await book();
+    expect(entries).toHaveLength(2);
+    expect(entries.find((e) => e.number === 'JE-00001')?.reversedBy).toBeTruthy();
   });
 
-  it('reconcile suggestion does not match until confirmed', async () => {
-    render(<DayBook />);
-    await screen.findByText(/Currency not set/);
-    fireEvent.click(screen.getByRole('button', { name: /^Reconcile/ }));
-    expect(await screen.findByText(/Suggestions match exact amount and sign only/)).toBeInTheDocument();
-    expect(calls.some((c) => c.action === 'reconcile-confirm')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: /Confirm match/ }));
-    await waitFor(() => expect(calls.some((c) => c.action === 'reconcile-confirm'
-      && c.input.txnId === 'bt1' && c.input.entryId === 'je1')).toBe(true));
+  it('will not post debits and credits that do not match', async () => {
+    await open('entries');
+    press('Debits and credits'); fill('What was it?', 'Bench vice');
+    choose('Account 1', 'acct_1500'); fill('Debit 1', '100'); choose('Account 2', 'acct_1000'); fill('Credit 2', '90');
+    expect(screen.getByText('Out by 10.00')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Post entry' })).toBeDisabled();
+    press('Add an account'); press('Remove account 3'); fill('Credit 2', '100');
+    press('Post entry');
+    await said(/JE-00001 is in the book/);
   });
 
-  it('tax pack reads as checklist with not-filing/not-advice disclaimer', async () => {
+  it('searches the whole book', async () => {
+    for (const memo of ['Oak', 'Paint']) await call('je-post', { date: today(), memo, lines: [{ accountId: 'acct_6000', debit: 5, credit: 0 }, { accountId: 'acct_1000', debit: 0, credit: 5 }] });
+    await open('entries');
+    fill('Search entries', 'oak');
+    await waitFor(() => expect(screen.queryByText('Paint')).toBeNull());
+    expect(screen.getByText('Oak')).toBeInTheDocument();
+  });
+
+  it('makes a taxed invoice, takes part of it, then the rest', async () => {
+    await call('book-settings-set', { bookName: 'Harbor', currency: 'USD', details: '1 Quay St' });
+    await call('tax-code-create', { name: 'VAT', rate: 20 });
+    await open('owed');
+    press('New invoice'); fill('Customer', 'M. Okafor'); fill('Item 1', 'Table'); fill('Price each 1', '800');
+    press('Add an item'); fill('Item 2', 'Chairs'); fill('Quantity 2', '4'); fill('Price each 2', '100');
+    const tax = screen.getByRole('combobox', { name: 'Tax' }) as HTMLSelectElement;
+    fireEvent.change(tax, { target: { value: tax.options[1].value } });
+    press('Make invoice');
+    await said(/for \$1,440\.00 is in the book/);
+    press(/^Open INV/);
+    const paper = screen.getByRole('dialog');
+    for (const t of ['Harbor', 'Table', 'VAT 20% on $1,200.00', 'To pay']) expect(within(paper).getByText(t)).toBeInTheDocument();
+    fireEvent.click(within(paper).getByRole('button', { name: 'Close' }));
+    press('Money received'); fill(/^Amount, or blank/, '440'); press('Record it');
+    await said(/\$440\.00 of \$1,440\.00 received/);
+    expect(screen.queryByRole('button', { name: 'Void' })).toBeNull();
+    press('Money received'); press('Record it');
+    await said(/is paid in full/);
+    press('Credit'); fill(/^Amount, or blank/, '120'); press('Credit customer');
+    await said(/Credit note for/);
+    expect((await call('balance-sheet-compute')).balanced).toBe(true);
+  });
+
+  it('writes down a bill from a new supplier, pays it, and removing it undoes both', async () => {
+    await open('owed');
+    press('New bill'); fill('Who is it from?', 'Northside'); choose('What is it for?', 'acct_6000'); fill('Amount', '300'); press('Add bill');
+    await said(/for 300\.00 is in the book/);
+    press('Mark paid'); await said(/marked paid from Cash/);
+    press('Remove'); fill('Type yes to remove', 'no'); press('Remove bill'); await said(/Nothing was removed/);
+    press('Remove'); fill('Type yes to remove', 'yes'); press('Remove bill'); await said(/What it posted is undone/);
+    expect((await call('daybook-overview')).front).toMatchObject({ youOwe: 0, cash: 0, profitYear: 0 });
+  });
+
+  it('brings in a pasted statement; a match and a posting wait for the person', async () => {
+    await call('je-post', { date: today(), memo: 'Deposit', lines: [{ accountId: 'acct_1000', debit: 75, credit: 0 }, { accountId: 'acct_4000', debit: 0, credit: 75 }] });
+    await open('reconcile');
+    fill('Or paste the rows', `Date,Description,Amount\n${today()},SALE,75\n${today()},PARKING,-18`);
+    press('Bring in 2 lines'); await said(/2 bank lines brought in/);
+    expect((await call('daybook-overview')).reconcile.matched).toBe(0);
+    press('Match SALE'); await said(/matches the bank/);
+    choose('What was PARKING?', 'acct_6000'); press('Post 1'); await said(/1 line is in the book/);
+    press(/^Settled/); press('Undo'); await said(/back to sort/);
+    press('Unmatch'); await said(/The entry is untouched/);
+    press(/^To sort/); press('Fill in guesses'); await said(/Filled in a guess|Nothing to go on yet/);
+    fill('What the bank calls it', 'FEE'); fill('Amount (minus if out)', '-2.5'); press('Add line'); await said(/Bank line added/);
+  });
+
+  it('adds up profit and loss and the balance sheet, and changes period', async () => {
+    await call('je-post', { date: today(), memo: 'Sale', lines: [{ accountId: 'acct_1000', debit: 200, credit: 0 }, { accountId: 'acct_4000', debit: 0, credit: 200 }] });
+    await open('reports');
+    expect(within(screen.getByRole('row', { name: /^Profit 200/ })).getByText('200.00')).toBeInTheDocument();
+    expect(screen.getByText(/^Balanced\./)).toBeInTheDocument();
+    press('Last year');
+    await said(/No income in this period/);
+  });
+
+  it('ticks off the tax pack and keeps a note, without filing anything', async () => {
+    await open('taxpack');
+    expect(screen.getByText(/does not file anything/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Receipts/ })); await said(/Receipts: marked ready/);
+    press('Add note', 4); fill('Where is it kept?', 'Blue folder'); press('Save note'); await said(/Your note: Blue folder/);
+    fill('Name', 'VAT'); fill('Rate %', '20'); press('Add rate'); await said(/VAT at 20% can go on invoices/);
+    press('Remove VAT'); await said(/VAT is removed/);
+  });
+
+  it('adds and puts away accounts, saves the business, and closes a month', async () => {
+    const { move } = await open('books');
+    fill('New account', 'Van fuel'); fill('Number', '6400'); press('Add account'); await said(/Van fuel is in your accounts/);
+    press('Put away Van fuel'); await said(/Van fuel is put away/);
+    fill('Name', 'Harbor'); fill('Currency', 'usd'); press('Save'); await screen.findByRole('heading', { name: 'Harbor' });
+    expect(screen.getAllByText('$0.00').length).toBeGreaterThan(3);
+    fill('Close through', '2026-06-30'); press('Close'); await said(/books are closed through/);
+    await expect(call('je-post', { date: '2026-06-01', memo: 'late', lines: [{ accountId: 'acct_6000', debit: 5, credit: 0 }, { accountId: 'acct_1000', debit: 0, credit: 5 }] })).rejects.toThrow(/closed/);
+    press('Reopen'); fill('Why reopen it?', 'Late receipt'); press('Reopen'); await said(/is open again/);
+    press('Cash'); expect(move).toHaveBeenCalledWith('entries');
+  });
+
+  it('brings in Finance and Trades work once', async () => {
+    const S = g._concordSTATE as Record<string, unknown>;
+    S.financeLens = { ledger: new Map([['u1', [{ id: 't1', date: today(), description: 'Paint', amount: -40, category: 'supplies' }]]]) };
+    S.tradesLens = { invoices: new Map([['u1', [{ id: 'i1', number: 'INV-1', customerName: 'Dana', subtotal: 900, tax: 90, total: 990, amountPaid: 300, status: 'partial', createdAt: `${today()}T00:00:00Z`, payments: [{ amount: 300, at: `${today()}T00:00:00Z` }] }]]]) };
+    await open('books');
+    press('Finance (1)'); await screen.findByRole('combobox', { name: /^supplies/ });
+    choose(/^supplies/, 'acct_6000'); press('Bring in 1'); await said(/1 from Finance is in the book/);
+    press('Trades (1)'); await said(/invoice for 990\.00, 300\.00 received/);
+    press('Bring in 1'); await said(/Nothing is waiting now/);
+    expect((await call('daybook-overview')).front).toMatchObject({ cash: 260 });
+  });
+
+  it('says so when the book will not open, and opens on another try', async () => {
+    down.on = true;
     render(<DayBook />);
-    await screen.findByText(/Currency not set/);
-    fireEvent.click(screen.getByRole('button', { name: /^Tax Pack/ }));
-    expect(await screen.findByText(/not tax filing, not tax advice/)).toBeInTheDocument();
-    expect(screen.getByText(/1 gathered · 1 missing/)).toBeInTheDocument();
-    expect(screen.queryByText(/tax owed estimate/i)).toBeNull();
+    await said(/The book would not open/);
+    down.on = false;
+    await act(async () => press('Try again'));
+    await screen.findByRole('navigation', { name: 'Accounting rooms' });
   });
 });

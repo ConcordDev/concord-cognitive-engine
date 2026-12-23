@@ -3,8 +3,9 @@
 /** AcRatiosPanel — key financial ratios computed from the ledger. */
 
 import { useCallback, useEffect, useState } from 'react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { Skeleton } from '@/components/ui';
+import { money } from './money';
 
 interface Ratios {
   currentRatio: number | null; quickRatio: number | null; debtToEquity: number | null;
@@ -46,18 +47,18 @@ export function AcRatiosPanel() {
         <Card label="Debt to equity" value={fmt(r.debtToEquity)} hint="total liabilities ÷ equity" />
         <Card label="Gross margin" value={fmtPct(r.grossMarginPct)} hint="(revenue − COGS) ÷ revenue" />
         <Card label="Net margin" value={fmtPct(r.netMarginPct)} hint="net income ÷ revenue" />
-        <Card label="Working capital" value={`$${r.workingCapital.toLocaleString()}`} hint="current assets − current liab." />
+        <Card label="Working capital" value={`${money(r.workingCapital)}`} hint="current assets − current liab." />
       </div>
 
       <div className="bg-black/30 border border-white/10 rounded-lg p-3">
         <h2 className="text-xs font-semibold text-gray-300 mb-2">Underlying totals</h2>
         <ul className="grid grid-cols-2 gap-1 text-[11px] text-gray-400">
-          <li>Current assets: <span className="font-mono tabular-nums text-gray-200">${r.totals.currentAssets.toLocaleString()}</span></li>
-          <li>Total assets: <span className="font-mono tabular-nums text-gray-200">${r.totals.totalAssets.toLocaleString()}</span></li>
-          <li>Current liabilities: <span className="font-mono tabular-nums text-gray-200">${r.totals.currentLiabilities.toLocaleString()}</span></li>
-          <li>Total liabilities: <span className="font-mono tabular-nums text-gray-200">${r.totals.totalLiabilities.toLocaleString()}</span></li>
-          <li>Revenue: <span className="font-mono tabular-nums text-gray-200">${r.totals.revenue.toLocaleString()}</span></li>
-          <li>Net income: <span className="font-mono tabular-nums text-gray-200">${r.totals.netIncome.toLocaleString()}</span></li>
+          <li>Current assets: <span className="font-mono tabular-nums text-gray-200">{money(r.totals.currentAssets)}</span></li>
+          <li>Total assets: <span className="font-mono tabular-nums text-gray-200">{money(r.totals.totalAssets)}</span></li>
+          <li>Current liabilities: <span className="font-mono tabular-nums text-gray-200">{money(r.totals.currentLiabilities)}</span></li>
+          <li>Total liabilities: <span className="font-mono tabular-nums text-gray-200">{money(r.totals.totalLiabilities)}</span></li>
+          <li>Revenue: <span className="font-mono tabular-nums text-gray-200">{money(r.totals.revenue)}</span></li>
+          <li>Net income: <span className="font-mono tabular-nums text-gray-200">{money(r.totals.netIncome)}</span></li>
         </ul>
         <p className="text-[10px] text-gray-400 mt-2">{r.note}</p>
       </div>

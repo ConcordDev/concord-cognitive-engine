@@ -1629,11 +1629,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === ACCOUNTING ===
   {
     domain: 'accounting',
-    label: 'Accounting — Day Book',
+    label: 'Accounting',
     artifacts: ['Account', 'Transaction', 'Invoice', 'PayrollEntry', 'Budget', 'Property', 'TaxItem', 'Reconciliation'],
     macros: { list: 'lens.accounting.list', get: 'lens.accounting.get', create: 'lens.accounting.create', update: 'lens.accounting.update', delete: 'lens.accounting.delete', run: 'lens.accounting.run', export: 'lens.accounting.export' },
     exports: ['json', 'csv', 'pdf', 'qbo', 'xlsx'],
-    actions: ['daybook-overview', 'je-post', 'je-reverse', 'reconcile-suggest', 'reconcile-confirm', 'reports-summary', 'tax-pack', 'finance-import', 'trades-invoice-import', 'period-close'],
+    actions: ['daybook-overview', 'je-post', 'je-reverse', 'invoice-create', 'invoice-mark-paid', 'bills-create', 'bills-pay', 'bank-feeds-import', 'reconcile-suggest', 'reconcile-confirm', 'reports-summary', 'tax-pack', 'finance-import', 'trades-invoice-import', 'period-close'],
     category: 'finance',
     // The books are the user's own persisted CoA + journal entries
     // (server/domains/accounting.js), not a simulation — same tier as the
@@ -1641,8 +1641,8 @@ export const LENS_MANIFESTS: LensManifest[] = [
     // "Simulated · Not real data" chip over real ledgers.
     dataTier: 'REAL_FREE',
     emptyState: {
-      headline: "A day book that balances, or says by how much it doesn't.",
-      caption: "Double-entry entries, reconcile with your confirmation, reports from the journal, tax pack checklist. Records only \u2014 no payments, filing or advice.",
+      headline: "One book for everything that comes in and goes out.",
+      caption: "Write down money in and out, send invoices, keep bills, check it against the bank and see your profit. Concord keeps the records; it does not move money or file taxes.",
       firstActionLabel: "Post your first entry",
     },
     firstRunGuide: {

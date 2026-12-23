@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Calendar } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { Skeleton } from '@/components/ui';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from 'recharts';
+import { money } from './money';
 
 interface MonthRow { month: string; projected: number; in: number; out: number }
 interface Runway {
@@ -58,14 +59,14 @@ export function RunwayForecast() {
       ) : (
         <div className="p-4 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-            <Tile label="Cash" value={`$${data.cashOnHand.toLocaleString()}`} />
-            <Tile label="+ A/R" value={`$${data.openInvTotal.toLocaleString()}`} />
-            <Tile label="− A/P" value={`$${data.openBillsTotal.toLocaleString()}`} />
-            <Tile label="Liquidity" value={`$${data.liquidity.toLocaleString()}`} bold />
+            <Tile label="Cash" value={`${money(data.cashOnHand)}`} />
+            <Tile label="+ A/R" value={`${money(data.openInvTotal)}`} />
+            <Tile label="− A/P" value={`${money(data.openBillsTotal)}`} />
+            <Tile label="Liquidity" value={`${money(data.liquidity)}`} bold />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            <Tile label="Net monthly" value={`${data.monthlyNet >= 0 ? '+' : ''}$${data.monthlyNet.toLocaleString()}`} tone={data.monthlyNet >= 0 ? 'positive' : 'negative'} />
-            <Tile label="Monthly burn" value={`$${data.monthlyBurn.toLocaleString()}`} tone="negative" />
+            <Tile label="Net monthly" value={`${data.monthlyNet >= 0 ? '+' : ''}${money(data.monthlyNet)}`} tone={data.monthlyNet >= 0 ? 'positive' : 'negative'} />
+            <Tile label="Monthly burn" value={`${money(data.monthlyBurn)}`} tone="negative" />
             <Tile label="Runway" value={data.runwayMonths !== null ? `${data.runwayMonths} mo` : 'profitable'} tone={data.runwayMonths === null ? 'positive' : data.runwayMonths < 6 ? 'negative' : 'neutral'} bold />
           </div>
           <div className="h-56 bg-black/30 rounded border border-white/10 p-2">
@@ -83,10 +84,10 @@ export function RunwayForecast() {
                 </defs>
                 <CartesianGrid stroke="#ffffff10" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="month" tick={{ fontSize: 9, fill: '#94a3b8' }} />
-                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickFormatter={(v) => `$${(v / 1000).toFixed(0)}k`} />
+                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickFormatter={(v) => `${money((v / 1000), 0)}k`} />
                 <Tooltip
                   contentStyle={{ background: '#0d1117', border: '1px solid #ffffff20', fontSize: 11 }}
-                  formatter={(v) => `$${Number(v).toLocaleString()}`}
+                  formatter={(v) => `${money(Number(v))}`}
                 />
                 <ReferenceLine y={0} stroke="#f43f5e" strokeDasharray="4 4" />
                 <Area type="monotone" dataKey="projected" stroke="#10b981" strokeWidth={2} fill="url(#runwayPos)" />
