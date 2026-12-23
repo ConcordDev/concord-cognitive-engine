@@ -4,10 +4,11 @@ import { usePathname } from 'next/navigation';
 import { getLensById } from '@/lib/lens-registry';
 import { lensIdentity } from '@/lib/shell/lens-identity';
 import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
+import styles from './Topbar.module.css';
 
 /** Non-lens routes whose first path segment doesn't read well title-cased. */
 const ROUTE_TITLES: Record<string, string> = {
-  hub: 'Hub',
+  hub: 'Concord',
   dtu: 'DTU',
 };
 
@@ -31,11 +32,11 @@ export function LensTitle() {
   const { color, family } = lensIdentity(pathname);
 
   return (
-    <div className="flex min-w-0 items-center gap-2.5" data-testid="lens-title">
+    <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5" data-testid="lens-title">
       {lensEntry && (
         <span
           data-testid="lens-title-chip"
-          className="flex-shrink-0 rounded-lg"
+          className={`${styles.lensMark} shrink-0 rounded-lg`}
           // The lens's artwork (or generated atmosphere), ringed in its accent.
           style={{ boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 45%, transparent), 0 0 14px -4px ${color}` }}
         >
@@ -43,11 +44,14 @@ export function LensTitle() {
         </span>
       )}
       <div className="flex min-w-0 items-baseline gap-2">
-        <h1 className="max-w-[120px] truncate text-base font-semibold tracking-tight text-stone-50 sm:max-w-none lg:text-[17px]">
+        <h1
+          className={`truncate tracking-tight ${first === 'hub' ? 'text-base font-normal sm:text-xl' : 'text-sm font-medium sm:text-lg'}`}
+          title={displayName}
+        >
           {displayName}
         </h1>
         {family && (
-          <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-500 lg:inline">
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-400 lg:inline">
             {family}
           </span>
         )}

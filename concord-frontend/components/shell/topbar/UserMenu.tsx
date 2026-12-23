@@ -1,12 +1,15 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { api } from '@/lib/api/client';
 import { disconnectSocket } from '@/lib/realtime/socket';
 import { User, LogOut, Settings, Shield, Zap, Users, Moon, Sun, Monitor } from 'lucide-react';
 import { useThemeMode } from '@/components/common/ThemeToggle';
+import { useTopbarPopover } from './useTopbarPopover';
+import styles from './Topbar.module.css';
 
 const AvatarSwitcher = dynamic(() => import('@/components/concordia/AvatarSwitcher'), { ssr: false });
 
@@ -17,46 +20,28 @@ interface UserMenuProps {
   placement?: 'below' | 'side';
 }
 
+// The avatar and its menu share the social indicators' full /auth/me response.
+// On surfaces without that prefetch, only opening the menu requests identity.
+export function useShellUser(enabled: boolean) {
+  const { data } = useQuery({
+    queryKey: ['auth-me'],
+    queryFn: () => api.get('/api/auth/me').then((r) => r.data).catch(() => null),
+    enabled,
+    staleTime: 60000,
+    retry: false,
+  });
+  return data;
+}
+
 export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: UserMenuProps) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, dismiss, triggerProps, panelProps } = useTopbarPopover();
   const { theme, setTheme } = useThemeMode();
   const ThemeIcon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor;
   const [showAvatarSwitcher, setShowAvatarSwitcher] = useState(false);
-  // FIX-government-010: the menu offered Sign Out without ever saying
-  // WHO is signed in. Identity comes from /api/auth/me (the platform's
-  // own identity read), fetched lazily on first open; if it cannot be
-  // read, the header simply does not render — never a guessed name.
-  const [identity, setIdentity] = useState<{ username?: string; email?: string } | null>(null);
-  const identityTried = useRef(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open || identityTried.current) return;
-    identityTried.current = true;
-    api.get('/api/auth/me')
-      .then((res) => {
-        const user = (res.data as { user?: { username?: string; email?: string } })?.user;
-        if (user && (user.username || user.email)) setIdentity({ username: user.username, email: user.email });
-      })
-      .catch(() => { /* no header rather than a wrong name */ });
-  }, [open ]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', handleClick);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleClick);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [open]);
+  const identity: { username?: string; email?: string } | undefined = useShellUser(open)?.user;
+  const name = (identity?.username || identity?.email || '').trim();
+  const initial = Array.from(name)[0]?.toUpperCase();
 
   const handleLogout = async () => {
     try {
@@ -71,25 +56,36 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
   };
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative">
       <button
-        onClick={() => setOpen((prev) => !prev)}
-        className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-2 p-1.5 lg:min-h-0 lg:min-w-0 lg:p-2 rounded-lg hover:bg-lattice-elevated transition-colors"
+        {...triggerProps}
+        type="button"
+        className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-lattice-elevated transition-colors"
         aria-label="User menu"
-        aria-expanded={open}
-        aria-haspopup="true"
+        aria-haspopup="menu"
       >
-        <div className="w-7 h-7 lg:w-8 lg:h-8 rounded-full bg-gradient-to-br from-neon-purple to-neon-blue flex items-center justify-center">
-          <User className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
-        </div>
+        <span className={styles.avatar} aria-hidden>{initial || <User size={16} />}</span>
       </button>
 
       {open && (
         <div
-          className={`absolute w-48 bg-lattice-surface border border-lattice-border rounded-lg shadow-xl z-50 overflow-hidden ${placement === 'side' ? 'left-full bottom-0 ml-3' : 'right-0 top-full mt-2'}`}
+          {...panelProps}
+          className={`absolute w-52 max-h-[calc(100dvh-5rem)] bg-lattice-surface border border-lattice-border rounded-xl shadow-xl z-50 overflow-y-auto ${placement === 'side' ? 'left-full bottom-0 ml-3' : 'right-0 top-full mt-2'}`}
           role="menu"
+          aria-label="Account actions"
+          onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+              .filter((item) => getComputedStyle(item).display !== 'none');
+            const index = items.indexOf(event.target as HTMLElement);
+            if (index === -1) return;
+            event.preventDefault();
+            const step = event.key === 'ArrowDown' ? 1 : -1;
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + items.length + step) % items.length;
+            items[next].focus();
+          }}
         >
-          {identity && (
+          {identity && name && (
             <div className="border-b border-lattice-border px-4 py-3">
               <p className="truncate text-sm font-medium text-white">{identity.username || identity.email}</p>
               {identity.username && identity.email && (
@@ -99,7 +95,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
           )}
           <button
             onClick={() => {
-              setOpen(false);
+              dismiss();
               router.push('/lenses/resonance');
             }}
             className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"
@@ -110,7 +106,7 @@ export function UserMenu({ powerMode, onTogglePowerMode, placement = 'below' }: 
           </button>
           <button
             onClick={() => {
-              setOpen(false);
+              dismiss();
               router.push('/settings');
             }}
             className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-lattice-elevated transition-colors"

@@ -1,92 +1,168 @@
 'use client';
 
-/**
- * CalmHub — what a person sees on /hub: the landing's look carried inside.
- * A message box that drops into Chat, the Try-these lenses as glass cards
- * with a one-line "what you can do", and a graceful way into the full lens
- * explorer. Members also get a "pick up where you left off" row, but only
- * when SessionRail has real sessions to show (it hides itself when empty).
- * No counts, no tours.
- */
-
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Send } from 'lucide-react';
-import { TRY_LENSES } from '@/lib/try-lenses';
-import { getLensById } from '@/lib/lens-registry';
-import { LensIdentityCard } from './LensIdentityCard';
-import { SessionRail } from '@/components/lens/SessionRail';
+import { ArrowUpRight, ChevronLeft, ChevronRight, LayoutGrid, Plus, Send } from 'lucide-react';
 import { useGuest } from '@/lib/guest';
+import { useCookieConsentVisible } from '@/lib/first-run';
+import { TRY_LENSES } from '@/lib/try-lenses';
+import { getLensById, type LensEntry } from '@/lib/lens-registry';
+import { appName, resolveApps, useAppDirectory } from '@/lib/shell/app-directory';
+import { useUIStore } from '@/store/ui';
+import { SessionRail, type SessionRow } from '@/components/lens/SessionRail';
+import { LensIdentityCard, LensIdentityMark } from './LensIdentityCard';
 import styles from './CosmicHub.module.css';
 
-const STARTERS = ['Write a song with me', 'Plan a podcast episode', 'Help me write my bio', 'Explain something simply'];
+const SessionDetail = dynamic(() => import('@/components/sessions/SessionDetail').then((m) => m.SessionDetail));
+const SCULPTURES = ['conkay', 'studio', 'research'];
+const PROMPTS = ['Write a song with me', 'Plan a podcast episode', 'Help me write my bio', 'Explain something simply'];
+
+interface OrbitItem { key: string; app: LensEntry; session?: SessionRow }
+
+function Orrery({ sessions = [], refresh, error }: {
+  sessions?: SessionRow[];
+  refresh?: () => void;
+  error?: string | null;
+}) {
+  const apps = useAppDirectory();
+  const consentVisible = useCookieConsentVisible();
+  const pins = useUIStore((s) => s.pinnedApps);
+  const show = useUIStore((s) => s.setSidebarOpen);
+  const pinned = resolveApps(pins, apps);
+  const [selection, setSelection] = useState<string>();
+  const [detail, setDetail] = useState<string>();
+  const drag = useRef<number | null>(null);
+  const swiped = useRef(false);
+  const router = useRouter();
+  const items: OrbitItem[] = [];
+  for (const session of sessions) {
+    const app = apps.find((a) => a.id === session.lensId);
+    if (app) items.push({ app, session, key: session.id });
+  }
+  for (const app of resolveApps(SCULPTURES, apps)) {
+    if (!items.some((item) => item.app.id === app.id)) items.push({ app, key: app.id });
+  }
+  const index = Math.max(0, items.findIndex((item) => item.key === selection));
+  const current = items[index];
+  const relative = (step: number) => items[(index + step + items.length) % items.length];
+  const shift = (step: number) => setSelection(relative(step).key);
+  const open = () => current.session ? setDetail(current.session.id) : router.push(current.app.path);
+
+  return (
+    <>
+    <section className={styles.orbit} data-consent={consentVisible} aria-label="Workspaces" aria-roledescription="carousel"
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          shift(e.key === 'ArrowRight' ? 1 : -1);
+        }
+      }}>
+      <div className={styles.stage}
+        onPointerDown={(e) => {
+          if (e.isPrimary && e.button === 0) {
+            swiped.current = false;
+            drag.current = e.clientX;
+            if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId);
+          }
+        }}
+        onPointerCancel={() => { drag.current = null; }}
+        onPointerUp={(e) => {
+          if (drag.current === null || !e.isPrimary) return;
+          const dx = e.clientX - drag.current;
+          drag.current = null;
+          if (Math.abs(dx) > 36) {
+            swiped.current = true;
+            shift(dx < 0 ? 1 : -1);
+          }
+        }}>
+        {[-1, 0, 1].map((step) => {
+          const { app, key, session } = relative(step);
+          return (
+            <button key={key} className={styles.object} data-position={step}
+              aria-label={`${step ? 'Focus' : 'Open artwork for'} ${session?.title || appName(app)}`}
+              onClick={(e) => {
+                if (e.detail && swiped.current) return;
+                if (step) shift(step);
+                else open();
+              }}>
+              {SCULPTURES.includes(app.id) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.sculpture} alt="" draggable={false} src={`/orrery/${app.id}.webp`} />
+              ) : <LensIdentityMark lens={app} size={220} className={styles.emblem} />}
+              <span>{session?.title || appName(app)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className={styles.selection}>
+        <button aria-label="Previous workspace" onClick={() => shift(-1)}><ChevronLeft /></button>
+        <div aria-live="polite" aria-atomic="true">
+          <p>{current.session ? `Continue · ${appName(current.app)}` : 'Explore'}</p>
+          <h1>{current.session?.title || appName(current.app)}</h1>
+          <span>{current.session?.currentStep || current.app.identity?.mood || current.app.description}</span>
+        </div>
+        <button aria-label="Next workspace" onClick={() => shift(1)}><ChevronRight /></button>
+      </div>
+      <div className={styles.actions}>
+        <button onClick={open}>{current.session ? 'Open session' : `Open ${appName(current.app)}`} <ArrowUpRight size={18} /></button>
+        {current.session && <Link href={current.app.path}>Open {appName(current.app)}</Link>}
+      </div>
+      {error && <button className={styles.retry} onClick={refresh}>Couldn’t load all sessions. Retry</button>}
+      <div className={styles.dock} aria-label="Pinned apps" role="group">
+        {pinned.map((app) => (
+          <Link key={app.id} href={app.path} title={appName(app)} aria-label={appName(app)} prefetch={false}>
+            <LensIdentityMark lens={app} size={42} />
+          </Link>
+        ))}
+        <button aria-label="Edit pinned apps" title="Edit pinned apps" onClick={() => show(true, 'pins')}>
+          <Plus />{!pinned.length && 'Pin an app'}
+        </button>
+        <button onClick={() => show(true)}><LayoutGrid size={18} /> Apps</button>
+      </div>
+    </section>
+    {detail && refresh && <SessionDetail sessionId={detail} onClose={() => setDetail(undefined)} onMutated={refresh} />}
+    </>
+  );
+}
 
 export function CalmHub({ onExplore }: { onExplore: () => void }) {
   const router = useRouter();
   const guest = useGuest();
   const [text, setText] = useState('');
-
-  const go = (e?: FormEvent) => {
-    e?.preventDefault();
+  const go = (event: FormEvent) => {
+    event.preventDefault();
     const q = text.trim();
     router.push(q ? `/lenses/chat?q=${encodeURIComponent(q.slice(0, 2000))}` : '/lenses/chat');
   };
 
   return (
-    <section data-testid="calm-hub" className={styles.wrap}>
-      <p className={styles.eyebrow}>Concord</p>
-      <h1 className={styles.title}>What do you want to make today?</h1>
-      <p className={styles.sub}>Say it in a sentence. Chat takes it from there, or jump straight into any space below.</p>
-
-      <form className={styles.ask} onSubmit={go} role="search">
-        <input
-          className={styles.askInput}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Ask Concord anything…"
-          aria-label="Message Concord"
-          maxLength={2000}
-          autoComplete="off"
-        />
-        <button type="submit" className={styles.askBtn} data-testid="hub-ask-submit">
-          <Send className="h-4 w-4" aria-hidden="true" />
-          <span className={styles.askBtnLabel}>Start with Chat</span>
-        </button>
-      </form>
-      <div className={styles.chips}>
-        {STARTERS.map((s) => (
-          <button key={s} type="button" className={styles.chip} onClick={() => setText(s)}>
-            {s}
-          </button>
-        ))}
-      </div>
-
-      {!guest && (
-        <div className={styles.recent}>
-          <SessionRail limit={4} hideWhenEmpty onSelect={(_id, row) => router.push(`/lenses/${row.lensId}`)} />
-        </div>
+    <div data-testid="calm-hub">
+      {guest ? <Orrery /> : (
+        <SessionRail limit={8} renderSessions={(sessions, refresh, error) =>
+          <Orrery sessions={sessions} refresh={refresh} error={error} />} />
       )}
-
-      <h2 className={styles.sectionLabel}>Or step into a world</h2>
-      <ul className={styles.grid}>
-        {TRY_LENSES.map((l, i) => {
-          const lens = getLensById(l.lensId);
-          if (!lens) return null;
-          return (
-            <li key={l.href}>
-              <LensIdentityCard lens={lens} variant="card" index={i} priority={i < 4} />
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className={styles.more}>
-        <button type="button" onClick={onExplore} data-testid="calm-hub-explore" className={styles.exploreBtn}>
-          Explore everything
-          <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-    </section>
+      <section className={styles.start}>
+        <div className={styles.heading}>
+          <h2>Where to start</h2>
+          <button onClick={onExplore} data-testid="calm-hub-explore">Explore everything <ArrowUpRight size={18} /></button>
+        </div>
+        <div className={styles.grid}>
+          {TRY_LENSES.map(({ lensId }) => {
+            const lens = getLensById(lensId);
+            return lens && <LensIdentityCard key={lensId} lens={lens} variant="tile" />;
+          })}
+        </div>
+        <form className={styles.ask} onSubmit={go}>
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Concord anything…"
+            aria-label="Message Concord" maxLength={2000} autoComplete="off" />
+          <button type="submit" data-testid="hub-ask-submit"><Send size={16} /> Ask Concord</button>
+        </form>
+        <div className={styles.prompts}>
+          {PROMPTS.map((s) => <button key={s} type="button" onClick={() => setText(s)}>{s}</button>)}
+        </div>
+      </section>
+    </div>
   );
 }

@@ -9,19 +9,19 @@ import { isPublicPagePath } from '@/lib/public-pages';
 const quote = { text: 'Test quote', author: 'Someone' };
 
 describe('landing purpose', () => {
-  it('Enter goes straight to signup, not /hub', () => {
+  it('keeps signup direct and distinct from guest browsing and sign-in', () => {
     expect(SPLASH_ENTER_HREF).toBe('/register');
     render(<SplashHome quote={quote as never} />);
-    const links = screen.getAllByRole('link', { name: /enter/i });
-    expect(links).toHaveLength(1);
-    expect(links[0].getAttribute('href')).toBe('/register');
+    expect(screen.getByRole('link', { name: 'Create a free account' })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: /Explore as a guest/ })).toHaveAttribute('href', '/hub');
   });
 
   it('says why to be on Concord and lists lenses to try as full-load links', () => {
     const { container } = render(<SplashHome quote={quote as never} />);
     const h = screen.getByRole('heading', { name: /create, sell, and trade/i });
     expect(h).toBeTruthy();
-    // the statement sits in the first-screen block, directly after the wordmark and before the quote
+    // The purpose statement precedes the daily quote.
     const order = Array.from(container.querySelectorAll('h1, h2, blockquote')).map((e) => e.tagName);
     expect(order.slice(0, 3)).toEqual(['H1', 'H2', 'BLOCKQUOTE']);
     expect(container.textContent).toMatch(/Make music, art, podcasts, writing, and software/);

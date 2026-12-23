@@ -1,13 +1,12 @@
 'use client';
 
 /**
- * /hub — a calm first look, then the explorer: about twenty main apps, a
- * search over all of them, and "Show every app" for the full list by category.
+ * /hub is Home. The explorer has its own URL so Home and Back both
+ * leave it, even when a search is active.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LENS_REGISTRY,
   LENS_CATEGORIES,
   getLensById,
   type LensEntry,
@@ -18,13 +17,13 @@ import {
   Search, X, Grid3X3, LayoutGrid,
 } from 'lucide-react';
 import { SessionRail } from '@/components/lens/SessionRail';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { CalmHub } from '@/components/hub/CalmHub';
 import { useGuest } from '@/lib/guest';
 import { CosmicShell } from '@/components/hub/CosmicShell';
 import { LensIdentityCard } from '@/components/hub/LensIdentityCard';
 import { STARTER_GROUPS } from '@/lib/starter-apps';
-import { scoreEntry, WEAK_MATCH } from '@/lib/palette-search';
+import { searchApps, useAppDirectory } from '@/lib/shell/app-directory';
 
 /** Display order for categories in the explorer */
 const CATEGORY_ORDER: LensCategory[] = [
@@ -52,36 +51,28 @@ const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-
 
 export default function LensHubPage() {
   const router = useRouter();
+  const explore = useSearchParams().get('view') === 'explore';
+  return (
+    <CosmicShell>
+      {explore ? <AppExplorer /> : <CalmHub onExplore={() => router.push('/hub?view=explore')} />}
+    </CosmicShell>
+  );
+}
+
+function AppExplorer() {
+  const router = useRouter();
   // A guest has no sessions; SessionRail's write-shaped list call would be refused
   // by the guest backstop and (after a click on Explore) bounce them to signup.
   const guest = useGuest();
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'compact'>('grid');
-  // First look is calm: a few entry points. The full explorer is one click
-  // (or any search) away.
-  const [showAll, setShowAll] = useState(false);
   const [everyApp, setEveryApp] = useState(false);
-  const calm = !showAll && !search;
   // The page scrolls inside the shell, so a new view has to be brought to its top.
   const top = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (showAll) top.current?.scrollIntoView?.({ block: 'start' }); }, [showAll, everyApp]);
+  useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, [everyApp]);
 
-  // All lenses (except hub/global which are meta)
-  const allLenses = useMemo(() =>
-    LENS_REGISTRY.filter(l => l.id !== 'hub' && l.id !== 'global'),
-  []);
-
-  // Best match first, with the same matching as the search box in the top bar.
-  // Guesses (typos) only show when nothing really matched.
-  const matches = useMemo(() => {
-    if (!search.trim()) return [];
-    const scored = allLenses
-      .map((lens) => ({ lens, score: scoreEntry(lens, search) }))
-      .filter((m) => m.score !== -1)
-      .sort((a, b) => a.score - b.score || a.lens.order - b.lens.order);
-    const real = scored.filter((m) => m.score < WEAK_MATCH);
-    return (real.length ? real : scored).map((m) => m.lens);
-  }, [search, allLenses]);
+  const allLenses = useAppDirectory();
+  const matches = useMemo(() => searchApps(allLenses, search), [search, allLenses]);
 
   const grouped = useMemo(() => {
     const map = new Map<LensCategory, LensEntry[]>();
@@ -103,17 +94,8 @@ export default function LensHubPage() {
 
   const searching = search.trim() !== '';
 
-  if (calm) {
-    return (
-      <CosmicShell>
-        <CalmHub onExplore={() => setShowAll(true)} />
-      </CosmicShell>
-    );
-  }
-
   return (
-    <CosmicShell>
-    <div ref={top}>
+    <div ref={top} className="pb-12">
       {/* Hero Header */}
       <div className="border-b border-white/10 bg-transparent backdrop-blur-sm">
         <div className="max-w-7xl mx-auto px-4 lg:px-6 py-8 lg:py-12">
@@ -129,8 +111,8 @@ export default function LensHubPage() {
           </div>
 
           {/* Search + View Toggle */}
-          <div className="mt-6 flex items-center gap-3">
-            <div className="relative flex-1 max-w-xl">
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="relative w-full sm:flex-1 max-w-xl">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
                 type="text"
@@ -152,7 +134,7 @@ export default function LensHubPage() {
             </div>
             <button
               type="button"
-              onClick={() => { setSearch(''); setEveryApp(false); setShowAll(false); }}
+              onClick={() => router.push('/hub')}
               className="shrink-0 rounded-lg border border-white/15 px-3 py-2.5 text-sm text-gray-200 transition-colors hover:border-neon-cyan/50 hover:text-white"
             >
               ← Where to start
@@ -268,6 +250,5 @@ export default function LensHubPage() {
         </div>
       </div>
     </div>
-    </CosmicShell>
   );
 }

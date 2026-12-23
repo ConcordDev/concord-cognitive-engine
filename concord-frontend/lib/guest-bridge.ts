@@ -67,7 +67,13 @@ function syncRoute(now: number): void {
   }
 }
 
-function markGesture(): void {
+function markGesture(event: Event): void {
+  // A pending lens read can finish between pressing Home and the route
+  // changing. Shell navigation isn't an action on the outgoing lens.
+  if (event.target instanceof Element && event.target.closest('[data-app-navigation]')) {
+    lastGestureAt = 0;
+    return;
+  }
   const now = Date.now();
   // A gesture belongs to the page it was made on: settle the route first.
   syncRoute(now - 1);

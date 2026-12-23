@@ -4,15 +4,19 @@ import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/hub' }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => '/hub',
+  useSearchParams: () => new URLSearchParams('view=explore'),
+}));
 vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => null }));
 
 import LensHubPage from '@/app/hub/page';
 import { STARTER_GROUPS } from '@/lib/starter-apps';
-import { LENS_REGISTRY, getLensById } from '@/lib/lens-registry';
+import { LENS_REGISTRY, getLensById, isLensVisible, meetsExpertiseGate } from '@/lib/lens-registry';
 
 afterEach(cleanup);
-const open = () => { const v = render(<LensHubPage />); fireEvent.click(screen.getByTestId('calm-hub-explore')); return v; };
+const open = () => render(<LensHubPage />);
 const ids = (el: Element) => [...el.querySelectorAll('[data-lens-id]')].map((a) => a.getAttribute('data-lens-id'));
 const search = (value: string) => fireEvent.change(screen.getByLabelText('Search lenses'), { target: { value } });
 
@@ -43,12 +47,15 @@ describe('explorer', () => {
     expect(screen.getByRole('heading', { name: 'Make something' })).toBeTruthy();
   });
 
-  it('"Show every app" lists every lens exactly once', () => {
+  it('"Show every app" lists every permitted lens exactly once', () => {
     const { container } = open();
     fireEvent.click(screen.getByRole('button', { name: 'Show every app' }));
     const listed = ids(container);
     expect(new Set(listed).size).toBe(listed.length);
-    expect(listed.length).toBe(LENS_REGISTRY.filter((l) => l.id !== 'hub' && l.id !== 'global').length);
+    expect(listed).not.toContain('admin');
+    const visible = LENS_REGISTRY.filter((l) => l.id !== 'hub' && l.id !== 'global'
+      && isLensVisible(l.id, 'user') && meetsExpertiseGate(l, 'standard'));
+    expect(listed.sort()).toEqual(visible.map((l) => l.id).sort());
     expect(within(container).getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 });

@@ -3,10 +3,14 @@
 import { getLensById } from '@/lib/lens-registry';
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 
-const push = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: (...a: unknown[]) => push(...a) }), usePathname: () => '/hub' }));
+const push = vi.fn((path: string) => window.history.pushState(null, '', path));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push }),
+  usePathname: () => '/hub',
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
 vi.mock('next/image', () => ({ default: (p: Record<string, unknown>) => <span data-img={String(p.src)} /> }));
 vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
   useArtifacts: () => ({ data: { artifacts: [] } }),
@@ -19,9 +23,28 @@ import { GuestProvider } from '@/lib/guest';
 import { TRY_LENSES } from '@/lib/try-lenses';
 import { SPLASH_TRY_LENSES } from '@/components/splash/SplashHome';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, '', '/hub');
+  push.mockClear();
+});
 
 describe('calm hub', () => {
+  it('lets a guest rotate the artwork and open the focused app without a private session', () => {
+    render(<GuestProvider value><LensHubPage /></GuestProvider>);
+    const orbit = within(screen.getByRole('region', { name: 'Workspaces' }));
+    expect(orbit.getByRole('heading')).toHaveTextContent('ConKay');
+    const next = orbit.getByLabelText('Next workspace');
+    fireEvent.click(next);
+    expect(orbit.getByRole('heading')).toHaveTextContent('Studio');
+    fireEvent.keyDown(next, { key: 'ArrowRight' });
+    expect(orbit.getByRole('heading')).toHaveTextContent('Research');
+    fireEvent.click(orbit.getByText('Open Research'));
+    expect(push).toHaveBeenCalledWith('/lenses/research');
+    fireEvent.click(orbit.getByLabelText('Focus Studio'));
+    expect(orbit.getByRole('heading')).toHaveTextContent('Studio');
+  });
+
   it('a message box drops into Chat with the text, and the lens cards say what you can do', () => {
     const { container } = render(<LensHubPage />);
     expect(screen.getByTestId('cosmic-hub')).toBeTruthy();
@@ -49,8 +72,10 @@ describe('calm hub', () => {
   });
 
   it('Explore everything opens the full explorer', () => {
-    const { container } = render(<LensHubPage />);
+    const { container, rerender } = render(<LensHubPage />);
     fireEvent.click(screen.getByTestId('calm-hub-explore'));
+    expect(push).toHaveBeenCalledWith('/hub?view=explore');
+    rerender(<LensHubPage />);
     expect(screen.queryByTestId('calm-hub')).toBeNull();
     // Twenty main apps first; the whole list is one more click.
     expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBe(20);
@@ -59,6 +84,8 @@ describe('calm hub', () => {
     expect(screen.getByLabelText('Grid view')).toBeTruthy();
     // and back
     fireEvent.click(screen.getByRole('button', { name: /where to start/i }));
+    expect(push).toHaveBeenCalledWith('/hub');
+    rerender(<LensHubPage />);
     expect(screen.getByTestId('calm-hub')).toBeTruthy();
   });
 
@@ -71,22 +98,28 @@ describe('calm hub', () => {
   });
 
   it('a guest opening the explorer never mounts SessionRail (its write-shaped call bounces guests to signup)', () => {
+    window.history.replaceState(null, '', '/hub?view=explore');
     render(<GuestProvider value><LensHubPage /></GuestProvider>);
-    fireEvent.click(screen.getByTestId('calm-hub-explore'));
     expect(screen.queryByTestId('session-rail')).toBeNull();
   });
 
   it('a member opening the explorer still gets SessionRail', () => {
+    window.history.replaceState(null, '', '/hub?view=explore');
     render(<GuestProvider value={false}><LensHubPage /></GuestProvider>);
-    fireEvent.click(screen.getByTestId('calm-hub-explore'));
     expect(screen.getByTestId('session-rail')).toBeTruthy();
   });
 
-  it('searching goes straight to the explorer', () => {
-    render(<LensHubPage />);
-    fireEvent.click(screen.getByTestId('calm-hub-explore'));
+  it('Home leaves an active search and clears it for the next visit', () => {
+    window.history.replaceState(null, '', '/hub?view=explore');
+    const { rerender } = render(<LensHubPage />);
     fireEvent.change(screen.getByLabelText('Search lenses'), { target: { value: 'music' } });
     expect(screen.queryByTestId('calm-hub')).toBeNull();
+    window.history.pushState(null, '', '/hub');
+    rerender(<LensHubPage />);
+    expect(screen.getByTestId('calm-hub')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('calm-hub-explore'));
+    rerender(<LensHubPage />);
+    expect(screen.getByLabelText('Search lenses')).toHaveValue('');
   });
 
   it('landing and hub share one try-these list', () => {

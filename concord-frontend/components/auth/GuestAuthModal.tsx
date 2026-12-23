@@ -20,6 +20,7 @@
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { AuthPage } from './AuthPage';
+import styles from './AccountScreen.module.css';
 
 interface GuestAuthModalProps {
   mode: 'signin' | 'signup';
@@ -78,14 +79,14 @@ export function GuestAuthModal({ mode, returnTo, onClose }: GuestAuthModalProps)
         aria-modal="true"
         aria-labelledby="guest-auth-title"
         tabIndex={-1}
-        className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-lattice-void shadow-2xl focus:outline-none sm:rounded-2xl"
+        className={styles.dialog}
         data-testid="guest-auth-modal"
       >
         <button
           type="button"
           onClick={onClose}
           aria-label="Close sign in"
-          className="absolute right-3 top-3 z-10 rounded-lg p-2 text-gray-400 transition-colors hover:bg-white/5 hover:text-white"
+          className={styles.close}
         >
           <X className="h-5 w-5" />
         </button>

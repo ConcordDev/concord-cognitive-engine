@@ -19,8 +19,10 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api/client';
-import { Users, KeyRound, ArrowRight, Check, Loader2 } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { useHydrated } from '@/lib/hooks/use-hydrated';
+import { Check } from 'lucide-react';
+import { AccountButton, AccountScreen } from '@/components/auth/AccountScreen';
+import styles from '@/components/auth/AccountScreen.module.css';
 
 export const BYOK_PROVIDERS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'openai', label: 'OpenAI' },
@@ -33,9 +35,11 @@ type Choice = 'shared' | 'byok';
 
 interface Props {
   onComplete: () => void;
+  continueLabel?: string;
 }
 
-export function BrainChoice({ onComplete }: Props) {
+export function BrainChoice({ onComplete, continueLabel = 'Continue to Home' }: Props) {
+  const hydrated = useHydrated();
   const [choice, setChoice] = useState<Choice>('shared');
   const [provider, setProvider] = useState(BYOK_PROVIDERS[0].id);
   const [apiKey, setApiKey] = useState('');
@@ -54,13 +58,23 @@ export function BrainChoice({ onComplete }: Props) {
         if (cancelled || !Array.isArray(list)) return;
         const ids = new Set(list.map((p: { id?: string }) => p?.id).filter(Boolean));
         const next = BYOK_PROVIDERS.filter((p) => ids.has(p.id));
-        if (next.length) setProviders(next);
+        if (next.length) {
+          setProviders(next);
+          setProvider((current) => ids.has(current) ? current : next[0].id);
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
+
+  const choose = (mode: Choice) => {
+    setChoice(mode);
+    setError(null);
+  };
+
+  const saveLabel = `Save key and ${continueLabel.charAt(0).toLowerCase()}${continueLabel.slice(1)}`;
 
   const continueShared = async () => {
     setBusy(true);
@@ -111,26 +125,46 @@ export function BrainChoice({ onComplete }: Props) {
   };
 
   return (
-    <div className="min-h-screen bg-lattice-void flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-xl bg-lattice-surface border border-lattice-border rounded-2xl p-6 sm:p-8 shadow-2xl">
-        <h1 className="text-2xl font-bold text-white mb-1 text-center">Pick your brain</h1>
-        <p className="text-gray-400 text-sm text-center mb-6">You can change this later in Settings.</p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5" role="radiogroup" aria-label="Brain">
+    <AccountScreen
+      homeLink={false}
+      eyebrow="Account created"
+      title="Which AI should help?"
+      description="AI is optional. Your apps still work if you never use it."
+    >
+      <form
+        className={styles.brainForm}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy) return;
+          if (notice) onComplete();
+          else if (choice === 'shared') void continueShared();
+          else void saveKey();
+        }}
+      >
+        <div
+          className={styles.choices}
+          role="radiogroup"
+          aria-label="AI choice"
+          onKeyDown={(event) => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.currentTarget.querySelector<HTMLButtonElement>('[aria-checked="false"]');
+            next?.focus();
+            next?.click();
+          }}
+        >
           <button
             type="button"
             role="radio"
             aria-checked={choice === 'shared'}
             data-testid="brain-choice-shared"
-            onClick={() => setChoice('shared')}
-            className={cn(
-              'text-left rounded-xl border-2 p-4 transition-all',
-              choice === 'shared' ? 'border-neon-cyan bg-neon-cyan/10' : 'border-lattice-border bg-lattice-deep hover:border-neon-cyan/30',
-            )}
+            onClick={() => choose('shared')}
+            tabIndex={choice === 'shared' ? 0 : -1}
+            disabled={!hydrated || busy || !!notice}
+            className={styles.choice}
           >
-            <div className="flex items-center justify-between mb-2">
-              <Users className="w-6 h-6 text-neon-cyan" />
-              {choice === 'shared' && <Check className="w-4 h-4 text-neon-cyan" aria-hidden="true" />}
+            <div className={styles.mark} aria-hidden="true">
+              {choice === 'shared' && <Check size={14} strokeWidth={2.5} />}
             </div>
             <h2 className="text-base font-semibold text-white">Shared brain</h2>
             <p className="text-sm text-gray-300">The AI Concord provides. Free, nothing to set up. For now it runs on a cloud model from an outside provider.</p>
@@ -141,30 +175,28 @@ export function BrainChoice({ onComplete }: Props) {
             role="radio"
             aria-checked={choice === 'byok'}
             data-testid="brain-choice-byok"
-            onClick={() => setChoice('byok')}
-            className={cn(
-              'text-left rounded-xl border-2 p-4 transition-all',
-              choice === 'byok' ? 'border-amber-400 bg-amber-400/10' : 'border-lattice-border bg-lattice-deep hover:border-amber-400/30',
-            )}
+            onClick={() => choose('byok')}
+            tabIndex={choice === 'byok' ? 0 : -1}
+            disabled={!hydrated || busy || !!notice}
+            className={styles.choice}
           >
-            <div className="flex items-center justify-between mb-2">
-              <KeyRound className="w-6 h-6 text-amber-400" />
-              {choice === 'byok' && <Check className="w-4 h-4 text-amber-400" aria-hidden="true" />}
+            <div className={styles.mark} aria-hidden="true">
+              {choice === 'byok' && <Check size={14} strokeWidth={2.5} />}
             </div>
             <h2 className="text-base font-semibold text-white">Bring your own key</h2>
             <p className="text-sm text-gray-300">Use your own AI provider account.</p>
           </button>
         </div>
 
-        {choice === 'byok' && (
-          <div className="space-y-3 mb-5">
+        {choice === 'byok' && !notice && (
+          <div className={styles.keys}>
             <div>
-              <label htmlFor="byok-provider" className="block text-sm font-medium text-gray-300 mb-1.5">Provider</label>
+              <label htmlFor="byok-provider">Provider</label>
               <select
                 id="byok-provider"
                 value={provider}
                 onChange={(e) => setProvider(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-lg bg-lattice-deep border border-lattice-border text-white text-sm [color-scheme:dark]"
+                disabled={busy}
               >
                 {providers.map((p) => (
                   <option key={p.id} value={p.id}>{p.label}</option>
@@ -172,7 +204,7 @@ export function BrainChoice({ onComplete }: Props) {
               </select>
             </div>
             <div>
-              <label htmlFor="byok-key" className="block text-sm font-medium text-gray-300 mb-1.5">API key</label>
+              <label htmlFor="byok-key">API key</label>
               <input
                 id="byok-key"
                 type="password"
@@ -181,45 +213,23 @@ export function BrainChoice({ onComplete }: Props) {
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="Paste your key"
-                className="w-full px-3 py-2.5 rounded-lg bg-lattice-deep border border-lattice-border text-white text-sm placeholder-gray-500"
+                disabled={busy}
+                aria-invalid={!!error}
+                aria-describedby={error ? 'key-hint key-error' : 'key-hint'}
               />
-              <p className="text-xs text-gray-400 mt-1">Stored encrypted. Only the last few characters are ever shown.</p>
+              <p id="key-hint" className={styles.hint}>Stored encrypted. Only the last few characters are ever shown.</p>
             </div>
           </div>
         )}
 
-        {error && (
-          <div role="alert" className="mb-4 text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">{error}</div>
-        )}
-        {notice && (
-          <div role="status" className="mb-4 text-sm text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2">{notice}</div>
-        )}
-
-        <div className="flex justify-end">
-          {notice ? (
-            <button
-              type="button"
-              onClick={onComplete}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium bg-neon-cyan text-black hover:bg-neon-cyan/90"
-            >
-              Continue <ArrowRight className="w-4 h-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={choice === 'shared' ? continueShared : saveKey}
-              disabled={busy}
-              data-testid="brain-choice-continue"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg font-medium bg-neon-cyan text-black hover:bg-neon-cyan/90 disabled:opacity-60"
-            >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-              {choice === 'shared' ? 'Continue' : 'Save key and continue'}
-              {!busy && <ArrowRight className="w-4 h-4" />}
-            </button>
-          )}
-        </div>
-      </div>
-    </div>
+        {error && <p role="alert" id="key-error">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        <AccountButton busy={busy} data-testid="brain-choice-continue">
+          {busy ? 'Saving…' : choice === 'shared' || notice ? continueLabel : saveLabel}
+        </AccountButton>
+      </form>
+      <p className={styles.footnote}>Change this anytime in Profile → Settings.</p>
+    </AccountScreen>
   );
 }
 

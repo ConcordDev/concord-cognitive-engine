@@ -40,7 +40,15 @@ describe('SessionRail — canonical lensRun path', () => {
     expect(view.container.firstChild).toBeNull();
   });
 
-  it('degrades silently when sessions.list_mine fails', async () => {
+  it('reports failed reads without losing available sessions on Home', async () => {
+    lensRun.mockRejectedValueOnce(new Error('network unavailable')).mockResolvedValueOnce({
+      data: { ok: true, result: { ok: true, sessions: [{ id: 'p', title: 'Notes', status: 'paused' }] } },
+    });
+    render(<SessionRail renderSessions={(sessions, _refresh, error) => <>{error} {sessions[0]?.title}</>} />);
+    expect(await screen.findByText(/Could not load all sessions\. Notes/)).toBeInTheDocument();
+  });
+
+  it('shows a refusal when sessions.list_mine fails', async () => {
     lensRun.mockResolvedValue({ data: { ok: true, result: { ok: false, reason: 'no_user' } } });
     render(<SessionRail lensId="forge" hideWhenEmpty={false} />);
     await waitFor(() => expect(screen.getByText(/fetch_failed|no_user/)).toBeInTheDocument());
