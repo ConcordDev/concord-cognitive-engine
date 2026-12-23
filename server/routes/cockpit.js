@@ -6,7 +6,7 @@ import { getRunForUser, getStep, listSteps, listRunsForUser, countActiveRuns, cr
 import { planRun, materializePlan } from "../lib/cockpit/planner.js";
 import { driveRun, runProgress } from "../lib/cockpit/engine.js";
 import { applyDecision } from "../lib/cockpit/confirm.js";
-import { budgetFromEnv, maxActiveRuns, raiseBudget } from "../lib/cockpit/budget.js";
+import { budgetFromEnv, consumedSteps, maxActiveRuns, raiseBudget } from "../lib/cockpit/budget.js";
 import { defaultProfile } from "../lib/cockpit/model-caps.js";
 import { subscribeRun, runEvent, stepEvent, stepLabel } from "../lib/cockpit/events.js";
 import { scrubUserFacingToolNames } from "../lib/chat/tool-turn-reply.js";
@@ -165,7 +165,7 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     const run = ownRun(req, res, userId);
     if (!run) return undefined;
     if (run.status !== "paused") return res.status(409).json({ ok: false, error: "not_paused" });
-    const done = listSteps(db, run.id).filter((s) => s.status === "done").length;
+    const done = consumedSteps(run, listSteps(db, run.id));
     updateRun(db, run.id, { status: "running", statusReason: null, resumeAt: null, budget: raiseBudget(run, done, DEFAULT_BUDGET) });
     const fresh = getRunForUser(db, run.id, userId);
     drive(fresh);

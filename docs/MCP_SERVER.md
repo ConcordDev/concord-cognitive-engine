@@ -9,7 +9,7 @@ For the user-facing install flow (VS Code extension + MCP client config), use
 
 ## Endpoint
 - **Transport:** Streamable HTTP (JSON-RPC 2.0) at `POST/GET/DELETE /mcp`.
-- **Discovery:** `GET /mcp/tools` (tool catalogue), `GET /.well-known/oauth-protected-resource` (RFC 9728 PRM).
+- **Discovery:** `tools/list` after `initialize`, or `GET /mcp/catalog` for the curated names and auth flags. `GET /.well-known/oauth-protected-resource` publishes the RFC 9728 metadata.
 - **Auth:** anonymous read tools work without a token; write/personal tools require
   a Bearer token (OAuth 2.1 / RFC 9728 — the PRM doc names the authorization server).
 - **Rate limit:** per caller, `CONCORD_MCP_RATE` calls/min (default 60).
@@ -26,6 +26,33 @@ For the user-facing install flow (VS Code extension + MCP client config), use
 | `concord.event_timeline.recent` | Recent substrate events | no |
 | `concord.cross_world_effectiveness.explain` | Skill potency in a Concordia world | no |
 | `concord.dtu.create` | Mint a DTU into the substrate | **yes** |
+| `concord.recipes.list` | Find calculations and their input fields and units | **yes** |
+| `concord.recipes.run` | Compute a listed recipe and return its checks and receipt | **yes** |
+
+## Choose one tool surface per call
+
+| Surface | Discover | Invoke | Recipe names |
+|---|---|---|---|
+| Streamable HTTP | `tools/list` at `/mcp` | `tools/call` with `name` and `arguments` | `concord.recipes.list`, `concord.recipes.run` |
+| Builtins | `GET /mcp/tools` | `POST /mcp/call` with `tool` and `args` | `list_recipes`, `run_recipe` |
+| Lens actions | `POST /api/mcp/tools/list` (follow `nextCursor` as `cursor`) | `POST /api/mcp/tools/call` with `name` and `arguments` | `recipes.list`, `recipes.run` |
+
+The names are not interchangeable. For builtins check both `ok` and the nested tool result.
+For lens REST calls inspect `ok` and `result.isError`; for SDK calls inspect `isError`.
+An HTTP 200 alone does not mean a tool ran successfully.
+
+For example, list with `{"query":"unit conversion"}`, then run with
+`{"recipe":"unit_conversion","inputs":{"value":2,"from":"kN","to":"N"}}`.
+The result is 2000 N. `ok` means the calculation ran, `passed` means all checks
+passed, and `verified` additionally requires an independent recomputation.
+Missing or invalid fields should prompt clarification, not guessed inputs.
+The recipe digest identifies the calculation; it is not a signature.
+
+Cockpit plans bind `{"$ref":"s1.result.value"}` to the stored step ID at
+materialization. Declare `s1` in `dependsOn`. Missing values block dispatch.
+A failed recipe keeps the original inputs and verdict instead of retrying with
+different numbers. Agent runs retain their selected tools across resume.
+See the [harness](../scripts/chat-harness/README.md) for the release checks.
 
 ## Connect (Claude Desktop / Cursor)
 ```json

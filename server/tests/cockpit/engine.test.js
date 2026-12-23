@@ -4,6 +4,9 @@ import { memDb, fakeExec } from "./_helpers.js";
 import * as store from "../../lib/cockpit/run-store.js";
 import { tickRun, driveRun, resolveRefs, runProgress } from "../../lib/cockpit/engine.js";
 import { createMockModel } from "../../lib/cockpit/mock-model.js";
+import { planRun, materializePlan } from "../../lib/cockpit/planner.js";
+import { makeExec } from "../../lib/cockpit/executor.js";
+import { verifyStep } from "../../lib/cockpit/verifier.js";
 
 const sleep = async () => {};
 const ok = (tool, result = { done: true }) => ({ tool, ok: true, result });
@@ -19,6 +22,68 @@ function setup(steps, { mockFixture = { steps: {} }, table = {}, surface = "chat
   return { db, run, exec, mock, deps, drive: (extra = {}) => driveRun({ db, runId: run.id, owner: "t1", deps, ...extra }), get: () => store.getRun(db, run.id), steps: () => store.listSteps(db, run.id) };
 }
 const ws = (n, extra = {}) => ({ goal: `search ${n}`, tool: "web_search", args: { query: `q${n}` }, ...extra });
+
+test("recipe plan carries the schema through model binding, verifies and finishes at the exact budget", async () => {
+  const db = memDb();
+  const goal = "convert 2 kN to N";
+  const { run } = store.createRun(db, { userId: "u1", surface: "chat", goal, budget: { maxSteps: 2 } });
+  const plan = await planRun({ goal });
+  assert.equal(plan.templateId, "recipe_calc");
+  materializePlan(db, run.id, 1, plan.steps);
+  const exec = makeExec({ db, userId: run.userId, lensActions: new Map(), surface: run.surface });
+  const result = await driveRun({ db, runId: run.id, owner: "test", deps: {
+    exec, verify: verifyStep,
+    stepCall: ({ packet }) => {
+      assert.match(packet.prior[0].values["inputs for unit_conversion"], /value:number, from:string, to:string/);
+      return { ok: true, call: { tool: "run_recipe", args: { recipe: "unit_conversion", inputs: { value: 2, from: "kN", to: "N" } } } };
+    },
+  } });
+  assert.equal(result.status, "done");
+  const step = store.listSteps(db, run.id)[1];
+  assert.equal(step.result.receipt.result.value, 2000);
+  assert.equal(step.resultSummary.values.verified, true);
+});
+
+test("a failed recipe is retained, never retried with different numbers or used downstream", async () => {
+  const t = setup([
+    { goal: "check column", tool: "run_recipe", args: { recipe: "column_buckling", inputs: {
+      lengthM: 2.5, modulusPa: 200e9, widthM: 0.06, heightM: 0.1, loadN: 500000,
+    } } },
+    ws(2, { dependsOn: ["stp_1"] }),
+  ]);
+  t.deps.exec = makeExec({ db: t.db, userId: "u1", lensActions: new Map(), surface: "chat" });
+  t.deps.verify = verifyStep;
+  await t.drive();
+  assert.equal(t.get().status, "failed");
+  assert.equal(t.steps()[0].result.verified, false);
+  assert.equal(t.steps()[0].attempts, 1);
+  assert.equal(t.steps()[1].errorClass, "dependency_failed");
+  assert.equal(t.mock.calls.length, 0);
+});
+
+test("materialized nested references bind by key; missing values never dispatch a partial call", async () => {
+  const t = setup([], { table: { web_search: [ok("web_search", { hits: [{ title: "Concord" }] })] } });
+  materializePlan(t.db, t.run.id, 1, [
+    { ...ws(1), key: "first" },
+    { ...ws(2), key: "second", dependsOn: ["first"], args: { query: { $ref: "first.result.hits.0.title" } } },
+    { ...ws(3), key: "third", dependsOn: ["second"], args: { query: "valid", limit: { $ref: "second.result.missing" } } },
+  ]);
+  await t.drive();
+  assert.deepEqual(t.exec.calls.map((c) => c.params.query), ["q1", "Concord"]);
+  assert.equal(t.get().status, "failed");
+  assert.equal(t.steps()[2].errorClass, "dependency_failed");
+});
+
+test("a model-selected step can bind a nested input to a prior summary", async () => {
+  const t = setup([ws(1), { goal: "convert", tool: "run_recipe", args: null, dependsOn: ["stp_1"] }], {
+    table: { web_search: [ok("web_search", { value: 0 })], run_recipe: [ok("run_recipe")] },
+    mockFixture: { steps: { "*": [{ tool: "run_recipe", args: {
+      recipe: "unit_conversion", inputs: { value: { $ref: "stp_1.values.value" }, from: "m", to: "mm" },
+    } }] } },
+  });
+  await t.drive();
+  assert.equal(t.exec.calls[1].params.inputs.value, 0);
+});
 
 test("1. fully specified steps never call the model", async () => {
   const t = setup([ws(1), ws(2), ws(3)], { table: { web_search: [ok("web_search")] } });

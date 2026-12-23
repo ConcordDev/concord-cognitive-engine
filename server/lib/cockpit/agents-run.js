@@ -9,7 +9,7 @@ import { budgetFromEnv } from "./budget.js";
 import { defaultProfile } from "./model-caps.js";
 import { publishRun } from "./events.js";
 
-const STATUS_MAP = { done: "completed", failed: "failed", cancelled: "failed", awaiting_confirm: "running" };
+const STATUS_MAP = { done: "completed", failed: "failed", cancelled: "failed", paused: "paused" };
 
 export function mapSteps(steps) {
   return steps.map((s) => {
@@ -32,9 +32,9 @@ export async function runAgentOnCore({ db, userId, goal, allowTools, maxSteps, r
   const profile = defaultProfile();
   const plan = await (deps.planRun || planRun)({ db, userId, goal, profile, lensActions, deps, allowTools });
   if (!plan.ok) return null;
-  const created = createRun(db, { userId, surface: "agents_lens", goal, modelProfile: profile, budget: { ...budgetFromEnv(), maxSteps } });
+  const created = createRun(db, { userId, surface: "agents_lens", goal, modelProfile: profile, budget: { ...budgetFromEnv(), maxSteps, allowTools } });
   if (!created.ok) return null;
-  materializePlan(db, created.run.id, 1, plan.steps.slice(0, maxSteps));
+  materializePlan(db, created.run.id, 1, plan.steps);
   const runId = created.run.id;
   await driveRun({
     db, runId, owner: `agents:${process.pid}`, deadlineMs,
@@ -45,5 +45,6 @@ export async function runAgentOnCore({ db, userId, goal, allowTools, maxSteps, r
     },
   });
   const run = getRun(db, runId);
-  return { cockpitRunId: runId, status: STATUS_MAP[run.status] || "running", steps: mapSteps(listSteps(db, runId)), usage: run.usage };
+  const visible = listSteps(db, runId).filter((s) => s.seq <= maxSteps || s.status !== "pending");
+  return { cockpitRunId: runId, status: STATUS_MAP[run.status] || "running", steps: mapSteps(visible), usage: run.usage };
 }

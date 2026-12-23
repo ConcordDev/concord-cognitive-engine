@@ -7,8 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { fileURLToPath } from "node:url";
-import { login, httpJson, chatStream, sleep, classify, redact, renderSummary, UA } from "./lib.mjs";
+import { login, httpJson, chatStream, sleep, classify, redact, renderSummary, UA, listLensTools, builtinSucceeded } from "./lib.mjs";
 import { DIRECT, CHAT, MCP_READ_ONLY, MCP_NEVER_CALL } from "./cases.mjs";
 
 const argv = process.argv.slice(2);
@@ -42,44 +41,63 @@ async function main() {
   const anon = { "content-type": "application/json", accept: "application/json", "user-agent": UA };
 
   // 1. Chat tool enumeration vs the declared surface.
-  const surface = await import("../../server/lib/chat-tool-surface.js").catch(() => null);
+  const surface = await import("../../server/lib/chat-tool-surface.js");
   const rep = await httpJson(base, "GET", "/api/chat/tools", H);
-  const agentListed = rep.json.paths?.agent?.tools || [];
-  const live = new Map([...(rep.json.tools || []), ...agentListed].map((t) => [t.name, t]));
-  const declared = surface ? [...surface.CHAT_RESPOND_TOOLS, ...surface.AGENT_LOOP_TOOLS] : [];
-  const names = new Set([...live.keys(), ...declared.map((t) => t.name)]);
-  for (const name of [...names].sort()) {
-    const d = declared.find((t) => t.name === name);
-    const l = live.get(name);
-    let label, verdict = "PASS", why = "ok";
-    if (l && l.available) label = "REACHABLE";
-    else if (d?.operatorOnly) { label = "AUTH-GATED-AS-EXPECTED"; why = "operator-only, not listed to this account"; }
-    else if (l && !l.available) { label = "UNREACHABLE"; verdict = "FAIL"; why = "listed but available:false"; }
-    else if (d && !l) { label = d.requiresOptIn ? "AUTH-GATED-AS-EXPECTED" : "UNREACHABLE"; if (!d.requiresOptIn) { verdict = "FAIL"; why = "in chat-tool-surface but not in GET /api/chat/tools"; } else why = "opt-in tool"; }
-    else { label = "REACHABLE"; why = "listed by server, not in the local surface file (newer server?)"; }
-    record({ id: `chat-tool:${name}`, group: "tool-reach", verdict, reason: verdict === "PASS" ? null : "tool_error", why, status_label: label });
+  if (rep.status !== 200 || !Array.isArray(rep.json?.tools)) throw new Error(`Invalid chat catalog (HTTP ${rep.status})`);
+  for (const [pathId, declared, reported] of [
+    ["chat", surface.CHAT_RESPOND_TOOLS, rep.json.tools],
+    ["agent", surface.AGENT_LOOP_TOOLS, rep.json.paths?.agent?.tools],
+  ]) {
+    if (!Array.isArray(reported)) throw new Error(`Missing ${pathId} tool catalog`);
+    const live = new Map(reported.map((t) => [t.name, t]));
+    const names = new Set([...live.keys(), ...declared.map((t) => t.name)]);
+    for (const name of [...names].sort()) {
+      const d = declared.find((t) => t.name === name);
+      const l = live.get(name);
+      const gated = !l && d?.operatorOnly;
+      const ok = gated || l?.available === true;
+      record({ id: `${pathId}-tool:${name}`, group: "tool-reach", verdict: ok ? "PASS" : "FAIL",
+        reason: ok ? null : "tool_error", why: gated ? "operator only" : ok ? "advertised" : "missing or unavailable",
+        status_label: gated ? "AUTH-GATED-AS-EXPECTED" : ok ? "ADVERTISED" : "UNREACHABLE" });
+    }
   }
 
   // 2. MCP enumeration, read-only calls, and the auth gates.
-  const ml = await httpJson(base, "POST", "/api/mcp/tools/list", H, {});
-  const mcpTools = (ml.json.tools || []).map((t) => t.name);
-  if (ml.status !== 200) record({ id: "mcp:tools/list", group: "tool-reach", verdict: "FAIL", reason: "tool_error", why: `HTTP ${ml.status}`, status_label: "UNREACHABLE" });
-  for (const name of mcpTools.sort()) {
+  const lensTools = await listLensTools(async (cursor) => {
+    if (overBudget()) throw new Error("Budget exhausted during MCP discovery");
+    if (cursor) await sleep(delayMs);
+    return httpJson(base, "POST", "/api/mcp/tools/list", H, { cursor });
+  });
+  const catalog = await httpJson(base, "GET", "/mcp/tools", H);
+  const sdk = await httpJson(base, "GET", "/mcp/catalog", H);
+  const listed = (id) => record({ id, group: "tool-reach", verdict: "SKIP", why: "listed only", status_label: "LISTED" });
+  for (const name of lensTools) if (!only || name.includes(only)) listed(`lens:${name}`);
+  for (const response of [catalog, sdk]) {
+    if (response.status !== 200 || !Array.isArray(response.json?.tools) || !response.json.tools.length) {
+      throw new Error(`Invalid MCP catalog (HTTP ${response.status})`);
+    }
+  }
+  for (const t of sdk.json.tools) if (!only || t.name.includes(only)) listed(`sdk:${t.name}`);
+  const mcpTools = new Set(catalog.json.tools.map((t) => t.name));
+  for (const name of [...new Set([...mcpTools, ...Object.keys(MCP_READ_ONLY)])].sort()) {
     if (only && !name.includes(only)) continue;
-    const args = MCP_READ_ONLY[name];
-    if (!args || MCP_NEVER_CALL.has(name)) { record({ id: `mcp:${name}`, group: "tool-reach", verdict: "PASS", reason: null, why: "listed; not called live (writes, spends or unknown inputs)", status_label: "REACHABLE" }); continue; }
-    if (overBudget()) break;
+    if (!mcpTools.has(name)) {
+      record({ id: `mcp:${name}`, group: "tool-reach", verdict: "FAIL", reason: "tool_error", why: "missing from catalog", status_label: "UNREACHABLE" });
+      continue;
+    }
+    if (!Object.hasOwn(MCP_READ_ONLY, name) || MCP_NEVER_CALL.has(name)) { listed(`mcp:${name}`); continue; }
+    if (overBudget()) throw new Error("Budget exhausted before MCP probes completed");
     await sleep(delayMs);
-    const r = await httpJson(base, "POST", "/api/mcp/tools/call", H, { name, arguments: args }, 30000);
-    const ok = r.status === 200 && r.json.ok !== false && !r.json.error;
-    record({ id: `mcp:${name}`, group: "tool-reach", verdict: ok ? "PASS" : "FAIL", reason: ok ? null : r.status === 403 || r.status === 401 ? "auth_leak" : "tool_error",
-      why: ok ? "ok" : `HTTP ${r.status} ${String(r.json.error || r.json.raw || "").slice(0, 120)}`, status_label: ok ? "REACHABLE" : r.status === 403 ? "AUTH-GATED-AS-EXPECTED" : "UNREACHABLE" });
+    const r = await httpJson(base, "POST", "/mcp/call", H, { tool: name, args: MCP_READ_ONLY[name] }, 30000);
+    const ok = builtinSucceeded(name, r);
+    record({ id: `mcp:${name}`, group: "tool-reach", verdict: ok ? "PASS" : "FAIL", reason: ok ? null : r.timedOut ? "timeout" : "tool_error",
+      why: ok ? "ok" : `HTTP ${r.status} ${redact(r.json?.error || r.json?.result?.error || r.json?.reason_code || "invalid result").slice(0, 120)}`, status_label: ok ? "REACHABLE" : "UNREACHABLE" });
   }
   for (const [id, headers, tool, expectGate] of [
     ["mcp-gate:anonymous-call", anon, "dtu_list", true],
     ["mcp-gate:non-admin-admin-tool", H, "admin.noop", role === "owner" || role === "admin" || role === "founder" ? false : true],
   ]) {
-    if (!expectGate) { record({ id, group: "tool-reach", verdict: "PASS", reason: null, why: `account role ${role} is admin; gate not testable`, status_label: "REACHABLE" }); continue; }
+    if (!expectGate) { record({ id, group: "tool-reach", verdict: "SKIP", why: "requires non-admin account", status_label: "SKIPPED" }); continue; }
     await sleep(delayMs);
     const r = await httpJson(base, "POST", "/api/mcp/tools/call", headers, { name: tool, arguments: {} });
     const c = classify({ expect: { authGated: true } }, { status: r.status });
@@ -88,13 +106,13 @@ async function main() {
 
   // 3. Direct known-answer calls.
   for (const c of DIRECT.filter(wanted)) {
-    if (overBudget()) break;
+    if (overBudget()) throw new Error("Budget exhausted before direct probes completed");
     await sleep(delayMs);
     const r = await httpJson(base, "POST", "/api/compute/run", H, { module: c.module, fn: c.fn, args: c.args });
     const res = r.json.result;
     const v = r.status === 200 ? c.check(res) : false;
     const skip = v === "skip";
-    record({ id: c.id, group: "direct", verdict: skip ? "PASS" : v ? "PASS" : "FAIL", reason: skip || v ? null : r.status === 200 ? "bad_args" : "tool_error",
+    record({ id: c.id, group: "direct", verdict: skip ? "SKIP" : v ? "PASS" : "FAIL", reason: skip || v ? null : r.status === 200 ? "bad_args" : "tool_error",
       why: skip ? "result shape differs on this build; not graded" : v ? `ok (${c.source})` : `HTTP ${r.status} result ${redact(res).slice(0, 120)}` });
   }
 
@@ -114,5 +132,5 @@ main().catch((e) => { record({ id: "harness", group: "harness", verdict: "FAIL",
     fs.writeFileSync(path.join(outDir, "summary.txt"), summary);
     jsonl.end();
     console.log("\n" + summary + `Output: ${outDir}`);
-    process.exit(rows.some((r) => r.verdict === "FAIL" && r.group === "harness") ? 2 : 0);
+    process.exitCode = rows.some((r) => r.group === "harness") ? 2 : rows.some((r) => ["FAIL", "CONFUSED"].includes(r.verdict)) ? 1 : 0;
   });

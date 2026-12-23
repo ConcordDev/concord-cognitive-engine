@@ -8,6 +8,7 @@ import { publishRun } from "../../lib/cockpit/events.js";
 
 const planWith = (tool) => ({ brainChat: async () => ({ ok: true, text: JSON.stringify({ steps: [{ goal: "do the thing", tool }] }) }) });
 const GOAL = "decide what to name my cat";
+const WRITE_GOAL = "write a new DTU note about cats";
 
 async function makeApp({ tool = "web_search", reply, table } = {}) {
   const db = memDb();
@@ -74,7 +75,8 @@ test("a write waits for approval, then finishes; a non-waiting decision is 409",
   process.env.CONCORD_COCKPIT_RUNS = "1";
   const t = await makeApp({ tool: "create_dtu" });
   try {
-    const c = await t.call("POST", "/api/cockpit/runs", { goal: GOAL });
+    const c = await t.call("POST", "/api/cockpit/runs", { goal: WRITE_GOAL });
+    assert.equal(c.json.source, "model");
     const id = c.json.run.id;
     const waiting = await t.waitFor(id, (j) => j.run.status === "awaiting_confirm");
     const stepId = waiting.steps[0].id;
@@ -92,9 +94,9 @@ test("a third concurrent run is refused", async () => {
   process.env.CONCORD_COCKPIT_RUNS = "1";
   const t = await makeApp({ tool: "create_dtu" });
   try {
-    assert.equal((await t.call("POST", "/api/cockpit/runs", { goal: GOAL })).status, 201);
-    assert.equal((await t.call("POST", "/api/cockpit/runs", { goal: GOAL })).status, 201);
-    const third = await t.call("POST", "/api/cockpit/runs", { goal: GOAL });
+    assert.equal((await t.call("POST", "/api/cockpit/runs", { goal: WRITE_GOAL })).status, 201);
+    assert.equal((await t.call("POST", "/api/cockpit/runs", { goal: WRITE_GOAL })).status, 201);
+    const third = await t.call("POST", "/api/cockpit/runs", { goal: WRITE_GOAL });
     assert.equal(third.status, 429);
     assert.equal(third.json.error, "too_many_runs");
   } finally { delete process.env.CONCORD_COCKPIT_RUNS; t.close(); }
@@ -104,7 +106,7 @@ test("pause, resume and cancel", async () => {
   process.env.CONCORD_COCKPIT_RUNS = "1";
   const t = await makeApp({ tool: "create_dtu" });
   try {
-    const c = await t.call("POST", "/api/cockpit/runs", { goal: GOAL });
+    const c = await t.call("POST", "/api/cockpit/runs", { goal: WRITE_GOAL });
     const id = c.json.run.id;
     await t.waitFor(id, (j) => j.run.status === "awaiting_confirm");
     assert.equal((await t.call("POST", `/api/cockpit/runs/${id}/resume`)).status, 409);

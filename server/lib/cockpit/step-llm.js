@@ -25,8 +25,9 @@ export function packetMessages(packet, { reask = null } = {}) {
   const prior = (packet.prior || []).filter((p) => p && p.values && Object.keys(p.values).length);
   if (prior.length) {
     lines.push("Known values:");
+    if (prior.some((p) => p.stepId)) lines.push('For exact binding in object inputs, use {"$ref":"<stepId>.values.<field>"} with a listed step and field.');
     for (const p of prior) {
-      lines.push(`- ${p.goal}: ${Object.entries(p.values).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+      lines.push(`- ${p.stepId ? `[${p.stepId}] ` : ""}${p.goal}: ${Object.entries(p.values).map(([k, v]) => `${k}=${v}`).join(", ")}`);
     }
   }
   if (packet.evidence?.length) {

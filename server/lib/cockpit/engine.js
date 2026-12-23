@@ -49,26 +49,29 @@ export function runProgress(steps) {
 function walkPath(obj, path) {
   let cur = obj;
   for (const part of String(path).split(".").filter(Boolean)) {
-    if (cur === null || cur === undefined || typeof cur !== "object") return undefined;
+    if (cur === null || typeof cur !== "object" || !Object.hasOwn(cur, part)) return undefined;
     cur = cur[part];
   }
   return cur;
 }
 
 /** Resolve {"$ref":"stp_x.result.a.b"} and {"$ref":"stp_x.values.key"} against done steps. */
-export function resolveRefs(args, steps) {
+export function resolveRefs(args, steps, unresolved = []) {
   const byId = new Map(steps.map((s) => [s.id, s]));
   const resolve = (v) => {
     if (Array.isArray(v)) return v.map(resolve);
     if (v && typeof v === "object") {
       const keys = Object.keys(v);
       if (keys.length === 1 && keys[0] === "$ref" && typeof v.$ref === "string") {
-        const m = /^([^.]+)\.(result|values)\.?(.*)$/.exec(v.$ref);
-        if (!m) return undefined;
-        const st = byId.get(m[1]);
-        if (!st || st.status !== "done") return undefined;
-        const root = m[2] === "result" ? st.result : st.resultSummary?.values;
-        return m[3] ? walkPath(root, m[3]) : root;
+        const m = /^([^.]+)\.(result|values)(?:\.([^.]+(?:\.[^.]+)*))?$/.exec(v.$ref);
+        const st = m && byId.get(m[1]);
+        if (st?.status === "done") {
+          const root = m[2] === "result" ? st.result : st.resultSummary?.values;
+          const value = m[3] ? walkPath(root, m[3]) : root;
+          if (value !== undefined) return value;
+        }
+        unresolved.push(v.$ref);
+        return undefined;
       }
       const out = {};
       for (const [k, val] of Object.entries(v)) {
@@ -100,6 +103,7 @@ export async function tickRun(a) {
 
   let run = getRun(db, runId);
   if (!run) return { ok: false, status: "not_found", advanced: false, reason: "not_found" };
+  const allowed = Array.isArray(run.budget?.allowTools) ? new Set(run.budget.allowTools) : null;
   if (TERMINAL_RUN.has(run.status) || run.status === "awaiting_confirm") return { ok: true, status: run.status, advanced: false };
   if (run.status === "paused" && (run.resumeAt === null || run.resumeAt === undefined || run.resumeAt > nowSec())) {
     return { ok: true, status: run.status, advanced: false };
@@ -114,7 +118,7 @@ export async function tickRun(a) {
     }
     let steps = listSteps(db, runId);
     const budget = checkBudget(run, steps, nowMs());
-    if (!budget.ok) {
+    if (!budget.ok && steps.some((s) => !TERMINAL_STEP.has(s.status))) {
       const reason = `budget:${budget.reason}`;
       updateRun(db, runId, { status: "paused", statusReason: reason, resumeAt: null });
       emit({ type: "cockpit:run", runId, status: "paused", reason });
@@ -126,16 +130,16 @@ export async function tickRun(a) {
     for (const s of steps) {
       if (TERMINAL_STEP.has(s.status)) continue;
       const depStates = s.dependsOn.map((id) => byId.get(id)?.status);
-      if (depStates.includes("failed")) {
+      if (depStates.some((st) => !st || st === "failed" || st === "skipped")) {
         updateStep(db, s.id, { status: "skipped", errorClass: "dependency_failed", finishedAt: nowSec() });
         emit({ type: "cockpit:step", runId, seq: s.seq, total: steps.length, status: "skipped", label: s.goal });
         return { ok: true, status: "running", advanced: true };
       }
-      if (depStates.every((st) => st === "done" || st === "skipped")) { step = s; break; }
+      if (depStates.every((st) => st === "done")) { step = s; break; }
     }
     if (!step) {
       const required = steps.filter((s) => s.required);
-      if (required.every((s) => s.status === "done")) {
+      if (steps.length && steps.every((s) => TERMINAL_STEP.has(s.status)) && required.every((s) => s.status === "done")) {
         updateRun(db, runId, { status: "done", finishedAt: nowSec() });
         emit({ type: "cockpit:run", runId, status: "done", ...runProgress(steps) });
         notifyTerminal(db, runId);
@@ -230,7 +234,14 @@ export async function tickRun(a) {
     };
 
     // 9. Build the call.
-    const rawArgs = resolveRefs(step.args, steps);
+    const unresolved = [];
+    const rawArgs = resolveRefs(step.args, steps, unresolved);
+    if (!resumed && unresolved.length) {
+      const status = step.required ? "failed" : "skipped";
+      updateStep(db, step.id, { status, errorClass: "dependency_failed", errorText: `Unresolved input: ${unresolved[0]}`.slice(0, 400), finishedAt: nowSec() });
+      emit({ type: "cockpit:step", runId, seq: step.seq, total, status, label: step.goal });
+      return { ok: true, status: "running", advanced: true };
+    }
     const userAnswer = rawArgs && typeof rawArgs === "object" ? rawArgs.__userAnswer : undefined;
     const args = rawArgs && typeof rawArgs === "object" && "__userAnswer" in rawArgs ? (({ __userAnswer, ...rest }) => rest)(rawArgs) : rawArgs;
     let call = null;
@@ -247,10 +258,11 @@ export async function tickRun(a) {
     if (!call && !resumed) {
       const forced = step.tool && !step.fallbackTool ? step.tool : null;
       const exclude = tried.filter((t) => t !== forced);
-      const { menu } = await buildToolMenu({
+      const { menu: candidates } = await buildToolMenu({
         goal: step.goal, runGoal: run.goal, declaredTool: step.fallbackTool || step.tool, lensContext: run.lensContext,
         profile: run.modelProfile, lensActions: deps.lensActions, exclude, surface: run.surface,
       });
+      const menu = allowed ? candidates.filter((m) => allowed.has(m.id)) : candidates;
       const packet = await buildContextPacket({
         run, step, priorSteps: steps, menu, profile: run.modelProfile, userId: run.userId, deps: { recall: deps.recall, exec: deps.exec, lensActions: deps.lensActions },
         constraints: userAnswer ? [`User said: ${String(userAnswer).slice(0, 300)}`] : [],
@@ -277,7 +289,9 @@ export async function tickRun(a) {
         const text = String(r.call.args?.text ?? r.call.args?.summary ?? "").slice(0, 4000);
         doneSummary = { ok: true, result: { summary: text, answer: text } };
       } else {
-        const vr = validateAndRepair(r.call, { menuIds: menu.map((m) => m.id), getSpec, prior });
+        const bound = resolveRefs(r.call.args, steps, unresolved);
+        if (unresolved.length) return failStep("bad_args", `Unresolved input: ${unresolved[0]}`, null);
+        const vr = validateAndRepair({ ...r.call, args: bound }, { menuIds: menu.map((m) => m.id), getSpec, prior });
         repairs.push(...vr.repairs);
         if (!vr.ok) return failStep("bad_args", vr.reask, null);
         call = vr.call;
@@ -286,6 +300,9 @@ export async function tickRun(a) {
 
     // Confirmation gate: write and high-risk calls wait for the person.
     if (call && !resumed && !doneSummary) {
+      if (allowed && !allowed.has(call.tool)) {
+        return failStep("hard_stop", "This tool is outside the agent's tool list.", call.tool);
+      }
       const eff = effectiveSpec(call, { lensActions: deps.lensActions, surface: run.surface });
       if (eff) {
         const gate = needsConfirm({ run, step, call, spec: eff, approvals: getApprovals(run) });
@@ -338,6 +355,13 @@ export async function tickRun(a) {
       return { ok: true, status: "running", advanced: true };
     }
     backToRunning();
+    if (v.checks?.some((c) => c.kind === "recipe_checks" && !c.pass)) {
+      // A failed design is evidence, not an invitation to change the user's inputs.
+      const status = step.required ? "failed" : "skipped";
+      updateStep(db, step.id, { status, errorClass: "verify_failed", errorText: res.result.note, finishedAt: nowSec() });
+      emit({ type: "cockpit:step", runId, seq: step.seq, total, status, label: step.goal });
+      return { ok: true, status: "running", advanced: true };
+    }
     const failed = (v.checks || []).filter((c) => c.pass === false).map((c) => c.kind).join(", ");
     return failStep(v.errorClass || "verify_failed", `The result failed these checks: ${failed || "unknown"}.`, call?.tool || null);
   } finally {

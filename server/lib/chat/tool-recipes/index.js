@@ -12,7 +12,7 @@ import { toSI } from "../compute-si.js";
 import { independentRecompute, referenceMatch } from "./verify.js";
 import { canonicalJson, sha256Hex } from "../../receipts/attest.js";
 
-export const RECIPE_VERSION = "1.0.0";
+export const RECIPE_VERSION = "1.1.0";
 
 const words = (s) => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
@@ -35,22 +35,28 @@ export function listRecipes(query = "") {
   return rows.map((r) => ({ id: r.id, title: r.title, inputs: schemaOf(r) }));
 }
 
+function numeric(v) {
+  return typeof v === "number" || (typeof v === "string" && v.trim() !== "") ? Number(v) : NaN;
+}
+
 function resolveInputs(recipe, raw) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const values = {}; const missing = []; const bad = [];
   for (const [name, def] of Object.entries(recipe.inputs)) {
     const v = src[name];
-    if (v === undefined || v === null || v === "") { if (def.required) missing.push(name); continue; }
+    if (v === undefined || v === null || (typeof v === "string" && !v.trim())) { if (def.required) missing.push(name); continue; }
     if (def.dim) {
-      const n = toSI(v, def.dim);
-      if (n == null || !(n > 0)) bad.push(`${name}=${JSON.stringify(v)} (expected a positive ${def.dim} in ${def.unit} or a unit-tagged value)`);
+      const n = typeof v === "object" && (!Number.isFinite(numeric(v.value)) || typeof v.unit !== "string" || !v.unit.trim()) ? null : toSI(v, def.dim);
+      if (!Number.isFinite(n) || !(n > 0)) bad.push(`${name} (expected a positive ${def.dim} in ${def.unit} or a unit-tagged value)`);
       else values[name] = n;
     } else if (def.type === "number") {
-      const n = Number(v);
-      if (!Number.isFinite(n)) bad.push(`${name}=${JSON.stringify(v)} (expected a number)`); else values[name] = n;
+      const n = numeric(v);
+      if (!Number.isFinite(n)) bad.push(`${name} (expected a number)`); else values[name] = n;
     } else if (def.type === "array") {
-      if (Array.isArray(v) && v.length) values[name] = v.map(String); else bad.push(`${name} (expected a non-empty list)`);
-    } else values[name] = String(v);
+      if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string" && x.trim())) values[name] = v.map((x) => x.trim());
+      else bad.push(`${name} (expected a non-empty list of strings)`);
+    } else if (typeof v === "string") values[name] = v.trim();
+    else bad.push(`${name} (expected a string)`);
   }
   return { values, missing, bad };
 }
@@ -60,18 +66,21 @@ export function runRecipe(id, rawInputs) {
   if (!recipe) return { ok: false, error: `unknown recipe "${id}"`, recipes: listRecipes().map((r) => r.id) };
   const { values, missing, bad } = resolveInputs(recipe, rawInputs);
   if (missing.length || bad.length) {
-    return { ok: false, recipe: recipe.id, error: [missing.length ? `missing: ${missing.join(", ")}` : null, bad.length ? `invalid: ${bad.join("; ")}` : null].filter(Boolean).join("; "), inputSchema: schemaOf(recipe) };
+    return { ok: false, recipe: recipe.id, missing, invalid: bad, error: [missing.length ? `missing: ${missing.join(", ")}` : null, bad.length ? `invalid: ${bad.join("; ")}` : null].filter(Boolean).join("; "), inputSchema: schemaOf(recipe) };
   }
   let out;
   try { out = recipe.run(values); } catch (e) { return { ok: false, recipe: recipe.id, error: `recipe failed: ${String(e?.message || e)}` }; }
   if (out.error) return { ok: false, recipe: recipe.id, error: out.error, steps: out.steps || [], inputSchema: schemaOf(recipe) };
+  if (Object.values(out.result).some((v) => typeof v === "number" && !Number.isFinite(v))) {
+    return { ok: false, recipe: recipe.id, error: "Non-finite calculation result; check input magnitudes and units.", inputSchema: schemaOf(recipe) };
+  }
   // Verify against reality: recompute independently, and compare with the reference corpus when a case matches.
   const independent = independentRecompute(recipe.id, values, out.result);
   const reference = referenceMatch(recipe.id, values, out.result);
   const checks = [...out.checks, ...independent.map((c) => ({ ...c, name: `independent:${c.name}` }))];
   if (reference.matched) checks.push({ name: `reference:${reference.caseId}`, pass: reference.pass, detail: reference.pass ? `matches the textbook case (${reference.source})` : `disagrees with the textbook case: ${JSON.stringify(reference.mismatches)}` });
   const passed = checks.every((c) => c.pass);
-  const verified = independent.length > 0 && independent.every((c) => c.pass) && (!reference.matched || reference.pass);
+  const verified = passed && independent.length > 0;
   const receipt = { recipe: recipe.id, version: RECIPE_VERSION, units: "SI", inputs: values, steps: out.steps, checks, verification: { independent, reference, verified }, result: out.result, passed, generatedAt: new Date().toISOString() };
   receipt.digest = `sha256:${sha256Hex(Buffer.from(canonicalJson({ ...receipt, generatedAt: undefined })))}`;
   const failed = checks.filter((c) => !c.pass).map((c) => c.name);

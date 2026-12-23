@@ -8,6 +8,17 @@ import { planRun, normalizePlan, materializePlan } from "../../lib/cockpit/plann
 const chatReturning = (obj) => async () => ({ ok: true, text: typeof obj === "string" ? obj : JSON.stringify(obj), provider: "t", model: "m" });
 const base = { db: null, userId: "u1", profile: "local-2b", lensActions: new Map() };
 
+test("a dependency survives forward ordering and cannot disappear with an excluded tool", () => {
+  const raw = [
+    { key: "use", goal: "use result", tool: "web_search", dependsOn: ["find"] },
+    { key: "find", goal: "find value", tool: "dtu_search" },
+  ];
+  const plan = normalizePlan(raw, { candidateIds: ["web_search", "dtu_search"] });
+  assert.deepEqual(plan.steps.map((s) => s.key), ["find", "use"]);
+  assert.deepEqual(plan.steps[1].dependsOn, ["find"]);
+  assert.equal(normalizePlan(raw, { candidateIds: ["web_search"] }).reason, "missing_dependency");
+});
+
 test("research + report picks the research template", async () => {
   const r = await planRun({ ...base, goal: "research heat pumps and write me a report" });
   assert.equal(r.source, "template");

@@ -4,8 +4,7 @@ import { validateDag } from "../macro-dag.js";
 import { PLAN_TEMPLATES } from "./plan-templates.js";
 import { buildToolMenu } from "./tool-menu.js";
 import { MODEL_PROFILES } from "./model-caps.js";
-import { getToolSpec } from "./tool-spec.js";
-import { insertSteps, newStepId } from "./run-store.js";
+import { insertSteps, newStepId, remapRefs } from "./run-store.js";
 import { createMockModel } from "./mock-model.js";
 
 const PLAN_SYSTEM = 'Break the task into the fewest steps that finish it. Each step uses one tool. Use "auto" when unsure which tool. "after" lists earlier step numbers (starting at 1) this step needs. Reply with JSON only.';
@@ -16,25 +15,21 @@ const PLAN_SYSTEM = 'Break the task into the fewest steps that finish it. Each s
  */
 export function normalizePlan(rawSteps, { candidateIds = [], maxSteps = 60 } = {}) {
   const cand = new Set(candidateIds);
-  let steps = (Array.isArray(rawSteps) ? rawSteps : [])
+  const steps = (Array.isArray(rawSteps) ? rawSteps : [])
     .filter((s) => s && typeof s === "object" && s.key && s.goal)
-    .filter((s) => s.tool === null || s.tool === undefined || cand.has(s.tool) || !!getToolSpec(s.tool))
+    .filter((s) => s.tool == null || cand.has(s.tool))
     .map((s) => ({
       key: String(s.key), goal: String(s.goal).slice(0, 200), tool: s.tool || null,
       args: s.args ?? null, expects: Array.isArray(s.expects) && s.expects.length ? s.expects : [{ kind: "ok" }],
       dependsOn: Array.isArray(s.dependsOn) ? s.dependsOn.map(String) : [], required: s.required !== false,
     }));
   if (!steps.length) return { ok: false, reason: "empty_plan" };
-  const keys = new Set(steps.map((s) => s.key));
-  for (const s of steps) s.dependsOn = s.dependsOn.filter((k) => keys.has(k));
+  const byKey = new Map(steps.map((s) => [s.key, s]));
+  if (byKey.size !== steps.length) return { ok: false, reason: "duplicate_step" };
+  if (steps.some((s) => s.dependsOn.some((k) => !byKey.has(k)))) return { ok: false, reason: "missing_dependency" };
   const dag = validateDag({ steps: steps.map((s) => ({ id: s.key, macro: "plan.step", dependsOn: s.dependsOn })) });
   if (!dag.ok) return { ok: false, reason: "cycle" };
-  const order = new Map(steps.map((s, i) => [s.key, i]));
-  for (const s of steps) s.dependsOn = s.dependsOn.filter((k) => order.get(k) < order.get(s.key));
-  steps = steps.slice(0, maxSteps);
-  const kept = new Set(steps.map((s) => s.key));
-  for (const s of steps) s.dependsOn = s.dependsOn.filter((k) => kept.has(k));
-  return { ok: true, steps };
+  return { ok: true, steps: dag.order.slice(0, maxSteps).map((key) => byKey.get(key)) };
 }
 
 function planSchema(candidateIds) {
@@ -87,9 +82,9 @@ export async function planRun(a) {
 
   try {
     const { menu } = await buildToolMenu({ goal, profile: "local-30b", lensContext: a.lensContext, lensActions: a.lensActions });
-    const allowed = allow ? menu.filter((m) => allow.has(m.id)) : menu;
+    const allowed = (allow ? menu.filter((m) => allow.has(m.id)) : menu).slice(0, 8);
     if (allow && allowed.length === 0) return single(goal, true);
-    const candidateIds = allowed.map((m) => m.id).slice(0, 8);
+    const candidateIds = allowed.map((m) => m.id);
     const slot = (MODEL_PROFILES[a.profile] || MODEL_PROFILES["local-2b"]).slot;
     const messages = [
       { role: "system", content: PLAN_SYSTEM },
@@ -118,12 +113,12 @@ export async function planRun(a) {
   return single(goal);
 }
 
-/** Store a plan: assign step ids, rewrite dependsOn from keys to ids, insert. */
+/** Store a plan: bind dependencies and argument references to the same durable ids. */
 export function materializePlan(db, runId, planVersion, planSteps) {
   // A step may carry a pre-assigned id (the desk fixture rewrites $ref heads to it).
   const idByKey = new Map(planSteps.map((s) => [s.key, s.id || newStepId()]));
   return insertSteps(db, runId, planVersion, planSteps.map((s) => ({
-    id: idByKey.get(s.key), goal: s.goal, tool: s.tool, args: s.args, expects: s.expects,
-    dependsOn: (s.dependsOn || []).map((k) => idByKey.get(k)).filter(Boolean), required: s.required,
+    id: idByKey.get(s.key), goal: s.goal, tool: s.tool, args: remapRefs(s.args, idByKey), expects: s.expects,
+    dependsOn: (s.dependsOn || []).map((k) => idByKey.get(k) || k), required: s.required,
   })));
 }

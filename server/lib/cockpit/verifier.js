@@ -74,6 +74,9 @@ export async function verifyStep(a) {
 
   // 1. ok
   await guarded("ok", async () => ({ pass: a.result?.ok === true }));
+  if (a.call?.tool === "run_recipe" && payload?.passed === false) {
+    add("recipe_checks", false, payload.note || "Recipe checks failed");
+  }
 
   // 2. not_stub
   await guarded("not_stub", async () => {

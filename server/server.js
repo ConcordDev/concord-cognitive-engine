@@ -31500,7 +31500,7 @@ Available tools:
   "statistics.linearRegression" with {x:[1,2,3],y:[2,4,6]}, "chemistry.gibbsFreeEnergy" with {deltaH:-286,deltaS:-163,tempK:298}
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only the ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
 - get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Free public info, same tool: "news" (category top|world|business|tech|science|health|politics|sports|entertainment, optional query), "weather" (US place or zip), "air_quality" (place), "recalls" (type vehicle with make, model, year | food | product with query), "economy" (country code, topic population|gdp|gdp_per_person|gdp_growth|inflation|unemployment|life_expectancy|internet_users), "earthquakes" (feed, place), "disasters" (state), "encyclopedia" (query), "books" (query), "security_alerts" (query). Prefer it to web_search for these. Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
-- list_recipes: List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) and their inputs. Check it FIRST for an engineering calculation. Params: {"query": "what you want to do"}
+- list_recipes: Find tested calculations and their input fields and units. Check this FIRST for engineering calculations, conversions or reaction balancing. Ask for missing inputs. Params: {"query": "what you want to do"}
 - run_recipe: Run a recipe in SI; returns result, pass/fail checks and a receipt. Quote only numbers from its result. Params: {"recipe": "beam_sizing", "inputs": {"spanM": 4, "loadN": 10000, "widthM": "60 mm", "material": "steel-a36", "safetyFactor": 2}}
 - browse_url: Fetch and read any web page. Params: {"url": "https://...", "selector": "optional css selector"}
   Use when the user pastes a URL or asks about a specific web page.
@@ -31717,8 +31717,7 @@ ${_operatorV6Block}` : "";
         }
         case "list_recipes":
         case "run_recipe": {
-          const { dispatchChatRecipe: _recipe } = await import("./lib/chat-tool-surface.js");
-          return _recipe(call.tool, call.params);
+          return dispatchChatRecipe(call.tool, call.params);
         }
         case "browse_url": {
           const { url: browseUrl = "", selector: browseSelector } = call.params;
@@ -32949,6 +32948,7 @@ ${_operatorV6Block}` : "";
       tool: t.tool, ok: t.ok,
       // Executor results carry domain/action at the top level, not under params.
       params: t.params || _persistToolCall(t).params,
+      ...(t.tool === "run_recipe" && t.receipt ? { recipe: t.recipe, passed: t.passed, verified: t.verified, receipt: t.receipt } : {}),
       result: t.result ?? null,
       key: t.key,
       url: t.url,
@@ -43813,6 +43813,8 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   // Hermes (or any caller) must present a real resolved identity.
   "run_lens_action",
   "list_lens_actions",
+  "list_recipes",
+  "run_recipe",
   "conkay_solve",
   "conkay_solver_list",
   "conkay_engine_list",
@@ -56139,6 +56141,10 @@ try {
   const { initReactions } = await import('./lib/runtime/reactions.js');
   initReactions();
 } catch (e) { structuredLog("warn", "runtime_reactions_init_failed", { error: String(e?.message || e) }); }
+
+import { dispatchChatRecipe } from "./lib/chat-tool-surface.js";
+registerLensAction("recipes", "list", (_ctx, artifact) => dispatchChatRecipe("list_recipes", artifact.data));
+registerLensAction("recipes", "run", (_ctx, artifact) => dispatchChatRecipe("run_recipe", artifact.data));
 
 // MCP reachability self-check (was previously inside the mountMcpServer
 // try-block above, where it fired BEFORE this forEach populated LENS_ACTIONS

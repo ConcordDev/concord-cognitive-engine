@@ -47,13 +47,13 @@ export function summarizeStream(events) {
 }
 
 function toolsSeen(progress, out) {
-  const names = new Set();
-  for (const p of progress) if (p.tool) names.add(String(p.tool));
+  // Prefer the actual call trace. Aliases and progress can describe the same
+  // call, but repeated entries in toolCalls are real attempts.
   for (const key of ["toolCalls", "toolsUsed", "tools"]) {
     const v = out?.[key];
-    if (Array.isArray(v)) for (const t of v) names.add(String(t?.tool || t?.name || t));
+    if (Array.isArray(v) && v.length) return v.map((t) => String(t?.tool || t?.name || t));
   }
-  return [...names];
+  return progress.filter((p) => p.tool).map((p) => String(p.tool));
 }
 
 // Classify a finished case against its expectations. Returns {verdict, reason, why}.
@@ -95,9 +95,37 @@ export function classify(c, r) {
   return { verdict: "PASS", reason: null, why: "ok" };
 }
 
+export async function listLensTools(fetchPage) {
+  const names = new Set();
+  const seen = new Set();
+  let cursor;
+  do {
+    if (seen.has(cursor) || seen.size >= 200) throw new Error("Invalid MCP pagination");
+    seen.add(cursor);
+    const { status, json } = await fetchPage(cursor);
+    if (status !== 200 || !json?.ok || !Array.isArray(json.tools) || !json.tools.length) {
+      throw new Error(`Invalid MCP lens page (HTTP ${status})`);
+    }
+    for (const tool of json.tools) {
+      if (typeof tool?.name !== "string" || !tool.name) throw new Error("Missing MCP tool name");
+      names.add(tool.name);
+    }
+    cursor = json.nextCursor;
+  } while (cursor != null);
+  return [...names].sort();
+}
+
+export function builtinSucceeded(name, { status, json }) {
+  const result = json?.result;
+  if (status !== 200 || json?.ok !== true || json.error || !result || result.ok === false || result.isError || result.error) return false;
+  if (name === "list_recipes") return result.recipes?.some((r) => r.id === "unit_conversion" && r.inputs?.value?.required) === true;
+  if (name === "run_recipe") return result.passed === true && result.verified === true && result.result?.value === 2000 && result.receipt?.result?.value === 2000;
+  return true;
+}
+
 export function summarizeResults(rows) {
   const by = (k) => rows.reduce((m, r) => ((m[r[k]] = (m[r[k]] || 0) + 1), m), {});
-  const reasons = rows.filter((r) => r.verdict !== "PASS").reduce((m, r) => ((m[r.reason || "other"] = (m[r.reason || "other"] || 0) + 1), m), {});
+  const reasons = rows.filter((r) => r.verdict !== "PASS" && r.verdict !== "SKIP").reduce((m, r) => ((m[r.reason || "other"] = (m[r.reason || "other"] || 0) + 1), m), {});
   return { total: rows.length, verdicts: by("verdict"), groups: by("group"), reasons };
 }
 
@@ -106,7 +134,7 @@ export function renderSummary(rows, meta = {}) {
   const lines = [];
   lines.push(`Concord chat + MCP harness — ${meta.startedAt || ""}`);
   lines.push(`Target: ${meta.base || "?"}   profile: ${meta.profile || "?"}   account: ${meta.account || "verify (credentials not logged)"}`);
-  lines.push(`Cases: ${s.total}   PASS ${s.verdicts.PASS || 0}   FAIL ${s.verdicts.FAIL || 0}   CONFUSED ${s.verdicts.CONFUSED || 0}`);
+  lines.push(`Cases: ${s.total}   PASS ${s.verdicts.PASS || 0}   FAIL ${s.verdicts.FAIL || 0}   CONFUSED ${s.verdicts.CONFUSED || 0}   SKIP ${s.verdicts.SKIP || 0}`);
   lines.push("");
   for (const g of Object.keys(s.groups)) {
     const gr = rows.filter((r) => r.group === g);
@@ -116,7 +144,7 @@ export function renderSummary(rows, meta = {}) {
     lines.push("", "Why cases did not pass:");
     for (const [k, n] of Object.entries(s.reasons).sort((a, b) => b[1] - a[1])) lines.push(`  ${k}: ${n}`);
   }
-  const bad = rows.filter((r) => r.verdict !== "PASS");
+  const bad = rows.filter((r) => r.verdict !== "PASS" && r.verdict !== "SKIP");
   if (bad.length) {
     lines.push("", "Cases to look at:");
     for (const r of bad) lines.push(`  [${r.verdict}] ${r.id} (${r.reason}) — ${r.why}`);

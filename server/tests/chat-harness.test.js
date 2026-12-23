@@ -1,8 +1,27 @@
 // Pins the pure parts of scripts/chat-harness: SSE parsing, redaction, classification, case-table integrity.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseSse, summarizeStream, redact, classify, renderSummary, summarizeResults } from "../../scripts/chat-harness/lib.mjs";
+import { parseSse, summarizeStream, redact, classify, renderSummary, summarizeResults, listLensTools, builtinSucceeded } from "../../scripts/chat-harness/lib.mjs";
 import { DIRECT, CHAT, MCP_READ_ONLY, MCP_NEVER_CALL } from "../../scripts/chat-harness/cases.mjs";
+
+test("MCP discovery drains pages and rejects looping cursors and malformed catalogs", async () => {
+  const page = (name, nextCursor) => ({ status: 200, json: { ok: true, tools: [{ name }], nextCursor } });
+  assert.deepEqual(await listLensTools((cursor) => cursor ? page("last") : page("first", "next")), ["first", "last"]);
+  await assert.rejects(listLensTools(() => page("first", "next")), /pagination/);
+  await assert.rejects(listLensTools(() => ({ status: 200, json: {} })), /page/);
+});
+
+test("builtin probes require the actual dispatch envelope and a known conversion", async () => {
+  const { dispatchChatRecipe } = await import("../lib/chat-tool-surface.js");
+  for (const name of ["list_recipes", "run_recipe"]) {
+    const result = await dispatchChatRecipe(name, MCP_READ_ONLY[name]);
+    const response = { status: 200, json: { ok: true, result } };
+    assert.equal(builtinSucceeded(name, response), true);
+    result.ok = false;
+    assert.equal(builtinSucceeded(name, response), false);
+  }
+  assert.equal(builtinSucceeded("run_recipe", { status: 200, json: { ok: true, result: { ok: true } } }), false);
+});
 
 test("parseSse + summarizeStream read progress, chunks and the final envelope", () => {
   const body = [
@@ -15,6 +34,10 @@ test("parseSse + summarizeStream read progress, chunks and the final envelope", 
   assert.equal(s.reply, "Depth is 125 mm");
   assert.deepEqual(s.tools, ["run_compute"]);
   assert.equal(s.done, true);
+  const repeated = summarizeStream([{ progress: { tool: "run_recipe" } },
+    { done: true, out: { reply: "ok", toolCalls: [{ tool: "run_recipe" }, { tool: "run_recipe" }] } }]);
+  assert.deepEqual(repeated.tools, ["run_recipe", "run_recipe"]);
+  assert.equal(classify({ expect: { maxTools: 1 } }, { ...repeated, status: 200 }).reason, "looped");
   assert.equal(parseSse("data: {broken\n\ndata: {\"a\":1}\n\n").length, 1);
 });
 

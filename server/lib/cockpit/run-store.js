@@ -65,6 +65,16 @@ export function createRun(db, { userId, surface, goal, chatSessionId = null, len
   }
 }
 
+export function remapRefs(v, idMap) {
+  if (Array.isArray(v)) return v.map((x) => remapRefs(x, idMap));
+  if (!v || typeof v !== "object") return v;
+  if (Object.keys(v).length === 1 && typeof v.$ref === "string") {
+    const [head, ...path] = v.$ref.split(".");
+    return { $ref: [idMap.get(head) || head, ...path].join(".") };
+  }
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remapRefs(x, idMap)]));
+}
+
 /** Insert steps for a plan version. Steps get seq 1..n in array order. Returns the stored steps. */
 export function insertSteps(db, runId, planVersion, steps) {
   try {
