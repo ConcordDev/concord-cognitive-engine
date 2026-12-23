@@ -16,6 +16,18 @@ export async function ask<T>(domain: string, name: string, input: Record<string,
 /** Server messages about hosts and sockets mean one thing to a person: the source did not answer. */
 export const plain = (e?: string | null) => (!e || /unreachable|upstream|private IP|hostname|fetch failed|ECONN|ENOTFOUND|timed? ?out|HTTP \d/i.test(e) ? 'That source did not answer. Try again in a minute.' : e);
 
+/** Shows what has answered, and asks again while a slow source is still being read on the server: five times at most. */
+export async function readNow(at: { latitude: number; longitude: number }, live: () => boolean, show: (r: Now) => void) {
+  for (let i = 0; i < 5; i++) {
+    const r = await ask<Now>('environment', 'place-now', at);
+    if (!live()) return;
+    show(r);
+    if (!Object.values(r.cards).some((c) => !c.ok && c.reason === 'still_reading')) return;
+    await new Promise((done) => { setTimeout(done, 2000); });
+    if (!live()) return;
+  }
+}
+
 /** A visit written where there was no signal. It stays on this device until the server has it. */
 export interface Waiting { key: string; title: string; data: VisitData }
 const OUTBOX = 'earth-waiting-visits', CHOSEN = 'earth-flagline-place', UNITS = 'earth-units';
@@ -51,15 +63,15 @@ export function useEarth() {
   const point = pointOf(chosen), spot = chosen && point ? `${chosen.id}@${point.lat},${point.lon}` : null;
   const asked = useRef(0);
   const refresh = useCallback(async () => {
-    if (!spot) return;
     const turn = ++asked.current;
+    if (!spot) { setAsking(false); return; }
     const [id, at] = spot.split('@'), [latitude, longitude] = at.split(',').map(Number);
     setAsking(true);
-    try { const r = await ask<Now>('environment', 'place-now', { latitude, longitude }); if (turn === asked.current) setNow({ id, at: spot, r }); }
+    try { await readNow({ latitude, longitude }, () => turn === asked.current, (r) => setNow({ id, at: spot, r })); }
     catch (e) { if (turn === asked.current) setNow({ id, at: spot, r: null, error: plain((e as Error).message) }); }
     finally { if (turn === asked.current) setAsking(false); }
   }, [spot]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { const turns = asked; void refresh(); return () => { turns.current++; }; }, [refresh]);
 
   const keep = useCallback((next: Waiting[]) => { setWaiting(next); return write(OUTBOX, next); }, []);
   const { create: createVisit, refetch } = visitsQ;

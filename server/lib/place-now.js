@@ -2,7 +2,8 @@
 //
 // What is happening at one point right now, for a person or an agent. Five
 // public sources, asked at once. A source that fails or has nothing nearby says
-// so on its own card and never holds up or fills in for the others.
+// so on its own card and never holds up or fills in for the others. A slow
+// source answers "still_reading" and keeps going, so asking again finds it.
 
 import { cachedFetchJson } from "./external-fetch.js";
 import { loadAirQuality } from "./keyless-atmosphere.js";
@@ -11,6 +12,8 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const RIVER_BOX_DEG = 0.35; // about 39 km north to south
 const TIDE_MAX_KM = 80;
+const RIVER_TIMEOUT_MS = 40_000; // USGS often takes 10 to 15 seconds over an area
+const WAIT_MS = 7_000; // how long the other cards wait for a slow one
 
 const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const iso = (seconds) => (Number.isFinite(seconds) ? new Date(seconds * 1000).toISOString() : null);
@@ -52,7 +55,7 @@ async function river(lat, lon, get) {
   const box = [lon - RIVER_BOX_DEG, lat - RIVER_BOX_DEG, lon + RIVER_BOX_DEG, lat + RIVER_BOX_DEG].map((n) => n.toFixed(4)).join(",");
   let d;
   try {
-    d = await get(`https://waterservices.usgs.gov/nwis/iv/?format=json&bBox=${box}&parameterCd=00060,00065&siteType=ST&siteStatus=active`, 10 * MIN);
+    d = await get(`https://waterservices.usgs.gov/nwis/iv/?format=json&bBox=${box}&parameterCd=00060,00065&siteType=ST&siteStatus=active`, 10 * MIN, RIVER_TIMEOUT_MS);
   } catch (e) {
     if (/\b404\b/.test(String(e?.message))) return { ok: false, reason: "none_near" }; // USGS answers 404 for "no gauges here"
     throw e;
@@ -99,7 +102,7 @@ async function tide(lat, lon, get) {
 }
 
 /** `get(url, ttlMs)` is injectable so tests never reach the network. */
-export async function placeNow(raw = {}, get = (url, ttlMs) => cachedFetchJson(url, { ttlMs }), airOf = air) {
+export async function placeNow(raw = {}, get = (url, ttlMs, timeoutMs) => cachedFetchJson(url, { ttlMs, timeoutMs }), airOf = air, waitMs = WAIT_MS) {
   const lat = num(raw.latitude), lon = num(raw.longitude);
   if (lat === null || Math.abs(lat) > 90) return { ok: false, field: "latitude", error: "Give the latitude, from -90 to 90." };
   if (lon === null || Math.abs(lon) > 180) return { ok: false, field: "longitude", error: "Give the longitude, from -180 to 180." };
@@ -108,7 +111,10 @@ export async function placeNow(raw = {}, get = (url, ttlMs) => cachedFetchJson(u
   // Three decimals is about 100 m: close enough for every source here, and the exact spot stays with Concord.
   const la = Number(lat.toFixed(3)), lo = Number(lon.toFixed(3));
   const asks = { weather: weather(la, lo, get), air: airOf(la, lo), river: river(la, lo, get), quakes: quakes(la, lo, get, radius), tide: tide(la, lo, get) };
-  const names = Object.keys(asks), done = await Promise.allSettled(Object.values(asks));
-  const cards = Object.fromEntries(done.map((d, i) => [names[i], d.status === "fulfilled" ? d.value : { ok: false, reason: "unreachable" }]));
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, waitMs, { ok: false, reason: "still_reading" }); });
+  const failed = (e) => ({ ok: false, reason: /\b429\b/.test(String(e?.message)) ? "over_limit" : "unreachable" });
+  const cards = Object.fromEntries(await Promise.all(Object.entries(asks).map(async ([name, p]) => [name, await Promise.race([p.catch(failed), late])])));
+  clearTimeout(timer);
   return { ok: true, result: { latitude: lat, longitude: lon, askedAt: new Date().toISOString(), cards } };
 }

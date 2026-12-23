@@ -6,6 +6,7 @@ import type { Earth } from './useEarth';
 import css from './flag.module.css';
 
 const NONE = { weather: 'No weather here.', air: 'No air reading here.', river: 'No river gauge within about 39 km. USGS gauges cover the United States.', quakes: 'No earthquake list here.', tide: 'No tide station within 80 km. NOAA stations cover the United States.' };
+const WHY: Record<string, string> = { unreachable: 'The source did not answer. Refresh to try again.', still_reading: 'Still reading. This source can take half a minute.', over_limit: 'This source has given out all its free readings for now. Try again later.' };
 const clock = (iso: string | null, zone?: string | null) => { if (!iso) return null; try { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(zone ? { timeZone: zone } : {}) }); } catch { return null; } };
 
 function Card({ title, from, children }: { title: string; from?: { source: string; sourceUrl: string; when: string | null; modelled?: boolean }; children: ReactNode }) {
@@ -22,7 +23,7 @@ export function Cards({ now, units, only }: { now: Now; units: Units; only?: (ke
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, []); // ages of readings only
   const c = now.cards;
-  const off = (k: keyof typeof NONE, reason: string) => <p className={css.none}>{reason === 'none_near' ? NONE[k] : 'The source did not answer. Refresh to try again.'}</p>;
+  const off = (k: keyof typeof NONE, reason: string) => <p className={css.none}>{reason === 'none_near' ? NONE[k] : WHY[reason] ?? WHY.unreachable}</p>;
   const all: Record<keyof Now['cards'], ReactNode> = {
     weather: <Card key="weather" title="Weather" from={c.weather.ok ? { ...c.weather, when: ago(c.weather.readAt), modelled: true } : undefined}>{c.weather.ok ? <>
       <p className={css.big}>{showTemp(c.weather.temperatureC, units)}<small>{c.weather.sky}</small></p>

@@ -38,7 +38,7 @@ export function readPoint(lat: string, lon: string): { point: Point | null } | {
 
 // ── What place-now answers (server/lib/place-now.js) ─────────────────────
 interface From { readAt: string | null; source: string; sourceUrl: string }
-type Card<T> = (T & From & { ok: true }) | { ok: false; reason: 'none_near' | 'unreachable' };
+type Card<T> = (T & From & { ok: true }) | { ok: false; reason: 'none_near' | 'unreachable' | 'still_reading' | 'over_limit' };
 export interface Gauge { id: string; name: string; km: number; latitude: number; longitude: number; flowCfs?: number; heightFt?: number; readAt: string; url: string }
 export interface Quake { id: string; magnitude: number | null; place: string | null; at: string | null; latitude: number; longitude: number; depthKm: number | null; url: string | null }
 export interface Now {

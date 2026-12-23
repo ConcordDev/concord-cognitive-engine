@@ -105,6 +105,19 @@ describe('now, here', () => {
     expect(screen.getByText('10 mph from W')).toBeInTheDocument();
     expect(screen.getByText('88 cu ft/s')).toBeInTheDocument();
   });
+  it('shows the quick sources at once and fills in a slow one when it arrives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const slow = { ...NOW, cards: { ...NOW.cards, weather: { ok: false, reason: 'over_limit' }, river: { ok: false, reason: 'still_reading' } } };
+      s.run.mockResolvedValueOnce({ data: { ok: true, result: slow } }); s.places = [creek]; pick();
+      expect(await screen.findByText(/Still reading/)).toBeInTheDocument();
+      expect(screen.getByText(/given out all its free readings/)).toBeInTheDocument();
+      expect(screen.getByText('31')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(2100); });
+      expect(await screen.findByText('WAPPINGER CREEK')).toBeInTheDocument();
+      expect(s.run).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
   it('hides server words when nothing answers', async () => {
     answers({}); s.places = [creek]; pick();
     expect(await screen.findByRole('alert')).toHaveTextContent('That source did not answer');

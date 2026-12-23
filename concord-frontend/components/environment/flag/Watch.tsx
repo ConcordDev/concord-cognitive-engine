@@ -2,7 +2,7 @@
 /** Every place side by side. Opening the room reads them all, a few at a time. */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { showDay, ago, kitOf, nameOf, pointOf, showFlow, showKm, showTemp, showWind, type Now } from './data';
-import { ask, type Earth } from './useEarth';
+import { readNow, type Earth } from './useEarth';
 import { NowHere, UnitSwitch } from './Rail';
 import css from './flag.module.css';
 
@@ -17,9 +17,9 @@ export function WatchRoom({ earth, map }: { earth: Earth; map: ReactNode }) {
     setBusy(true);
     await Promise.all([0, 1, 2].map(async () => { for (let j = jobs.shift(); j; j = jobs.shift()) {
       const [id, at] = j.split('@'), [latitude, longitude] = at.split(',').map(Number);
-      const r = await ask<Now>('environment', 'place-now', { latitude, longitude }).catch(() => 'bad' as const);
-      if (mine !== turn.current) return;
-      setRows((x) => ({ ...x, [id]: r }));
+      const live = () => mine === turn.current;
+      await readNow({ latitude, longitude }, live, (r) => setRows((x) => ({ ...x, [id]: r }))).catch(() => { if (live()) setRows((x) => ({ ...x, [id]: x[id] ?? 'bad' })); });
+      if (!live()) return;
     } }));
     if (mine === turn.current) setBusy(false);
   }, [key]);
@@ -35,7 +35,7 @@ export function WatchRoom({ earth, map }: { earth: Earth; map: ReactNode }) {
               <td data-label="Weather">{c!.weather.ok ? <><b>{showTemp(c!.weather.temperatureC, earth.units)}</b> {c!.weather.sky}</> : 'No answer'}</td>
               <td data-label="Wind">{c!.weather.ok && c!.weather.windKmh !== null ? showWind(c!.weather.windKmh, earth.units) : 'No answer'}</td>
               <td data-label="Air">{c!.air.ok ? <><b>{c!.air.aqi}</b> {c!.air.category}</> : 'No answer'}</td>
-              <td data-label="Nearest river">{c!.river.ok ? <><b>{c!.river.gauges[0].flowCfs !== undefined ? showFlow(c!.river.gauges[0].flowCfs, earth.units) : `${c!.river.gauges[0].heightFt} ft`}</b> {showKm(c!.river.gauges[0].km, earth.units)} away</> : c!.river.reason === 'none_near' ? 'None near' : 'No answer'}</td>
+              <td data-label="Nearest river">{c!.river.ok ? <><b>{c!.river.gauges[0].flowCfs !== undefined ? showFlow(c!.river.gauges[0].flowCfs, earth.units) : `${c!.river.gauges[0].heightFt} ft`}</b> {showKm(c!.river.gauges[0].km, earth.units)} away</> : c!.river.reason === 'none_near' ? 'None near' : c!.river.reason === 'still_reading' ? 'Reading' : 'No answer'}</td>
               <td data-label="Earthquakes">{c!.quakes.ok ? c!.quakes.events.length ? <><b>{c!.quakes.events.length}</b> latest {ago(c!.quakes.events[0].at)}</> : 'None' : 'No answer'}</td></>}
             <td data-label="Last visit">{last ? showDay(last.data.date) : 'Never'}</td></tr>; })}
       </tbody></table></div>

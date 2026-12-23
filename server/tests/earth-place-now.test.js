@@ -60,3 +60,19 @@ test("no place is ever assumed, and the exact spot is not sent out", async () =>
 test("distance is right to a kilometre", () => {
   assert.ok(Math.abs(distanceKm(40.7128, -74.006, 34.0522, -118.2437) - 3936) < 2);
 });
+
+test("a slow source does not hold up the rest, and asking again finds it", async () => {
+  let arrive;
+  const river = new Promise((r) => { arrive = r; });
+  const slow = async (url) => { if (url.includes("waterservices")) await river; return get()(url); };
+  const first = (await placeNow(here, slow, airOf, 20)).result.cards;
+  assert.deepEqual(first.river, { ok: false, reason: "still_reading" });
+  assert.equal(first.weather.ok && first.tide.ok, true);
+  arrive();
+  assert.equal((await placeNow(here, slow, airOf, 2000)).result.cards.river.ok, true);
+});
+
+test("a source over its free limit says that, not that it is down", async () => {
+  const { result: { cards } } = await placeNow(here, get({ "open-meteo": "HTTP 429" }), airOf);
+  assert.deepEqual(cards.weather, { ok: false, reason: "over_limit" });
+});
