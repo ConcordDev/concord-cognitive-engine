@@ -28,7 +28,7 @@ interface FredResponse {
 }
 
 const POPULAR_SERIES = [
-  { id: 'GDP',         label: 'US Real GDP' },
+  { id: 'GDP',         label: 'US GDP (current dollars)' },
   { id: 'CPIAUCSL',    label: 'CPI (All items)' },
   { id: 'UNRATE',      label: 'Unemployment rate' },
   { id: 'FEDFUNDS',    label: 'Federal funds rate' },
@@ -77,7 +77,7 @@ export function FredSeriesPanel({ className }: FredSeriesPanelProps) {
       </header>
 
       <div className="px-3 py-2 border-b border-zinc-800/40">
-        <select value={seriesId} onChange={(e) => setSeriesId(e.target.value)} className="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-100 w-full">
+        <select aria-label="Economic series" value={seriesId} onChange={(e) => setSeriesId(e.target.value)} className="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-100 w-full">
           {POPULAR_SERIES.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
       </div>
@@ -85,12 +85,12 @@ export function FredSeriesPanel({ className }: FredSeriesPanelProps) {
       {data && !data.ok && data.reason === 'missing_api_key' && (
         <div className="px-3 py-4 text-xs space-y-2 bg-amber-500/5 border-y border-amber-500/20">
           <div className="flex items-center gap-1.5 text-amber-300">
-            <KeyRound className="w-3.5 h-3.5" /> <span className="font-medium">API key required</span>
+            <KeyRound className="w-3.5 h-3.5" /> <span className="font-medium">Not switched on yet</span>
           </div>
-          <p className="text-zinc-300">Set <code className="text-amber-300 bg-zinc-900 px-1 rounded">{data.envVar}</code> in <code className="text-zinc-300 bg-zinc-900 px-1 rounded">.env</code> to enable real FRED data.</p>
+          <p className="text-zinc-300">Monthly US figures aren&apos;t switched on for this site yet. Yearly figures for the US and other countries are in the World Bank panel here.</p>
           {data.signupUrl && (
             <a href={data.signupUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200">
-              <ExternalLink className="w-3 h-3" /> Free signup
+              <ExternalLink className="w-3 h-3" /> Run this site? Add a free key ({data.envVar})
             </a>
           )}
         </div>
