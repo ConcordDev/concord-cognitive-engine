@@ -18,7 +18,7 @@ const fakeScene = {
   children: [],
 };
 const domEl = document.createElement('div');
-const threeState = { scene: fakeScene, camera: {}, gl: { domElement: domEl } };
+const threeState = { size: { width: 800, height: 600 }, invalidate: () => undefined, scene: fakeScene, camera: {}, gl: { domElement: domEl } };
 let missed: (() => void) | undefined;
 
 // React warns about the three.js intrinsic tags (<mesh>, <group>, …) when

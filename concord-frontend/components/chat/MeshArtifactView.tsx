@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Boxes, ChevronDown, ChevronUp, Crosshair, Eye, EyeOff } from 'lucide-react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bounds, ContactShadows, Edges, Environment, Grid, Html, Lightformer, Line, OrbitControls, type EdgesRef } from '@react-three/drei';
-import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material, type MeshBasicMaterial } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material, type MeshBasicMaterial, PerspectiveCamera } from 'three';
 import { boundsOf, dimensionCallouts, revealProgress, type Bounds3, type DimensionCallout } from '@/lib/mesh/dimension-callouts';
 import { dimensionLabel, displayScale, gridStep, isUnitless, scaleBarLength, spanMm, type MeshSize } from '@/lib/mesh/scale-readout';
 import {
@@ -19,7 +19,7 @@ import {
   PART_STATUS_COLOR, type ClipObject, type PartCheckStatus, type PartRange, type StandardView, type Vec3,
 } from '@/lib/mesh/engineering-view';
 import { meshToGlb, meshToStep, meshToStl } from '@/lib/mesh/mesh-export';
-import { boundsSpan, fitCameraToBounds, modelIdentityKey } from '@/lib/conkay/camera-fit';
+import { boundsSpan, distanceToFrame, fitCameraToBounds, modelIdentityKey } from '@/lib/conkay/camera-fit';
 
 export interface MeshArtifact extends MeshSize {
   positions?: number[];
@@ -39,6 +39,10 @@ export interface MeshArtifact extends MeshSize {
    * when its check arrives (a real `checked` stage, never a timer).
    */
   blueprint?: boolean;
+  /** Small screens: the model alone, as large as it fits; no toolbar, sizes or dimension lines over it. */
+  bare?: boolean;
+  /** Dimension lines on from the start (the Dims button turns them on and off). */
+  startWithDims?: boolean;
   selectedPart?: string | null;
   onPickPart?: (id: string | null) => void;
   /** Container classes; defaults to the chat card size. */
@@ -248,6 +252,27 @@ function SectionApplier({ planes }: { planes: Plane[] }) {
   return null;
 }
 
+/** Keeps the whole model in frame, and as large as it goes, when the view changes size. The angle stays the person's. */
+function FillFrame({ bounds, fill }: { bounds: Bounds3; fill: number }) {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    if (!(camera instanceof PerspectiveCamera) || !size.width || !size.height) return;
+    const mid = new Vector3(...bounds.min).add(new Vector3(...bounds.max)).multiplyScalar(0.5);
+    const dir = camera.position.clone().sub(mid);
+    if (!(dir.length() > 0)) return;
+    dir.normalize();
+    const d = distanceToFrame(bounds, [dir.x, dir.y, dir.z], camera.fov, size.width / size.height, fill);
+    if (!(d > 0) || !Number.isFinite(d)) return;
+    camera.position.copy(mid).addScaledVector(dir, d);
+    camera.near = d / 1000; camera.far = d * 20;
+    camera.updateProjectionMatrix();
+    invalidate();
+  }, [bounds, camera, fill, invalidate, size.width, size.height]);
+  return null;
+}
+
 function MeasureProbe({ enabled, onPoint }: { enabled: boolean; onPoint: (p: Vec3) => void }) {
   const { camera, scene, gl } = useThree();
   useEffect(() => {
@@ -293,7 +318,7 @@ function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: 
 export default function MeshArtifactView({
   positions, indices, url, color, title, className, testId,
   units, geometryUnits, bbox_mm, scaleNote, extents_mm, partList, partRanges, engineering,
-  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false,
+  partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false, bare = false, startWithDims = true,
 }: MeshArtifact) {
   const hasPositions = Array.isArray(positions) && positions.length >= 9 && Array.isArray(indices) && indices.length >= 3;
   const mediaUrl = typeof url === 'string' && MEDIA_URL.test(url) ? url : '';
@@ -329,7 +354,7 @@ export default function MeshArtifactView({
   const [hidden, setHidden] = useState<string[]>([]);
   const [isolated, setIsolated] = useState<string | null>(null);
   const [partsOpen, setPartsOpen] = useState(true);
-  const [dimsOn, setDimsOn] = useState(true);
+  const [dimsOn, setDimsOn] = useState(startWithDims);
   const [explode, setExplode] = useState(0);
   // A rebuilt model starts clean: section/measure/hidden state from the
   // previous model must not hide or annotate the new one (audit step 7/8).
@@ -416,7 +441,7 @@ export default function MeshArtifactView({
           ) : null}
           <SectionApplier planes={planes} />
           <MeasureProbe enabled={measuring} onPoint={onPoint} />
-          <Bounds fit clip observe margin={1.3}>
+          <Bounds fit={view !== 'orbit'} clip={view !== 'orbit'} observe={view !== 'orbit'} margin={1.3}>
             {showPositions && (partStatus || blueprint) && partRanges?.length ? (
               // A build: one mesh per part, coloured by its worst check; click to inspect it.
               partRanges.map((r, i) => {
@@ -444,12 +469,13 @@ export default function MeshArtifactView({
               })
             ) : showPositions && shownIndices.length >= 3 ? <Part positions={positions!} indices={shownIndices} color={color} scale={scale} clip={planes} /> : scene ? <primitive object={scene} /> : null}
           </Bounds>
-          {dimsOn && callouts.length ? <DimensionLines callouts={callouts} /> : null}
+          {dimsOn && !bare && callouts.length ? <DimensionLines callouts={callouts} /> : null}
+          {drawnBounds && view === 'orbit' ? <FillFrame bounds={drawnBounds} fill={bare ? 0.92 : dimsOn && callouts.length ? 0.74 : 0.84} /> : null}
           <OrbitControls key={`${modelKey}-${view}`} makeDefault enableDamping enableRotate={view === 'orbit'} target={fit.target} />
         </Canvas>
       )}
-      <Readout mesh={size} massText={massLabel(engineering) || ''} stepNote={partStatus ? null : STEP_EXPORT.note} />
-      <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 flex items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/50 px-2 py-1 text-[11px] backdrop-blur-sm [scrollbar-width:none]">
+      {bare ? null : <Readout mesh={size} massText={massLabel(engineering) || ''} stepNote={partStatus ? null : STEP_EXPORT.note} />}
+      <div className={`${bare ? 'hidden' : 'flex'} pointer-events-auto absolute inset-x-0 top-0 z-10 items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/50 px-2 py-1 text-[11px] backdrop-blur-sm [scrollbar-width:none]`}>
         <div role="group" aria-label="Tools" className="flex shrink-0 items-center gap-0.5">
           <button type="button" data-testid="mesh-measure" aria-pressed={measuring} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => { setMeasuring((v) => !v); setMeasurePts([]); }}>Measure</button>
           {callouts.length ? (

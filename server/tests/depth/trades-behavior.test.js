@@ -408,7 +408,7 @@ describe("trades — invoices, pricebook & reporting (wave 15 top-up)", () => {
     const q2 = await lensRun("trades", "quotes-create", { params: { customerId: cid, title: "q2", lineItems: [{ qty: 1, unitPrice: 100 }] } }, rc);
     await lensRun("trades", "quotes-reject", { params: { id: q2.result.quote.id } }, rc);
 
-    // 2 jobs: 1 completed, 1 unassigned → completion 50%
+    // 3 jobs: 1 completed, 1 unassigned, and the one q1 became when it was accepted → 1 / 3
     const j1 = await lensRun("trades", "job-create", { params: { customerId: cid, description: "j1" } }, rc);
     await lensRun("trades", "job-update-status", { params: { id: j1.result.job.id, status: "completed" } }, rc);
     await lensRun("trades", "job-create", { params: { customerId: cid, description: "j2" } }, rc);
@@ -416,7 +416,7 @@ describe("trades — invoices, pricebook & reporting (wave 15 top-up)", () => {
     const r = await lensRun("trades", "report-overview", {}, rc);
     assert.equal(r.result.sales.closeRate, 50);          // 1 accepted / 2 decided
     assert.equal(r.result.jobs.completed, 1);
-    assert.equal(r.result.jobs.completionRate, 33.3);      // 1 / 3 jobs (accepted quote creates its job)
+    assert.equal(r.result.jobs.completionRate, 33.3);    // 1 / 3 jobs
     assert.equal(r.result.labor.utilization, 0);         // no clocked timesheets
   });
 });
@@ -833,7 +833,7 @@ describe("trades — list aggregators & dispatch/dashboard (wave 15 top-up)", ()
 
     const d = await lensRun("trades", "dashboard-summary", {}, sc);
     assert.equal(d.result.customerCount, 1);
-    assert.equal(d.result.totalJobs, 3); // 2 manual + 1 from accepted quote
+    assert.equal(d.result.totalJobs, 3);              // j1, j2 and the job qA became
     assert.equal(d.result.jobsCompleted, 1);
     assert.equal(d.result.quotesAccepted, 1);
     assert.equal(d.result.quotesPending, 1);          // qB sent, not decided

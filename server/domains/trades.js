@@ -6,6 +6,8 @@ import { assertPayable } from "../lib/money-guards.js";
 import { finiteOrNull, boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
+import { designForQuote, designDiff, keepNeedsPrice, unpriced } from "../lib/trades-design-quote.js";
+import { registerJobFlow, agreed } from "../lib/trades-job-flow.js";
 
 export default function registerTradesActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -670,44 +672,6 @@ export default function registerTradesActions(registerLensAction) {
     return state[key].get(userId);
   }
 
-  // Blueprint Table chain: an accepted quote becomes exactly one job in
-  // the domain job store, carrying the quote's lines/tax/estimate, so
-  // schedule → on site → invoice all read the same record.
-  function jobFromAcceptedQuote(s, userId, quote) {
-    if (!s.jobs.has(userId)) s.jobs.set(userId, new Map());
-    const existing = Array.from(s.jobs.get(userId).values()).find(j => j.quoteId === quote.id);
-    if (existing) return existing;
-    if (!s.seq.has(userId)) s.seq.set(userId, { job: 1, invoice: 1 });
-    const seq = s.seq.get(userId);
-    const customer = s.customers.get(userId)?.get(quote.customerId);
-    const job = {
-      id: nextTradesId("job"),
-      number: `JOB-${String(seq.job).padStart(5, "0")}`,
-      customerId: quote.customerId,
-      customerName: customer ? customer.name : "",
-      description: quote.title,
-      priority: "normal",
-      status: "unassigned",
-      scheduledFor: null,
-      assignedTech: null,
-      estimatedHours: 0,
-      quoteId: quote.id,
-      sourceLink: quote.sourceLink || null,
-      designVerdict: quote.designVerdict || null,
-      warnings: [...(quote.warnings || [])],
-      lineItems: (quote.lineItems || []).map(l => ({ ...l })),
-      taxRate: quote.taxRate || 0,
-      estimateTotal: quote.total,
-      notes: quote.description || "",
-      createdAt: nowIsoTrades(),
-      updatedAt: nowIsoTrades(),
-    };
-    seq.job++;
-    s.jobs.get(userId).set(job.id, job);
-    quote.jobId = job.id;
-    return job;
-  }
-
   // ── Technicians + dispatch board ──────────────────────────────
 
   registerLensAction("trades", "technicians-list", (ctx, _a, _p = {}) => {
@@ -888,6 +852,97 @@ export default function registerTradesActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
+  /**
+   * quote-from-design
+   * input: { buildId: "bld_...", customerId: string, title?: string, taxRate?: number }
+   * A draft quote from the caller's own ConKay design. Asking twice for the
+   * same customer opens the same draft.
+   */
+  registerLensAction("trades", "quote-from-design", async (ctx, _a, params = {}) => {
+    try {
+      const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = tradesActor(ctx);
+      const buildId = String(params.buildId || "");
+      const customerId = String(params.customerId || "");
+      if (!buildId) return { ok: false, error: "design_required", message: "Pick a design to quote." };
+      if (!s.customers.get(userId)?.has(customerId)) return { ok: false, error: "customer_required", message: "Pick a customer for this quote, or add one first." };
+      const made = await designForQuote(ctx?.db, { buildId, userId });
+      if (!made.ok) return made;
+      const quotes = ensureTrBucket(s, "quotes", userId);
+      const draft = quotes.find((q) => q.status === "draft" && q.customerId === customerId && q.design?.id === made.design.id);
+      if (draft) return { ok: true, result: { quote: draft, existing: true, designChanged: draft.design.version !== made.design.version, toPrice: unpriced(draft.lineItems).map((l) => l.desc) } };
+      const subtotal = Math.round(made.lines.reduce((sum, l) => sum + l.qty * l.unitPrice, 0) * 100) / 100;
+      const taxRate = Math.max(0, Math.min(50, Number(params.taxRate) || 0));
+      const tax = Math.round(subtotal * taxRate) / 100;
+      const quote = {
+        id: uidTr("quote"), customerId, title: String(params.title || "").trim().slice(0, 200) || made.design.name,
+        description: made.design.ready ? "" : `ConKay's checks on this design: ${made.design.headline}`,
+        lineItems: made.lines, subtotal, taxRate, tax, total: Math.round((subtotal + tax) * 100) / 100,
+        status: "draft", validUntil: null, createdAt: nowIsoTrades(), design: made.design,
+      };
+      quotes.push(quote);
+      saveTradesState();
+      return { ok: true, result: { quote, existing: false, designChanged: false, toPrice: unpriced(quote.lineItems).map((l) => l.desc) } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
+  /**
+   * quote-design-diff
+   * input: { quoteId: string }
+   * What changed in the design since it was quoted. The quote is not touched.
+   */
+  registerLensAction("trades", "quote-design-diff", async (ctx, _a, params = {}) => {
+    try {
+      const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
+      const userId = tradesActor(ctx);
+      const quote = ensureTrBucket(s, "quotes", userId).find((q) => q.id === String(params.quoteId || ""));
+      if (!quote) return { ok: false, error: "quote not found" };
+      if (!quote.design) return { ok: false, error: "no_design", message: "This quote didn't come from a design." };
+      const now = await designForQuote(ctx?.db, { buildId: quote.design.id, userId });
+      if (!now.ok) return now;
+      return { ok: true, result: { quoteId: quote.id, status: quote.status, ...designDiff(quote.design, now.design) } };
+    } catch (e) { return handlerFailure(e); }
+  });
+
+  /**
+   * job-build-sheet
+   * input: { jobId: string }
+   * Parts, cuts, build order and load test, as the customer agreed them: the quote, then any approved change.
+   */
+  registerLensAction("trades", "job-build-sheet", (ctx, _a, params = {}) => {
+    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = tradesActor(ctx);
+    const job = s.jobs.get(userId)?.get(String(params.jobId || ""));
+    if (!job) return { ok: false, error: "job not found" };
+    const quote = ensureTrBucket(s, "quotes", userId).find((q) => q.id === job.quoteId);
+    const design = quote?.design && agreed(job, quote);
+    if (!design) return { ok: false, error: "no_design", message: "This job didn't come from a ConKay design." };
+    return { ok: true, result: { jobId: job.id, design: { id: design.id, version: design.version, name: design.name, ready: design.ready, headline: design.headline }, ...design.sheet } };
+  });
+
+  // Measuring on site, change orders and the invoice for a quoted job.
+  registerJobFlow(registerLensAction, { state: getTradesState, save: saveTradesState, actor: tradesActor, bucket: ensureTrBucket, uid: uidTr });
+
+  /** The one job an accepted quote becomes. It carries the design's check result with it. */
+  function jobFromQuote(s, userId, quote) {
+    if (!s.seq.has(userId)) s.seq.set(userId, { job: 1, invoice: 1 });
+    if (!s.jobs.has(userId)) s.jobs.set(userId, new Map());
+    const seq = s.seq.get(userId), at = nowIsoTrades(), d = quote.design;
+    const job = {
+      id: nextTradesId("job"), number: `JOB-${String(seq.job).padStart(5, "0")}`,
+      customerId: quote.customerId, customerName: s.customers.get(userId)?.get(quote.customerId)?.name || "",
+      description: quote.title.slice(0, 500), priority: "normal", status: "unassigned",
+      scheduledFor: null, assignedTech: null, estimatedHours: 0, notes: "",
+      quoteId: quote.id, quotedTotal: quote.total,
+      ...(d ? { design: { product: d.product, id: d.id, version: d.version, name: d.name, ready: d.ready, headline: d.headline } } : {}),
+      createdAt: at, updatedAt: at,
+    };
+    seq.job++;
+    s.jobs.get(userId).set(job.id, job);
+    quote.jobId = job.id;
+    return job;
+  }
+
   registerLensAction("trades", "quotes-update", (ctx, _a, params = {}) => {
   try {
     const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -909,7 +964,7 @@ export default function registerTradesActions(registerLensAction) {
     quote.customerId = customerId;
     quote.title = title;
     quote.description = String(params.description || "");
-    quote.lineItems = lineItems;
+    quote.lineItems = keepNeedsPrice(quote.lineItems, lineItems);
     quote.subtotal = Math.round(subtotal * 100) / 100;
     quote.taxRate = taxRate;
     quote.tax = Math.round(tax * 100) / 100;
@@ -927,6 +982,8 @@ export default function registerTradesActions(registerLensAction) {
     const quote = ensureTrBucket(s, "quotes", userId).find(q => q.id === id);
     if (!quote) return { ok: false, error: "quote not found" };
     if (quote.status !== "draft") return { ok: false, error: `cannot send quote in status '${quote.status}'` };
+    const open = unpriced(quote.lineItems);
+    if (open.length) return { ok: false, error: "needs_price", message: `Set a price for, or remove: ${open.map((l) => l.desc).join("; ")}.` };
     quote.status = "sent";
     quote.sentAt = nowIsoTrades();
     saveTradesState();
@@ -963,9 +1020,11 @@ export default function registerTradesActions(registerLensAction) {
     const quote = ensureTrBucket(s, "quotes", userId).find(q => q.id === id);
     if (!quote) return { ok: false, error: "quote not found" };
     if (quote.status === "accepted" || quote.status === "rejected") return { ok: false, error: `quote already ${quote.status}` };
+    const open = unpriced(quote.lineItems);
+    if (open.length) return { ok: false, error: "needs_price", message: `Set a price for, or remove: ${open.map((l) => l.desc).join("; ")}.` };
     quote.status = "accepted";
     quote.acceptedAt = nowIsoTrades();
-    const job = jobFromAcceptedQuote(s, userId, quote);
+    const job = jobFromQuote(s, userId, quote);
     saveTradesState();
     return { ok: true, result: { quote, job } };
   });
@@ -1375,242 +1434,6 @@ export default function registerTradesActions(registerLensAction) {
     } catch (e) { return handlerFailure(e); }
 });
 
-  // ── Change orders (persisted on the job, approved ones invoice) ──
-
-  registerLensAction("trades", "change-order-create", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const jobId = String(params.jobId || "");
-    if (!s.jobs.get(userId)?.get(jobId)) return { ok: false, error: "job not found" };
-    const desc = String(params.desc || "").trim();
-    const amount = Number(params.amount);
-    if (!desc || !Number.isFinite(amount) || amount === 0) return { ok: false, error: "desc and non-zero amount required" };
-    const changeOrder = { id: uidTr("co"), jobId, desc, amount: Math.round(amount * 100) / 100, status: "pending", createdAt: nowIsoTrades() };
-    ensureTrBucket(s, "changeOrders", userId).push(changeOrder);
-    saveTradesState();
-    return { ok: true, result: { changeOrder } };
-  });
-
-  registerLensAction("trades", "change-order-list", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const all = ensureTrBucket(s, "changeOrders", userId);
-    const changeOrders = params.jobId ? all.filter(c => c.jobId === String(params.jobId)) : all;
-    return { ok: true, result: { changeOrders } };
-  });
-
-  registerLensAction("trades", "change-order-approve", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const co = ensureTrBucket(s, "changeOrders", userId).find(c => c.id === String(params.id || ""));
-    if (!co) return { ok: false, error: "change order not found" };
-    if (co.status === "approved") return { ok: false, error: "change order already approved" };
-    co.status = "approved";
-    co.approvedAt = nowIsoTrades();
-    saveTradesState();
-    return { ok: true, result: { changeOrder: co } };
-  });
-
-  // Invoice this job: quote lines + approved change orders, same tax,
-  // one invoice store. Idempotent — a second call returns the same
-  // invoice. Record only; payments are not open (no link, no charge).
-  const invoiceFromJob = (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const jobId = String(params.jobId || "");
-    const job = s.jobs.get(userId)?.get(jobId);
-    if (!job) return { ok: false, error: "job not found" };
-    if (job.status === "cancelled") return { ok: false, error: "cannot invoice a cancelled job" };
-    const invoices = ensureTrBucket(s, "invoices", userId);
-    const existing = invoices.find(i => i.jobId === jobId && i.status !== "void");
-    if (existing) return { ok: true, result: { invoice: existing, job, alreadyExisted: true } };
-    const baseLines = Array.isArray(job.lineItems) ? job.lineItems : [];
-    if (baseLines.length === 0) return { ok: false, error: "job has no quote lines to invoice — add lines via an accepted quote first" };
-    const timeEntries = ensureTrBucket(s, "timesheets", userId).filter(e => e.jobId === jobId && e.durationMin);
-    const loggedMin = timeEntries.reduce((n, e) => n + e.durationMin, 0);
-    const hourlyRate = Number(params.hourlyRate);
-    const timeLines = loggedMin > 0 && Number.isFinite(hourlyRate) && hourlyRate > 0
-      ? [{ desc: `Logged time (${Math.round(loggedMin / 6) / 10} h)`, qty: Math.round(loggedMin / 6) / 10, unitPrice: hourlyRate, source: "Timesheet" }] : [];
-    const approvedCos = ensureTrBucket(s, "changeOrders", userId)
-      .filter(c => c.jobId === jobId && c.status === "approved")
-      .map(c => ({ desc: `Change order: ${c.desc}`, qty: 1, unitPrice: c.amount, source: "Change order" }));
-    const lineItems = [...baseLines.map(l => ({ ...l })), ...approvedCos, ...timeLines];
-    const subtotal = lineItems.reduce((n, l) => n + (Number(l.qty) || 1) * (Number(l.unitPrice) || 0), 0);
-    const taxRate = Math.max(0, Math.min(50, Number(job.taxRate) || 0));
-    const tax = subtotal * (taxRate / 100);
-    if (!s.seq.has(userId)) s.seq.set(userId, { job: 1, invoice: 1 });
-    const seq = s.seq.get(userId);
-    const invoice = {
-      id: uidTr("inv"),
-      number: `INV-${String(seq.invoice).padStart(5, "0")}`,
-      customerName: job.customerName || "",
-      customerId: job.customerId || null,
-      jobId, quoteId: job.quoteId || null,
-      lineItems,
-      subtotal: Math.round(subtotal * 100) / 100,
-      taxRate, tax: Math.round(tax * 100) / 100,
-      total: Math.round((subtotal + tax) * 100) / 100,
-      amountPaid: 0, status: "unpaid",
-      dueDate: params.dueDate || null, method: null,
-      sourceLink: job.sourceLink || null,
-      warnings: [...(job.warnings || []), ...(loggedMin > 0 && timeLines.length === 0 ? [`${loggedMin} logged minutes not billed — no hourly rate given.`] : [])],
-      createdAt: nowIsoTrades(),
-    };
-    seq.invoice++;
-    invoices.push(invoice);
-    job.invoiceId = invoice.id;
-    if (job.status === "completed") job.status = "invoiced";
-    job.updatedAt = nowIsoTrades();
-    saveTradesState();
-    return { ok: true, result: { invoice, job } };
-  };
-  registerLensAction("trades", "invoices-from-job", invoiceFromJob);
-  registerLensAction("trades", "invoice-from-job", invoiceFromJob);
-
-  // ── ConKay↔Trades handoffs (PRODUCT_CONNECTIONS_PLAN) ──────────
-  // One handoff, one server action: button and agent tool call these.
-  // Sender keeps the original; receiver stores {product,id,version}.
-  function readDesign(ctx, userId, designId) {
-    const db = ctx?.db;
-    if (!db || !designId) return null;
-    let row;
-    try { row = db.prepare("SELECT * FROM conkay_designs WHERE id = ?").get(String(designId)); } catch { return null; }
-    if (!row || row.owner_id !== userId) return null;
-    let ir = {};
-    try { ir = JSON.parse(row.ir_json || "{}"); } catch { ir = {}; }
-    let version = row.revision ?? ir.meta?.revision ?? ir.revision ?? 0;
-    try {
-      const edits = db.prepare("SELECT revision FROM conkay_design_edits WHERE design_id = ? ORDER BY revision").all(row.id);
-      if (Array.isArray(edits) && edits.length) version = edits[edits.length - 1].revision;
-    } catch { /* edits table optional in tests */ }
-    const verdict = String(ir.meta?.verdict || ir.verdict || "NOT CHECKED").toUpperCase();
-    const nodes = Array.isArray(ir.nodes) ? ir.nodes : [];
-    const parts = nodes.filter(n => n && (n.kind === "Part" || n.props?.name || n.props?.material)).map(n => {
-      const p = n.props || {};
-      const price = Number(p.unitPrice ?? p.price);
-      return {
-        desc: String(p.name || n.id || "Part"),
-        qty: Number(p.qty ?? p.quantity) || 1,
-        unitPrice: Number.isFinite(price) && price > 0 ? price : null,
-        priceKnown: Number.isFinite(price) && price > 0,
-        source: "ConKay design",
-      };
-    });
-    return { id: row.id, name: row.name || "Design", version, verdict, parts, ir };
-  }
-  function designWarnings(verdict) {
-    if (verdict === "PASS") return [];
-    if (verdict === "FAIL") return ["Design verdict: FAIL — this draft carries the failure; it is not quoted as passed."];
-    return ["Design not checked — verdict NOT CHECKED travels with this record."];
-  }
-
-  registerLensAction("trades", "quote-from-design", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const design = readDesign(ctx, userId, params.designId);
-    if (!design) return { ok: false, error: "design not found" };
-    const customerId = String(params.customerId || "");
-    if (customerId && !s.customers.get(userId)?.get(customerId)) return { ok: false, error: "customer not found" };
-    const quotes = ensureTrBucket(s, "quotes", userId);
-    const existing = quotes.find(q => q.sourceLink?.product === "conkay" && q.sourceLink.id === design.id
-      && q.sourceLink.version === design.version && q.customerId === customerId && q.status === "draft");
-    if (existing) return { ok: true, result: { quote: existing, alreadyExisted: true } };
-    const lineItems = [
-      ...design.parts,
-      { desc: "Labour", qty: 1, unitPrice: null, priceKnown: false, source: "Tradesperson to fill" },
-      { desc: "Markup", qty: 1, unitPrice: null, priceKnown: false, source: "Tradesperson to fill" },
-    ];
-    const subtotal = lineItems.reduce((n, l) => n + (l.priceKnown ? l.qty * l.unitPrice : 0), 0);
-    const quote = {
-      id: uidTr("quote"), customerId,
-      title: String(params.title || design.name || "Design quote"),
-      description: "", lineItems,
-      subtotal: Math.round(subtotal * 100) / 100, taxRate: 0, tax: 0,
-      total: Math.round(subtotal * 100) / 100,
-      status: "draft", validUntil: null, createdAt: nowIsoTrades(),
-      sourceLink: { product: "conkay", id: design.id, version: design.version },
-      designVerdict: design.verdict,
-      warnings: designWarnings(design.verdict),
-      designSnapshot: design.parts.map(p => ({ ...p })),
-    };
-    quotes.push(quote);
-    saveTradesState();
-    return { ok: true, result: { quote, suggestion: customerId ? null : "Pick a customer to send this quote." } };
-  });
-
-  registerLensAction("trades", "job-build-sheet", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const job = s.jobs.get(userId)?.get(String(params.jobId || ""));
-    if (!job) return { ok: false, error: "job not found" };
-    const cutList = (job.lineItems || []).map((l, i) => ({ step: i + 1, desc: l.desc, qty: l.qty, source: l.source || null }));
-    return { ok: true, result: {
-      jobId: job.id, number: job.number, sourceLink: job.sourceLink || null,
-      cutList,
-      buildOrder: cutList.map(c => `Make/fit: ${c.desc} × ${c.qty}`),
-      drawings: job.sourceLink ? { product: "conkay", id: job.sourceLink.id, version: job.sourceLink.version } : null,
-      loadTest: job.designVerdict ? { verdict: job.designVerdict } : { verdict: "NOT CHECKED" },
-      warnings: [...(job.warnings || [])],
-    } };
-  });
-
-  registerLensAction("trades", "site-measure", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const job = s.jobs.get(userId)?.get(String(params.jobId || ""));
-    if (!job) return { ok: false, error: "job not found" };
-    const dimension = String(params.dimension || "").trim();
-    const value = Number(params.value);
-    if (!dimension || !Number.isFinite(value)) return { ok: false, error: "dimension and numeric value required" };
-    // Sender keeps the original: this records a proposal linked to the
-    // design; ConKay re-solves when the proposal is taken up there.
-    const proposal = {
-      id: uidTr("measure"), jobId: job.id, dimension, value,
-      unit: String(params.unit || ""), status: "proposed",
-      sourceLink: job.sourceLink || null, createdAt: nowIsoTrades(),
-    };
-    ensureTrBucket(s, "siteMeasures", userId).push(proposal);
-    saveTradesState();
-    return { ok: true, result: { proposal, note: "Proposed change recorded; the design itself is unchanged until ConKay re-solves it." } };
-  });
-
-  registerLensAction("trades", "quote-design-diff", (ctx, _a, params = {}) => {
-    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const userId = tradesActor(ctx);
-    const quote = ensureTrBucket(s, "quotes", userId).find(q => q.id === String(params.quoteId || ""));
-    if (!quote) return { ok: false, error: "quote not found" };
-    if (!quote.sourceLink) return { ok: true, result: { changedSince: false, differences: [], note: "Quote has no linked design." } };
-    const design = readDesign(ctx, userId, quote.sourceLink.id);
-    if (!design) return { ok: false, error: "design not found" };
-    const before = new Map((quote.designSnapshot || []).map(l => [l.desc, l]));
-    const differences = [];
-    for (const p of design.parts) {
-      const b = before.get(p.desc);
-      if (!b) differences.push({ desc: p.desc, change: "added", qty: p.qty, unitPrice: p.unitPrice });
-      else if (b.qty !== p.qty || b.unitPrice !== p.unitPrice) {
-        differences.push({ desc: p.desc, change: "changed", qtyFrom: b.qty, qtyTo: p.qty, priceFrom: b.unitPrice, priceTo: p.unitPrice,
-          costDelta: p.priceKnown && b.priceKnown ? Math.round((p.qty * p.unitPrice - b.qty * b.unitPrice) * 100) / 100 : null });
-      }
-    }
-    for (const b of before.values()) if (!design.parts.some(p => p.desc === b.desc)) differences.push({ desc: b.desc, change: "removed", qty: b.qty });
-    const changedSince = design.version !== quote.sourceLink.version || differences.length > 0;
-    let changeOrder = null;
-    if (changedSince && quote.status !== "draft" && quote.jobId) {
-      const cos = ensureTrBucket(s, "changeOrders", userId);
-      changeOrder = cos.find(c => c.jobId === quote.jobId && c.designVersion === design.version) || null;
-      if (!changeOrder) {
-        const delta = differences.reduce((n, d) => n + (d.costDelta || 0), 0);
-        changeOrder = { id: uidTr("co"), jobId: quote.jobId, desc: `Design changed since quote (v${quote.sourceLink.version} → v${design.version})`,
-          amount: Math.round(delta * 100) / 100, status: "pending", designVersion: design.version, createdAt: nowIsoTrades() };
-        cos.push(changeOrder);
-        saveTradesState();
-      }
-    }
-    return { ok: true, result: { changedSince, fromVersion: quote.sourceLink.version, toVersion: design.version,
-      differences, changeOrder, quoteStatus: quote.status,
-      note: quote.status === "draft" ? "Draft quote — a person decides whether to update it." : "Sent/accepted quote never rewritten; the change is a change order." } };
-  });
-
   registerLensAction("trades", "invoices-record-payment", (ctx, _a, params = {}) => {
     const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = tradesActor(ctx);
@@ -1674,12 +1497,13 @@ export default function registerTradesActions(registerLensAction) {
     const quote = ensureTrBucket(s, "quotes", userId).find(q => q.id === id);
     if (!quote) return { ok: false, error: "quote not found" };
     if (quote.status === "accepted" || quote.status === "rejected") return { ok: false, error: `quote already ${quote.status}` };
+    if (decision === "accept" && unpriced(quote.lineItems).length) return { ok: false, error: "needs_price", message: "This quote isn't finished yet." };
     quote.status = decision === "accept" ? "accepted" : "rejected";
     quote[decision === "accept" ? "acceptedAt" : "rejectedAt"] = nowIsoTrades();
     quote.respondedVia = "portal";
-    const job = decision === "accept" ? jobFromAcceptedQuote(s, userId, quote) : null;
+    const job = decision === "accept" ? jobFromQuote(s, userId, quote) : null;
     saveTradesState();
-    return { ok: true, result: { quote, job } };
+    return { ok: true, result: { quote, ...(job ? { job } : {}) } };
   });
 
   // ── [S] Recurring jobs — auto-generate the next due visit ───────────

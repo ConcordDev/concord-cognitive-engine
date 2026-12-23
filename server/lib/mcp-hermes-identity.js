@@ -26,6 +26,8 @@ export const HERMES_BRIDGE_DEFAULT_SCOPES = Object.freeze([
   "mcp:conkay:compute",
 ]);
 
+import { askFirst } from "./ask-first.js";
+
 /** Risk classes used by the bridge (maps onto F0 RISK_TIERS + approval). */
 export const BRIDGE_RISK = Object.freeze({
   READ: "read",
@@ -44,6 +46,7 @@ const WRITE_ACTION_RE =
  * Prefer an explicit capability-registry risk when present.
  */
 export function classifyLensActionRisk(domain, action, registryRisk = null) {
+  if (askFirst(domain, action)) return BRIDGE_RISK.HIGH;
   if (registryRisk && ["read", "compute", "write", "execute", "high"].includes(registryRisk)) {
     if (registryRisk === "high") return BRIDGE_RISK.HIGH;
     if (registryRisk === "write" || registryRisk === "execute") return BRIDGE_RISK.WRITE;

@@ -179,8 +179,8 @@ export function loadBuild(db, id, userId) {
 
 export function listBuilds(db, userId, limit = 20) {
   if (!has(db)) return [];
-  return db.prepare("SELECT id, brief, status, updated_at FROM conkay_builds WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?").all(String(userId), Math.min(100, Math.max(1, limit | 0)))
-    .map((r) => ({ id: r.id, brief: r.brief, status: r.status, updatedAt: r.updated_at }));
+  return db.prepare("SELECT id, brief, status, updated_at, json_extract(plan_json, '$.ir.design.name') AS name, json_extract(report_json, '$.headline') AS headline FROM conkay_builds WHERE user_id = ? ORDER BY updated_at DESC LIMIT ?").all(String(userId), Math.min(100, Math.max(1, limit | 0)))
+    .map((r) => ({ id: r.id, name: r.name || null, brief: r.brief, headline: r.headline || null, status: r.status, updatedAt: r.updated_at }));
 }
 
 /**
@@ -188,6 +188,20 @@ export function listBuilds(db, userId, limit = 20) {
  * solver, save the new graph and report. Returns the same shape as a build.
  */
 export async function editBuild(db, { id, userId, edits, settle = true }) {
+  const r = await solveEdit(db, { id, userId, edits, settle });
+  if (!r.ok) return r;
+  const { build: b, ran, applied, result } = r;
+  saveBuild(db, { id: b.id, userId, brief: b.brief, answers: b.answers, result });
+  return { ...result, id: b.id, applied, artifact: ran.artifact ? { ...ran.artifact, buildId: b.id, report: ran.report, summary: b.plan.summary } : { kind: "build", source: "conkay_build", title: result.ir.design?.name || "build", buildId: b.id, report: ran.report, summary: b.plan.summary } };
+}
+
+/** The same edit solved and not saved: what the design would be. */
+export async function tryEdit(db, { id, userId, edits, settle = true }) {
+  const r = await solveEdit(db, { id, userId, edits, settle });
+  return r.ok ? { ok: true, id: r.build.id, applied: r.applied, report: r.result.report } : r;
+}
+
+async function solveEdit(db, { id, userId, edits, settle }) {
   const { applyEdits } = await import("./edit.js");
   const b = loadBuild(db, id, userId);
   if (!b) return { ok: false, error: "not_found" };
@@ -195,12 +209,9 @@ export async function editBuild(db, { id, userId, edits, settle = true }) {
   const ed = applyEdits(b.plan.ir, edits);
   if (!ed.ok) return { ok: false, error: "invalid_edit", errors: ed.errors };
   const text = [b.brief, ...b.answers.map((a) => a.answer), ...edits.map((e) => String(e.value))].join("\n");
-  const plan = { ...b.plan, ir: ed.ir };
-  const ran = await checkBuild(ed.ir, { text, plan, settle, deepMs: 20_000 });
+  const ran = await checkBuild(ed.ir, { text, plan: { ...b.plan, ir: ed.ir }, settle, deepMs: 20_000 });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
-  const result = { ok: true, summary: b.plan.summary, ir: ed.ir, plan: { questions: b.plan.questions || [], assumptions: b.plan.assumptions || [], sources: b.plan.sources || [] }, report: ran.report };
-  saveBuild(db, { id: b.id, userId, brief: b.brief, answers: b.answers, result });
-  return { ...result, id: b.id, applied: ed.applied, artifact: ran.artifact ? { ...ran.artifact, buildId: b.id, report: ran.report, summary: b.plan.summary } : { kind: "build", source: "conkay_build", title: ed.ir.design?.name || "build", buildId: b.id, report: ran.report, summary: b.plan.summary } };
+  return { ok: true, build: b, ran, applied: ed.applied, result: { ok: true, summary: b.plan.summary, ir: ed.ir, plan: { questions: b.plan.questions || [], assumptions: b.plan.assumptions || [], sources: b.plan.sources || [] }, report: ran.report } };
 }
 
 /**

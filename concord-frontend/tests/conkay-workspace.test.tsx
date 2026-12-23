@@ -95,6 +95,7 @@ function send(text: string) {
   fireEvent.click(screen.getByLabelText('Send'));
 }
 const convo = () => screen.getByLabelText('ConKay conversation');
+const openWork = () => fireEvent.click(screen.getByTestId('place-work'));
 
 beforeEach(() => {
   // jsdom has no layout: the conversation's auto-scroll needs a stub.
@@ -106,6 +107,8 @@ beforeEach(() => {
   appended = [];
   lensRun.mockReset();
   apiGet.mockReset();
+  apiGet.mockResolvedValue({ data: {} });
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, designs: [] }) })));
   apiPost.mockReset();
   fetchDesignMock.mockReset();
   listMock.mockReset();
@@ -117,7 +120,7 @@ beforeEach(() => {
   routerReplace.mockReset();
   routes();
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('ConKay workspace — before any solve', () => {
   it('shows editable inputs but no result, and offers Run FEA', async () => {
@@ -127,6 +130,7 @@ describe('ConKay workspace — before any solve', () => {
     expect(screen.queryByText(/FEA util\./)).toBeNull();
     expect(screen.queryByText(/Within yield/)).toBeNull();
     expect(screen.getByTestId('beam-viewport')).toBeTruthy();
+    openWork();
     expect(screen.getByRole('button', { name: 'Industrial Frame' })).toBeTruthy();
   });
 });
@@ -320,6 +324,7 @@ describe('ConKay workspace — handoffs and navigation', () => {
     routes({ 'agent_projects.create': (input) => ok({ project: { id: 'proj_new', name: input.name } }) });
     render(<ConKayWorkspace />);
     await waitFor(() => expect(screen.getByText(/Not solved yet/)).toBeTruthy());
+    openWork();
     fireEvent.click(screen.getByLabelText('New workspace'));
     fireEvent.change(screen.getByLabelText('Workspace name'), { target: { value: 'Launch Vehicle' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
@@ -336,13 +341,13 @@ describe('ConKay workspace — handoffs and navigation', () => {
     render(<ConKayWorkspace />);
     await waitFor(() => expect(screen.getByText(/Not solved yet/)).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+    openWork();
     await waitFor(() => expect(screen.getByText('Shop beam')).toBeTruthy());
     expect(screen.getByText(/70\.6 kg/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect((screen.getByLabelText('L length') as HTMLInputElement).value).toBe('2000');
 
-    fireEvent.click(screen.getByRole('button', { name: /Models/ }));
+    openWork();
     fireEvent.click(screen.getByRole('button', { name: 'Simulations' }));
     await waitFor(() => expect(screen.getByText(/Beam study · 25\.0% util\./)).toBeTruthy());
 
@@ -351,10 +356,8 @@ describe('ConKay workspace — handoffs and navigation', () => {
     await waitFor(() => expect(screen.getByText(/No Chat projects yet/)).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: /Projects/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Data Vault' }));
     await waitFor(() => expect(screen.getByText('Vault item')).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('button', { name: /Data Vault/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Library' }));
     fireEvent.click(screen.getByRole('button', { name: /ASTM A36 Structural Steel/ }));
     expect((screen.getByLabelText('Material') as HTMLSelectElement).value).toBe('steel-a36');
@@ -444,7 +447,7 @@ describe('ConKay workspace — save, export, delete', () => {
       },
     });
     const openModels = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+      openWork();
     };
     render(<ConKayWorkspace />);
     await waitFor(() => expect(screen.getByText(/Not solved yet/)).toBeTruthy());
@@ -478,7 +481,7 @@ describe('ConKay workspace — save, export, delete', () => {
     });
     render(<ConKayWorkspace />);
     await waitFor(() => expect(screen.getByText(/Not solved yet/)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: 'Models' }));
+    openWork();
     await waitFor(() => expect(screen.getByText('Shop beam')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Delete Shop beam' }));
     fireEvent.click(screen.getByRole('button', { name: 'Confirm delete Shop beam' }));
@@ -587,6 +590,7 @@ describe('ConKay workspace — new designs from the box', () => {
 
   it('the nav has a New design / Gallery picker', async () => {
     render(<ConKayWorkspace />);
+    openWork();
     fireEvent.click(await screen.findByRole('button', { name: /New design \/ Gallery/ }));
     const list = screen.getByRole('list', { name: 'New design and gallery' });
     expect(within(list).getByText('New design in the workbench').closest('a')?.getAttribute('href')).toBe('/conkay/workbench');
@@ -679,10 +683,10 @@ describe('ConKay — Kay first', () => {
 
   it('the Workshop opens on request and the conversation is one click back', async () => {
     render(<ConKayWorkspace />);
-    fireEvent.click(await screen.findByTestId('open-workshop'));
+    fireEvent.click(await screen.findByTestId('place-build'));
     await waitFor(() => expect(screen.getByText(/Not solved yet/)).toBeTruthy());
     expect(routerReplace.mock.calls.some(([u]) => /stage=workshop/.test(String(u)))).toBe(true);
-    fireEvent.click(screen.getByTestId('back-to-kay'));
+    fireEvent.click(screen.getByTestId('place-kay'));
     expect(await screen.findByTestId('kay-welcome')).toBeTruthy();
   });
 
@@ -701,7 +705,7 @@ describe('ConKay — Kay first', () => {
     send('3 m tall, 6 panels');
     await waitFor(() => expect(apiPost).toHaveBeenCalledTimes(2));
     expect(apiPost.mock.calls[1][1]).toEqual({ prompt: 'design me a pedestrian bridge 30 m span 5 kN steel. 3 m tall, 6 panels' });
-    expect(await screen.findByTestId('back-to-kay')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('kay-home')).toBeNull());
     await waitFor(() => expect(within(convo()).getByText(/Solved the truss/)).toBeTruthy());
   });
 
@@ -806,12 +810,61 @@ describe('ConKay — Kay first', () => {
     await screen.findByTestId('kay-welcome');
     send('design a wooden shelf 1.2 m wide that holds 50 kg');
     await waitFor(() => expect(screen.queryByTestId('kay-welcome')).toBeNull());
-    expect(await screen.findByTestId('back-to-kay')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('kay-home')).toBeNull());
     expect(within(convo()).getByText('The shelf concept is on the table.')).toBeTruthy();
     // back to the conversation stays there, with the model still built
-    fireEvent.click(screen.getByTestId('back-to-kay'));
+    fireEvent.click(screen.getByTestId('place-kay'));
     expect(await screen.findByTestId('kay-home')).toBeTruthy();
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByTestId('back-to-kay')).toBeNull();
+    expect(screen.getByTestId('kay-home')).toBeTruthy();
+  });
+
+  // One model, four places: Test and Make change the panel, never the design.
+  describe('a saved build in the four places', () => {
+    const check = (n: number, pass = true) => ({ solver: 's', target: 'FRAME', targetName: 'frame', status: pass ? 'PASS' : 'FAIL', check: `check ${n}`, pass, demand: `${n} MPa`, capacity: '100 MPa', utilization: n / 100, basis: '' });
+    const art = (checked: unknown[], verdict = 'passes_checked') => ({ kind: 'mesh', title: 'cart', buildId: 'bld_4', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], report: {
+      verdict, headline: 'what the solvers say', units: {}, parts: [], masses: [], checked, computed: [], gaps: [], questions: [], assumptions: [], sources: [] } });
+    const serve = (artifact: unknown) => apiGet.mockImplementation(async (url: string) => ({ data:
+      url === '/api/conkay/builds' ? { ok: true, builds: [{ id: 'bld_4', name: 'Garden cart', brief: 'a cart', headline: 'all 6 checks pass', status: 'passes_checked', updatedAt: 1790000000 }] }
+      : url === '/api/conkay/build/bld_4' ? { ok: true, artifact } : { ok: false, error: 'nope' } }));
+
+    it('My work lists what Kay built; opening one shows it, and the link survives a reload', async () => {
+      serve(art([1, 2, 3, 4, 5, 6].map((n) => check(n * 10))));
+      render(<ConKayWorkspace />);
+      openWork();
+      fireEvent.click(await screen.findByTestId('saved-build'));
+      expect(await screen.findByTestId('build-report')).toBeTruthy();
+      expect(routerReplace.mock.calls.some(([u]) => /build=bld_4/.test(String(u)))).toBe(true);
+      // the design leads with the checks nearest their limit; Test has them all
+      expect(screen.getByText(/60 MPa vs 100 MPa/)).toBeTruthy();
+      expect(screen.queryByText(/10 MPa vs 100 MPa/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'See all 6 checks' }));
+      expect(screen.getByText(/10 MPa vs 100 MPa/)).toBeTruthy();
+      expect(screen.getByTestId('beam-viewport')).toBeTruthy();
+      fireEvent.click(screen.getByTestId('place-make'));
+      expect(screen.getByTestId('build-make-section')).toBeTruthy();
+      expect(screen.getByTestId('beam-viewport')).toBeTruthy();
+    });
+
+    it('a failing design leads with what fails, only that', async () => {
+      search = 'build=bld_4';
+      serve(art([check(10), check(20), check(150, false), check(30), check(40)], 'fails'));
+      render(<ConKayWorkspace />);
+      expect(await screen.findByText('What fails')).toBeTruthy();
+      expect(screen.getByText(/150 MPa vs 100 MPa/)).toBeTruthy();
+      expect(screen.queryByText(/40 MPa vs 100 MPa/)).toBeNull();
+    });
+
+    it('asking Kay a question from another place leaves you there', async () => {
+      search = 'view=chain';
+      streamMock.mockImplementation(async (a: { onToken: (c: string) => void }) => { a.onToken('It means bending.'); return { ok: true }; });
+      render(<ConKayWorkspace />);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Solver chain' }).getAttribute('aria-current')).toBe('page'));
+      send('what if the load were 50 kN?');
+      await waitFor(() => expect(within(convo()).getByText('It means bending.')).toBeTruthy());
+      // a beam you can't see is never edited by what you type here
+      expect(lensRun.mock.calls.some((x) => x[1] === 'beamStudy')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Solver chain' }).getAttribute('aria-current')).toBe('page');
+    });
   });
 });

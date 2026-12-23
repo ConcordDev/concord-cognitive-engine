@@ -34,23 +34,23 @@ const PANEL = 'rounded-2xl border border-sky-400/15 bg-[#060f1c]/90 p-3';
 
 export function StartScreen({ onPick, onBeam, busy }: { onPick: (text: string) => void; onBeam: () => void; busy: boolean }) {
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-[#040a13]/95 p-6 text-center" data-testid="start-screen">
+    <div className="absolute inset-0 z-30 flex flex-col items-center [justify-content:safe_center] gap-4 overflow-y-auto bg-[color:var(--ws-deep,#0c0f14)] p-6 text-center" data-testid="start-screen">
       <Sparkles className="h-6 w-6 text-sky-300" aria-hidden />
-      <h2 className="text-lg font-semibold text-slate-100">What do you want to build?</h2>
-      <p className="max-w-md text-xs leading-relaxed text-slate-400">
-        Describe it in the box below, or start from one of these. Bridges and trusses, brackets and beams are solved here;
-        the car, Sentinel M1, reactor and formulation open their showcase results.
+      <h2 className="text-[22px] font-semibold text-slate-100">What do you want to build?</h2>
+      <p className="max-w-md text-[14px] leading-relaxed text-slate-400">
+        Tell Kay in your own words and any units. She plans the parts, runs the checks and shows you what passes.
+        &ldquo;Show me&rdquo; opens a finished example.
       </p>
       <ul className="flex max-w-2xl flex-wrap justify-center gap-2">
         {START_EXAMPLES.map((t) => (
           <li key={t}>
-            <button type="button" disabled={busy} onClick={() => onPick(t)} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left text-xs text-slate-200 hover:border-sky-400/40 hover:bg-sky-400/10 disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => onPick(t)} className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-[13px] text-slate-200 hover:border-sky-400/40 hover:bg-sky-400/10 disabled:opacity-50">
               {t}
             </button>
           </li>
         ))}
       </ul>
-      <button type="button" onClick={onBeam} className="text-xs text-sky-300 underline-offset-2 hover:underline">
+      <button type="button" onClick={onBeam} className="text-[13px] text-sky-300 underline-offset-2 hover:underline">
         Start from a blank I-beam study
       </button>
     </div>

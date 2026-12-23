@@ -1,143 +1,121 @@
-import { describe, it, before, beforeEach } from "node:test";
+// The chain the Blueprint Table walks for work with no ConKay design: a quote
+// becomes one job, extra work is agreed on site, and the job becomes one
+// invoice that adds up. With a design, see trades-job-flow.test.js.
+import { before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import Database from "better-sqlite3";
 import registerActions from "../domains/trades.js";
+import { checkBuild, saveBuild, editBuild, loadBuild } from "../lib/conkay/build/index.js";
+import { blueprintOf } from "../lib/conkay/build/blueprint.js";
+import { listParameters } from "../lib/conkay/build/edit.js";
+import { up as migrate518 } from "../migrations/518_conkay_builds.js";
+
 const ACTIONS = new Map();
-function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
-function call(name, ctx, params = {}) {
-  const fn = ACTIONS.get(`trades.${name}`);
-  if (!fn) throw new Error(`trades.${name} not registered`);
-  return fn(ctx, { id: null, data: {}, meta: {} }, params);
-}
-before(() => { registerActions(register); });
+const call = (name, ctx, params = {}) => ACTIONS.get(`trades.${name}`)(ctx, { id: null, data: {}, meta: {} }, params);
+const ctx = { actor: { userId: "u" }, userId: "u" };
+
+before(() => { registerActions((domain, name, fn) => ACTIONS.set(`${domain}.${name}`, fn)); });
 beforeEach(() => {
   globalThis._concordSTATE = { dtus: new Map() };
   globalThis._concordSaveStateDebounced = () => {};
 });
-const ctx = { actor: { userId: "u" }, userId: "u" };
-function seedQuote() {
+
+function acceptedJob(accept = (id) => call("quotes-accept", ctx, { id })) {
   const cust = call("customer-upsert", ctx, { name: "Rivera" }).result.customer;
-  const q = call("quotes-create", ctx, {
+  const quote = call("quotes-create", ctx, {
     customerId: cust.id, title: "Kitchen refresh", taxRate: 8,
-    lineItems: [
-      { desc: "Tiles", qty: 1, unitPrice: 840, source: "Marketplace" },
-      { desc: "Lights", qty: 2, unitPrice: 210, source: "Supplier list" },
-    ],
+    lineItems: [{ desc: "Tiles", qty: 1, unitPrice: 840, source: "Marketplace" }, { desc: "Lights", qty: 2, unitPrice: 210, source: "Supplier list" }],
   }).result.quote;
-  return { cust, q };
+  call("quotes-send", ctx, { id: quote.id });
+  return { quote, job: accept(quote.id).result.job };
 }
-describe("trades blueprint chain quote→job→invoice", () => {
-  it("accepting a quote creates exactly one linked job with lines and estimate", () => {
-    const { q } = seedQuote();
-    call("quotes-send", ctx, { id: q.id });
-    const acc = call("quotes-accept", ctx, { id: q.id });
-    assert.equal(acc.ok, true);
-    assert.ok(acc.result.job, "accept returns the created job");
-    assert.equal(acc.result.job.quoteId, q.id);
-    assert.equal(acc.result.job.estimateTotal, q.total);
-    assert.equal(acc.result.job.lineItems.length, 2);
-    assert.equal(call("job-list", ctx).result.jobs.length, 1);
-    // double accept refused, still one job
-    assert.equal(call("quotes-accept", ctx, { id: q.id }).ok, false);
-    assert.equal(call("job-list", ctx).result.jobs.length, 1);
+const finish = (job) => call("job-update-status", ctx, { id: job.id, status: "completed" });
+
+describe("quote to job to invoice", () => {
+  it("accepting makes one job with the quoted total, however the customer said yes", () => {
+    for (const accept of [undefined, (id) => call("portal-quote-respond", ctx, { id, decision: "accept" })]) {
+      globalThis._concordSTATE = { dtus: new Map() };
+      const { quote, job } = acceptedJob(accept);
+      assert.deepEqual([job.quoteId, job.quotedTotal], [quote.id, 1360.8]);
+      assert.equal(call("quotes-accept", ctx, { id: quote.id }).ok, false);
+      assert.equal(call("job-list", ctx).result.jobs.length, 1);
+    }
   });
-  it("portal accept also creates the job", () => {
-    const { q } = seedQuote();
-    call("quotes-send", ctx, { id: q.id });
-    const r = call("portal-quote-respond", ctx, { id: q.id, decision: "accept" });
-    assert.equal(r.ok, true);
-    assert.ok(r.result.job);
-    assert.equal(call("job-list", ctx).result.jobs.length, 1);
+
+  it("editing a draft keeps where each line came from", () => {
+    const cust = call("customer-upsert", ctx, { name: "Rivera" }).result.customer;
+    const { quote } = call("quotes-create", ctx, { customerId: cust.id, title: "T", lineItems: [{ desc: "Tiles", qty: 1, unitPrice: 8, source: "Marketplace" }] }).result;
+    const edited = call("quotes-update", ctx, { id: quote.id, customerId: cust.id, title: "T", lineItems: [{ desc: "Tiles", qty: 3, unitPrice: 8 }] }).result.quote;
+    assert.equal(edited.lineItems[0].source, "Marketplace");
   });
-  it("invoice-from-job carries quote lines, tax, approved change orders; idempotent", () => {
-    const { q } = seedQuote();
-    call("quotes-send", ctx, { id: q.id });
-    const job = call("quotes-accept", ctx, { id: q.id }).result.job;
-    const co = call("change-order-create", ctx, { jobId: job.id, desc: "Extra outlet", amount: 120 }).result.changeOrder;
-    // pending CO excluded
-    let inv = call("invoices-from-job", ctx, { jobId: job.id });
-    assert.equal(inv.ok, true);
-    assert.equal(inv.result.invoice.total, q.total);
-    assert.equal(inv.result.invoice.taxRate, 8);
-    assert.equal(inv.result.invoice.customerName, "Rivera");
-    assert.equal(inv.result.invoice.jobId, job.id);
-    // idempotent second call returns same invoice
-    const again = call("invoices-from-job", ctx, { jobId: job.id });
-    assert.equal(again.result.invoice.id, inv.result.invoice.id);
+
+  it("extra work waits for the customer, then joins the invoice at the same tax, once", async () => {
+    const { job } = acceptedJob();
+    const extra = (await call("change-order-create", ctx, { jobId: job.id, desc: "Extra outlet", amount: 120 })).result.changeOrder;
+    assert.deepEqual([extra.number, extra.status, extra.total], [1, "draft", 129.6]);
+    finish(job);
+    assert.equal((await call("invoice-from-job", ctx, { jobId: job.id })).error, "change_waiting");
+    await call("change-order-approve", ctx, { jobId: job.id, changeOrderId: extra.id });
+    const { invoice } = (await call("invoice-from-job", ctx, { jobId: job.id })).result;
+    assert.deepEqual([invoice.subtotal, invoice.tax, invoice.total, invoice.customerName], [1380, 110.4, 1490.4, "Rivera"]);
+    const again = (await call("invoice-from-job", ctx, { jobId: job.id })).result;
+    assert.deepEqual([again.invoice.id, again.existing], [invoice.id, true]);
     assert.equal(call("invoices-list", ctx).result.invoices.length, 1);
-    void co;
+    assert.equal((await call("change-order-create", ctx, { jobId: job.id, desc: "Late", amount: 5 })).error, "already_invoiced");
   });
-  it("approved change order approved before invoicing is included", () => {
-    const { q } = seedQuote();
-    call("quotes-send", ctx, { id: q.id });
-    const job = call("quotes-accept", ctx, { id: q.id }).result.job;
-    const co = call("change-order-create", ctx, { jobId: job.id, desc: "Extra outlet", amount: 120 }).result.changeOrder;
-    assert.equal(call("change-order-approve", ctx, { id: co.id }).ok, true);
-    const inv = call("invoices-from-job", ctx, { jobId: job.id }).result.invoice;
-    // subtotal 1260+120=1380, tax 8% = 110.40, total 1490.40
-    assert.equal(inv.subtotal, 1380);
-    assert.equal(inv.total, 1490.4);
-    assert.equal(call("change-order-list", ctx, { jobId: job.id }).result.changeOrders.length, 1);
+
+  it("work taken off is credited, and a declined change is not billed", async () => {
+    const { job } = acceptedJob();
+    const less = (await call("change-order-create", ctx, { jobId: job.id, desc: "Fewer lights", amount: -210 })).result.changeOrder;
+    const no = (await call("change-order-create", ctx, { jobId: job.id, desc: "Paint", amount: 300 })).result.changeOrder;
+    assert.deepEqual([less.number, no.number, less.subtotal], [1, 2, -210]);
+    await call("change-order-approve", ctx, { jobId: job.id, changeOrderId: less.id });
+    await call("change-order-decline", ctx, { jobId: job.id, changeOrderId: no.id });
+    finish(job);
+    assert.equal((await call("invoice-from-job", ctx, { jobId: job.id })).result.invoice.subtotal, 1050);
   });
-  it("invoice-from-job refuses unknown job and job with no lines", () => {
-    assert.equal(call("invoices-from-job", ctx, { jobId: "nope" }).ok, false);
+
+  it("refuses a change with no words or no amount, a job with no quote, and somebody else's job", async () => {
+    const { job } = acceptedJob();
+    const add = async (p, c = ctx) => (await call("change-order-create", c, { jobId: job.id, desc: "x", amount: 5, ...p })).error;
+    assert.equal(await add({ desc: " " }), "desc_required");
+    for (const amount of [0, "abc", undefined, 1e12, 0.001]) assert.equal(await add({ amount }), "amount_required");
+    assert.equal(await add({}, { actor: { userId: "eve" }, userId: "eve" }), "job_not_found");
     const cust = call("customer-upsert", ctx, { name: "X" }).result.customer;
-    const job = call("job-create", ctx, { customerId: cust.id, description: "Fix" }).result.job;
-    assert.equal(call("invoices-from-job", ctx, { jobId: job.id }).ok, false);
+    const loose = call("job-create", ctx, { customerId: cust.id, description: "Fix" }).result.job;
+    assert.equal(await add({ jobId: loose.id }), "no_quote");
+    finish(loose);
+    assert.equal((await call("invoice-from-job", ctx, { jobId: loose.id })).error, "no_quote");
   });
 });
 
-describe("ConKay↔Trades handoffs (PRODUCT_CONNECTIONS_PLAN)", () => {
-  function fakeDb(ir, revision = 3) {
-    return { prepare: (sql) => ({ get: () => sql.includes("conkay_designs")
-      ? { id: "d1", owner_id: "u", name: "Bracket", revision, ir_json: JSON.stringify(ir) } : undefined,
-      all: () => [] }) };
-  }
-  const ir = { nodes: [
-    { id: "P1", kind: "Part", props: { name: "Plate", qty: 2, unitPrice: 40 } },
-    { id: "P2", kind: "Part", props: { name: "Bolt set", qty: 4 } },
-  ], meta: { verdict: "NOT CHECKED" } };
-  it("quote-from-design: link, blank unknown price, labour/markup blank, warning travels, idempotent", () => {
-    const cust = call("customer-upsert", ctx, { name: "Rivera" }).result.customer;
-    const ctxDb = { ...ctx, db: fakeDb(ir) };
-    const r = call("quote-from-design", ctxDb, { designId: "d1", customerId: cust.id });
-    assert.equal(r.ok, true, JSON.stringify(r));
-    const q = r.result.quote;
-    assert.deepEqual(q.sourceLink, { product: "conkay", id: "d1", version: 3 });
-    const bolt = q.lineItems.find(l => l.desc.includes("Bolt"));
-    assert.equal(bolt.unitPrice, null); assert.equal(bolt.priceKnown, false);
-    assert.ok(q.lineItems.some(l => /Labour/.test(l.desc) && l.unitPrice === null));
-    assert.ok(q.warnings.some(w => /not checked/i.test(w)));
-    const again = call("quote-from-design", ctxDb, { designId: "d1", customerId: cust.id });
-    assert.equal(again.result.quote.id, q.id);
-    assert.equal(call("quotes-list", ctx).result.quotes.length, 1);
+describe("the blueprint of a quoted design", () => {
+  const plate = { design: { id: "p", name: "plate pair" }, edges: [], nodes: ["A", "B"].map((id, i) => ({ id, kind: "Part", name: `plate ${id}`, material: "steel-a36", position: { x: `${i * 300} mm`, y: 0, z: 0 }, geometry: { shape: "box", length: "200 mm", width: "100 mm", height: `${10 + i * 10} mm` } })) };
+
+  it("draws the real parts, pins each quoted line, and says when the design moved on", async () => {
+    const db = new Database(":memory:"); migrate518(db);
+    const ran = await checkBuild(plate, { text: "in mm", settle: false });
+    const buildId = saveBuild(db, { userId: "u", brief: "in mm", answers: [], result: { ok: true, summary: "", ir: plate, plan: { questions: [], assumptions: [], sources: [] }, report: ran.report } });
+    const c = { ...ctx, db };
+    const customerId = call("customer-upsert", c, { name: "Sam" }).result.customer.id;
+    const { quote } = (await call("quote-from-design", c, { buildId, customerId })).result;
+    const { drawing } = call("quote-drawing", c, { quoteId: quote.id }).result;
+    assert.equal(drawing.changed, false);
+    assert.equal((drawing.path.match(/M/g) || []).length, 24); // two boxes, twelve edges each, no face diagonals
+    assert.equal(Math.max(drawing.width, drawing.height), 1000);
+    assert.equal(drawing.pins.length, 2); // Labour has no place on the drawing
+    for (const pin of drawing.pins) {
+      assert.ok(quote.lineItems.some((l) => l.desc === pin.desc));
+      for (const [x, y] of pin.at) assert.ok(x > 0 && x < drawing.width && y > 0 && y < drawing.height);
+    }
+    const length = listParameters(loadBuild(db, buildId, "u").plan.ir).find((p) => p.label === "length");
+    await editBuild(db, { id: buildId, userId: "u", edits: [{ id: length.id, value: "250 mm" }], settle: false });
+    assert.equal(call("quote-drawing", c, { quoteId: quote.id }).result.drawing.changed, true);
+    assert.equal(call("quote-drawing", { ...c, userId: "eve", actor: { userId: "eve" } }, { quoteId: quote.id }).ok, false);
   });
-  it("failed design carries failure, never quoted as passed", () => {
-    const cust = call("customer-upsert", ctx, { name: "Rivera" }).result.customer;
-    const ctxDb = { ...ctx, db: fakeDb({ ...ir, meta: { verdict: "FAIL" } }) };
-    const q = call("quote-from-design", ctxDb, { designId: "d1", customerId: cust.id }).result.quote;
-    assert.ok(q.warnings.some(w => /FAIL/.test(w)));
-    assert.notEqual(q.designVerdict, "PASS");
-  });
-  it("whole chain: design→quote→accept→job linked→build sheet→measure→diff change order→invoice", () => {
-    const cust = call("customer-upsert", ctx, { name: "Rivera" }).result.customer;
-    const ctxDb = { ...ctx, db: fakeDb(ir) };
-    const q = call("quote-from-design", ctxDb, { designId: "d1", customerId: cust.id }).result.quote;
-    call("quotes-send", ctx, { id: q.id });
-    const job = call("quotes-accept", ctx, { id: q.id }).result.job;
-    assert.deepEqual(job.sourceLink, { product: "conkay", id: "d1", version: 3 });
-    assert.ok(job.warnings.some(w => /not checked/i.test(w)));
-    const sheet = call("job-build-sheet", ctx, { jobId: job.id }).result;
-    assert.ok(sheet.cutList.length >= 2); assert.ok(sheet.buildOrder.length >= 1);
-    assert.equal(sheet.sourceLink.id, "d1");
-    const m = call("site-measure", ctx, { jobId: job.id, dimension: "plate width", value: 118, unit: "mm" }).result;
-    assert.equal(m.proposal.status, "proposed");
-    // design changed to v4 with more plates: accepted quote not rewritten
-    const ir2 = { nodes: [{ id: "P1", kind: "Part", props: { name: "Plate", qty: 3, unitPrice: 40 } }], meta: { verdict: "NOT CHECKED" } };
-    const diff = call("quote-design-diff", { ...ctx, db: fakeDb(ir2, 4) }, { quoteId: q.id }).result;
-    assert.equal(diff.changedSince, true);
-    assert.ok(diff.changeOrder, "sent/accepted change becomes change order");
-    assert.equal(call("quotes-list", ctx).result.quotes[0].total, q.total);
-    const inv = call("invoice-from-job", ctx, { jobId: job.id }).result.invoice;
-    assert.ok(inv.warnings.some(w => /not checked/i.test(w)));
+
+  it("has nothing to draw without parts", () => {
+    assert.equal(blueprintOf(null), null);
+    assert.equal(blueprintOf({ positions: [], indices: [], partRanges: [] }), null);
   });
 });

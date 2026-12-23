@@ -192,14 +192,15 @@
 .workshop input[type='range'],
 .workshop input[type='checkbox'] { accent-color: var(--ws-arc); }
 
-/* Proving Ground: pinned spec strip, verdict stamp, run history. */
-.pg-spec { font-family: var(--font-jetbrains-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: .02em; }
+/* The shared 3-D viewer's active buttons and part list, in Kay's orange. */
+.workshop [aria-pressed='true'].aria-pressed\:bg-sky-400\/20 { background-color: var(--ws-arc-soft); color: var(--ws-arc); }
+
+/* Proving Ground: verdict stamp, run history. */
 .pg-stamp { display:inline-block; border:2px solid currentColor; border-radius:6px; padding:2px 10px; font-weight:800; letter-spacing:.14em; transform:rotate(-3deg); }
 .pg-run { border:1px solid var(--ws-line); border-radius:8px; padding:4px 8px; min-width:0; }
 .pg-run[data-verdict='PASS'] { border-color: color-mix(in srgb, var(--ws-go) 55%, transparent); }
 .pg-run[data-verdict='FAIL'] { border-color: color-mix(in srgb, var(--ws-red) 55%, transparent); }
 .pg-run[data-verdict='MISMATCH'], .pg-run[data-verdict='NOT_CHECKED'] { border-color: color-mix(in srgb, var(--ws-amber) 55%, transparent); }
-@media (max-width: 640px) { .pg-spec { font-size: 10px; } }
 
 /* The phone drawer: every control is a full touch target, and inputs are 16px so iOS doesn't zoom. */
 .phone-sheet-body button,
@@ -209,3 +210,10 @@
 .phone-sheet-body input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 44px; min-width: 6.5rem; font-size: 16px; }
 .phone-sheet-body select { font-size: 16px; }
 .phone-sheet-body [role='radio'] { min-width: 44px; padding-inline: 12px; font-size: 13px; }
+
+/* The build report has a whole panel now: read it at normal size. */
+.build-report-roomy { font-size: 13px; line-height: 1.45; }
+.build-report-roomy [class*='text-[10.5px]'], .build-report-roomy [class*='text-[11px]'] { font-size: 12.5px; }
+.build-report-roomy [class*='text-[11.5px]'] { font-size: 13.5px; }
+.build-report-roomy .pg-stamp { font-size: 20px; transform: none; }
+.build-report-roomy button[aria-expanded] { min-height: 40px; font-size: 13.5px; }
