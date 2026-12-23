@@ -95,7 +95,7 @@ export default function SamplesRoom({ bench, sub, setSub, openRun, openPage }: {
                       title={cell ? `${well} · ${cell.role} · ${cell.sample}` : well}
                       onClick={() => setDraft(d => { const n = { ...d }; if (n[well]?.role === role) delete n[well]; else n[well] = { sample: brush, role }; return n; })}
                       className={`flex aspect-square min-h-0 items-center justify-center rounded-full border text-[11px] font-semibold ${cell ? ROLE_STYLE[cell.role] || ROLE_STYLE.sample : 'border-[color:var(--line)] bg-[color:var(--wash)] text-[color:var(--faint)] hover:border-[color:var(--glass)]'}`}>
-                      
+
                     </button>
                   );
                 }),

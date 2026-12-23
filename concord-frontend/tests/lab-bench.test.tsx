@@ -258,7 +258,7 @@ describe('analysis', () => {
   });
   it('fits a curve, checks controls and shuffles a run sheet without losing a run', async () => {
     answers.calibrationCurve = () => reply({ equation: 'y = 0.1x', rSquared: 0.999, fitQuality: 'excellent', model: 'linear', coefficients: { slope: 0.1, intercept: 0 }, range: { min: 0, max: 2 }, limits: { lod: 0.1, loq: 0.3 }, standardResiduals: [{ concentration: 1, response: 0.1 }], unknownResults: [{ id: 'A', response: 0.5, computedConcentration: 5, withinRange: false }] });
-    
+
     answers['design-experiment'] = () => reply({ designType: 'full-factorial', totalRuns: 4, factors: [{ name: 'T', levels: ['60', '80'] }, { name: 't', levels: ['1', '2'] }], runs: [['60', '1'], ['60', '2'], ['80', '1'], ['80', '2']].map(([T, t], i) => ({ runOrder: i + 1, T, t, replicate: 1 })), degreesOfFreedom: { mainEffects: 2, interactions: 1, error: 0, total: 3 } });
     await open('?room=analysis');
     const tab = (n: string) => fireEvent.click(screen.getByRole('tab', { name: n }));
