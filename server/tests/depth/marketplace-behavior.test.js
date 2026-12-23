@@ -341,19 +341,31 @@ describe("marketplace — order fulfillment transitions (wave 10 top-up)", () =>
   });
 });
 
+// Reviews come only from people who received something, so a reviewer first
+// goes through the real cart, checkout and offline-paid path.
+async function receive(sellerCtx, buyerCtx, listingId) {
+  await lensRun("marketplace", "cart-add", { params: { sellerId: sellerCtx.actor.userId, listingId } }, buyerCtx);
+  await lensRun("marketplace", "checkout-create", { params: {} }, buyerCtx);
+  const { result } = await lensRun("marketplace", "orders-list", { params: { status: "pending" } }, sellerCtx);
+  const order = result.orders.find((o) => o.buyerId === buyerCtx.actor.userId);
+  await lensRun("marketplace", "orders-mark-paid", { params: { id: order.id } }, sellerCtx);
+}
+
 describe("marketplace — analytics + search visibility (wave 10 top-up)", () => {
-  let ctx, listingId;
+  let ctx, shopper, shopper2, listingId;
   before(async () => {
     ctx = await depthCtx("marketplace-t10-analytics");
+    shopper = await depthCtx("marketplace-t10-analytics-shopper");
+    shopper2 = await depthCtx("marketplace-t10-analytics-shopper2");
     const c = await lensRun("marketplace", "listings-create", { params: { title: "Linen Scarf", priceUsd: 30, kind: "physical_good", stockQty: 100 } }, ctx);
     listingId = c.result.listing.id;
     await lensRun("marketplace", "listings-publish", { params: { id: listingId } }, ctx);
   });
 
   it("analytics-track-view increments views and unique visits exactly", async () => {
-    await lensRun("marketplace", "analytics-track-view", { params: { listingId } }, ctx);
-    await lensRun("marketplace", "analytics-track-view", { params: { listingId, uniqueVisit: true } }, ctx);
-    const r = await lensRun("marketplace", "analytics-track-view", { params: { listingId, uniqueVisit: true } }, ctx);
+    await lensRun("marketplace", "analytics-track-view", { params: { listingId } }, shopper);
+    await lensRun("marketplace", "analytics-track-view", { params: { listingId, uniqueVisit: true } }, shopper);
+    const r = await lensRun("marketplace", "analytics-track-view", { params: { listingId, uniqueVisit: true } }, shopper2);
     assert.equal(r.result.views, 3);   // three tracked views
     assert.equal(r.result.visits, 2);  // two flagged unique
   });
@@ -385,9 +397,9 @@ describe("marketplace — analytics + search visibility (wave 10 top-up)", () =>
   });
 
   it("search-impression records impressions + clicks and computes CTR", async () => {
-    await lensRun("marketplace", "search-impression", { params: { listingId, keyword: "Scarf" } }, ctx);
-    await lensRun("marketplace", "search-impression", { params: { listingId, keyword: "scarf" } }, ctx);
-    const r = await lensRun("marketplace", "search-impression", { params: { listingId, keyword: "SCARF", click: true } }, ctx);
+    await lensRun("marketplace", "search-impression", { params: { listingId, keyword: "Scarf" } }, shopper);
+    await lensRun("marketplace", "search-impression", { params: { listingId, keyword: "scarf" } }, shopper);
+    const r = await lensRun("marketplace", "search-impression", { params: { listingId, keyword: "SCARF", click: true } }, shopper);
     // keyword is lower-cased, so all three fold onto "scarf"
     assert.equal(r.result.impressions, 3);
     assert.equal(r.result.clicks, 1);
@@ -434,6 +446,7 @@ describe("marketplace — reviews + saved searches + promotions (wave 10 top-up)
   });
 
   it("reviews-create on a listing → reviews-list computes avg rating + distribution", async () => {
+    await receive(ctx, reviewerCtx, listingId);
     const r = await lensRun("marketplace", "reviews-create", { params: { targetType: "listing", sellerId, targetId: listingId, rating: 4, title: "nice", body: "warm glow" } }, reviewerCtx);
     assert.equal(r.result.review.rating, 4);
     assert.equal(r.result.review.targetId, listingId);
@@ -600,9 +613,11 @@ describe("marketplace — storefront-shop public profile (wave 10 top-up)", () =
     // seed two shop reviews → avg 4.5 (reviewers are not the seller:
     // self-review is refused since the Market Hall honesty fix)
     const ctx3 = await depthCtx("marketplace-t10-storefront-shop-reviewer1");
+    await receive(ctx, ctx3, listingId);
     await lensRun("marketplace", "reviews-create", { params: { targetType: "shop", sellerId, rating: 4 } }, ctx3);
     // a second reviewer (distinct ctx user) so the "already reviewed" guard doesn't block
     const ctx2 = await depthCtx("marketplace-t10-storefront-shop-reviewer2");
+    await receive(ctx, ctx2, listingId);
     await lensRun("marketplace", "reviews-create", { params: { targetType: "shop", sellerId, rating: 5 } }, ctx2);
 
     const r = await lensRun("marketplace", "storefront-shop", { params: { sellerId } }, ctx);

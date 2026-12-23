@@ -29,6 +29,15 @@ beforeEach(() => {
   globalThis._concordSaveStateDebounced = () => {};
 });
 
+// Reviews come only from people who received something: put it through the
+// real cart, checkout and offline-paid path as the shopper.
+function receive(seller, buyer, listingId) {
+  call("cart-add", buyer, { sellerId: seller.userId, listingId });
+  call("checkout-create", buyer, {});
+  const order = call("orders-list", seller, { status: "pending" }).result.orders.find((o) => o.buyerId === buyer.userId);
+  assert.equal(call("orders-mark-paid", seller, { id: order.id }).ok, true);
+}
+
 function makeListing(ctx = seller, extra = {}) {
   const r = call("listings-create", ctx, { title: "TEST stoneware mug", priceUsd: 0, kind: "physical_good", stockQty: 4, tags: ["ceramic"], ...extra });
   assert.equal(r.ok, true, JSON.stringify(r));
@@ -89,6 +98,7 @@ describe("market hall honesty — no self-review", () => {
     assert.equal(own.ok, false);
     const ownShop = call("reviews-create", seller, { targetType: "shop", sellerId: "seller_a", rating: 5 });
     assert.equal(ownShop.ok, false);
+    receive(seller, buyer, l.id);
     const real = call("reviews-create", buyer, { targetType: "listing", targetId: l.id, sellerId: "seller_a", rating: 4, body: "TEST solid mug" });
     assert.equal(real.ok, true, JSON.stringify(real));
   });
@@ -96,8 +106,9 @@ describe("market hall honesty — no self-review", () => {
   it("average and distribution computed from real reviews", () => {
     const l = makeListing();
     call("listings-publish", seller, { id: l.id });
-    call("reviews-create", buyer, { targetType: "listing", targetId: l.id, sellerId: "seller_a", rating: 5 });
     const buyer2 = { actor: { userId: "buyer_c" }, userId: "buyer_c" };
+    receive(seller, buyer, l.id); receive(seller, buyer2, l.id);
+    call("reviews-create", buyer, { targetType: "listing", targetId: l.id, sellerId: "seller_a", rating: 5 });
     call("reviews-create", buyer2, { targetType: "listing", targetId: l.id, sellerId: "seller_a", rating: 4 });
     const list = call("reviews-list", seller, {});
     assert.equal(list.result.count, 2);
