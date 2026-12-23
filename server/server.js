@@ -56305,10 +56305,14 @@ registerUniversalLensActions();
   // (server/lib/runtime/substrate-oracles.js) tolerates both shapes, so the
   // domain handler stays green there. Do not re-register chem.balanceReaction
   // here; the domain handler owns it.
-  registerLensAction('chem', 'solutionChemistry', async (_ctx, artifact, params) => {
-    const p = { ...artifact?.data, ...params };
-    return chemMod.solutionChemistry(p);
-  });
+  // FIX-chem-003 (Lab Bench calculators): the inline solutionChemistry
+  // registration was REMOVED. It shadowed server/domains/chem.js (last
+  // registration wins), read only a flat { type, concentration } shape,
+  // ignored { operation, solution } entirely and returned neutral pH 7 for
+  // the Chem panel's and Bench calculators' nested calls. The domain
+  // handler owns it now: params.solution bridge, artifact precedence,
+  // explicit-value refusal, flat agent shape still accepted. Do not
+  // re-register chem.solutionChemistry here.
   registerLensAction('chem', 'enthalpyCalc', async (_ctx, artifact, params) => {
     const p = { ...artifact?.data, ...params };
     return chemMod.enthalpyOfReaction(p);
