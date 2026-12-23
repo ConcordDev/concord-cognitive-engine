@@ -31454,7 +31454,7 @@ Available tools:
 - run_compute: Run a physics/chemistry/math/quantum/engineering calculation. Params: {"key": "domain.function", "input": {...}}
   Key examples: "chemistry.molecularAnalysis" with {formula:"H2SO4"}, "chemistry.balanceReaction" with {equation:"H2 + O2 → H2O"},
   "physics.beamDeflection" with {loadLbs:1000,lengthFt:20,modulusE:29000000,momentI:200}, "quantum.simulateCircuit" with {qubits:2,gates:[{"type":"H","target":0},{"type":"CNOT","control":0,"target":1}]},
-  "engineering.columnBuckling" with {loadLbs:50000,lengthFt:12,area:8.25,momentI:82.8,elasticModulus:29000000},
+  "engineering.columnBuckling" with {loadLbs:50000,lengthFt:12,area:8.25,momentI:82.8,elasticModulus:29000000} (elastic limit, not a safe load; for a steel column use "engineering.steelColumnStrength" with {loadKips:50,lengthFt:12,area:7.08,momentI:18.3,yieldKsi:50}),
   "statistics.linearRegression" with {x:[1,2,3],y:[2,4,6]}, "chemistry.gibbsFreeEnergy" with {deltaH:-286,deltaS:-163,tempK:298}
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only the ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
 - get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
@@ -56261,6 +56261,7 @@ registerUniversalLensActions();
     const p = { ...artifact?.data, ...params };
     return { ok: true, results: {
       buckling:  eng.columnBuckling?.(p) ?? null,
+      column:    eng.steelColumnStrength?.(p) ?? null,
       bending:   eng.reinforcedConcreteWall?.(p) ?? null,
       weld:      eng.weldStrength?.(p) ?? null,
     }};

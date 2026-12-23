@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, Loader2, Trash2, Check, Download, Plus } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { act } from './act';
 import { saveServerFile, type ServerFile } from '@/components/projects/download';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { usd } from './money';
@@ -45,7 +46,7 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
     queryKey: ['consulting', 'invoices'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'invoice-list', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load invoices');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load invoices');
     const res = r.data?.result as { invoices?: Invoice[]; outstanding?: number; overdue?: number; collected?: number } | null;
       return {
         invoices: res?.invoices || [],
@@ -89,13 +90,14 @@ export function InvoiceManager({ engagements }: { engagements: EngagementOption[
     await refetch();
   }
   async function del(id: string) {
-    await lensRun('consulting', 'invoice-delete', { id });
+    if (!(await act('invoice-delete', { id }))) return;
     await refetch();
   }
   async function exportInvoice(inv: Invoice) {
     const r = await lensRun('consulting', 'invoice-export', { id: inv.id });
     const res = r.data?.result as { document?: string } | null;
     if (res?.document) setExportDoc({ number: inv.number, text: res.document });
+    else setError(r.data?.message || r.data?.error || 'Could not export this invoice.');
   }
   const [fileError, setFileError] = useState('');
   async function downloadPdf(inv: Invoice) {

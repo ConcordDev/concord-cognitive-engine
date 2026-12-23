@@ -29,7 +29,7 @@ export function ProfitabilityReport() {
     queryKey: ['consulting', 'profitability'],
     queryFn: async () => {
     const r = await lensRun('consulting', 'profitability-report', {});
-      if (!r.data?.ok) throw new Error(r.data?.error || 'Could not load profitability');
+      if (!r.data?.ok) throw new Error(r.data?.message || r.data?.error || 'Could not load profitability');
       return (r.data.result as Report) || null;
     },
   });

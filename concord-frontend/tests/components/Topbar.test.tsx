@@ -144,7 +144,7 @@ describe('Topbar', () => {
 
   it('shows the system health chip on platform lenses', () => {
     render(<Topbar />, { wrapper: createWrapper() });
-    expect(screen.getByRole('status', { name: /System health/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /System health/ })).toBeInTheDocument();
   });
 
   it('keeps the system health chip ("Brains offline") off the music-only Studio', () => {
