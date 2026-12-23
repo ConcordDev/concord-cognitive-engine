@@ -14,6 +14,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { distribution, mayListen, musicPilot } from "./dtu-product.js";
 import {
   mediaDatabase,
   persistMediaIndex,
@@ -165,6 +166,7 @@ export function createMediaDTU(STATE, params) {
   const mediaDTU = {
     id: mediaId,
     type: "media",
+    origin: { kind: "imported", format: "media", recordedAt: now },
     title,
     description,
     author: authorId,
@@ -454,6 +456,14 @@ export function setMediaGrantHook(fn) {
 
 export function canAccessMediaDTU(STATE, mediaDTU, viewerId) {
   if (!mediaDTU) return { allowed: false, reason: "Media not found" };
+  if (mediaDTU.reviewedRelease && mediaDTU.author !== viewerId) {
+    const release = STATE.musicLens?.releases?.get(mediaDTU.reviewedRelease);
+    const listed = release?.status === "published" && release.offerVersion && STATE.dtus?.get(release.dtuId)?.marketplace?.listed;
+    const permitted = listed && mediaDTU.reviewedDigest === mediaDTU.storageRef?.artifactRef?.hash &&
+      release.tracks.some(t => t.mediaId === mediaDTU.id) &&
+      distribution(STATE.db, { manifest: release, version: release.offerVersion }).status === "allow";
+    if (!permitted && !mayListen(STATE.db, mediaDTU, viewerId)) return { allowed: false, reason: "Media not found" };
+  }
 
   const privacy = mediaDTU.privacy || "public";
   if (privacy === "public") return { allowed: true };
@@ -581,7 +591,7 @@ export function setMediaShareToken(STATE, mediaId, token, allowed) {
 export function getMediaDTUForViewer(STATE, mediaId, viewerId, opts = {}) {
   const result = getMediaDTU(STATE, mediaId);
   if (!result.ok) return { ok: false, status: 404, error: "Media not found" };
-  if (opts.shareToken && mediaShareTokenOk(result.mediaDTU, opts.shareToken)) {
+  if (!result.mediaDTU.reviewedRelease && opts.shareToken && mediaShareTokenOk(result.mediaDTU, opts.shareToken)) {
     return { ok: true, mediaDTU: result.mediaDTU, viaShare: true };
   }
 
@@ -625,6 +635,10 @@ export function updateMediaDTU(STATE, mediaId, authorId, updates) {
   const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
   if (!dtu) return { ok: false, error: "Media not found" };
   if (dtu.author !== authorId) return { ok: false, error: "Not authorized to update this media" };
+  if ((dtu.reviewedRelease && updates.privacy !== undefined) ||
+      (musicPilot() && dtu.mediaType === "audio" && updates.privacy && updates.privacy !== "private")) {
+    return { ok: false, error: "Manage distribution through the Music release." };
+  }
 
   const allowed = ["title", "description", "tags", "privacy", "tier", "thumbnail", "priceCc", "currency", "previewUrl", "previewStartMs", "previewSeconds"];
   for (const key of allowed) {
@@ -656,6 +670,9 @@ export function deleteMediaDTU(STATE, mediaId, authorId) {
   const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
   if (!dtu) return { ok: false, error: "Media not found" };
   if (dtu.author !== authorId) return { ok: false, error: "Not authorized to delete this media" };
+  if (dtu.reviewedRelease && STATE.db.prepare("SELECT 1 FROM dtu_music_grants WHERE media_id=? LIMIT 1").get(mediaId)) {
+    return { ok: false, error: "This recording has listening receipts. Withdraw the release instead of deleting the recording." };
+  }
 
   // Clean up storage stats
   const size = dtu.storageRef?.size || 0;
@@ -1003,7 +1020,7 @@ export function getMediaFeed(STATE, userId, options = {}) {
 
   // Filter by privacy
   items = items.filter(dtu => {
-    if (dtu.privacy === "public") return true;
+    if (dtu.privacy === "public") return canAccessMediaDTU(STATE, dtu, null).allowed;
     if (dtu.privacy === "private" && dtu.author === userId) return true;
     if (dtu.privacy === "followers-only") {
       // Check if user follows the author
@@ -1090,8 +1107,9 @@ export function getMediaByAuthor(STATE, authorId, options = {}) {
     .filter(dtu => dtu.author === authorId);
 
   // If not the owner, filter out private content
-  if (options.viewerId && options.viewerId !== authorId) {
-    items = items.filter(dtu => dtu.privacy === "public" || dtu.privacy === "followers-only");
+  if (options.viewerId !== authorId) {
+    items = items.filter(dtu => dtu.privacy !== "private" &&
+      canAccessMediaDTU(STATE, dtu, dtu.reviewedRelease ? null : options.viewerId).allowed);
   }
 
   items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -1267,11 +1285,18 @@ export function detectMediaType(mimeType) {
  * streams free to everyone; buying still grants ownership and the download.
  * Persists through the media index like any other media update.
  */
-export function setMediaSaleTerms(STATE, mediaId, authorId, { streaming = "full", price = 0, previewSec = 30 } = {}) {
+export function setMediaSaleTerms(STATE, mediaId, authorId, { streaming = "full", price = 0, previewSec = 30, reviewedRelease } = {}) {
   const media = getMediaState(STATE);
   const dtu = media.mediaDTUs.get(mediaId) || recallMedia(STATE, mediaId);
   if (!dtu) return { ok: false, error: "Media not found" };
   if (dtu.author !== authorId) return { ok: false, error: "Not authorized to update this media" };
+  if (dtu.reviewedRelease && reviewedRelease !== dtu.reviewedRelease) {
+    return { ok: false, error: "Track is bound to a reviewed release." };
+  }
+  if (reviewedRelease) {
+    dtu.reviewedRelease = reviewedRelease;
+    dtu.reviewedDigest = dtu.storageRef.artifactRef.hash;
+  }
   const priced = Number(price) > 0;
   const gated = streaming === "preview" && priced;
   dtu.tiers = [

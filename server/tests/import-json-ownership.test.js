@@ -53,11 +53,13 @@ describe("SEC-IMPORT-OWNERSHIP guard (unit)", () => {
     assert.equal(res.dtu.meta.ownerId, undefined);
   });
 
-  it("member overwriting own DTU may only set visibility private/public; other input keeps existing", () => {
+  it("an imported replacement returns to private even if the prior version was public", () => {
     const existing = { id: "dtu_mine", title: "Mine", tier: "regular", ownerId: "u-member", visibility: "private", creatorType: "user" };
     const pub = decide({ existing, incoming: { id: "dtu_mine", title: "Mine", visibility: "public" }, ctx: MEMBER_CTX, overwrite: true });
     assert.equal(pub.action, "write");
-    assert.equal(pub.dtu.visibility, "public", "input visibility public must be honored");
+    assert.equal(pub.dtu.visibility, "private");
+    const replacement = decide({ existing: { ...existing, visibility: "public" }, incoming: { id: existing.id, title: "Revision" }, ctx: MEMBER_CTX, overwrite: true });
+    assert.equal(replacement.dtu.visibility, "private");
     const mkt = decide({ existing, incoming: { id: "dtu_mine", title: "Mine", visibility: "marketplace" }, ctx: MEMBER_CTX, overwrite: true });
     assert.equal(mkt.action, "write");
     assert.equal(mkt.dtu.visibility, "private", "non private/public input visibility must fall back to existing");
@@ -72,9 +74,12 @@ describe("SEC-IMPORT-OWNERSHIP guard (unit)", () => {
     assert.equal(res.dtu.tier, "regular", "tier must be forced to regular, not caller input");
   });
 
-  it("member NEW DTU honors input visibility public; anything else becomes private", () => {
-    const pub = decide({ existing: null, incoming: { id: "a", title: "A", visibility: "public" }, ctx: MEMBER_CTX, overwrite: false });
-    assert.equal(pub.dtu.visibility, "public");
+  it("member imports cannot claim public distribution, native origin or a verified grant", () => {
+    const pub = decide({ existing: null, incoming: { id: "a", title: "A", visibility: "public", origin: { kind: "native" }, meta: { verification: {}, licenseGrants: { buyer: ["commercial"] } } }, ctx: MEMBER_CTX, overwrite: false });
+    assert.equal(pub.dtu.visibility, "private");
+    assert.equal(pub.dtu.origin.kind, "imported");
+    assert.equal(pub.dtu.meta.licenseGrants, undefined);
+    assert.equal(pub.dtu.meta.verification, undefined);
     const mkt = decide({ existing: null, incoming: { id: "b", title: "B", visibility: "marketplace" }, ctx: MEMBER_CTX, overwrite: false });
     assert.equal(mkt.dtu.visibility, "private", "marketplace must not be accepted from input");
     const none = decide({ existing: null, incoming: { id: "c", title: "C" }, ctx: MEMBER_CTX, overwrite: false });

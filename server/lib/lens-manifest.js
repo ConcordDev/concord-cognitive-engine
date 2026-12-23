@@ -37,6 +37,17 @@ export const ACTION_TYPES = Object.freeze({
   MANAGE:   "MANAGE",    // "Show my stats" / "Check my earnings" / "Update my profile"
 });
 
+export const PRODUCT_INPUTS = Object.freeze({
+  music: { play: { kind: "recording", capability: "listen" } },
+  studio: { importStems: { kind: "stem", capability: "stems" } },
+  dtus: { remix: { kind: "recording", capability: "remix" } },
+});
+
+export function acceptsProduct(lens, action, part) {
+  const rule = PRODUCT_INPUTS[lens]?.[action];
+  return !!rule?.kind && rule.kind === part?.kind && part.actions?.includes(rule.capability) === true;
+}
+
 // ── Action Type Classification ───────────────────────────────────────────
 
 /** Which action types require confirmation before executing */
@@ -219,6 +230,7 @@ export function registerManifest(manifest) {
     domain: manifest.domain || manifest.lensId,
     actions: manifest.actions || [],
     actionTypes: manifest.actionTypes || deriveActionTypes(manifest.actions),
+    productInputs: PRODUCT_INPUTS[manifest.lensId] || {},
     domainTags: manifest.domainTags || DOMAIN_TAG_MAP[manifest.lensId] || [],
     description: manifest.description || "",
     category: manifest.category || "specialized",

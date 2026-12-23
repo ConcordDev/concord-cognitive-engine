@@ -16,6 +16,7 @@
 import { randomUUID } from "crypto";
 import { gateLogRead, sendGate, isLogAdmin, redactLogValue, actorFromReq } from "./lib/log-access.js";
 import { createStorageAdapter } from "./storage/index.js";
+import { musicPilot } from "./lib/dtu-product.js";
 
 const storage = createStorageAdapter();
 
@@ -388,6 +389,10 @@ export function registerDurableEndpoints(app, db) {
   // asset, and the publish was logged under the listing owner's id.
   // Order follows the attach gate: 401 -> 404 -> 403, nothing written
   // on refusal, and the publish event is logged under the caller.
+  const musicListingBlocked = id => musicPilot() && db.prepare(`
+    SELECT 1 FROM marketplace_listing_assets l JOIN artifacts a ON a.id=l.artifact_id
+    WHERE l.listing_id=? AND (a.type='audio' OR
+      (a.type='master' AND json_extract(a.metadata_json,'$.mimeType') LIKE 'audio/%')) LIMIT 1`).get(id);
   app.post("/api/marketplace/listings/:id/publish", (req, res) => {
     try {
       const actor = actorFromReq(req);
@@ -400,6 +405,7 @@ export function registerDurableEndpoints(app, db) {
       if (!admin && listing.owner_user_id !== actor.userId) {
         return res.status(403).json({ error: "You do not own this listing" });
       }
+      if (musicListingBlocked(listing.id)) return res.status(403).json({ ok: false, error: "music_review_required" });
       if (listing.visibility === "published") return res.json({ ok: true, message: "Already published" });
 
       // Must have at least one asset
@@ -441,6 +447,7 @@ export function registerDurableEndpoints(app, db) {
     try {
       const listing = db.prepare("SELECT * FROM marketplace_listings WHERE id = ? AND visibility = 'published'").get(req.params.id);
       if (!listing) return res.status(404).json({ ok: false, error: "Published listing not found", reason: "listing_not_found" });
+      if (musicListingBlocked(listing.id)) return res.status(403).json({ ok: false, error: "music_review_required" });
       const ownerId = listing.owner_user_id || listing.user_id || null;
       const sellerOnlySystem = !ownerId && listing.seller_id === "system";
       if (ownerId === "system" || sellerOnlySystem) {
