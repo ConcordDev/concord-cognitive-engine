@@ -888,25 +888,26 @@ export const LENS_MANIFESTS: LensManifest[] = [
     label: 'Finance',
     artifacts: ['asset', 'transaction', 'order', 'alert', 'portfolio', 'report'],
     macros: { list: 'lens.finance.list', get: 'lens.finance.get', create: 'lens.finance.create', update: 'lens.finance.update', delete: 'lens.finance.delete', run: 'lens.finance.run', export: 'lens.finance.export' },
-    exports: ['json', 'csv', 'pdf', 'ofx'],
-    actions: ['trade', 'analyze', 'alert', 'simulate', 'generate_report', 'portfolio_rebalance', 'risk_assessment'],
+    exports: ['json'],
+    // Envelope Desk (Tier 2, money off): record/review actions only.
+    // trade/analyze/alert/simulate/generate_report stubs stay retired.
+    actions: ['record-account', 'record-transaction', 'envelope-budget', 'record-bill-paid', 'record-goal-contribution', 'record-holding', 'detect-subscriptions', 'estimate'],
     category: 'finance',
-    dataTier: 'REAL_LIVE',
-    // 'finance:market_update' + 'finance:alert' dropped 2026-07-25 (dead-
-    // subscription audit, Class F): hooks/useTilePush.ts does a real
-    // socket.on() over every name here, so a name with no server emitter is
-    // a live dead subscription, not just an unused string.
-    realtimeEvents: ['finance:ticker', 'economy:update'],
+    dataTier: 'REAL_WORKSPACE',
+    // Envelope Desk is a manual-record surface: it subscribes to no ticker
+    // or live-price event. (Dead-subscription audit rule still applies to
+    // every name listed here.)
+    realtimeEvents: [],
     emptyState: {
-      headline: 'No tracked assets.',
-      caption: 'Track stocks (S&P 500 / NASDAQ / DOW), crypto (CoinGecko top 10), or set rate alerts (FRED). Live ticker updates every 60s.',
-      firstActionLabel: 'Add an asset',
+      headline: 'No finance records yet.',
+      caption: 'Manual records only — nothing is synced from a bank, no money moves, and estimates are not financial advice.',
+      firstActionLabel: 'Add a manual account record',
     },
     firstRunGuide: {
       steps: [
-        { caption: 'Tickers stream live from Yahoo Finance + CoinGecko + World Bank — real prices, no synthetic.' },
-        { caption: 'Simulate runs a portfolio against historical data via the Subconscious brain.' },
-        { caption: 'risk_assessment pulls volatility + drawdown + correlation across your portfolio — also wired to real series.' },
+        { caption: 'Record accounts and transactions yourself; envelopes fill only from recorded transactions.' },
+        { caption: 'Bills and goal contributions are records — Concord sends no payment and moves no money.' },
+        { caption: 'Tax and retirement figures are estimates from your inputs, with assumptions shown.' },
       ],
     },
   },
