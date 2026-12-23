@@ -167,7 +167,7 @@ describe("finance — validation rejections", () => {
   it("holdings-add with zero shares is rejected", async () => {
     const bad = await lensRun("finance", "holdings-add", { params: { symbol: "VOO", shares: 0, price: 400 } }, ctx);
     assert.equal(bad.result.ok, false);
-    assert.ok(bad.result.error.includes("symbol, shares, price required"));
+    assert.ok(bad.result.error.includes("symbol, shares")); // Envelope Desk: error now also states no price is assumed
   });
 
   it("accounts-unlink on a missing account is rejected", async () => {
@@ -248,10 +248,11 @@ describe("finance — holdings + investment-checkup + dividends (wave 8 top-up)"
     const r = await lensRun("finance", "investment-checkup", {}, ictx);
     assert.equal(r.ok, true);
     const usEquity = r.result.allocation.find((a) => a.assetClass === "equity_us");
-    // 10000/10000 = 100% current vs 50% target → drift 50, action sell
+    // 10000/10000 = 100% current vs 50% example target → drift 50.
+    // Envelope Desk: factual label, never a sell instruction (money off).
     assert.equal(usEquity.current, 100);
     assert.equal(usEquity.drift, 50);
-    assert.equal(usEquity.rebalanceAction, "sell");
+    assert.equal(usEquity.rebalanceAction, "above example target");
     assert.equal(r.result.concentrationRisk.topHoldingPct, 100);
     // score = 100 − min(40, 50*3) − max(0,(100−20)*1.5) − feePenalty → clamps to 0
     assert.equal(r.result.score, 0);
@@ -278,18 +279,18 @@ describe("finance — holdings + investment-checkup + dividends (wave 8 top-up)"
     assert.equal(r.result.portfolioYieldPct, 4);    // 400/10000 = 4%
   });
 
-  it("tax-loss-candidates: unrealisedLoss = (price − costBasis) × shares; tax benefit at 24%", async () => {
+  it("tax-loss-candidates: unrealisedLoss = (price − costBasis) × shares; benefit only at a stated rate", async () => {
     const tctx = await depthCtx("finance-topup8-tlh");
     const add = await lensRun("finance", "holdings-add", { params: { symbol: "ARKK", shares: 100, price: 50 } }, tctx);
     const holdId = add.result.holdings.find((h) => h.symbol === "ARKK").id;
     // bought at 50 (costBasis), drop price to 30 → loss (30−50)*100 = −2000
     await lensRun("finance", "holdings-update-price", { params: { id: holdId, price: 30 } }, tctx);
-    const r = await lensRun("finance", "tax-loss-candidates", { params: { minLoss: 100 } }, tctx);
+    const r = await lensRun("finance", "tax-loss-candidates", { params: { minLoss: 100, taxRate: 0.24 } }, tctx); // rate stated by user; no assumed bracket
     assert.equal(r.ok, true);
     const cand = r.result.candidates.find((c) => c.symbol === "ARKK");
     assert.equal(cand.unrealisedLoss, -2000);
     assert.equal(r.result.totalHarvestableLoss, 2000);
-    assert.equal(r.result.estimatedTaxBenefit, 480);   // 2000 * 0.24
+    assert.equal(r.result.estimatedTaxBenefit, 480);   // 2000 * stated 0.24
   });
 });
 
@@ -456,7 +457,7 @@ describe("finance — cashflow-forecast + bill-reminders (wave 8 top-up)", () =>
     const cctx = await depthCtx("finance-topup8-forecast");
     await lensRun("finance", "monthly-income-set", { params: { monthlyIncome: 5000 } }, cctx);
     await lensRun("finance", "bills-add", { params: { name: "Rent", amount: 1800, dueDay: 15, cadence: "monthly" } }, cctx);
-    const r = await lensRun("finance", "cashflow-forecast", { params: { horizonDays: 60, startBalance: 1000 } }, cctx);
+    const r = await lensRun("finance", "cashflow-forecast", { params: { horizonDays: 60, startBalance: 1000, incomeDay: 1 } }, cctx); // pay day stated; forecast no longer assumes the 1st
     assert.equal(r.ok, true);
     // series length is exactly the horizon
     assert.equal(r.result.series.length, 60);
@@ -465,7 +466,7 @@ describe("finance — cashflow-forecast + bill-reminders (wave 8 top-up)", () =>
     assert.equal(r.result.finalBalance, Math.round(recomputed * 100) / 100);
     // the monthly rent bill shows up as a 1800 debit on some day in the horizon
     assert.ok(r.result.series.some((s) => s.debit === 1800));
-    // monthly income of 5000 credits on day 1 of the month
+    // monthly income of 5000 credits on the stated pay day (1st)
     assert.ok(r.result.series.some((s) => s.credit === 5000));
     // lowestBalance is the minimum balance point in the series
     assert.equal(r.result.lowestBalance, Math.min(...r.result.series.map((s) => s.balance)));
@@ -916,7 +917,9 @@ describe("finance — LLM macros fall back deterministically under no-egress (un
     // ruleBasedCategorize maps "whole foods" → Groceries regardless of which fallback branch ran
     assert.equal(r.result.category, "Groceries");
     assert.ok(["rules", "utility-brain"].includes(r.result.source));
-    assert.ok(typeof r.result.confidence === "number" && r.result.confidence > 0 && r.result.confidence <= 1);
+    // Refinement: rule-based suggestion carries no fabricated confidence.
+    assert.ok(r.result.confidence === null || (typeof r.result.confidence === "number" && r.result.confidence > 0 && r.result.confidence <= 1));
+    assert.equal(r.result.suggestionOnly, true);
   });
 
   it("categorize-transaction rejects an empty description", async () => {
@@ -925,7 +928,7 @@ describe("finance — LLM macros fall back deterministically under no-egress (un
     assert.ok(bad.result.error.includes("description required"));
   });
 
-  it("weekly-commentary round-trips the week param and never flags error when the brain resolves", async () => {
+  it("weekly-commentary round-trips the week param and computes from records", async () => {
     const r = await lensRun("finance", "weekly-commentary", { params: { week: "2026-W10", totalSpent: 1200, totalIncome: 4000, topCategories: [{ category: "Dining", amount: 300 }] } });
     assert.equal(r.ok, true);
     // the requested week echoes back verbatim
