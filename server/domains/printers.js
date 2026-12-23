@@ -35,5 +35,10 @@ export default function registerPrinterActions(registerLensAction) {
   registerLensAction("printers", "print", (ctx, _a, p = {}) => answer(ctx, (u) => printPart(ctx.db, u, p)));
   registerLensAction("printers", "pause", (ctx, _a, p = {}) => answer(ctx, (u) => controlPrinter(u, p.printerId, "pause")));
   registerLensAction("printers", "resume", (ctx, _a, p = {}) => answer(ctx, (u) => controlPrinter(u, p.printerId, "resume")));
+  // What an approval card says about the print it would stop, in the printer's own words.
+  registerLensAction("printers", "record-line", (ctx, _a, p = {}) => answer(ctx, async (u) => {
+    const r = await printerStatus(u, p.input?.printerId);
+    return r.ok === false ? r : { text: [r.name, r.status.state, r.status.file, r.status.progress === null ? null : `${Math.round(r.status.progress * 100)}% done`].filter(Boolean).join(" · ") };
+  }));
   registerLensAction("printers", "stop", (ctx, _a, p = {}) => answer(ctx, (u) => controlPrinter(u, p.printerId, "stop")));
 }

@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 
 import registerPrinterActions from "../domains/printers.js";
-import { askFirst } from "../lib/ask-first.js";
+import { approvalCard, askFirst } from "../lib/ask-first.js";
 import { classifyLensActionRisk } from "../lib/mcp-hermes-identity.js";
 import { checkBuild, saveBuild } from "../lib/conkay/build/index.js";
 import { _resetPrintJobsForTests } from "../lib/concord-local/printing.js";
@@ -116,6 +116,9 @@ test("design → approval on the person's account → printing → stop, with th
   assert.deepEqual([job.state, job.time, job.grams], ["sent", "42m 30s", 12.4]);
   assert.match(job.message, /Voron is printing "clip"/);
   assert.equal((await act("status", { printerId: printer.id })).result.status.state, "printing");
+  const card = await approvalCard({ ctx: { actor: { userId: "maker" } }, lensActions: actions, domain: "printers", action: "stop", input: { printerId: printer.id } });
+  assert.equal(card.title, "Stop this print");
+  assert.match(card.about, /^Voron · printing · .+ · 25% done$/);
   assert.equal((await act("pause", { printerId: printer.id })).result.status.state, "paused");
   const stopped = (await act("stop", { printerId: printer.id })).result;
   assert.deepEqual([stopped.done, mock.state], [true, "stopped"]);
