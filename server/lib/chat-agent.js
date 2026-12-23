@@ -1298,6 +1298,15 @@ async function _executeToolCallImpl(ctx, runMacro, lensActions, call) {
               via: "mcp_execution_bridge",
             };
           }
+          // Only the person may do this one: hand them the exact action to press.
+          if (bridge?.risk === "high" && (bridge.reason === "approval_required" || bridge.reason === "scope_denied") && lensActions?.has?.(`${domain}.${action}`)) {
+            const { approvalCard } = await import("./ask-first.js");
+            return {
+              tool: call.tool, ok: false, domain, action, reason: "approval_required", risk: "high", audited: bridge.audited === true, via: "mcp_execution_bridge",
+              error: "Not done: only the person can do this. A card with a button for it is shown below your reply. Say in one sentence what is ready and that nothing happens until they press it. Do not call it again and never say it was done.",
+              artifact: await approvalCard({ ctx, lensActions, domain, action, input: actionInput }),
+            };
+          }
           return {
             tool: call.tool, ok: false, domain, action,
             error: String(bridge?.error || bridge?.reason || "lens action failed"),

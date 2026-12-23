@@ -7,6 +7,7 @@ import { finiteOrNull, boundedNum, moneyOrNull, badNumber } from "../lib/finite-
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { requireList } from "../lib/lens-inputs.js";
 import { designForQuote, designDiff, keepNeedsPrice, unpriced } from "../lib/trades-design-quote.js";
+import { registerJobFlow, agreed } from "../lib/trades-job-flow.js";
 
 export default function registerTradesActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -906,17 +907,21 @@ export default function registerTradesActions(registerLensAction) {
   /**
    * job-build-sheet
    * input: { jobId: string }
-   * Parts, cuts, build order and load test, as they were when the job was quoted.
+   * Parts, cuts, build order and load test, as the customer agreed them: the quote, then any approved change.
    */
   registerLensAction("trades", "job-build-sheet", (ctx, _a, params = {}) => {
     const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = tradesActor(ctx);
     const job = s.jobs.get(userId)?.get(String(params.jobId || ""));
     if (!job) return { ok: false, error: "job not found" };
-    const design = ensureTrBucket(s, "quotes", userId).find((q) => q.id === job.quoteId)?.design;
+    const quote = ensureTrBucket(s, "quotes", userId).find((q) => q.id === job.quoteId);
+    const design = quote?.design && agreed(job, quote);
     if (!design) return { ok: false, error: "no_design", message: "This job didn't come from a ConKay design." };
     return { ok: true, result: { jobId: job.id, design: { id: design.id, version: design.version, name: design.name, ready: design.ready, headline: design.headline }, ...design.sheet } };
   });
+
+  // Measuring on site, change orders and the invoice for a quoted job.
+  registerJobFlow(registerLensAction, { state: getTradesState, save: saveTradesState, actor: tradesActor, bucket: ensureTrBucket, uid: uidTr });
 
   /** The one job an accepted quote becomes. It carries the design's check result with it. */
   function jobFromQuote(s, userId, quote) {
