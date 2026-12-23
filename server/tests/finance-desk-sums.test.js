@@ -378,3 +378,69 @@ describe("reading never saves and never creates", () => {
     for (const [k, v] of Object.entries(f)) assert.equal(v.size, 0, k);
   });
 });
+
+describe("what the desk shows", () => {
+  const spend = (description, amount, date, more = {}) => ok("transactions-ingest", { description, amount: -amount, date, ...more }).transaction;
+  it("a charge that is already a bill is counted once, in the bills", () => {
+    for (const m of [2, 1, 0]) { spend("OAKWOOD RENT", 700, `${desk.addMonths(month, -m)}-01`); spend("STREAMLY", 15, `${desk.addMonths(month, -m)}-01`); }
+    assert.equal(ok("subscriptions-detect").monthlyTotal, 715);
+    ok("bills-add", { name: "Rent", amount: 700, cadence: "monthly", firstDue: day(3) });
+    const r = ok("subscriptions-detect");
+    assert.equal(r.monthlyTotal, 15); assert.equal(r.subscriptions.find((x) => /RENT/.test(x.merchant)).billName, "Rent");
+    assert.equal(r.subscriptions.find((x) => /STREAMLY/.test(x.merchant)).billId, null);
+    // Same word, a very different amount: not the same charge.
+    assert.equal(desk.sameCharge({ name: "Rent", amount: 100, cadence: "monthly" }, { merchant: "CAR RENT", chargeAmount: 700, cadence: "monthly" }), false);
+  });
+  it("money that already left is not taken from the forecast again", () => {
+    ok("accounts-link", { name: "C", institution: "B", kind: "checking", balance: 1000 });
+    ok("bills-add", { name: "Rent", amount: 700, cadence: "monthly", firstDue: today });
+    assert.equal(ok("cashflow-forecast", { horizonDays: 7 }).series[0].balance, 300);
+    spend("OAKWOOD RENT", 700, today);
+    assert.equal(ok("cashflow-forecast", { horizonDays: 7 }).series[0].balance, 1000);
+  });
+  it("one price rise after a steady run is a price change; a bill that moves every month is not", () => {
+    const run = (name, amounts) => amounts.forEach((a, i) => spend(name, a, `${desk.addMonths(month, i - amounts.length + 1)}-01`));
+    run("STREAMLY", [15, 15, 15, 20]); run("CITY POWER", [80, 86, 91]);
+    const by = Object.fromEntries(ok("subscriptions-detect").subscriptions.map((x) => [x.merchant, x]));
+    assert.deepEqual([by.STREAMLY.priceChange.from, by.STREAMLY.priceChange.to], [15, 20]); assert.equal(by["CITY POWER"].priceChange, null);
+  });
+  it("pay and rent that come every month are not flagged as large, a one-off is, and days read as days", () => {
+    ok("preferences-set", { largeTransaction: 500 });
+    for (const m of [2, 1, 0]) { spend("OAKWOOD RENT", 700, `${desk.addMonths(month, -m)}-01`); ok("transactions-ingest", { description: "PAYROLL", amount: 2000, date: `${desk.addMonths(month, -m)}-01` }); }
+    spend("NEW SOFA", 900, today);
+    const large = ok("finance-insights").insights.filter((i) => i.kind === "large_transaction");
+    assert.equal(large.length, 1); assert.match(large[0].title, /^NEW SOFA \$900.00 on [A-Z][a-z]{2} \d/);
+  });
+  it("a snoozed bill stops nudging", () => {
+    const b = ok("bills-add", { name: "Water", amount: 30, cadence: "monthly", firstDue: day(-2) }).bill;
+    const late = () => ok("finance-insights").insights.filter((i) => i.kind === "bill_overdue").length;
+    assert.equal(late(), 1); ok("bill-reminder-snooze", { id: b.id, days: 3 }); assert.equal(late(), 0);
+  });
+  it("a month before an envelope existed has no plan to be over", () => {
+    ok("envelopes-create", { category: "Food", monthlyTarget: 100 }); spend("Market", 40, `${desk.addMonths(month, -1)}-10`, { category: "Food" });
+    const e = ok("envelopes-list", { month: desk.addMonths(month, -1) }).envelopes[0];
+    assert.equal(e.noPlan, true); assert.equal(e.planned, 0); assert.equal(e.remaining, 0); assert.equal(e.spentThisMonth, 40);
+  });
+  it("spending adds up day by day, with refunds off and moves left out", () => {
+    const rows = [["2027-02-01", -10, "Food"], ["2027-02-03", -5, "Food"], ["2027-02-03", 2, "Food"], ["2027-01-31", -99, "Food"]].map(([date, amount, category]) => ({ date, amount, category, description: "x" }));
+    const d = desk.spentByDay(rows, "2027-02", "2027-02-04");
+    assert.deepEqual(d.map((x) => x.total), [10, 10, 13, 13]); assert.equal(desk.spentByDay(rows, "2027-02", "2027-12-01").length, 28);
+  });
+  it("saying only the pay day keeps the income; saying nothing is refused", () => {
+    ok("monthly-income-set", { monthlyIncome: 3000 }); assert.equal(ok("monthly-income-set", { payDay: 5 }).monthlyIncome, 3000);
+    assert.equal(call("monthly-income-set", { value: 9 }).ok, false); assert.equal(ok("envelopes-list").payDay, 5);
+  });
+  it("a holding keeps what was paid, and buying more averages it", () => {
+    ok("holdings-add", { symbol: "VTI", shares: 10, price: 100, costBasis: 80 }); assert.equal(ok("holdings-list").totalGain, 200);
+    ok("holdings-add", { symbol: "VTI", shares: 10, price: 120, costBasis: 100 }); assert.equal(ok("holdings-list").holdings[0].costBasis, 90);
+    assert.equal(call("holdings-add", { symbol: "X", shares: 1, price: 1, costBasis: -5 }).ok, false);
+    assert.doesNotMatch(ok("investment-checkup").recommendations.join(" "), /sector/);
+  });
+  it("the month calendar lists every due day, and a statement with unclear dates asks", () => {
+    ok("bills-add", { name: "Bins", amount: 5, cadence: "weekly", firstDue: "2027-02-01" });
+    assert.deepEqual(ok("bills-list", { month: "2027-02" }).calendar.map((c) => c.day), ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]);
+    const a = ok("accounts-link", { name: "C", institution: "B", kind: "checking", balance: 1 }).account;
+    const r = ok("statement-import", { accountId: a.id, preview: true, text: "Date,Description,Amount\n03/04/2026,Pay,20.00" });
+    assert.equal(r.askDateOrder, true); assert.equal(ok("transactions-list").count, 0);
+  });
+});

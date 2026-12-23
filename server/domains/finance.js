@@ -167,8 +167,10 @@ export default function registerFinanceActions(registerLensAction) {
   registerLensAction("finance", "monthly-income-set", (ctx, _artifact, params = {}) => {
     const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
-    const value = moneyOrNull(params.monthlyIncome, 0);
+    // Saying only the pay day leaves the amount as it was.
+    const value = moneyOrNull(params.monthlyIncome, state.monthlyIncome.get(userId) || 0);
     if (value === null) return badNumber("monthlyIncome", "must be a finite amount >= 0");
+    if (params.monthlyIncome === undefined && params.payDay === undefined) return { ok: false, error: "Type what comes in each month." };
     let payDay;
     if (params.payDay !== undefined) {
       payDay = params.payDay === null || params.payDay === "" ? null : Number(params.payDay);
@@ -188,7 +190,7 @@ export default function registerFinanceActions(registerLensAction) {
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(params.month || "")) ? params.month : desk.todayOf(params).slice(0, 7);
     // An envelope fills only from recorded transactions. A typed plan moves nothing.
-    return { ok: true, result: { ...envelopeView(state, userId, month), monthlyIncome: state.monthlyIncome.get(userId) || 0 } };
+    return { ok: true, result: { ...envelopeView(state, userId, month), spentByDay: desk.spentByDay(peek(state, "ledger", userId), month, desk.todayOf(params)), monthlyIncome: state.monthlyIncome.get(userId) || 0, payDay: prefsOf(state, userId).payDay ?? null } };
   });
 
   registerLensAction("finance", "envelopes-create", (ctx, _artifact, params = {}) => {
@@ -386,7 +388,7 @@ export default function registerFinanceActions(registerLensAction) {
     // Sector max — assume each holding has a sector field
     const bySector = {};
     for (const h of holdings) { bySector[h.sector || "Other"] = (bySector[h.sector || "Other"] || 0) + h.value; }
-    const sectorMax = totalValue > 0 ? Math.max(...Object.values(bySector)) / totalValue * 100 : 0;
+    const sectorMax = totalValue > 0 ? Math.max(0, ...Object.entries(bySector).filter(([k]) => k !== "Other").map(([, v]) => v)) / totalValue * 100 : 0; // no sector typed is not a sector
 
     const FEE_BENCH = { large_blend: 0.0003, total_market: 0.0003, total_intl: 0.0008, total_bond: 0.0005, reit: 0.0007, money_market: 0.0010 };
     const fees = holdings
@@ -406,9 +408,9 @@ export default function registerFinanceActions(registerLensAction) {
 
     // Factual observations only — no buy/sell/rebalance advice.
     const recommendations = [];
-    if (worstDrift > 5) recommendations.push(`Largest gap from the example target is ${worstDrift.toFixed(1)} percentage points.`);
-    if (topHoldingPct > 30) recommendations.push(`Top holding is ${topHoldingPct.toFixed(0)}% of recorded holdings value.`);
-    if (sectorMax > 35) recommendations.push(`Largest recorded sector is ${sectorMax.toFixed(0)}% of recorded holdings value.`);
+    if (worstDrift > 5) recommendations.push(`The largest gap from the example mix is ${worstDrift.toFixed(1)} percentage points.`);
+    if (topHoldingPct > 30) recommendations.push(`One holding is ${topHoldingPct.toFixed(0)}% of everything you recorded.`);
+    if (sectorMax > 35) recommendations.push(`One sector is ${sectorMax.toFixed(0)}% of everything you recorded.`);
     fees.filter(f => f.delta > 0.005).forEach(f => recommendations.push(`${f.symbol} recorded expense ratio (${(f.expenseRatio * 100).toFixed(2)}%) is ${((f.delta) * 100).toFixed(2)}% above the compiled ${f.category} benchmark assumption.`));
 
     let score = 100;
@@ -665,7 +667,7 @@ export default function registerFinanceActions(registerLensAction) {
     const state = getFinState(); if (!state) return { ok: false, error: "STATE unavailable" };
     const userId = ctx?.actor?.userId || ctx?.userId || "anon";
     const subscriptions = subscriptionView(state, userId, desk.todayOf(params));
-    const live = subscriptions.filter((s) => s.status !== "cancelled" && !s.lapsed);
+    const live = subscriptions.filter((s) => s.status !== "cancelled" && !s.lapsed && !s.billId);
     return { ok: true, result: { subscriptions, monthlyTotal: finRound(live.reduce((s, x) => s + x.monthlyAmount, 0)), yearlyTotal: finRound(live.reduce((s, x) => s + x.monthlyAmount * 12, 0)), liveCount: live.length } };
   });
 
@@ -805,7 +807,7 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
     const envelopes = peek(state, "envelopes", userId).map((env) => {
       const rule = rules.find((r) => r.envelopeId === env.id) || null, m = desk.envelopeMonth(env, rule, ledger, month);
       const receipts = ledger.filter((t) => String(t.date).startsWith(month) && String(t.category || "").toLowerCase() === env.category.toLowerCase());
-      return { ...env, planned: m.planned, monthlyTarget: env.monthlyTarget, carriedIn: m.carriedIn, spentThisMonth: m.spent, remaining: m.remaining, savedToGoal: m.savedToGoal, rule, receiptCount: receipts.length, spentBasis: `recorded transactions in ${month} categorised ${env.category}` };
+      return { ...env, planned: m.planned, monthlyTarget: env.monthlyTarget, noPlan: m.noPlan || false, carriedIn: m.carriedIn, spentThisMonth: m.spent, remaining: m.remaining, savedToGoal: m.savedToGoal, rule, receiptCount: receipts.length, spentBasis: `recorded transactions in ${month} categorised ${env.category}` };
     });
     const sum = (k) => finRound(envelopes.reduce((s, e) => s + e[k], 0));
     const names = new Set(envelopes.map((e) => e.category.toLowerCase()));
@@ -854,10 +856,13 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
     const decisions = new Map(peek(state, "subscriptionDecisions", userId).map((d) => [d.id, d]));
     // Before decisions were kept on their own, "cancelled" lived on the detected list.
     for (const s of peek(state, "subscriptions", userId)) if (s.status === "cancelled" && !decisions.has(s.id)) decisions.set(s.id, { status: "cancelled", on: null });
+    const bills = peek(state, "bills", userId);
     return detectRecurringCharges(peek(state, "ledger", userId)).map((s) => {
+      // Rent that is already a bill is one payment, not a bill and a subscription.
+      const bill = bills.find((b) => desk.sameCharge(b, s));
       const d = decisions.get(s.id), last = s.lastChargedAt.slice(0, 10), next = s.nextEstimated.slice(0, 10);
       const grace = { weekly: 7, biweekly: 10, monthly: 20, annual: 45 }[s.cadence];
-      return { ...s, status: d?.status || "active", decidedOn: d?.on || null, chargedAfterCancel: d?.status === "cancelled" && !!d.on && last > d.on, lapsed: desk.daysBetween(next, today) > grace };
+      return { ...s, billId: bill?.id || null, billName: bill?.name || null, status: d?.status || "active", decidedOn: d?.on || null, chargedAfterCancel: d?.status === "cancelled" && !!d.on && last > d.on, lapsed: desk.daysBetween(next, today) > grace };
     });
   }
   function markSubscription(state, userId, params) {
@@ -943,7 +948,7 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
 
   function holdingDetails(h, params) {
     if (params.name) h.name = String(params.name).trim().slice(0, 80);
-    if (["equity_us", "equity_intl", "bonds", "reit", "commodity", "cash", "crypto"].includes(params.assetClass) || (params.assetClass && !h.value)) h.assetClass = String(params.assetClass).slice(0, 40);
+    if (["equity_us", "equity_intl", "bonds", "reits", "reit", "commodity", "cash", "crypto", "other"].includes(params.assetClass) || (params.assetClass && !h.value)) h.assetClass = String(params.assetClass).slice(0, 40);
     if (params.sector) h.sector = String(params.sector).slice(0, 40);
     if (params.feeCategory) h.feeCategory = String(params.feeCategory).slice(0, 40);
     for (const k of ["expenseRatio", "dividendYield"]) if (params[k] != null && params[k] !== "") { const n = Number(params[k]); if (n >= 0 && n <= 1) h[k] = n; }
@@ -970,7 +975,7 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
     const rows = peek(state, "ledger", userId).filter((t) => String(t.date).startsWith(month)), f = desk.flows(rows), env = envelopeView(state, userId, month);
     const unsorted = rows.filter((t) => t.autoCategorised && (t.category || "Other") === "Other"), over = env.envelopes.filter((e) => e.remaining < 0);
     const late = peek(state, "bills", userId).map((b) => billView(b, today)).filter((b) => b.status === "overdue");
-    const subs = subscriptionView(state, userId, today).filter((s) => s.chargedAfterCancel || (!s.lapsed && (s.status === "review" || (s.status === "active" && s.priceChange))));
+    const subs = subscriptionView(state, userId, today).filter((s) => s.chargedAfterCancel || (!s.lapsed && !s.billId && (s.status === "review" || (s.status === "active" && s.priceChange))));
     const stale = peek(state, "accounts", userId).filter((a) => a.provider !== "plaid" && desk.daysBetween(String(a.balanceDay || a.updatedAt || a.linkedAt).slice(0, 10), today) > 30);
     const step = (id, room, label, list, name) => ({ id, room, label, count: list.length, names: list.slice(0, 4).map(name) });
     const saved = peek(state, "reviews", userId).find((r) => r.month === month) || null;
@@ -995,7 +1000,12 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
     const today = desk.todayOf(params), ledger = peek(state, "ledger", userId);
     const bills = peek(state, "bills", userId).map((b) => { const v = billView(b, today); return { ...v, likelyPayment: desk.likelyPayment(b, v.nextDue, ledger) }; })
       .sort((a, b) => String(a.nextDue || "9999").localeCompare(String(b.nextDue || "9999")));
-    return { ok: true, result: { bills, today, monthlyTotal: finRound(bills.reduce((s, b) => s + b.monthlyCost, 0)) } };
+    const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(params.month || "")) ? params.month : today.slice(0, 7);
+    const calendar = peek(state, "bills", userId).flatMap((b) => {
+      const paid = new Set(desk.paymentsOf(b).map((p) => p.due)), end = desk.addDays(`${desk.addMonths(month, 1)}-01`, -1);
+      return desk.dueDays(b, `${month}-01`, end).map((day) => ({ day, billId: b.id, name: b.name, amount: b.amount, paid: paid.has(day), overdue: day < today && !paid.has(day) && !b.autopay }));
+    }).sort((x, y) => x.day.localeCompare(y.day));
+    return { ok: true, result: { bills, today, calendar, monthlyTotal: finRound(bills.reduce((s, b) => s + b.monthlyCost, 0)) } };
   });
 
   registerLensAction("finance", "bills-add", (ctx, _a, params = {}) => {
@@ -1158,8 +1168,8 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
     const monthlyIncome = state.monthlyIncome.get(userId) || 0;
     const stated = Number(params.incomeDay ?? prefsOf(state, userId).payDay);
     const incomeDay = Number.isInteger(stated) && stated >= 1 && stated <= 31 ? stated : null;
-    const bills = peek(state, "bills", userId), subs = subscriptionView(state, userId, today).filter((s) => s.status !== "cancelled" && !s.lapsed).map((s) => ({ ...s, status: "active" }));
-    const series = desk.forecast({ start: startBalance, today, days: horizonDays, income: monthlyIncome, payDay: incomeDay, bills, subs });
+    const bills = peek(state, "bills", userId), subs = subscriptionView(state, userId, today).filter((s) => s.status !== "cancelled" && !s.lapsed && !s.billId).map((s) => ({ ...s, status: "active" }));
+    const series = desk.forecast({ start: startBalance, today, days: horizonDays, income: monthlyIncome, payDay: incomeDay, bills, subs, ledger: peek(state, "ledger", userId) });
     const lowestBalance = Math.min(...series.map((s) => s.balance)), lowestDate = series.find((s) => s.balance === lowestBalance)?.date;
     const usd = (n) => `$${n.toLocaleString("en-US")}`;
     return {
@@ -1337,17 +1347,19 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
     const price = Number(params.price) || 0;
     if (!symbol || !(shares > 0) || !(price > 0)) return { ok: false, error: "symbol, shares and a recorded price above 0 are required — no price is assumed" };
     if (shares * price > MAX_MONEY || !Number.isFinite(shares * price)) return badNumber("shares", "the value is too large");
+    const paid = moneyOrNull(params.costBasis, price);
+    if (paid === null) return badNumber("costBasis", "must be a finite amount >= 0");
     const holdings = ensureBucket(state, "holdings", userId);
     const priceAsOf = desk.todayOf(params);
     let holding = holdings.find(h => h.symbol === symbol);
     if (holding) {
-      const totalCost = holding.shares * holding.costBasis + shares * price;
+      const totalCost = holding.shares * holding.costBasis + shares * paid;
       holding.shares += shares;
       holding.costBasis = totalCost / holding.shares;
       // The price just typed is the newest one known, so the whole position uses it.
       Object.assign(holding, { price, priceAsOf });
     } else {
-      holding = { id: uid("hold"), symbol, name: symbol, shares, costBasis: price, price, priceAsOf, assetClass: "equity_us", sector: "Other", feeCategory: "large_blend", expenseRatio: null, dividendYield: 0, dividendPayDates: [], earningsDate: null, earningsSession: null, estimateEps: null, addedAt: new Date().toISOString() };
+      holding = { id: uid("hold"), symbol, name: symbol, shares, costBasis: paid, price, priceAsOf, assetClass: "equity_us", sector: "Other", feeCategory: "large_blend", expenseRatio: null, dividendYield: 0, dividendPayDates: [], earningsDate: null, earningsSession: null, estimateEps: null, addedAt: new Date().toISOString() };
       holdings.push(holding);
     }
     holdingDetails(holding, params);
@@ -1601,7 +1613,7 @@ Categories: Groceries, Dining, Transportation, Gas, Shopping, Entertainment, Sub
         unrealisedLoss: Math.round(unrealised * 100) / 100,
         longTerm, heldDays, washSaleClear,
       };
-    }).filter(c => c.unrealisedLoss < -minLoss && c.washSaleClear)
+    }).filter(c => c.unrealisedLoss < 0 && c.unrealisedLoss <= -minLoss && c.washSaleClear)
       .sort((a, b) => a.unrealisedLoss - b.unrealisedLoss);
     const totalHarvestable = candidates.reduce((s, c) => s + Math.abs(c.unrealisedLoss), 0);
     // No assumed tax bracket: benefit is computed only at a rate the user states.
@@ -1837,6 +1849,8 @@ ${summary}`,
     if (text.length > 4_000_000) return { ok: false, error: "That file is too large. Export a shorter date range." };
     if (text.startsWith("%PDF") || text.slice(0, 2000).includes("\u0000")) return { ok: false, error: "Finance reads CSV, OFX and QFX statements. In your bank, choose one of those when you download." };
     const s = desk.readStatement(text, { dateOrder: ["mdy", "dmy"].includes(params.dateOrder) ? params.dateOrder : null, flip: params.flip === true });
+    // Which way round the dates are is a question for the person, not a failure.
+    if (!s.ok && s.askDateOrder && params.preview === true) return { ok: true, result: { name, askDateOrder: true } };
     if (!s.ok) return s;
     if (s.rows.length > 5000) return { ok: false, error: "That is more than 5,000 transactions. Export a shorter date range." };
     const days = s.rows.map((r) => r.date).sort();
@@ -2720,11 +2734,12 @@ ${summary}`,
     const lowThreshold = num(params.lowBalanceThreshold) ?? num(prefs.lowBalance), largeThreshold = num(params.largeTransactionThreshold) ?? num(prefs.largeTransaction);
     const warnPct = Math.min(100, Math.max(1, num(params.envelopeWarnPct) ?? 90));
     const fmt = (n) => `$${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const sayDay = (d) => new Date(`${String(d).slice(0, 10)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(String(d).slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}) });
     const insights = [], say = (kind, severity, room, title, detail, basis, records) => insights.push({ kind, severity, room, title, detail, basis, records });
     const ready = accounts.filter((a) => a.kind === "checking" || a.kind === "savings");
 
     const bills = peek(state, "bills", userId).map((b) => billView(b, today));
-    for (const b of bills.filter((x) => x.status === "overdue")) say("bill_overdue", "attention", "bills", `${b.name} was due ${b.nextDue}`, `${fmt(b.amount)} with no payment recorded for that day.`, "The bill's due days against the payments you recorded.", [{ bill: b.name, due: b.nextDue, amount: b.amount }]);
+    for (const b of bills.filter((x) => x.status === "overdue" && !(x.snoozedUntil > today))) say("bill_overdue", "attention", "bills", `${b.name} was due ${sayDay(b.nextDue)}`, `${fmt(b.amount)} with no payment recorded for that day.`, "The bill's due days against the payments you recorded.", [{ bill: b.name, due: b.nextDue, amount: b.amount }]);
     // Every payment due in the next two weeks, so a weekly bill counts each time.
     const until = desk.addDays(today, 14), upcoming = [];
     for (const raw of peek(state, "bills", userId)) {
@@ -2733,7 +2748,7 @@ ${summary}`,
     }
     const upcomingTotal = finRound(upcoming.reduce((s, b) => s + b.amount, 0)), liquid = finRound(ready.reduce((s, a) => s + Math.max(0, a.balance), 0));
     if (upcoming.length && upcomingTotal > liquid) {say("bills_vs_balance", "attention", "bills", `Bills due in 14 days come to ${fmt(upcomingTotal)}; checking and savings hold ${fmt(liquid)}`,
-      `${upcoming.map(b => `${b.name} ${fmt(b.amount)} due ${b.dueDate}`).join("; ")}. The gap is ${fmt(upcomingTotal - liquid)}. Pay still to come is not counted.`,
+      `${upcoming.map(b => `${b.name} ${fmt(b.amount)} due ${sayDay(b.dueDate)}`).join("; ")}. The gap is ${fmt(upcomingTotal - liquid)}. Pay still to come is not counted.`,
       "Unpaid bills due within 14 days, against the checking and savings balances on record.", upcoming);}
     if (lowThreshold != null) {for (const a of ready.filter((x) => x.balance < lowThreshold)) {say("low_balance", "attention", "overview", `${a.name} is at ${a.balance < 0 ? "-" : ""}${fmt(a.balance)}, under your ${fmt(lowThreshold)} line`,
       `${a.institution}${a.mask ? ` ····${a.mask}` : ""}, balance ${a.provider === "plaid" ? `from your bank on ${String(a.balanceAsOf || "").slice(0, 10)}` : "as you recorded it"}.`,
@@ -2755,10 +2770,14 @@ ${summary}`,
     }
     for (const rows of groups.values()) {
       if (rows.length < 2 || (rows.length === 2 && rows.some(t => t.pending) && rows.some(t => !t.pending))) continue; // a pending charge and its final one are the same purchase
-      say("possible_duplicate", "info", "budgets", `${rows[0].description} ${fmt(rows[0].amount)} appears ${rows.length} times on ${rows[0].date}`, "It may be a real repeat purchase or the same one twice.", "Same day, amount, account and description in the last 30 days.",
+      say("possible_duplicate", "info", "budgets", `${rows[0].description} ${fmt(rows[0].amount)} appears ${rows.length} times on ${sayDay(rows[0].date)}`, "It may be a real repeat purchase or the same one twice.", "Same day, amount, account and description in the last 30 days.",
         rows.map(t => ({ id: t.id, date: t.date, description: t.description, amount: t.amount, source: t.source || "manual" })));
     }
-    if (largeThreshold > 0) {for (const t of recent.filter(t => Math.abs(t.amount) >= largeThreshold && !desk.isMove(t)).slice(0, 5)) {say("large_transaction", "info", "budgets", `${t.description} ${fmt(t.amount)} on ${t.date}`,
+    // Rent and pay are large every month. Only a large amount nobody expects is worth a look.
+    const known = subscriptionView(state, userId, today), pays = new Set(bills.flatMap((b) => desk.paymentsOf(b).map((p) => p.txId)).filter(Boolean));
+    const expected = (t) => pays.has(t.id) || known.some((k) => k.ids.includes(t.id))
+      || (t.amount > 0 && ledger.some((o) => o.amount > 0 && o.date < t.date && normaliseMerchant(o.description) === normaliseMerchant(t.description) && Math.abs(o.amount - t.amount) <= t.amount * 0.1));
+    if (largeThreshold > 0) {for (const t of recent.filter(t => Math.abs(t.amount) >= largeThreshold && !desk.isMove(t) && !expected(t)).slice(0, 5)) {say("large_transaction", "info", "budgets", `${t.description} ${fmt(t.amount)} on ${sayDay(t.date)}`,
       `${t.amount < 0 ? "Spending" : "Money in"} at or above your ${fmt(largeThreshold)} line, in ${t.category || "Other"}${t.pending ? ", still pending" : ""}.`, "The line you set, over the last 30 days.", [{ id: t.id, date: t.date, description: t.description, amount: t.amount, category: t.category || null, pending: !!t.pending }]);}}
 
     for (const g of goalView(state, userId, today)) {
@@ -2771,14 +2790,14 @@ ${summary}`,
     if (debts.length) {say("debt_on_record", "info", "estimates", `${fmt(debts.reduce((s, a) => s + a.balance, 0))} owed across ${debts.length} account${debts.length === 1 ? "" : "s"}`,
       `${debts.map(a => `${a.name} ${fmt(a.balance)}${a.creditLimit ? ` of ${fmt(a.creditLimit)} limit` : ""}`).join("; ")}.`, "Balances on record. No interest rate is assumed.", debts.map(a => ({ account: a.name, balance: a.balance, creditLimit: a.creditLimit || null })));}
 
-    const subs = subscriptionView(state, userId, today), live = subs.filter((s) => s.status !== "cancelled" && !s.lapsed);
-    for (const s of subs.filter((x) => x.chargedAfterCancel)) say("charged_after_cancel", "attention", "subscriptions", `${s.merchant} charged you again on ${s.lastChargedAt.slice(0, 10)}`, `You marked it cancelled on ${s.decidedOn}.`, "A charge dated after the day you marked it cancelled.", [{ merchant: s.merchant, lastChargedAt: s.lastChargedAt }]);
-    for (const s of live.filter((x) => x.priceChange)) say("subscription_price", "attention", "subscriptions", `${s.merchant} went from ${fmt(s.priceChange.from)} to ${fmt(s.priceChange.to)}`, `First seen on ${s.priceChange.on}.`, "The last two amounts on record for this charge.", [{ merchant: s.merchant, ...s.priceChange }]);
+    const subs = subscriptionView(state, userId, today), live = subs.filter((s) => s.status !== "cancelled" && !s.lapsed && !s.billId);
+    for (const s of subs.filter((x) => x.chargedAfterCancel)) say("charged_after_cancel", "attention", "subscriptions", `${s.merchant} charged you again on ${sayDay(s.lastChargedAt)}`, `You marked it cancelled on ${sayDay(s.decidedOn)}.`, "A charge dated after the day you marked it cancelled.", [{ merchant: s.merchant, lastChargedAt: s.lastChargedAt }]);
+    for (const s of live.filter((x) => x.priceChange)) say("subscription_price", "attention", "subscriptions", `${s.merchant} went from ${fmt(s.priceChange.from)} to ${fmt(s.priceChange.to)}`, `The new price first came out on ${sayDay(s.priceChange.on)}.`, "The last two amounts on record for this charge.", [{ merchant: s.merchant, ...s.priceChange }]);
     if (live.length) {say("subscriptions_detected", "info", "subscriptions", `${live.length} repeating charge${live.length === 1 ? "" : "s"}, about ${fmt(live.reduce((s, x) => s + x.monthlyAmount, 0))} a month`,
       live.slice(0, 5).map(s => `${s.merchant} ${fmt(s.monthlyAmount)}`).join("; ") + ".", "Two or more charges at a regular gap and a steady amount.", live.map(s => ({ merchant: s.merchant, monthlyAmount: s.monthlyAmount, occurrences: s.occurrences })));}
     insights.sort((a, b) => (a.severity === "attention" ? 0 : 1) - (b.severity === "attention" ? 0 : 1));
     return { ok: true, result: {
-      insights, generatedAt: new Date().toISOString(),
+      insights, preferences: prefs, generatedAt: new Date().toISOString(),
       disclaimer: "These describe your own records and are not financial advice. Nothing here moves money.",
     } };
   });
@@ -2892,6 +2911,7 @@ function detectRecurringCharges(ledger) {
   const debits = (Array.isArray(ledger) ? ledger : [])
     .filter(t => Number(t.amount) < 0 && t.description && !desk.isMove(t))
     .map(t => ({
+      id: t.id || null,
       merchant: normaliseMerchant(t.description),
       raw: String(t.description),
       amount: Math.abs(Number(t.amount)),
@@ -2926,12 +2946,17 @@ function detectRecurringCharges(ledger) {
     // Amounts should be stable (within 15% of the median).
     const amounts = charges.map(c => c.amount).sort((a, b) => a - b);
     const medianAmount = amounts[Math.floor(amounts.length / 2)];
-    const stable = amounts.every(a => Math.abs(a - medianAmount) <= medianAmount * 0.15 + 0.01);
+    // One price rise in a run of steady charges is still the same subscription.
+    const jumps = charges.slice(1).filter((c, i) => Math.abs(c.amount - charges[i].amount) > charges[i].amount * 0.15 + 0.01).length;
+    const stable = jumps === 0 || (charges.length >= 3 && jumps <= Math.max(1, Math.floor(charges.length / 6)));
     if (!stable || medianAmount <= 0) continue;
     const last = charges[charges.length - 1];
     const next = desk.nextOn(last.date, cadence);
     const before = charges[charges.length - 2];
-    const changed = Math.abs(last.amount - before.amount) > Math.max(0.01, before.amount * 0.01);
+    // Only a charge that had been steady has a price to change. Power bills move every month.
+    const differs = (x, y) => Math.abs(x.amount - y.amount) > Math.max(0.01, y.amount * 0.01);
+    const earlier = charges[charges.length - 3];
+    const changed = differs(last, before) && (!earlier || before.amount === earlier.amount);
     // What it costs now is the latest charge, not the middle of old ones.
     const charge = last.amount;
     const monthlyAmount = cadence === "annual" ? charge / 12 : cadence === "weekly" ? charge * 52 / 12 : cadence === "biweekly" ? charge * 26 / 12 : charge;
@@ -2948,6 +2973,7 @@ function detectRecurringCharges(ledger) {
       category: last.category,
       status: "active",
       // Evidence: the exact recorded charges this detection came from.
+      ids: charges.map(c => c.id).filter(Boolean),
       evidence: charges.map(c => ({ date: c.date, amount: Math.round(c.amount * 100) / 100, description: c.raw })),
     });
   }

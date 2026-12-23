@@ -24,6 +24,9 @@ vi.mock('next/font/google', () => {
   });
   return {
     DM_Sans: face('DM Sans'),
+    // Finance — the Envelope Desk (components/finance/desk/deskFonts.ts)
+    Besley: face('Besley'),
+    Libre_Franklin: face('Libre Franklin'),
     // Marketplace — the Market Hall (components/marketplace/hall/hallFonts.ts)
     Karla: face('Karla'),
     Patrick_Hand: face('Patrick Hand'),

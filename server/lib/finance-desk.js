@@ -56,6 +56,19 @@ export function flows(rows) {
   return { income: r2(income), spend: r2(byCategory.reduce((s, c) => s + c.amount, 0)), byCategory };
 }
 
+/** What had gone out by the end of each day of a month, up to a day. */
+export function spentByDay(ledger, month, until) {
+  const rows = ledger.filter((t) => String(t.date).startsWith(month) && Number(t.amount) && !isMove(t) && !isIncome({ ...t, amount: Number(t.amount) }));
+  const out = [], last = addDays(`${addMonths(month, 1)}-01`, -1), end = until < last ? until : last;
+  let total = 0;
+  for (let d = `${month}-01`; d <= end; d = addDays(d, 1)) {
+    const on = rows.filter((t) => t.date === d);
+    total = r2(total - on.reduce((s, t) => s + Number(t.amount), 0));
+    out.push({ date: d, total, names: on.map((t) => String(t.description)).slice(0, 3) });
+  }
+  return out;
+}
+
 /**
  * This month against last month. While a month is still running it is compared
  * with last month up to the same day, or every month would look like a saving.
@@ -106,6 +119,8 @@ export function envelopeMonth(env, rule, ledger, month) {
     carry = s.carried; saved = r2(saved + s.toGoal);
   }
   const planned = targetIn(env, month), spent = spentIn(ledger, env.category, month);
+  // Before the envelope existed there was no plan to be over.
+  if (month < String(env.startMonth || env.createdAt || month).slice(0, 7)) return { planned: 0, carriedIn: 0, spent, remaining: 0, savedToGoal: 0, noPlan: true };
   return { planned, carriedIn: carry, spent, remaining: r2(planned + carry - spent), savedToGoal: saved };
 }
 
@@ -174,6 +189,13 @@ export function likelyPayment(b, due, ledger) {
     && words.some((w) => String(t.description).toLowerCase().includes(w)));
   return hit ? { txId: hit.id, date: hit.date, amount: r2(Math.abs(hit.amount)), description: hit.description } : null;
 }
+/** Is this repeating charge the same money as a bill the person wrote down? */
+export function sameCharge(b, sub) {
+  if (b.cadence !== sub.cadence) return false;
+  if (paymentsOf(b).some((p) => p.txId && sub.ids?.includes(p.txId))) return true;
+  const words = String(b.name).toLowerCase().match(/[a-z]{4,}/g) || [], text = String(sub.merchant).toLowerCase();
+  return words.some((w) => text.includes(w)) && Math.abs(sub.chargeAmount - b.amount) <= Math.max(1, b.amount * 0.25);
+}
 export const monthlyCost = (b) => r2(b.cadence === "annual" ? b.amount / 12 : b.cadence === "weekly" ? b.amount * 52 / 12 : b.cadence === "biweekly" ? b.amount * 26 / 12 : b.amount);
 
 // ── What a person owns and owes ─────────────────────────────────────────
@@ -203,12 +225,12 @@ export function worth(accounts, holdings, { currency = "USD", holdingsInAccounts
 // ── The weeks ahead ─────────────────────────────────────────────────────
 
 /** Day-by-day balance from known bills, repeating charges and a stated pay day. */
-export function forecast({ start, today, days, income, payDay, bills, subs }) {
+export function forecast({ start, today, days, income, payDay, bills, subs, ledger = [] }) {
   const to = addDays(today, days - 1), out = new Map(), into = new Map(), add = (m, d, v, label) => { if (!m.has(d)) m.set(d, []); m.get(d).push({ label, amount: r2(v) }); };
   for (const b of bills) {
     const paid = new Set(paymentsOf(b).map((p) => p.due));
-    if (!b.autopay) for (const d of dueDays(b, firstDue(b), addDays(today, -1))) if (!paid.has(d)) add(out, today, b.amount, `${b.name}, overdue`);
-    for (const d of dueDays(b, today, to)) if (!paid.has(d)) add(out, d, b.amount, b.name);
+    if (!b.autopay) for (const d of dueDays(b, firstDue(b), addDays(today, -1))) if (!paid.has(d) && !likelyPayment(b, d, ledger)) add(out, today, b.amount, `${b.name}, overdue`); // money that already left is not still to leave
+    for (const d of dueDays(b, today, to)) if (!paid.has(d) && !likelyPayment(b, d, ledger)) add(out, d, b.amount, b.name);
   }
   const names = bills.map((b) => String(b.name).toLowerCase().match(/[a-z]{4,}/g) || []).flat();
   for (const s of subs) {
