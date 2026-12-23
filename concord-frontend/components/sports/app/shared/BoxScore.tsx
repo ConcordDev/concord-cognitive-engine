@@ -1,11 +1,11 @@
 'use client';
 import { useState } from 'react';
 import type { SportEvent, Table } from '../types';
-import { StatTable } from './game-parts';
+import { sidesOf, StatTable, type SideKey } from './game-parts';
 
 /** Player lines for one team at a time, in as many tables as the sport keeps. */
-export function BoxScore({ event, box, order = ['away', 'home'] }: { event: SportEvent; box: Record<'away' | 'home', { name: string; table: Table }[] | null>; order?: readonly ('away' | 'home')[] }) {
-  const [side, setSide] = useState(order[0]);
+export function BoxScore({ event, box }: { event: SportEvent; box: Record<SideKey, { name: string; table: Table }[] | null> }) {
+  const [side, setSide] = useState(sidesOf(event)[0]);
   if (!box.away && !box.home) return null;
   const tables = box[side] || [];
   return (
@@ -13,7 +13,7 @@ export function BoxScore({ event, box, order = ['away', 'home'] }: { event: Spor
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="sb-h2">Box score</h2>
         <div className="flex gap-1" role="group" aria-label="Team">
-          {order.map((s) => <button key={s} type="button" className="sb-button" aria-pressed={side === s} onClick={() => setSide(s)}>{event[s].short}</button>)}
+          {sidesOf(event).map((s) => <button key={s} type="button" className="sb-button" aria-pressed={side === s} onClick={() => setSide(s)}>{event[s].short}</button>)}
         </div>
       </div>
       {tables.length

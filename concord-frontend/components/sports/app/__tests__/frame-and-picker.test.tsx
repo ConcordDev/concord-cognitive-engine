@@ -148,7 +148,7 @@ describe('each sport’s own pages', () => {
         v.unmount();
       }
     }
-    expect(SPORTS.filter((s) => s.Game).map((s) => s.id)).toEqual(['football', 'basketball', 'baseball', 'hockey']);
+    expect(SPORTS.filter((s) => s.Game).map((s) => s.id)).toEqual(['football', 'basketball', 'baseball', 'hockey', 'soccer']);
     expect(new Set(calls('sport-board').map((c) => c.league)).size).toBe(5);
   });
 });

@@ -14,6 +14,12 @@ import { clockTime, dayName, todayLocal } from './time';
 export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
 export const teamHref = (sport: string, league: string, id: string, view?: string) => `/lenses/sports/${sport}/team/${id}${view ? `/${view}` : ''}?league=${league}`;
 
+/** Soccer names the home side first; the American sports name the visitor first. */
+const HOME_FIRST = new Set(['soccer']);
+export type SideKey = 'away' | 'home';
+export const sidesOf = (e: Pick<SportEvent, 'sport'>): SideKey[] => (HOME_FIRST.has(e.sport) ? ['home', 'away'] : ['away', 'home']);
+export const matchName = (e: Pick<SportEvent, 'sport' | 'away' | 'home'>) => (HOME_FIRST.has(e.sport) ? `${e.home.name} v ${e.away.name}` : `${e.away.name} at ${e.home.name}`);
+
 export const playerHref = (sport: string, league: string, team: string, id: string) => teamHref(sport, league, team, `player/${id}`);
 
 /**
@@ -73,7 +79,7 @@ export function GamePanel({ event, children, foot }: { event: SportEvent; childr
     <article className={`sb-panel sb-game${event.state === 'live' ? ' sb-is-live' : ''}`}>
       <div className="flex items-center justify-between gap-3 text-sm">
         <Status event={event} />
-        <Link href={gameHref(event)} className="sb-open" aria-label={`${event.away.name} at ${event.home.name}, game page`}>Game page<ChevronRight size={16} aria-hidden /></Link>
+        <Link href={gameHref(event)} className="sb-open" aria-label={`${matchName(event)}, game page`}>Game page<ChevronRight size={16} aria-hidden /></Link>
       </div>
       {children}
       {(foot || event.note) && <div className="sb-muted flex flex-wrap gap-x-4 gap-y-1 text-sm">{foot}{event.note && <span>{event.note}</span>}</div>}

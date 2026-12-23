@@ -11,6 +11,7 @@ import { BasketballRow } from './basketball/BasketballRow';
 import { BaseballRow } from './baseball/BaseballRow';
 import { FootballRow } from './football/FootballRow';
 import { HockeyRow } from './hockey/HockeyRow';
+import { SoccerRow } from './soccer/SoccerRow';
 import { SimpleRow } from './simple/SimpleRow';
 
 export interface BoardPageProps { sport: SportDef; league: string; date: string | null; /** Season, part and week ("2026-2-16"), for a sport played by the week. */ week?: string | null }
@@ -41,6 +42,11 @@ const EXPERIENCES: Record<string, Pick<SportDef, 'Row' | 'Board' | 'Game'>> = {
     Row: HockeyRow as SportDef['Row'],
     Board: dynamic(() => import('./hockey/HockeyBoard').then((m) => m.HockeyBoard)),
     Game: dynamic(() => import('./hockey/HockeyGame').then((m) => m.HockeyGame)),
+  },
+  soccer: {
+    Row: SoccerRow as SportDef['Row'],
+    Board: dynamic(() => import('./soccer/SoccerBoard').then((m) => m.SoccerBoard)),
+    Game: dynamic(() => import('./soccer/SoccerGame').then((m) => m.SoccerGame)),
   },
   baseball: {
     Row: BaseballRow as SportDef['Row'],

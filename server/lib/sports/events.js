@@ -7,7 +7,7 @@
 // Only named fields are copied across, so ESPN's betting blocks never are.
 
 const BY_NAME = {
-  STATUS_POSTPONED: "postponed", STATUS_CANCELED: "canceled", STATUS_FORFEIT: "final",
+  STATUS_POSTPONED: "postponed", STATUS_CANCELED: "canceled", STATUS_ABANDONED: "canceled", STATUS_FORFEIT: "final",
   STATUS_SUSPENDED: "delayed", STATUS_DELAYED: "delayed", STATUS_RAIN_DELAY: "delayed",
 };
 const BY_STATE = { pre: "scheduled", in: "live", post: "final" };
