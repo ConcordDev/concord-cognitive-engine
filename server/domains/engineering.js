@@ -659,13 +659,13 @@ export default function registerEngineeringActions(registerLensAction) {
       const targetGap = parseFloat(params?.targetGap ?? artifact?.data?.targetGap);
       let fitVerdict = null;
       if (Number.isFinite(targetGap)) {
+        // The gap needed has to be there at the tightest build, not just possible.
         // Use rounded bounds so the verdict matches the displayed envelope and
         // doesn't flicker on floating-point dust when minGap is exactly 0.
         const minGap = r4(cumNominal - cumWorst);
-        const maxGap = r4(cumNominal + cumWorst);
         fitVerdict = {
           targetGap,
-          worstCaseFits: targetGap >= minGap && targetGap <= maxGap,
+          worstCaseFits: minGap >= targetGap,
           interferenceRisk: minGap < 0,
         };
       }

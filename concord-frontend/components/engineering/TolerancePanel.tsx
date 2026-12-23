@@ -208,12 +208,12 @@ export function TolerancePanel() {
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs text-gray-400">
-              Target Gap (optional — fit check)
+              Smallest gap you need (optional)
             </label>
             <input
               type="number"
               step="0.001"
-              aria-label="Target gap (optional)"
+              aria-label="Smallest gap you need (optional)"
               value={targetGap}
               placeholder="—"
               onChange={(e) =>
@@ -343,10 +343,10 @@ export function TolerancePanel() {
               </div>
               <div>
                 <p className="text-sm">
-                  Target gap {result.fitVerdict.targetGap} —{' '}
+                  A gap of {result.fitVerdict.targetGap}{' '}
                   {result.fitVerdict.worstCaseFits
-                    ? 'is met even at the worst case'
-                    : 'is not always met at the worst case'}
+                    ? 'is there even at the worst case'
+                    : 'is not always there at the worst case'}
                 </p>
                 {result.fitVerdict.interferenceRisk && (
                   <p className="text-xs text-red-400">
