@@ -551,7 +551,7 @@ function LogRoom({ places, visits, selected, onSelect, create, remove, setNotice
             </div>
             <div><label className={labelCls} htmlFor="visit-notes">What you saw</label>
               <textarea id="visit-notes" className={inputCls} rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Water clear, level steady. Flagging replaced on the north stake…" /></div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid gap-2 sm:grid-cols-3">
               <div><label className={labelCls} htmlFor="reading-label">Reading (optional)</label>
                 <input id="reading-label" className={inputCls} value={readingLabel} onChange={(e) => setReadingLabel(e.target.value)} placeholder="Stream level" /></div>
               <div><label className={labelCls} htmlFor="reading-value">Value you measured</label>

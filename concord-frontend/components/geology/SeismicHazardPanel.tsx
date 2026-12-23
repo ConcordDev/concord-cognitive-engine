@@ -102,8 +102,6 @@ export function SeismicHazardPanel() {
                 {riskResult.disclaimer && <p className="text-zinc-400">{riskResult.disclaimer}</p>}
                 {riskResult.basis && <p className="text-zinc-500">{riskResult.basis}</p>}
                 {riskResult.message && <p className="text-amber-300">{riskResult.message}</p>}
-                  </ul>
-                )}
               </div>
             )}
           </div>
