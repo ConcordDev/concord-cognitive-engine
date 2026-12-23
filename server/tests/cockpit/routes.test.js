@@ -64,6 +64,17 @@ test("catalog search has a per-person ceiling that other people's searches do no
   } finally { t.close(); }
 });
 
+test("failure counts have a per-person ceiling too", async () => {
+  const t = await makeApp();
+  try {
+    const seen = [];
+    for (let i = 0; i < 61; i++) seen.push((await t.call("GET", "/api/cockpit/failures")).status);
+    assert.deepEqual([...new Set(seen.slice(0, 60))], [200]);
+    assert.equal(seen[60], 429);
+    assert.equal((await t.call("GET", "/api/cockpit/failures", null, "u2")).status, 200);
+  } finally { t.close(); }
+});
+
 test("catalog retains transport identity and never grants execution; dashboard respects caller scope", async () => {
   const t = await makeApp();
   try {

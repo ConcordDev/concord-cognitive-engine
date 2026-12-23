@@ -42,12 +42,14 @@ export function publicStep(step) {
  *           lensActions?: Map, planDeps?: object }} deps
  */
 export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = null, planDeps = null, catalogSources = null }) {
-  // The search walks the whole action catalogue, so it has its own per-person ceiling.
-  const searchLimit = rateLimit({
-    windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false,
+  // Both reads below do real work each time, so each has its own per-person ceiling.
+  const ceiling = {
+    windowMs: 60_000, standardHeaders: true, legacyHeaders: false,
     keyGenerator: (req) => (req.user?.id ? `u:${req.user.id}` : ipKeyGenerator(req.ip || "")),
     message: { ok: false, error: "too_many_requests" },
-  });
+  };
+  const searchLimit = rateLimit({ ...ceiling, limit: 30 });
+  const failuresLimit = rateLimit({ ...ceiling, limit: 60 });
   app.get("/api/cockpit/capabilities", searchLimit, async (req, res) => {
     if (!req.user?.id) return res.status(401).json({ ok: false, error: "auth_required" });
     if (!ADMIN_ROLES.has(String(req.user.role || "").toLowerCase())) return res.status(403).json({ ok: false, error: "admin_required" });
@@ -57,7 +59,7 @@ export function mountCockpitRoutes({ app, db, makeDeps = null, lensActions = nul
     const tools = searchCatalog({ ...await catalogSources(), query, limit: req.query.limit, lensActions });
     return res.json({ ok: true, tools });
   });
-  app.get("/api/cockpit/failures", (req, res) => {
+  app.get("/api/cockpit/failures", failuresLimit, (req, res) => {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ ok: false, error: "auth_required" });
     const hours = Math.min(168, Math.max(1, Number.parseInt(req.query.hours, 10) || 24));
