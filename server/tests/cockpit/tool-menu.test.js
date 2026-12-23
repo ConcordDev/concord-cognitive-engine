@@ -47,6 +47,45 @@ test("ambiguous everyday subjects do not select an engineering calculation", () 
     assert.equal(recipeForGoal(goal), null, goal);
   }
 });
+test("sharing a word with a recipe is not enough to take over the request", () => {
+  for (const goal of [
+    "compare steel suppliers near me",
+    "compare steel and aluminum suppliers near me",
+    "compare steel prices",
+    "calculate reaction time",
+    "calculate the reaction forces on a bridge",
+    "check the community reaction to the update",
+    "check my wall posts",
+    "check the wall for new messages",
+    "calculate the paint needed for a wall",
+    "compare aluminum siding contractors",
+    "check the pipe dream project",
+    "estimate cost to replace a pipe",
+    "check the vessel schedule",
+    "calculate equation of a line",
+    "balance my budget",
+    "balance my checking account",
+    "convert this document to pdf",
+    "convert leads into customers",
+    "check the spreadsheet column",
+    "calculate the column total",
+    "compare beam apps",
+    "check laser beam alignment",
+    "estimate conduction of the meeting",
+    "size a t-shirt",
+    "compare material costs for my kitchen",
+    "check the thickness of the ice",
+    "check my blood pressure",
+    "compare study material",
+    "evaluate steel stocks",
+  ]) assert.equal(recipeForGoal(goal), null, goal);
+  for (const [goal, id] of [
+    ["check a column 2.5 m long with 80 kN", "column_buckling"],
+    ["compare steel versus aluminum for stiffness", "material_compare"],
+    ["balance the chemical equation Fe + O2 -> Fe2O3", "reaction_balance"],
+    ["calculate heat loss through a brick wall 0.2 m thick", "wall_conduction"],
+  ]) assert.equal(recipeForGoal(goal), id, goal);
+});
 test("a narrow agent sees allowed tools before menu truncation", async () => {
   const r = await buildToolMenu({ goal: "search the web for cats", profile: "local-2b", allowTools: ["export_dtu"] });
   assert.deepEqual(ids(r), ["export_dtu"]);

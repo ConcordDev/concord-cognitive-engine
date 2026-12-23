@@ -43,17 +43,33 @@ function matches(query) {
 // Discovery can be broad. Taking over a plan also needs a subject, not just
 // an imperative such as "compare" or "size".
 const GENERIC = new Set(["compare", "size", "balance", "convert", "flow", "pressure", "specific", "heat", "library"]);
+// "Calculate reaction time" and "compare steel suppliers" share a word with a
+// recipe but not its subject. Each recipe names what a real request also says:
+// a measured quantity, or a term that only that calculation uses.
+const QUANTITY = /\d\s*(?:kN|N|MN|kips?|lbf|lbs?|mm|cm|m|ft|in|inch(?:es)?|meters?|metres?|feet|kPa|MPa|GPa|bar|psi|Pa|L\/s|gpm|K|W)\b/i;
+const SHOPPING = /\b(suppliers?|vendors?|contractors?|stores?|shops?|dealers?|manufacturers?|brands?|prices?|pricing|costs?|quotes?|buy|cheap(?:er|est)?|near me|stocks?|shares)\b/i;
+const MATERIAL = /\b(steel|alumin(?:i)?um|concrete|titanium|copper|brass|iron|timber|wood)\b/ig;
+const says = (terms) => (g) => QUANTITY.test(g) || terms.test(g);
+const SUBJECT = {
+  beam_sizing: says(/\b(span|deflection|bending|footbridge|girder|joist|load|structural|floor|roof|steel|concrete|timber)\b/i),
+  column_buckling: says(/\b(buckling|euler|slenderness|strut|compression|axial|load|structural|steel|concrete|timber)\b/i),
+  unit_conversion: (g) => /\b(convert|conversion|psi|mpa|inches|feet)\b/i.test(g),
+  material_compare: (g) => /\b(compare|versus|vs|lighter|stiffer)\b/i.test(g) && !SHOPPING.test(g)
+    && (/\b(lighter|stiffer|stiffness|strength|stronger|density|yield|modulus|weight|mechanical|specific)\b/i.test(g)
+      || new Set((g.match(MATERIAL) || []).map((m) => m.toLowerCase())).size > 1),
+  wall_conduction: says(/\b(heat|thermal|insulation|insulated|r-value|fourier)\b/i),
+  pipe_flow: says(/\b(flow|pressure|reynolds|laminar|turbulent|darcy|friction|head loss)\b/i),
+  pressure_vessel: says(/\b(pressure|hoop|thin-wall|boiler|stress)\b/i),
+  reaction_balance: (g) => /[A-Za-z0-9)]\s*(?:->|→|=)\s*\d*\s*[A-Z]/.test(g)
+    || /\b(chemical|stoichiometr\w*|molar mass(?:es)?|reactants?|balance (?:the |this |a )?(?:reaction|equation))\b/i.test(g),
+};
 export function recipeForGoal(goal) {
   const [top, next] = matches(goal);
   if (!top || top.score === next?.score) return null;
   if (top.exact && /\b(run|use|execute)\b/i.test(goal)) return top.recipe.id;
   if (!/\b(size|check|calculate|compute|compare|convert|balance|estimate|evaluate)\b/i.test(goal)) return null;
-  if (top.recipe.id === "unit_conversion") {
-    if (conversionPair(goal)) return top.recipe.id;
-    if (!/\b(convert|conversion|psi|mpa|inches|feet)\b/i.test(goal)) return null;
-  }
-  if (top.recipe.id === "material_compare" && !/\b(compare|versus|vs|lighter|stiffer)\b/i.test(goal)) return null;
-  if (top.recipe.id === "column_buckling" && !/\b(buckling|euler|slenderness|strut|compression|axial|load|structural|steel|concrete|timber)\b|\d\s*(?:kN|N|MN|kips?|lbf|mm|cm|m|ft|meters?|metres?|feet)\b/i.test(goal)) return null;
+  if (top.recipe.id === "unit_conversion" && conversionPair(goal)) return top.recipe.id;
+  if (!SUBJECT[top.recipe.id](goal)) return null;
   return top.hits.some((w) => !GENERIC.has(w) && !GENERIC.has(w.replace(/s$/, ""))) ? top.recipe.id : null;
 }
 
