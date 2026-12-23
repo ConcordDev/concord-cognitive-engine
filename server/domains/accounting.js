@@ -3812,7 +3812,7 @@ Output the single best account code:`;
 
   // ── [M] Multi-currency with FX revaluation ─────────────────────────
   //
-  // Base currency is USD. Users record foreign-currency accounts and
+  // The base is the currency the person set for the book. Users record foreign-currency accounts and
   // refresh FX rates from a free keyless API (Exchange Rate API, via
   // lib/market-feed-sources.js). fx-revaluation computes the unrealized gain/loss
   // on foreign-denominated account balances at current rates.
