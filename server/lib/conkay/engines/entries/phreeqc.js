@@ -26,7 +26,7 @@ defineEngine({
   envVar: "CONKAY_ENGINE_PHREEQC_BIN",
   defaultPath: "/opt/concord-engines/phreeqc/bin/python",
   healthOp: "health",
-  ops: ["health", "example1"],
+  ops: ["health", "example1", "water"],
   kernel: KERNEL,
   installHint:
     "PHREEQC not provisioned on this host: provision the phreeqc driver env (phreeqpy + IPhreeqc 3.8.6) at /opt/concord-engines/phreeqc (see docs/conkay/engines/phreeqc.md). Until then aqueous-geochemistry tiers are NOT_COMPUTED engine_unavailable:phreeqc.",
@@ -40,6 +40,10 @@ defineEngine({
     "example1": {
       request: { tempC: "number" },
       result: { ph: "number", expectedPh: "number", absError: "number" },
-    }
+    },
+    "water": {
+      request: { totals: "object", tempC: "number", openToAir: "boolean" },
+      result: { ph: "number", conductivityUScm: "number", densityKgL: "number", ionicStrength: "number", saturation: "object" },
+    },
   },
 });

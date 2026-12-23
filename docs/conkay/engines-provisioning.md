@@ -38,6 +38,21 @@ anywhere on that host (system Python and the cad-occ venv both fail
 installed alongside OCP; chemistry tiers are honestly
 `NOT_COMPUTED` there until step 2 below runs.
 
+## Engines a build can use
+
+`calculix` (stress in the real solids), `pybamm` (`battery.pack`), `phreeqc`
+(`chem.water`) and, through `engine.run`, any other installed engine's own
+operations. On a compute machine:
+
+```sh
+for e in pybamm:pybamm phreeqc:phreeqpython rdkit:rdkit; do
+  python3 -m venv /opt/concord-engines/${e%%:*}
+  /opt/concord-engines/${e%%:*}/bin/pip install ${e##*:}
+done
+```
+
+An engine that is missing is listed on the build under "Not checked".
+
 ## Priority engines
 
 ### 1. occ — OpenCascade (pin cadquery-ocp 8.0.1.1.0)
@@ -90,12 +105,22 @@ Needs both halves: the driver env **and** the `ccx` binary the kernel
 shells out to (GPL-2, separate process only).
 
 ```sh
-python3 -m venv /opt/concord-engines/calculix   # driver env (stdlib only)
+python3 -m venv /opt/concord-engines/calculix   # driver env
+# whole assemblies as solids (op "assembly") also need these; the other ops are stdlib only
+/opt/concord-engines/calculix/bin/pip install cadquery-ocp gmsh numpy
+apt install libglu1-mesa libgl1                 # gmsh loads these on a headless box
 # ccx 2.23: distro package (apt install calculix-ccx) or upstream build;
 # put ccx on PATH, or set CONKAY_CCX_BIN to its path.
 ```
 
-Verify: `--priority calculix --strict` (probes `ccx` on PATH).
+Verify: `--priority calculix --strict` (probes `ccx` on PATH), then
+`node --test tests/conkay-machines.test.js tests/conkay-solid-assembly-live.test.js`
+from `server/`: with the engine found, five whole machines are solved as solids.
+
+Checked with ccx 2.21 (the Ubuntu package). ConKay always runs ccx on one
+thread: 2.21 on several threads sometimes returned wrong stresses for a deck it
+otherwise solved correctly. Every assembly solve must also balance work against
+strain energy, or its result is refused.
 
 ### 4. gmsh — mesher (no manifest entry yet)
 
@@ -182,3 +207,16 @@ nesting with kerf/spacing/margin, utilization, overlap-free check,
 and R12 DXF (SHEET/CUT/TEXT, the shop-output convention). Every
 dimensional input is unit-explicit; bare numbers refuse. Pins:
 `server/tests/conkay-phase3-engines-cam.test.js`.
+
+## A whole compute machine in one go (Ubuntu)
+
+```sh
+sudo apt-get install -y git
+git clone --depth 1 --filter=blob:none --sparse https://github.com/ConcordDev/concord-cognitive-engine
+cd concord-cognitive-engine && git sparse-checkout set server/lib/conkay server/scripts
+sudo bash server/scripts/conkay-engine-host-setup.sh
+```
+
+It installs CalculiX, PyBaMM, PHREEQC and RDKit, checks each on a known answer,
+starts the engine host at boot as its own user, and prints the two settings for
+the Concord server. Run it again after `git pull` to update.

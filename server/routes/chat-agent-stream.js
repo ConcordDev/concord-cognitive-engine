@@ -31,7 +31,8 @@ import { runAgentLoop } from "../lib/chat-agent.js";
 import { brainChat } from "../lib/byo-router.js";
 import { notesDirectEligible, answerFromNotes } from "../lib/conkay/notes-answer.js";
 import { startSSE } from "../lib/sse.js";
-import { conkayTurnPlan, conkayToolPolicy, forcedPlanCall } from "../lib/conkay/agent-turn.js";
+import { conkayTurnPlan, CHANGE_RE, conkayToolPolicy, forcedPlanCall } from "../lib/conkay/agent-turn.js";
+import { STARTS_NEW_RE } from "../lib/conkay/ask-words.js";
 import { sourcesFromToolCalls, withSourceLinks, writeReceipt, answerLongTaskRoute } from "../lib/chat/agent-route.js";
 import { takePendingLongTaskNotices } from "../lib/long-task.js";
 import { resolveAgentMaxTurns } from "../lib/chat-reply-policy.js";
@@ -71,6 +72,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
     // model answers from memory (lib/conkay/agent-turn.js).
     const isConKay = typeof persona === "string" && /\bConKay\b/.test(persona);
     let plan = null;
+    let openBuildId = null;
     if (isConKay) { try { plan = conkayTurnPlan(message, Array.isArray(history) ? history : []); } catch { plan = null; } }
     // A build open in the Workshop: Kay organizes edits and sizing of THAT build (its values are
     // loaded here for this user, never taken from the client); the design route does not start a new one.
@@ -80,7 +82,10 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         const ob = openBuildHint(req.db || req.app.locals.db, buildId.slice(0, 64), req.user?.id || req.auth?.userId);
         if (ob) {
           const keepOwnRoute = plan && ["long", "jobs", "remember", "status", "recall", "lookup", "web", "own-data", "think"].includes(plan.route);
-          plan = keepOwnRoute ? { ...plan, hint: `${plan.hint || ""}\n\n${ob.hint}`.trim() } : { route: "build-open", hint: ob.hint, fallbackCall: null };
+          plan = keepOwnRoute ? { ...plan, hint: `${plan.hint || ""}\n\n${ob.hint}`.trim() } : STARTS_NEW_RE.test(message) && plan?.route === "design" ? plan
+              // "add a brace", "make it hold 80 kg": if Kay only talks about it, the change is planned anyway
+              : { route: "build-open", hint: ob.hint, fallbackCall: CHANGE_RE.test(message) ? { tool: "conkay_build", params: { buildId: ob.buildId, brief: String(message).slice(0, 1000) } } : null };
+          openBuildId = ob.buildId;
         }
       } catch { /* the plain plan stands */ }
     }
@@ -204,7 +209,7 @@ export function mountChatAgentStream({ app, auth, runMacro, lensActions, retriev
         lensActions,
         // Style note last (newest), so the history caps never drop it.
         history: [...(Array.isArray(history) ? history : []), ...(personaNote ? [personaNote] : []), ...(dtuNote ? [dtuNote] : [])],
-        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface, ...(plan?.fallbackCall ? { fallbackCall: forcedPlanCall(plan) } : {}) },
+        opts: { maxTurns: resolveAgentMaxTurns({ requested: maxTurns }), slot: isConKay ? "conkay" : slot, extraSystemBlock, surface, ...(openBuildId ? { openBuildId } : {}), ...(plan?.fallbackCall ? { fallbackCall: forcedPlanCall(plan) } : {}) },
         // Real-time bridge — fires as each turn/tool call actually
         // completes inside the loop, not after the whole thing finishes.
         onEvent: (type, payload) => {

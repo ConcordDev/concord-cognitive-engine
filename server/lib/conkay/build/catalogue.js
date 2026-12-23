@@ -20,6 +20,7 @@
 // tests/conkay-catalogue-coverage.test.js — a new solver with no family and
 // no named exception fails that pin.
 
+import { CELLS, SALT_NAMES, reachableOps } from "../physics/solvers/science-engines.js";
 import { DOMAIN_FAMILIES, DIRECT_CALL_EXCEPTIONS } from "./catalogue-domains.js";
 
 export { DIRECT_CALL_EXCEPTIONS };
@@ -244,6 +245,49 @@ const BASE_FAMILIES = [
         { id: "FLAME", kind: "Part", name: "flame speed", props: { chemistry: { op: "flameSpeed", mechanism: "gri30.yaml", fuel: "CH4:1", oxidizer: "O2:1, N2:3.76", phi: 1, T0: "300 K", P0: "1 atm" } } },
       ],
     },
+  },
+  {
+    id: "battery",
+    solvers: ["battery.pack"],
+    exceptions: { "battery.pack": "PyBaMM run queued / not installed on this host" },
+    keywords: /\b(?:batter(?:y|ies)|18650|21700|26650|li-?ion|lithium|lifepo4|lfp|nmc|cells?\s+pack|power\s*bank|e-?bike|scooter|drone|kart)\b/i,
+    title: "Battery packs (cell by cell, with the chemistry)",
+    when: "a pack is built from cells: how long it runs, how hot the cells get, whether each cell is inside its rating",
+    guide: [
+      `props.batteryPack: { cell: ${Object.keys(CELLS).map((c) => `"${c}"`).join(" | ")} (${Object.values(CELLS).map((c) => c.label).join("; ")}), series, parallel (whole numbers), power (what the whole pack delivers), ambient: "25 °C", health?: 1 (fraction of new capacity left), minRuntime?: { value, source }, maxTemperature?: { value, source }, heatTransfer?: { value, source } (still air when left out), minVoltage?: { value, source } }.`,
+      "Only these cells have published measurements behind them. For another cell use props.dcBudget with its capacity, and say the cell chemistry was not simulated.",
+      "Add a fuse, a battery management system and a case as parts: the pack check covers the cells, not a short circuit or a crash.",
+    ],
+    example: { nodes: [{ id: "PACK", kind: "Part", name: "battery pack", props: { batteryPack: { cell: "lg-m50", series: 10, parallel: 4, power: "350 W", ambient: "25 °C", minRuntime: { value: "1 h", source: "the person" } } } }] },
+  },
+  {
+    id: "water-chemistry",
+    solvers: ["chem.water"],
+    exceptions: { "chem.water": "PHREEQC run queued / not installed on this host" },
+    keywords: /\b(?:ph|hydroponic\w*|aquarium|fish\s+tank|pool|nutrient|fertili[sz]er|limescale|scale|hardness|alkalinity|electrolyte|conductivity|\bec\b|baking\s+soda|water\s+treatment)\b/i,
+    title: "Water chemistry (pH, conductivity, scale)",
+    when: "salts dissolved in water: its pH and conductivity, and whether anything drops out as scale",
+    guide: [
+      `props.waterChemistry: { volume, temperature, openToAir?: true, solutes: [{ salt, mass | amount | concentration }], pH?: { min, max, source }, conductivity?: { min, max, source } (numbers in mS/cm), noScale?: true }. salt is one of ${SALT_NAMES.join(", ")}.`,
+      "It starts from pure water. Tap water adds its own minerals, which is an assumption to state.",
+    ],
+    example: { nodes: [{ id: "FEED", kind: "Part", name: "nutrient solution", props: { waterChemistry: { volume: "20 L", temperature: "22 °C", openToAir: true, solutes: [{ salt: "Ca(NO3)2·4H2O", mass: "14 g" }, { salt: "KNO3", mass: "6 g" }, { salt: "KH2PO4", mass: "3 g" }, { salt: "MgSO4·7H2O", mass: "8 g" }], pH: { min: 5, max: 6.5, source: "the person" } } } }] },
+  },
+  {
+    id: "science-engine",
+    solvers: ["engine.run"],
+    exceptions: { "engine.run": "engine run queued / not installed on this host" },
+    keywords: /\b(?:molecul\w*|dock\w*|protein|dna|genom\w*|gene\w*|climate|nuclear|reactor|neutron|optic\w*|lens|laser|antenna|orbit\w*|quantum|plasma|alloy|photonic\w*|seismic|acoustic\w*|solar|photovoltaic|smiles)\b/i,
+    title: "Any other science engine",
+    when: "the question needs a science engine and no check above covers it",
+    get guide() {
+      const ops = reachableOps();
+      return [
+        "props.engineRun: { engine, op, request, limits?: [{ output, min?, max?, source }] }. The request must have exactly the fields listed; a limit names one of the numbers it gives.",
+        ops.length ? `Ready here: ${ops.slice(0, 120).map((o) => `${o.engine} ${o.op} ${JSON.stringify(o.request)} gives ${Object.keys(o.result).join(", ")}`).join("; ")}.` : "None of these engines is installed here right now, so do not use this: say what would need checking and that it was not.",
+      ];
+    },
+    example: { nodes: [{ id: "MOLECULE", kind: "Part", name: "solvent", props: { engineRun: { engine: "rdkit", op: "descriptors", request: { smiles: "CCO" }, limits: [{ output: "molWt", max: 100, source: "the person" }] } } }] },
   },
   {
     id: "bolted-joint",

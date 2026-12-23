@@ -47,8 +47,29 @@ Env only; the SXE-00 manifest shape is untouched.
 
 - `CONKAY_ENGINE_<ID>_RPC_URL` — per-engine endpoint
   (id uppercased, dashes as underscores).
+- `CONKAY_ENGINE_RPC_URL` — one endpoint for every
+  engine this machine does not have. A per-engine URL
+  wins over it, and an engine installed here wins over
+  both.
 - `CONKAY_ENGINE_RPC_TOKEN` — the shared bearer token,
   required on client and host.
+
+## Running a host on a second computer
+
+On the computer that has the engines:
+
+```sh
+CONKAY_ENGINE_RPC_TOKEN=$(openssl rand -hex 32)   # keep this; both sides need it
+export CONKAY_ENGINE_RPC_TOKEN CONKAY_ENGINE_HOST_BIND=<its private address>
+node server/scripts/conkay-engine-host.mjs        # port 5077, or CONKAY_ENGINE_HOST_PORT
+```
+
+On the Concord server set the same token and
+`CONKAY_ENGINE_RPC_URL=http://<that address>:5077/run`.
+The link is not encrypted: private network only.
+`GET /api/conkay/engines` then lists what the host has.
+Builds use CalculiX through this link today. OpenFOAM,
+Chrono and the rest answer direct engine calls only.
 
 ## CI lane
 

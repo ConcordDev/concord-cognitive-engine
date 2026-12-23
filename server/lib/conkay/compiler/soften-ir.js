@@ -67,7 +67,8 @@ export function softenDesignIR(input) {
   if (Array.isArray(ir.nodes)) {
     for (const n of ir.nodes) {
       if (n && typeof n.material === "string") {
-        const alias = canonicalMaterial(n.material);
+        // a material this design defines itself keeps its name, even when a library word is in it ("steel-4130")
+        const alias = ownMaterial(ir.materials?.[n.material]) ? null : canonicalMaterial(n.material);
         if (alias && alias !== n.material) {
           warnings.push(`nodes(${n.id || "?"}): material "${n.material}" aliased to "${alias}"`);
           n.material = alias;
@@ -90,12 +91,13 @@ export function canonicalMaterial(name) {
   return resolved?.id || null;
 }
 
+const ownMaterial = (def) => !!def && typeof def === "object" && ("density" in def || "youngsModulus" in def);
+
 function softenMaterials(materials, warnings) {
   const out = {};
   for (const [id, val] of Object.entries(materials)) {
     // A material with its own values is the design's own: never alias it to a library id.
-    const own = val && typeof val === "object" && ("density" in val || "youngsModulus" in val);
-    const alias = own ? null : canonicalMaterial(id);
+    const alias = ownMaterial(val) ? null : canonicalMaterial(id);
     if (alias && alias !== id) {
       warnings.push(`materials.${id}: aliased to ${alias}`);
       out[alias] = val;
