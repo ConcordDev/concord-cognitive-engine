@@ -838,7 +838,14 @@ button, a, input, textarea, select {
    under the CTA/help controls at full scroll. */
 .app-viewport-h { height: 100vh; height: 100dvh; }
 .mobile-nav-pad { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
-@media (min-width: 768px) { .mobile-nav-pad { padding-bottom: 0; } }
+/* Inside a lens the page runs right down to the MobileNav: the help launcher
+   is not shown there, and a lens with a floating button leaves its own room
+   at the end of its page. The wider reservation is painted in the shell's
+   colour, so it read as an empty strip between the lens and the nav. A lens
+   with its own bottom tab bar keeps it, since that bar sits in the strip. */
+.mobile-nav-pad--lens { padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px)); }
+.mobile-nav-pad--lens:has([data-lens-tabbar]) { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 768px) { .mobile-nav-pad { padding-bottom: 0; } .mobile-nav-pad--lens, .mobile-nav-pad--lens:has([data-lens-tabbar]) { padding-bottom: 0; } }
 
 /* Phones (390px audit width): corner FABs using Tailwind bottom-4..12 sit
    under MobileNav (fixed, z-50, h-14 + safe area). Lift them by the same
@@ -853,6 +860,11 @@ button, a, input, textarea, select {
   .fixed.bottom-12 {
     bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
     z-index: 60;
+  }
+  /* A lens with its own tab bar: its floating button sits above that bar,
+     not behind it. */
+  .mobile-nav-pad--lens:has([data-lens-tabbar]) .fixed[class*="bottom-[calc(4rem+env("] {
+    bottom: calc(7.75rem + env(safe-area-inset-bottom, 0px));
   }
   [role="tablist"] {
     max-width: 100%;

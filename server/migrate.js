@@ -113,6 +113,7 @@ export async function runMigrations(existingDb = null) {
     const migrationFiles = listMigrationFiles();
 
     let appliedCount = 0;
+    const isApplied = db.prepare("SELECT 1 FROM schema_version WHERE version = ?");
 
     for (const { file, version } of migrationFiles) {
       if (applied.has(version)) continue;
@@ -127,13 +128,18 @@ export async function runMigrations(existingDb = null) {
       console.log(`[Migrate] Applying ${file}...`);
 
       // Run migration inside a transaction
+      // `immediate` takes the write lock before the re-check, so when two
+      // processes start on one new database the second waits, sees the version
+      // recorded, and moves on instead of failing and running half-migrated.
       const tx = db.transaction(() => {
+        if (isApplied.get(version)) return false;
         migration.up(db);
         db.prepare(
           "INSERT INTO schema_version (version, name) VALUES (?, ?)"
         ).run(version, file.replace(/^\d+_/, "").replace(/\.js$/, ""));
+        return true;
       });
-      tx();
+      if (!tx.immediate()) continue;
 
       appliedCount++;
       console.log(`[Migrate] Applied ${file}`);

@@ -81,9 +81,11 @@ describe("audio duration probe", () => {
 
   it("estimates MP3 duration from the first frame bitrate", () => {
     const buf = Buffer.alloc(16000);
-    buf[0] = 0xff;
-    buf[1] = 0xfb;
-    buf[2] = 0x90; // 128 kbps, 44100
+    for (let i = 0; i + 3 < buf.length; i += 417) { // one header per 417-byte frame
+      buf[i] = 0xff;
+      buf[i + 1] = 0xfb;
+      buf[i + 2] = 0x90; // 128 kbps, 44100
+    }
     const sec = durationFromAudioBuffer(buf, "audio/mpeg");
     assert.ok(sec > 0.9 && sec < 1.1, `mp3 duration ${sec}`);
   });
