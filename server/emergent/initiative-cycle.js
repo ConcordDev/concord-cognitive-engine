@@ -13,7 +13,7 @@
 // Heartbeat contract: always returns { ok, ... }; never throws. scope:'global'. Slow
 // cadence. Kill-switch CONCORD_INITIATIVE_CYCLE=0.
 
-import { createInitiativeEngine } from "../lib/initiative-engine.js";
+import { announceInitiative, createInitiativeEngine } from "../lib/initiative-engine.js";
 import { readChatMood } from "../lib/chat-self.js";
 
 const MAX_USERS_PER_PASS = 10;
@@ -79,9 +79,10 @@ function gatherSignal(db, userId) {
   try {
     const mood = readChatMood(db, userId);
     if (mood.lit && Math.abs(mood.valence) >= 0.3) {
+      // Only what is true: how the last talk went. No thought was composed, so none is claimed.
       const message = mood.valence > 0
-        ? `I've kept turning over our last conversation — it stuck with me. I had a thought.`
-        : `I've been sitting with where we left off; I think I can do better on it.`;
+        ? "Our last conversation went well. Want to pick it back up?"
+        : "Our last conversation didn't go well. Want to give it another try?";
       return { triggerType: "reflective_followup", salience: Math.abs(mood.valence), message };
     }
   } catch { /* mood optional */ }
@@ -89,7 +90,7 @@ function gatherSignal(db, userId) {
   return null; // the salience gate: silence unless there's a real thought
 }
 
-export function runInitiativeCycle({ db, io, engine } = {}) {
+export function runInitiativeCycle({ db, engine, emit } = {}) {
   if (!enabled()) return { ok: true, reason: "disabled", evaluated: 0, fired: 0 };
   if (!db) return { ok: true, reason: "no_db", evaluated: 0, fired: 0 };
 
@@ -108,15 +109,12 @@ export function runInitiativeCycle({ db, io, engine } = {}) {
           priority: signal.salience >= 0.7 ? "high" : "normal",
         });
         if (!ev || !ev.shouldFire) continue;   // the engine's rate-limit/quiet-hours/backoff
-        eng.createInitiative(userId, signal.triggerType, signal.message, {
+        const made = eng.createInitiative(userId, signal.triggerType, signal.message, {
           priority: ev.suggestedPriority || "normal",
           metadata: { source: "initiative-cycle", dtuId: signal.dtuId || null },
         });
         fired++;
-        try {
-          const emit = io?.emit ? io.emit.bind(io) : globalThis.realtimeEmit;
-          emit?.("initiative:new", { userId, triggerType: signal.triggerType, message: signal.message });
-        } catch { /* realtime optional */ }
+        announceInitiative(made, emit);
       } catch { /* per-user skip */ }
     }
   } catch (err) {

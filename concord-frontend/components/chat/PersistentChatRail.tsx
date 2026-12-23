@@ -310,6 +310,8 @@ export function PersistentChatRail({
   const [lastDtuCount, setLastDtuCount] = useState(0);
   const [contextOverlayOpen, setContextOverlayOpen] = useState(false);
   const [serverInitiatives, setServerInitiatives] = useState<Initiative[]>([]);
+  // Every message shown as a rich chip, kept after it is closed so the plain chip doesn't bring it back.
+  const [richIds, setRichIds] = useState<ReadonlySet<string>>(new Set());
 
   // ── Mode state ─────────────────────────────────────────────
 
@@ -340,6 +342,7 @@ export function PersistentChatRail({
     onSocket: on,
     offSocket: off,
   });
+  const plainProactive = proactive.proactiveMessages.filter(pm => !richIds.has(pm.id));
 
   // ── DTU event listener for proactive notifications ─────────
 
@@ -384,6 +387,7 @@ export function PersistentChatRail({
       const d = data as Initiative & { deliveredAt?: string };
       if (!d?.id || !d?.message) return;
 
+      setRichIds(prev => new Set(prev).add(d.id));
       const triggerType = snakeToCamel[d.triggerType] || d.triggerType || 'genuineCheckIn';
 
       setServerInitiatives(prev => {
@@ -929,9 +933,9 @@ export function PersistentChatRail({
       {renderModePanel()}
 
       {/* Proactive messages (client-side suggestions) */}
-      {proactive.proactiveMessages.length > 0 && (
+      {plainProactive.length > 0 && (
         <div className="shrink-0">
-          {proactive.proactiveMessages.slice(-2).map(pm => (
+          {plainProactive.slice(-2).map(pm => (
             <ProactiveChip
               key={pm.id}
               content={pm.content}

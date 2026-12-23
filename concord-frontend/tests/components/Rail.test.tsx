@@ -150,3 +150,15 @@ describe('rail: recent lenses', () => {
     expect(openDrawer('Recent').getAllByRole('link').map((m) => m.getAttribute('href'))).toEqual(['/lenses/music']);
   });
 });
+
+describe('Help in the Apps drawer', () => {
+  it('closes the drawer and opens the help panel', () => {
+    const opened = vi.fn();
+    window.addEventListener('concord:open-help', opened);
+    render(<Navigation />);
+    fireEvent.click(openDrawer().getByRole('button', { name: 'Help & feedback' }));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.removeEventListener('concord:open-help', opened);
+  });
+});

@@ -1,22 +1,18 @@
 'use client';
 
 /**
- * /lenses/finance/redesign — the lens-kit rebuild of finance, side by side with the live page.
- *
- * The live /lenses/finance is untouched. This mount exists so the rebuild can be driven
- * and checked (specs/finance/) before the owner approves its identity and it replaces
- * the live page. A thin mount: the lens owns everything below the shared bars.
+ * /lenses/finance/redesign — same Envelope Desk as the live finance page,
+ * so the two mounts never fork identity. Money off; see EnvelopeDesk.
  */
-
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensNav } from '@/hooks/useLensNav';
-import { FinanceApp } from '@/components/finance/finance/FinanceApp';
+import EnvelopeDesk from '@/components/finance/EnvelopeDesk';
 
 export default function FinanceRedesignPage() {
   useLensNav('finance');
   return (
-    <LensShell lensId="finance" asMain={false} className="h-full">
-      <FinanceApp />
+    <LensShell lensId="finance" asMain={false} disableAgentFab={true}>
+      <EnvelopeDesk />
     </LensShell>
   );
 }
