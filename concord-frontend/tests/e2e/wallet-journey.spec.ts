@@ -26,6 +26,12 @@ test.describe('Journey — authenticated money path', () => {
     test.setTimeout(60_000);
     await authenticateContext(context);
     await mockAuthSuccess(page, { username: 'walletuser', walletBalance: 1234 });
+    // The wallet reads its balance here. Left to the real server, the pretend
+    // session is refused and the wallet rightly says it could not load.
+    await page.route('**/api/economy/balance', (route) => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ok: true, balance: 1234, totalCredits: 1234, totalDebits: 0 }),
+    }));
 
     // 1) Home shell hydrates.
     const home = await gotoStable(page, '/');
@@ -42,7 +48,8 @@ test.describe('Journey — authenticated money path', () => {
     const landmark = page.locator('h1, h2, [role="main"], main');
     await expect.poll(async () => landmark.count(), { timeout: 15_000 }).toBeGreaterThan(0);
 
-    // 4) No client-side crash boundary surfaced.
+    // 4) It shows this person's balance, and nothing on the page failed.
+    await expect(page.getByRole('region', { name: 'Balance' })).toContainText('1,234', { timeout: 15_000 });
     await expect(page.getByText(/something went wrong|application error/i)).toHaveCount(0);
   });
 });
