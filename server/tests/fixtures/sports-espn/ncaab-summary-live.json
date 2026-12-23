@@ -1,0 +1,1857 @@
+{
+ "header": {
+  "id": "401926156",
+  "competitions": [
+   {
+    "id": "401926156",
+    "date": "2026-12-22T17:00Z",
+    "status": {
+     "displayClock": "17:54",
+     "period": 1,
+     "type": {
+      "id": "2",
+      "name": "STATUS_IN_PROGRESS",
+      "state": "in",
+      "completed": false,
+      "description": "In Progress",
+      "detail": "17:54 - 1st Half",
+      "shortDetail": "17:54 - 1st",
+      "statusPrimary": "17:54",
+      "statusSecondary": "1st"
+     },
+     "displayPeriod": "1st"
+    },
+    "broadcasts": [
+     {
+      "type": {
+       "id": "4",
+       "shortName": "Streaming"
+      },
+      "market": {
+       "id": "1",
+       "type": "National"
+      },
+      "media": {
+       "shortName": "ESPN+"
+      },
+      "lang": "en",
+      "region": "us",
+      "isNational": true
+     }
+    ],
+    "competitors": [
+     {
+      "id": "2546",
+      "homeAway": "home",
+      "team": {
+       "id": "2546",
+       "location": "Southeast Missouri State",
+       "name": "Redhawks",
+       "abbreviation": "SEMO",
+       "displayName": "Southeast Missouri State Redhawks",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/ncaa/500/2546.png"
+        }
+       ]
+      },
+      "score": "2",
+      "linescores": [
+       {
+        "displayValue": "2"
+       }
+      ]
+     },
+     {
+      "id": "126824",
+      "homeAway": "away",
+      "team": {
+       "id": "126824",
+       "location": "Saint Mary of the Woods",
+       "name": "Pomeroys",
+       "abbreviation": "SMWC",
+       "displayName": "Saint Mary of the Woods Pomeroys"
+      },
+      "score": "1",
+      "linescores": [
+       {
+        "displayValue": "1"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "126824",
+     "displayName": "Saint Mary of the Woods Pomeroys",
+     "abbreviation": "SMWC"
+    },
+    "homeAway": "away",
+    "statistics": [
+     {
+      "name": "fieldGoalsMade-fieldGoalsAttempted",
+      "displayValue": "0-3",
+      "label": "FG"
+     },
+     {
+      "name": "fieldGoalPct",
+      "displayValue": "0",
+      "abbreviation": "FG%",
+      "label": "Field Goal %"
+     },
+     {
+      "name": "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      "displayValue": "0-2",
+      "label": "3PT"
+     },
+     {
+      "name": "threePointFieldGoalPct",
+      "displayValue": "0",
+      "abbreviation": "3P%",
+      "label": "Three Point %"
+     },
+     {
+      "name": "freeThrowsMade-freeThrowsAttempted",
+      "displayValue": "1-2",
+      "label": "FT"
+     },
+     {
+      "name": "freeThrowPct",
+      "displayValue": "50",
+      "abbreviation": "FT%",
+      "label": "Free Throw %"
+     },
+     {
+      "name": "totalRebounds",
+      "displayValue": "3",
+      "abbreviation": "REB",
+      "label": "Rebounds"
+     },
+     {
+      "name": "offensiveRebounds",
+      "displayValue": "1",
+      "abbreviation": "OR",
+      "label": "Offensive Rebounds"
+     },
+     {
+      "name": "defensiveRebounds",
+      "displayValue": "2",
+      "abbreviation": "DR",
+      "label": "Defensive Rebounds"
+     },
+     {
+      "name": "assists",
+      "displayValue": "0",
+      "abbreviation": "AST",
+      "label": "Assists"
+     },
+     {
+      "name": "steals",
+      "displayValue": "1",
+      "abbreviation": "STL",
+      "label": "Steals"
+     },
+     {
+      "name": "blocks",
+      "displayValue": "0",
+      "abbreviation": "BLK",
+      "label": "Blocks"
+     },
+     {
+      "name": "turnovers",
+      "displayValue": "0",
+      "abbreviation": "TO",
+      "label": "Turnovers"
+     },
+     {
+      "name": "teamTurnovers",
+      "displayValue": "0",
+      "abbreviation": "TTO",
+      "label": "Team Turnovers"
+     },
+     {
+      "name": "totalTurnovers",
+      "displayValue": "0",
+      "abbreviation": "ToTO",
+      "label": "Total Turnovers"
+     },
+     {
+      "name": "technicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Technical Fouls"
+     },
+     {
+      "name": "totalTechnicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Total Technical Fouls"
+     },
+     {
+      "name": "flagrantFouls",
+      "displayValue": "0",
+      "abbreviation": "FLAG",
+      "label": "Flagrant Fouls"
+     },
+     {
+      "name": "turnoverPoints",
+      "displayValue": "0",
+      "abbreviation": "PTS OFF TO",
+      "label": "Points Off Turnovers"
+     },
+     {
+      "name": "fastBreakPoints",
+      "displayValue": "0",
+      "abbreviation": "FBPs",
+      "label": "Fast Break Points"
+     },
+     {
+      "name": "pointsInPaint",
+      "displayValue": "0",
+      "abbreviation": "PIP",
+      "label": "Points in Paint"
+     },
+     {
+      "name": "fouls",
+      "displayValue": "1",
+      "abbreviation": "PF",
+      "label": "Fouls"
+     },
+     {
+      "name": "largestLead",
+      "displayValue": "0",
+      "abbreviation": "LL",
+      "label": "Largest Lead"
+     },
+     {
+      "name": "leadChanges",
+      "displayValue": "0",
+      "abbreviation": "LC",
+      "label": "Lead Changes"
+     },
+     {
+      "name": "leadPercentage",
+      "displayValue": "0",
+      "abbreviation": "LPCT",
+      "label": "Percent Led"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "2546",
+     "displayName": "Southeast Missouri State Redhawks",
+     "abbreviation": "SEMO"
+    },
+    "homeAway": "home",
+    "statistics": [
+     {
+      "name": "fieldGoalsMade-fieldGoalsAttempted",
+      "displayValue": "0-2",
+      "label": "FG"
+     },
+     {
+      "name": "fieldGoalPct",
+      "displayValue": "0",
+      "abbreviation": "FG%",
+      "label": "Field Goal %"
+     },
+     {
+      "name": "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+      "displayValue": "0-2",
+      "label": "3PT"
+     },
+     {
+      "name": "threePointFieldGoalPct",
+      "displayValue": "0",
+      "abbreviation": "3P%",
+      "label": "Three Point %"
+     },
+     {
+      "name": "freeThrowsMade-freeThrowsAttempted",
+      "displayValue": "2-2",
+      "label": "FT"
+     },
+     {
+      "name": "freeThrowPct",
+      "displayValue": "100",
+      "abbreviation": "FT%",
+      "label": "Free Throw %"
+     },
+     {
+      "name": "totalRebounds",
+      "displayValue": "3",
+      "abbreviation": "REB",
+      "label": "Rebounds"
+     },
+     {
+      "name": "offensiveRebounds",
+      "displayValue": "0",
+      "abbreviation": "OR",
+      "label": "Offensive Rebounds"
+     },
+     {
+      "name": "defensiveRebounds",
+      "displayValue": "3",
+      "abbreviation": "DR",
+      "label": "Defensive Rebounds"
+     },
+     {
+      "name": "assists",
+      "displayValue": "0",
+      "abbreviation": "AST",
+      "label": "Assists"
+     },
+     {
+      "name": "steals",
+      "displayValue": "0",
+      "abbreviation": "STL",
+      "label": "Steals"
+     },
+     {
+      "name": "blocks",
+      "displayValue": "0",
+      "abbreviation": "BLK",
+      "label": "Blocks"
+     },
+     {
+      "name": "turnovers",
+      "displayValue": "1",
+      "abbreviation": "TO",
+      "label": "Turnovers"
+     },
+     {
+      "name": "teamTurnovers",
+      "displayValue": "0",
+      "abbreviation": "TTO",
+      "label": "Team Turnovers"
+     },
+     {
+      "name": "totalTurnovers",
+      "displayValue": "1",
+      "abbreviation": "ToTO",
+      "label": "Total Turnovers"
+     },
+     {
+      "name": "technicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Technical Fouls"
+     },
+     {
+      "name": "totalTechnicalFouls",
+      "displayValue": "0",
+      "abbreviation": "TECH",
+      "label": "Total Technical Fouls"
+     },
+     {
+      "name": "flagrantFouls",
+      "displayValue": "0",
+      "abbreviation": "FLAG",
+      "label": "Flagrant Fouls"
+     },
+     {
+      "name": "turnoverPoints",
+      "displayValue": "0",
+      "abbreviation": "PTS OFF TO",
+      "label": "Points Off Turnovers"
+     },
+     {
+      "name": "fastBreakPoints",
+      "displayValue": "0",
+      "abbreviation": "FBPs",
+      "label": "Fast Break Points"
+     },
+     {
+      "name": "pointsInPaint",
+      "displayValue": "0",
+      "abbreviation": "PIP",
+      "label": "Points in Paint"
+     },
+     {
+      "name": "fouls",
+      "displayValue": "1",
+      "abbreviation": "PF",
+      "label": "Fouls"
+     },
+     {
+      "name": "largestLead",
+      "displayValue": "2",
+      "abbreviation": "LL",
+      "label": "Largest Lead"
+     },
+     {
+      "name": "leadChanges",
+      "displayValue": "0",
+      "abbreviation": "LC",
+      "label": "Lead Changes"
+     },
+     {
+      "name": "leadPercentage",
+      "displayValue": "92",
+      "abbreviation": "LPCT",
+      "label": "Percent Led"
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "team": {
+     "id": "126824",
+     "displayName": "Saint Mary of the Woods Pomeroys",
+     "abbreviation": "SMWC"
+    },
+    "statistics": [
+     {
+      "names": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "keys": [
+       "minutes",
+       "points",
+       "fieldGoalsMade-fieldGoalsAttempted",
+       "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+       "freeThrowsMade-freeThrowsAttempted",
+       "rebounds",
+       "assists",
+       "turnovers",
+       "steals",
+       "blocks",
+       "offensiveRebounds",
+       "defensiveRebounds",
+       "fouls"
+      ],
+      "labels": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "totals": [
+       "",
+       "1",
+       "0-3",
+       "0-2",
+       "1-2",
+       "3",
+       "0",
+       "0",
+       "1",
+       "0",
+       "1",
+       "2",
+       "1"
+      ],
+      "athletes": [
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1"
+        ],
+        "athlete": {
+         "id": "5475436",
+         "displayName": "Curtis Sweat",
+         "shortName": "C. Sweat",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-1",
+         "0-1",
+         "0-0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "1",
+         "0"
+        ],
+        "athlete": {
+         "id": "5475433",
+         "displayName": "Kevay Shelby",
+         "shortName": "K. Shelby",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "3"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ],
+        "athlete": {
+         "id": "5259694",
+         "displayName": "Ben Chestnut",
+         "shortName": "B. Chestnut",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "10"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "1",
+         "0-1",
+         "0-0",
+         "1-2",
+         "2",
+         "0",
+         "0",
+         "1",
+         "0",
+         "1",
+         "1",
+         "0"
+        ],
+        "athlete": {
+         "id": "5464628",
+         "displayName": "EJ Reese",
+         "shortName": "EJ Reese",
+         "position": {
+          "name": "Center",
+          "displayName": "Center",
+          "abbreviation": "C"
+         },
+         "jersey": "35"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-1",
+         "0-1",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ],
+        "athlete": {
+         "id": "5464627",
+         "displayName": "Camryn Brewer",
+         "shortName": "C. Brewer",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "25"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5475435",
+         "displayName": "Kobe Long",
+         "shortName": "K. Long",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         }
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5475434",
+         "displayName": "Jude Vetter",
+         "shortName": "J. Vetter",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "12"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5475432",
+         "displayName": "Seab Johnson",
+         "shortName": "S. Johnson",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "23"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5475431",
+         "displayName": "AJ Foster",
+         "shortName": "A. Foster",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "5"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5321108",
+         "displayName": "Thomas Girma",
+         "shortName": "T. Girma",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "28"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464626",
+         "displayName": "DJ Moss",
+         "shortName": "DJ Moss",
+         "position": {
+          "name": "Point Guard",
+          "displayName": "Point Guard",
+          "abbreviation": "PG"
+         },
+         "jersey": "24"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5321109",
+         "displayName": "Amadou Ceesay",
+         "shortName": "A. Ceesay",
+         "position": {
+          "name": "Point Guard",
+          "displayName": "Point Guard",
+          "abbreviation": "PG"
+         },
+         "jersey": "23"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "4909853",
+         "displayName": "Donavon Barnett",
+         "shortName": "D. Barnett",
+         "position": {
+          "name": "Point Guard",
+          "displayName": "Point Guard",
+          "abbreviation": "PG"
+         },
+         "jersey": "2"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464625",
+         "displayName": "Jasmin Suvalija",
+         "shortName": "J. Suvalija",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "22"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464624",
+         "displayName": "Jaylen Wells",
+         "shortName": "J. Wells",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "21"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464623",
+         "displayName": "Mike Elliott",
+         "shortName": "M. Elliott",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "20"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464622",
+         "displayName": "Aiden Austin",
+         "shortName": "A. Austin",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "13"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464621",
+         "displayName": "Jacob Deister",
+         "shortName": "J. Deister",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "8"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464620",
+         "displayName": "KC Chandler",
+         "shortName": "KC Chandler",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "6"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464619",
+         "displayName": "Amir McMillian",
+         "shortName": "A. McMillian",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "4"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464618",
+         "displayName": "Cristian Webster",
+         "shortName": "C. Webster",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "1"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5464617",
+         "displayName": "Taylen Absher",
+         "shortName": "T. Absher",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "0"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5322590",
+         "displayName": "Marques Cooke",
+         "shortName": "M. Cooke",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "11"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5259691",
+         "displayName": "Zayvion Baker",
+         "shortName": "Z. Baker",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "3"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5180874",
+         "displayName": "Terrance Hill",
+         "shortName": "T. Hill",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "5"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "2546",
+     "displayName": "Southeast Missouri State Redhawks",
+     "abbreviation": "SEMO"
+    },
+    "statistics": [
+     {
+      "names": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "keys": [
+       "minutes",
+       "points",
+       "fieldGoalsMade-fieldGoalsAttempted",
+       "threePointFieldGoalsMade-threePointFieldGoalsAttempted",
+       "freeThrowsMade-freeThrowsAttempted",
+       "rebounds",
+       "assists",
+       "turnovers",
+       "steals",
+       "blocks",
+       "offensiveRebounds",
+       "defensiveRebounds",
+       "fouls"
+      ],
+      "labels": [
+       "MIN",
+       "PTS",
+       "FG",
+       "3PT",
+       "FT",
+       "REB",
+       "AST",
+       "TO",
+       "STL",
+       "BLK",
+       "OREB",
+       "DREB",
+       "PF"
+      ],
+      "totals": [
+       "",
+       "2",
+       "0-2",
+       "0-2",
+       "2-2",
+       "3",
+       "0",
+       "1",
+       "0",
+       "0",
+       "0",
+       "3",
+       "1"
+      ],
+      "athletes": [
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "3",
+         "0",
+         "1",
+         "0",
+         "0",
+         "0",
+         "3",
+         "1"
+        ],
+        "athlete": {
+         "id": "5144381",
+         "displayName": "Darrion Sutton",
+         "shortName": "D. Sutton",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "10"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "2",
+         "0-1",
+         "0-1",
+         "2-2",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ],
+        "athlete": {
+         "id": "5462445",
+         "displayName": "Fontaine Williams Jr.",
+         "shortName": "F. Williams Jr.",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "23"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ],
+        "athlete": {
+         "id": "5462442",
+         "displayName": "Alonzo Clawson-Smith",
+         "shortName": "A. Clawson-Smith",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "1"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-1",
+         "0-1",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ],
+        "athlete": {
+         "id": "5242134",
+         "displayName": "Landren Blocker",
+         "shortName": "L. Blocker",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "7"
+        }
+       },
+       {
+        "active": true,
+        "starter": true,
+        "didNotPlay": false,
+        "stats": [
+         "2",
+         "0",
+         "0-0",
+         "0-0",
+         "0-0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0",
+         "0"
+        ],
+        "athlete": {
+         "id": "5177370",
+         "displayName": "Marqueas Bell",
+         "shortName": "M. Bell",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "55"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5462446",
+         "displayName": "Clayton Jewell",
+         "shortName": "C. Jewell",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "33"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5462444",
+         "displayName": "Drew Cooper",
+         "shortName": "D. Cooper",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "11"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5462443",
+         "displayName": "Axton Perry",
+         "shortName": "A. Perry",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "5"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5236226",
+         "displayName": "Trace Sadler",
+         "shortName": "T. Sadler",
+         "position": {
+          "name": "Forward",
+          "displayName": "Forward",
+          "abbreviation": "F"
+         },
+         "jersey": "3"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5462441",
+         "displayName": "Marcus Eaves",
+         "shortName": "M. Eaves",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "0"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5330038",
+         "displayName": "Curt Simpson",
+         "shortName": "C. Simpson",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "4"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5314338",
+         "displayName": "PJ Farmer",
+         "shortName": "PJ Farmer",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "2"
+        }
+       },
+       {
+        "active": false,
+        "starter": false,
+        "didNotPlay": false,
+        "stats": [],
+        "athlete": {
+         "id": "5176561",
+         "displayName": "Kycen Pruett",
+         "shortName": "K. Pruett",
+         "position": {
+          "name": "Guard",
+          "displayName": "Guard",
+          "abbreviation": "G"
+         },
+         "jersey": "9"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "gameInfo": {
+  "venue": {
+   "fullName": "Show Me Center",
+   "address": {
+    "city": "Cape Girardeau",
+    "state": "MO"
+   }
+  },
+  "attendance": null
+ },
+ "plays": [
+  {
+   "id": "401926156123415023",
+   "sequenceNumber": "123415023",
+   "type": {
+    "id": "615",
+    "text": "Jumpball"
+   },
+   "text": "Jump Ball lost by Saint Mary of the Woods",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:59"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Jump Ball"
+  },
+  {
+   "id": "401926156123415050",
+   "sequenceNumber": "123415050",
+   "type": {
+    "id": "519",
+    "text": "PersonalFoul"
+   },
+   "text": "Foul on Curtis Sweat.",
+   "awayScore": 0,
+   "homeScore": 0,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:45"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Foul"
+  },
+  {
+   "id": "401926156123415070",
+   "sequenceNumber": "123415070",
+   "type": {
+    "id": "540",
+    "text": "MadeFreeThrow"
+   },
+   "text": "Fontaine Williams Jr. makes free throw 1 of 2",
+   "awayScore": 0,
+   "homeScore": 1,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:45"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "401926156123415079",
+   "sequenceNumber": "123415079",
+   "type": {
+    "id": "540",
+    "text": "MadeFreeThrow"
+   },
+   "text": "Fontaine Williams Jr. makes free throw 2 of 2",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:45"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "401926156123415097",
+   "sequenceNumber": "123415097",
+   "type": {
+    "id": "572",
+    "text": "LayUpShot"
+   },
+   "text": "EJ Reese misses layup",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:36"
+   },
+   "scoringPlay": false,
+   "scoreValue": 2,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Missed FG"
+  },
+  {
+   "id": "401926156123415098",
+   "sequenceNumber": "123415098",
+   "type": {
+    "id": "587",
+    "text": "Defensive Rebound"
+   },
+   "text": "Darrion Sutton Defensive Rebound.",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:33"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401926156123415099",
+   "sequenceNumber": "123415099",
+   "type": {
+    "id": "598",
+    "text": "Lost Ball Turnover"
+   },
+   "text": "Darrion Sutton bad pass\nturnover",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:31"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Turnover"
+  },
+  {
+   "id": "401926156123415126",
+   "sequenceNumber": "123415126",
+   "type": {
+    "id": "607",
+    "text": "Steal"
+   },
+   "text": "EJ Reese Steal.",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:31"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Steal"
+  },
+  {
+   "id": "401926156123415179",
+   "sequenceNumber": "123415179",
+   "type": {
+    "id": "558",
+    "text": "JumpShot"
+   },
+   "text": "Camryn Brewer misses 23-foot three point jumper",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "19:02"
+   },
+   "scoringPlay": false,
+   "scoreValue": 3,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Missed 3PT"
+  },
+  {
+   "id": "401926156123415180",
+   "sequenceNumber": "123415180",
+   "type": {
+    "id": "587",
+    "text": "Defensive Rebound"
+   },
+   "text": "Darrion Sutton Defensive Rebound.",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:59"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401926156123415209",
+   "sequenceNumber": "123415209",
+   "type": {
+    "id": "558",
+    "text": "JumpShot"
+   },
+   "text": "Landren Blocker misses 23-foot three point jumper",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:45"
+   },
+   "scoringPlay": false,
+   "scoreValue": 3,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Missed 3PT"
+  },
+  {
+   "id": "401926156123415210",
+   "sequenceNumber": "123415210",
+   "type": {
+    "id": "587",
+    "text": "Defensive Rebound"
+   },
+   "text": "EJ Reese Defensive Rebound.",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:42"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401926156123415227",
+   "sequenceNumber": "123415227",
+   "type": {
+    "id": "519",
+    "text": "PersonalFoul"
+   },
+   "text": "Foul on Darrion Sutton.",
+   "awayScore": 0,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:28"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Foul"
+  },
+  {
+   "id": "401926156123415256",
+   "sequenceNumber": "123415256",
+   "type": {
+    "id": "540",
+    "text": "MadeFreeThrow"
+   },
+   "text": "EJ Reese makes free throw 1 of 2",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:28"
+   },
+   "scoringPlay": true,
+   "scoreValue": 1,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "+1 Point"
+  },
+  {
+   "id": "401926156123415288",
+   "sequenceNumber": "123415288",
+   "type": {
+    "id": "540",
+    "text": "MadeFreeThrow"
+   },
+   "text": "EJ Reese misses free throw 2 of 2",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:28"
+   },
+   "scoringPlay": false,
+   "scoreValue": 1,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Missed FT"
+  },
+  {
+   "id": "401926156123415293",
+   "sequenceNumber": "123415293",
+   "type": {
+    "id": "587",
+    "text": "Defensive Rebound"
+   },
+   "text": "Darrion Sutton Defensive Rebound.",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:28"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401926156123415311",
+   "sequenceNumber": "123415311",
+   "type": {
+    "id": "558",
+    "text": "JumpShot"
+   },
+   "text": "Fontaine Williams Jr. misses 24-foot three point jumper",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:09"
+   },
+   "scoringPlay": false,
+   "scoreValue": 3,
+   "team": {
+    "id": "2546"
+   },
+   "shortDescription": "Missed 3PT"
+  },
+  {
+   "id": "401926156123415314",
+   "sequenceNumber": "123415314",
+   "type": {
+    "id": "587",
+    "text": "Defensive Rebound"
+   },
+   "text": "Kevay Shelby Defensive Rebound.",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "18:05"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Rebound"
+  },
+  {
+   "id": "401926156123415332",
+   "sequenceNumber": "123415332",
+   "type": {
+    "id": "558",
+    "text": "JumpShot"
+   },
+   "text": "Kevay Shelby misses 24-foot three point jumper",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "17:58"
+   },
+   "scoringPlay": false,
+   "scoreValue": 3,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Missed 3PT"
+  },
+  {
+   "id": "401926156123415335",
+   "sequenceNumber": "123415335",
+   "type": {
+    "id": "586",
+    "text": "Offensive Rebound"
+   },
+   "text": "EJ Reese Offensive Rebound.",
+   "awayScore": 1,
+   "homeScore": 2,
+   "period": {
+    "number": 1,
+    "displayValue": "1st Half"
+   },
+   "clock": {
+    "displayValue": "17:55"
+   },
+   "scoringPlay": false,
+   "scoreValue": 0,
+   "team": {
+    "id": "126824"
+   },
+   "shortDescription": "Rebound"
+  }
+ ],
+ "pickcenter": [
+  {
+   "provider": {
+    "name": "TestBook"
+   },
+   "details": "CLE -3.5",
+   "spread": -3.5,
+   "overUnder": 228.5
+  }
+ ],
+ "odds": [
+  {
+   "details": "CLE -3.5"
+  }
+ ],
+ "againstTheSpread": [
+  {
+   "records": [
+    {
+     "summary": "10-5"
+    }
+   ]
+  }
+ ],
+ "predictor": {
+  "homeTeam": {
+   "gameProjection": "60"
+  }
+ }
+}

@@ -19,7 +19,6 @@ const SE_WIDGETS = [
   "film-studios/FilmStackFeed.tsx",
   "law/LawFeed.tsx",
   "math/MathStackFeed.tsx",
-  "philosophy/PhiloFeed.tsx",
 ];
 const HN_WIDGETS = [
   "chat/HackerNewsReference.tsx",

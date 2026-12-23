@@ -41,6 +41,8 @@ import {
   processScheduledDeletions,
   requestAccountDeletion,
 } from "../lib/account-lifecycle.js";
+import { owner as paperTextOwner } from "../lib/research/ask.js";
+import { up as addResearchTables } from "../migrations/542_research_paper_text.js";
 
 function createDb() {
   const db = new Database(":memory:");
@@ -179,6 +181,7 @@ function createDb() {
       status_code INTEGER, details TEXT
     );
   `);
+  addResearchTables(db);
   return db;
 }
 
@@ -233,6 +236,10 @@ function seedUserData(db, userId, { asSenderTo, asRecipientFrom } = {}) {
   db.prepare("INSERT INTO economy_ledger (id, type, from_user_id, to_user_id, amount, net) VALUES (?, 'ROYALTY_PAYOUT', 'platform', ?, 10, 10)")
     .run(`${userId}_ledger`, userId);
 
+  db.prepare("INSERT INTO research_paper_read (user_id, reference_id, pages, read_at) VALUES (?, 'ref1', 1, datetime('now'))").run(userId);
+  db.prepare("INSERT INTO research_paper_text (owner, reference_id, page, body) VALUES (?, 'ref1', 1, 'the words of a paper')").run(paperTextOwner(userId));
+  db.prepare("INSERT INTO research_writer_keys (id, user_id, name, key_hash, created_at) VALUES (?,?, 'Word', ?, datetime('now'))").run(`${userId}_writer`, userId, `${userId}_hash`);
+
   db.prepare("INSERT INTO user_xp (user_id, total_xp) VALUES (?, 100)").run(userId);
   db.prepare("INSERT INTO quest_completions (id, user_id, quest_id) VALUES (?,?, 'q1')").run(`${userId}_quest`, userId);
   db.prepare("INSERT INTO creative_xp (user_id, total_xp) VALUES (?, 50)").run(userId);
@@ -274,6 +281,9 @@ describe("executeAccountDeletion — real seed/delete/assert-survivors functiona
     assert.equal(db.prepare("SELECT COUNT(*) c FROM chat_sessions WHERE owner_id = ?").get(TARGET).c, 0, "chat_sessions must be gone (Finding 5 fix)");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM chat_messages WHERE session_id = ?").get(`${TARGET}_chatsess`).c, 0, "chat_messages must be gone (Finding 5 fix, cascade is inert so must be explicit)");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM api_keys WHERE user_id = ?").get(TARGET).c, 0, "api_keys must be gone");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_read WHERE user_id = ?").get(TARGET).c, 0, "research_paper_read must be gone");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_text WHERE owner = ?").get(paperTextOwner(TARGET)).c, 0, "research_paper_text must be gone");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM research_writer_keys WHERE user_id = ?").get(TARGET).c, 0, "research_writer_keys must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM user_consent WHERE user_id = ?").get(TARGET).c, 0, "user_consent must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM user_xp WHERE user_id = ?").get(TARGET).c, 0, "user_xp must be gone");
     assert.equal(db.prepare("SELECT COUNT(*) c FROM quest_completions WHERE user_id = ?").get(TARGET).c, 0, "quest_completions must be gone");
@@ -345,6 +355,9 @@ describe("executeAccountDeletion — real seed/delete/assert-survivors functiona
 
   it("CONTROL user's rows survive untouched in every table the pipeline writes to — no over-deletion", () => {
     executeAccountDeletion(db, TARGET);
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_read WHERE user_id = ?").get(CONTROL).c, 1, "research_paper_read must survive for the other person");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM research_paper_text WHERE owner = ?").get(paperTextOwner(CONTROL)).c, 1, "research_paper_text must survive for the other person");
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM research_writer_keys WHERE user_id = ?").get(CONTROL).c, 1, "research_writer_keys must survive for the other person");
 
     // Hard-delete categories: control's rows must all still be present.
     assert.equal(db.prepare("SELECT COUNT(*) c FROM users WHERE id = ?").get(CONTROL).c, 1);

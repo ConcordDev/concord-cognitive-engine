@@ -113,8 +113,12 @@ export function scanTextForLeaks(text) {
 export function scanMessagesForLeaks(messages) {
   if (!Array.isArray(messages)) return { blocked: false };
   for (const m of messages) {
-    const r = scanTextForLeaks(m?.content);
-    if (r.blocked) return r;
+    // A message with pictures is a list of parts; its text parts count too.
+    const texts = Array.isArray(m?.content) ? m.content.map((p) => p?.text) : [m?.content];
+    for (const t of texts) {
+      const r = scanTextForLeaks(t);
+      if (r.blocked) return r;
+    }
   }
   return { blocked: false };
 }

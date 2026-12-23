@@ -17,6 +17,8 @@
  *   - Drain support for graceful shutdown
  */
 
+import { AsyncResource } from "node:async_hooks";
+
 export const PRIORITY = Object.freeze({
   CRITICAL: 0,
   HIGH:     1,
@@ -162,7 +164,9 @@ export function createLLMQueue(opts = {}) {
     }
 
     return new Promise((resolve, reject) => {
-      const item = { fn, priority: p, resolve, reject, enqueuedAt: Date.now() };
+      // The slot that frees up belongs to someone else's request; run this
+      // item in the context it was asked in (whose AI allowance it spends).
+      const item = { fn: AsyncResource.bind(fn), priority: p, resolve, reject, enqueuedAt: Date.now() };
       buckets[p].push(item);
       metrics.enqueued[p]++;
       pump();

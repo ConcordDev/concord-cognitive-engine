@@ -15,6 +15,7 @@
 // Maps keyed by the caller's userId — they layer on top of the
 // brain-override rows without changing the encrypted-at-rest schema.
 
+import { getOwnKeyMode, setOwnKeyMode } from "../lib/own-key.js";
 import {
   setKey, rotateKey, removeKey, setActive, listOverrides,
   testConnection, listAvailableProviders,
@@ -685,8 +686,20 @@ export default function registerByoKeysMacros(register) {
     // Rollout gate (CONCORD_HIGH_POWER_ALLOWLIST) — independent of
     // brain_mode. BrainModePanel.tsx uses this to decide whether to show
     // the High Power option at all; Private is never gated by it.
-    return { ok: true, result: { brainMode, brainModeSetAt, highPowerAllowed: isHighPowerModeAllowed(userId) } };
+    return { ok: true, result: { brainMode, brainModeSetAt, highPowerAllowed: isHighPowerModeAllowed(userId), ownKeyMode: getOwnKeyMode(db, userId) } };
   }, { note: "Read the caller's account-wide brain_mode ('private'|'high_power') and rollout-gate visibility." });
+
+  register("byo_keys", "set_own_key_mode", async (ctx, input = {}) => {
+    const db = ctx?.db;
+    const userId = ctx?.actor?.userId;
+    if (!db || !userId) return { ok: false, reason: "no_actor" };
+    try {
+      const r = setOwnKeyMode(db, userId, input.mode);
+      return r.ok ? { ok: true, result: { ownKeyMode: r.mode } } : r;
+    } catch {
+      return { ok: false, reason: "write_failed" };
+    }
+  }, { note: "Use the caller's own saved keys: 'off' | 'stop' (stop if the key fails) | 'allowance' (fall back to their free Concord AI). Open to every account." });
 
   register("byo_keys", "set_brain_mode", async (ctx, input = {}) => {
     const db = ctx?.db;

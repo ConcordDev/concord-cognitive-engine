@@ -21,6 +21,9 @@
 // checked (no DB, read-only replica, missing table) the call is refused too.
 
 import { getSetting, dayKey } from "./ai-cost-settings.js";
+import { aiAllowanceSpent } from "./ai-allowance.js";
+import { currentAiCaller } from "./ai-caller.js";
+import { ownKeyProvider } from "./own-key.js";
 
 export const FREE_BRAIN_SCOPE = "conscious_free";
 const UNATTRIBUTED = "unattributed";
@@ -72,6 +75,12 @@ function bump(db, subject, day, column) {
  */
 export function admitFreeBrainCall(db, { userId = null, ts = Date.now() } = {}) {
   if (!db) return refusal("free_brain_budget_unavailable", ts);
+  const caller = currentAiCaller() || (userId && userId !== "system" ? { userId: String(userId) } : null);
+  // Their own key will answer (lib/ai-checkpoint.js): nothing of Concord's is spent.
+  if (caller && !caller.ownKeyBypass && ownKeyProvider(db, caller.userId, "conscious")) return { ok: true, subject: caller.userId };
+  // Today's AI allowance is gone: say so before the call instead of after.
+  const spent = aiAllowanceSpent(db, caller, ts);
+  if (spent) return { ...spent, error: `free_brain_${spent.error}` };
   const subject = subjectFor(userId);
   const day = dayKey(ts);
   let began = false;

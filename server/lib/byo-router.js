@@ -17,12 +17,14 @@ import { ollamaChat } from "./inference/ollama-client.js";
 import { providerChat, BYO_PROVIDERS } from "./byo-providers.js";
 import { decryptKey } from "./byo-crypto.js";
 import { KEY_OPTIONAL_PROVIDERS } from "./byo-compat-adapters.js";
-import { safeProviderError, byoLimitNotice } from "./byo-keys.js";
+import { safeProviderError, byoLimitNotice, ownKeyStoppedNotice } from "./byo-keys.js";
 import { consumeRateLimitToken, recordByoHealth } from "./byo-rate-limit.js";
 import { checkByoBudget, recordByoUsage } from "./byo-limits.js";
 import { platformProviderChat, platformProviderConfigured, platformSlotPinnedLocal } from "./platform-providers.js";
 import { freeCloudProviderChat } from "./free-cloud-router-extended.js";
 import { admitFreeBrainCall, recordFreeBrainTokens, refusalAsChatResult } from "./free-brain-budget.js";
+import { getOwnKeyMode, ownKeyProvider } from "./own-key.js";
+import { runAsAiCaller, withoutOwnKey } from "./ai-caller.js";
 
 /**
  * Look up an override row for a (user, slot).
@@ -90,7 +92,7 @@ export function getBrainMode(db, userId) {
  */
 export function resolveDispatchTarget(db, userId, slot) {
   const mode = getBrainMode(db, userId);
-  if (mode === "private") return "local";
+  if (mode === "private") return ownKeyProvider(db, userId, slot) ? "external" : "local";
   const override = userId ? getOverride(db, userId, slot) : null;
   if (override && override.provider && override.provider !== "concord_default" && override.provider !== "ollama") {
     return "external";
@@ -119,7 +121,11 @@ function touchOverride(db, userId, slot) {
  * and counted here, before the call; refused with a clear message when spent,
  * and never re-routed anywhere else. The background slots are not budgeted.
  */
-async function concordBrainChat({ db, userId, slot, messages, opts }, chat = ollamaChat) {
+function concordBrainChat(args, chat = ollamaChat) {
+  return runAsAiCaller({ userId: args.userId }, () => withoutOwnKey(() => _concordBrainChat(args, chat)));
+}
+
+async function _concordBrainChat({ db, userId, slot, messages, opts }, chat) {
   if (slot === "conscious") {
     const gate = admitFreeBrainCall(db, { userId });
     if (!gate.ok) return refusalAsChatResult(gate);
@@ -162,16 +168,13 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     };
   }
 
-  // Private Mode: this account's whole-account "no exceptions" guarantee.
-  // Skip BOTH the BYO override lookup and the platform-provider path
-  // entirely — never even ask whether one is configured — and go straight
-  // to local Ollama. This deliberately overrides a user's OWN BYO key too:
-  // Private is an account-wide privacy guarantee, not merely "no platform
-  // key." `brainMode` may be passed in by a caller that already resolved it
-  // (e.g. ctx.llm.chat, which has it on ctx.actor for free); otherwise it's
-  // looked up here.
+  // Private Mode never reaches the operator's platform or free-cloud
+  // providers. The person's own key is a separate choice (lib/own-key.js):
+  // used only when they switched it on. `brainMode` may be passed in by a
+  // caller that already resolved it; otherwise it's looked up here.
   const mode = brainMode || getBrainMode(db, userId);
-  if (mode === "private") {
+  const ownKeyMode = getOwnKeyMode(db, userId);
+  if (mode === "private" && !ownKeyProvider(db, userId, slot)) {
     const r = await concordBrainChat({ db, userId, slot, messages, opts });
     return { ...r, provider: "concord_default", model: r.model || "ollama" };
   }
@@ -258,6 +261,13 @@ async function _brainChatDispatch({ db, userId, slot, messages, opts = {}, brain
     // free conscious brain, which carries the daily cap: never to the
     // operator-paid platform providers or the shared free-cloud quota below.
     recordByoHealth(userId, slot, false, byoError);
+    if (ownKeyMode === "stop") {
+      return {
+        ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0,
+        provider: override.provider, model: override.model_id || override.provider,
+        error: byoError, limitNotice: ownKeyStoppedNotice(override.provider, byoError),
+      };
+    }
     const fb = await concordBrainChat({ db, userId, slot: "conscious", messages, opts });
     return {
       ...fb,
@@ -319,7 +329,7 @@ export async function plannerBrainChat({ db, userId, messages, opts = {}, brainM
   let mode = brainMode;
   try { if (!mode) mode = getBrainMode(db, userId); } catch { mode = null; }
   let override = null;
-  try { override = userId && mode !== "private" ? getOverride(db, userId, "conscious") : null; } catch { override = null; }
+  try { override = userId && (mode !== "private" || ownKeyProvider(db, userId, "conscious")) ? getOverride(db, userId, "conscious") : null; } catch { override = null; }
   const hasByo = !!(override && override.provider && override.provider !== "concord_default" && override.provider !== "ollama");
   if (hasByo || mode === "high_power") {
     const r = await chat({ db, userId, slot: "conscious", messages, opts, brainMode: mode });

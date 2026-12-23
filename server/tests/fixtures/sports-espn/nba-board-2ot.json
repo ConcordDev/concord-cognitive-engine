@@ -1,0 +1,359 @@
+{
+ "events": [
+  {
+   "id": "401909977",
+   "date": "2026-11-13T00:00Z",
+   "name": "Detroit Pistons at Washington Wizards",
+   "shortName": "DET @ WSH",
+   "status": {
+    "clock": 300.0,
+    "displayClock": "5:00",
+    "period": 6,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final/2OT",
+     "shortDetail": "Final/2OT",
+     "altDetail": "2OT"
+    }
+   },
+   "season": {
+    "year": 2027,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401909977",
+     "date": "2026-11-13T00:00Z",
+     "venue": {
+      "id": "1823",
+      "fullName": "Capital One Arena",
+      "address": {
+       "city": "Washington",
+       "state": "DC"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "27",
+       "homeAway": "home",
+       "winner": false,
+       "team": {
+        "id": "27",
+        "location": "Washington",
+        "name": "Wizards",
+        "abbreviation": "WSH",
+        "displayName": "Washington Wizards",
+        "shortDisplayName": "Wizards",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/wsh.png"
+       },
+       "score": "140",
+       "linescores": [
+        {
+         "value": 32.0,
+         "displayValue": "32",
+         "period": 1
+        },
+        {
+         "value": 29.0,
+         "displayValue": "29",
+         "period": 2
+        },
+        {
+         "value": 29.0,
+         "displayValue": "29",
+         "period": 3
+        },
+        {
+         "value": 31.0,
+         "displayValue": "31",
+         "period": 4
+        },
+        {
+         "value": 11.0,
+         "displayValue": "11",
+         "period": 5
+        },
+        {
+         "value": 8.0,
+         "displayValue": "8",
+         "period": 6
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "37",
+           "athlete": {
+            "id": "4277905",
+            "displayName": "Trae Young",
+            "shortName": "T. Young",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "15",
+           "athlete": {
+            "id": "6583",
+            "displayName": "Anthony Davis",
+            "shortName": "A. Davis",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "displayName": "Assists",
+         "shortDisplayName": "Ast",
+         "leaders": [
+          {
+           "displayValue": "14",
+           "athlete": {
+            "id": "4277905",
+            "displayName": "Trae Young",
+            "shortName": "T. Young",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "37 PTS, 14 AST",
+           "athlete": {
+            "id": "4277905",
+            "displayName": "Trae Young",
+            "shortName": "T. Young",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "3"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "4-9"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "2-3"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "2-6"
+        }
+       ]
+      },
+      {
+       "id": "8",
+       "homeAway": "away",
+       "winner": true,
+       "team": {
+        "id": "8",
+        "location": "Detroit",
+        "name": "Pistons",
+        "abbreviation": "DET",
+        "displayName": "Detroit Pistons",
+        "shortDisplayName": "Pistons",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/det.png"
+       },
+       "score": "144",
+       "linescores": [
+        {
+         "value": 33.0,
+         "displayValue": "33",
+         "period": 1
+        },
+        {
+         "value": 31.0,
+         "displayValue": "31",
+         "period": 2
+        },
+        {
+         "value": 30.0,
+         "displayValue": "30",
+         "period": 3
+        },
+        {
+         "value": 27.0,
+         "displayValue": "27",
+         "period": 4
+        },
+        {
+         "value": 11.0,
+         "displayValue": "11",
+         "period": 5
+        },
+        {
+         "value": 12.0,
+         "displayValue": "12",
+         "period": 6
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "52",
+           "athlete": {
+            "id": "4432166",
+            "displayName": "Cade Cunningham",
+            "shortName": "C. Cunningham",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "2"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "11",
+           "athlete": {
+            "id": "4684742",
+            "displayName": "Ausar Thompson",
+            "shortName": "A. Thompson",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "9"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "displayName": "Assists",
+         "shortDisplayName": "Ast",
+         "leaders": [
+          {
+           "displayValue": "11",
+           "athlete": {
+            "id": "4432166",
+            "displayName": "Cade Cunningham",
+            "shortName": "C. Cunningham",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "2"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "52 PTS, 11 AST",
+           "athlete": {
+            "id": "4432166",
+            "displayName": "Cade Cunningham",
+            "shortName": "C. Cunningham",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "2"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "8-3"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "3-2"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "5-1"
+        }
+       ]
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 300.0,
+      "displayClock": "5:00",
+      "period": 6,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final/2OT",
+       "shortDetail": "Final/2OT",
+       "altDetail": "2OT"
+      }
+     },
+     "broadcast": "",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

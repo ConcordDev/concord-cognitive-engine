@@ -10,9 +10,8 @@
  *  - Bring your own key: provider menu + key field. The key is saved
  *    through the existing per-user key store (byo_keys.set ->
  *    user_brain_overrides, encrypted at rest, previews only). Then the
- *    account is switched to the mode that uses it. If the server does not
- *    allow that switch for this account yet, the key stays saved and the
- *    user is told plainly that the shared brain runs until it is.
+ *    key is switched on (byo_keys.set_own_key_mode), with the shared brain
+ *    stepping in if it fails. If that switch fails, the user is told.
  *
  * The key is never logged, echoed or kept in state after a save.
  */
@@ -116,12 +115,16 @@ export function BrainChoice({ onComplete, continueLabel = 'Continue to Home' }: 
       return;
     }
     try {
-      await api.post('/api/auth/choose-brain-mode', { brainMode: 'high_power' });
-      onComplete();
+      const { data } = await api.post('/api/lens/run', { domain: 'byo_keys', name: 'set_own_key_mode', action: 'set_own_key_mode', input: { mode: 'allowance' } });
+      if (!data?.ok) throw new Error('not_saved');
     } catch {
-      setNotice("Your key is saved. Using your own key isn't switched on for new accounts yet, so you'll use the shared brain until it is.");
+      setNotice("Your key is saved, but it couldn't be switched on just now, so the shared brain will answer. You can switch it on in Settings.");
       setBusy(false);
+      return;
     }
+    // Records that the choice was made, so this step isn't shown again.
+    await api.post('/api/auth/choose-brain-mode', { brainMode: 'private' }).catch(() => {});
+    onComplete();
   };
 
   return (
@@ -167,7 +170,7 @@ export function BrainChoice({ onComplete, continueLabel = 'Continue to Home' }: 
               {choice === 'shared' && <Check size={14} strokeWidth={2.5} />}
             </div>
             <h2 className="text-base font-semibold text-white">Shared brain</h2>
-            <p className="text-sm text-gray-300">The AI Concord provides. Free, nothing to set up. For now it runs on a cloud model from an outside provider.</p>
+            <p className="text-sm text-gray-300">The AI Concord provides. Free with a daily amount, nothing to set up. For now it runs on a cloud model from an outside provider.</p>
           </button>
 
           <button
@@ -184,7 +187,7 @@ export function BrainChoice({ onComplete, continueLabel = 'Continue to Home' }: 
               {choice === 'byok' && <Check size={14} strokeWidth={2.5} />}
             </div>
             <h2 className="text-base font-semibold text-white">Bring your own key</h2>
-            <p className="text-sm text-gray-300">Use your own AI provider account.</p>
+            <p className="text-sm text-gray-300">Use your own AI provider account. It works everywhere on Concord, and the shared brain steps in if it fails.</p>
           </button>
         </div>
 

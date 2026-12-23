@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const button = readFileSync(join(root, "concord-frontend/components/common/AutoSourceButton.tsx"), "utf8");
-const workbench = readFileSync(join(root, "concord-frontend/components/research/ResearchWorkbench.tsx"), "utf8");
+const notes = readFileSync(join(root, "concord-frontend/components/research/desk/NotesDesk.tsx"), "utf8");
 
 test("the button calls the 9a lens actions and nothing upstream directly", () => {
   assert.match(button, /lensRun<[^>]*>\('research', 'auto-source',/);
@@ -29,10 +29,10 @@ test("the honest failure states are surfaced, not hidden", () => {
   assert.match(button, /Publish summary/);
 });
 
-test("the workbench mounts it only when search coverage is thin", () => {
-  assert.match(workbench, /import \{ AutoSourceButton \} from '@\/components\/common\/AutoSourceButton';/);
-  assert.match(workbench, /searched && hits\.length < 3/);
-  assert.match(workbench, /<AutoSourceButton key=\{query\} topic=\{query\} lensDomain="research" \/>/);
+test("Notes offers it only when nothing you wrote mentions the topic", () => {
+  assert.match(notes, /import \{ AutoSourceButton \} from '@\/components\/common\/AutoSourceButton';/);
+  assert.match(notes, /found\.isSuccess && !shown\.length \? /);
+  assert.match(notes, /<AutoSourceButton key=\{words\} topic=\{words\} lensDomain="research" \/>/);
 });
 
 test("the button reads auto-source-status up front and shows a clear disabled state while the server switch is off", () => {

@@ -82,7 +82,7 @@ export const RECIPES = [
       const steps = [step("columnBuckling", "engineering.columnBuckling", input, out)];
       if (out.error) return { error: out.error, steps };
       const checks = [
-        { name: "euler_valid", pass: out.slenderness == null || out.slenderness > 80, detail: out.slenderness == null ? "no area given: slenderness not checked" : `L/r = ${out.slenderness.toFixed(1)} (Euler needs a slender column; below ~80 inelastic buckling governs)` },
+        { name: "euler_valid", pass: out.slenderness != null && out.slenderness > 80, detail: out.slenderness == null ? "no area given: slenderness not checked" : `L/r = ${out.slenderness.toFixed(1)} (Euler needs a slender column; below ~80 inelastic buckling governs)` },
       ];
       if (out.factorOfSafety != null) checks.push({ name: "factor_of_safety", pass: out.factorOfSafety >= 1.67, detail: `FS ${out.factorOfSafety.toFixed(2)} vs 1.67 (AISC)` });
       return { steps, checks, result: { criticalLoadN: out.criticalLoadN, factorOfSafety: out.factorOfSafety, slenderness: out.slenderness ?? null, momentOfInertiaM4: out.momentOfInertiaM4, bucklingAxis: out.bucklingAxis ?? null } };

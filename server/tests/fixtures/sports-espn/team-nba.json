@@ -1,0 +1,197 @@
+{
+ "team": {
+  "id": "18",
+  "location": "New York",
+  "name": "Knicks",
+  "displayName": "New York Knicks",
+  "abbreviation": "NY",
+  "color": "1d428a",
+  "alternateColor": "f58426",
+  "logos": [
+   {
+    "alt": "",
+    "height": 500,
+    "href": "https://a.espncdn.com/i/teamlogos/nba/500/ny.png",
+    "rel": [
+     "full",
+     "default"
+    ],
+    "width": 500
+   }
+  ],
+  "record": {
+   "items": [
+    {
+     "description": "Overall Record",
+     "stats": [
+      {
+       "name": "OTLosses",
+       "value": 0.0
+      },
+      {
+       "name": "OTWins",
+       "value": 0.0
+      },
+      {
+       "name": "avgPointsAgainst",
+       "value": 106.586205
+      },
+      {
+       "name": "avgPointsFor",
+       "value": 109.034485
+      },
+      {
+       "name": "differential",
+       "value": 2.448279999999997
+      },
+      {
+       "name": "divisionWinPercent",
+       "value": 0.5
+      },
+      {
+       "name": "gamesBehind",
+       "value": 6.0
+      },
+      {
+       "name": "gamesPlayed",
+       "value": 29.0
+      },
+      {
+       "name": "leagueWinPercent",
+       "value": 0.44
+      },
+      {
+       "name": "losses",
+       "value": 14.0
+      },
+      {
+       "name": "playoffSeed",
+       "value": 7.0
+      },
+      {
+       "name": "pointDifferential",
+       "value": 71.0
+      },
+      {
+       "name": "points",
+       "value": 0.5
+      },
+      {
+       "name": "pointsAgainst",
+       "value": 3091.0
+      },
+      {
+       "name": "pointsFor",
+       "value": 3162.0
+      },
+      {
+       "name": "streak",
+       "value": -2.0
+      },
+      {
+       "name": "ties",
+       "value": 0.0
+      },
+      {
+       "name": "winPercent",
+       "value": 0.51724136
+      },
+      {
+       "name": "wins",
+       "value": 15.0
+      },
+      {
+       "name": "gamesAhead",
+       "value": 11.0
+      }
+     ],
+     "summary": "15-14",
+     "type": "total"
+    },
+    {
+     "description": "Home Record",
+     "stats": [
+      {
+       "name": "wins",
+       "value": 7.0
+      },
+      {
+       "name": "losses",
+       "value": 6.0
+      },
+      {
+       "name": "ties",
+       "value": 0.0
+      },
+      {
+       "name": "winPercent",
+       "value": 0.5384615384615384
+      },
+      {
+       "name": "OTLosses",
+       "value": 0.0
+      }
+     ],
+     "summary": "7-6",
+     "type": "home"
+    },
+    {
+     "description": "Away Record",
+     "stats": [
+      {
+       "name": "wins",
+       "value": 8.0
+      },
+      {
+       "name": "losses",
+       "value": 8.0
+      },
+      {
+       "name": "ties",
+       "value": 0.0
+      },
+      {
+       "name": "winPercent",
+       "value": 0.5
+      },
+      {
+       "name": "OTLosses",
+       "value": 0.0
+      }
+     ],
+     "summary": "8-8",
+     "type": "road"
+    }
+   ]
+  },
+  "groups": {
+   "id": "1",
+   "isConference": false,
+   "parent": {
+    "id": "5"
+   }
+  },
+  "standingSummary": "3rd in Atlantic Division",
+  "franchise": {
+   "venue": {
+    "fullName": "Madison Square Garden",
+    "address": {
+     "city": "New York",
+     "state": "NY"
+    },
+    "images": [
+     {
+      "alt": "",
+      "height": 1125,
+      "href": "https://a.espncdn.com/i/venues/nba/day/1830.jpg",
+      "rel": [
+       "full",
+       "day"
+      ],
+      "width": 2000
+     }
+    ]
+   }
+  }
+ }
+}
