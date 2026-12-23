@@ -150,7 +150,7 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
           aria-label={`Brain mode: ${label}`}
           title={
             isPrivate
-              ? 'Private — every response from Concord’s own brains; nothing leaves. Tap to switch to High Power.'
+              ? 'Private — replies come only from Concord’s shared AI, which runs at an outside provider for now. Tap to switch to High Power.'
               : isHighPower
               ? 'High Power — messages may go to Google/Mistral/Groq. Tap to switch back to Private.'
               : 'Brain mode could not be read. Tap to set Private.'
@@ -247,11 +247,11 @@ export function BrainModePanel({ onModeChange, compact = false }: Props = {}) {
               </span>
             )}
           </div>
-          <div className="text-xs font-medium text-zinc-100">Private — local only</div>
+          <div className="text-xs font-medium text-zinc-100">Private — Concord&apos;s shared AI</div>
           <p className="mt-1 text-[11px] text-zinc-400 leading-snug">
-            Every response comes from Concord&apos;s own brains running on our hardware. Nothing you
-            do here ever reaches an outside AI provider. No exceptions — this overrides any BYO key
-            you have configured below.
+            For now, Concord&apos;s AI runs on a cloud model from an outside provider. What you send to
+            the AI, and any saved work it uses, goes to that provider. Everything else you do
+            on the site does not. This overrides any key you have added below.
           </p>
         </button>
 

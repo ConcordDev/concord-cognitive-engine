@@ -411,14 +411,18 @@ describe("fitness.club-* + challenge-*", () => {
       name: "Private miles", metric: "distance", target: 100,
       startDate: daysAgoISO(5), endDate: daysAgoISO(-25),
     }).result.challenge;
-    call("activity-create", ctxA, { type: "run", distanceKm: 30, durationSec: 9000, date: daysAgoISO(1) });
+    call("activity-create", ctxA, { type: "run", distanceKm: 731.25, durationSec: 9000, date: daysAgoISO(1) });
     const list = call("challenge-list", ctxB, {});
     const row = list.result.challenges.find((c) => c.id === ch.id);
     assert.ok(row);
     assert.equal(row.joined, false);
     assert.equal(row.leaderboard.length, 0);
     assert.equal(row.myProgress.value, 0);
-    assert.equal(JSON.stringify(row).includes("30"), false);
+    // A total no id or date can contain by chance; "30" turned up in random ids.
+    assert.equal(JSON.stringify(row).includes("731.25"), false);
+    // The person who logged it does see it, so the check above can fail.
+    const own = call("challenge-list", ctxA, {}).result.challenges.find((c) => c.id === ch.id);
+    assert.ok(JSON.stringify(own).includes("731.25"));
   });
 
   it("challenge rejects bad metric", () => {
