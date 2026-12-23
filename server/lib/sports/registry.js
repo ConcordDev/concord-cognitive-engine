@@ -16,6 +16,7 @@
 import * as basketball from "./basketball.js";
 import * as baseball from "./baseball.js";
 import * as football from "./football.js";
+import * as hockey from "./hockey.js";
 
 const SPORTS = new Map();
 
@@ -61,8 +62,8 @@ registerSport({
   leagues: [{ id: "mlb", name: "MLB", path: "baseball/mlb" }],
 });
 registerSport({
-  id: "hockey", name: "Hockey",
-  leagues: [{ id: "nhl", name: "NHL", path: "hockey/nhl" }],
+  id: "hockey", name: "Hockey", experience: "full", module: hockey,
+  leagues: [{ id: "nhl", name: "NHL", path: "hockey/nhl", periods: 3 }],
 });
 registerSport({
   id: "soccer", name: "Soccer",

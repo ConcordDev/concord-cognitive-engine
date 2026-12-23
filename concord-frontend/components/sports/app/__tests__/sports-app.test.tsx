@@ -25,6 +25,7 @@ import { BasketballGame } from '../sports/basketball/BasketballGame';
 import { BaseballBoard } from '../sports/baseball/BaseballBoard';
 import { BaseballGame } from '../sports/baseball/BaseballGame';
 import { SimpleBoard } from '../sports/simple/SimpleBoard';
+import { SimpleRow } from '../sports/simple/SimpleRow';
 import { Bases } from '../sports/baseball/BaseballRow';
 import { sportById } from '../sports/registry';
 import type { Board, Follow } from '../types';
@@ -134,8 +135,9 @@ describe('baseball', () => {
 describe('a sport whose own pages aren’t built yet', () => {
   it('shows real scores without a link to a game page that doesn’t exist', async () => {
     const b = board('nba-board-final', 'nba');
-    replies['sport-board'] = () => ok({ ...b, sport: 'hockey', league: 'nhl', events: b.events.map((e) => ({ ...e, sport: 'hockey', league: 'nhl', detail: null })) });
-    show(<SimpleBoard sport={sportById('hockey')!} league="nhl" date={null} />);
+    const lacrosse = { ...sportById('hockey')!, id: 'lacrosse', name: 'Lacrosse', leagues: [{ id: 'pll', name: 'PLL' }], Row: SimpleRow, Board: SimpleBoard, Game: undefined };
+    replies['sport-board'] = () => ok({ ...b, sport: 'lacrosse', league: 'pll', events: b.events.map((e) => ({ ...e, sport: 'lacrosse', league: 'pll', detail: null })) });
+    show(<SimpleBoard sport={lacrosse} league="pll" date={null} />);
     expect(await screen.findByText('96')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /game page/ })).toBeNull();
   });

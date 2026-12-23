@@ -208,6 +208,9 @@ a.sb-side { position: relative; z-index: 1; } a.sb-side:hover .sb-team { text-de
 .sb-scored { color: var(--lk-text) !important; font-weight: 500; }
 .sb-scored > .sb-num:last-child { font-weight: 700; }
 @container sb (max-width: 36rem) { .sb-plays li { grid-template-columns: 4.8rem minmax(0, 1fr) auto; } .sb-plays li > :nth-child(2) { display: none; } }
+.sb-tag { display: inline-block; padding: 0 .45rem; border-radius: 3px; background: var(--lk-surface-raised); box-shadow: inset 0 0 0 1px var(--lk-line); font-size: .875rem; font-weight: 500; white-space: nowrap; }
+/* Lists where whose it was is the point: the team stays on a phone. */
+@container sb (max-width: 36rem) { .sb-plays-team li { grid-template-columns: 4.4rem 2.3rem minmax(0, 1fr) auto; } .sb-plays-team li > :nth-child(2) { display: inline; } }
 .sb-drive { border-bottom: 1px solid color-mix(in srgb, var(--lk-line) 75%, transparent); }
 .sb-drive summary { display: flex; flex-wrap: wrap; align-items: center; column-gap: .9rem; min-height: 44px; padding: .4rem .25rem; cursor: pointer; }
 .sb-drive summary::before { content: '›'; font-size: 1.3rem; line-height: 1; color: var(--lk-text-muted); transition: transform .16s var(--sb-ease); }
