@@ -878,11 +878,11 @@ export function createInitiativeEngine(db) {
    * @param {string} initiativeId
    * @returns {object} { id, status, readAt }
    */
-  function markRead(initiativeId) {
+  function markRead(initiativeId, onlyFor) {
     if (!initiativeId) throw new ValidationError("initiativeId is required");
 
     const row = stmts().getInitiative.get(initiativeId);
-    if (!row) throw new NotFoundError("Initiative", initiativeId);
+    if (!row || (onlyFor && row.user_id !== onlyFor)) throw new NotFoundError("Initiative", initiativeId);
 
     if (!["pending", "delivered"].includes(row.status)) {
       throw new ValidationError(`Cannot mark as read: initiative is in status ${row.status}`);
@@ -907,11 +907,11 @@ export function createInitiativeEngine(db) {
    * @param {string} initiativeId
    * @returns {object} { id, status, respondedAt }
    */
-  function markResponded(initiativeId) {
+  function markResponded(initiativeId, onlyFor) {
     if (!initiativeId) throw new ValidationError("initiativeId is required");
 
     const row = stmts().getInitiative.get(initiativeId);
-    if (!row) throw new NotFoundError("Initiative", initiativeId);
+    if (!row || (onlyFor && row.user_id !== onlyFor)) throw new NotFoundError("Initiative", initiativeId);
 
     if (!["pending", "delivered", "read"].includes(row.status)) {
       throw new ValidationError(`Cannot mark as responded: initiative is in status ${row.status}`);
@@ -946,11 +946,11 @@ export function createInitiativeEngine(db) {
    * @param {string} initiativeId
    * @returns {object} { id, status, dismissedAt, backoff }
    */
-  function dismissInitiative(initiativeId) {
+  function dismissInitiative(initiativeId, onlyFor) {
     if (!initiativeId) throw new ValidationError("initiativeId is required");
 
     const row = stmts().getInitiative.get(initiativeId);
-    if (!row) throw new NotFoundError("Initiative", initiativeId);
+    if (!row || (onlyFor && row.user_id !== onlyFor)) throw new NotFoundError("Initiative", initiativeId);
 
     if (["dismissed", "responded", "expired"].includes(row.status)) {
       throw new ValidationError(`Cannot dismiss initiative in status: ${row.status}`);
@@ -1576,4 +1576,19 @@ export function createInitiativeEngine(db) {
     STATUS_VALUES,
     CHANNELS,
   };
+}
+
+// The one way a "Concord reached out" message goes live. It is private to one
+// person: without an owner it is not sent at all, and the emit always carries
+// that owner, so it reaches only their devices and never the public timeline.
+
+/** @param {object} initiative what createInitiative returned (the id lets the app show, dismiss and dedupe it) */
+export function announceInitiative(initiative, emit = globalThis.realtimeEmit) {
+  const { id, userId, message } = initiative || {};
+  if (!id || !userId || !message || typeof emit !== "function") return false;
+  try {
+    const { triggerType, priority, score, status, channel, metadata, createdAt } = initiative;
+    emit("initiative:new", { id, triggerType, message, priority, score, status, channel, metadata, createdAt }, { userId });
+    return true;
+  } catch { return false; } // it is stored either way, and shows when they next open chat
 }

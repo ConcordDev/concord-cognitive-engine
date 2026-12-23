@@ -43,7 +43,7 @@ test("Living chat — the pulse (initiative cycle)", async (t) => {
     const r = runInitiativeCycle({ db, engine: eng });
     assert.equal(r.fired, 1, "the lit felt state earned an outreach");
     assert.equal(eng.calls.created[0].triggerType, "reflective_followup");
-    assert.match(eng.calls.created[0].message, /turning over|sitting with/i);
+    assert.match(eng.calls.created[0].message, /last conversation went well/i);
   });
 
   await t.test("an unsurfaced morning brief surfaces (path to the surface)", () => {

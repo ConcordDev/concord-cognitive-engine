@@ -11204,7 +11204,7 @@ function realtimeEmit(event, payload, { sessionId = "", orgId = "", userId = "",
   // Fallback: native WebSocket broadcast
   if (typeof globalThis.realtimeEmitNative === "function") {
     try {
-      globalThis.realtimeEmitNative(event, enrichedPayload);
+      globalThis.realtimeEmitNative(event, enrichedPayload, { userId, sessionId, orgId });
       return { ok: true, seq: enrichedPayload._seq, transport: "native-ws" };
     } catch (_e) { logger.debug('server', 'silent catch', { error: _e?.message }); }
   }
@@ -13169,6 +13169,7 @@ async function tryInitNativeWebSockets(server) {
     for (const [cid, c] of REALTIME.clients.entries()) {
       try {
         if (!c?.ws || c.ws.readyState !== 1) continue;
+        if (opts.userId && c.userId !== opts.userId) continue; // private: this transport knows no one's name, so nobody gets it
         if (opts.sessionId && c.sessionId && c.sessionId !== opts.sessionId) continue;
         if (opts.orgId && c.orgId && c.orgId !== opts.orgId) continue;
 
@@ -35139,7 +35140,7 @@ import { runInitiativeCycle } from "./emergent/initiative-cycle.js";
 registerHeartbeat("initiative-cycle", {
   frequency: 40,
   scope: "global",
-  handler: () => runInitiativeCycle({ db: STATE?.db || globalThis._concordDB, io: STATE?.io || globalThis.__concordIO }),
+  handler: () => runInitiativeCycle({ db: STATE?.db || globalThis._concordDB, emit: realtimeEmit }),
 });
 
 // Suggestion-only project continuation nudge (human-owned projects, mig 378) —
@@ -35150,7 +35151,7 @@ import { runProjectContinuationCycle } from "./emergent/project-continuation-cyc
 registerHeartbeat("project-continuation-cycle", {
   frequency: 40,
   scope: "global",
-  handler: () => runProjectContinuationCycle({ db: STATE?.db || globalThis._concordDB, io: STATE?.io || globalThis.__concordIO }),
+  handler: () => runProjectContinuationCycle({ db: STATE?.db || globalThis._concordDB, emit: realtimeEmit }),
 });
 
 import { mountMcpServer, unreachableTools } from "./lib/mcp-server-host.js";
@@ -42691,10 +42692,11 @@ function startHeartbeat() {
         if (trigger.should_trigger && trigger.wants.length > 0) {
           const topWant = trigger.wants[0];
           enqueueMessage(STATE, {
-            content: `I've been exploring ${topWant.domain} and found something interesting about ${topWant.description || topWant.domain}.`,
+            // A want is only curiosity. Nothing has been found yet, so ask instead of claiming a find.
+            content: `I'm curious about ${topWant.description || topWant.domain}. Is there anything there you'd like me to look into?`,
             reason: `High-intensity ${topWant.type} want (${topWant.intensity.toFixed(2)}) in ${topWant.domain}`,
             urgency: topWant.intensity > 0.8 ? "medium" : "low",
-            message_type: topWant.type === "curiosity" ? "question" : "statement",
+            message_type: "question",
             want_id: topWant.id,
           });
         }
@@ -45258,6 +45260,7 @@ import createDisputeRouter from "./routes/disputes.js";
 import registerLegalRoutes from "./routes/legal.js";
 import registerRepairEnhancedRoutes from "./routes/repair-enhanced.js";
 import registerInitiativeRoutes from "./routes/initiative.js";
+import { announceInitiative } from "./lib/initiative-engine.js";
 import createTransparencyRouter from "./routes/transparency.js";
 import registerBackupRoutes from "./routes/backup.js";
 import { createBackupScheduler } from "./lib/backup-scheduler.js";
@@ -45325,29 +45328,24 @@ if (db) {
                     ? `You have ${pendingArtifacts.length} draft${pendingArtifacts.length > 1 ? "s" : ""} waiting. Want to pick up where you left off?`
                     : null;
                 } else if (triggerType === "reflective_followup") {
-                  const lastTopic = lastMsg?.content?.slice(0, 100);
-                  message = lastTopic
-                    ? `Had another thought about what we were discussing. Want to hear it?`
-                    : null;
+                  message = lastMsg?.content ? "We left our last conversation open. Want to pick it back up?" : null;
                 } else if (triggerType === "substrate_discovery") {
                   const recentDtus = Array.from(STATE.dtus.values())
                     .filter(d => d.ownerId === userId && Date.now() - new Date(d.createdAt || 0).getTime() < 86400000)
                     .length;
                   message = recentDtus > 0
-                    ? `I noticed some connections between your recent DTUs. Want me to map them out?`
+                    ? `You saved ${recentDtus} ${recentDtus === 1 ? "note" : "notes"} in the last day. Want me to look for connections?`
                     : null;
                 }
 
                 if (message) {
-                  _initEngine.createInitiative(userId, triggerType, message, {
+                  const made = _initEngine.createInitiative(userId, triggerType, message, {
                     priority: evalResult.suggestedPriority,
                     channel: "inApp",
                   });
 
                   // Push to frontend via WebSocket
-                  if (typeof realtimeEmit === "function") {
-                    realtimeEmit("initiative:new", { userId, triggerType, message, score: evalResult.score });
-                  }
+                  announceInitiative(made, realtimeEmit);
                 }
               }
             } catch (_e) {
