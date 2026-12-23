@@ -1,3 +1,4 @@
+import { PUBLIC_INFO } from "../../lib/chat/public-info.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateAndRepair } from "../../lib/cockpit/validate-repair.js";
@@ -60,7 +61,7 @@ test("enum violation reports allowed values", () => {
   const r = validateAndRepair({ tool: "get_live_data", args: { kind: "stocks" } }, ctx());
   assert.equal(r.ok, false);
   assert.equal(r.errors[0].code, "enum");
-  assert.deepEqual(r.errors[0].allowed, ["compound", "fx"]);
+  assert.deepEqual(r.errors[0].allowed, ["compound", "fx", ...Object.keys(PUBLIC_INFO)]);
 });
 test("negative control: an already-valid call is untouched", () => {
   const r = validateAndRepair({ tool: "create_dtu", args: { title: "A" } }, ctx());

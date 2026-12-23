@@ -23,6 +23,9 @@ import {
   femaDisastersKey, restCountriesKey, sunriseSunsetKey, npmSearchKey,
 } from "../lib/public-data-sources.js";
 
+import { getLiveData } from "../lib/chat/live-data.js";
+import { publicInfoCatalogue } from "../lib/chat/public-info.js";
+
 const bad = (error) => ({ ok: false, status: 400, error });
 
 function out(r, attribution) {
@@ -39,6 +42,13 @@ export default function registerPublicLookupActions(registerLensAction) {
       return out(await read(p), attribution);
     });
   };
+
+  // The free public info Kay uses, for apps and agents: same list, limits, cache and credits.
+  registerLensAction("public-lookup", "public-info-kinds", () => ({ ok: true, result: { kinds: publicInfoCatalogue() } }));
+  registerLensAction("public-lookup", "public-info", async (ctx, _artifact, params = {}) => {
+    const { tool: _tool, ok, error, kinds, ...rest } = await getLiveData(ctx, params && typeof params === "object" ? params : {});
+    return ok ? { ok: true, result: rest } : { ok: false, error, ...(kinds ? { kinds } : {}) };
+  });
 
   def("wiki-summary", (p) => !!wikiSummaryKey(p.lang, p.title), (p) => getWikiSummary(p.lang, p.title), LOOKUP_ATTRIBUTION.wikipedia);
   def("wiki-search", (p) => !!wikiSearchKey(p.lang, p.q), (p) => getWikiSearch(p.lang, p.q), LOOKUP_ATTRIBUTION.wikipedia);
