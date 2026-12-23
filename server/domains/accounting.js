@@ -830,19 +830,19 @@ export default function registerAccountingActions(registerLensAction) {
     if (r.ok) { original.reversedBy = r.entry.id; original.status = "reversed"; }
     return r;
   }
-  function dbSettings(s, userId) {
+  // Currency/tax start UNSET. The book never assumes USD, GBP, VAT or any
+  // locale: the user states them in Books, or amounts render plain.
+  const dbUnset = () => ({ currency: null, taxLabel: null, bookName: null, details: null });
+  /** Read the settings. Looking never writes; use dbSettingsToEdit to change them. */
+  function dbSettings(s, userId) { return s.daybookSettings?.get(userId) || dbUnset(); }
+  function dbSettingsToEdit(s, userId) {
     if (!s.daybookSettings) s.daybookSettings = new Map();
-    if (!s.daybookSettings.has(userId)) {
-      // Currency/tax start UNSET. The book never assumes USD, GBP, VAT or
-      // any locale — the user states them in Books, or amounts render plain.
-      s.daybookSettings.set(userId, { currency: null, taxLabel: null, bookName: null, details: null });
-    }
+    if (!s.daybookSettings.has(userId)) s.daybookSettings.set(userId, dbUnset());
     return s.daybookSettings.get(userId);
   }
   function dbLockedThrough(s, userId) {
-    if (!s.periods) s.periods = new Map();
     let max = null;
-    for (const per of ensureList(s.periods, userId)) {
+    for (const per of s.periods?.get(userId) || []) {
       if (per.status === "closed" && (!max || per.throughDate > max)) max = per.throughDate;
     }
     return max;
@@ -3849,7 +3849,7 @@ Output the single best account code:`;
     if (!/^[A-Z]{3}$/.test(code)) return { ok: false, error: "base must be a 3-letter ISO currency code" };
     const cs = getCurrencyState(s, userId);
     cs.base = code;
-    dbSettings(s, userId).currency = code;
+    dbSettingsToEdit(s, userId).currency = code;
     saveAccountingState();
     return { ok: true, result: { base: cs.base } };
   });
@@ -4655,7 +4655,7 @@ Output the single best account code:`;
   registerLensAction("accounting", "book-settings-set", (ctx, _a, params = {}) => {
     const s = getAccountingState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = actId(ctx);
-    const settings = dbSettings(s, userId);
+    const settings = dbSettingsToEdit(s, userId);
     if (params.currency !== undefined) {
       if (params.currency === null || params.currency === "") settings.currency = null;
       else {
