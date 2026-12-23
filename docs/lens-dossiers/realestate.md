@@ -91,3 +91,35 @@ Sibling specs from earlier passes ride the sweep record.
   lens's richest calculators are its least discoverable surface.
   No visual decisions recorded here — look and feel are the
   founder's.
+
+
+## 8. Estate Agent Window (approved 2026-12-22, Tier 2 build)
+Rooms Places · Listings · Viewings · Offers · Documents in one tab strip,
+dark bottle-green shopfront mullions, cream cards with brass clips, slate
+ink, coral sole action (Book a viewing / Confirm in Calendar). Money off:
+transactions not open, no prices surfaced (window macros strip legacy price
+fields; place-record/import never store a price), offers are recorded
+drafts with no amount and `sent:false` (external submission/outcome only as
+a user-recorded fact with source+date), Wallet payments not open.
+One recorded viewing state: requested → Calendar `events-create` confirm →
+booked with event id; confirm failure leaves the request unbooked; cancel
+recorded (Calendar event removal stays the user's, and the UI says so).
+Counts reconcile by recorded area, showing X of Y with search/filter/sort;
+stale = source/check older than a stated 30 days; freshness only from
+recorded source/check timestamps. Photos/floor plans only from recorded
+URLs, honest missing states otherwise. Documents gathered/missing name
+their listing; presence only from document records, contents unverified.
+Import dedupes by source ref/address+source and reports rejected rows.
+Honesty fixes: AVM requires a stated $/sqft basis, estimate-only/not an
+appraisal, no invented rent; pre-approval arithmetic is estimate-only with
+no lender decision, no assumed rate, no invented expiry; closing timeline
+needs a stated contract date and labels template offsets; agent rating and
+message delivery are never invented (recorded-only, delivered:false);
+dashboard unread count is null (read state untracked); search parser drops
+the school-proxy tag. Unsurfaced: valuation/comps/yield/mortgage-approval
+tools, agent messaging, neighbourhood demographics, in-world trading,
+old search/comps/desk/world panels (unmounted, do not rewire while money
+is off). Earth link opens the environment lens; address handoff is not
+wired on this base and the UI says so. Product Standard classification:
+real workspace over user records; not ready until merge/deploy plus an
+independent live second walk (desktop + true 390px).

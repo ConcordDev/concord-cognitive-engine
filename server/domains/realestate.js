@@ -41,6 +41,8 @@ export default function registerRealEstateActions(registerLensAction) {
     return {
       ok: true,
       result: {
+        estimateOnly: true,
+        assumptions: params.vacancyRate == null && artifact.data?.vacancyRate == null ? ["Vacancy 5% assumed — state vacancyRate to use your figure"] : [],
         monthly: { grossRent: rent, effectiveRent: Math.round(effectiveRent), expenses, mortgage, cashFlow: Math.round(monthlyCashFlow) },
         annual: { cashFlow: Math.round(annualCashFlow) },
         positive: monthlyCashFlow > 0,
@@ -49,11 +51,14 @@ export default function registerRealEstateActions(registerLensAction) {
   });
 
   registerLensAction("realestate", "closingTimeline", (ctx, artifact, params) => {
-    const contractDate = artifact.data?.contractDate || params.contractDate || new Date().toISOString().split('T')[0];
+    const contractDate = artifact.data?.contractDate || params.contractDate || null;
+    if (!contractDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(contractDate).slice(0, 10))) {
+      return { ok: false, error: "contractDate required — template dates are counted from a date you state, never assumed to be today" };
+    }
     const base = new Date(contractDate);
     const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r.toISOString().split('T')[0]; };
     const timeline = [
-      { milestone: 'Contract Executed', date: contractDate, status: 'completed' },
+      { milestone: 'Contract Executed', date: contractDate, status: 'recorded' },
       { milestone: 'Earnest Money Due', date: addDays(base, 3), status: 'pending' },
       { milestone: 'Home Inspection', date: addDays(base, 10), status: 'pending' },
       { milestone: 'Inspection Response', date: addDays(base, 14), status: 'pending' },
@@ -64,7 +69,7 @@ export default function registerRealEstateActions(registerLensAction) {
       { milestone: 'Final Walkthrough', date: addDays(base, 29), status: 'pending' },
       { milestone: 'Closing', date: addDays(base, 30), status: 'pending' },
     ];
-    return { ok: true, result: { timeline, totalDays: 30 } };
+    return { ok: true, result: { timeline, totalDays: 30, estimateOnly: true, note: "Template offsets from your stated contract date — not a lender, title, or legal commitment. Milestone status is yours to record." } };
   });
 
   registerLensAction("realestate", "vacancyReport", (ctx, artifact, params) => {
@@ -256,6 +261,12 @@ export default function registerRealEstateActions(registerLensAction) {
         maxLoanAmount: Math.round(maxLoan * 100) / 100,
         maxHomePrice: Math.round(maxHomePrice * 100) / 100,
         band,
+        estimateOnly: true,
+        assumptions: [
+          ...(params.rate == null ? ["Rate 7% assumed — state rate to use your quoted rate"] : []),
+          "25% of the housing payment assumed for taxes/insurance/PMI",
+          "28/36 ratios are a rule of thumb, not a lender decision or pre-approval",
+        ],
         formula: "28% front-end / 36% back-end DTI",
       },
     };
@@ -305,9 +316,17 @@ export default function registerRealEstateActions(registerLensAction) {
         monthlyBuyTotal: Math.round(monthlyBuy),
         monthlyRent: rent,
         chartPoints: points,
+        estimateOnly: true,
+        assumptions: [
+          ...(params.rate == null ? ["Rate 7% assumed — state rate to use your quoted rate"] : []),
+          ...(params.appreciation == null ? ["Appreciation 3%/yr assumed"] : []),
+          ...(params.rentInflation == null ? ["Rent inflation 3%/yr assumed"] : []),
+          "Taxes/insurance/maintenance approximated at 1.8% of price per year",
+          "Past-style arithmetic on stated assumptions — not a prediction or advice",
+        ],
         verdict: breakEvenYear
-          ? `Buying wins after ${breakEvenYear} years.`
-          : `Renting wins over the ${horizonYears}-year horizon.`,
+          ? `On these assumptions, buying breaks even after ${breakEvenYear} years.`
+          : `On these assumptions, renting costs less over the ${horizonYears}-year horizon.`,
       },
     };
     } catch (e) { return handlerFailure(e); }
@@ -539,6 +558,15 @@ export default function registerRealEstateActions(registerLensAction) {
       lat: boundedNum(params.lat, { min: -90, max: 90 }, null),
       lng: boundedNum(params.lng, { min: -180, max: 180 }, null),
       imageUrl: String(params.imageUrl || ""),
+      floorPlanUrl: /^https?:\/\//i.test(String(params.floorPlanUrl || "")) || String(params.floorPlanUrl || "").startsWith("data:image/") ? String(params.floorPlanUrl) : "",
+      area: String(params.area || params.city || ""),
+      sourceType: params.sourceType === "imported" ? "imported" : "recorded",
+      sourceName: String(params.sourceName || ""),
+      sourceDate: reIsoDate(params.sourceDate),
+      sourceRef: String(params.sourceRef || ""),
+      viewingOpen: params.viewingOpen === true,
+      updatedAt: new Date().toISOString(),
+      lastCheckedAt: null,
       priceHistory: Array.isArray(params.priceHistory) ? params.priceHistory : [{ date: new Date().toISOString().slice(0, 10), price, kind: "listed" }],
       createdAt: new Date().toISOString(),
     };
@@ -619,6 +647,7 @@ export default function registerRealEstateActions(registerLensAction) {
     const favIds = ensureREBucket(s, "favourites", userId);
     const idx = favIds.indexOf(id);
     if (idx >= 0) { favIds.splice(idx, 1); saveREState(); return { ok: true, result: { id, favourited: false } }; }
+    if (!ensureREBucket(s, "listings", userId).some(l => l.id === id)) return { ok: false, error: "place not found in your records" };
     favIds.push(id); saveREState();
     return { ok: true, result: { id, favourited: true } };
   });
@@ -669,14 +698,15 @@ export default function registerRealEstateActions(registerLensAction) {
     const sqft = Math.max(0, Number(params.sqft) || 0);
     const beds = Math.max(0, Number(params.beds) || 0);
     const baths = Math.max(0, Number(params.baths) || 0);
-    const yearBuilt = Number(params.yearBuilt) || 1990;
+    const yearBuilt = Number(params.yearBuilt) || null;
     const lotSqft = Math.max(0, Number(params.lotSqft) || 0);
-    const zipMedian = Math.max(0, Number(params.zipMedianPpsf) || 240);
-    const condition = ["excellent", "good", "fair", "poor"].includes(params.condition) ? params.condition : "good";
+    const zipMedian = Math.max(0, Number(params.zipMedianPpsf) || 0);
+    const condition = ["excellent", "good", "fair", "poor"].includes(params.condition) ? params.condition : null;
     if (sqft <= 0) return { ok: false, error: "sqft must be > 0" };
-    const conditionMult = { excellent: 1.10, good: 1.00, fair: 0.90, poor: 0.78 }[condition];
-    const ageYears = Math.max(0, new Date().getFullYear() - yearBuilt);
-    const ageDepreciation = Math.max(0.7, 1 - ageYears * 0.004);
+    if (zipMedian <= 0) return { ok: false, error: "zipMedianPpsf required — state the $/sqft basis and its source; no market figure is assumed" };
+    const conditionMult = condition ? { excellent: 1.10, good: 1.00, fair: 0.90, poor: 0.78 }[condition] : 1;
+    const ageYears = yearBuilt ? Math.max(0, new Date().getFullYear() - yearBuilt) : null;
+    const ageDepreciation = ageYears == null ? 1 : Math.max(0.7, 1 - ageYears * 0.004);
     const bedBathBoost = 1 + (beds * 0.01) + (baths * 0.015);
     const lotPremium = lotSqft > 0 ? Math.min(0.10, lotSqft / 100000) : 0;
     const baseValue = sqft * zipMedian * conditionMult * ageDepreciation * bedBathBoost * (1 + lotPremium);
@@ -687,7 +717,8 @@ export default function registerRealEstateActions(registerLensAction) {
     // printed "±2%" over a ±8% range — the label overstated the
     // precision 4× on a figure people act on. 0.08 is the truth.
     const errorPct = 0.08;
-    const monthlyRent = Math.round(baseValue * 0.005);
+    const rentYieldPct = Number(params.rentYieldPct);
+    const monthlyRent = Number.isFinite(rentYieldPct) && rentYieldPct > 0 ? Math.round(baseValue * rentYieldPct / 100 / 12) : null;
     return {
       ok: true,
       result: {
@@ -697,9 +728,18 @@ export default function registerRealEstateActions(registerLensAction) {
         confidenceErrorPct: errorPct,
         pricePerSqft: Math.round(baseValue / sqft),
         rentEstimate: monthlyRent,
+        estimateOnly: true,
+        notAppraisal: true,
+        assumptions: [
+          `$/sqft basis ${zipMedian} as stated by the caller${params.zipMedianSource ? ` (source: ${String(params.zipMedianSource).slice(0, 120)})` : " — source not stated"}`,
+          ...(condition ? [`Condition "${condition}" multiplier ${conditionMult}`] : ["Condition not stated — no condition adjustment"]),
+          ...(yearBuilt ? [`Age adjustment from year built ${yearBuilt}`] : ["Year built not stated — no age adjustment"]),
+          ...(monthlyRent == null ? ["No rent figure — state rentYieldPct (%/yr) to estimate one"] : [`Rent at stated ${rentYieldPct}%/yr yield`]),
+          "Arithmetic on stated inputs, not an appraisal, valuation, or advice",
+        ],
         inputs: { sqft, beds, baths, yearBuilt, lotSqft, condition, zipMedianPpsf: zipMedian },
         factors: { conditionMult, ageDepreciation: Math.round(ageDepreciation * 100) / 100, bedBathBoost: Math.round(bedBathBoost * 100) / 100, lotPremium: Math.round(lotPremium * 100) / 100 },
-        notes: "Deterministic AVM. Replace zipMedianPpsf with live market data for production accuracy.",
+        notes: "Estimate from stated inputs only. Not an appraisal or a market valuation.",
       },
     };
   });
@@ -1046,7 +1086,6 @@ export default function registerRealEstateActions(registerLensAction) {
     if (/garage/.test(query)) tags.push("garage");
     if (/yard|backyard/.test(query)) tags.push("yard");
     if (/walkable|walk\s*score/.test(query)) tags.push("walkable");
-    if (/good\s*schools?/.test(query)) tags.push("good_schools");
     return {
       ok: true,
       result: { filters, tags, query, parsedFieldCount: Object.keys(filters).length + tags.length },
@@ -1095,8 +1134,8 @@ export default function registerRealEstateActions(registerLensAction) {
       brokerage: String(params.brokerage || ""),
       phone: String(params.phone || ""),
       email: String(params.email || ""),
-      rating: Math.max(0, Math.min(5, Number(params.rating) || 5)),
-      reviewCount: Math.max(0, Math.floor(finiteOrNull(params.reviewCount) ?? 0)),
+      rating: params.rating == null || params.rating === "" ? null : Math.max(0, Math.min(5, Number(params.rating) || 0)),
+      reviewCount: params.reviewCount == null || params.reviewCount === "" ? null : Math.max(0, Math.floor(finiteOrNull(params.reviewCount) ?? 0)),
       addedAt: new Date().toISOString(),
     };
     ensureREBucket(s, "agents", userId).push(agent);
@@ -1113,6 +1152,9 @@ export default function registerRealEstateActions(registerLensAction) {
     const msg = {
       id: uidRE("msg"), agentId, text,
       from: "user",
+      delivered: false,
+      recordedOnly: true,
+      note: "Recorded in Concord only — nothing was sent to the agent.",
       timestamp: new Date().toISOString(),
       listingId: params.listingId ? String(params.listingId) : null,
     };
@@ -1223,7 +1265,8 @@ export default function registerRealEstateActions(registerLensAction) {
         favouriteCount: favIds.length,
         upcomingTourCount: tours.filter(t => t.status === "requested").length,
         savedSearchCount: searches.length,
-        unreadMessageCount: messages.length,
+        unreadMessageCount: null,
+        recordedMessageCount: messages.length,
         medianListPrice: medianPrice,
       },
     };
@@ -1448,8 +1491,10 @@ export default function registerRealEstateActions(registerLensAction) {
     const creditScore = Math.max(300, Math.min(850, Number(params.creditScore) || 0));
     if (!Number.isFinite(annualIncome) || annualIncome <= 0) return { ok: false, error: "annualIncome must be > 0" };
     if (creditScore < 300) return { ok: false, error: "creditScore required (300-850)" };
-    // 28/36 DTI estimate at the lender's quoted rate (default 7%).
-    const rate = lender.quotedRate > 0 ? lender.quotedRate : 7;
+    // 28/36 DTI arithmetic at the lender's stated quoted rate. No rate
+    // is assumed, and the result is an estimate — never a lender decision.
+    if (!(lender.quotedRate > 0)) return { ok: false, error: "lender quotedRate required — no interest rate is assumed" };
+    const rate = lender.quotedRate;
     const monthlyGross = annualIncome / 12;
     const maxPITI = Math.min(monthlyGross * 0.28, monthlyGross * 0.36 - monthlyDebts);
     const piEquivalent = Math.max(0, maxPITI * 0.75);
@@ -1458,15 +1503,12 @@ export default function registerRealEstateActions(registerLensAction) {
     const maxLoan = r === 0 ? piEquivalent * n
       : piEquivalent * (Math.pow(1 + r, n) - 1) / (r * Math.pow(1 + r, n));
     const maxHomePrice = maxLoan + downPayment;
-    // Decision: credit tier + positive borrowing power.
-    let status, tier;
+    let tier;
     if (creditScore >= 740) tier = "excellent";
     else if (creditScore >= 670) tier = "good";
     else if (creditScore >= 580) tier = "fair";
     else tier = "poor";
-    if (maxLoan <= 0) status = "declined";
-    else if (creditScore >= 620) status = "approved";
-    else status = "conditional";
+    const status = "estimate_only";
     const preapproval = {
       id: uidRE("preapp"),
       lenderId, lenderName: lender.name,
@@ -1477,8 +1519,12 @@ export default function registerRealEstateActions(registerLensAction) {
       maxHomePrice: Math.round(maxHomePrice),
       maxMonthlyPayment: Math.round(maxPITI),
       status,
+      isPreapproval: false,
+      decision: null,
+      estimateOnly: true,
+      assumptions: ["28/36 DTI rule of thumb", "25% of housing payment assumed for taxes/insurance/PMI", `Rate ${rate}% as recorded for this lender`, "Not a pre-approval, approval, or lender decision — only a lender can decide"],
       requestedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10),
+      expiresAt: null,
     };
     ensureREBucket(s, "preapprovals", userId).push(preapproval);
     saveREState();
@@ -1671,6 +1717,379 @@ export default function registerRealEstateActions(registerLensAction) {
     lead.status = status;
     saveREState();
     return { ok: true, result: { lead } };
+  });
+
+  // ── Estate Agent Window (approved look 2026-12-22, Tier 2) ──────
+  // Money is OFF: no prices are surfaced by these macros, no offer is
+  // sent, nothing is bought or paid. Places/viewings/offers/documents
+  // are the user's records. A viewing is "booked" only after the
+  // Calendar events-create macro confirms; before that it is a request.
+  const RE_STALE_DAYS = 30;
+  const RE_DOC_KINDS = ["survey", "floor_plan", "photo", "ownership_record", "id", "proof_of_funds", "energy_certificate", "other"];
+  function reNumOrNull(v, min, max) {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < min || n > max) return undefined;
+    return n;
+  }
+  function reSafeUrl(v) {
+    const u = String(v || "").trim();
+    if (!u) return "";
+    return /^https?:\/\//i.test(u) || u.startsWith("data:image/") ? u.slice(0, 2000) : null;
+  }
+  function rePlaceView(l, docs, nowMs) {
+    const myDocs = docs.filter(d => d.listingId === l.id);
+    const basis = l.sourceType === "imported" ? (l.sourceDate || l.createdAt) : (l.lastCheckedAt || l.updatedAt || l.createdAt);
+    const basisMs = basis ? Date.parse(basis) : NaN;
+    const stale = Number.isFinite(basisMs) ? (nowMs - basisMs) > RE_STALE_DAYS * 86400000 : false;
+    const photos = Array.isArray(l.photos) ? l.photos : [];
+    return {
+      id: l.id,
+      title: l.title || "",
+      address: l.address || "",
+      area: l.area || l.city || "",
+      city: l.city || "",
+      region: l.state || "",
+      postalCode: l.zip || "",
+      beds: l.beds > 0 ? l.beds : null,
+      baths: l.baths > 0 ? l.baths : null,
+      sqft: l.sqft > 0 ? l.sqft : null,
+      lotSqft: l.lotSqft > 0 ? l.lotSqft : null,
+      yearBuilt: l.yearBuilt || null,
+      kind: l.kind && l.kind !== "single_family" ? l.kind : (l.kindRecorded ? l.kind : (l.kind || "")),
+      description: l.description || "",
+      lat: Number.isFinite(l.lat) ? l.lat : null,
+      lng: Number.isFinite(l.lng) ? l.lng : null,
+      status: l.status || "",
+      viewingOpen: l.viewingOpen === true || l.status === "for_sale",
+      sourceType: l.sourceType === "imported" ? "imported" : "recorded",
+      sourceLabel: l.sourceType === "imported" ? "Imported listing" : "Recorded by you",
+      sourceName: l.sourceName || "",
+      sourceDate: l.sourceDate || null,
+      sourceRef: l.sourceRef || "",
+      createdAt: l.createdAt || null,
+      updatedAt: l.updatedAt || l.createdAt || null,
+      lastCheckedAt: l.lastCheckedAt || null,
+      stale,
+      staleBasis: Number.isFinite(basisMs) ? new Date(basisMs).toISOString().slice(0, 10) : null,
+      photoUrl: l.imageUrl || photos[0]?.url || "",
+      photos: photos.map(ph => ({ id: ph.id, url: ph.url, caption: ph.caption || "", room: ph.room || "", addedAt: ph.addedAt || null })),
+      floorPlanUrl: l.floorPlanUrl || "",
+      openHouse: reOpenHouse(l.openHouse),
+      documentCount: myDocs.length,
+      documentsMissing: myDocs.length === 0,
+    };
+  }
+  function reWindow(s, userId) {
+    const listings = ensureREBucket(s, "listings", userId);
+    const docs = ensureREBucket(s, "reDocuments", userId);
+    const nowMs = Date.now();
+    const places = listings.map(l => rePlaceView(l, docs, nowMs));
+    const byAreaMap = new Map();
+    for (const p of places) {
+      const area = p.area || "Area not recorded";
+      byAreaMap.set(area, (byAreaMap.get(area) || 0) + 1);
+    }
+    const byArea = [...byAreaMap.entries()].map(([area, count]) => ({ area, count })).sort((a, b) => b.count - a.count || a.area.localeCompare(b.area));
+    const titleOf = (id) => places.find(p => p.id === id)?.title || places.find(p => p.id === id)?.address || "Place not recorded";
+    const viewings = ensureREBucket(s, "tours", userId)
+      .filter(t => t.windowViewing === true || listings.some(l => l.id === t.listingId))
+      .map(t => ({
+        id: t.id, listingId: t.listingId, listingTitle: titleOf(t.listingId),
+        date: t.date, time: t.time || null, kind: t.kind || "in_person",
+        status: t.status === "booked" ? "booked" : t.status === "cancelled" ? "cancelled" : "requested",
+        calendarEventId: t.calendarEventId || null,
+        requestedAt: t.requestedAt || null, notes: t.notes || "",
+      }))
+      .sort((a, b) => `${a.date} ${a.time || ""}`.localeCompare(`${b.date} ${b.time || ""}`));
+    const offers = ensureREBucket(s, "reOffers", userId).map(o => ({
+      id: o.id, listingId: o.listingId, listingTitle: titleOf(o.listingId),
+      status: o.status, sent: false, checklist: o.checklist || [],
+      externalSource: o.externalSource || null, externalDate: o.externalDate || null,
+      notes: o.notes || "", createdAt: o.createdAt, updatedAt: o.updatedAt,
+    })).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const documents = docs.map(d => ({
+      id: d.id, listingId: d.listingId, listingTitle: titleOf(d.listingId),
+      title: d.title, kind: d.kind, source: d.source, url: d.url || "",
+      recordedAt: d.recordedAt,
+    })).sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)));
+    const documentsMissing = places.filter(p => p.documentsMissing)
+      .map(p => ({ listingId: p.id, listingTitle: p.title || p.address }));
+    return {
+      places, total: places.length, byArea, staleAfterDays: RE_STALE_DAYS,
+      viewings, offers, documents, documentsMissing,
+      favouriteIds: [...ensureREBucket(s, "favourites", userId)],
+      countsBasis: "Counts are your recorded places, grouped by the area on each record. Prices are not shown — transactions are not open.",
+    };
+  }
+
+  registerLensAction("realestate", "window-list", (ctx, _a, _p = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    return { ok: true, result: reWindow(s, reActor(ctx)) };
+  });
+
+  registerLensAction("realestate", "place-record", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const listings = ensureREBucket(s, "listings", userId);
+    const existing = params.id ? listings.find(l => l.id === String(params.id)) : null;
+    if (params.id && !existing) return { ok: false, error: "place not found in your records" };
+    const address = String(params.address ?? existing?.address ?? "").trim();
+    if (!address) return { ok: false, error: "address required — a place record needs the address as you recorded it" };
+    const beds = reNumOrNull(params.beds === undefined ? existing?.beds : params.beds, 0, 100);
+    const baths = reNumOrNull(params.baths === undefined ? existing?.baths : params.baths, 0, 100);
+    const sqft = reNumOrNull(params.sqft === undefined ? existing?.sqft : params.sqft, 0, 10000000);
+    const lotSqft = reNumOrNull(params.lotSqft === undefined ? existing?.lotSqft : params.lotSqft, 0, 100000000);
+    const yearBuilt = reNumOrNull(params.yearBuilt === undefined ? existing?.yearBuilt : params.yearBuilt, 1000, 3000);
+    const lat = reNumOrNull(params.lat === undefined ? existing?.lat : params.lat, -90, 90);
+    const lng = reNumOrNull(params.lng === undefined ? existing?.lng : params.lng, -180, 180);
+    if ([beds, baths, sqft, lotSqft, yearBuilt, lat, lng].some(v => v === undefined)) {
+      return { ok: false, error: "beds/baths/area/year/coordinates must be numbers in range, or left blank when not recorded" };
+    }
+    const photoUrl = params.photoUrl == null ? (existing?.imageUrl || "") : reSafeUrl(params.photoUrl);
+    const floorPlanUrl = params.floorPlanUrl == null ? (existing?.floorPlanUrl || "") : reSafeUrl(params.floorPlanUrl);
+    if (photoUrl === null || floorPlanUrl === null) return { ok: false, error: "photo/floor-plan must be an http(s) URL or data:image you recorded" };
+    const sourceType = params.sourceType === "imported" || existing?.sourceType === "imported" && params.sourceType == null ? "imported" : "recorded";
+    const now = new Date().toISOString();
+    const rec = existing || { id: uidRE("lst"), createdAt: now, photos: [], priceHistory: [] };
+    Object.assign(rec, {
+      title: String(params.title ?? existing?.title ?? "").trim().slice(0, 200),
+      address: address.slice(0, 300),
+      area: String(params.area ?? existing?.area ?? params.city ?? existing?.city ?? "").trim().slice(0, 120),
+      city: String(params.city ?? existing?.city ?? "").trim().slice(0, 120),
+      state: String(params.region ?? params.state ?? existing?.state ?? "").trim().slice(0, 120),
+      zip: String(params.postalCode ?? params.zip ?? existing?.zip ?? "").trim().slice(0, 40),
+      beds: beds ?? 0, baths: baths ?? 0, sqft: sqft ?? 0, lotSqft: lotSqft ?? 0,
+      yearBuilt: yearBuilt == null ? null : Math.floor(yearBuilt),
+      kind: String(params.kind ?? existing?.kind ?? "").trim().slice(0, 80),
+      kindRecorded: Boolean(String(params.kind ?? existing?.kind ?? "").trim()),
+      description: String(params.description ?? existing?.description ?? "").slice(0, 2000),
+      lat, lng,
+      imageUrl: photoUrl, floorPlanUrl,
+      viewingOpen: params.viewingOpen == null ? existing?.viewingOpen === true : params.viewingOpen === true,
+      status: existing?.status || "",
+      sourceType,
+      sourceName: String(params.sourceName ?? existing?.sourceName ?? "").trim().slice(0, 160),
+      sourceDate: params.sourceDate == null ? (existing?.sourceDate || null) : reIsoDate(params.sourceDate),
+      sourceRef: String(params.sourceRef ?? existing?.sourceRef ?? "").trim().slice(0, 160),
+      openHouse: params.openHouse == null ? (existing?.openHouse || null) : reOpenHouse(params.openHouse),
+      updatedAt: now,
+      lastCheckedAt: params.markChecked === true ? now : (existing?.lastCheckedAt || null),
+    });
+    // Money off: a price sent to this macro is never stored or surfaced.
+    delete rec.price;
+    if (!existing) listings.push(rec);
+    saveREState();
+    const docs = ensureREBucket(s, "reDocuments", userId);
+    return { ok: true, result: { place: rePlaceView(rec, docs, Date.now()) } };
+  });
+
+  registerLensAction("realestate", "place-delete", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const listings = ensureREBucket(s, "listings", userId);
+    const idx = listings.findIndex(l => l.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "place not found in your records" };
+    const [removed] = listings.splice(idx, 1);
+    const favs = ensureREBucket(s, "favourites", userId);
+    const fi = favs.indexOf(removed.id); if (fi >= 0) favs.splice(fi, 1);
+    saveREState();
+    return { ok: true, result: { id: removed.id, deleted: true, note: "Record removed. Viewings/offers/documents that named it keep their recorded title history in their own records." } };
+  });
+
+  registerLensAction("realestate", "places-import", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const rows = Array.isArray(params.rows) ? params.rows.slice(0, 500) : null;
+    if (!rows) return { ok: false, error: "rows[] required" };
+    const sourceName = String(params.sourceName || "").trim().slice(0, 160);
+    if (!sourceName) return { ok: false, error: "sourceName required — imported listings name where they came from" };
+    const listings = ensureREBucket(s, "listings", userId);
+    let added = 0, deduped = 0;
+    const rejected = [];
+    rows.forEach((row, i) => {
+      const address = String(row?.address || "").trim();
+      if (!address) { rejected.push({ row: i + 1, reason: "address missing" }); return; }
+      const sourceRef = String(row?.sourceRef || "").trim();
+      const dupe = listings.some(l => (sourceRef && l.sourceRef === sourceRef && l.sourceName === sourceName)
+        || (!sourceRef && l.address?.toLowerCase() === address.toLowerCase() && l.sourceName === sourceName));
+      if (dupe) { deduped += 1; return; }
+      const beds = reNumOrNull(row?.beds, 0, 100);
+      const baths = reNumOrNull(row?.baths, 0, 100);
+      const sqft = reNumOrNull(row?.sqft, 0, 10000000);
+      if ([beds, baths, sqft].some(v => v === undefined)) { rejected.push({ row: i + 1, reason: "beds/baths/area not a number in range" }); return; }
+      const now = new Date().toISOString();
+      listings.push({
+        id: uidRE("lst"), createdAt: now, updatedAt: now, photos: [], priceHistory: [],
+        title: String(row?.title || "").trim().slice(0, 200), address: address.slice(0, 300),
+        area: String(row?.area || row?.city || "").trim().slice(0, 120),
+        city: String(row?.city || "").trim().slice(0, 120),
+        state: String(row?.region || row?.state || "").trim().slice(0, 120),
+        zip: String(row?.postalCode || row?.zip || "").trim().slice(0, 40),
+        beds: beds ?? 0, baths: baths ?? 0, sqft: sqft ?? 0, lotSqft: 0, yearBuilt: null,
+        kind: String(row?.kind || "").trim().slice(0, 80), kindRecorded: Boolean(String(row?.kind || "").trim()),
+        description: String(row?.description || "").slice(0, 2000), lat: null, lng: null,
+        imageUrl: reSafeUrl(row?.photoUrl) || "", floorPlanUrl: "",
+        viewingOpen: row?.viewingOpen === true, status: "",
+        sourceType: "imported", sourceName,
+        sourceDate: reIsoDate(row?.sourceDate) || now.slice(0, 10),
+        sourceRef: sourceRef.slice(0, 160), lastCheckedAt: null, openHouse: null,
+      });
+      added += 1;
+    });
+    saveREState();
+    return { ok: true, result: { added, deduped, rejected, sourceName, note: "Imported rows are records from the named source. Prices in import rows are not stored or shown — transactions are not open." } };
+  });
+
+  registerLensAction("realestate", "viewing-request", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const listing = findListing(s, userId, String(params.listingId || ""));
+    if (!listing) return { ok: false, error: "place not found in your records" };
+    const date = reIsoDate(params.date);
+    if (!date) return { ok: false, error: "a real viewing date (YYYY-MM-DD) is required" };
+    const time = String(params.time || "").trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { ok: false, error: "a viewing time (HH:MM) is required — none is assumed" };
+    if (date < new Date().toISOString().slice(0, 10)) return { ok: false, error: "viewing date is in the past" };
+    const tours = ensureREBucket(s, "tours", userId);
+    const dupe = tours.some(t => t.listingId === listing.id && t.date === date && t.time === time && t.status !== "cancelled");
+    if (dupe) return { ok: false, error: "a viewing for this place at that date and time is already recorded" };
+    const tour = {
+      id: uidRE("tour"), listingId: listing.id, date, time,
+      kind: ["in_person", "video", "self_tour"].includes(params.kind) ? params.kind : "in_person",
+      status: "requested", calendarEventId: null, windowViewing: true,
+      requestedAt: new Date().toISOString(), notes: String(params.notes || "").slice(0, 500),
+    };
+    tours.push(tour);
+    saveREState();
+    return { ok: true, result: { viewing: { ...tour, listingTitle: listing.title || listing.address }, note: "Requested only — nothing is booked until you confirm in Calendar." } };
+  });
+
+  registerLensAction("realestate", "viewing-confirm", async (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const tour = ensureREBucket(s, "tours", userId).find(t => t.id === String(params.id || ""));
+    if (!tour) return { ok: false, error: "viewing not found in your records" };
+    const listing = findListing(s, userId, tour.listingId);
+    const view = () => ({ ...tour, listingTitle: listing?.title || listing?.address || "Place not recorded" });
+    if (tour.status === "cancelled") return { ok: false, error: "this viewing was cancelled — request a new one" };
+    if (tour.status === "booked" && tour.calendarEventId) {
+      return { ok: true, result: { viewing: view(), alreadyBooked: true } };
+    }
+    const start = `${tour.date}T${tour.time || "12:00"}:00`;
+    const eventInput = {
+      title: `Viewing — ${listing?.title || listing?.address || "recorded place"}`,
+      start, location: listing?.address || "",
+      description: "Real Estate viewing confirmed from the Estate Agent Window. Recorded viewing; Concord did not contact the seller or agent.",
+    };
+    // calendar.events-create is a lens action (LENS_ACTIONS), not a
+    // runMacro macro — calling ctx.macro.run throws "macro not found"
+    // (walk-caught). Try an injected macro runner first (tests), then
+    // the lens-action registry, same pattern as domains/code.js.
+    let res = null;
+    const run = ctx?.macro?.run;
+    if (typeof run === "function") {
+      try { res = await run("calendar", "events-create", eventInput); }
+      catch (e) { if (!/macro (domain )?not found/.test(String(e?.message || e))) res = { ok: false, error: String(e?.message || e) }; }
+    }
+    if (!res) {
+      const handler = (ctx?.lensActions || globalThis.__concordLensActions)?.get?.("calendar.events-create");
+      if (typeof handler !== "function") return { ok: false, error: "Calendar is unavailable here, so the viewing stays a request — nothing is booked." };
+      try { res = await handler(ctx, { id: null, domain: "calendar", title: "", data: {}, meta: {} }, eventInput); }
+      catch (e) { res = { ok: false, error: String(e?.message || e) }; }
+    }
+    const eventId = res?.result?.event?.id || res?.event?.id || null;
+    if (!res?.ok || !eventId) return { ok: false, error: res?.error || "Calendar did not confirm, so the viewing stays a request — nothing is booked." };
+    tour.status = "booked";
+    tour.calendarEventId = eventId;
+    tour.confirmedAt = new Date().toISOString();
+    saveREState();
+    return { ok: true, result: { viewing: view() } };
+  });
+
+  registerLensAction("realestate", "viewing-cancel", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const tour = ensureREBucket(s, "tours", userId).find(t => t.id === String(params.id || ""));
+    if (!tour) return { ok: false, error: "viewing not found in your records" };
+    tour.status = "cancelled";
+    tour.cancelledAt = new Date().toISOString();
+    saveREState();
+    const listing = findListing(s, userId, tour.listingId);
+    return { ok: true, result: { viewing: { ...tour, listingTitle: listing?.title || listing?.address || "Place not recorded" }, note: tour.calendarEventId ? "Viewing record cancelled here. The Calendar event is still on your Calendar — remove it there if you no longer want it." : "Viewing request cancelled." } };
+  });
+
+  registerLensAction("realestate", "offer-record", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const offers = ensureREBucket(s, "reOffers", userId);
+    const existing = params.id ? offers.find(o => o.id === String(params.id)) : null;
+    if (params.id && !existing) return { ok: false, error: "offer record not found" };
+    const listingId = String(params.listingId || existing?.listingId || "");
+    const listing = findListing(s, userId, listingId);
+    if (!listing) return { ok: false, error: "place not found in your records" };
+    const status = ["draft_recorded", "waiting_for_documents", "submitted_recorded", "outcome_recorded"].includes(params.status)
+      ? params.status : (existing?.status || "draft_recorded");
+    const externalSource = String(params.externalSource ?? existing?.externalSource ?? "").trim().slice(0, 200);
+    const externalDate = params.externalDate == null ? (existing?.externalDate || null) : reIsoDate(params.externalDate);
+    if ((status === "submitted_recorded" || status === "outcome_recorded") && (!externalSource || !externalDate)) {
+      return { ok: false, error: "recording an external submission/outcome needs its source and date — Concord sends nothing, so the record must say where the fact came from" };
+    }
+    const checklist = Array.isArray(params.checklist)
+      ? params.checklist.map(x => String(x).slice(0, 120)).filter(Boolean).slice(0, 20)
+      : (existing?.checklist || []);
+    const now = new Date().toISOString();
+    const offer = existing || { id: uidRE("offer"), createdAt: now };
+    Object.assign(offer, {
+      listingId, status, sent: false, checklist,
+      externalSource: externalSource || null, externalDate,
+      notes: String(params.notes ?? existing?.notes ?? "").slice(0, 1000),
+      updatedAt: now,
+    });
+    delete offer.amount;
+    if (!existing) offers.push(offer);
+    saveREState();
+    return { ok: true, result: { offer: { ...offer, listingTitle: listing.title || listing.address }, note: "Offer draft recorded here only. Nothing is sent or paid, and no amount is stored while transactions are closed." } };
+  });
+
+  registerLensAction("realestate", "offer-delete", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const offers = ensureREBucket(s, "reOffers", reActor(ctx));
+    const idx = offers.findIndex(o => o.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "offer record not found" };
+    offers.splice(idx, 1);
+    saveREState();
+    return { ok: true, result: { deleted: true } };
+  });
+
+  registerLensAction("realestate", "document-record", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = reActor(ctx);
+    const listing = findListing(s, userId, String(params.listingId || ""));
+    if (!listing) return { ok: false, error: "place not found in your records — a document record names its listing" };
+    const title = String(params.title || "").trim();
+    if (!title) return { ok: false, error: "document title required" };
+    const url = reSafeUrl(params.url);
+    if (url === null) return { ok: false, error: "document link must be an http(s) URL you recorded" };
+    const doc = {
+      id: uidRE("redoc"), listingId: listing.id, title: title.slice(0, 200),
+      kind: RE_DOC_KINDS.includes(params.kind) ? params.kind : "other",
+      source: ["On your computer", "Imported listing", "Recorded by you", "Link you recorded"].includes(params.source) ? params.source : "Recorded by you",
+      url, recordedAt: new Date().toISOString(),
+    };
+    ensureREBucket(s, "reDocuments", userId).push(doc);
+    saveREState();
+    return { ok: true, result: { document: { ...doc, listingTitle: listing.title || listing.address }, note: "Document record only — Concord has not verified the document or its contents." } };
+  });
+
+  registerLensAction("realestate", "document-delete", (ctx, _a, params = {}) => {
+    const s = getREState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const docs = ensureREBucket(s, "reDocuments", reActor(ctx));
+    const idx = docs.findIndex(d => d.id === String(params.id || ""));
+    if (idx < 0) return { ok: false, error: "document record not found" };
+    docs.splice(idx, 1);
+    saveREState();
+    return { ok: true, result: { deleted: true } };
   });
 
   // feed — ingest real median home-value data by US state from the
