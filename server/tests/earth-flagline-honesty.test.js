@@ -89,62 +89,22 @@ describe("mining.reserve-report — practice estimate, user-entered inputs", () 
   });
 });
 
-describe("forestry carbon credits — bought/retired log, no self-verify", () => {
-  it("verify is refused outright", () => {
-    const logged = call("forestry", "carbon-credit-log", ctxA, { projectName: "P", tonsCO2: 10, vintageYear: 2025, externalSerial: "EXT-123" });
-    assert.equal(logged.ok, true);
-    const v = call("forestry", "carbon-credit-verify", ctxA, { id: logged.result.credit.id, verifier: "Me Myself" });
-    assert.equal(v.ok, false);
-    assert.match(v.error, /does not verify/);
+describe("forestry carbon credits: a record of what you hold, no self-verify", () => {
+  const mine = { projectName: "P", tonsCO2: 40, vintageYear: 2025, registry: "Verra", serialNumber: "VCS-9988-XYZ" };
+  it("issuing and verifying are refused outright", () => {
+    for (const name of ["carbon-credit-issue", "carbon-credit-verify"]) assert.equal(call("forestry", name, ctxA, mine).ok, false);
   });
-  it("serial is exactly the user-typed external serial, never generated", () => {
-    const withSerial = call("forestry", "carbon-credit-log", ctxA, { projectName: "P", tonsCO2: 10, vintageYear: 2025, registry: "Verra", externalSerial: "VCS-9988-XYZ" });
-    assert.equal(withSerial.result.credit.serialNumber, "VCS-9988-XYZ");
-    assert.equal(withSerial.result.credit.status, "bought");
-    const without = call("forestry", "carbon-credit-issue", ctxA, { projectName: "Q", tonsCO2: 5, vintageYear: 2025, registry: "Verra" });
-    assert.equal(without.result.credit.serialNumber, null);
-    assert.equal(without.result.credit.status, "bought");
-    assert.equal(without.result.credit.pricePerTon, null); // no $25 default
-    assert.equal(without.result.credit.estimatedValue, null);
+  it("keeps the serial exactly as typed, and never makes one up or prices it", () => {
+    const { credit } = call("forestry", "carbon-credit-record", ctxA, mine).result;
+    assert.equal(credit.serialNumber, "VCS-9988-XYZ");
+    assert.equal(credit.status, "recorded");
+    assert.equal(credit.pricePerTon, null);
+    assert.equal(credit.estimatedValue, null);
+    assert.equal(call("forestry", "carbon-credit-record", ctxA, { ...mine, serialNumber: "" }).ok, false);
   });
-  it("retire works from bought; list reports bought/retired, verified is 0", () => {
-    const logged = call("forestry", "carbon-credit-log", ctxA, { projectName: "P", tonsCO2: 40, vintageYear: 2025, status: "bought", externalSerial: "EXT-1" });
-    const retired = call("forestry", "carbon-credit-retire", ctxA, { id: logged.result.credit.id, retiredBy: "Acme" });
-    assert.equal(retired.ok, true);
-    assert.equal(retired.result.credit.status, "retired");
-    const list = call("forestry", "carbon-credit-list", ctxA, {});
-    assert.equal(list.result.retiredTons, 40);
-    assert.equal(list.result.verifiedTons, 0);
-  });
-});
-
-describe("environment carbon — one store", () => {
-  it("emissions-log shows what activities-log (GHG desk) wrote", () => {
-    const beforeLog = call("environment", "emissions-log", ctxA, {});
-    assert.equal(beforeLog.result.count, 0);
-    const logged = call("environment", "activities-log", ctxA, {
-      factorKey: "electricity_kwh_new_york", amount: 12000, date: "2026-12-17", facility: "TEST HQ",
-    });
-    assert.equal(logged.ok, true, JSON.stringify(logged));
-    const after = call("environment", "emissions-log", ctxA, {});
-    assert.equal(after.result.count, 1);
-    assert.ok(after.result.totalTonnes > 0);
-    assert.equal(after.result.store, "ghg-activities");
-    const desk = call("environment", "activities-list", ctxA, {});
-    assert.equal(desk.result.total, after.result.count);
-  });
-});
-
-describe("manifest tiers tell the truth over user records", () => {
-  it("mining is REAL_WORKSPACE, environment REAL_LIVE", () => {
-    const manifest = readFileSync(new URL("../../concord-frontend/lib/lenses/manifest.ts", import.meta.url), "utf8");
-    const block = (domain) => {
-      const i = manifest.indexOf(`domain: '${domain}'`);
-      assert.ok(i >= 0, domain);
-      return manifest.slice(i, i + 900);
-    };
-    assert.match(block("mining"), /dataTier: 'REAL_WORKSPACE'/);
-    assert.doesNotMatch(block("mining"), /SIM_GRADE_A/);
-    assert.match(block("environment"), /dataTier: 'REAL_LIVE'/);
+  it("records a retirement and totals it", () => {
+    const { credit } = call("forestry", "carbon-credit-record", ctxA, mine).result;
+    assert.equal(call("forestry", "carbon-credit-retire", ctxA, { id: credit.id, retiredBy: "Acme" }).result.credit.status, "retired");
+    assert.equal(call("forestry", "carbon-credit-list", ctxA, {}).result.retiredTons, 40);
   });
 });

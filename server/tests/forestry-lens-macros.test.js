@@ -63,7 +63,7 @@ const STATE_MACROS = [
   "cruise-plot-add", "cruise-plot-list", "cruise-plot-delete", "cruise-summary",
   "pest-report", "pest-list", "pest-schedule-treatment", "pest-complete-treatment",
   "replant-project-create", "replant-list", "replant-update-status", "replant-survival-survey",
-  "carbon-credit-issue", "carbon-credit-log", "carbon-credit-verify", "carbon-credit-retire", "carbon-credit-list",
+  "carbon-credit-issue", "carbon-credit-verify", "carbon-credit-retire", "carbon-credit-list",
 ];
 const EXTERNAL = ["inciweb-active-fires", "nifc-fire-perimeters", "feed"];
 
@@ -470,38 +470,52 @@ describe("forestry STATE substrate — replanting (ReplantingPanel)", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-describe("forestry STATE substrate — carbon-credit bought/retired log (CarbonCreditPanel)", () => {
-  it("log bought → verify refused → retire; serial only as typed", () => {
-    const i = call("carbon-credit-log", ctxA, { projectName: "Reforest A", tonsCO2: 1000, vintageYear: 2025, pricePerTon: 30, registry: "Verra", externalSerial: "VCS-EXT-1000" });
+describe("forestry STATE substrate — carbon credits, record-only (CarbonCreditPanel)", () => {
+  // Rewritten 2026-12-23 (Carbon Ice Core honesty): the old lifecycle
+  // was self-issued → self-verified with a Concord-generated serial.
+  // Concord is not a registry: issue/verify refuse, and a credit is a
+  // user-typed registry record ("recorded by you, not checked") whose
+  // serial is exactly what the user entered.
+  it("issue + verify refuse; record → self-review → retire keeps the user-typed serial", () => {
+    assert.equal(call("carbon-credit-issue", ctxA, { projectName: "Reforest A", tonsCO2: 1000, vintageYear: 2025 }).ok, false);
+    assert.equal(call("carbon-credit-verify", ctxA, { id: "x", verifier: "SCS Global" }).ok, false);
+    // No serial typed → no record; Concord never generates one.
+    assert.equal(call("carbon-credit-record", ctxA, { projectName: "Reforest A", tonsCO2: 1000, vintageYear: 2025, registry: "Verra" }).ok, false);
+
+    const i = call("carbon-credit-record", ctxA, { projectName: "Reforest A", tonsCO2: 1000, vintageYear: 2025, pricePerTon: 30, registry: "Verra", serialNumber: "VCU-TEST-123" });
     assert.equal(i.ok, true);
     const id = i.result.credit.id;
-    assert.equal(i.result.credit.estimatedValue, 30000); // 1000 × 30, price user-entered
-    assert.equal(i.result.credit.status, "bought");
-    assert.equal(i.result.credit.serialNumber, "VCS-EXT-1000");
+    assert.equal(i.result.credit.estimatedValue, 30000); // 1000 × 30, from the price the user entered
+    assert.equal(i.result.credit.status, "recorded");
+    assert.equal(i.result.credit.serialNumber, "VCU-TEST-123");
+    assert.equal(i.result.credit.checkedByConcord, false);
 
-    const v = call("carbon-credit-verify", ctxA, { id, verifier: "SCS Global" });
-    assert.equal(v.ok, false);
-    assert.match(v.error, /does not verify/);
+    const sr = call("carbon-credit-self-review", ctxA, { id, note: "matched registry email" });
+    assert.equal(sr.ok, true);
+    assert.equal(sr.result.credit.status, "recorded"); // self-review is not verification
 
     const r = call("carbon-credit-retire", ctxA, { id, retiredBy: "Acme Offsets" });
     assert.equal(r.ok, true);
     assert.equal(r.result.credit.status, "retired");
+    assert.equal(call("carbon-credit-retire", ctxA, { id }).ok, false); // no double retire
 
     const list = call("carbon-credit-list", ctxA, {});
     assert.equal(list.result.count, 1);
     assert.equal(list.result.retiredTons, 1000);
-    assert.equal(list.result.verifiedTons, 0);
+    assert.equal("verifiedTons" in list.result, false);
     assert.ok(Number.isFinite(list.result.totalValue));
   });
 
-  it("validation: issue rejects empty name, non-positive tons, out-of-range vintage", () => {
-    assert.equal(call("carbon-credit-issue", ctxA, { projectName: "" , tonsCO2: 10 }).ok, false);
-    assert.equal(call("carbon-credit-issue", ctxA, { projectName: "X", tonsCO2: 0 }).ok, false);
-    assert.equal(call("carbon-credit-issue", ctxA, { projectName: "X", tonsCO2: 10, vintageYear: 1980 }).ok, false);
+  it("validation: record rejects empty name, non-positive tons, out-of-range vintage, missing registry", () => {
+    const base = { projectName: "X", tonsCO2: 10, vintageYear: 2025, registry: "Verra", serialNumber: "S-1" };
+    assert.equal(call("carbon-credit-record", ctxA, { ...base, projectName: "" }).ok, false);
+    assert.equal(call("carbon-credit-record", ctxA, { ...base, tonsCO2: 0 }).ok, false);
+    assert.equal(call("carbon-credit-record", ctxA, { ...base, vintageYear: 1980 }).ok, false);
+    assert.equal(call("carbon-credit-record", ctxA, { ...base, registry: "" }).ok, false);
   });
 
   it("fail-CLOSED poison: a poisoned tonsCO2 (1e999) is rejected, never an Infinity value", () => {
-    const r = call("carbon-credit-issue", ctxA, { projectName: "Poison", tonsCO2: "1e999" });
+    const r = call("carbon-credit-record", ctxA, { projectName: "Poison", tonsCO2: "1e999", registry: "Verra", serialNumber: "S-1" });
     assert.equal(r.ok, false); // frNum non-finite → 0 → tons<=0 → reject
   });
 });

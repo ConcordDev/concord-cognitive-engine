@@ -2,7 +2,7 @@
 // domain (registerLensAction family, invoked via lensRun). Curated high-confidence
 // subset: exact-value pure-compute calcs (timberVolume / fireRisk / harvestPlan /
 // carbonSequestration / growth-projection / cruise-summary / polygon acreage) plus
-// STATE-backed CRUD round-trips and the carbon-credit issue→verify→retire
+// STATE-backed CRUD round-trips and the carbon-credit record→self-review→retire
 // state-machine. Every lensRun("forestry","<macro>", …) literally names the macro
 // → the macro-depth grader credits it as a behavioral invocation.
 //
@@ -265,48 +265,62 @@ describe("forestry — cruise plotting + statistical summary (shared ctx)", () =
   });
 });
 
-describe("forestry — carbon-credit registry state machine (shared ctx)", () => {
+describe("forestry — carbon credits record-only (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("forestry-credits"); });
 
-  it("bought → retired; Concord never verifies a credit or makes up a serial", async () => {
+  it("issue/verify refuse; record → self-review → retire with user-typed serial", async () => {
+    // Rewritten 2026-12-23: Concord does not issue or verify credits
+    // and never generates a serial. A credit is a user-typed registry
+    // record, "recorded by you, not checked".
     const issue = await lensRun("forestry", "carbon-credit-issue", {
-      params: { projectName: "Watershed Reforest", tonsCO2: 100, pricePerTon: 30, vintageYear: 2024, registry: "verra" },
+      params: { projectName: "Watershed Reforest", tonsCO2: 100, vintageYear: 2024, registry: "verra" },
     }, ctx);
-    assert.equal(issue.ok, true);
-    assert.equal(issue.result.credit.status, "bought");
-    assert.equal(issue.result.credit.tonsCO2, 100);
-    assert.equal(issue.result.credit.estimatedValue, 3000); // round(100*30)
-    assert.equal(issue.result.credit.serialNumber, null);
-    const id = issue.result.credit.id;
+    assert.equal(issue.result.ok, false);
+    assert.match(issue.result.error, /does not issue/);
+
+    const rec = await lensRun("forestry", "carbon-credit-record", {
+      params: { projectName: "Watershed Reforest", tonsCO2: 100, pricePerTon: 30, vintageYear: 2024, registry: "Verra", serialNumber: "VCU-TEST-2024-001" },
+    }, ctx);
+    assert.equal(rec.ok, true);
+    assert.equal(rec.result.credit.status, "recorded");
+    assert.equal(rec.result.credit.tonsCO2, 100);
+    assert.equal(rec.result.credit.estimatedValue, 3000); // round(100*30), price entered by user
+    assert.equal(rec.result.credit.serialNumber, "VCU-TEST-2024-001"); // verbatim, never generated
+    assert.equal(rec.result.credit.checkedByConcord, false);
+    const id = rec.result.credit.id;
 
     const verify = await lensRun("forestry", "carbon-credit-verify", { params: { id, verifier: "SCS Global" } }, ctx);
     assert.equal(verify.result.ok, false);
-    const held = await lensRun("forestry", "carbon-credit-list", {}, ctx);
-    assert.equal(held.result.credits.find((c) => c.id === id).status, "bought");
-    assert.equal(held.result.credits.find((c) => c.id === id).serialNumber, null);
+    assert.match(verify.result.error, /does not verify/);
+
+    const sr = await lensRun("forestry", "carbon-credit-self-review", { params: { id, note: "matched registry record" } }, ctx);
+    assert.equal(sr.ok, true);
+    assert.equal(sr.result.credit.status, "recorded");
 
     const retire = await lensRun("forestry", "carbon-credit-retire", { params: { id, retiredBy: "Acme Corp", reason: "offset 2024 ops" } }, ctx);
     assert.equal(retire.ok, true);
     assert.equal(retire.result.credit.status, "retired");
     assert.equal(retire.result.credit.retiredBy, "Acme Corp");
-    const again = await lensRun("forestry", "carbon-credit-retire", { params: { id, retiredBy: "Someone Else" } }, ctx);
+
+    const again = await lensRun("forestry", "carbon-credit-retire", { params: { id } }, ctx);
     assert.equal(again.result.ok, false);
   });
 
-  it("carbon-credit-issue: tonsCO2 must be > 0 and vintageYear in range", async () => {
-    const zeroTons = await lensRun("forestry", "carbon-credit-issue", { params: { projectName: "P", tonsCO2: 0 } }, ctx);
-    assert.equal(zeroTons.result.ok, false);
-    const badVintage = await lensRun("forestry", "carbon-credit-issue", { params: { projectName: "P", tonsCO2: 10, vintageYear: 1980 } }, ctx);
-    assert.equal(badVintage.result.ok, false);
+  it("carbon-credit-record: tonsCO2 > 0, vintage in range, serial + registry required", async () => {
+    const base = { projectName: "P", tonsCO2: 10, vintageYear: 2024, registry: "Verra", serialNumber: "S-1" };
+    assert.equal((await lensRun("forestry", "carbon-credit-record", { params: { ...base, tonsCO2: 0 } }, ctx)).result.ok, false);
+    assert.equal((await lensRun("forestry", "carbon-credit-record", { params: { ...base, vintageYear: 1980 } }, ctx)).result.ok, false);
+    assert.equal((await lensRun("forestry", "carbon-credit-record", { params: { ...base, serialNumber: "" } }, ctx)).result.ok, false);
+    assert.equal((await lensRun("forestry", "carbon-credit-record", { params: { ...base, registry: "" } }, ctx)).result.ok, false);
   });
 
-  it("carbon-credit-list: aggregates totals and the verified-tons subtotal", async () => {
+  it("carbon-credit-list: aggregates recorded/retired totals, no verified subtotal", async () => {
     const list = await lensRun("forestry", "carbon-credit-list", {}, ctx);
     assert.equal(list.ok, true);
     // the one credit from the round-trip above is now retired
     assert.equal(list.result.totalTons, 100);
     assert.equal(list.result.retiredTons, 100);
-    assert.equal(list.result.verifiedTons, 0);
+    assert.equal("verifiedTons" in list.result, false);
   });
 });
