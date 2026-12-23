@@ -58,7 +58,12 @@
 //    explicit level string is kept. CONCORD_GPT_OSS_THINK=low|medium|high
 //    picks the level; CONCORD_GPT_OSS_THINK=model leaves requests untouched.
 //
+// 5. Every chat/generate request goes through lib/ai-checkpoint.js: the
+//    person's own key if they chose that, else the daily AI allowance.
+//
 // Pinned by tests/ollama-request-guard.test.js.
+
+import { throughAiCheckpoint } from "./ai-checkpoint.js";
 
 const OLLAMA_PATHS = new Set(["/api/chat", "/api/generate", "/api/embed", "/api/embeddings"]);
 const GENERATION_PATHS = new Set(["/api/chat", "/api/generate"]);
@@ -142,6 +147,17 @@ export function buildContextMap(brains, env = process.env) {
   return map;
 }
 
+// Which brain a request is for. The model name decides, then the host. Brains
+// that share a model count as the heaviest one.
+const SLOT_ORDER = ["conscious", "multimodal", "subconscious", "utility", "repair"];
+export function slotForRequest(brains, origin, model) {
+  const named = SLOT_ORDER.filter((s) => brains?.[s]);
+  const slot = named.find((s) => brains[s].model === model && originsOf(brains[s]).includes(origin))
+    || named.find((s) => brains[s].model === model)
+    || "conscious";
+  return slot === "multimodal" ? "vision" : slot;
+}
+
 /** Returns the rewritten body string, or null when nothing should change. */
 export function guardBody(bodyText, { threads = null, ctxForModel = null, disableThink = false, reasoningLevel = null } = {}) {
   if (typeof bodyText !== "string") return null;
@@ -175,13 +191,16 @@ export function installOllamaRequestGuard(brains, env = process.env) {
   const threads = buildThreadMap(brains, env);
   const ctx = buildContextMap(brains, env);
   const origins = new Set(Object.values(brains || {}).flatMap(originsOf));
+  // Older call sites reach the model host by these names instead of a brain's.
+  const metered = new Set([...origins, ...originsOf({ urls: [env.OLLAMA_URL, env.OLLAMA_BASE_URL, env.OLLAMA_HOST, env.OLLAMA_PROXY_URL, env.CONCORD_2B_URL] })]);
   const disableThink = thinkingDisabled(env);
   const reasoningLevel = reasoningLevelFor(env);
-  if (_installed) { Object.assign(_installed, { threads, ctx, origins, disableThink, reasoningLevel }); return { threads, ctx }; }
-  if ((threads.size === 0 && ctx.size === 0 && !disableThink && !reasoningLevel) || typeof globalThis.fetch !== "function") return { threads, ctx };
+  if (_installed) { Object.assign(_installed, { threads, ctx, origins, metered, brains, disableThink, reasoningLevel }); return { threads, ctx }; }
+  if (typeof globalThis.fetch !== "function") return { threads, ctx };
   const inner = globalThis.fetch;
-  const state = { threads, ctx, origins, disableThink, reasoningLevel };
+  const state = { threads, ctx, origins, metered, brains, disableThink, reasoningLevel };
   globalThis.fetch = function ollamaGuardedFetch(input, init) {
+    let checkpoint = null;
     try {
       const raw = typeof input === "string" ? input : input instanceof URL ? input.href : null;
       if (raw && init && typeof init.body === "string") {
@@ -194,10 +213,18 @@ export function installOllamaRequestGuard(brains, env = process.env) {
             disableThink: state.disableThink && GENERATION_PATHS.has(pathname),
             reasoningLevel: GENERATION_PATHS.has(pathname) ? state.reasoningLevel : null,
           });
-          if (next) return inner.call(this, input, { ...init, body: next });
+          if (next) init = { ...init, body: next };
+        }
+        if (state.metered.has(u.origin)) {
+          if (GENERATION_PATHS.has(pathname)) {
+            let model = null;
+            try { model = JSON.parse(init.body).model; } catch { /* not JSON: counted as the main brain */ }
+            checkpoint = { slot: slotForRequest(state.brains, u.origin, model), bodyText: init.body, generate: pathname === "/api/generate", signal: init.signal };
+          }
         }
       }
     } catch { /* never let the guard break a request */ }
+    if (checkpoint) return throughAiCheckpoint({ ...checkpoint, send: () => inner.call(this, input, init) });
     return inner.call(this, input, init);
   };
   _installed = state;

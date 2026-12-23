@@ -190,3 +190,17 @@ test("every fallback suggestion builds deterministically with the brains off", a
     assert.equal(r.ok, true, `${brief}: ${JSON.stringify(r.errors || r.message || r.error)}`);
   }
 });
+
+test("a used-up AI allowance says so in its own words, once, never \"can't reach\"", async () => {
+  for (const error of ["ai_allowance_person", "free_brain_ai_allowance_site", "ai_allowance_unavailable", "free_brain_daily_limit"]) {
+    let calls = 0;
+    const r = await planBuild({
+      brief: NOVEL, lookup: null,
+      chat: async () => { calls++; return { ok: false, error, message: "You've used today's free AI. It resets at 00:00 UTC." }; },
+    });
+    assert.equal(r.error, "planner_budget", error);
+    assert.equal(calls, 1, "no second try at a limit");
+    assert.match(r.message, /used today's free AI\. It resets at 00:00 UTC\. Nothing was built\./);
+    assert.doesNotMatch(r.message, /can't reach/);
+  }
+});

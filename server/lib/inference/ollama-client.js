@@ -89,8 +89,11 @@ export async function ollamaChat(brainName, messages, opts = {}) {
     });
 
     if (!res.ok) {
-      noteEndpointFinish(endpoint, { ok: false });
-      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: `HTTP ${res.status}` };
+      // A 429 with a message is a limit of Concord's or the user's own key
+      // (lib/ai-checkpoint.js): the model host is fine, and the reason is for them.
+      const limit = res.status === 429 ? await res.json().catch(() => null) : null;
+      noteEndpointFinish(endpoint, { ok: Boolean(limit?.message) });
+      return { ok: false, text: "", toolCalls: [], tokensIn: 0, tokensOut: 0, error: limit?.message ? limit.error : `HTTP ${res.status}`, ...(limit?.message ? { message: limit.message, retryAfterMs: limit.retryAfterMs } : {}) };
     }
 
     const j = body.stream ? await readOllamaStream(res, opts.onDelta) : await res.json();

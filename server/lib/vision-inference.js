@@ -3,6 +3,7 @@
 // Used by: personal locker pipeline, lens visual actions, chat pre-processing.
 // Does NOT require session multimodalOptIn — this is a server-side pipeline helper.
 
+import { throughAiCheckpoint } from "./ai-checkpoint.js";
 import { BRAIN_CONFIG } from "./brain-config.js";
 import { validateSafeFetchUrl, fetchWithPinnedIp } from "./ssrf-guard.js";
 import cloudflareChat, { DEFAULT_VISION_MODEL } from "./cloudflare-ai-provider.js";
@@ -110,12 +111,25 @@ export async function callVision(imageB64, prompt = DEFAULT_PROMPT, opts = {}) {
     if (!apiKey) {
       return { ok: false, error: "cloudflare_api_token_missing", source: "cloudflare_workers_ai" };
     }
-    const r = await cloudflareChat({
-      apiKey,
-      modelId,
-      messages: [{ role: "user", content: prompt }],
-      opts: { images: [imageB64], temperature: brain.temperature ?? 0.1, maxTokens: brain.maxTokens || 1500, timeoutMs },
+    // Not a brain host, so it goes through the allowance / own-key checkpoint by hand.
+    let r = null;
+    const res = await throughAiCheckpoint({
+      slot: "vision",
+      generate: false,
+      bodyText: JSON.stringify({ messages: [{ role: "user", content: prompt, images: [imageB64] }], stream: false, options: { num_predict: brain.maxTokens || 1500 } }),
+      send: async () => {
+        r = await cloudflareChat({
+          apiKey,
+          modelId,
+          messages: [{ role: "user", content: prompt }],
+          opts: { images: [imageB64], temperature: brain.temperature ?? 0.1, maxTokens: brain.maxTokens || 1500, timeoutMs },
+        });
+        return new Response(JSON.stringify({ message: { content: r.text || "" }, model: r.model, prompt_eval_count: r.tokensIn || 0, eval_count: r.tokensOut || 0 }), { status: r.ok ? 200 : 502 });
+      },
     });
+    const j = await res.json();
+    if (!r && !res.ok) return { ok: false, error: j.message || j.error, source: "limit" };
+    if (!r) return { ok: true, content: j.message?.content || "", source: "own_key", model: j.model };
     if (!r.ok) {
       return { ok: false, error: r.error || "cloudflare_vision_failed", source: "cloudflare_workers_ai", model: modelId };
     }
@@ -137,12 +151,14 @@ export async function callVision(imageB64, prompt = DEFAULT_PROMPT, opts = {}) {
     });
 
     if (!res.ok) {
+      const limit = res.status === 429 ? await res.json().catch(() => null) : null;
+      if (limit?.message) return { ok: false, error: limit.message, source: "limit" };
       return { ok: false, error: `LLaVA HTTP ${res.status}`, source: "ollama_llava" };
     }
 
     const j = await res.json();
     const content = j?.message?.content || j?.response || "";
-    return { ok: true, content, source: "ollama_llava", model: brain.model };
+    return { ok: true, content, source: "ollama_llava", model: j?.model || brain.model };
   } catch (err) {
     return { ok: false, error: err?.message || String(err), source: "ollama_llava" };
   }
