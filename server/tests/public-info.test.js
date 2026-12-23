@@ -144,6 +144,13 @@ test("approved MCP: unknown server or tool refused, errors and hangs reported, c
   assert.match((await callPublicMcp("datagouv", "search_datasets", {}, { timeoutMs: 30, open: open(() => new Promise(() => {})) })).error, /no answer/);
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(closed, 3);
+
+  let tries = 0;
+  const flaky = async () => { if (++tries === 1) throw new Error("fetch failed"); return { callTool: async () => ({ content: [{ type: "text", text: "second time" }] }), close: async () => { closed++; } }; };
+  assert.equal((await callPublicMcp("datagouv", "search_datasets", {}, { open: flaky })).text, "second time");
+  tries = 0;
+  assert.match((await callPublicMcp("datagouv", "search_datasets", {}, { open: async () => { tries++; throw new Error("fetch failed"); } })).error, /fetch failed/);
+  assert.equal(tries, 2, "one retry, then an honest error");
 });
 
 test("instructions planted in outside text reach the model labelled as data", async () => {
