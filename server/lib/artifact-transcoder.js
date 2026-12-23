@@ -52,6 +52,8 @@ async function probeMedia(filePath) {
   }
 }
 
+// Header version bits (0 = MPEG 2.5, 2 = MPEG 2, 3 = MPEG 1) to sample rates.
+const MP3_SAMPLE_RATES = { 0: [11025, 12000, 8000], 2: [22050, 24000, 16000], 3: [44100, 48000, 32000] };
 const MPEG1_L3_BITRATES = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0];
 const MPEG2_L3_BITRATES = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0];
 
@@ -126,6 +128,14 @@ function mp3DurationSec(buf) {
     if (version === 3 && layer === 1) bitrateKbps = MPEG1_L3_BITRATES[brIndex];
     else if (layer === 1) bitrateKbps = MPEG2_L3_BITRATES[brIndex];
     if (!bitrateKbps) continue;
+    // 0xFF 0xEx also turns up in tag art and arbitrary data. A real frame is
+    // followed by another one exactly one frame length later (or by the end of
+    // the file); without that check a chance match gave a made-up duration.
+    const rate = MP3_SAMPLE_RATES[version]?.[(buf[i + 2] >> 2) & 0x3];
+    if (!rate) continue;
+    const padding = (buf[i + 2] >> 1) & 0x1;
+    const next = i + Math.floor(((version === 3 ? 144 : 72) * bitrateKbps * 1000) / rate) + padding;
+    if (next + 1 < buf.length && (buf[next] !== 0xff || (buf[next + 1] & 0xfe) !== (buf[i + 1] & 0xfe))) continue;
     const audioBytes = Math.max(0, buf.length - i);
     const sec = (audioBytes * 8) / (bitrateKbps * 1000);
     return Number.isFinite(sec) && sec > 0 ? sec : null;
