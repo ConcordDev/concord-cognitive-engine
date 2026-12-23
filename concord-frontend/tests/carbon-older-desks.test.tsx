@@ -17,6 +17,11 @@ const run = async (domain: string, name: string, input: Row = {}) => {
   if (!fn) throw new Error(`No action called ${domain}.${name}`);
   return JSON.parse(JSON.stringify(await fn({ actor: { userId: 'ann' }, userId: 'ann' }, { id: null, data: input, meta: {} }, { ...input }))) as { ok: boolean; result: Row; error?: string };
 };
+// The real guard needs a server-only package, which a frontend-only install doesn't have.
+vi.mock('../../server/lib/ssrf-guard.js', () => ({
+  validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }),
+  fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); },
+}));
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn() },
   lensRun: async (a: string | { domain: string; name?: string; action?: string; input?: Row }, name?: string, input?: Row) => ({
