@@ -22,6 +22,7 @@ import { useUIStore } from "@/store/ui";
 import { reportClientError } from "@/hooks/useBugContext";
 import { Z_INDEX } from "@/lib/ui/z-index";
 import { isFullHeightLens } from "@/lib/full-height-lenses";
+import { isLensPath } from "@/lib/lens-chrome";
 
 const SUPPORT_EMAIL = "support@concord-os.org";
 
@@ -31,9 +32,13 @@ export function HelpButton() {
   // On app-style lenses the composer docks at the bottom. At tablet width the
   // launcher sits above it; on phones the composer spans the full width and
   // any fixed offset lands on its Send button (seen live on Chat at 390px),
-  // so the launcher is not shown there — Help stays one tap away in the menu
-  // drawer's rail (RailAccount → concord:open-help).
-  const aboveComposer = isFullHeightLens(usePathname());
+  // so the launcher is not shown there. The same goes for every lens on a
+  // phone: the lens owns its screen, and the room the launcher needed showed
+  // as an empty strip above the bottom nav. Help is one tap away in the Apps
+  // drawer (Sidebar → concord:open-help).
+  const pathname = usePathname();
+  const aboveComposer = isFullHeightLens(pathname);
+  const inLens = isLensPath(pathname);
   // While the PWA install banner is showing, sit above its measured
   // footprint (oc-social-3afix): at phone width the launcher's old
   // bottom offset landed exactly on the banner's X close button, so
@@ -159,7 +164,7 @@ export function HelpButton() {
         onClick={() => { setOpen((v) => !v); setMode("menu"); setSent(false); }}
         aria-label="Help and feedback"
         style={{ zIndex: Z_INDEX.HELP, ...(aboveBanner ? { bottom: `${installBannerFootprint + 16}px` } : {}) }}
-        className={`fixed ${aboveComposer ? "max-md:hidden md:bottom-36" : "bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-5"} right-4 md:right-5 w-11 h-11 rounded-full bg-lattice-surface border border-lattice-border text-neon-cyan shadow-lg hover:shadow-neon-cyan/25 hover:border-neon-cyan/50 transition-all flex items-center justify-center lg:hidden`}
+        className={`fixed ${inLens ? "max-md:hidden " : ""}${aboveComposer ? "md:bottom-36" : "bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-5"} right-4 md:right-5 w-11 h-11 rounded-full bg-lattice-surface border border-lattice-border text-neon-cyan shadow-lg hover:shadow-neon-cyan/25 hover:border-neon-cyan/50 transition-all flex items-center justify-center lg:hidden`}
         title="Help & feedback"
       >
         {open ? <X className="w-5 h-5" /> : <HelpCircle className="w-5 h-5" />}
