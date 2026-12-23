@@ -133,8 +133,10 @@ export function passGateForReport(report: {
   checked: Array<{ pass: boolean }>;
   gaps: unknown[];
   gate?: ReportGate | null;
+  questions?: Array<{ blocking?: boolean }>;
+  layout?: { loose?: unknown[]; stacked?: unknown[] } | null;
 }): PassGateResult {
-  return passGate({
+  const base = passGate({
     verdict: report.verdict,
     checkedCount: report.checked.length,
     failingCount: report.checked.filter((c) => !c.pass).length,
@@ -143,6 +145,12 @@ export function passGateForReport(report: {
     recomputeAgrees: report.gate?.recomputeAgrees ?? null,
     scaleNotes: report.gate?.scaleNotes ?? [],
   });
+  // Passing numbers on a guessed load, or on parts that are not attached, is not a pass.
+  const open = [
+    ...(report.questions?.some((q) => q.blocking) ? ['Kay needs an answer from you first'] : []),
+    ...(report.layout?.loose?.length || report.layout?.stacked?.length ? ['some parts are not attached'] : []),
+  ];
+  return base.verdict === 'PASS' && open.length ? { ...base, verdict: 'NOT_CHECKED', stamp: 'NOT SETTLED', reasons: [...open, ...base.reasons] } : base;
 }
 
 /** Material spellings a person types -> library id. Mirrors server aliases. */

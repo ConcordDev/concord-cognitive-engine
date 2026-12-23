@@ -15,7 +15,8 @@ test("every catalogue example compiles and its own solver runs on it", () => {
     robotics: "robotics.limb-torque", "aero-vehicle": "aero.drag-buildup", "vehicle-performance": "vehicle.top-speed", "vehicle-package": "package.seat-count",
     "structural-members": "beam.fea", "cad-geometry": "geometry.clearance", "materials-formulation": "material.composition-check",
     "electrical-systems": "electrical.budget", electromagnetics: "em.fdtd", "thermal-fluid-systems": "vessel.h2-permeation",
-    "durability-process": "joint.fatigue", "safety-requirements": "safety.single-failure" };
+    "durability-process": "joint.fatigue", "safety-requirements": "safety.single-failure",
+    battery: "battery.pack", "water-chemistry": "chem.water", "science-engine": "engine.run" };
   for (const f of FAMILIES) {
     const c = checkPlan({ design: { id: f.id, name: f.id }, ...f.example });
     assert.equal(c.ok, true, `${f.id}: ${JSON.stringify(c.errors)}`);
@@ -126,7 +127,8 @@ test("a mechanism is a failure the report shows, not a pass", async () => {
 test("a build reports its real stages in order: planning, planned, shape, checked", async () => {
   // K3: the Workshop shows the parts as soon as they are planned and colours
   // them when the solvers report. Each stage fires when its step finishes.
-  const plan = { summary: "s", ir: shelfIr(["y", "z"]), lookups: [], questions: [], assumptions: [] };
+  // a design that holds up: one that doesn't goes back to Kay first (conkay-assembly-repair.test.js)
+  const plan = { summary: "s", ir: shelfIr(["x", "y", "z", "rx"]), lookups: [], questions: [], assumptions: [] };
   const stages = [];
   const r = await buildFromBrief({
     brief: "a 3 ft shelf", chat: async () => ({ ok: true, text: JSON.stringify(plan) }), lookup: null, settle: false,

@@ -91,6 +91,6 @@ test("turn ledger + research honesty + agent tool through actions", async () => 
   assert.equal(research.result.gate.ok, false); // no seams wired -> honest refusal, no fabricated number
   const agent = await run("agent.solver", "alice", { mode: "catalogue" });
   assert.equal(agent.ok, true, JSON.stringify(agent).slice(0, 400));
-  assert.equal(agent.result.result.counts.total, 168);
+  assert.equal(agent.result.result.counts.total, 171);
   assert.ok(agent.result.receipt);
 });

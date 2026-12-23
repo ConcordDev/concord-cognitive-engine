@@ -15,12 +15,13 @@ version pin **25.1.0**, licence **BSD-3-Clause**
 the engine's driver-env Python via `CONKAY_ENGINE_PYBAMM_BIN` (default
 `/opt/concord-engines/pybamm/bin/python`): the env exists
 only where provisioned, so the report's `present` tracks
-provisioning. Ops: `health`, `discharge`. Kernel:
+provisioning. Ops: `health`, `discharge`, `pack-cell` (one cell of a
+pack at constant power; the `battery.pack` check on a build). Kernel:
 `server/lib/conkay/engines/kernels/kernel-pybamm.py`.
 
 ## Install (host provisioning, H2)
 
-Provision a driver venv at `/opt/concord-engines/pybamm` (PyBaMM 25.1.0, pip pin). Footprint: ~1 GB disk, 1 GB memory, 2 threads.
+Provision a driver venv at `/opt/concord-engines/pybamm` (PyBaMM 25.1.0, pip pin; `pack-cell` was checked on 26.12.1). Footprint: ~1 GB disk, 1 GB memory, 2 threads.
 
 ## Health
 

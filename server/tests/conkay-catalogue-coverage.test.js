@@ -3,7 +3,7 @@
 // named in DIRECT_CALL_EXCEPTIONS. Before this pass: 12 families taught
 // 21/134 graph-capable solvers counted via index.js, 113 untaught
 // (2026-12-20 inventory; bracket.plate was domain-only, surface 168).
-// Now one count everywhere: 168 = 135 graph-capable taught + 33 direct.
+// Now one count everywhere: 171 = 138 graph-capable taught + 33 direct.
 // A new solver with no family and no named exception fails here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,12 +18,12 @@ const isDirect = (id) => /^\(\)\s*=>\s*\[\]/.test(String(getSolver(id).targets).
 test("every graph solver is taught or a named exception; counts at source", () => {
   const c = catalogueCount();
   assert.equal(BEFORE.taught, 21);
-  assert.equal(c.registrySolvers, 168);
-  assert.equal(c.graphCapable, 135);
+  assert.equal(c.registrySolvers, 171);
+  assert.equal(c.graphCapable, 138);
   assert.equal(c.directCall, 33);
-  assert.equal(c.families, 24);
-  assert.equal(c.taught, 135);
-  assert.equal(c.taughtUnique, 135, "no solver taught by two families");
+  assert.equal(c.families, 27);
+  assert.equal(c.taught, 138);
+  assert.equal(c.taughtUnique, 138, "no solver taught by two families");
   assert.deepEqual(c.untaughtGraph, [], "0 untaught graph solvers");
   assert.deepEqual(c.unaccounted, [], "every solver taught or named exception");
   const taught = new Set(taughtSolverIds());
@@ -58,7 +58,7 @@ test("every family example compiles; declared solvers compute or are named excep
       }
     }
   }
-  assert.equal(computed + excepted, 135);
+  assert.equal(computed + excepted, 138);
   assert.ok(computed >= 100, `most taught solvers compute on their family example (got ${computed})`);
 });
 
