@@ -125,6 +125,22 @@ export function sanitizeTier2Grants(raw) {
   return out;
 }
 
+const PRINTER_KINDS = new Set(["klipper", "octoprint", "prusalink", "flashforge"]);
+/** The printers a device says it looks after: names and sizes only, never an address or a code. */
+export function sanitizePrinters(raw) {
+  const out = [];
+  for (const p of (Array.isArray(raw) ? raw : []).slice(0, 16)) {
+    if (!p || typeof p !== "object" || typeof p.id !== "string" || !/^prn_[A-Za-z0-9]{1,40}$/.test(p.id) || !PRINTER_KINDS.has(p.kind) || out.some((x) => x.id === p.id)) continue;
+    const bed = Array.isArray(p.bedMm) && p.bedMm.length === 3 && p.bedMm.every((n) => Number.isFinite(n) && n > 0 && n < 5000) ? [...p.bedMm] : null;
+    out.push({
+      id: p.id, kind: p.kind, name: String(p.name || "Printer").slice(0, 80), model: strOrNull(p.model, 80), bedMm: bed,
+      materials: (Array.isArray(p.materials) ? p.materials : []).filter((m) => typeof m === "string" && m).slice(0, 24).map((m) => m.slice(0, 24)),
+      canSlice: p.canSlice === true,
+    });
+  }
+  return out;
+}
+
 function sanitizeWatchEvents(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -221,6 +237,7 @@ export function sanitizeDeviceRecord(rec) {
     publicKeyB64: raw.toString("base64"),
     tokenHash,
     grants: capGrants(sanitizeTier2Grants(rec.grants)).grants,
+    printers: sanitizePrinters(rec.printers),
     paused: rec.paused === true,
     version: typeof rec.version === "string" ? rec.version.slice(0, 60) : null,
     watchEvents: sanitizeWatchEvents(rec.watchEvents),
@@ -337,6 +354,7 @@ export function claimPairing({ code, deviceName, platform, publicKeyB64, now, ip
     publicKeyB64: raw.toString("base64"),
     tokenHash: sha256Hex(deviceToken),
     grants: [],
+    printers: [],
     paused: false,
     version: null,
     watchEvents: [],
@@ -380,13 +398,14 @@ function hasExecGrant(device) {
 }
 
 // ── Daemon channel ────────────────────────────────────────────────────
-export function heartbeat({ deviceId, deviceToken, grants, paused, version, watchEvents, now } = {}) {
+export function heartbeat({ deviceId, deviceToken, grants, printers, paused, version, watchEvents, now } = {}) {
   const device = authenticateDevice({ deviceId, deviceToken });
   if (!device) return deviceAuthFail();
   const t = nowMs(now);
   const policy = effectivePolicy();
   const capped = capGrants(sanitizeTier2Grants(grants), policy);
   device.grants = capped.grants;
+  device.printers = policy.printersAllowed === false ? [] : sanitizePrinters(printers);
   device.paused = paused === true;
   device.version = typeof version === "string" ? version.slice(0, 60) : null;
   if (watchEvents !== undefined) {
@@ -1163,6 +1182,16 @@ export function tier2GrantsForUser(userId, { now } = {}) {
     }
   }
   return out;
+}
+
+/** Every printer on this user's devices, with whether its computer can be reached right now. */
+export function printersForUser(userId, { now } = {}) {
+  if (!userId) return [];
+  hydrate();
+  const t = nowMs(now);
+  return [...devices.values()].filter((d) => d.userId === String(userId) && !d.revoked).flatMap((d) => (d.printers || []).map((p) => ({
+    ...p, deviceId: d.id, deviceName: d.name, online: isOnline(d, t), paused: d.paused === true, blocked: deviceBlock(d)?.code ?? null,
+  })));
 }
 
 /**

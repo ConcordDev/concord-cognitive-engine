@@ -18,6 +18,7 @@ const ASK_FIRST = Object.freeze({
   "trades.invoices-record-payment": "Record this payment",
   "trades.payments-create-link": "Make this payment link",
   "trades.payments-mark-paid": "Mark this as paid",
+  "printers.stop": "Stop this print",
   "trades.notifications-send": "Send this message to the customer",
 });
 

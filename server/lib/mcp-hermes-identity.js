@@ -55,6 +55,7 @@ export function classifyLensActionRisk(domain, action, registryRisk = null) {
   }
   const name = `${domain}.${action}`;
   if (HIGH_ACTION_RE.test(name)) return BRIDGE_RISK.HIGH;
+  if (domain === "printers" && /^(?:print|pause|resume)$/.test(action)) return BRIDGE_RISK.WRITE; // moves a real machine
   if (WRITE_ACTION_RE.test(action) || WRITE_ACTION_RE.test(name)) return BRIDGE_RISK.WRITE;
   return BRIDGE_RISK.COMPUTE;
 }
