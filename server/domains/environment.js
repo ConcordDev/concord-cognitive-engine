@@ -328,7 +328,7 @@ export default function registerEnvironmentActions(registerLensAction) {
   // type and are no longer a carbon read path in the Earth lens.)
   registerLensAction("environment", "emissions-log", (ctx, _a, params = {}) => {
     const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    const all = ensureEnvBucket(s, "activities", envActor(ctx));
+    const all = s.activities?.get?.(envActor(ctx)) || []; // a read never creates the list
     const year = params.year ? String(params.year) : null;
     const entries = (year ? all.filter(a => String(a.date || "").slice(0, 4) === year) : all).slice().reverse();
     const totalTonnes = Math.round(entries.reduce((n, a) => n + (Number(a.co2eTonnes) || 0), 0) * 1000) / 1000;

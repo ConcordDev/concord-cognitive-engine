@@ -1,7 +1,19 @@
 // environment.place-now: five sources, each answering for itself.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { distanceKm, placeNow } from "../lib/place-now.js";
+import { distanceKm, placeNow as realPlaceNow } from "../lib/place-now.js";
+import { _resetWeatherFeedForTests, setWeatherTransportForTests } from "../lib/weather-feed-sources.js";
+
+// Weather goes through the shared weather cache, so the same fake answers are wired under it.
+const placeNow = (raw, get, ...rest) => {
+  _resetWeatherFeedForTests();
+  setWeatherTransportForTests(async (url) => {
+    try { const body = await get(url); return { ok: true, status: 200, json: async () => body }; }
+    catch (e) { return { ok: false, status: Number(/\d{3}/.exec(e.message)?.[0]) || 503 }; }
+  });
+  return realPlaceNow(raw, get, ...rest);
+};
+test.after(_resetWeatherFeedForTests);
 
 const sec = (iso) => Date.parse(iso) / 1000;
 const gauge = (id, lat, lon, code, value) => ({ sourceInfo: { siteName: `GAUGE ${id}`, siteCode: [{ value: id }], geoLocation: { geogLocation: { latitude: lat, longitude: lon } } }, variable: { variableCode: [{ value: code }], noDataValue: -999999 }, values: [{ value: [{ value, dateTime: "2026-12-23T09:15:00.000-05:00" }] }] });

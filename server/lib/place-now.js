@@ -7,6 +7,7 @@
 
 import { cachedFetchJson } from "./external-fetch.js";
 import { loadAirQuality } from "./keyless-atmosphere.js";
+import { openMeteoJson } from "./weather-feed-sources.js";
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -28,8 +29,12 @@ export function distanceKm(aLat, aLon, bLat, bLon) {
 const SKY = [[0, "Clear"], [2, "Partly cloudy"], [3, "Overcast"], [48, "Fog"], [57, "Drizzle"], [67, "Rain"], [77, "Snow"], [82, "Rain showers"], [86, "Snow showers"], [99, "Thunderstorm"]];
 const sky = (code) => (num(code) === null ? null : SKY.find(([max]) => code <= max)?.[1] ?? null);
 
-async function weather(lat, lon, get) {
-  const d = await get(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index&daily=sunrise,sunset&forecast_days=1&timeformat=unixtime&timezone=auto`, 10 * MIN);
+async function weather(lat, lon) {
+  // Through the shared weather cache, which spares the free service and asks about a point rounded to about 1 km.
+  const d = await openMeteoJson({ lat, lon, params: {
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index",
+    daily: "sunrise,sunset", forecast_days: 1, timeformat: "unixtime", timezone: "auto",
+  } });
   const c = d?.current;
   if (!c || num(c.temperature_2m) === null) throw new Error("no current reading");
   return {
@@ -110,7 +115,7 @@ export async function placeNow(raw = {}, get = (url, ttlMs, timeoutMs) => cached
   if (radius === null || radius < 1 || radius > 2000) return { ok: false, field: "radiusKm", error: "Look for earthquakes within 1 to 2,000 km." };
   // Three decimals is about 100 m: close enough for every source here, and the exact spot stays with Concord.
   const la = Number(lat.toFixed(3)), lo = Number(lon.toFixed(3));
-  const asks = { weather: weather(la, lo, get), air: airOf(la, lo), river: river(la, lo, get), quakes: quakes(la, lo, get, radius), tide: tide(la, lo, get) };
+  const asks = { weather: weather(la, lo), air: airOf(la, lo), river: river(la, lo, get), quakes: quakes(la, lo, get, radius), tide: tide(la, lo, get) };
   let timer;
   const late = new Promise((resolve) => { timer = setTimeout(resolve, waitMs, { ok: false, reason: "still_reading" }); });
   const failed = (e) => ({ ok: false, reason: /\b429\b/.test(String(e?.message)) ? "over_limit" : "unreachable" });
