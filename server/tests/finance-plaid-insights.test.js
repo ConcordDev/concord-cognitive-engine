@@ -77,14 +77,17 @@ function mockPlaid() {
 }
 
 describe("plaid config + encryption fail-closed", () => {
-  it("not configured: honest status naming env vars, no fake link token", async () => {
-    const s = await call("plaid-status", ctxA, {});
-    assert.equal(s.result.configured, false);
+  it("not configured: setting names only for whoever runs the server, no fake link token", async () => {
+    const plain = await call("plaid-status", ctxA, {});
+    assert.equal(plain.result.configured, false);
+    assert.deepEqual(plain.result.missing, []);
+    const s = await call("plaid-status", { ...ctxA, actor: { ...ctxA.actor, role: "owner" } }, {});
     assert.ok(s.result.missing.includes("PLAID_CLIENT_ID"));
     assert.ok(s.result.missing.includes("CONCORD_FINANCE_ENCRYPTION_KEY"));
     const lt = await call("plaid-link-token", ctxA, {});
     assert.equal(lt.ok, false);
-    assert.match(lt.error, /not configured/i);
+    assert.match(lt.error, /isn't available here yet/i);
+    assert.doesNotMatch(lt.error, /PLAID_|environment/);
   });
   it("encryption round-trips and refuses without a key (never plaintext)", () => {
     assert.equal(encryptFinanceSecret("x", {}), null);
@@ -266,13 +269,13 @@ describe("richer macros honesty", () => {
     assert.match(r.result.note, /manual import/i);
     assert.equal(call("transactions-list", ctxA, {}).result.transactions.length, 1);
   });
-  it("rollover applies once per month, not repeatedly", () => {
+  it("asking about rollover twice gives the same answer and never adds twice", () => {
     const env = call("envelopes-create", ctxA, { category: "Groceries", monthlyTarget: 600 }).result.envelope;
     call("rollover-rule-set", ctxA, { envelopeId: env.id, mode: "full" });
-    const first = call("rollover-apply", ctxA, {}).result;
+    const first = call("rollover-apply", ctxA, {}).result, second = call("rollover-apply", ctxA, {}).result;
     assert.equal(first.applied[0].carried, 600);
-    const second = call("rollover-apply", ctxA, {}).result;
-    assert.equal(second.applied[0].carried, 0);
-    assert.equal(second.applied[0].skipped, "already_applied_this_month");
+    assert.deepEqual(second.applied, first.applied);
+    // Nothing has carried over yet, because the month has not ended.
+    assert.equal(call("envelopes-list", ctxA, {}).result.envelopes[0].carriedIn, 0);
   });
 });
