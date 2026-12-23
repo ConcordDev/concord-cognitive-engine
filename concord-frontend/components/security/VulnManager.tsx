@@ -124,7 +124,7 @@ export function VulnManager() {
         </p>
       )}
 
-      <div className="mb-3"><LensFeedButton domain="security" label="Live CVE feed (CIRCL CVE-Search)" /></div>
+      <div className="mb-3"><LensFeedButton domain="security" label="Latest known vulnerabilities (CIRCL)" /></div>
 
       <div className="grid sm:grid-cols-2 gap-3">
         {/* Assets */}

@@ -12,6 +12,9 @@ import { setLedgerBalance } from "../lib/ledger-fund.js";
 import { getBalance } from "../../economy/balances.js";
 import { gradeCheck, cleanLesson } from "../../lib/reading-room.js";
 
+// Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 let STATE;
 const run = (a, p, ctx) => lensRun("education", a, { params: p }, ctx);
 const ok = (r) => { assert.equal(r.ok, true, r.error || JSON.stringify(r)); return r.result; };

@@ -75,7 +75,7 @@ export function ResearchRoom({ realtime }: { realtime: ResearchRealtime }) {
       </RoomSection>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div>
-          <LensFeedButton domain="law" label="Recent court opinions → DTU" />
+          <LensFeedButton domain="law" label="Recent court opinions" />
           <div className="mt-3">
             <LensFeedPanel lensId="law" limit={15} />
           </div>

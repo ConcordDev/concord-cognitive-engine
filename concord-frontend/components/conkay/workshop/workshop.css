@@ -1,40 +1,40 @@
 /*
- * The Workshop — ConKay's identity. Late night in a private lab: one open
- * wireframe floating over a dark glass work table, arc-reactor light, and a
- * calm voice. Every colour ConKay uses is a token here (var(--ws-*)).
- * Motion is a function of real events only (mic level, an in-flight solve,
- * a returned result) — see LENS_REDESIGN_PLAYBOOK + the honest-hologram rule.
+ * The Proving Ground — ConKay's identity (approved 2026-12-20). A test
+ * track for designs: asphalt ground, safety orange for load/active/warning,
+ * signal green for PASS only — never decoration. Every colour ConKay uses
+ * is a token here (var(--ws-*)); --ws-arc is the active-tool orange.
+ * Motion is a function of real events only (a run landing, a stamp earned).
  */
 
 /* Tokens alone (no page background): the ⌘J overlay and Chat's ConKay mode
    wear Kay's palette through .ws-tokens; the Workshop page adds .workshop. */
 .workshop,
 .ws-tokens {
-  --ws-void: #03060a;
-  --ws-deep: #060c13;
-  --ws-glass: rgba(9, 20, 31, 0.72);
-  --ws-glass-strong: rgba(7, 16, 26, 0.92);
-  --ws-line: rgba(110, 220, 255, 0.14);
-  --ws-line-strong: rgba(110, 220, 255, 0.32);
-  --ws-arc: #59e3ff;
-  --ws-arc-soft: rgba(89, 227, 255, 0.14);
-  --ws-arc-glow: rgba(89, 227, 255, 0.45);
-  --ws-ice: #d8f4ff;
-  --ws-text: #e7f7ff;
-  --ws-muted: #86a3b6;
-  --ws-faint: #4f687a;
-  --ws-amber: #ffb547;
+  --ws-void: #0c0f14;
+  --ws-deep: #0c0f14;
+  --ws-glass: rgba(18, 22, 30, 0.88);
+  --ws-glass-strong: rgba(18, 22, 30, 0.96);
+  --ws-line: rgba(154, 166, 181, 0.14);
+  --ws-line-strong: rgba(154, 166, 181, 0.34);
+  --ws-arc: #f2762e;
+  --ws-arc-soft: rgba(242, 118, 46, 0.14);
+  --ws-arc-glow: rgba(242, 118, 46, 0.4);
+  --ws-ice: #e8ecf2;
+  --ws-text: #e8ecf2;
+  --ws-muted: #9aa6b5;
+  --ws-faint: #64707f;
+  --ws-amber: #e8a33d;
   --ws-amber-soft: rgba(255, 181, 71, 0.14);
-  --ws-red: #ff4f61;
+  --ws-red: #e5484d;
   --ws-red-soft: rgba(255, 79, 97, 0.14);
-  --ws-go: #7af5c4;
+  --ws-go: #3ecf6e;
   --ws-go-soft: rgba(122, 245, 196, 0.13);
 }
 
 .workshop {
   background:
-    radial-gradient(1100px 520px at 50% 108%, rgba(89, 227, 255, 0.09), transparent 62%),
-    radial-gradient(900px 600px at 50% -20%, rgba(40, 90, 130, 0.12), transparent 60%),
+    radial-gradient(1100px 520px at 50% 108%, rgba(242, 118, 46, 0.09), transparent 62%),
+    radial-gradient(900px 600px at 50% -20%, rgba(242, 118, 46, 0.05), transparent 60%),
     var(--ws-void);
   color: var(--ws-text);
   font-family: var(--ws-font-hud), var(--font-dm-sans), system-ui, sans-serif;
@@ -78,8 +78,8 @@
 /* The hologram table: the space the model floats in. */
 .ws-table {
   background:
-    radial-gradient(60% 45% at 50% 78%, rgba(89, 227, 255, 0.10), transparent 70%),
-    radial-gradient(80% 60% at 50% 40%, rgba(20, 50, 75, 0.35), transparent 75%),
+    radial-gradient(60% 45% at 50% 78%, rgba(242, 118, 46, 0.10), transparent 70%),
+    radial-gradient(80% 60% at 50% 40%, rgba(23, 29, 40, 0.6), transparent 75%),
     var(--ws-deep);
 }
 
@@ -93,7 +93,7 @@
   border: 1px solid var(--ws-line-strong);
   border-left: 2px solid var(--ws-arc);
   padding: 3px 7px 3px 6px;
-  box-shadow: 0 0 14px rgba(89, 227, 255, 0.18);
+  box-shadow: 0 0 14px rgba(242, 118, 46, 0.18);
 }
 .ws-callout[data-tone='warn'] { border-left-color: var(--ws-amber); }
 .ws-callout[data-tone='fail'] { border-left-color: var(--ws-red); color: #ffd9de; }
@@ -126,7 +126,7 @@
 .workshop .bg-\[\#060f1c\]\/90 { background-color: var(--ws-glass); backdrop-filter: blur(12px); }
 .workshop .bg-white\/\[0\.02\],
 .workshop .bg-white\/\[0\.03\],
-.workshop .bg-white\/5 { background-color: rgba(89, 227, 255, 0.035); }
+.workshop .bg-white\/5 { background-color: rgba(242, 118, 46, 0.035); }
 .workshop .bg-black\/20,
 .workshop .bg-black\/30,
 .workshop .bg-black\/40 { background-color: rgba(0, 0, 0, 0.32); }
@@ -168,7 +168,7 @@
 .workshop .hover\:bg-sky-500:hover {
   background-color: var(--ws-arc);
   color: var(--ws-void);
-  box-shadow: 0 0 18px rgba(89, 227, 255, 0.35);
+  box-shadow: 0 0 18px rgba(242, 118, 46, 0.35);
 }
 
 .workshop .text-emerald-200,
@@ -191,3 +191,21 @@
 .workshop select option { background-color: var(--ws-deep); color: var(--ws-text); }
 .workshop input[type='range'],
 .workshop input[type='checkbox'] { accent-color: var(--ws-arc); }
+
+/* Proving Ground: pinned spec strip, verdict stamp, run history. */
+.pg-spec { font-family: var(--font-jetbrains-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: .02em; }
+.pg-stamp { display:inline-block; border:2px solid currentColor; border-radius:6px; padding:2px 10px; font-weight:800; letter-spacing:.14em; transform:rotate(-3deg); }
+.pg-run { border:1px solid var(--ws-line); border-radius:8px; padding:4px 8px; min-width:0; }
+.pg-run[data-verdict='PASS'] { border-color: color-mix(in srgb, var(--ws-go) 55%, transparent); }
+.pg-run[data-verdict='FAIL'] { border-color: color-mix(in srgb, var(--ws-red) 55%, transparent); }
+.pg-run[data-verdict='MISMATCH'], .pg-run[data-verdict='NOT_CHECKED'] { border-color: color-mix(in srgb, var(--ws-amber) 55%, transparent); }
+@media (max-width: 640px) { .pg-spec { font-size: 10px; } }
+
+/* The phone drawer: every control is a full touch target, and inputs are 16px so iOS doesn't zoom. */
+.phone-sheet-body button,
+.phone-sheet-body select,
+.phone-sheet-body summary { min-height: 44px; }
+.phone-sheet-body a { display: inline-flex; align-items: center; min-height: 44px; }
+.phone-sheet-body input:not([type='checkbox']):not([type='radio']):not([type='range']) { min-height: 44px; min-width: 6.5rem; font-size: 16px; }
+.phone-sheet-body select { font-size: 16px; }
+.phone-sheet-body [role='radio'] { min-width: 44px; padding-inline: 12px; font-size: 13px; }

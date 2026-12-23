@@ -417,7 +417,7 @@ export default function WorldObservatoryPage() {
       <NorthStarFrame
         lensId="world-observatory"
         crumb="World observatory"
-        subtitle="Population, faction, realm, and district state across every world — read-only mission control."
+        subtitle="Population, faction, realm, and district state across every world, read live from the simulation. A young world may still show the numbers it started with."
         actions={
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
             {totalStuck > 0 && (

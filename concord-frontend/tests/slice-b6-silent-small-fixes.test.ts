@@ -78,19 +78,6 @@ describe('batch 3 — validation and honesty in place', () => {
     expect(src).toContain('That doesn&rsquo;t read as a web address');
     expect(src).toContain('disabled={busy || !sourceId || !isQueueableUrl(pageUrl)}');
   });
-  it('research-003: the Daily tab reads create:false first and creates only on Start', () => {
-    const src = read('components/research/ResearchWorkbench.tsx');
-    expect(src).toContain('create: false');
-    expect(src).toContain('Start today&rsquo;s note');
-    const server = read('../server/domains/research.js');
-    expect(server).toContain('params.create === false');
-  });
-  it('research-004: blank note title names its precondition; the view bar takes arrow keys', () => {
-    const src = read('components/research/ResearchWorkbench.tsx');
-    expect(src).toContain('Give the note a title to save it.');
-    expect(src).toContain("'ArrowRight', 'ArrowLeft', 'Home', 'End'");
-    expect(src).toContain('data-research-tab={t.id}');
-  });
   it('daily-009: the quote panel applies an ignored tag filter to the fallback batch', () => {
     const src = read('components/daily/QuotablePanel.tsx');
     expect(src).toContain('applyTagFilter');

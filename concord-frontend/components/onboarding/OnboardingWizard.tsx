@@ -45,7 +45,7 @@ const STEPS: OnboardingStep[] = [
   {
     id: 'chat',
     title: 'Chat — Think Out Loud',
-    description: 'AI conversations with 6 modes: overview, deep analysis, creative, code, research, and CRETI. Every conversation becomes a DTU in your knowledge graph.',
+    description: 'Ask anything: a quick answer, a deep look, code, research or something creative. Every conversation is saved for you.',
     icon: MessageSquare,
     color: 'neon-cyan',
     action: 'openChat',

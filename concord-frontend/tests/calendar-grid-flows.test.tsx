@@ -2,7 +2,7 @@
  * The main calendar grid: what a create, edit, delete, undo, share or reminder
  * sends, and that a refusal puts things back and says why.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
@@ -191,6 +191,10 @@ describe('the margin', () => {
   });
 
   it('shows the event in every view, and says so when the calendar cannot load', async () => {
+    // The event is at 10:00 today and the agenda lists only what has not started,
+    // so hold the clock at 08:00: on the real clock this failed after 10:00.
+    vi.useFakeTimers({ toFake: ['Date'], now: +start - 26 * 3_600_000 });
+    onTestFinished(() => { vi.useRealTimers(); });
     h.replies['events-list'] = ok({ events: [event({ start: new Date(+start - 86_400_000).toISOString(), end: new Date(+start - 82_800_000).toISOString() })] });
     const { unmount } = render(<CalendarGridWorkbench />);
     for (const v of ['month', 'week', 'day', 'agenda']) {

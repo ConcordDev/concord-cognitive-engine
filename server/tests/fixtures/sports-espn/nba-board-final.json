@@ -1,0 +1,670 @@
+{
+ "events": [
+  {
+   "id": "401910159",
+   "date": "2026-12-22T00:00Z",
+   "name": "Philadelphia 76ers at Charlotte Hornets",
+   "shortName": "PHI @ CHA",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0.0",
+    "period": 4,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   },
+   "season": {
+    "year": 2027,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401910159",
+     "date": "2026-12-22T00:00Z",
+     "venue": {
+      "id": "1893",
+      "fullName": "Spectrum Center",
+      "address": {
+       "city": "Charlotte",
+       "state": "NC"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "30",
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "30",
+        "location": "Charlotte",
+        "name": "Hornets",
+        "abbreviation": "CHA",
+        "displayName": "Charlotte Hornets",
+        "shortDisplayName": "Hornets",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/cha.png"
+       },
+       "score": "107",
+       "linescores": [
+        {
+         "value": 27.0,
+         "displayValue": "27",
+         "period": 1
+        },
+        {
+         "value": 34.0,
+         "displayValue": "34",
+         "period": 2
+        },
+        {
+         "value": 26.0,
+         "displayValue": "26",
+         "period": 3
+        },
+        {
+         "value": 20.0,
+         "displayValue": "20",
+         "period": 4
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "22",
+           "athlete": {
+            "id": "3135045",
+            "displayName": "Grayson Allen",
+            "shortName": "G. Allen",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "8"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "16",
+           "athlete": {
+            "id": "4396971",
+            "displayName": "Naz Reid",
+            "shortName": "N. Reid",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "0"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "displayName": "Assists",
+         "shortDisplayName": "Ast",
+         "leaders": [
+          {
+           "displayValue": "4",
+           "athlete": {
+            "id": "3135045",
+            "displayName": "Grayson Allen",
+            "shortName": "G. Allen",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "8"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "22 PTS, 6 REB",
+           "athlete": {
+            "id": "3135045",
+            "displayName": "Grayson Allen",
+            "shortName": "G. Allen",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "8"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "10-18"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "8-9"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "2-9"
+        }
+       ]
+      },
+      {
+       "id": "20",
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "20",
+        "location": "Philadelphia",
+        "name": "76ers",
+        "abbreviation": "PHI",
+        "displayName": "Philadelphia 76ers",
+        "shortDisplayName": "76ers",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/phi.png"
+       },
+       "score": "96",
+       "linescores": [
+        {
+         "value": 30.0,
+         "displayValue": "30",
+         "period": 1
+        },
+        {
+         "value": 25.0,
+         "displayValue": "25",
+         "period": 2
+        },
+        {
+         "value": 16.0,
+         "displayValue": "16",
+         "period": 3
+        },
+        {
+         "value": 25.0,
+         "displayValue": "25",
+         "period": 4
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "25",
+           "athlete": {
+            "id": "3917376",
+            "displayName": "Jaylen Brown",
+            "shortName": "J. Brown",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "7"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "7",
+           "athlete": {
+            "id": "5124612",
+            "displayName": "VJ Edgecombe",
+            "shortName": "V. Edgecombe",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "77"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "displayName": "Assists",
+         "shortDisplayName": "Ast",
+         "leaders": [
+          {
+           "displayValue": "9",
+           "athlete": {
+            "id": "1966",
+            "displayName": "LeBron James",
+            "shortName": "L. James",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "21 PTS, 9 AST",
+           "athlete": {
+            "id": "1966",
+            "displayName": "LeBron James",
+            "shortName": "L. James",
+            "position": {
+             "abbreviation": "F"
+            },
+            "jersey": "23"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "19-10"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "11-5"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "8-5"
+        }
+       ]
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 4,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "broadcast": "",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401910160",
+   "date": "2026-12-22T00:00Z",
+   "name": "New York Knicks at Cleveland Cavaliers",
+   "shortName": "NY @ CLE",
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0.0",
+    "period": 4,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   },
+   "season": {
+    "year": 2027,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401910160",
+     "date": "2026-12-22T00:00Z",
+     "venue": {
+      "id": "3417",
+      "fullName": "Rocket Arena",
+      "address": {
+       "city": "Cleveland",
+       "state": "OH"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "5",
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "5",
+        "location": "Cleveland",
+        "name": "Cavaliers",
+        "abbreviation": "CLE",
+        "displayName": "Cleveland Cavaliers",
+        "shortDisplayName": "Cavaliers",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/cle.png"
+       },
+       "score": "107",
+       "linescores": [
+        {
+         "value": 31.0,
+         "displayValue": "31",
+         "period": 1
+        },
+        {
+         "value": 22.0,
+         "displayValue": "22",
+         "period": 2
+        },
+        {
+         "value": 22.0,
+         "displayValue": "22",
+         "period": 3
+        },
+        {
+         "value": 32.0,
+         "displayValue": "32",
+         "period": 4
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "26",
+           "athlete": {
+            "id": "4066757",
+            "displayName": "Sam Merrill",
+            "shortName": "S. Merrill",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "5"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "12",
+           "athlete": {
+            "id": "4432158",
+            "displayName": "Evan Mobley",
+            "shortName": "E. Mobley",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "4"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "displayName": "Assists",
+         "shortDisplayName": "Ast",
+         "leaders": [
+          {
+           "displayValue": "7",
+           "athlete": {
+            "id": "3908809",
+            "displayName": "Donovan Mitchell",
+            "shortName": "D. Mitchell",
+            "position": {
+             "abbreviation": "G"
+            },
+            "jersey": "45"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "22 PTS, 12 REB",
+           "athlete": {
+            "id": "4432158",
+            "displayName": "Evan Mobley",
+            "shortName": "E. Mobley",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "4"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "13-17"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "9-8"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "4-9"
+        }
+       ]
+      },
+      {
+       "id": "18",
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "18",
+        "location": "New York",
+        "name": "Knicks",
+        "abbreviation": "NY",
+        "displayName": "New York Knicks",
+        "shortDisplayName": "Knicks",
+        "logo": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/ny.png"
+       },
+       "score": "100",
+       "linescores": [
+        {
+         "value": 22.0,
+         "displayValue": "22",
+         "period": 1
+        },
+        {
+         "value": 25.0,
+         "displayValue": "25",
+         "period": 2
+        },
+        {
+         "value": 19.0,
+         "displayValue": "19",
+         "period": 3
+        },
+        {
+         "value": 34.0,
+         "displayValue": "34",
+         "period": 4
+        }
+       ],
+       "leaders": [
+        {
+         "name": "points",
+         "displayName": "Points",
+         "shortDisplayName": "Pts",
+         "leaders": [
+          {
+           "displayValue": "22",
+           "athlete": {
+            "id": "3136195",
+            "displayName": "Karl-Anthony Towns",
+            "shortName": "K. Towns",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "32"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rebounds",
+         "displayName": "Rebounds",
+         "shortDisplayName": "Reb",
+         "leaders": [
+          {
+           "displayValue": "19",
+           "athlete": {
+            "id": "3136195",
+            "displayName": "Karl-Anthony Towns",
+            "shortName": "K. Towns",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "32"
+           }
+          }
+         ]
+        },
+        {
+         "name": "assists",
+         "displayName": "Assists",
+         "shortDisplayName": "Ast",
+         "leaders": [
+          {
+           "displayValue": "6",
+           "athlete": {
+            "id": "3136195",
+            "displayName": "Karl-Anthony Towns",
+            "shortName": "K. Towns",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "32"
+           }
+          }
+         ]
+        },
+        {
+         "name": "rating",
+         "displayName": "Rating",
+         "shortDisplayName": "RAT",
+         "leaders": [
+          {
+           "displayValue": "22 PTS, 19 REB, 6 AST",
+           "athlete": {
+            "id": "3136195",
+            "displayName": "Karl-Anthony Towns",
+            "shortName": "K. Towns",
+            "position": {
+             "abbreviation": "C"
+            },
+            "jersey": "32"
+           }
+          }
+         ]
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "abbreviation": "Game",
+         "type": "total",
+         "summary": "15-14"
+        },
+        {
+         "name": "Home",
+         "type": "home",
+         "summary": "7-6"
+        },
+        {
+         "name": "Road",
+         "type": "road",
+         "summary": "8-8"
+        }
+       ]
+      }
+     ],
+     "notes": [],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0.0",
+      "period": 4,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "broadcast": "NBCSN",
+     "odds": [
+      {
+       "provider": {
+        "name": "TestBook"
+       },
+       "details": "HOME -3.5",
+       "overUnder": 210.5
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -16,6 +16,8 @@
 // SKIPPED (no behavioral coverage here): none in this domain require network or
 // LLM — every services action is deterministic. scheduleOptimize/reminderGenerate
 // use relative `new Date()` windows so they're covered via stable inputs only.
+// Payments are off by default (Projects dossier step 3); this file exercises the payment code itself.
+process.env.CONCORD_SERVICES_PAYMENTS = "on";
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
 import { lensRun, depthCtx } from "./_harness.js";

@@ -99,11 +99,11 @@ describe('DTUExportButton (Q16)', () => {
 
   it('FIX-platform-008: the compact .dtu button carries the 44px touch-target floor', () => {
     render(<DTUExportButton domain="platform" data={{}} compact />);
-    expect(screen.getByRole('button', { name: /Export platform data as .dtu/ }).className).toContain('min-h-11');
+    expect(screen.getByRole('button', { name: /Download platform data/ }).className).toContain('min-h-11');
   });
 
   it('FIX-platform-008: the full-size .dtu button carries the same 44px floor', () => {
     render(<DTUExportButton domain="platform" data={{}} />);
-    expect(screen.getByRole('button', { name: 'Export .dtu' }).className).toContain('min-h-11');
+    expect(screen.getByRole('button', { name: 'Download' }).className).toContain('min-h-11');
   });
 });

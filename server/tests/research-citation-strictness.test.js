@@ -187,7 +187,7 @@ describe("research.citations — Vancouver (the fifth style, §7 S7)", () => {
 
   it("an unknown style still falls back to APA (pre-S7 behaviour)", () => {
     const r = addRef(ATTENTION);
-    const out = call("cite-format", ctxA, { id: r.id, style: "harvard" });
+    const out = call("cite-format", ctxA, { id: r.id, style: "klingon" });
     assert.equal(out.result.style, "apa");
     assert.equal(out.result.citation, cite(r, "apa"));
   });
@@ -223,5 +223,20 @@ describe("research.citations — conservative author parsing", () => {
   it("missing authors keep the pre-S7 'Unknown' placeholder; missing year is n.d.", () => {
     const r = addRef({ title: "Anon Work", authors: null, year: null, journal: null, doi: null });
     assert.equal(cite(r, "apa"), "Unknown (n.d.). Anon Work.");
+  });
+});
+
+describe("authors separated by semicolons (what the form asks for)", () => {
+  const names = (authors, style = "apa") => cite(addRef({ title: `Semi ${authors}`, authors, year: 2017, journal: null, doi: null }), style).split(" (2017)")[0];
+  it("a comma inside a person is family then given", () => {
+    assert.equal(names("Vaswani, Ashish; Shazeer, Noam; Parmar, Niki"), "Vaswani, A., Shazeer, N., & Parmar, N.");
+    assert.equal(names("van den Driessche, George; King, Martin Luther, Jr."), "van den Driessche, G., & King, M. L., Jr.");
+  });
+  it("natural order, a mix, and a group still read as they did", () => {
+    assert.equal(names("Ashish Vaswani; Noam Shazeer"), "Vaswani, A., & Shazeer, N.");
+    assert.equal(names("Vaswani, A.; and Noam Shazeer; et al."), "Vaswani, A., & Shazeer, N.");
+    assert.equal(names("Royal Society; Green, Ivy"), "Royal Society, & Green, I.");
+    assert.equal(names("Martin King, Jr.; Green, Ivy"), "King, M., Jr., & Green, I.");
+    assert.equal(names("Baker, Rae;"), "Baker, R.");
   });
 });

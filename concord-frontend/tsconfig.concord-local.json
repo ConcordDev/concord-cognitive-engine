@@ -1,0 +1,30 @@
+{
+  // Scoped/incremental typecheck for Concord Local only.
+  //
+  // The full frontend `tsc --noEmit` needs ~8 GB heap (type-check:ci)
+  // and OOMs/times out in small VMs, which left Concord Local changes
+  // without a fast local gate. This config checks exactly the
+  // Concord Local surface (panel + core lib + its tests + the settings
+  // page) with the same strict options as tsconfig.json, incrementally:
+  //   npm run type-check:concord-local
+  // It is a fast gate, not a replacement: CI still runs the full
+  // type-check:ci, and .github/workflows/concord-local.yml runs this
+  // scoped check on every Concord Local change.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vitest/globals", "@testing-library/jest-dom", "vite/client"],
+    "incremental": true,
+    "tsBuildInfoFile": "./concord-local.tsbuildinfo"
+  },
+  "include": [
+    "components/concord-local/**/*.ts",
+    "components/concord-local/**/*.tsx",
+    "lib/local-fs/**/*.ts",
+    "app/settings/local/**/*.tsx",
+    "tests/concord-local-*.test.ts",
+    "tests/concord-local-*.test.tsx",
+    "tests/local-fs-core.test.ts",
+    "tests/components/ConcordLocal*.test.tsx"
+  ],
+  "exclude": ["node_modules"]
+}

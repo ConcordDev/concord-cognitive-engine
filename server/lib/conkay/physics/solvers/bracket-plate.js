@@ -2,8 +2,8 @@
 //
 // Cantilever rectangular plate, screened with the same beam-frame solver the
 // workspace uses. The horizontal arm carries the point load; a vertical leg
-// is geometry only. Registered from domains/conkay-design.js (not index.js)
-// so openDesign, which snapshots the registry when a design is opened, sees it.
+// is geometry only. Registered from lib/conkay/index.js like every other
+// solver, so the registry counts the same (168) on every import path.
 
 import { registerSolver } from "../registry.js";
 import { runFEA } from "../../../simulation/fea-solver.js";

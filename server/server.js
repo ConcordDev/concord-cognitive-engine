@@ -2048,7 +2048,7 @@ import {
 import { serverError, configureHttpErrorLogger, httpStatusLogLevel, opensRepairSignal } from "./lib/http-errors.js";
 import { init as initGRC, formatAndValidate as grcFormatAndValidate, getGRCSystemPrompt } from "./grc/index.js";
 import configureMiddleware from "./middleware/index.js";
-import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE } from "./middleware/csrf.js";
+import { createCsrfMiddleware, PUBLIC_PROOF_COMMENT_RE, INGEST_WEBHOOK_RE, DEBUG_INGEST_RE, isLocalDeviceRequest, isClientLinkRequest } from "./middleware/csrf.js";
 import { readReplicaGate } from "./lib/read-replica-allowlist.js";
 import { createLLMQueue } from "./lib/llm-queue.js";
 import { bindNpcCoalescerQueue } from "./lib/npc-prompt-coalescer.js";
@@ -2127,6 +2127,11 @@ import { BRAIN_CONFIG, SYSTEM_TO_BRAIN, BRAIN_PRIORITY, getBrainForSystem, getAc
 import { answerConfidence, smallModelPromptSuffix } from "./lib/answer-confidence.js";
 import { authenticatedBrainStatus, brainStatusForViewer, denyAnonymousBrainRead, mountBrainStatusRoute, viewerCanSeeBrainUrls } from "./lib/brain-status-public.js";
 import { installOllamaRequestGuard } from "./lib/ollama-request-guard.js";
+import { configureAiAllowance } from "./lib/ai-allowance.js";
+import { agentAccount, agentActionRefusal, agentAccountGate, guardAgentAction } from "./lib/agent-accounts.js";
+import createAgentAccountsRouter from "./routes/agent-accounts.js";
+import { aiCallerMiddleware, currentAiCaller, runAsAiCaller, noteAiFeature } from "./lib/ai-caller.js";
+import { ownKeyProvider } from "./lib/own-key.js";
 // Every brain request: num_ctx pinned per model (so ollama loads each model
 // once instead of reloading on every caller's different window) and, opt-in,
 // OLLAMA_NUM_THREAD / BRAIN_<NAME>_NUM_THREAD capping llama.cpp's threads to
@@ -2283,6 +2288,7 @@ import createFederationRouter from "./routes/federation.js";
 import registerOAuthRoutes from "./routes/oauth.js";
 import registerConnectorOAuthRoutes from "./routes/connector-oauth.js";
 import { mountDxOAuth } from "./routes/dx-oauth.js";
+import { mountConcordLocal, isPairedDeviceRequest } from "./routes/concord-local.js";
 import createAuditRouter from "./routes/audit.js";
 import createMCPRouter from "./routes/mcp.js";
 import { QualiaEngine, hooks as qualiaHooks } from "./existential/index.js";
@@ -7078,6 +7084,11 @@ if (db && !READ_REPLICA) {
   // refusal-field persistence layer). Modules that already capture `db`
   // via closure are unaffected.
   STATE.db = db;
+  // Every shared-model call is counted here (lib/ai-allowance.js). A read
+  // replica's handle turns read-only, so it opens a small one of its own;
+  // worker threads do the same from CONCORD_ALLOWANCE_DB.
+  if (DB_PATH !== ":memory:") process.env.CONCORD_ALLOWANCE_DB = DB_PATH;
+  configureAiAllowance(READ_REPLICA ? { dbPath: DB_PATH } : { db });
 
   // Sprint 32 — load durable csk_ API keys from the api_keys table into
   // the in-memory HASH_INDEX so previously-issued tokens survive pm2
@@ -9024,6 +9035,8 @@ function authMiddleware(req, res, next) {
   if (req.method === "GET" && /^\/api\/calendar\/invite\/[^/]+$/.test(req.path)) return next();
   if (req.method === "POST" && /^\/api\/calendar\/invite\/[^/]+\/rsvp$/.test(req.path)) return next();
   if (req.method === "GET" && /^\/api\/calendar\/subscribe\/[^/]+$/.test(req.path)) return next();
+  if (isLocalDeviceRequest(req.method, req.path)) return next(); // exact shapes, see middleware/csrf.js
+  if (isClientLinkRequest(req.method, req.path)) return next(); // exact shapes, see middleware/csrf.js
 
   // Public share viewers for creative proof links, published event pages,
   // shared docs pages and experience clips/reels. Token/slug-scoped; each kind
@@ -9120,6 +9133,17 @@ function authMiddleware(req, res, next) {
     }
   }
 
+  // The Word and Google Docs tools: a key that can only read a Research library and
+  // write citations (lib/research/writer-keys.js). It never reaches any other route.
+  if (authHeader.startsWith(`Bearer ${WRITER_PREFIX}`)) {
+    const found = writerKeyUser(db, authHeader.slice(7), req);
+    const user = found.userId ? AuthDB.getUser(found.userId) : null;
+    if (!user) return res.status(found.status || 401).json({ ok: false, error: found.error || "This key doesn’t work any more." });
+    req.user = user;
+    req.authMethod = "writerKey";
+    return next();
+  }
+
   // 2. Try API key if enabled by AUTH_MODE (keys are stored hashed)
   // Optimization: hash the incoming key once and do O(1) lookup instead of O(n) iteration.
   // Sprint 32 — accept csk_ keys from the Authorization: Bearer header as
@@ -9128,7 +9152,8 @@ function authMiddleware(req, res, next) {
   // is no longer silently demoted to "anonymous" because the JWT path
   // above rejects csk_ tokens (verifyToken is JWT-only).
   let _bearerKey = "";
-  if (authHeader.startsWith("Bearer csk_")) _bearerKey = authHeader.slice(7);
+  // generateApiKey() issues ck_ keys; both kinds are looked up the same way.
+  if (/^Bearer (csk|ck)_/.test(authHeader)) _bearerKey = authHeader.slice(7);
   if (AUTH_USES_APIKEY && (apiKey || _bearerKey)) {
     const _cskToCheck = apiKey || _bearerKey;
     let keyData = null;
@@ -9242,7 +9267,11 @@ globalThis.__concordPlatformInternalLensDenial = (ctx, domain) =>
 // submissions were 401ing on every metric per page load, silently wasting
 // the same 30-req/min anonymous IP bucket real anonymous traffic (including
 // registration) also depends on.
-const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
+// NOTE: Concord Local entries are exact device-auth routes, not the
+// /api/local/device/ prefix: claim is pairing-code scoped; heartbeat/
+// result/approvals are device-token scoped (verified in the route).
+// A prefix entry would also open any future write under it.
+const WRITE_AUTH_PUBLIC_PATHS = ["/api/auth/login", "/api/auth/register", "/api/auth/csrf-token", "/api/auth/refresh", "/health", "/ready", "/metrics", "/api/metrics/vitals", "/api/stripe/webhook", "/api/welding/portal/", "/api/spectate/", "/api/esign/", "/api/calendar/book/", "/api/calendar/invite/", "/api/consulting/portal/", "/api/services/booking/", "/api/local/pair/claim", "/api/local/device/heartbeat", "/api/local/device/result", "/api/local/device/approvals", "/api/local/device/approvals/"]; // NOTE: /api/animation/share/ and /api/chat/share/ intentionally NOT here — GET-only, this gate already exempts GET/HEAD/OPTIONS above, so they need no entry; adding a prefix would also bypass write-auth for any future POST/PUT/DELETE under it. NOTE: /api/welding/portal/ — reviewed, intentional (see the "Welding client portal" comment above this array and at its route handlers near /api/welding/portal/:token), token-scoped to exactly one estimate/invoice, and security-tested end-to-end in tests/e2e/welding-portal-routes.test.js (cross-tenant isolation, no fabricated payment success, invalid-token rejection). NOTE: /api/esign/ — reviewed, intentional (2026-10-06), same shape as the welding portal: POST /api/esign/:token/sign lets a recipient with no Concord account sign their own slot. The token (crypto.randomBytes(24), lib/esign-links.js) is the only caller-supplied identifier and resolves server-side to one signer slot; signing needs a typed name + explicit consent, records IP/user agent, is rate-limited (write.esign) and revocable; tests/e2e/esign-links-routes.test.js pins own-slot-only, unknown-token 404, sender-cannot-sign-recipient, consent/name-required-once, and that ordinary writes on the same server still need auth. NOTE: /api/consulting/portal/ — reviewed, intentional, same shape as the welding portal: POST /api/consulting/portal/:token/respond lets a client with no Concord account answer the one deliverable their 192-bit token resolves to (name required; revocable and expirable; approved is final); tests/consulting-client-portal.test.js pins unknown/revoked/expired tokens and that the owner cannot record the decision. NOTE: /api/services/booking/ — reviewed, intentional, same shape as the consulting portal: POST /api/services/booking/:token/book lets a customer with no Concord account book one open slot of the one business their 192-bit token resolves to (name and a contact required; the slot must be one the page currently offers; revocable and expirable); tests/services-booking-link.test.js pins taken-slot refusal, no cross-business slots and that nothing is sent. NOTE: /api/spectate/ IS needed here, unlike the two GET-only share viewers — POST /api/spectate/:worldId/subscribe and POST /api/spectate/heartbeat are genuinely anonymous-capable POSTs (open/refresh a read-only spectator session), so this gate's automatic GET/HEAD/OPTIONS exemption doesn't cover them.
 function productionWriteAuthMiddleware(req, res, next) {
   // Authenticated users can write to any endpoint
   if (req.user?.id) return next();
@@ -10537,7 +10566,7 @@ if (rateLimit) {
     // allowed every one of them. Verified live: a 6-way concurrent
     // real-browser registration test 429'd on POST /api/auth/register (and
     // /api/auth/refresh) under this cap before this exemption was added.
-    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh",
+    skip: (req) => _RATE_LIMIT_BYPASS_ENV || !!req.user?.id || _HEALTH_PROBE_RE.test(req.path) || _STRIPE_WEBHOOK_RE.test(req.path) || req.path === "/api/auth/csrf-token" || req.path === "/api/metrics/vitals" || req.path === "/api/client-error" || req.path === "/api/world/perf-telemetry" || req.path === "/api/auth/register" || req.path === "/api/auth/login" || req.path === "/api/auth/refresh" || isPairedDeviceRequest(req),
     keyGenerator: (req) => globalThis._ipKeyGenerator?.(req.ip) || req.ip,  // Sprint 32 (E5) IPv6-safe
     message: { ok: false, error: "Rate limit exceeded. Authenticate for higher limits.", code: "ANON_RATE_LIMIT" },
     standardHeaders: true,
@@ -12034,6 +12063,10 @@ async function tryInitWebSockets(server) {
     socket.on("proximity:chat:send", (data) => {
       const userId = socket.data?.userId;
       if (!userId) return;
+      if (agentActionRefusal(agentAccount(db, userId), "world", "message-send")) {
+        socket.emit("proximity:chat:nack", { reason: "agent_contact_not_allowed" });
+        return;
+      }
       const built = proximityChat.buildProximityChatMessage(userId, data?.body, {
         radius: data?.radius,
         senderName: socket.data?.username || null,
@@ -12988,6 +13021,7 @@ async function tryInitWebSockets(server) {
     // session. Without these handlers (the original state) the frontend
     // sat in "joining" forever and no peer connections ever formed.
     socket.on("voice:join", () => {
+      if (agentActionRefusal(agentAccount(db, socket.data?.userId), "world", "message-send")) return;
       const room = "voice";
       socket.join(room); try { _socketRoomBridge?.writeBehindJoin(room, socket.id); } catch (_e) { /* fail-soft */ }
       // Tell existing peers a new one arrived
@@ -13375,6 +13409,17 @@ function _serializeState() {
     },
     users: Array.from(STATE.users.values()),
     orgs: Array.from(STATE.orgs.values()),
+    // Concord Local: paired-device registry (hashed tokens only),
+    // institution policy caps, pending phone approvals (token hashed).
+    // Without these keys the registry mirror in tier2-registry.js was
+    // write-only — every restart unpaired every device.
+    concordLocalDevices: Array.isArray(STATE.concordLocalDevices) ? STATE.concordLocalDevices : [],
+    concordLocalPolicy: STATE.concordLocalPolicy && typeof STATE.concordLocalPolicy === "object" ? STATE.concordLocalPolicy : null,
+    concordLocalApprovals: Array.isArray(STATE.concordLocalApprovals) ? STATE.concordLocalApprovals : [],
+    concordLocalBindings: Array.isArray(STATE.concordLocalBindings) ? STATE.concordLocalBindings : [],
+    concordLocalPacks: Array.isArray(STATE.concordLocalPacks) ? STATE.concordLocalPacks : [],
+    concordLocalAssignments: Array.isArray(STATE.concordLocalAssignments) ? STATE.concordLocalAssignments : [],
+    concordLocalOrgs: Array.isArray(STATE.concordLocalOrgs) ? STATE.concordLocalOrgs : [],
     apiKeys: Array.from(STATE.apiKeys.values()),
     jobs: activeJobs,
     sources: capArr(STATE.sources, 5000),
@@ -13526,6 +13571,17 @@ function _hydrateState(obj) {
 
   STATE.orgs.clear();
   if (Array.isArray(obj.orgs)) for (const o of obj.orgs) if (o && o.id) STATE.orgs.set(o.id, o);
+
+  // Concord Local registry/policy/approvals: plain arrays/objects on
+  // STATE; the concord-local modules validate records on hydrate
+  // (sanitizeDeviceRecord drops malformed/plaintext-token records).
+  if (Array.isArray(obj.concordLocalDevices)) STATE.concordLocalDevices = obj.concordLocalDevices;
+  if (obj.concordLocalPolicy && typeof obj.concordLocalPolicy === "object") STATE.concordLocalPolicy = obj.concordLocalPolicy;
+  if (Array.isArray(obj.concordLocalApprovals)) STATE.concordLocalApprovals = obj.concordLocalApprovals;
+  if (Array.isArray(obj.concordLocalBindings)) STATE.concordLocalBindings = obj.concordLocalBindings;
+  if (Array.isArray(obj.concordLocalPacks)) STATE.concordLocalPacks = obj.concordLocalPacks;
+  if (Array.isArray(obj.concordLocalAssignments)) STATE.concordLocalAssignments = obj.concordLocalAssignments;
+  if (Array.isArray(obj.concordLocalOrgs)) STATE.concordLocalOrgs = obj.concordLocalOrgs;
 
   STATE.apiKeys.clear();
   if (Array.isArray(obj.apiKeys)) for (const k of obj.apiKeys) if (k && k.id) STATE.apiKeys.set(k.id, k);
@@ -15649,6 +15705,15 @@ function _recordInvariantViolation(domain, name, result) {
 }
 
 async function runMacro(domain, name, input, ctx) {
+  // Name who any AI call below is for, when no request already has.
+  if (ctx?.actor?.userId && !currentAiCaller()) {
+    return runAsAiCaller({ userId: ctx.actor.userId, feature: typeof domain === "string" ? domain : null }, () => runMacro(domain, name, input, ctx));
+  }
+  noteAiFeature(typeof domain === "string" ? domain : null);
+  if (db && ctx?.actor?.userId && ctx.actor.internal !== true) {
+    const _agentNo = agentActionRefusal(agentAccount(db, ctx.actor.userId), domain, name);
+    if (_agentNo) return _agentNo;
+  }
   // Gate A — arg-shape guard (docs/CONTRACT_ENFORCEMENT_STRATEGY.md). The
   // signature is (domain, name, input, ctx); the #1 recurring bug is calling it
   // runMacro(ctx, "dtu", "cluster", …) so an object lands as `domain` and gets
@@ -19636,11 +19701,9 @@ function makeCtx(req=null) {
           ? maxTokens
           : (slot === "conscious" ? resolveChatMaxTokens() : 1500);
         maxTokens = _resolvedMaxTokens;
-        // Private/High Power Mode (migration 397). Private is the
-        // whole-account "no exceptions" guarantee — skip BOTH the BYO
-        // override branch below AND the platform-provider attempt
-        // entirely, straight to local Ollama, even if this account has its
-        // own BYO key configured for this slot. Already on resolvedActor
+        // Private/High Power Mode (migration 397). Private skips the
+        // platform-provider attempt entirely. The account's own key is a
+        // separate choice (lib/own-key.js). Already on resolvedActor
         // for free (AuthDB.getUser reads it, makeCtx's resolvedActor
         // carries it) — no extra DB round trip here.
         const _brainMode = resolvedActor?.brainMode === "high_power" ? "high_power" : "private";
@@ -19653,7 +19716,7 @@ function makeCtx(req=null) {
         // real active override. Any failure falls through to the
         // default brain below; a BYO outage never blocks the user.
         const _byoUserId = resolvedActor?.userId;
-        if (_brainMode !== "private" && db && _byoUserId && _byoUserId !== "anon") {
+        if (db && _byoUserId && _byoUserId !== "anon" && (_brainMode !== "private" || ownKeyProvider(db, _byoUserId, slot))) {
           let _byoOverride = null;
           try { _byoOverride = byoGetOverride(db, _byoUserId, slot); } catch { _byoOverride = null; }
           if (_byoOverride?.provider && _byoOverride.provider !== "concord_default" && _byoOverride.provider !== "ollama") {
@@ -19944,7 +20007,7 @@ function makeCtx(req=null) {
               callerId: resolvedActor?.userId, latencyMs: elapsed,
               error: json?.error || `ollama_error_${res.status}`,
             });
-            return { ok: false, status: res.status, error: json?.error || "ollama_error", brain: _useBrainName, source: "ollama" };
+            return { ok: false, status: res.status, error: json?.error || "ollama_error", ...(json?.message && res.status === 429 ? { message: json.message, reason: json.message } : {}), brain: _useBrainName, source: "ollama" };
           } catch (err) {
             _brain.stats.errors++;
             const elapsed = Date.now() - startMs;
@@ -24066,6 +24129,11 @@ ${_sharedToolRules}` : "";
     brain.stats.requests++;
     brain.stats.lastCallAt = nowISO();
 
+    if (response.status === 429) {
+      // A limit of Concord's or of the user's own key (lib/ai-checkpoint.js).
+      const limit = await response.json().catch(() => null);
+      if (limit?.message) return { ok: false, error: limit.error, message: limit.message, retryAfterMs: limit.retryAfterMs, source: brainName };
+    }
     if (!response.ok) {
       brain.stats.errors++;
       throw new Error(`Brain ${brainName} error: ${response.status}`);
@@ -31425,7 +31493,7 @@ Available tools:
 - run_compute: Run a physics/chemistry/math/quantum/engineering calculation. Params: {"key": "domain.function", "input": {...}}
   Key examples: "chemistry.molecularAnalysis" with {formula:"H2SO4"}, "chemistry.balanceReaction" with {equation:"H2 + O2 → H2O"},
   "physics.beamDeflection" with {loadLbs:1000,lengthFt:20,modulusE:29000000,momentI:200}, "quantum.simulateCircuit" with {qubits:2,gates:[{"type":"H","target":0},{"type":"CNOT","control":0,"target":1}]},
-  "engineering.columnBuckling" with {loadLbs:50000,lengthFt:12,area:8.25,momentI:82.8,elasticModulus:29000000},
+  "engineering.columnBuckling" with {loadLbs:50000,lengthFt:12,area:8.25,momentI:82.8,elasticModulus:29000000} (elastic limit, not a safe load; for a steel column use "engineering.steelColumnStrength" with {loadKips:50,lengthFt:12,area:7.08,momentI:18.3,yieldKsi:50}),
   "statistics.linearRegression" with {x:[1,2,3],y:[2,4,6]}, "chemistry.gibbsFreeEnergy" with {deltaH:-286,deltaS:-163,tempK:298}
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only the ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
 - get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
@@ -31698,6 +31766,7 @@ ${_operatorV6Block}` : "";
           const { executeToolCall: _imageTool } = await import("./lib/chat-agent.js");
           return _imageTool(_toolCtx, runMacro, LENS_ACTIONS, call);
         }
+        case "local_file":
         case "list_capabilities":
         case "invoke_capability": {
           // Concord Runtime — one implementation, shared with the agent loop
@@ -32033,7 +32102,7 @@ ${_operatorV6Block}` : "";
       _llmSpan.end("error", { error: r.error });
       _byoLimit = r.byoLimit;
       finalReply = r.byoLimit.message;
-    } else if (String(r?.error || "").startsWith("free_brain_")) {
+    } else if (/^(free_brain_|ai_allowance_)/.test(String(r?.error || ""))) {
       // The free conscious brain's daily budget is spent: say so plainly.
       // No direct-brain fallback here, that would bypass the budget.
       _brainFailure = { status: null, error: r.error };
@@ -35020,6 +35089,8 @@ registerHeartbeat("agent-marathon-cycle", {
 // Chat/ConKay long tasks get their own unref'd pump: the governor tick above
 // skips while the site is idle, and a background job must keep going after
 // the user closes the tab.
+import { createPdfRoute } from "./lib/research/pdf-route.js";
+import { WRITER_PREFIX, writerKeyUser } from "./lib/research/writer-keys.js";
 import { startLongTaskPump, startLongTask as _startResearchJob, kickLongTask as _kickResearchJob, longTaskStatus as _researchJobStatus } from "./lib/long-task.js";
 startLongTaskPump({ getDb: () => STATE?.db || globalThis._concordDB });
 
@@ -41111,6 +41182,10 @@ installGlobalMetrics();
 
 // ---- Request Tracing (unified observability across all subsystems) ----
 app.use(traceMiddleware);
+// Whose request this is, for the daily AI allowance (lib/ai-allowance.js).
+app.use(aiCallerMiddleware);
+// People's own agents are held to their rules on every request (lib/agent-accounts.js).
+if (db) app.use(agentAccountGate(db));
 app.use((req, res, next) => {
   // Store completed traces in the ring buffer for debugging
   res.on("finish", () => {
@@ -41278,6 +41353,11 @@ mountDxOAuth(app, {
     catch { return null; }
   },
 });
+
+// ---- Concord Local Tier 2 (paired companion daemon) ----
+// Pair-start/devices are user-auth; claim/heartbeat/result are
+// code/device-token scoped (see WRITE_AUTH_PUBLIC_PATHS note above).
+mountConcordLocal(app, { requireAuth });
 
 // Backup endpoints extracted to routes/system.js
 
@@ -45169,6 +45249,7 @@ app.use(createUniversalExportRouter(STATE, runMacro, makeCtx));
 import createAccountLifecycleRouter from "./routes/account-lifecycle.js";
 import createUserMemoryRouter from "./routes/user-memory.js";
 import { adminOnly as economyAdminOnly } from "./economy/guards.js";
+import { assertPaidPurchaseAllowed } from "./economy/money-gate.js";
 import createConsentRouter from "./routes/consent.js";
 import createDisputeRouter from "./routes/disputes.js";
 import registerLegalRoutes from "./routes/legal.js";
@@ -45180,6 +45261,7 @@ import { createBackupScheduler } from "./lib/backup-scheduler.js";
 import registerCodeEngineRoutes from "./routes/code-engine.js";
 
 if (db) {
+  app.use("/api/agent-accounts", createAgentAccountsRouter({ db, requireAuth: requireAuth(), AuthDB, hashPassword, generateApiKey, hashApiKey, bustUserCache, auditLog }));
   app.use("/api/account", createAccountLifecycleRouter({ db, requireAuth, adminOnly: economyAdminOnly }));
   app.use("/api/user-memory", createUserMemoryRouter({ db, requireAuth }));
   app.use("/api/consent", createConsentRouter({ db, requireAuth }));
@@ -50254,6 +50336,10 @@ register("marketplace", "purchaseWithRoyalties", async (ctx, input) => {
   const dtu = resolveMarketplaceDtu(dtuId);
   if (!dtu?.marketplace?.listed) return { ok: false, error: "not_listed" };
   if (dtu.marketplace.listenOnly) return { ok: false, error: "listen_only_listing" };
+  // Money-off hard gate (economy/money-gate.js): paid DTU purchases refuse
+  // before federation/balance/settlement; price-0 clones below still work.
+  const moneyGate = assertPaidPurchaseAllowed(dtu.marketplace.price || 0);
+  if (!moneyGate.ok) return moneyGate;
 
   // Federated origin: if the DTU's metadata records origin_peer_id (set
   // when it was imported from a peer), delegate the purchase to the
@@ -53103,6 +53189,7 @@ function registerLensAction(domain, action, handler, spec) {
   // Feed actions run as a feed ingest: dtu.create inside them stamps the
   // server-only meta.feedIngest provenance marker (lib/feed-ingest-provenance.js).
   if (action === "feed") handler = wrapFeedIngestHandler(domain, action, handler);
+  handler = guardAgentAction(domain, action, handler);
   LENS_ACTIONS.set(`${domain}.${action}`, handler);
   rememberLensActionSpec(`${domain}.${action}`, spec);
 }
@@ -53272,7 +53359,10 @@ try {
       if (actor?.userId && _mcpDb) {
         try { actor = enrichActorIdentity(_mcpDb, actor); } catch { /* identity stays as constructed */ }
       }
-      return { db: _mcpDb, actor, state: STATE };
+      // The same full context an HTTP call gets (log, llm, ...): the bare
+      // { db, actor } this used to pass made dtu.create throw on every call.
+      const base = makeCtx(null);
+      return { ...base, db: _mcpDb, actor: actor || base.actor, state: STATE };
     },
   });
   structuredLog("info", "mcp_server_mounted", { endpoint: "/mcp", message: "Concord exposed as MCP server. Connect via any MCP client (Claude Desktop, Cursor, etc.)." });
@@ -56221,6 +56311,7 @@ registerUniversalLensActions();
     const p = { ...artifact?.data, ...params };
     return { ok: true, results: {
       buckling:  eng.columnBuckling?.(p) ?? null,
+      column:    eng.steelColumnStrength?.(p) ?? null,
       bending:   eng.reinforcedConcreteWall?.(p) ?? null,
       weld:      eng.weldStrength?.(p) ?? null,
     }};
@@ -60217,6 +60308,10 @@ app.get("/api/research/jobs/:id", requireAuth(), (req, res) => {
   }
 });
 
+// The PDF of a reference in the caller's own library, for the in-app reader.
+app.get("/api/research/references/:id/pdf", requireAuth(), createPdfRoute((userId, referenceId) =>
+  LENS_ACTIONS.get("research.reference-pdf")({ actor: { userId }, userId }, { id: null, data: {}, meta: {} }, { referenceId })));
+
 // --- Heartbeat Integration for New Capabilities ---
 // These functions are called from the existing heartbeat cycle:
 // Every 100th tick: detectUserPatterns for active users
@@ -60846,7 +60941,13 @@ function initChatSocketHandlers(io) {
   // work. CONCORD_CHAT_RATELIMIT=0 disables.
   const _chatBudget = makeEscalationBudget({ perWorldPerMin: Number(process.env.CONCORD_CHAT_PER_MIN) || 60 });
   io.on("connection", (socket) => {
-    socket.on("chat:message", async (data, ack) => {
+    // Concord Local Tier 1 relay: this socket may announce a browser
+    // folder grant and answer file tool calls on the ack (the server
+    // never touches the disk). Best-effort; chat works without it.
+    import("./lib/concord-local/tier1-relay.js")
+      .then((m) => m.registerTier1Socket(socket))
+      .catch(() => {});
+    socket.on("chat:message", (data, ack) => runAsAiCaller({ userId: socket.data?.userId || "anon", feature: "chat" }, async () => {
       try {
         const { sessionId, prompt, lens } = data || {};
         if (!sessionId || !prompt) {
@@ -61021,17 +61122,15 @@ function initChatSocketHandlers(io) {
             // token event + chat:complete. Honest trade: no token-by-token
             // animation on BYOK, but the user's chosen model actually runs.
             //
-            // Private/High Power Mode: Private skips this ENTIRE block
-            // (BYO override AND platform provider) — even if this account
-            // has its own BYO key configured, straight to local streaming
-            // below. Mirrors the same gate already wired into
+            // Private skips the platform provider; the account's own key is a
+            // separate choice (lib/own-key.js). Same gate as
             // byo-router.js#brainChat and ctx.llm.chat.
             let _streamByo = null;
             let _streamByoLimit = null;
             let _streamPlatform = null;
             const _streamUserId = socket.data?.userId || null;
             const _streamMode = byoGetBrainMode(db, _streamUserId);
-            if (_streamMode !== "private" && db && _streamUserId) {
+            if (db && _streamUserId && (_streamMode !== "private" || ownKeyProvider(db, _streamUserId, "conscious"))) {
               let _ov = null;
               try { _ov = byoGetOverride(db, _streamUserId, "conscious"); } catch { _ov = null; }
               if (_ov?.provider && _ov.provider !== "concord_default" && _ov.provider !== "ollama") {
@@ -61066,7 +61165,7 @@ function initChatSocketHandlers(io) {
               }
               // Platform provider (High Power Mode) — only when the BYO
               // attempt above didn't already produce a result.
-              if (!_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
+              if (_streamMode !== "private" && !_streamByo && !_streamByoLimit && platformProviderConfigured("conscious")) {
                 try {
                   const pg = await platformProviderChat({
                     slot: "conscious",
@@ -61364,7 +61463,7 @@ function initChatSocketHandlers(io) {
         });
         ack?.({ ok: false, error: err?.message });
       }
-    });
+    }));
   });
 }
 
@@ -64346,6 +64445,97 @@ app.post("/api/welding/portal/:token/approve", async (req, res) => {
     const signature = typeof req.body?.signature === "string" ? req.body.signature.slice(0, 160) : "";
     const result = await _runWeldingPortalAction("portal-approve", req.params.token, { decision, signature });
     if (!result?.ok) return res.status(404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+// Consulting client portal — a client with no Concord account opens the token link a consultant
+// sent. Same shape as the welding portal: the handler is called directly with the token as the only
+// caller-supplied identifier (crypto.randomBytes(24)), so there is no generic macro passthrough.
+async function _runConsultingPortalAction(action, token, extraParams = {}) {
+  const handler = LENS_ACTIONS.get(`consulting.${action}`);
+  if (!handler) return { ok: false, error: "portal_unavailable" };
+  const data = { token: String(token == null ? "" : token).slice(0, 120), ...extraParams };
+  const virtualArtifact = { id: null, domain: "consulting", type: "domain_action", data, meta: {} };
+  return await handler(_weldingPortalCtx(), virtualArtifact, data);
+}
+app.get("/api/consulting/portal/:token", async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("portal-view", req.params.token);
+    if (!result?.ok) return res.status(result?.error === "link_expired" || result?.error === "link_revoked" ? 410 : 404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.get("/api/consulting/portal/proposal/:token", async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("proposal-view", req.params.token);
+    if (!result?.ok) return res.status(result?.error === "link_expired" ? 410 : 404).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/consulting/portal/proposal/:token/sign", perEndpointRateLimit("write.consulting-portal"), async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("proposal-client-sign", req.params.token, {
+      signerName: req.body?.signerName, consent: req.body?.consent === true, ip: req.ip,
+    });
+    if (!result?.ok) {
+      const code = result?.error === "link_expired" ? 410 : result?.error === "link_not_found" ? 404 : 400;
+      return res.status(code).json(result);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/consulting/portal/:token/respond", perEndpointRateLimit("write.consulting-portal"), async (req, res) => {
+  try {
+    const result = await _runConsultingPortalAction("portal-client-respond", req.params.token, {
+      decision: req.body?.decision, name: req.body?.name, note: req.body?.note,
+    });
+    if (!result?.ok) {
+      const code = result?.error === "link_expired" || result?.error === "link_revoked" ? 410
+        : result?.error === "link_not_found" ? 404 : 400;
+      return res.status(code).json(result);
+    }
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+// Public booking page — a customer with no account opens the link a business shared, sees that one
+// business's open slots, and books one. Same shape as the consulting portal: the token is the only
+// caller-supplied identifier and nothing is sent to anyone.
+async function _runServicesBookingAction(action, token, extraParams = {}) {
+  const handler = LENS_ACTIONS.get(`services.${action}`);
+  if (!handler) return { ok: false, error: "booking_unavailable" };
+  const data = { token: String(token == null ? "" : token).slice(0, 120), ...extraParams };
+  const virtualArtifact = { id: null, domain: "services", type: "domain_action", data, meta: {} };
+  return await handler(_weldingPortalCtx(), virtualArtifact, data);
+}
+const _bookingCode = (r) => (r?.error === "link_expired" || r?.error === "link_revoked" ? 410 : r?.error === "link_not_found" ? 404 : r?.error === "slot_taken" ? 409 : 400);
+app.get("/api/services/booking/:token", async (req, res) => {
+  try {
+    const result = await _runServicesBookingAction("booking-page-view", req.params.token, { date: req.query?.date, service: req.query?.service });
+    if (!result?.ok) return res.status(_bookingCode(result)).json(result);
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+app.post("/api/services/booking/:token/book", perEndpointRateLimit("write.services-booking"), async (req, res) => {
+  try {
+    const b = req.body || {};
+    const result = await _runServicesBookingAction("booking-page-book", req.params.token, {
+      date: b.date, time: b.time, service: b.service, staff: b.staff, name: b.name, email: b.email, phone: b.phone, notes: b.notes,
+    });
+    if (!result?.ok) return res.status(_bookingCode(result)).json(result);
     res.json(result);
   } catch (e) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });

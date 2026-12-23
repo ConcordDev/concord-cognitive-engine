@@ -49,15 +49,16 @@ describe('ChooseYourBrain', () => {
 
   it('pre-selects Private by default', () => {
     renderWithClient();
-    const privateCard = screen.getByRole('button', { name: /Private — local only/ });
+    const privateCard = screen.getByRole('button', { name: /Private — Concord.s shared AI/ });
     const highPowerCard = screen.getByRole('button', { name: /High Power — faster, more capable, not private/ });
     expect(privateCard).toHaveAttribute('aria-pressed', 'true');
     expect(highPowerCard).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('renders the Private disclosure with the absolute "no exceptions" guarantee', () => {
+  it('renders the Private disclosure with the outside-hosting disclosure, and no promise that nothing leaves', () => {
     renderWithClient();
-    expect(screen.getByText(/Nothing you do here ever reaches an outside AI provider\. No exceptions\./)).toBeInTheDocument();
+    expect(screen.getByText(/runs on a cloud model from an outside provider/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/No exceptions|our own hardware|our hardware|local only|never shares/i);
   });
 
   it('renders the High Power disclosure naming the actual providers and the training tradeoff, plain and specific', () => {
@@ -75,7 +76,7 @@ describe('ChooseYourBrain', () => {
     await waitFor(() => expect(get).toHaveBeenCalled());
     fireEvent.click(screen.getByRole('button', { name: /High Power — faster, more capable, not private/ }));
     expect(screen.getByRole('button', { name: /High Power — faster, more capable, not private/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Private — local only/ })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: /Private — Concord.s shared AI/ })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText(/Continue with High Power/)).toBeInTheDocument();
   });
 
@@ -140,7 +141,7 @@ describe('ChooseYourBrain', () => {
       await waitFor(() => expect(highPowerCard).toBeDisabled());
       fireEvent.click(highPowerCard);
       expect(highPowerCard).toHaveAttribute('aria-pressed', 'false');
-      expect(screen.getByRole('button', { name: /Private — local only/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /Private — Concord.s shared AI/ })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('a fetch failure on /api/auth/me defaults to permissive (High Power stays selectable)', async () => {

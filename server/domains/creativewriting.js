@@ -1,5 +1,6 @@
 // server/domains/creativewriting.js
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { registerLocalLensActions } from "../lib/concord-local/lens-actions.js";
 import { BINARY_FORMATS, BINARY_MIME, buildDocx, buildEpub, buildPdf, safeFileStem } from "../lib/writing-compile.js";
 import { addComment as wcAdd, listComments as wcList, deleteComment as wcDelete } from "../lib/writing-comments.js";
 export default function registerCreativeWritingActions(registerLensAction) {
@@ -110,6 +111,9 @@ export default function registerCreativeWritingActions(registerLensAction) {
   const cwId = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const cwNow = () => new Date().toISOString();
   const cwAid = (ctx) => ctx?.actor?.userId || ctx?.userId || "anon";
+  // Concord Local manuscript-in-place: local-status/local-list/
+  // local-read/local-propose over chapter .md files in the bound folder.
+  registerLocalLensActions(registerLensAction, { domain: "creative-writing", lensId: "creative-writing", kind: "writing" });
   const cwListB = (map, k) => { if (!map.has(k)) map.set(k, []); return map.get(k); };
   const cwNum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
   const cwClean = (v, max = 240) => String(v == null ? "" : v).trim().slice(0, max);

@@ -13,6 +13,9 @@ import { getBalance } from "../../economy/balances.js";
 import { createMediaDTU, getMediaDTU, getMediaDTUForViewer, canAccessMediaDTU, mediaShareTokenOk } from "../../lib/media-dtu.js";
 import { viewerMayStreamFull, pricedCreateOrCommercial, slicePreviewWindow } from "../../lib/media-preview-window.js";
 
+// Settlement is what this file tests, so the live-money gate (economy/money-gate.js) is on here.
+process.env.CONCORD_MONEY_LIVE = "1";
+
 let STATE;
 const run = (a, p, ctx) => lensRun("animation", a, { params: p }, ctx);
 const media = (id) => getMediaDTU(STATE, id).mediaDTU;

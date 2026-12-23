@@ -13,7 +13,11 @@ import {
   registerGeneratedAsset,
 } from '../lib/asset-gen/generate-asset.js';
 import { resolveCurrentBest, promoteVersion } from '../lib/evo-asset/registry.js';
-import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild, buildStepFile, sizeSavedBuild, uncertaintyForSavedBuild } from '../lib/conkay/build/index.js';
+import { runAgentSolverTool, CONKAY_SOLVER_TOOL } from '../lib/conkay/nextgen/agent-tool.js';
+import { buildFromBrief, saveBuild, loadBuild, listBuilds, editBuild, openBuild, buildStepFile, sizeSavedBuild, uncertaintyForSavedBuild, makePackForBuild, measurementsForBuild, measureBuild, correctBuild } from '../lib/conkay/build/index.js';
+import { recordKayTurn, receiptIdsFromReport } from '../lib/conkay/nextgen/kay-turn.js';
+import { ensureConkayState, getGlb } from '../lib/conkay/durable/state-store.js';
+import { dragEdit } from '../lib/conkay/build/drag.js';
 
 const ARCHETYPES = Object.freeze(['sword', 'spear', 'staff', 'mace', 'shield']);
 // Accept compound FE prompts like "longsword" / "warhammer→mace" without forcing
@@ -70,7 +74,7 @@ function absoluteGlbUrl(req, relativeUrl) {
   return `${proto}://${host}${relativeUrl}`;
 }
 
-export default function createConkayDesignRouter({ requireAuth, db }) {
+export default function createConkayDesignRouter({ requireAuth, db, state = null }) {
   const router = Router();
   const auth = requireAuth;
 
@@ -298,10 +302,21 @@ export default function createConkayDesignRouter({ requireAuth, db }) {
     const prior = req.body?.id ? loadBuild(db, req.body.id, userId) : null;
     if (req.body?.id && !prior) return res.status(404).json({ ok: false, error: 'not_found' });
     try {
-      const result = await buildFromBrief({ brief: prior?.brief || brief, answers, previous: prior?.plan?.ir || null, db, userId });
+      const result = await buildFromBrief({ brief: prior?.brief || brief, answers, previous: prior?.plan?.ir || null, db, userId,
+        deadlineMs: Date.now() + 85_000 }); // one plain reply: inside the proxy's ~100 s limit
       const id = saveBuild(db, { id: prior?.id || null, userId, brief: prior?.brief || brief, answers, result });
-      if (!result.ok) return res.status(result.error === 'no_model' ? 503 : 422).json({ ok: false, id, error: result.error, message: result.message, errors: result.errors });
-      res.json({ ok: true, id, summary: result.summary, report: result.report, ir: result.ir, artifact: result.artifact });
+      // Per-turn ledger: prompt hashed, never stored; failure labelled,
+      // never breaks the build.
+      const ledger = recordKayTurn(db, { userId, designId: id,
+        prompt: [prior?.brief || brief, ...answers.map((a) => a.answer)].join('\n'),
+        brain: result.route?.brain ?? (result.ok ? null : 'conscious'),
+        toolCalls: [{ tool: 'conkay.build', route: result.route?.kind ?? 'failed', ok: !!result.ok }],
+        receiptIds: result.ok ? receiptIdsFromReport(result.report) : [] });
+      const turn = ledger.recorded
+        ? { recorded: true, turnId: ledger.turnId, signed: ledger.turn.signed }
+        : { recorded: false, error: ledger.error, label: ledger.label };
+      if (!result.ok) return res.status(result.error === 'no_model' ? 503 : 422).json({ ok: false, id, error: result.error, message: result.message, errors: result.errors, turn });
+      res.json({ ok: true, id, summary: result.summary, report: result.report, ir: result.ir, artifact: result.artifact, route: result.route, turn });
     } catch (e) {
       res.status(500).json({ ok: false, error: 'build_failed', message: String(e?.message || e) });
     }
@@ -319,7 +334,13 @@ export default function createConkayDesignRouter({ requireAuth, db }) {
     try {
       const r = await editBuild(db, { id: req.params.id, userId, edits });
       if (!r.ok) return res.status(r.error === 'not_found' ? 404 : 422).json(r);
-      res.json({ ok: true, id: r.id, report: r.report, artifact: r.artifact, applied: r.applied, ir: r.ir });
+      const ledger = recordKayTurn(db, { userId, designId: r.id,
+        prompt: `edit ${edits.map((e) => `${e.id}=${e.value}`).join(', ')}`,
+        brain: null, toolCalls: [{ tool: 'conkay.build.edit', edits: edits.map((e) => e.id) }],
+        receiptIds: receiptIdsFromReport(r.report) });
+      res.json({ ok: true, id: r.id, report: r.report, artifact: r.artifact, applied: r.applied, ir: r.ir,
+        turn: ledger.recorded ? { recorded: true, turnId: ledger.turnId, signed: ledger.turn.signed }
+          : { recorded: false, error: ledger.error, label: ledger.label } });
     } catch (e) {
       res.status(500).json({ ok: false, error: 'edit_failed', message: String(e?.message || e) });
     }
@@ -380,6 +401,54 @@ export default function createConkayDesignRouter({ requireAuth, db }) {
     }
   });
 
+  const userOf = (req) => req.user?.id || req.user?.userId || null;
+  const failed = (res, r) => res.status(r.error === 'not_found' ? 404 : r.error === 'already_applied' ? 409 : 422).json(r);
+  /** One handler shape for the make and measure routes: signed in, answered in words, never a stack trace. */
+  const own = (name, run) => async (req, res) => {
+    const userId = userOf(req);
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    try { await run(req, res, userId); } catch (e) {
+      console.warn(`[conkay] ${name} failed:`, e?.message || e);
+      if (!res.headersSent) res.status(500).json({ ok: false, error: `${name}_failed`, message: 'That did not work on our side. Nothing was changed.' });
+    }
+  };
+
+  /** GET /api/conkay/build/:id/make — how to make it: parts, bars and cuts, order, cost, load test. */
+  router.get('/build/:id/make', auth, own('make', async (req, res, userId) => {
+    const r = await makePackForBuild(db, { id: req.params.id, userId });
+    if (!r.ok) return failed(res, r);
+    res.json({ ok: true, id: r.id, pack: r.pack, files: r.files.map((f) => ({ name: f.name, bytes: Buffer.byteLength(f.data) })) });
+  }));
+
+  /** GET /api/conkay/build/:id/make.zip — the same with every file: build sheet, parts list, STL, DXF, STEP. */
+  router.get('/build/:id/make.zip', auth, own('make', async (req, res, userId) => {
+    const r = await makePackForBuild(db, { id: req.params.id, userId, step: true });
+    if (!r.ok) return failed(res, r);
+    const { zipPack } = await import('../lib/conkay/build/make.js');
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${r.name}-make-it.zip"`);
+    res.send(zipPack(r.files));
+  }));
+
+  /** GET /api/conkay/build/:id/measurements — what can be measured on the real thing, and what was. */
+  router.get('/build/:id/measurements', auth, own('measurements', async (req, res, userId) => {
+    const r = await measurementsForBuild(db, { id: req.params.id, userId });
+    return r.ok ? res.json(r) : failed(res, r);
+  }));
+
+  /** POST /api/conkay/build/:id/measurements — { quantity, value: "4 mm", share?, note? } */
+  router.post('/build/:id/measurements', auth, own('measure', async (req, res, userId) => {
+    const b = req.body || {};
+    const r = await measureBuild(db, { id: req.params.id, userId, quantity: b.quantity, value: b.value, share: b.share == null ? 1 : Number(b.share), note: b.note });
+    return r.ok ? res.json(r) : failed(res, r);
+  }));
+
+  /** POST /api/conkay/build/:id/correct — { measurementId, cause } (its place in the list): fix that input and re-check. */
+  router.post('/build/:id/correct', auth, own('correct', async (req, res, userId) => {
+    const r = await correctBuild(db, { id: req.params.id, userId, measurementId: req.body?.measurementId, cause: req.body?.cause });
+    return r.ok ? res.json({ ok: true, id: r.id, report: r.report, artifact: r.artifact, applied: r.applied, cause: r.cause }) : failed(res, r);
+  }));
+
   router.get('/build/:id', auth, (req, res) => {
     const userId = req.user?.id || req.user?.userId || null;
     const o = userId ? openBuild(db, req.params.id, userId) : null;
@@ -391,6 +460,63 @@ export default function createConkayDesignRouter({ requireAuth, db }) {
     const userId = req.user?.id || req.user?.userId || null;
     res.json({ ok: true, builds: userId ? listBuilds(db, userId, Number(req.query.limit) || 20) : [] });
   });
+
+  /**
+   * POST /api/conkay/build/:id/drag — in-scene drag edit:
+   * { parameterId, delta: "12 mm", snap?, min?, max? } → typed edit
+   * through editBuild (solvers re-run). Bounds refuse, never clamp.
+   */
+  router.post('/build/:id/drag', auth, async (req, res) => {
+    const userId = req.user?.id || req.user?.userId || null;
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    const prior = loadBuild(db, req.params.id, userId);
+    if (!prior?.plan?.ir) return res.status(404).json({ ok: false, error: 'not_found' });
+    const drag = dragEdit(prior.plan.ir, req.body || {});
+    if (!drag.ok) return res.status(422).json(drag);
+    try {
+      const r = await editBuild(db, { id: req.params.id, userId,
+        edits: [{ id: drag.drag.parameterId, value: drag.drag.to }] });
+      if (!r.ok) return res.status(422).json(r);
+      const ledger = recordKayTurn(db, { userId, designId: r.id,
+        prompt: `drag ${drag.drag.parameterId} ${drag.drag.from} -> ${drag.drag.to}`,
+        brain: null, toolCalls: [{ tool: 'conkay.build.drag', parameterId: drag.drag.parameterId }],
+        receiptIds: receiptIdsFromReport(r.report) });
+      res.json({ ok: true, id: r.id, drag: drag.drag, report: r.report, artifact: r.artifact, applied: r.applied, ir: r.ir,
+        turn: ledger.recorded ? { recorded: true, turnId: ledger.turnId }
+          : { recorded: false, error: ledger.error, label: ledger.label } });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: 'drag_failed', message: String(e?.message || e) });
+    }
+  });
+
+  /**
+   * GET /api/conkay/inhabit/glb/:sha256 — per-design GLB bytes from
+   * the durable store, content-hash verified on serve. Auth required;
+   * a tampered entry refuses, never serves.
+   */
+  router.get('/inhabit/glb/:sha256', auth, (req, res) => {
+    const userId = req.user?.id || req.user?.userId || null;
+    if (!userId) return res.status(401).json({ ok: false, error: 'auth_required' });
+    const sha = String(req.params.sha256 || '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(sha)) return res.status(400).json({ ok: false, error: 'invalid_sha256' });
+    const STATE = state || globalThis._concordSTATE;
+    if (!STATE) return res.status(503).json({ ok: false, error: 'no_state', message: 'durable store unavailable' });
+    const got = getGlb(ensureConkayState(STATE), sha);
+    if (!got) return res.status(404).json({ ok: false, error: 'glb_not_found' });
+    if (!got.ok) return res.status(422).json({ ok: false, error: got.error, message: got.message });
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Content-Length', String(got.bytes.length));
+    res.setHeader('X-ConKay-GLB-Sha256', sha);
+    res.setHeader('X-ConKay-GLB-Units', 'mm (1 unit = 1 mm; scale 0.001 to metres)');
+    res.send(got.bytes);
+  });
+
+  /** POST /api/conkay/solver — headless agent solver tool (compose|direct|catalogue), receipt per call. */
+  router.post('/solver', auth, async (req, res) => {
+    const r = await runAgentSolverTool(req.body || {});
+    res.status(r.ok ? 200 : 422).json(r);
+  });
+  router.get('/solver/tool', auth, (_req, res) => res.json({ ok: true, tool: CONKAY_SOLVER_TOOL }));
 
   return router;
 }

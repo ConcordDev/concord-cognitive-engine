@@ -6,18 +6,31 @@
 // from the previous graph. Builds persist per user (migration 518).
 
 import crypto from "node:crypto";
-import { planBuild, checkPlan } from "./planner.js";
-import { buildReport } from "./report.js";
+import { planBuild, checkPlan, PLANNER_TIMEOUT_MS } from "./planner.js";
+import { deterministicPlan } from "./deterministic.js";
+import { buildReport, show, unitPreferences } from "./report.js";
 import { openDesign } from "../index.js";
 import { designIrParts } from "../cad-glb.js";
+import { repairBuild, REPAIR_BUDGET_MS } from "./repair.js";
+import { solidStress, SOLID_TIMEOUT_MS } from "./solid-stress.js";
+import { framePoses, localPart, transformPositions } from "./place.js";
 
-/** Model call through the person's brain routing; null when unavailable. */
-export async function defaultChat({ db, userId }) {
+/**
+ * Model call through the person's brain routing; null when unavailable.
+ * Bounded at the planner timeout (60 s default, was 180 s): planBuild also
+ * races the call, so a provider that ignores its own timeout still cannot
+ * hang a build. Budget/limit fields pass through so the planner can tell a
+ * terminal budget stop from a transient failure.
+ */
+export async function defaultChat({ db, userId, timeoutMs = PLANNER_TIMEOUT_MS }) {
   const { brainChat } = await import("../../byo-router.js");
+  const boundMs = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : PLANNER_TIMEOUT_MS;
   return async (messages) => {
     try {
-      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: 180000 } });
-      return r?.ok ? { ok: true, text: r.text } : { ok: false, error: r?.error || "model unavailable" };
+      const r = await brainChat({ db, userId, slot: "conscious", messages, opts: { temperature: 0.2, maxTokens: 12000, timeoutMs: boundMs } });
+      return r?.ok
+        ? { ok: true, text: r.text }
+        : { ok: false, error: r?.error || "model unavailable", ...(r?.message ? { message: r.message } : {}), ...(r?.limitNotice ? { limitNotice: r.limitNotice } : {}), ...(r?.budgetReason ? { budgetReason: r.budgetReason } : {}) };
     } catch (e) { return { ok: false, error: e.message }; }
   };
 }
@@ -29,7 +42,20 @@ export async function defaultLookup(query) {
 
 /** The parts as one chat mesh artifact (metres) with a range per part. */
 export function buildMesh(graph, title) {
-  const { parts, skipped } = designIrParts({ nodes: [...graph.nodes.values()] });
+  // A frame part is drawn along x at the origin, then turned onto the line between its joints.
+  const poses = framePoses(graph.nodes);
+  const turned = new Map();
+  const { parts, skipped } = designIrParts({ nodes: [...graph.nodes.values()].map((n) => {
+    const pose = n.geometry ? poses.get(n.id) : null;
+    if (!pose) return n;
+    const t = localPart(n, pose);
+    turned.set(n.id, t);
+    return t.local;
+  }) });
+  for (const p of parts) {
+    const t = turned.get(p.id);
+    if (t) p.positions = transformPositions(p.positions, t.cols, t.at.map((v) => v * 1000));
+  }
   if (!parts.length) return { artifact: null, skipped };
   const positions = []; const indices = []; const partRanges = [];
   for (const p of parts) {
@@ -56,7 +82,7 @@ export function buildMesh(graph, title) {
 }
 
 /** Run a planned IR through every solver (and external kernels) and report. */
-export async function checkBuild(ir, { text, plan, settle = true, onStage = null }) {
+export async function checkBuild(ir, { text, plan, settle = true, onStage = null, deadlineMs = 0, deepMs = SOLID_TIMEOUT_MS }) {
   const stage = (name, payload) => { if (typeof onStage === "function") { try { onStage(name, payload); } catch { /* a listener never breaks a build */ } } };
   // The plan keeps the person's units; the solvers read SI.
   const ready = checkPlan(ir);
@@ -68,7 +94,12 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
   const mesh = buildMesh(opened.session.graph, ir.design?.name);
   if (mesh.artifact) stage("shape", { artifact: mesh.artifact });
   if (settle) { try { await opened.session.settle(); } catch { /* kernel failures stay NOT_COMPUTED with their reason */ } }
-  const report = buildReport(opened.session, { text, plan: { ...plan, ir } });
+  let report = buildReport(opened.session, { text, plan: { ...plan, ir } });
+  // The real solids in CalculiX, once the quick checks pass: a design that already fails goes back to Kay first.
+  if (settle && report.verdict !== "fails" && report.verdict !== "mismatch") {
+    const deep = await solidStress(opened.session, { timeoutMs: deadlineMs > 0 ? Math.min(deepMs, deadlineMs - Date.now() - 5_000) : deepMs, onStart: () => stage("solid", {}) }).catch((e) => ({ status: "not_run", reason: `the solid stress check failed: ${e.message}`, frames: [], rows: [] }));
+    if (deep) report = buildReport(opened.session, { text, plan: { ...plan, ir }, deep });
+  }
   stage("checked", { partStatus: report.partStatus || {}, headline: report.headline || "" });
   if (mesh.skipped?.length) for (const s of mesh.skipped) report.gaps.push({ target: s.id, targetName: s.name, reason: `not drawn in 3D: ${s.reason}` });
   return { ok: true, session: opened.session, report, artifact: mesh.artifact };
@@ -78,20 +109,47 @@ export async function checkBuild(ir, { text, plan, settle = true, onStage = null
  * brief → plan → solvers → report. deps: { chat, lookup } (injected in tests;
  * defaults route through the person's model and the textbook index).
  */
-export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null }) {
+export async function buildFromBrief({ brief, answers = [], previous = null, db = null, userId = null, chat = null, lookup = null, settle = true, onStage = null, timeoutMs = PLANNER_TIMEOUT_MS, repairBudgetMs = REPAIR_BUDGET_MS, deadlineMs = 0 }) {
   const text = [brief, ...answers.map((a) => a.answer)].join("\n");
   const stage = (name, payload) => { if (typeof onStage === "function") { try { onStage(name, payload); } catch { /* a listener never breaks a build */ } } };
   stage("planning", {});
-  const plan = await planBuild({
-    brief, answers, previous,
-    chat: chat || (await defaultChat({ db, userId })),
-    lookup: lookup === null ? defaultLookup : lookup,
-  });
+  // Known families stated in full (plate/bracket, box, I-beam) are read from
+  // the brief deterministically, before the planner: they build with the
+  // brains off, and no model invents their geometry. A contradictory brief
+  // is refused with the conflict named. Novel or incomplete briefs, and
+  // revisions of a previous plan, fall through to the planner unchanged.
+  if (!previous) {
+    const det = deterministicPlan({ brief, answers });
+    if (det && !det.ok) return det;
+    if (det?.ok) {
+      stage("planned", { name: det.ir?.design?.name || "", parts: (det.ir?.nodes || []).length });
+      const ran = await checkBuild(det.ir, { text, plan: det, settle, onStage, deadlineMs });
+      if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
+      return { ok: true, summary: det.summary, ir: det.ir, plan: det, report: ran.report, artifact: ran.artifact, session: ran.session,
+        route: { kind: "deterministic", brain: null, note: "known family read from the brief; no model call" } };
+    }
+  }
+  const model = chat || (await defaultChat({ db, userId, timeoutMs }));
+  const plan = await planBuild({ brief, answers, previous, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup });
   if (!plan.ok) return plan;
   stage("planned", { name: plan.ir?.design?.name || "", parts: (plan.ir?.nodes || []).length });
-  const ran = await checkBuild(plan.ir, { text, plan, settle, onStage });
+  const ran = await checkBuild(plan.ir, { text, plan, settle, onStage, deadlineMs });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
-  return { ok: true, summary: plan.summary, ir: plan.ir, plan, report: ran.report, artifact: ran.artifact, session: ran.session };
+  // What the solvers found goes back to Kay until it passes or she can say what stops it. A question
+  // only the person can answer comes first: no point sizing around a missing fact.
+  const waiting = plan.questions.some((q) => q.blocking);
+  const repairMs = deadlineMs > 0 ? Math.min(repairBudgetMs, deadlineMs - Date.now()) : repairBudgetMs;
+  const best = waiting || !(repairMs > 0) ? { plan, ran, repair: null } : await repairBuild({
+    first: { plan, ran }, onStage: stage, budgetMs: repairMs,
+    revise: async (previousIr, findings, left) => {
+      const next = await planBuild({ brief, answers, previous: previousIr, findings, budgetMs: left, timeoutMs, chat: model, lookup: lookup === null ? defaultLookup : lookup });
+      return next.ok ? { ...next, sources: [...plan.sources, ...next.sources], summary: next.summary || plan.summary } : next;
+    },
+    check: (next) => checkBuild(next.ir, { text, plan: next, settle, onStage, deadlineMs }),
+  });
+  if (best.repair) best.ran.report.repair = best.repair;
+  return { ok: true, summary: best.plan.summary, ir: best.plan.ir, plan: best.plan, report: best.ran.report, artifact: best.ran.artifact, session: best.ran.session,
+    route: { kind: "planner", brain: "conscious", note: "Kay planner (conscious brain slot) proposed the graph; solvers checked it" } };
 }
 
 // ── persistence ──────────────────────────────────────────────────────────────
@@ -138,7 +196,7 @@ export async function editBuild(db, { id, userId, edits, settle = true }) {
   if (!ed.ok) return { ok: false, error: "invalid_edit", errors: ed.errors };
   const text = [b.brief, ...b.answers.map((a) => a.answer), ...edits.map((e) => String(e.value))].join("\n");
   const plan = { ...b.plan, ir: ed.ir };
-  const ran = await checkBuild(ed.ir, { text, plan, settle });
+  const ran = await checkBuild(ed.ir, { text, plan, settle, deepMs: 20_000 });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
   const result = { ok: true, summary: b.plan.summary, ir: ed.ir, plan: { questions: b.plan.questions || [], assumptions: b.plan.assumptions || [], sources: b.plan.sources || [] }, report: ran.report };
   saveBuild(db, { id: b.id, userId, brief: b.brief, answers: b.answers, result });
@@ -195,7 +253,7 @@ export async function sizeSavedBuild(db, { id, userId, variables, settle = true 
   if (!sized.feasible) return { ok: true, id: b.id, feasible: false, sizing: sized };
   const text = [b.brief, ...b.answers.map((a) => a.answer), ...sized.changes.map((c) => c.to)].join("\n");
   const plan = { ...b.plan, ir: sized.ir };
-  const ran = await checkBuild(sized.ir, { text, plan, settle });
+  const ran = await checkBuild(sized.ir, { text, plan, settle, deepMs: 20_000 });
   if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
   const result = { ok: true, summary: b.plan.summary, ir: sized.ir, plan: { questions: b.plan.questions || [], assumptions: b.plan.assumptions || [], sources: b.plan.sources || [] }, report: ran.report };
   saveBuild(db, { id: b.id, userId, brief: b.brief, answers: b.answers, result });
@@ -229,6 +287,8 @@ export function buildToolSummary(result) {
   return {
     summary: result.summary,
     verdict: r.verdict, headline: r.headline,
+    ...(r.repair ? { fixedAndRetried: { solved: r.repair.solved, changes: r.repair.changes, stillWrong: r.repair.remaining.slice(0, 6), ...(r.repair.blocker ? { blocker: r.repair.blocker } : {}) } } : {}),
+    ...(r.deepCheck ? { solidStressCheck: r.deepCheck } : {}),
     parts: r.parts, masses: r.masses,
     checked: r.checked.map((c) => ({ part: c.targetName, check: c.check, demand: c.demand, capacity: c.capacity, pass: c.pass, basis: c.basis })),
     notChecked: r.gaps.slice(0, 12).map((g) => ({ part: g.targetName, why: g.reason })),
@@ -236,4 +296,85 @@ export function buildToolSummary(result) {
     questions: r.questions, assumptions: r.assumptions,
     sources: r.sources.map((s) => ({ for: s.for, book: s.book, section: s.section, url: s.url })),
   };
+}
+
+// ── making it, and learning from it ──────────────────────────────────────────
+
+/** A saved build compiled and solved again, without the long checks. */
+async function reopenSaved(db, id, userId) {
+  const b = loadBuild(db, id, userId);
+  if (!b) return { ok: false, error: "not_found" };
+  if (!b.plan?.ir || !b.report) return { ok: false, error: "no_plan", message: "This build has no design yet; ask Kay to plan it first." };
+  const ready = checkPlan(b.plan.ir);
+  const opened = ready.ok ? openDesign(ready.ir) : null;
+  if (!opened?.ok) return { ok: false, error: "compile", errors: opened?.errors || ready.errors };
+  return { ok: true, build: b, session: opened.session, text: [b.brief, ...b.answers.map((a) => a.answer)].join("\n") };
+}
+
+/**
+ * Everything needed to make a saved build: { pack, files, name }. With `step`, the whole build as one
+ * STEP file joins the pack when the CAD kernel is here; without it the pack says so.
+ */
+export async function makePackForBuild(db, { id, userId, step = false }) {
+  const { makePack } = await import("./make.js");
+  const o = await reopenSaved(db, id, userId);
+  if (!o.ok) return o;
+  const title = o.build.plan.ir.design?.name || "build";
+  let stepText = null;
+  if (step) { const r = await buildStepFile(db, id, userId).catch(() => null); if (r?.ok) stepText = r.step; }
+  const { pack, files } = makePack({ session: o.session, report: o.build.report, name: title, text: o.text, summary: o.build.plan.summary || "", step: step ? stepText : undefined });
+  return { ok: true, id: o.build.id, pack, files, name: title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "build" };
+}
+
+const measured = (db, id, userId) => db.prepare("SELECT * FROM conkay_build_measurements WHERE build_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 50").all(String(id), String(userId))
+  .map((r) => ({ id: r.id, quantity: r.quantity, share: r.share, note: r.note, createdAt: r.created_at, ...JSON.parse(r.finding_json), applied: r.applied_json ? JSON.parse(r.applied_json) : null }));
+
+/** What can be measured on this build, and what already was. */
+export async function measurementsForBuild(db, { id, userId }) {
+  const { listPredictions } = await import("./learn.js");
+  const o = await reopenSaved(db, id, userId);
+  if (!o.ok) return o;
+  try { await o.session.settle(); } catch { /* an engine that is off leaves its numbers out of the list */ }
+  const prefs = unitPreferences(o.text);
+  return { ok: true, id: o.build.id, history: measured(db, o.build.id, userId),
+    quantities: listPredictions(o.session.graph, o.session.results()).map((p) => ({ id: p.id, label: p.label, predicted: show(p.value, p.unit, prefs), partialLoad: !!p.share })) };
+}
+
+/** Record one measurement of the real thing beside its prediction, with the causes that would explain a difference. */
+export async function measureBuild(db, { id, userId, quantity, value, share = 1, note = "" }) {
+  const { explain } = await import("./learn.js");
+  const b = loadBuild(db, id, userId);
+  if (!b) return { ok: false, error: "not_found" };
+  if (!b.plan?.ir) return { ok: false, error: "no_plan" };
+  const f = await explain(b.plan.ir, { id: String(quantity || ""), measured: String(value ?? ""), share, text: [b.brief, ...b.answers.map((a) => a.answer)].join("\n") });
+  if (!f.ok) return f;
+  const mid = `msr_${crypto.randomBytes(8).toString("hex")}`;
+  const { ok: _ok, id: q, ...finding } = f;
+  db.prepare(`INSERT INTO conkay_build_measurements (id, build_id, user_id, quantity, label, unit, share, predicted_si, measured_si, note, finding_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(mid, b.id, String(userId), q, f.label, f.unit, f.share, f.predictedSi, f.measuredSi, String(note || "").slice(0, 1000), JSON.stringify(finding));
+  return { ok: true, buildId: b.id, measurementId: mid, ...finding };
+}
+
+/** Accept one cause of a recorded measurement: that input is corrected, every solver re-runs, the build is saved. */
+export async function correctBuild(db, { id, userId, measurementId, cause, settle = true }) {
+  const { correct } = await import("./learn.js");
+  const b = loadBuild(db, id, userId);
+  if (!b?.plan?.ir) return { ok: false, error: "not_found" };
+  const row = db.prepare("SELECT * FROM conkay_build_measurements WHERE id = ? AND build_id = ? AND user_id = ?").get(String(measurementId), b.id, String(userId));
+  if (!row) return { ok: false, error: "not_found" };
+  if (row.applied_json) return { ok: false, error: "already_applied", message: "That measurement already corrected this build." };
+  const picked = JSON.parse(row.finding_json).causes?.[Number(cause)];
+  if (!picked) return { ok: false, error: "no_such_cause", message: "Pick one of the listed causes." };
+  const fixed = correct(b.plan.ir, picked, `measured on the real build: ${row.label}`);
+  if (!fixed.ok) return fixed;
+  const text = [b.brief, ...b.answers.map((a) => a.answer)].join("\n"), plan = { ...b.plan, ir: fixed.ir };
+  const ran = await checkBuild(fixed.ir, { text, plan, settle, deepMs: 20_000 });
+  if (!ran.ok) return { ok: false, error: "compile", errors: ran.errors };
+  const result = { ok: true, summary: b.plan.summary, ir: fixed.ir, plan: { questions: b.plan.questions || [], assumptions: b.plan.assumptions || [], sources: b.plan.sources || [] }, report: ran.report };
+  db.transaction(() => {
+    saveBuild(db, { id: b.id, userId, brief: b.brief, answers: b.answers, result });
+    db.prepare("UPDATE conkay_build_measurements SET applied_json = ? WHERE id = ?").run(JSON.stringify({ cause: picked.text, changes: fixed.applied, before: b.report?.headline || null, after: ran.report.headline }), row.id);
+  })();
+  return { ...result, id: b.id, applied: fixed.applied, cause: picked.text,
+    artifact: { ...(ran.artifact || { kind: "build", source: "conkay_build", title: fixed.ir.design?.name || "build" }), buildId: b.id, report: ran.report, summary: b.plan.summary } };
 }

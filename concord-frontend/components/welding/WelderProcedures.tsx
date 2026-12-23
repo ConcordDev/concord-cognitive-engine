@@ -103,7 +103,6 @@ function JointStrengthCalc() {
         <div className="flex items-center gap-2">
           <Wrench className="h-4 w-4 text-orange-400" />
           <span className="text-sm font-semibold text-white">Joint strength</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.jointStrength</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-welding-joint"
@@ -192,7 +191,6 @@ function RodSelector() {
         <div className="flex items-center gap-2">
           <Cpu className="h-4 w-4 text-zinc-300" />
           <span className="text-sm font-semibold text-white">Rod / electrode selector</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.rodSelection</span>
         </div>
         {result?.recommended && (
           <SaveAsDtuButton compact apiSource="concord-welding-rod"
@@ -215,7 +213,7 @@ function RodSelector() {
           </select>
           <div className="grid grid-cols-[1fr_80px] gap-1">
             <input type="number" min={0} step="0.5" value={thickness || ''} onChange={(e) => setThickness(Number(e.target.value) || 0)} placeholder="thick mm" className="rounded border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-white font-mono" />
-            <button type="button" onClick={() => compute.mutate()} disabled={compute.isPending || thickness < 0} className="rounded bg-zinc-500 px-2 py-1.5 text-xs font-semibold text-white hover:bg-zinc-400 disabled:opacity-50">
+            <button type="button" onClick={() => compute.mutate()} disabled={compute.isPending || thickness < 0} className="rounded bg-orange-500 px-2 py-1.5 text-xs font-semibold text-white hover:bg-orange-400 disabled:opacity-50">
               {compute.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Pick'}
             </button>
           </div>
@@ -284,7 +282,6 @@ function HeatInputCalc() {
         <div className="flex items-center gap-2">
           <Flame className="h-4 w-4 text-red-400" />
           <span className="text-sm font-semibold text-white">Heat input</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.heatInput</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-welding-heat"
@@ -367,7 +364,6 @@ function WeldInspection() {
         <div className="flex items-center gap-2">
           <ClipboardCheck className="h-4 w-4 text-emerald-400" />
           <span className="text-sm font-semibold text-white">Weld inspection</span>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">welding.inspectionChecklist</span>
         </div>
         {result && (
           <SaveAsDtuButton compact apiSource="concord-welding-inspect"

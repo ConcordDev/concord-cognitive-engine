@@ -102,7 +102,7 @@ function sectionFromGeometry(g) {
   return null;
 }
 
-function materialProps(mat) {
+export function materialProps(mat) {
   if (!mat || !(mat.youngsModulusPa > 0)) return { error: "material needs E" };
   if (!(mat.poisson > 0)) return { error: `material ${mat.id} has no Poisson ratio: G not computed` };
   return { E: mat.youngsModulusPa, G: mat.youngsModulusPa / (2 * (1 + mat.poisson)), nu: mat.poisson, fy: mat.yieldPa ?? null, id: mat.id, source: mat.source };

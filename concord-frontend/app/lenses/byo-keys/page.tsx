@@ -29,6 +29,8 @@ import { KeyRound, Gauge, ShieldCheck, Users, Boxes } from 'lucide-react';
 import { DepthBadge } from '@/components/lens/DepthBadge';
 import { OpenRouterCatalog } from '@/components/byo-keys/OpenRouterCatalog';
 import { BrainModePanel } from '@/components/byo-keys/BrainModePanel';
+import { OwnKeyPanel, type OwnKeyMode } from '@/components/byo-keys/OwnKeyPanel';
+import { AiLeftMeter } from '@/components/ai/AiLeftMeter';
 import { McpServersPanel } from '@/components/byo-keys/McpServersPanel';
 import { UsageSpendPanel } from '@/components/byo-keys/UsageSpendPanel';
 import { BudgetPanel } from '@/components/byo-keys/BudgetPanel';
@@ -120,6 +122,7 @@ export default function ByoKeysLens() {
   const [busy, setBusy] = useState(false);
   const [modelPicker, setModelPicker] = useState<{ slot: string; provider: string; modelId: string | null } | null>(null);
   const [brainMode, setBrainMode] = useState<'private' | 'high_power'>('private');
+  const [ownKeyMode, setOwnKeyMode] = useState<OwnKeyMode | null>(null);
   const [podBrains, setPodBrains] = useState<Record<string, PodBrain> | null>(null);
   const [podStatusLoaded, setPodStatusLoaded] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -242,7 +245,7 @@ export default function ByoKeysLens() {
       <NorthStarFrame
         lensId="byo-keys"
         crumb="BYO keys"
-        subtitle="Five Concord brains on the GPU pod. A key you add routes that slot to your provider."
+        subtitle="Five Concord brains. A key you add routes that slot to your provider."
         tabs={VIEWS.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys, hint: v.hint }))}
         activeTab={view}
         onTab={(id) => setView(id as ByoView)}
@@ -258,8 +261,8 @@ export default function ByoKeysLens() {
         <div className="max-w-4xl">
           <header className="mb-6">
             <p className="text-sm text-zinc-400 leading-relaxed">
-              Each slot runs on Concord&apos;s GPU pod and falls back to the Mac when the pod is offline.
-              Add a key only if you want that slot to leave Concord.
+              Each slot uses Concord&apos;s shared AI, which runs on a cloud model from an outside provider for now.
+              Add a key to send that slot to your own provider instead.
             </p>
             <p className="mt-2 text-xs text-zinc-400">
               Keys stay encrypted on Concord.{' '}
@@ -276,22 +279,23 @@ export default function ByoKeysLens() {
               <p className="mt-2 text-xs text-zinc-400 leading-relaxed">
                 Keys are encrypted AES-GCM with a per-user wrapping key. They are never returned to
                 your browser after save (only the masked preview is shown). Prompts you route through
-                your own key go to that provider. Concord&apos;s pod is not in that data path.
+                your own key go to that provider. Concord&apos;s shared AI does not see them.
               </p>
             )}
           </header>
 
+          <AiLeftMeter always className="mb-4" />
+          <OwnKeyPanel hasKey={overrides.some((o) => o.active)} onModeChange={setOwnKeyMode} />
           <BrainModePanel onModeChange={setBrainMode} />
 
-          {brainMode === 'private' && (
-            <p className="mb-3 text-xs text-emerald-400/90 bg-emerald-500/5 border border-emerald-500/20 rounded-lg px-3 py-2">
-              Private Mode is active — the slot cards below are inert. Concord never checks a BYO key
-              at inference time while Private Mode is on. Switch to High Power above to use one.
+          {brainMode === 'private' && ownKeyMode === 'off' && overrides.some((o) => o.active) && (
+            <p className="mb-3 text-xs text-amber-200 bg-amber-500/5 border border-amber-500/20 rounded-lg px-3 py-2">
+              Your saved keys aren&apos;t being used. Choose &ldquo;Use my key&rdquo; above to turn them on.
             </p>
           )}
 
           <ul
-            className={`space-y-3 transition-opacity ${brainMode === 'private' ? 'opacity-40 pointer-events-none select-none' : ''}`}
+            className="space-y-3"
             data-testid="byo-keys-slot-list"
           >
             {SLOTS.map(({ id: slot, label }) => {
@@ -384,7 +388,7 @@ export default function ByoKeysLens() {
                           onChange={e => setForm(f => ({ ...f, provider: e.target.value }))}
                           className="w-full px-3 py-1.5 rounded-md bg-zinc-950 text-zinc-100 text-sm ring-1 ring-zinc-700 focus:ring-teal-400 focus:outline-none"
                         >
-                          <option value="concord_default">Concord GPU pod (falls back to the Mac)</option>
+                          <option value="concord_default">Concord&apos;s shared AI</option>
                           {providers.map(p => (
                             <option key={p.id} value={p.id}>{p.name}</option>
                           ))}

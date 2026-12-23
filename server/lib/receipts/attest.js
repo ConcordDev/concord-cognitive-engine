@@ -237,6 +237,25 @@ export function attestReceipt(receipt, opts = {}) {
 }
 
 /**
+ * A tamper-evident receipt that is never signed, for results that have no
+ * declaration (lib/receipts/declarations.js): the digest proves the body was
+ * not altered, and `reason` says why Concord did not put its signature on it.
+ * @param {Record<string, unknown>} receipt
+ * @param {{ now?: () => string }} [opts]
+ */
+export function digestOnlyReceipt(receipt, opts = {}) {
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt)) {
+    throw new TypeError("digestOnlyReceipt: receipt must be an object");
+  }
+  const { signature: _previous, issuedAt: _previousIssued, ...rest } = receipt;
+  const body = { ...rest, issuedAt: typeof opts.now === "function" ? opts.now() : new Date().toISOString() };
+  return {
+    ...body,
+    signature: { alg: ALG, canon: CANON, digest: sha256Hex(canonicalJson(body)), keyId: null, signature: null, reason: "missing_declaration" },
+  };
+}
+
+/**
  * Attest nested receipt slots, then the report itself, so the outer signature
  * covers the inner ones. Plain objects only; anything else is returned as-is.
  * @param {Record<string, unknown>} report

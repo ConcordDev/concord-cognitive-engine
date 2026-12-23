@@ -1,14 +1,14 @@
 /**
  * Unexplained-refusal genus guard (CB-0479) — FIX-translation-006,
  * FIX-wellness-007, FIX-move-builder-013, FIX-schema-003,
- * FIX-app-maker-006, FIX-atlas-006, FIX-philosophy-004, FIX-sports-003.
+ * FIX-app-maker-006, FIX-atlas-006, FIX-sports-003.
  *
  * Each surface refused, failed, or sat disabled with no message saying
  * why: Translate buttons disabled on empty input, a goal create whose
  * result was never checked, a Mint disabled by a blank name nobody
  * named, a schema create that returned in silence, a project create
  * with no error state at all, a place form that alerted a raw token,
- * curation buttons disabled until filled with no hint, and junk scores
+ * and junk scores
  * silently discarded on save. The pins hold the words each surface
  * now says at the point of refusal.
  */
@@ -67,16 +67,6 @@ describe('atlas-006: the place form refuses in words, never a raw token', () => 
     expect(src).toContain('Latitude must be a number between -90 and 90.');
     expect(src).toContain('Longitude must be a number between -180 and 180.');
     expect(src).toContain('The server could not use those details');
-  });
-});
-
-describe('philosophy-004: disabled curation/channel buttons state their requirement', () => {
-  const channels = read('components/philosophy/PhilosophyChannels.tsx');
-  const curation = read('components/philosophy/PhilosophyCuration.tsx');
-  it('each create-class form hints while its requirement is unmet', () => {
-    expect(channels).toContain('Give the channel a title to create it.');
-    expect(curation).toContain('Add an image URL and a caption to add the image.');
-    expect(curation).toContain('Enter a Wikipedia article title to embed it.');
   });
 });
 

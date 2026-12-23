@@ -31,6 +31,8 @@ tags:
     description: Health and status endpoints
   - name: Auth
     description: Authentication and authorization
+  - name: Local
+    description: Concord Local paired devices, approvals and workspace bindings
   - name: DTUs
     description: Discrete Thought Unit operations
   - name: Forge
@@ -3468,6 +3470,175 @@ paths:
         '200': { description: The receipt exactly as signed }
         '400': { description: Malformed receipt id }
         '404': { description: Receipt not found }
+  /api/local/pair/start:
+    post:
+      tags: [Local]
+      summary: Start pairing a computer (signed-in user)
+      responses:
+        '200': { description: A short-lived pairing code }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/pair/claim:
+    post:
+      tags: [Local]
+      summary: Claim a pairing code from the device
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, publicKeyB64]
+              properties:
+                code: { type: string }
+                deviceName: { type: string }
+                platform: { type: string }
+                publicKeyB64: { type: string }
+      responses:
+        '200': { description: Device id and device token }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/device/heartbeat:
+    post:
+      tags: [Local]
+      summary: Device heartbeat with its current grants
+      security: []
+      description: Device-authenticated with the X-Device-Id header and the device bearer token.
+      parameters:
+        - { name: X-Device-Id, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                grants: { type: array, items: { type: object } }
+                paused: { type: boolean }
+                version: { type: string }
+      responses:
+        '200': { description: Heartbeat accepted }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/device/poll:
+    get:
+      tags: [Local]
+      summary: Long-poll for the next tool call
+      security: []
+      description: Device-authenticated with the X-Device-Id header and the device bearer token.
+      parameters:
+        - { name: X-Device-Id, in: header, required: true, schema: { type: string } }
+        - { name: wait, in: query, schema: { type: integer, minimum: 0, maximum: 25000 } }
+      responses:
+        '200': { description: The next call, or none }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/device/result:
+    post:
+      tags: [Local]
+      summary: Return a tool call result from the device
+      security: []
+      description: Device-authenticated with the X-Device-Id header and the device bearer token.
+      parameters:
+        - { name: X-Device-Id, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [callId, result]
+              properties:
+                callId: { type: string }
+                result: { type: object }
+      responses:
+        '200': { description: Result accepted }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/devices:
+    get:
+      tags: [Local]
+      summary: List the signed-in user's paired devices
+      responses:
+        '200': { description: Paired devices }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/devices/{id}:
+    delete:
+      tags: [Local]
+      summary: Revoke a paired device
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Device revoked }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/approvals:
+    get:
+      tags: [Local]
+      summary: List approvals waiting for the signed-in user
+      responses:
+        '200': { description: Pending approvals }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/approvals/{id}/decide:
+    post:
+      tags: [Local]
+      summary: Approve or deny a request from a paired device
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [approved, rejected] }
+                via: { type: string }
+      responses:
+        '200': { description: Decision recorded }
+        '400': { description: Refused with a code and a plain reason }
+  /api/local/policy:
+    get:
+      tags: [Local]
+      summary: Read the effective Concord Local policy
+      responses:
+        '200': { description: Effective policy }
+        '400': { description: Refused with a code and a plain reason }
+    put:
+      tags: [Local]
+      summary: Change the Concord Local policy (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Updated policy }
+        '400': { description: Refused with a code and a plain reason }
+        '403': { description: Owner or admin role required }
+  /api/local/bindings:
+    get:
+      tags: [Local]
+      summary: List the signed-in user's lens workspace bindings
+      responses:
+        '200': { description: Bindings and bindable grants }
+        '400': { description: Refused with a code and a plain reason }
+    post:
+      tags: [Local]
+      summary: Bind a lens to a granted workspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lensId]
+              properties:
+                lensId: { type: string }
+                tier: { type: integer }
+                workspaceId: { type: string }
+                deviceId: { type: string }
+                mode: { type: string }
+                exec: { type: boolean }
+      responses:
+        '200': { description: Binding saved }
+        '400': { description: Refused with a code and a plain reason }
 
 components:
   securitySchemes:

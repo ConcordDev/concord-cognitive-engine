@@ -202,7 +202,19 @@ export const BEAM_SUPPORTS = ["simply-supported", "cantilever", "fixed"];
 
 const DIM_KEYS = ["length", "height", "flangeWidth", "flangeThickness", "webThickness"];
 
-/** Validate a dims object (mm). Returns { ok, dims } or { ok:false, error }. */
+/**
+ * Sanity bounds for the documented mm/N API. Fields stay mm/N (existing
+ * contract), but absurd pairings — a 3 mm "span" under a 300 mm section,
+ * the classic metres-sent-as-mm slip — are refused with the likely cause
+ * named instead of solved into a PASS with SF in the millions.
+ */
+export const BEAM_DIM_BOUNDS_MM = Object.freeze({
+  length: [100, 50_000], height: [10, 3_000], flangeWidth: [10, 2_000],
+  flangeThickness: [1, 200], webThickness: [1, 200],
+});
+export const BEAM_MAX_SANE_SF = 1000;
+
+/** Validate a dims object (mm). Returns { ok, dims } or { ok:false, error, code }. */
 export function cleanBeamDims(raw = {}) {
   const dims = {};
   for (const k of DIM_KEYS) {
@@ -210,7 +222,21 @@ export function cleanBeamDims(raw = {}) {
     if (!Number.isFinite(n) || n <= 0) return { ok: false, error: `${k} must be a positive number (mm)` };
     dims[k] = n;
   }
-  if (dims.length > 50_000) return { ok: false, error: "length must be at most 50000 mm" };
+  for (const k of DIM_KEYS) {
+    const [lo, hi] = BEAM_DIM_BOUNDS_MM[k];
+    if (dims[k] < lo || dims[k] > hi) {
+      return {
+        ok: false, code: "absurd_dimension",
+        error: `${k} ${dims[k]} mm is outside the sane range ${lo}–${hi} mm for this beam study (dims are millimetres — if you meant ${dims[k]} m, send ${dims[k] * 1000})`,
+      };
+    }
+  }
+  if (dims.length < 2 * dims.height) {
+    return {
+      ok: false, code: "absurd_dimension",
+      error: `length ${dims.length} mm is less than twice the section depth ${dims.height} mm — not a beam span (dims are millimetres — if the span is ${dims.length} m, send ${dims.length * 1000})`,
+    };
+  }
   if (2 * dims.flangeThickness >= dims.height) {
     return { ok: false, error: "the two flanges are thicker than the beam is tall" };
   }
@@ -234,6 +260,7 @@ export function buildBeamStudy(input = {}) {
   const support = BEAM_SUPPORTS.includes(input.support) ? input.support : "simply-supported";
   const P = Math.abs(Number(input.loadN));
   if (!Number.isFinite(P) || P <= 0) return { ok: false, error: "loadN must be a positive force (N)" };
+  if (P > 1e12) return { ok: false, code: "absurd_load", error: `loadN ${P} N is beyond any structural load for this study (check for a unit slip)` };
   let n = Math.round(Number(input.segments) || 8);
   n = Math.max(2, Math.min(40, n + (n % 2))); // even, so a node sits at midspan
 
@@ -286,6 +313,17 @@ export function buildBeamStudy(input = {}) {
     support === "cantilever" ? (P * L ** 3) / (3 * E * sec.Ix)
       : support === "fixed" ? (P * L ** 3) / (192 * E * sec.Ix)
       : (P * L ** 3) / (48 * E * sec.Ix);
+
+  // SF in the thousands is a unit slip wearing a PASS (5 N on a structural
+  // section). Refuse rather than report it.
+  const handStressMPa = (Mmax * c) / sec.Ix / 1e6;
+  const handSF = mat.yield / Math.max(handStressMPa, 1e-12);
+  if (handSF > BEAM_MAX_SANE_SF) {
+    return {
+      ok: false, code: "absurd_safety_factor",
+      error: `loadN ${P} N on a ${dims.length} mm span / ${dims.height} mm deep section gives safety factor ${Math.round(handSF).toLocaleString("en-US")} — absurd for a structural check and almost certainly a unit slip (N vs kN, or mm vs m). Refused rather than reported as PASS; restate the load/span with checked units.`,
+    };
+  }
 
   return {
     ok: true,

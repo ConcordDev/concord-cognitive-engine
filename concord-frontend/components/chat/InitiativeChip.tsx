@@ -415,7 +415,7 @@ function renderMetadata(
           {score !== undefined && (
             <span className={cn('flex items-center gap-1', config.accentColor)}>
               <Sparkles className="w-2.5 h-2.5" />
-              CRETI: {score}
+              Quality: {score}
             </span>
           )}
           {domain && (

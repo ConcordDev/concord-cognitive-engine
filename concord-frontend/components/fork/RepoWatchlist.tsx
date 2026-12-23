@@ -82,7 +82,7 @@ export function RepoWatchlist() {
     const r = await lensRun('fork', 'feed', { fullName: feedRepo.trim() || undefined });
     setBusy(null);
     const res = r.data?.result as { ingested?: number; skipped?: number } | undefined;
-    setFeedMsg(r.data?.ok ? `Ingested ${res?.ingested ?? 0} event DTUs (${res?.skipped ?? 0} dedup-skipped)` : (r.data?.error || 'Feed failed'));
+    setFeedMsg(r.data?.ok ? `Saved ${res?.ingested ?? 0} new events (${res?.skipped ?? 0} already there)` : (r.data?.error || 'Feed failed'));
     if (r.data?.ok) await refresh();
   }
 
@@ -112,7 +112,7 @@ export function RepoWatchlist() {
           className="flex-1 min-w-[160px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs text-zinc-200" />
         <button onClick={pullFeed} disabled={busy === 'feed'}
           className="px-2.5 py-1 text-xs rounded bg-violet-600 hover:bg-violet-500 text-white font-semibold disabled:opacity-40 inline-flex items-center gap-1">
-          {busy === 'feed' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Rss className="w-3 h-3" />}Pull feed
+          {busy === 'feed' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Rss className="w-3 h-3" />}Get latest
         </button>
         {feedMsg && <p className="w-full text-[10px] text-zinc-400">{feedMsg}</p>}
       </div>
@@ -120,9 +120,9 @@ export function RepoWatchlist() {
       {/* FIX-fork-011 (view leg): what the pull actually brought in. The
           ingested DTUs were invisible from this lens before feed-list. */}
       <div className="bg-zinc-900/60 border border-zinc-800 rounded-lg p-2.5 mb-3">
-        <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400 mb-1.5">Ingested from the feed</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-400 mb-1.5">Events saved from the feed</p>
         {feedItems.length === 0 ? (
-          <p className="text-xs text-zinc-500 italic">Nothing ingested yet — pull a feed to bring its events in as DTUs.</p>
+          <p className="text-xs text-zinc-500 italic">Nothing saved yet. Get the latest to bring events in.</p>
         ) : (
           <ul className="space-y-1">
             {feedItems.map(item => (

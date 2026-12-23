@@ -48,7 +48,7 @@ export function QuakeFeed() {
         setIngestResult({
           kind: 'ok',
           text: ingested > 0
-            ? `Ingested ${ingested} new event${ingested === 1 ? '' : 's'} as DTUs · ${skipped} already tracked.`
+            ? `Saved ${ingested} new event${ingested === 1 ? '' : 's'} · ${skipped} already there.`
             : `No new events — ${skipped} already tracked.`,
         });
       } else {

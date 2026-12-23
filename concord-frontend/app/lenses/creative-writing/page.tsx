@@ -37,6 +37,7 @@ import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 import { lensRun } from '@/lib/api/client';
+import { WritingLocalSection } from '@/components/concord-local/LensLocalSections';
 import { CreativeWritingSection, type OpenSceneRequest } from '@/components/creative-writing/CreativeWritingSection';
 import { FocusOverlay, useFocusMode } from '@/components/creative-writing/galley/FocusOverlay';
 import { galleyFontVars } from '@/components/creative-writing/galley/fonts';
@@ -591,6 +592,10 @@ export default function CreativeWritingPage() {
         </motion.div>
         )}
 
+        {/* Concord Local: manuscript files in a granted folder, in place. */}
+        <div className="mt-6 min-w-0">
+          <WritingLocalSection />
+        </div>
       </div>
     </LensShell>
   );

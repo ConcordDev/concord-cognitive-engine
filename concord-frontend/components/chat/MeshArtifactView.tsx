@@ -19,6 +19,7 @@ import {
   PART_STATUS_COLOR, type ClipObject, type PartCheckStatus, type PartRange, type StandardView, type Vec3,
 } from '@/lib/mesh/engineering-view';
 import { meshToGlb, meshToStep, meshToStl } from '@/lib/mesh/mesh-export';
+import { boundsSpan, fitCameraToBounds, modelIdentityKey } from '@/lib/conkay/camera-fit';
 
 export interface MeshArtifact extends MeshSize {
   positions?: number[];
@@ -64,8 +65,8 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function Part({ positions, indices, color, scale, clip, selected, onPick, testId, wire }: {
-  positions: number[]; indices: number[]; color?: string | null; scale: number; clip: Plane[];
+function Part({ positions, indices, color, scale, clip, selected, onPick, testId, wire, offset }: {
+  positions: number[]; indices: number[]; color?: string | null; scale: number; clip: Plane[]; offset?: [number, number, number];
   selected?: boolean; onPick?: () => void; testId?: string;
   /** Blueprint: planned but not yet checked, drawn as outline edges over a faint fill. */
   wire?: boolean;
@@ -104,7 +105,7 @@ function Part({ positions, indices, color, scale, clip, selected, onPick, testId
   });
   const showWire = !!wire || revealing;
   return (
-    <group>
+    <group position={offset}>
       {!wire && (
         <mesh geometry={geometry} name={testId} castShadow
           onClick={onPick ? (e) => { e.stopPropagation(); onPick(); } : undefined}>
@@ -253,16 +254,24 @@ function MeasureProbe({ enabled, onPoint }: { enabled: boolean; onPoint: (p: Vec
     if (!enabled) return;
     const ray = new Raycaster();
     const ndc = new Vector2();
-    const onDown = (ev: PointerEvent) => {
+    let downAt: [number, number] | null = null;
+    const onDown = (ev: PointerEvent) => { downAt = [ev.clientX, ev.clientY]; };
+    const onUp = (ev: PointerEvent) => {
+      // A click, not an orbit drag; and only model meshes count — grid,
+      // dimension lines and helpers used to swallow the first point.
+      if (!downAt || Math.hypot(ev.clientX - downAt[0], ev.clientY - downAt[1]) > 6) return;
       const rect = gl.domElement.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
       ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects(scene.children, true)[0];
+      const meshes: Mesh[] = [];
+      scene.traverse((o) => { if (o instanceof Mesh && o.visible && o.geometry?.getAttribute?.('position')) meshes.push(o); });
+      const hit = ray.intersectObjects(meshes, false)[0];
       if (hit) onPoint([hit.point.x, hit.point.y, hit.point.z]);
     };
     gl.domElement.addEventListener('pointerdown', onDown);
-    return () => gl.domElement.removeEventListener('pointerdown', onDown);
+    gl.domElement.addEventListener('pointerup', onUp);
+    return () => { gl.domElement.removeEventListener('pointerdown', onDown); gl.domElement.removeEventListener('pointerup', onUp); };
   }, [enabled, camera, scene, gl, onPoint]);
   return null;
 }
@@ -282,7 +291,7 @@ function downloadBytes(bytes: ArrayBuffer | Uint8Array, filename: string, mime: 
 }
 
 export default function MeshArtifactView({
-  positions, indices, url, color, className, testId,
+  positions, indices, url, color, title, className, testId,
   units, geometryUnits, bbox_mm, scaleNote, extents_mm, partList, partRanges, engineering,
   partStatus, selectedPart, onPickPart, partsPanel = true, partsHeader, blueprint = false,
 }: MeshArtifact) {
@@ -296,7 +305,20 @@ export default function MeshArtifactView({
   const positioned = /\b(?:absolute|fixed)\b/.test(className ?? '');
   const shell = `${className ?? 'h-56 w-full overflow-hidden rounded-lg bg-[radial-gradient(ellipse_at_center,#0b2340_0%,#050b14_70%)] ring-1 ring-sky-400/20'}${positioned ? '' : ' relative'}`;
   const size: MeshSize = { units, geometryUnits, bbox_mm, scaleNote, extents_mm };
-  const span = spanMm(size);
+  // Bounds of what is actually drawn: the inline geometry, or the loaded GLB.
+  // Camera/grid span comes from these, not bbox metadata (which can be
+  // missing or stale against the geometry); metadata is only a fallback
+  // while a GLB is still loading.
+  const drawnBounds = useMemo<Bounds3 | null>(() => {
+    if (showPositions && positions) return boundsOf(positions, scale);
+    if (scene) {
+      const box = new Box3().setFromObject(scene);
+      if (box.isEmpty()) return null;
+      return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
+    }
+    return null;
+  }, [showPositions, positions, scale, scene]);
+  const span = boundsSpan(drawnBounds) || spanMm(size);
   const step = span > 0 ? gridStep(span) : 0;
   const unitless = isUnitless(size);
   const [view, setView] = useState<StandardView | 'orbit'>('orbit');
@@ -308,6 +330,16 @@ export default function MeshArtifactView({
   const [isolated, setIsolated] = useState<string | null>(null);
   const [partsOpen, setPartsOpen] = useState(true);
   const [dimsOn, setDimsOn] = useState(true);
+  const [explode, setExplode] = useState(0);
+  // A rebuilt model starts clean: section/measure/hidden state from the
+  // previous model must not hide or annotate the new one (audit step 7/8).
+  const modelKey = modelIdentityKey({ url, title, positions, indices, bbox_mm });
+  const seenModel = useRef(modelKey);
+  useEffect(() => {
+    if (seenModel.current === modelKey) return;
+    seenModel.current = modelKey;
+    setSectionOn(false); setMeasuring(false); setMeasurePts([]); setHidden([]); setIsolated(null); setExplode(0); setView('orbit');
+  }, [modelKey]);
   const hiddenSet = useMemo(() => new Set(hidden), [hidden]);
   const xMax = bbox_mm?.length && bbox_mm.length > 0 ? bbox_mm.length : (extents_mm?.x && extents_mm.x > 0 ? extents_mm.x : span);
   const cut = sectionAt(0, xMax || 1, sectionT);
@@ -337,23 +369,17 @@ export default function MeshArtifactView({
     else if (kind === 'glb') downloadBytes(meshToGlb(exportPositions, exportIndices, 'model'), 'model.glb', 'model/gltf-binary');
     else downloadBytes(textEncoderBytes(meshToStep(exportPositions, exportIndices)), 'model.stp', 'application/step');
   };
+  // Frame the drawn bounds on every build/load: the Canvas remounts per
+  // model (key below), so this fit is the opening camera, centred on the
+  // model wherever it sits — not on the origin at a metadata span.
+  const fit = fitCameraToBounds(drawnBounds, { fovDeg: 40 });
   const camPosition: [number, number, number] = view === 'orbit'
-    ? [Math.max(span, 1), Math.max(span, 1) * 0.8, Math.max(span, 1) * 1.2]
+    ? fit.position
     : [
-      VIEW_DIRECTION[view].position[0] * Math.max(span, 1) * 2,
-      VIEW_DIRECTION[view].position[1] * Math.max(span, 1) * 2,
-      VIEW_DIRECTION[view].position[2] * Math.max(span, 1) * 2,
+      fit.target[0] + VIEW_DIRECTION[view].position[0] * fit.distance,
+      fit.target[1] + VIEW_DIRECTION[view].position[1] * fit.distance,
+      fit.target[2] + VIEW_DIRECTION[view].position[2] * fit.distance,
     ];
-  // Bounds of what is actually drawn: the inline geometry, or the loaded GLB.
-  const drawnBounds = useMemo<Bounds3 | null>(() => {
-    if (showPositions && positions) return boundsOf(positions, scale);
-    if (scene) {
-      const box = new Box3().setFromObject(scene);
-      if (box.isEmpty()) return null;
-      return { min: [box.min.x, box.min.y, box.min.z], max: [box.max.x, box.max.y, box.max.z] };
-    }
-    return null;
-  }, [showPositions, positions, scale, scene]);
   // A unitless mesh has no real size, so it gets no dimension lines.
   const callouts = useMemo(() => (unitless ? [] : dimensionCallouts(drawnBounds)), [unitless, drawnBounds]);
   if (!hasPositions && !mediaUrl) return null;
@@ -367,10 +393,12 @@ export default function MeshArtifactView({
         </div>
       ) : (
         <Canvas
-          key={view}
+          key={`${modelKey}-${view}-${scene ? 'glb' : 'inline'}`}
           onPointerMissed={onPickPart && !measuring ? () => onPickPart(null) : undefined}
           orthographic={view !== 'orbit'}
-          camera={view === 'orbit' ? { position: camPosition, fov: 40 } : { position: camPosition, zoom: span > 0 ? 200 / span : 1 }}
+          camera={view === 'orbit'
+            ? { position: camPosition, fov: 40, near: fit.near, far: fit.far }
+            : { position: camPosition, zoom: span > 0 ? 200 / span : 1, near: fit.near, far: fit.far }}
           dpr={1}
           gl={{ localClippingEnabled: true }}
         >
@@ -395,8 +423,20 @@ export default function MeshArtifactView({
                 const pid = r.id || r.nodeName || r.name || String(i);
                 if (!partVisibility(r.nodeName || r.name || '', hiddenSet, isolated)) return null;
                 if (!Number.isFinite(r.i0) || !Number.isFinite(r.i1) || (r.i1 as number) - (r.i0 as number) < 3) return null;
+                const off = ((): [number, number, number] | undefined => {
+                  if (!explode || !drawnBounds) return undefined;
+                  const mn = [Infinity, Infinity, Infinity]; const mx = [-Infinity, -Infinity, -Infinity];
+                  const idx = indices!.slice(r.i0, r.i1);
+                  for (const vi of idx) for (let a = 0; a < 3; a++) { const v = positions![vi * 3 + a] * scale; if (v < mn[a]) mn[a] = v; if (v > mx[a]) mx[a] = v; }
+                  const c = mn.map((v, a) => (v + mx[a]) / 2);
+                  const oc = drawnBounds.min.map((v, a) => (v + drawnBounds.max[a]) / 2);
+                  const d = c.map((v, a) => v - oc[a]);
+                  const len = Math.hypot(...d) || 1;
+                  const k = (explode * Math.max(span, 1) * 0.45) / len;
+                  return [d[0] * k, d[1] * k, d[2] * k];
+                })();
                 return (
-                  <Part key={pid} positions={positions!} indices={indices!.slice(r.i0, r.i1)} scale={scale} clip={planes}
+                  <Part key={pid} offset={off} positions={positions!} indices={indices!.slice(r.i0, r.i1)} scale={scale} clip={planes}
                     color={PART_STATUS_COLOR[partStatus?.[pid] || 'unchecked']} selected={selectedPart === pid}
                     wire={!!blueprint && !partStatus?.[pid]}
                     onPick={onPickPart && !measuring ? () => onPickPart(selectedPart === pid ? null : pid) : undefined} testId={`part-mesh-${pid}`} />
@@ -405,7 +445,7 @@ export default function MeshArtifactView({
             ) : showPositions && shownIndices.length >= 3 ? <Part positions={positions!} indices={shownIndices} color={color} scale={scale} clip={planes} /> : scene ? <primitive object={scene} /> : null}
           </Bounds>
           {dimsOn && callouts.length ? <DimensionLines callouts={callouts} /> : null}
-          <OrbitControls makeDefault enableDamping />
+          <OrbitControls key={`${modelKey}-${view}`} makeDefault enableDamping enableRotate={view === 'orbit'} target={fit.target} />
         </Canvas>
       )}
       <Readout mesh={size} massText={massLabel(engineering) || ''} stepNote={partStatus ? null : STEP_EXPORT.note} />
@@ -416,6 +456,11 @@ export default function MeshArtifactView({
             <button type="button" data-testid="mesh-dims-toggle" aria-pressed={dimsOn} title="Dimension lines measured from the model" className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-amber-400/20 aria-pressed:text-amber-200" onClick={() => setDimsOn((v) => !v)}>Dims</button>
           ) : null}
           <button type="button" data-testid="mesh-section-toggle" aria-pressed={sectionOn} className="rounded px-1.5 py-0.5 whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white aria-pressed:bg-sky-400/20 aria-pressed:text-sky-200 disabled:opacity-40" onClick={() => setSectionOn((v) => !v)}>Section</button>
+          {(partRanges?.length ?? 0) > 1 ? (
+            <label className="flex items-center gap-1 whitespace-nowrap text-zinc-300">Explode
+              <input data-testid="mesh-explode" type="range" min={0} max={100} value={Math.round(explode * 100)} onChange={(e) => setExplode(Number(e.target.value) / 100)} className="w-16" />
+            </label>
+          ) : null}
         </div>
         <span aria-hidden className="mx-1 h-3.5 w-px shrink-0 bg-white/15" />
         <div role="group" aria-label="View" className="flex shrink-0 items-center gap-0.5">

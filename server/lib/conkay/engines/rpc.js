@@ -36,8 +36,11 @@
  *     never a crash (the ticket's adversarial leg).
  *
  * Configuration (env only; the manifest shape is
- * untouched): CONKAY_ENGINE_<ID>_RPC_URL per engine,
- * CONKAY_ENGINE_RPC_TOKEN shared. The host leg — an
+ * untouched): CONKAY_ENGINE_RPC_URL for every engine, or
+ * CONKAY_ENGINE_<ID>_RPC_URL for one, and
+ * CONKAY_ENGINE_RPC_TOKEN shared. runEngine uses it when
+ * the engine is not installed on this machine; the host
+ * side is scripts/conkay-engine-host.mjs. The host leg — an
  * actual H2 provisioning — is the ticket's deferred-open
  * remainder under F1; this module is proven in CI
  * against a loopback host.
@@ -45,8 +48,8 @@
 
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
-import { getEngine } from "./manifest.js";
-import { runProcessKernel } from "./run-engine.js";
+import { getEngine, listEngines } from "./manifest.js";
+import { resolveEngineBinary, runProcessKernel } from "./run-engine.js";
 
 const DEFAULT_TIMEOUT_MS = 180_000; // covers queue wait + run
 const DEFAULT_QUEUE_TIMEOUT_MS = 120_000;
@@ -64,9 +67,40 @@ const MAX_BODY_BYTES = 16 * 1024 * 1024;
 
 const envKeyFor = (engineId) => `CONKAY_ENGINE_${engineId.toUpperCase().replace(/-/g, "_")}_RPC_URL`;
 
+/** This engine's own URL, else the one shared by every engine (CONKAY_ENGINE_RPC_URL: one compute machine). */
 export function resolveRpcEndpoint(engineId, env = process.env) {
-  const url = env[envKeyFor(engineId)];
+  const url = env[envKeyFor(engineId)] || env.CONKAY_ENGINE_RPC_URL;
   return typeof url === "string" && url.length > 0 ? url : null;
+}
+
+let hostProbe = { key: null, at: 0, engines: new Set(), reachable: false };
+
+/**
+ * The one call out to the engine host. The address is the operator's own setting
+ * (usually a private network address, which the public-fetch guard would refuse).
+ * A redirect is an error, so the token never follows one to another machine.
+ */
+function askHost(url, token, timeoutMs, body) {
+  return fetch(url, {
+    method: body ? "POST" : "GET", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+/** Which engines the shared compute machine has installed right now (asked at most every 30 s). */
+export async function remoteEngines(env = process.env, { timeoutMs = 2500 } = {}) {
+  const url = env.CONKAY_ENGINE_RPC_URL, token = env.CONKAY_ENGINE_RPC_TOKEN;
+  if (!url || !token) return { configured: false, reachable: false, engines: new Set() };
+  if (hostProbe.key !== url || Date.now() - hostProbe.at > 30_000) {
+    let engines = new Set(), reachable = false;
+    try {
+      const res = await askHost(new URL("/engines", url), token, timeoutMs);
+      if (res.ok) { engines = new Set((await res.json()).engines); reachable = true; }
+    } catch { /* off or unreachable: nothing there */ }
+    hostProbe = { key: url, at: Date.now(), engines, reachable };
+  }
+  return { configured: true, reachable: hostProbe.reachable, engines: hostProbe.engines };
 }
 
 function refusal(engineId, entry, reason, failures, started) {
@@ -106,12 +140,7 @@ export async function runRemoteEngine(engineId, op, request, opts = {}) {
   const queueTimeoutMs = opts.queueTimeoutMs ?? DEFAULT_QUEUE_TIMEOUT_MS;
   let res;
   try {
-    res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ engineId, op, request, queueTimeoutMs }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    res = await askHost(endpoint, token, timeoutMs, { engineId, op, request, queueTimeoutMs });
   } catch (err) {
     return refusal(engineId, entry, `engine_unavailable:${engineId}`,
       [`engine host unreachable at ${endpoint}: ${err?.cause?.code ?? err?.name ?? "network error"} — treated as absence, never a fallback`], started);
@@ -169,6 +198,11 @@ export function createEngineHost({ token, maxQueue = 16 } = {}) {
       res.writeHead(code, { "content-type": "application/json" });
       res.end(body);
     };
+    if (req.method === "GET" && req.url === "/engines") {
+      if (!authed(req)) { send(401, { error: "unauthorized" }); return; }
+      send(200, { engines: listEngines().filter((e) => resolveEngineBinary(e)).map((e) => e.id) });
+      return;
+    }
     if (req.method !== "POST" || req.url !== "/run") { send(404, { error: "not_found" }); return; }
     if (!authed(req)) { send(401, { error: "unauthorized" }); return; }
     let size = 0;

@@ -21,6 +21,7 @@ import { CommunityRedditSlot } from '@/lib/community/CommunityRedditSlot';
 import { WelderProcedures } from '@/components/welding/WelderProcedures';
 import { WeldingOperations } from '@/components/welding/WeldingOperations';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { jobboxSkin } from '@/components/lens/skins/jobbox';
 
 type WeldingView = 'shop' | 'calculators' | 'community';
 
@@ -48,12 +49,13 @@ export default function WeldingLensPage() {
 
   return (
     <LensShell lensId="welding" asMain={false}>
+      <div className={jobboxSkin}>
 
       <DepthBadge lensId="welding" size="sm" className="ml-2" />
       <NorthStarFrame
         lensId="welding"
         crumb="Welding"
-        subtitle="Field-service operations, welding-engineering calculators, WPS and certification tracking, and real-world welding chatter."
+        subtitle="Your jobs, quotes, procedures and certificates, with calculators for the bench."
         tabs={navViews.map((v) => ({ id: v.id, label: v.label, icon: v.icon, keys: v.keys, hint: v.hint }))}
         activeTab={view}
         onTab={(id) => setView(id as WeldingView)}
@@ -76,6 +78,7 @@ export default function WeldingLensPage() {
           )}
         </div>
       </NorthStarFrame>
+      </div>
     </LensShell>
   );
 }

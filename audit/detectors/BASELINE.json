@@ -3,11 +3,11 @@
   "generatedAt": "2026-12-11T22:17:00.779Z",
   "totals": {
     "critical": 0,
-    "high": 447,
+    "high": 448,
     "medium": 256,
     "low": 68,
     "info": 72,
-    "total": 843
+    "total": 844
   },
   "detectorCount": 53,
   "fingerprints": {
@@ -6642,6 +6642,14 @@
       "kind": "static",
       "location": "server/server.js:8909",
       "message": "\"/api/calendar/invite/\" is in WRITE_AUTH_PUBLIC_PATHS — unauthenticated writes to this prefix bypass the global gate (intentional bypasses are baselined; a NEW one needs review)"
+    },
+    "0560faae18a0a163": {
+      "detector": "authz-coverage",
+      "id": "authz_write_auth_bypass",
+      "severity": "high",
+      "kind": "static",
+      "location": "server/server.js:8910",
+      "message": "\"/api/local/device/approvals/\" is in WRITE_AUTH_PUBLIC_PATHS — unauthenticated writes to this prefix bypass the global gate (intentional bypasses are baselined; a NEW one needs review)"
     }
   }
 }

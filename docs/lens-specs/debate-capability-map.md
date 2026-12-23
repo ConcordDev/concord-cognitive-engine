@@ -1,5 +1,8 @@
 # Debate Lens — Capability Map (Frontend Rebuild Program, Wave 3)
 
+> **Folded into Research on 2026-12-22.** `/lenses/debate` redirects there; see `research-capability-map.md`.
+> The server actions below remain; the screens described are gone.
+
 Reproduce the macro list: `grep -c 'registerLensAction("debate"' server/domains/debate.js` → 21
 
 ## Reference apps

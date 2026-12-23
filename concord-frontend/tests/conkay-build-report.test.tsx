@@ -33,9 +33,9 @@ describe('BuildReportCard', () => {
     expect(within(checked).getByLabelText('fails')).toBeTruthy();
     expect(within(checked).getByLabelText('passes')).toBeTruthy();
     expect(screen.getByText('What wall is it going on?', { exact: false })).toBeTruthy();
-    // nothing-checked list is collapsed when something was checked; opens on click
-    fireEvent.click(within(screen.getByTestId('build-gaps')).getByRole('button'));
+    // Proving Ground: not-checked rows are amber and open by default, never buried
     expect(screen.getByText(/no price per kg for Eastern white pine/)).toBeTruthy();
+    expect(screen.getByTestId('pg-stamp').textContent).toMatch(/FAIL/);
     fireEvent.click(within(screen.getByTestId('build-parts')).getByRole('button'));
     expect(screen.getByText('3.4 lb (1.54 kg)')).toBeTruthy();
     fireEvent.click(within(screen.getByTestId('build-sources')).getByRole('button'));

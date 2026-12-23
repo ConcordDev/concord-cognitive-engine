@@ -2037,7 +2037,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf', 'ics'],
     actions: ['scheduleOptimize', 'reminderGenerate', 'revenueByProvider', 'supplyCheck', 'clientRetention', 'waitlistManage', 'bookingConfirm', 'feedbackCollect'],
     category: 'services',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: "Personal services.",
       caption: "Clients, appointments, providers \u2014 schedule, remind, retain, manage.",
@@ -4118,7 +4118,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'productivity',
-    dataTier: 'REAL_LIVE',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: "Manage projects.",
       caption: "Tasks, milestones, resources, timelines, dependencies \u2014 analyze, generate, export.",
@@ -4488,10 +4488,12 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'trades',
-    dataTier: 'SIM_GRADE_A',
+    // Jobs, quotes, invoices, procedures and certificates are the user's own saved
+    // records, and the calculators are formulas: nothing here is a simulation.
+    dataTier: 'REAL_FREE',
     emptyState: {
       headline: "Welding workspace.",
-      caption: "Joints, procedures, inspections, materials, certifications \u2014 SIM_GRADE_A engine.",
+      caption: "Joints, procedures, inspections, materials and certifications you save.",
       firstActionLabel: "Start a project",
     },
     firstRunGuide: {
