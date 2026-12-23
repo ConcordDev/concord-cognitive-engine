@@ -64,6 +64,7 @@ function Word() {
     <>
       <p>Cite from your library as you write. The reference list keeps itself in order, and changing style redoes the whole document.</p>
       <ol className="rs-steps">
+        {/* A file in public/word, not a page. @broken-link-ok */}
         <li><a className="rs-btn" href="/word/manifest.xml" download="concord-citations.xml">Download the Word add-in</a></li>
         <li>Open a document in Word on the web. Choose Home, Add-ins, More Add-ins, then My Add-ins.</li>
         <li>Choose Upload My Add-in and pick the file. &ldquo;Cite with Concord&rdquo; appears under References.</li>
