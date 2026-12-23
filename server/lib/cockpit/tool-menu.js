@@ -87,9 +87,11 @@ export async function buildToolMenu(a) {
   }
   // 6. Defaults.
   if (ids.length < 3) { add("find_lens_actions", "default"); add("web_search", "default"); }
-  if (allow) for (const id of allow) {
-    if (ids.length >= max) break;
-    add(id, "agent");
+  if (allow) {
+    for (const id of allow) {
+      if (ids.length >= max) break;
+      add(id, "agent");
+    }
   }
 
   const cut = ids.slice(0, max);
