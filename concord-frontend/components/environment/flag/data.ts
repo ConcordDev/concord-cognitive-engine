@@ -101,10 +101,20 @@ export function readPlaces(text: string): { name: string; notes: string; lat: nu
     const j = JSON.parse(text) as { features?: { geometry?: { type?: string; coordinates?: unknown[] }; properties?: Record<string, unknown> }[] };
     return (j.features ?? []).flatMap((f) => (f.geometry?.type === 'Point' && f.properties?.record !== 'visit' ? keep(f.properties?.name ?? f.properties?.title, f.properties?.notes ?? f.properties?.description, f.geometry.coordinates?.[1], f.geometry.coordinates?.[0]) : []));
   }
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if (doc.querySelector('parsererror')) throw new Error('not readable');
-  return [...doc.getElementsByTagName('wpt')].flatMap((w) => keep(w.getElementsByTagName('name')[0]?.textContent, w.getElementsByTagName('desc')[0]?.textContent, w.getAttribute('lat'), w.getAttribute('lon')));
+  if (!/<(?:\w+:)?gpx[\s>]/i.test(text)) throw new Error('not readable');
+  const body = text.replace(/<!--[\s\S]*?-->/g, '');
+  return [...body.matchAll(/<(?:\w+:)?wpt\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?wpt\s*>)/g)].flatMap(([, attrs, inside = '']) => keep(tagText(inside, 'name'), tagText(inside, 'desc'), attrOf(attrs, 'lat'), attrOf(attrs, 'lon')));
 }
+// A waypoint is two attributes and two plain-text tags, so the file is read as text and never handed to the page's own parser.
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const plainText = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>|&(?:#x([\da-f]{1,6})|#(\d{1,7})|(amp|lt|gt|quot|apos));/gi, (all, cdata, hex, dec, word) => {
+  if (cdata !== undefined) return cdata;
+  if (word) return NAMED[word.toLowerCase()];
+  const n = hex ? parseInt(hex, 16) : Number(dec);
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : all;
+});
+const tagText = (inside: string, tag: string) => { const m = new RegExp(`<(?:\\w+:)?${tag}\\b[^>]*>([\\s\\S]*?)</(?:\\w+:)?${tag}\\s*>`).exec(inside); return m ? plainText(m[1]) : undefined; };
+const attrOf = (attrs: string, name: string) => new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`).exec(attrs)?.[1];
 export function download(name: string, text: string, type: string) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();

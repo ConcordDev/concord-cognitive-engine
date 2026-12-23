@@ -60,6 +60,9 @@ describe('in and out', () => {
     expect(readPlaces(toGpx([place]))).toEqual([want]);
     expect(readPlaces(toGeoJson([place], [visit]))).toEqual([want]); // the visit is not a second place
     expect(() => readPlaces('not a map')).toThrow();
+    expect(readPlaces('<?xml version="1.0"?><g:gpx xmlns:g="x"><!-- <g:wpt lat="1" lon="1"/> --><g:wpt lon=\'-105.5\' lat=\'40\'><g:name><![CDATA[Ridge & Creek]]></g:name><g:desc>5 &lt; 6 &#233;</g:desc></g:wpt><g:wpt lat="41" lon="-106"/></g:gpx>')).toEqual([
+      { name: 'Ridge & Creek', notes: '5 < 6 é', lat: 40, lon: -105.5 }, { name: 'Imported place', notes: '', lat: 41, lon: -106 },
+    ]);
     expect(readPlaces('{"features":[{"geometry":{"type":"Point","coordinates":[500,1]}}]}')).toEqual([]);
   });
   it('says how old a reading is', () => {
