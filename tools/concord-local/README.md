@@ -77,6 +77,8 @@ been run for real; OrcaSlicer's command line has not. Stay with the first print.
 **What keeps it safe.**
 
 - Starting or resuming a print always needs your yes, on this computer or in Concord. One yes is one print.
+  A yes given in Concord needs a signing key on the server (`node scripts/generate-receipt-signing-key.mjs`,
+  once, by whoever runs it). Without one, approve here: `concord-local approvals list`, then `approve <id>`.
 - Pausing and stopping happen at once.
 - It refuses a print that would run off the plate, a busy printer, and, where the
   printer can tell, the wrong material in its first slot. It looks again after your yes.
