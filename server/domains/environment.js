@@ -4,11 +4,20 @@
 // trail condition, diversion rate) plus real EPA Envirofacts,
 // USGS Water Services, and Open-Meteo air quality (no key).
 
+import { readFileSync } from "node:fs";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { loadAirQuality, nwsHeaders } from "../lib/keyless-atmosphere.js";
 
 const EPA_ENVIROFACTS = "https://data.epa.gov/dmapservice";
 const USGS_WATER = "https://waterservices.usgs.gov/nwis";
+
+// EPA's own tables, extracted once and committed: the Emission Factors
+// Hub and the eGRID subregion rates with EPA's ZIP code lookup.
+const carbonData = (name) => JSON.parse(readFileSync(new URL(`../../content/carbon/${name}`, import.meta.url), "utf8"));
+const EPA_HUB = carbonData("epa-factors-2025.json");
+const EGRID = carbonData("egrid2023.json");
+const EGRID_EDITION = "EPA eGRID2023 rev2 (2023 data, released 2025-06-12)";
+
 
 export default function registerEnvironmentActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -249,85 +258,136 @@ export default function registerEnvironmentActions(registerLensAction) {
   const counted = (list) => list.filter(isCounted);
   const CREDITS_NOTE = "Gross emissions only. Credits are reported separately and never subtracted.";
   const RECORD_ONLY_NOTE = "Recorded by you, not checked. This records a purchase made elsewhere — Concord does not buy credits and no money moves here.";
-  const FACTOR_LABELS = {"natural_gas_therm": "Natural gas (therms)", "natural_gas_mmbtu": "Natural gas (mmBtu)", "diesel_gallon": "Diesel fuel", "gasoline_gallon": "Gasoline", "propane_gallon": "Propane", "fuel_oil_2_gallon": "Fuel oil No. 2", "coal_short_ton": "Coal", "refrigerant_r410a_kg": "Refrigerant R-410A (leaked)", "refrigerant_r134a_kg": "Refrigerant R-134a (leaked)", "steam_lb": "Purchased steam", "air_travel_short_haul_passenger_mile": "Flights — short haul", "air_travel_medium_haul_passenger_mile": "Flights — medium haul", "air_travel_long_haul_passenger_mile": "Flights — long haul", "rail_passenger_mile": "Rail travel", "bus_passenger_mile": "Bus travel", "taxi_passenger_mile": "Taxi / rideshare", "hotel_room_night": "Hotel nights", "freight_truck_ton_mile": "Freight — truck", "freight_rail_ton_mile": "Freight — rail", "freight_air_ton_mile": "Freight — air", "freight_sea_ton_mile": "Freight — sea"};
-  function factorLabel(key, f) {
-    if (f.label) return f.label;
-    if (FACTOR_LABELS[key]) return FACTOR_LABELS[key];
-    return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  }
-  function factorEdition(f) {
-    if (/eGRID2022/.test(f.source)) return "EPA eGRID2022 (2022 data, released 2024-01-30)";
-    if (/EFH 2024/.test(f.source)) return "EPA GHG Emission Factors Hub 2024";
-    return "Edition not recorded in factor data";
-  }
-  function enrichFactor(key, f) {
-    return { key, ...f, label: factorLabel(key, f), edition: factorEdition(f) };
-  }
 
   /**
-   * EPA emission factors — published in the annual EPA GHG Emission
-   * Factors Hub (https://www.epa.gov/climateleadership/ghg-emission-
-   * factors-hub). These are physical/regulatory constants (kg CO2e
-   * per unit) with documented EPA citations, not seed data.
-   *
-   * EPA GHG Emission Factors Hub 2024 for combustion/travel; Scope 2
-   * electricity from eGRID2022 (2022 data, released 2024-01-30) Table 1
-   * total-output CO2e rates, converted lb/MWh → kg/kWh. Subregion
-   * factors cover only that subregion (NYUP = Upstate NY, not NYC or
-   * Long Island, whose rates are far higher) — pick the subregion the
-   * site actually sits in. Retrieval/edition is stated per factor;
-   * Concord does not re-fetch these at runtime.
+   * Emission factors, kg CO2e per unit. Fuels, refrigerants, steam,
+   * travel, freight and waste come from the EPA Emission Factors Hub
+   * (CO2 + CH4 x 28 + N2O x 265, the AR5 values the Hub uses).
+   * Electricity is the eGRID total output rate of each subregion.
+   * Three subregions keep the keys rows were already saved under.
    */
-  const EMISSION_FACTORS = {
-    // ── Scope 1 (direct combustion) — kg CO2e per unit ────────
-    natural_gas_therm: { co2e: 5.302, unit: "therm", scope: 1, source: "EPA GHG EFH 2024 Table 1" },
-    natural_gas_mmbtu: { co2e: 53.06, unit: "mmBtu", scope: 1, source: "EPA GHG EFH 2024 Table 1" },
-    diesel_gallon: { co2e: 10.21, unit: "gallon", scope: 1, source: "EPA GHG EFH 2024 Table 2" },
-    gasoline_gallon: { co2e: 8.78, unit: "gallon", scope: 1, source: "EPA GHG EFH 2024 Table 2" },
-    propane_gallon: { co2e: 5.72, unit: "gallon", scope: 1, source: "EPA GHG EFH 2024 Table 2" },
-    fuel_oil_2_gallon: { co2e: 10.21, unit: "gallon", scope: 1, source: "EPA GHG EFH 2024 Table 2" },
-    coal_short_ton: { co2e: 2086.0, unit: "short ton", scope: 1, source: "EPA GHG EFH 2024 Table 1" },
-    // Refrigerants — high-GWP, multiplied by GWP100 per IPCC AR5
-    refrigerant_r410a_kg: { co2e: 2088, unit: "kg", scope: 1, source: "EPA GHG EFH 2024 Table 5; AR5 GWP" },
-    refrigerant_r134a_kg: { co2e: 1430, unit: "kg", scope: 1, source: "EPA GHG EFH 2024 Table 5; AR5 GWP" },
-    // ── Scope 2 (purchased electricity) — eGRID 2022 US average ──
-    electricity_kwh_us_avg: { co2e: 0.375, unit: "kWh", scope: 2, label: "Electricity — US national average grid", source: "EPA eGRID2022 Table 1, U.S. total output CO2e 827.5 lb/MWh = 0.375 kg/kWh" },
-    electricity_kwh_california: { co2e: 0.227, unit: "kWh", scope: 2, label: "Electricity — California grid (CAMX)", source: "EPA eGRID2022 Table 1, CAMX total output CO2e 499.3 lb/MWh = 0.227 kg/kWh" },
-    electricity_kwh_texas: { co2e: 0.351, unit: "kWh", scope: 2, label: "Electricity — Texas grid (ERCT/ERCOT)", source: "EPA eGRID2022 Table 1, ERCT total output CO2e 774.3 lb/MWh = 0.351 kg/kWh" },
-    electricity_kwh_new_york: { co2e: 0.125, unit: "kWh", scope: 2, label: "Electricity — Upstate NY grid (NYUP only, not NYC/Long Island)", source: "EPA eGRID2022 Table 1, NYUP (NPCC Upstate NY) total output CO2e 275.4 lb/MWh = 0.125 kg/kWh" },
-    steam_lb: { co2e: 0.0851, unit: "lb steam", scope: 2, source: "EPA GHG EFH 2024 Table 7" },
-    // ── Scope 3 — business travel / commuting / purchased goods ──
-    air_travel_short_haul_passenger_mile: { co2e: 0.207, unit: "passenger-mile", scope: 3, source: "EPA GHG EFH 2024 Table 8" },
-    air_travel_medium_haul_passenger_mile: { co2e: 0.129, unit: "passenger-mile", scope: 3, source: "EPA GHG EFH 2024 Table 8" },
-    air_travel_long_haul_passenger_mile: { co2e: 0.163, unit: "passenger-mile", scope: 3, source: "EPA GHG EFH 2024 Table 8" },
-    rail_passenger_mile: { co2e: 0.0855, unit: "passenger-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
-    bus_passenger_mile: { co2e: 0.0717, unit: "passenger-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
-    taxi_passenger_mile: { co2e: 0.366, unit: "passenger-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
-    hotel_room_night: { co2e: 31.1, unit: "room-night", scope: 3, source: "EPA GHG EFH 2024 Table 10" },
-    // Freight (Scope 3 cat 4 + 9 upstream + downstream transportation)
-    freight_truck_ton_mile: { co2e: 0.161, unit: "ton-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
-    freight_rail_ton_mile: { co2e: 0.0263, unit: "ton-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
-    freight_air_ton_mile: { co2e: 1.336, unit: "ton-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
-    freight_sea_ton_mile: { co2e: 0.0152, unit: "ton-mile", scope: 3, source: "EPA GHG EFH 2024 Table 9" },
+  const GRID_KEYS = { CAMX: "electricity_kwh_california", ERCT: "electricity_kwh_texas", NYUP: "electricity_kwh_new_york" };
+  const GRID_NAMES = {
+    AKGD: "Alaska grid", AKMS: "Alaska, outside the main grid", AZNM: "Southwest", CAMX: "California", ERCT: "Texas (ERCOT)",
+    FRCC: "Florida", HIMS: "Hawaii, outside Oahu", HIOA: "Oahu", MROE: "Eastern Wisconsin", MROW: "Upper Midwest",
+    NEWE: "New England", NWPP: "Northwest", NYCW: "New York City and Westchester", NYLI: "Long Island", NYUP: "Upstate New York",
+    PRMS: "Puerto Rico", RFCE: "Mid-Atlantic", RFCM: "Michigan", RFCW: "Ohio Valley", RMPA: "Rockies", SPNO: "Kansas and western Missouri",
+    SPSO: "Southern Plains", SRMV: "Lower Mississippi Valley", SRMW: "Illinois and eastern Missouri", SRSO: "Southeast", SRTV: "Tennessee Valley", SRVC: "Virginia and Carolinas",
   };
+  const gridKey = (code) => GRID_KEYS[code] || `electricity_kwh_${code.toLowerCase()}`;
+  const EMISSION_FACTORS = Object.fromEntries([
+    ["electricity_kwh_us_avg", {
+      co2e: 0.34967, unit: "kWh", scope: 2, group: "electricity", label: "Electricity, US average",
+      source: "EPA eGRID2023, US total output rate 770.9 lb CO2e/MWh", edition: EGRID_EDITION,
+    }],
+    ...Object.entries(EGRID.rates).map(([code, [name, kgPerMwh]]) => [gridKey(code), {
+      co2e: Math.round(kgPerMwh * 100) / 100000, unit: "kWh", scope: 2, group: "electricity", grid: code,
+      label: `Electricity, ${GRID_NAMES[code]} (${code})`,
+      source: `EPA eGRID2023, ${code} (${name}) total output rate ${kgPerMwh} kg CO2e/MWh`, edition: EGRID_EDITION,
+    }]),
+    ...EPA_HUB.factors.map(({ key, ...f }) => [key, { ...f, edition: EPA_HUB.edition }]),
+  ]);
 
-  registerLensAction("environment", "emission-factors-list", (_ctx, _a, _p = {}) => {
-    const factors = Object.entries(EMISSION_FACTORS).map(([key, f]) => enrichFactor(key, f));
+  // Read-only: only adding a factor makes someone a shelf for them.
+  const customFactorsOf = (s, userId) => s.customFactors?.get?.(userId) || [];
+  function resolveFactor(s, userId, key) {
+    if (Object.hasOwn(EMISSION_FACTORS, key)) return EMISSION_FACTORS[key];
+    return customFactorsOf(s, userId).find((f) => f.key === key && !f.removedAt) || null;
+  }
+  function unknownFactor(key) {
+    const why = Object.hasOwn(EPA_HUB.retired, key) ? EPA_HUB.retired[key] : "See the Factors list for every key.";
+    return `unknown factor key '${key}'. ${why}`;
+  }
+  const enrichFactor = (key, f) => ({ key, ...f });
+
+  // Which grid serves a ZIP code, from EPA's own table. A ZIP on a
+  // border lists every grid that serves part of it; the bill decides.
+  function gridsForZip(zip) {
+    let end = 0;
+    for (let i = 0; i < EGRID.runs.length; i += 3) {
+      const start = end + EGRID.runs[i];
+      if (zip < start) return [];
+      end = start + EGRID.runs[i + 1];
+      if (zip <= end) return EGRID.sets[EGRID.runs[i + 2]];
+    }
+    return [];
+  }
+
+  registerLensAction("environment", "grid-by-zip", (_ctx, _a, params = {}) => {
+    const zip = String(params.zip || "").trim().slice(0, 5);
+    if (!/^\d{5}$/.test(zip)) return { ok: false, error: "Enter a five-digit US ZIP code." };
+    const grids = gridsForZip(Number(zip));
+    if (grids.length === 0) return { ok: false, error: `EPA's table has no grid for ZIP ${zip}. Check it, or use the US average.` };
     return {
       ok: true,
       result: {
-        factors,
-        source: "EPA Greenhouse Gas Emission Factors Hub 2024 + eGRID2022 (2022 data) + IPCC AR5 GWP",
-        provenance: "Factors are constants compiled into Concord with the edition stated per factor. Concord does not re-fetch them at runtime, so there is no retrieval date to show.",
-        scopes: { scope1: factors.filter(f => f.scope === 1).length, scope2: factors.filter(f => f.scope === 2).length, scope3: factors.filter(f => f.scope === 3).length },
+        zip,
+        grids: grids.map((code) => enrichFactor(gridKey(code), EMISSION_FACTORS[gridKey(code)])),
+        needsChoice: grids.length > 1,
+        source: EGRID.source,
       },
     };
   });
 
-  registerLensAction("environment", "emission-factors-lookup", (_ctx, _a, params = {}) => {
+  // A factor the person brings: a supplier's figure, another country's
+  // grid, a spend-based rate. It needs a source, and it is always
+  // shown as theirs, never as EPA's.
+  registerLensAction("environment", "custom-factors-add", (ctx, _a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = envActor(ctx);
+    const label = String(params.label || "").trim().slice(0, 120);
+    const unit = String(params.unit || "").trim().slice(0, 30);
+    const source = String(params.source || "").trim().slice(0, 300);
+    const co2e = Number(params.co2e);
+    const scope = Number(params.scope);
+    if (!label || !unit) return { ok: false, error: "Give the factor a name and a unit." };
+    if (!Number.isFinite(co2e) || co2e <= 0) return { ok: false, error: "kg CO2e per unit must be more than 0." };
+    if (![1, 2, 3].includes(scope)) return { ok: false, error: "Scope must be 1, 2 or 3." };
+    if (!source) return { ok: false, error: "Say where the factor comes from. A reviewer will ask." };
+    if (customFactorsOf(s, userId).filter((f) => !f.removedAt).length >= 200) return { ok: false, error: "You can keep up to 200 of your own factors." };
+    const factor = {
+      key: uidEnv("own"), co2e, unit, scope, group: "own", label, source,
+      edition: String(params.edition || "").trim().slice(0, 60) || "Entered by you, not checked",
+      own: true, addedAt: new Date().toISOString(),
+    };
+    ensureEnvBucket(s, "customFactors", userId).push(factor);
+    saveEnvState();
+    return { ok: true, result: { factor } };
+  });
+
+  // Records keep the factor they were saved with, so removing one only
+  // takes it off the list.
+  registerLensAction("environment", "custom-factors-remove", (ctx, _a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const factor = customFactorsOf(s, envActor(ctx)).find((f) => f.key === String(params.key || "") && !f.removedAt);
+    if (!factor) return { ok: false, error: "That factor is not one of yours." };
+    factor.removedAt = new Date().toISOString();
+    saveEnvState();
+    return { ok: true, result: { key: factor.key, removed: true } };
+  });
+
+  registerLensAction("environment", "emission-factors-list", (ctx, _a, _p = {}) => {
+    const s = ensureEnvState();
+    const own = s ? customFactorsOf(s, envActor(ctx)).filter((f) => !f.removedAt) : [];
+    const factors = [...Object.entries(EMISSION_FACTORS).map(([key, f]) => enrichFactor(key, f)), ...own];
+    const inScope = (n) => factors.filter((f) => f.scope === n).length;
+    return {
+      ok: true,
+      result: {
+        factors,
+        source: `${EPA_HUB.edition} and ${EGRID_EDITION}`,
+        provenance: "These are EPA's published tables, stored with Concord. They change when EPA publishes a new edition and Concord adds it.",
+        links: { hub: EPA_HUB.url, grid: EGRID.url },
+        scopes: { scope1: inScope(1), scope2: inScope(2), scope3: inScope(3) },
+      },
+    };
+  });
+
+  registerLensAction("environment", "emission-factors-lookup", (ctx, _a, params = {}) => {
     const key = String(params.key || "");
-    const factor = EMISSION_FACTORS[key];
-    if (!factor) return { ok: false, error: `unknown factor key '${key}'. Use environment.emission-factors-list to see all ${Object.keys(EMISSION_FACTORS).length} available.` };
+    const s = ensureEnvState();
+    const factor = s ? resolveFactor(s, envActor(ctx), key) : EMISSION_FACTORS[key];
+    if (!factor) return { ok: false, error: unknownFactor(key) };
     return { ok: true, result: enrichFactor(key, factor) };
   });
 
@@ -352,7 +412,7 @@ export default function registerEnvironmentActions(registerLensAction) {
     const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = envActor(ctx);
     const year = params.year ? String(params.year) : null;
-    const all = ensureEnvBucket(s, "activities", userId);
+    const all = s.activities?.get?.(userId) || [];
     const scoped = year ? all.filter(a => String(a.date || "").slice(0, 4) === year) : all;
     return {
       ok: true,
@@ -366,23 +426,25 @@ export default function registerEnvironmentActions(registerLensAction) {
     };
   });
 
-  function buildActivity(params, factorKey, amount, date) {
-    const factor = EMISSION_FACTORS[factorKey];
+  const round5 = (n) => Math.round(n * 1e5) / 1e5;
+  function buildActivity(params, factorKey, factor, amount, date) {
     const co2eKg = amount * factor.co2e;
     return {
       id: uidEnv("act"), factorKey, amount, unit: factor.unit, scope: factor.scope,
-      label: String(params.label || "").trim().slice(0, 160) || factorLabel(factorKey, factor),
+      label: String(params.label || "").trim().slice(0, 160) || factor.label,
       co2eKg: round2(co2eKg),
-      co2eTonnes: round2(co2eKg / 1000),
+      // Five places, so a few kilograms still count. Totals are rounded, rows are not.
+      co2eTonnes: round5(co2eKg / 1000),
       date,
-      facility: String(params.facility || ""),
+      period: params.period || null,
+      facility: String(params.facility || "").trim().slice(0, 120),
       supplierId: params.supplierId ? String(params.supplierId) : null,
-      category: String(params.category || ""),
-      notes: String(params.notes || ""),
-      // Where the amount came from, as chosen by the user (Meter /
-      // Invoice / Factor library / user-entered). Never assumed.
+      category: String(params.category || factor.group || "").slice(0, 60),
+      notes: String(params.notes || "").slice(0, 1000),
+      // Where the amount came from, as the person chose it. Never assumed.
       evidenceSource: String(params.evidenceSource || "user-entered").slice(0, 60),
-      factor: { co2ePerUnit: factor.co2e, unit: factor.unit, source: factor.source, edition: factorEdition(factor) },
+      sourceRef: params.sourceRef ? String(params.sourceRef).slice(0, 120) : null,
+      factor: { co2ePerUnit: factor.co2e, unit: factor.unit, source: factor.source, edition: factor.edition, own: Boolean(factor.own) },
       source: factor.source,
       status: "active",
       reviewStatus: "not_reviewed",
@@ -390,19 +452,102 @@ export default function registerEnvironmentActions(registerLensAction) {
     };
   }
 
+  // A bill that crosses New Year belongs to two inventories, so its
+  // amount is shared out by days. Inside one year it stays one record.
+  const DAY_MS = 86_400_000;
+  function splitByYear(start, end, amount) {
+    const from = Date.parse(`${start}T00:00:00Z`), to = Date.parse(`${end}T00:00:00Z`);
+    const totalDays = (to - from) / DAY_MS + 1;
+    const parts = [];
+    for (let y = Number(start.slice(0, 4)); y <= Number(end.slice(0, 4)); y++) {
+      const a = Math.max(from, Date.UTC(y, 0, 1)), b = Math.min(to, Date.UTC(y, 11, 31));
+      const days = (b - a) / DAY_MS + 1;
+      parts.push({ start: new Date(a).toISOString().slice(0, 10), end: new Date(b).toISOString().slice(0, 10), days, totalDays, amount: amount * days / totalDays });
+    }
+    return parts;
+  }
+
+  // Reads one entry from a form, an agent or an import row. Returns the
+  // records it makes, or the reason it was refused.
+  function recordsFrom(s, userId, params) {
+    const factorKey = String(params.factorKey || "");
+    const amount = Number(params.amount);
+    const factor = resolveFactor(s, userId, factorKey);
+    if (!factor) return { error: unknownFactor(factorKey) };
+    if (!Number.isFinite(amount) || amount <= 0) return { error: "amount must be > 0" };
+    if (params.periodStart || params.periodEnd) {
+      const start = validPastDate(params.periodStart), end = validPastDate(params.periodEnd);
+      if (!start || !end) return { error: "a bill period needs two real dates (YYYY-MM-DD), not in the future" };
+      if (start > end) return { error: "the bill period ends before it starts" };
+      if (Number(end.slice(0, 4)) - Number(start.slice(0, 4)) > 5) return { error: "a bill period can cover five years at most" };
+      return {
+        records: splitByYear(start, end, amount).map(({ amount: part, ...period }) =>
+          buildActivity({ ...params, period }, factorKey, factor, Math.round(part * 1000) / 1000, period.end)),
+      };
+    }
+    const date = validPastDate(params.date || todayStr());
+    if (!date) return { error: "date must be a real calendar date (YYYY-MM-DD) and not in the future" };
+    return { records: [buildActivity({ ...params, period: null }, factorKey, factor, amount, date)] };
+  }
+
   registerLensAction("environment", "activities-log", (ctx, _a, params = {}) => {
     const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = envActor(ctx);
-    const factorKey = String(params.factorKey || "");
-    const amount = Number(params.amount);
-    if (!EMISSION_FACTORS[factorKey]) return { ok: false, error: `unknown factor key '${factorKey}'` };
-    if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount must be > 0" };
-    const date = validPastDate(params.date || todayStr());
-    if (!date) return { ok: false, error: "date must be a real calendar date (YYYY-MM-DD) and not in the future" };
-    const activity = buildActivity(params, factorKey, amount, date);
-    ensureEnvBucket(s, "activities", userId).push(activity);
+    const { records, error } = recordsFrom(s, userId, params);
+    if (error) return { ok: false, error };
+    const list = ensureEnvBucket(s, "activities", userId);
+    if (params.sourceRef && list.some((a) => isCounted(a) && a.sourceRef === String(params.sourceRef))) {
+      return { ok: false, error: "That bill is already in your inventory." };
+    }
+    list.push(...records);
     saveEnvState();
-    return { ok: true, result: { activity: normalizeActivity(activity) } };
+    const saved = records.map(normalizeActivity);
+    return { ok: true, result: { activity: saved[saved.length - 1], activities: saved, split: saved.length > 1 } };
+  });
+
+  // Energy, fuel and travel spending the person already keeps in
+  // Finance. The money is known; the kWh or gallons are on the bill, so
+  // this points at what to log and never guesses an amount.
+  const BILL_HINTS = [
+    [/electric|power & light|energy|pg&e|con ?ed|\bpse&g\b|duke|edison/i, "electricity_kwh_us_avg"],
+    [/natural gas|gas co|national grid|gas utility/i, "natural_gas_therm"],
+    [/shell|chevron|exxon|\bbp\b|sunoco|gasoline|fuel/i, "gasoline_gallon"],
+    [/propane|amerigas/i, "propane_gallon"],
+    [/airline|delta air|united air|american air|southwest air|jetblue/i, "air_travel_medium_haul_passenger_mile"],
+    [/waste|garbage|refuse|trash/i, "waste_mixed_landfilled"],
+  ];
+  registerLensAction("environment", "carbon-bills-to-log", (ctx) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const read = (name, field) => {
+      const r = globalThis.__concordLensActions?.get?.(`finance.${name}`)?.(ctx, { data: {} }, { limit: 500 });
+      return r?.ok && Array.isArray(r.result?.[field]) ? r.result[field] : [];
+    };
+    const logged = new Set((s.activities?.get?.(envActor(ctx)) || []).filter(isCounted).map((a) => a.sourceRef).filter(Boolean));
+    const seen = [
+      ...read("transactions-list", "transactions").map((t) => ({ ref: `finance:${t.id}`, name: String(t.description || t.merchant || ""), date: String(t.date || "").slice(0, 10), usd: Math.abs(Number(t.amount) || 0) })),
+      // A repeating bill is one row in Finance, so each payment of it is its own bill here.
+      ...read("bills-list", "bills").filter((b) => b.lastPaidAt).map((b) => ({ ref: `finance:${b.id}:${String(b.lastPaidAt).slice(0, 10)}`, name: String(b.name || ""), date: String(b.lastPaidAt).slice(0, 10), usd: Math.abs(Number(b.amount) || 0) })),
+    ];
+    const bills = seen.flatMap((b) => {
+      const hint = BILL_HINTS.find(([re]) => re.test(b.name));
+      if (!hint || logged.has(b.ref) || !validPastDate(b.date)) return [];
+      return [{ ...b, suggestedFactorKey: hint[1], unit: EMISSION_FACTORS[hint[1]].unit }];
+    }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50);
+    return { ok: true, result: { bills, note: "From your own Finance records. Add the amount used from each bill." } };
+  });
+
+  registerLensAction("environment", "carbon-bill-reminder", (ctx, _a, params = {}) => {
+    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
+    if (typeof create !== "function") return { ok: false, error: "Calendar is not available right now." };
+    const day = Math.max(1, Math.min(28, Math.round(Number(params.dayOfMonth)) || 5));
+    const now = new Date();
+    const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + (now.getUTCDate() >= day ? 1 : 0), day)).toISOString().slice(0, 10);
+    const what = String(params.what || "").trim().slice(0, 80) || "energy bills";
+    return create(ctx, { data: {} }, {
+      title: `Log ${what} in Carbon`, start: first, end: first, allDay: true,
+      description: "Open Carbon and add the amounts from this month's bills: /lenses/carbon",
+      recurrence: { freq: "monthly" },
+    });
   });
 
   // Correction = a new linked record superseding the original. The
@@ -417,13 +562,18 @@ export default function registerEnvironmentActions(registerLensAction) {
     if (!isCounted(original)) return { ok: false, error: `this record is already ${original.status} — correct the live record instead` };
     const factorKey = String(params.factorKey || original.factorKey);
     const amount = params.amount != null ? Number(params.amount) : original.amount;
-    if (!EMISSION_FACTORS[factorKey]) return { ok: false, error: `unknown factor key '${factorKey}'` };
+    // A record whose factor has since left the list can still be corrected with the factor it was saved with.
+    const kept = factorKey === original.factorKey && original.factor
+      ? { co2e: original.factor.co2ePerUnit, unit: original.unit, scope: original.scope, label: original.label, source: original.factor.source, edition: original.factor.edition, own: original.factor.own }
+      : null;
+    const factor = resolveFactor(s, userId, factorKey) || kept;
+    if (!factor) return { ok: false, error: unknownFactor(factorKey) };
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, error: "amount must be > 0" };
     const date = validPastDate(params.date || original.date);
     if (!date) return { ok: false, error: "date must be a real calendar date (YYYY-MM-DD) and not in the future" };
     const correction = buildActivity(
-      { ...original, ...params, label: params.label || original.label, evidenceSource: params.evidenceSource || original.evidenceSource },
-      factorKey, amount, date,
+      { ...original, ...params, period: date === original.date ? original.period : null, sourceRef: original.sourceRef, label: params.label || original.label, evidenceSource: params.evidenceSource || original.evidenceSource },
+      factorKey, factor, amount, date,
     );
     correction.supersedesId = original.id;
     correction.correctionReason = String(params.reason || "").slice(0, 300);
@@ -668,9 +818,8 @@ export default function registerEnvironmentActions(registerLensAction) {
 
   // Record-only: records a REC purchase made elsewhere. Concord does
   // not buy RECs, move money, or check the certificate. RECs are
-  // reported alongside Scope 2; no market-based Scope 2 total is
-  // computed from them (that would need contractual-instrument data
-  // Concord does not hold), so none is claimed.
+  // reported alongside Scope 2: retired ones lower the market-based
+  // Scope 2 total only (see scope2Totals), never gross emissions.
   registerLensAction("environment", "recs-purchase", (ctx, _a, params = {}) => {
     const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const userId = envActor(ctx);
@@ -713,7 +862,7 @@ export default function registerEnvironmentActions(registerLensAction) {
     rec.retiredAt = retireDate;
     rec.retirementReason = String(params.reason || "voluntary");
     saveEnvState();
-    return { ok: true, result: { rec, note: "Retirement recorded by you, not checked. RECs are reported separately; no market-based Scope 2 total is computed from them." } };
+    return { ok: true, result: { rec, note: "Retirement recorded by you, not checked. It lowers the market-based Scope 2 total for that year and leaves gross emissions alone." } };
   });
 
   // ── Carbon offsets ──────────────────────────────────────────
@@ -862,6 +1011,33 @@ export default function registerEnvironmentActions(registerLensAction) {
 
   // ── Dashboard summary (ClimateShell data source) ────────────
 
+  /**
+   * GHG Protocol Scope 2 asks for two totals. Location-based is the
+   * grid's average, which is what every row carries. Market-based
+   * takes out the electricity covered by certificates retired for the
+   * year; the rest stays at the grid average, because no residual mix
+   * is published for the US. Steam and heat are never covered.
+   */
+  function scope2Totals(yearActivities, retiredRecs) {
+    const s2 = yearActivities.filter((a) => a.scope === 2);
+    const power = s2.filter((a) => a.unit === "kWh");
+    const sum = (list, field) => list.reduce((n, a) => n + (Number(a[field]) || 0), 0);
+    const locationTonnes = sum(s2, "co2eTonnes"), kwh = sum(power, "amount");
+    const recKwh = sum(retiredRecs, "mwh") * 1000, coveredKwh = Math.min(kwh, recKwh);
+    const coveredTonnes = kwh > 0 ? sum(power, "co2eTonnes") * (coveredKwh / kwh) : 0;
+    const unusedMwh = round2((recKwh - coveredKwh) / 1000);
+    return {
+      locationTonnes: round2(locationTonnes),
+      marketTonnes: round2(locationTonnes - coveredTonnes),
+      electricityKwh: round2(kwh),
+      coveredKwh: round2(coveredKwh),
+      unusedRecMwh: unusedMwh,
+      note: recKwh === 0
+        ? "No certificates retired for this year, so both Scope 2 totals are the same."
+        : `Market-based counts ${round2(coveredKwh / 1000)} MWh of electricity as covered by certificates you recorded as retired this year. The rest uses the grid average, because no residual mix is published for the US.${unusedMwh > 0 ? ` ${unusedMwh} MWh of certificates are more than the electricity logged, so they change nothing.` : ""}`,
+    };
+  }
+
   registerLensAction("environment", "dashboard-summary", (ctx, _a, params = {}) => {
   try {
     const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -914,7 +1090,8 @@ export default function registerEnvironmentActions(registerLensAction) {
         activeTargets: targets.filter(t => t.status === "active").length,
         activeProjects: projects.filter(x => x.status === "in_progress" || x.status === "approved").length,
         recsRetiredMwh: round2(recsRetiredMwh),
-        recsNote: "RECs retired this year, recorded by you. No market-based Scope 2 total is computed from them.",
+        scope2: scope2Totals(activities.filter(a => String(a.date || "").slice(0, 4) === currentYear), retiredIn(recs, currentYear)),
+        recsNote: "RECs retired this year, recorded by you, not checked.",
         creditsRetiredThisYearTonnes: round2(creditsRetiredThisYear),
         creditsNote: CREDITS_NOTE,
       },
@@ -1083,7 +1260,7 @@ export default function registerEnvironmentActions(registerLensAction) {
       };
     };
     const s1 = scopeSection(1), s2 = scopeSection(2), s3 = scopeSection(3);
-    const grossTonnes = round(s1.totalTonnes + s2.totalTonnes + s3.totalTonnes);
+    const grossTonnes = round(yearActs.reduce((t, a) => t + (Number(a.co2eTonnes) || 0), 0));
     // Retirements count toward the year they were retired in — and
     // are reported separately, never subtracted from gross.
     const retiredInYear = (list) => list.filter(o => o.status === "retired" && String(o.retiredAt || "").slice(0, 4) === year);
@@ -1098,7 +1275,8 @@ export default function registerEnvironmentActions(registerLensAction) {
           organization,
           reportingYear: year,
           generatedAt: new Date().toISOString(),
-          methodology: "Activity × emission factor per line item. Factors: EPA GHG Emission Factors Hub 2024; Scope 2 electricity EPA eGRID2022 Table 1 total-output CO2e (subregion stated per line); IPCC AR5 GWP100 for refrigerants. Each line item carries its factor source and edition.",
+          methodology: `Amount × emission factor, line by line. Every line keeps the factor it was saved with and names its source. New lines use ${EPA_HUB.edition} and ${EGRID_EDITION}, total output rate. Warming potentials are IPCC AR5 over 100 years, except waste, where EPA's figures use AR4.`,
+          ownFactorLines: yearActs.filter(a => a.factor?.own).length,
           boundary: "Operational control (as entered by you; Concord does not audit the boundary)",
           scopes: { scope1: s1, scope2: s2, scope3: s3 },
           corrections,
@@ -1110,7 +1288,8 @@ export default function registerEnvironmentActions(registerLensAction) {
             retiredOffsetsTonnes: retiredOffsets,
             creditsNote: CREDITS_NOTE,
             recsRetiredMwh: round(retiredInYear(recs).reduce((t, r) => t + r.mwh, 0)),
-            recsNote: "RECs retired in the reporting year, recorded by you, not checked. No market-based Scope 2 total is computed from them; Scope 2 above is location-based (grid factor).",
+            scope2: scope2Totals(yearActs, retiredInYear(recs)),
+            recsNote: "RECs retired in the reporting year, recorded by you, not checked. Gross emissions use location-based Scope 2; the market-based total is shown beside it.",
             totalLineItems: yearActs.length,
             selfReviewedLineItems: selfReviewedCount,
             selfReviewedPct: yearActs.length > 0 ? Math.round((selfReviewedCount / yearActs.length) * 100) : 0,
@@ -1122,6 +1301,69 @@ export default function registerEnvironmentActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // A report as it stood on the day, so later edits never change what was sent.
+  const SAVED_REPORT_LIMIT = 30;
+  registerLensAction("environment", "inventory-save", (ctx, a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const made = globalThis.__concordLensActions?.get?.("environment.inventory-report")?.(ctx, a, params);
+    if (!made?.ok) return made || { ok: false, error: "The report could not be made." };
+    const { report } = made.result;
+    if (report.summary.totalLineItems === 0) return { ok: false, error: `There is nothing logged in ${report.reportingYear} to save.` };
+    const list = ensureEnvBucket(s, "savedReports", envActor(ctx));
+    if (list.length >= SAVED_REPORT_LIMIT) return { ok: false, error: `You can keep ${SAVED_REPORT_LIMIT} saved reports. Delete one first.` };
+    const saved = { id: uidEnv("rep"), savedAt: new Date().toISOString(), note: String(params.note || "").trim().slice(0, 300), report: structuredClone(report) };
+    list.push(saved);
+    saveEnvState();
+    return { ok: true, result: { saved } };
+  });
+  // params: { id? }. Without an id, one line per saved report.
+  registerLensAction("environment", "inventory-saved", (ctx, _a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.savedReports?.get?.(envActor(ctx)) || [];
+    if (params.id) {
+      const saved = list.find((r) => r.id === String(params.id));
+      return saved ? { ok: true, result: { saved } } : { ok: false, error: "That saved report is not one of yours." };
+    }
+    return { ok: true, result: { reports: [...list].reverse().map(({ report, ...r }) => ({ ...r, year: report.reportingYear, framework: report.framework, organization: report.organization, grossTonnes: report.summary.grossEmissionsTonnes, lines: report.summary.totalLineItems })) } };
+  });
+  registerLensAction("environment", "inventory-saved-delete", (ctx, _a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const list = s.savedReports?.get?.(envActor(ctx)) || [], at = list.findIndex((r) => r.id === String(params.id || ""));
+    if (at < 0) return { ok: false, error: "That saved report is not one of yours." };
+    list.splice(at, 1);
+    saveEnvState();
+    return { ok: true, result: { id: params.id, deleted: true } };
+  });
+
+  // Rows keep the factor they were saved with. This says which ones
+  // would come out differently today; updating logs a correction for
+  // each, so the old figure stays on the record.
+  function staleRows(s, userId, year) {
+    return counted(s.activities?.get?.(userId) || []).flatMap((a) => {
+      if (year && String(a.date || "").slice(0, 4) !== year) return [];
+      const now = resolveFactor(s, userId, a.factorKey);
+      const was = Number(a.factor?.co2ePerUnit ?? (a.amount > 0 ? a.co2eTonnes * 1000 / a.amount : NaN));
+      if (!now || now.own || !Number.isFinite(was) || Math.abs(now.co2e - was) / now.co2e < 0.001) return [];
+      return [{ id: a.id, date: a.date, label: a.label || now.label, amount: a.amount, unit: a.unit, wasFactor: was, nowFactor: now.co2e, wasTonnes: a.co2eTonnes, nowTonnes: round5(a.amount * now.co2e / 1000), edition: now.edition }];
+    });
+  }
+  registerLensAction("environment", "factor-updates", (ctx, _a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const rows = staleRows(s, envActor(ctx), params.year ? String(params.year) : null);
+    const sum = (field) => round2(rows.reduce((n, r) => n + (Number(r[field]) || 0), 0));
+    return { ok: true, result: { rows, wasTonnes: sum("wasTonnes"), nowTonnes: sum("nowTonnes") } };
+  });
+  registerLensAction("environment", "factor-updates-apply", (ctx, a, params = {}) => {
+    const s = ensureEnvState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const correct = globalThis.__concordLensActions?.get?.("environment.activities-correct");
+    if (typeof correct !== "function") return { ok: false, error: "Corrections are not available right now." };
+    const wanted = Array.isArray(params.ids) ? new Set(params.ids.map(String)) : null;
+    const rows = staleRows(s, envActor(ctx), params.year ? String(params.year) : null).filter((r) => !wanted || wanted.has(r.id));
+    if (rows.length === 0) return { ok: false, error: "Every record already uses the current factor." };
+    const failed = rows.flatMap((r) => { const done = correct(ctx, a, { id: r.id, reason: `Updated to ${r.edition}` }); return done.ok ? [] : [{ id: r.id, error: done.error }]; });
+    return { ok: true, result: { updated: rows.length - failed.length, failed } };
+  });
 
   // ── Activity data import — bulk-parse rows from utility bills /
   // spreadsheets. Each row references a real EPA factor key; rows that
@@ -1136,18 +1378,21 @@ export default function registerEnvironmentActions(registerLensAction) {
     if (rows.length > 1000) return { ok: false, error: "max 1000 rows per import" };
     const imported = [];
     const errors = [];
+    const list = ensureEnvBucket(s, "activities", userId);
+    const rowId = (a) => [a.factorKey, a.amount, a.date, a.label, a.facility].join("|");
+    const before = new Set(list.filter(isCounted).map(rowId));
     rows.forEach((row, i) => {
-      const factorKey = String(row.factorKey || "");
-      const amount = Number(row.amount);
-      const factor = EMISSION_FACTORS[factorKey];
-      if (!factor) { errors.push({ row: i + 1, error: `unknown factor key '${factorKey}'` }); return; }
-      if (!Number.isFinite(amount) || amount <= 0) { errors.push({ row: i + 1, error: "amount must be > 0" }); return; }
-      const date = validPastDate(row.date || todayStr());
-      if (!date) { errors.push({ row: i + 1, error: "date must be a real calendar date (YYYY-MM-DD) and not in the future" }); return; }
-      const activity = buildActivity(row, factorKey, amount, date);
-      activity.importBatch = String(params.batchLabel || `import-${todayStr()}`);
-      ensureEnvBucket(s, "activities", userId).push(activity);
-      imported.push(normalizeActivity(activity));
+      const { records, error } = recordsFrom(s, userId, row && typeof row === "object" ? row : {});
+      if (error) { errors.push({ row: i + 1, error }); return; }
+      // The same file twice must not double an inventory.
+      if (!params.allowDuplicates && records.every((r) => before.has(rowId(r)))) {
+        errors.push({ row: i + 1, error: "already in your inventory", duplicate: true }); return;
+      }
+      for (const record of records) {
+        record.importBatch = String(params.batchLabel || `import-${todayStr()}`).slice(0, 120);
+        list.push(record);
+        imported.push(normalizeActivity(record));
+      }
     });
     if (imported.length > 0) saveEnvState();
     return {

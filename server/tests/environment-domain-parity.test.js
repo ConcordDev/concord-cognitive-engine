@@ -211,7 +211,7 @@ describe("environment.emission-factors-* (real EPA factors)", () => {
     const r = call("emission-factors-lookup", ctxA, { key: "diesel_gallon" });
     assert.equal(r.ok, true);
     assert.equal(r.result.scope, 1);
-    assert.equal(r.result.co2e, 10.21);
+    assert.equal(r.result.co2e, 10.243);
     assert.match(r.result.source, /EPA/);
   });
   it("rejects unknown factor key", () => {
@@ -224,9 +224,9 @@ describe("environment.activities-* (Scope 1/2/3 ledger)", () => {
     const r = call("activities-log", ctxA, { factorKey: "diesel_gallon", amount: 100, date: "2026-05-01", facility: "HQ" });
     assert.equal(r.ok, true);
     assert.equal(r.result.activity.scope, 1);
-    // 100 gal × 10.21 kg/gal = 1021 kg = 1.021 tonnes
-    assert.ok(Math.abs(r.result.activity.co2eKg - 1021) < 0.1);
-    assert.ok(Math.abs(r.result.activity.co2eTonnes - 1.02) < 0.01);
+    // 100 gal × 10.243 kg/gal = 1024.3 kg = 1.0243 tonnes
+    assert.ok(Math.abs(r.result.activity.co2eKg - 1024.3) < 0.01);
+    assert.ok(Math.abs(r.result.activity.co2eTonnes - 1.0243) < 0.00001);
   });
   it("filters by scope and year", () => {
     call("activities-log", ctxA, { factorKey: "diesel_gallon", amount: 50, date: "2026-01-01" });
@@ -428,7 +428,7 @@ describe("environment.inventory-report", () => {
     assert.ok(r.result.report.scopes.scope2.totalTonnes > 0);
     assert.equal(r.result.report.scopes.scope1.lineItems.length, 1);
     assert.ok(r.result.report.summary.grossEmissionsTonnes > 0);
-    assert.match(r.result.report.methodology, /eGRID2022/); // methodology names factor editions per line item
+    assert.match(r.result.report.methodology, /eGRID2023/); // methodology names factor editions per line item
   });
 });
 

@@ -42,6 +42,10 @@ vi.mock('next/font/google', () => {
     // Education — the Reading Room (components/education/reading/readingFonts.ts)
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
+    // Carbon — the Ice Core (components/carbon/ice/iceFonts.ts)
+    Encode_Sans_Semi_Expanded: face('Encode Sans Semi Expanded'),
+    Radio_Canada: face('Radio Canada'),
+    Nanum_Gothic_Coding: face('Nanum Gothic Coding'),
     Public_Sans: face('Public Sans'),
     // Food — the Counter (components/food/counter/counterFonts.ts)
     Shrikhand: face('Shrikhand'),

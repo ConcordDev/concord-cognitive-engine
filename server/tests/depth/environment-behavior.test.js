@@ -90,10 +90,10 @@ describe("environment — pure-compute calc contracts (exact values)", () => {
 });
 
 describe("environment — EPA emission factors (exact published constants)", () => {
-  it("emission-factors-lookup: diesel_gallon carries the EPA factor 10.21 kg CO2e", async () => {
+  it("emission-factors-lookup: diesel_gallon carries the EPA factor 10.243 kg CO2e", async () => {
     const r = await lensRun("environment", "emission-factors-lookup", { params: { key: "diesel_gallon" } });
     assert.equal(r.ok, true);
-    assert.equal(r.result.co2e, 10.21);
+    assert.equal(r.result.co2e, 10.243);
     assert.equal(r.result.scope, 1);
     assert.equal(r.result.unit, "gallon");
   });
@@ -107,7 +107,7 @@ describe("environment — EPA emission factors (exact published constants)", () 
   it("emission-factors-list: scope-2 electricity factors are catalogued", async () => {
     const r = await lensRun("environment", "emission-factors-list", {});
     assert.equal(r.ok, true);
-    assert.ok(r.result.factors.some((f) => f.key === "electricity_kwh_us_avg" && f.co2e === 0.375)); // eGRID2022 US total-output CO2e 827.5 lb/MWh (corrected 2026-12-23; was 0.371)
+    assert.ok(r.result.factors.some((f) => f.key === "electricity_kwh_us_avg" && f.co2e === 0.34967)); // eGRID2023 US total output 770.9 lb/MWh
     assert.ok(r.result.scopes.scope2 >= 1);
   });
 });
@@ -116,13 +116,13 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
   let ctx;
   before(async () => { ctx = await depthCtx("environment-crud"); });
 
-  it("activities-log: 1000 kWh US-avg electricity = 0.375 t CO2e; reads back in list", async () => {
+  it("activities-log: 1000 kWh US-avg electricity = 0.34967 t CO2e; reads back in list", async () => {
     const log = await lensRun("environment", "activities-log", {
       params: { factorKey: "electricity_kwh_us_avg", amount: 1000, date: "2026-03-01", facility: "HQ" },
     }, ctx);
     assert.equal(log.ok, true);
-    assert.equal(log.result.activity.co2eKg, 375);       // 1000 × 0.375 (eGRID2022)
-    assert.equal(log.result.activity.co2eTonnes, 0.38);  // 375/1000 rounded
+    assert.equal(log.result.activity.co2eKg, 349.67);     // 1000 × 0.34967 (eGRID2023)
+    assert.equal(log.result.activity.co2eTonnes, 0.34967);
     assert.equal(log.result.activity.scope, 2);
     const id = log.result.activity.id;
 
@@ -154,12 +154,12 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
   });
 
   it("footprint-breakdown: per-scope rollup matches the logged activity for the year", async () => {
-    // the 2026 electricity activity logged above (0.38 t at the corrected
-    // eGRID2022 US factor 0.375, scope 2) is the only 2026 row
+    // the 2026 electricity activity logged above (0.35 t at the
+    // eGRID2023 US factor 0.34967, scope 2) is the only 2026 row
     const r = await lensRun("environment", "footprint-breakdown", { params: { year: "2026" } }, ctx);
     assert.equal(r.ok, true);
-    assert.equal(r.result.byScope.scope2, 0.38);
-    assert.equal(r.result.totalTonnes, 0.38);
+    assert.equal(r.result.byScope.scope2, 0.35);
+    assert.equal(r.result.totalTonnes, 0.35);
     assert.equal(r.result.scopeShare.scope2, 100);       // sole contributor this year
   });
 
@@ -167,7 +167,7 @@ describe("environment — carbon accounting CRUD + calc (shared ctx)", () => {
     const r = await lensRun("environment", "activities-import", {
       params: {
         rows: [
-          { factorKey: "diesel_gallon", amount: 100, date: "2025-05-01" },  // 100 × 10.21 = 1021 kg → 1.02 t
+          { factorKey: "diesel_gallon", amount: 100, date: "2025-05-01" },  // 100 × 10.243 = 1024.3 kg → 1.02 t
           { factorKey: "bogus_key", amount: 50, date: "2025-05-01" },        // unknown → error
           { factorKey: "diesel_gallon", amount: 5, date: "not-a-date" },     // bad date → error
         ],
@@ -457,11 +457,11 @@ describe("environment — activity self-review + audit trail + reporting (shared
     const y2025 = r.result.series.find((row) => row.year === "2025");
     assert.ok(y2024);
     assert.ok(y2025);
-    // diesel 200gal × 10.21 = 2042 kg = 2.04 t; electricity 1000kWh × 0.375 = 0.38 t (eGRID2022)
-    assert.equal(y2024.actual, 2.04);
-    assert.equal(y2025.actual, 0.38);
-    // YoY 2024→2025: (0.38 − 2.04)/2.04 × 100 ≈ −81.37
-    assert.equal(y2025.yoyPct, -81.37);
+    // diesel 200gal × 10.243 = 2048.6 kg = 2.05 t; electricity 1000kWh × 0.34967 = 0.35 t (eGRID2023)
+    assert.equal(y2024.actual, 2.05);
+    assert.equal(y2025.actual, 0.35);
+    // YoY 2024→2025: (0.35 − 2.05)/2.05 × 100 ≈ −82.93
+    assert.equal(y2025.yoyPct, -82.93);
   });
 
   it("inventory-report: GHG-Protocol report rolls gross scope totals; credits separate, never netted", async () => {
@@ -471,10 +471,10 @@ describe("environment — activity self-review + audit trail + reporting (shared
     assert.equal(rep.framework, "GHG_Protocol");
     assert.equal(rep.organization, "Plant A Inc");
     assert.equal(rep.reportingYear, "2024");
-    // only the diesel row is in 2024 (scope 1, 2.04 t)
-    assert.equal(rep.scopes.scope1.totalTonnes, 2.04);
+    // only the diesel row is in 2024 (scope 1, 2.05 t)
+    assert.equal(rep.scopes.scope1.totalTonnes, 2.05);
     assert.equal(rep.scopes.scope1.lineItemCount, 1);
-    assert.equal(rep.summary.grossEmissionsTonnes, 2.04);
+    assert.equal(rep.summary.grossEmissionsTonnes, 2.05);
     assert.equal("netEmissionsTonnes" in rep.summary, false); // credits never subtracted (2026-12-23)
     assert.equal(rep.summary.selfReviewedLineItems, 1);       // the diesel row was self-reviewed above
     assert.equal(rep.summary.selfReviewedPct, 100);

@@ -187,7 +187,7 @@ function EmissionsLogPointer() {
       </p>
       <Link
         href="/lenses/carbon"
-        className="mt-4 inline-flex min-h-[44px] items-center rounded-md bg-emerald-600 px-4 font-semibold text-white hover:bg-emerald-500"
+        className="mt-4 inline-flex min-h-[44px] items-center rounded-md bg-emerald-700 px-4 font-semibold text-white hover:bg-emerald-800"
       >
         Open Carbon — The Ice Core
       </Link>

@@ -105,15 +105,12 @@ describe("stand references resolve by name or ID", () => {
     assert.equal(r.result.polygon.standId, standId);
   });
 
-  it("carbon-credit-issue accepts the stand's name and refuses an unknown one", async () => {
-    const okR = await call("carbon-credit-issue", {
-      projectName: "S3 carbon", tonsCO2: 10, vintageYear: 2026, standId: STAND_NAME,
-    });
+  it("carbon-credit-record accepts the stand's name and refuses an unknown one", async () => {
+    const base = { registry: "Verra", serialNumber: "VCU-S3", tonsCO2: 10, vintageYear: 2026 };
+    const okR = await call("carbon-credit-record", { ...base, projectName: "S3 carbon", standId: STAND_NAME });
     assert.equal(okR.ok, true);
     assert.equal(okR.result.credit.standId, standId);
-    const bad = await call("carbon-credit-issue", {
-      projectName: "S3 carbon bad", tonsCO2: 10, vintageYear: 2026, standId: "ghost stand",
-    });
+    const bad = await call("carbon-credit-record", { ...base, projectName: "S3 carbon bad", standId: "ghost stand" });
     assert.equal(bad.ok, false);
     assert.match(bad.error, /^no stand matches "ghost stand"/);
   });

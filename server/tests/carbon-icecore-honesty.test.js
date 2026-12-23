@@ -48,7 +48,7 @@ function logDiesel(amount = 100, date = `${YEAR}-01-15`, extra = {}) {
 
 describe("carbon honesty — credits never subtracted (blocker 2)", () => {
   it("dashboard + inventory report gross only, no net field, retirements filtered to the year", () => {
-    logDiesel(100); // 100 gal × 10.21 kg = 1.02 t
+    logDiesel(100); // 100 gal × 10.243 kg = 1.02 t
     const off = env("offsets-purchase", ctx, { tonnes: 5, project: "TEST forest", serialNumber: "TEST-SERIAL-1", vintage: String(YEAR - 1) });
     assert.equal(off.ok, true, JSON.stringify(off));
     const retire = env("offsets-retire", ctx, { id: off.result.offset.id, retireDate: `${YEAR}-02-01` });
@@ -148,23 +148,24 @@ describe("carbon honesty — one store (blocker 4)", () => {
     assert.equal(log.ok, true, JSON.stringify(log));
     assert.equal(log.result.total, 1);
     assert.equal(log.result.entries[0].id, a.id);
-    assert.equal(log.result.grossTonnes, a.co2eTonnes);
+    assert.equal(a.co2eTonnes, 0.51215); // 50 gal × 10.243 kg
+    assert.equal(log.result.grossTonnes, 0.51, "totals are rounded, rows are not");
     assert.match(log.result.source, /same/i);
   });
 });
 
 describe("carbon honesty — eGRID factors match the cited edition (blocker 5)", () => {
-  it("NYUP is 0.125 kg/kWh and labelled Upstate NY, not all of New York; CAMX/ERCT/US corrected", () => {
+  it("NYUP is 0.11012 kg/kWh and labelled Upstate NY, not all of New York; CAMX/ERCT/US corrected", () => {
     const list = env("emission-factors-list", ctx, {}).result.factors;
     const by = Object.fromEntries(list.map((f) => [f.key, f]));
-    // eGRID2022 Table 1 total-output CO2e lb/MWh → kg/kWh (×0.453592/1000):
-    // NYUP 275.4 → 0.125 · CAMX 499.3 → 0.227 · ERCT 774.3 → 0.351 · US 827.5 → 0.375
-    assert.equal(by.electricity_kwh_new_york.co2e, 0.125);
+    // eGRID2023 total output, kg CO2e/MWh ÷ 1000: NYUP 110.12, CAMX 195.04,
+    // ERCT 334.14. US average 770.9 lb/MWh × 0.453592 = 349.67.
+    assert.equal(by.electricity_kwh_new_york.co2e, 0.11012);
     assert.match(by.electricity_kwh_new_york.label, /NYUP/);
     assert.match(by.electricity_kwh_new_york.label, /upstate/i);
-    assert.equal(by.electricity_kwh_california.co2e, 0.227);
-    assert.equal(by.electricity_kwh_texas.co2e, 0.351);
-    assert.equal(by.electricity_kwh_us_avg.co2e, 0.375);
+    assert.equal(by.electricity_kwh_california.co2e, 0.19504);
+    assert.equal(by.electricity_kwh_texas.co2e, 0.33414);
+    assert.equal(by.electricity_kwh_us_avg.co2e, 0.34967);
     for (const f of list) {
       assert.ok(f.label, `${f.key} needs a human label`);
       assert.ok(f.source, `${f.key} needs a source`);
@@ -230,7 +231,7 @@ describe("carbon honesty — corrections keep the original; delete voids", () =>
     const list = env("activities-list", ctx, {}).result.activities;
     assert.equal(list.length, 2, "original never vanishes");
     const dash = env("dashboard-summary", ctx, {}).result;
-    assert.equal(dash.ytdTotalCo2eTonnes, 0.41, "40 gal × 10.21 kg = 0.41 t, original excluded");
+    assert.equal(dash.ytdTotalCo2eTonnes, 0.41, "40 gal × 10.243 kg = 0.41 t, original excluded");
 
     const trail = env("audit-trail", ctx, {}).result;
     assert.ok(trail.events.some((e) => e.action === "corrected" && e.activityId === orig.id));

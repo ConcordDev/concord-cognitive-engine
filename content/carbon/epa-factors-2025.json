@@ -1,0 +1,741 @@
+{
+ "edition": "EPA GHG Emission Factors Hub 2025",
+ "url": "https://www.epa.gov/climateleadership/ghg-emission-factors-hub",
+ "published": "2025-01-15",
+ "method": "kg CO2e = CO2 + CH4 x 28/1000 + N2O x 265/1000 (IPCC AR5 100-year GWP, as the Hub uses). Waste factors are published by EPA as CO2e.",
+ "retired": {
+  "steam_lb": "EPA publishes steam per mmBtu. Use steam_mmbtu and the heat content on your bill.",
+  "taxi_passenger_mile": "EPA has no taxi factor. Use car_vehicle_mile and the miles driven.",
+  "hotel_room_night": "EPA has no hotel factor. Add your own factor with its source."
+ },
+ "factors": [
+  {
+   "key": "natural_gas_therm",
+   "label": "Natural gas",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "therm",
+   "co2e": 5.3115,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 5.306,
+    "ch4G": 0.1,
+    "n2oG": 0.01
+   }
+  },
+  {
+   "key": "natural_gas_mmbtu",
+   "label": "Natural gas",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "mmBtu",
+   "co2e": 53.114,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 53.06,
+    "ch4G": 1.0,
+    "n2oG": 0.1
+   }
+  },
+  {
+   "key": "natural_gas_scf",
+   "label": "Natural gas",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "cubic foot",
+   "co2e": 0.054495,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 0.05444,
+    "ch4G": 0.00103,
+    "n2oG": 0.0001
+   }
+  },
+  {
+   "key": "diesel_gallon",
+   "label": "Diesel fuel",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 10.243,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 10.21,
+    "ch4G": 0.41,
+    "n2oG": 0.08
+   },
+   "note": "Diesel and gasoline here use the fuel-burned rates; methane and nitrous oxide from road vehicles vary slightly by model."
+  },
+  {
+   "key": "gasoline_gallon",
+   "label": "Gasoline",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 8.8118,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 8.78,
+    "ch4G": 0.38,
+    "n2oG": 0.08
+   },
+   "note": "Diesel and gasoline here use the fuel-burned rates; methane and nitrous oxide from road vehicles vary slightly by model."
+  },
+  {
+   "key": "propane_gallon",
+   "label": "Propane",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 5.7408,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 5.72,
+    "ch4G": 0.27,
+    "n2oG": 0.05
+   }
+  },
+  {
+   "key": "fuel_oil_2_gallon",
+   "label": "Heating oil (No. 2)",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 10.243,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 10.21,
+    "ch4G": 0.41,
+    "n2oG": 0.08
+   }
+  },
+  {
+   "key": "fuel_oil_6_gallon",
+   "label": "Heavy fuel oil (No. 6)",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 11.306,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 11.27,
+    "ch4G": 0.45,
+    "n2oG": 0.09
+   }
+  },
+  {
+   "key": "kerosene_gallon",
+   "label": "Kerosene",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 10.183,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 10.15,
+    "ch4G": 0.41,
+    "n2oG": 0.08
+   }
+  },
+  {
+   "key": "jet_fuel_gallon",
+   "label": "Jet fuel",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 9.7827,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 9.75,
+    "ch4G": 0.41,
+    "n2oG": 0.08
+   }
+  },
+  {
+   "key": "lpg_gallon",
+   "label": "LPG",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "gallon",
+   "co2e": 5.7037,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 5.68,
+    "ch4G": 0.28,
+    "n2oG": 0.06
+   }
+  },
+  {
+   "key": "coal_short_ton",
+   "label": "Coal, mixed (commercial)",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "short ton",
+   "co2e": 2031.6,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 2016,
+    "ch4G": 235,
+    "n2oG": 34
+   }
+  },
+  {
+   "key": "coal_industrial_short_ton",
+   "label": "Coal, mixed (industrial)",
+   "group": "fuel",
+   "scope": 1,
+   "unit": "short ton",
+   "co2e": 2132.4,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 1",
+   "gases": {
+    "co2Kg": 2116,
+    "ch4G": 246,
+    "n2oG": 36
+   }
+  },
+  {
+   "key": "refrigerant_r410a_kg",
+   "label": "R-410A leaked",
+   "group": "refrigerant",
+   "scope": 1,
+   "unit": "kg",
+   "co2e": 1924,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 12 (100-year GWP, IPCC AR5)"
+  },
+  {
+   "key": "refrigerant_r134a_kg",
+   "label": "R-134a leaked",
+   "group": "refrigerant",
+   "scope": 1,
+   "unit": "kg",
+   "co2e": 1300,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 11 (100-year GWP, IPCC AR5)"
+  },
+  {
+   "key": "refrigerant_r32_kg",
+   "label": "R-32 leaked",
+   "group": "refrigerant",
+   "scope": 1,
+   "unit": "kg",
+   "co2e": 677,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 11 (100-year GWP, IPCC AR5)"
+  },
+  {
+   "key": "refrigerant_r404a_kg",
+   "label": "R-404A leaked",
+   "group": "refrigerant",
+   "scope": 1,
+   "unit": "kg",
+   "co2e": 3943,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 12 (100-year GWP, IPCC AR5)"
+  },
+  {
+   "key": "refrigerant_r407a_kg",
+   "label": "R-407A leaked",
+   "group": "refrigerant",
+   "scope": 1,
+   "unit": "kg",
+   "co2e": 1923,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 12 (100-year GWP, IPCC AR5)"
+  },
+  {
+   "key": "refrigerant_r407c_kg",
+   "label": "R-407C leaked",
+   "group": "refrigerant",
+   "scope": 1,
+   "unit": "kg",
+   "co2e": 1624,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 12 (100-year GWP, IPCC AR5)"
+  },
+  {
+   "key": "steam_mmbtu",
+   "label": "Purchased steam or heat",
+   "group": "electricity",
+   "scope": 2,
+   "unit": "mmBtu",
+   "co2e": 66.398,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 7",
+   "gases": {
+    "co2Kg": 66.33,
+    "ch4G": 1.25,
+    "n2oG": 0.125
+   }
+  },
+  {
+   "key": "air_travel_short_haul_passenger_mile",
+   "label": "Flight under 300 miles",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.20893,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.207,
+    "ch4G": 0.0064,
+    "n2oG": 0.0066
+   }
+  },
+  {
+   "key": "air_travel_medium_haul_passenger_mile",
+   "label": "Flight 300 to 2,300 miles",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.1301,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.129,
+    "ch4G": 0.0006,
+    "n2oG": 0.0041
+   }
+  },
+  {
+   "key": "air_travel_long_haul_passenger_mile",
+   "label": "Flight over 2,300 miles",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.16439,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.163,
+    "ch4G": 0.0006,
+    "n2oG": 0.0052
+   }
+  },
+  {
+   "key": "rail_passenger_mile",
+   "label": "Intercity train, US average",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.096754,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.096,
+    "ch4G": 0.008,
+    "n2oG": 0.002
+   }
+  },
+  {
+   "key": "commuter_rail_passenger_mile",
+   "label": "Commuter rail",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.13398,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.133,
+    "ch4G": 0.0105,
+    "n2oG": 0.0026
+   }
+  },
+  {
+   "key": "transit_rail_passenger_mile",
+   "label": "Subway or tram",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.093475,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.093,
+    "ch4G": 0.0075,
+    "n2oG": 0.001
+   }
+  },
+  {
+   "key": "bus_passenger_mile",
+   "label": "Bus",
+   "group": "travel",
+   "scope": 3,
+   "unit": "passenger-mile",
+   "co2e": 0.066632,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.066,
+    "ch4G": 0.0046,
+    "n2oG": 0.0019
+   }
+  },
+  {
+   "key": "car_vehicle_mile",
+   "label": "Car, not owned by you",
+   "group": "travel",
+   "scope": 3,
+   "unit": "vehicle-mile",
+   "co2e": 0.29857,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.297,
+    "ch4G": 0.0059,
+    "n2oG": 0.0053
+   },
+   "note": "For commuting, taxis and hire cars. Fuel you buy yourself goes under Fuel."
+  },
+  {
+   "key": "light_truck_vehicle_mile",
+   "label": "Pickup, van or SUV, not owned by you",
+   "group": "travel",
+   "scope": 3,
+   "unit": "vehicle-mile",
+   "co2e": 0.39664,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.394,
+    "ch4G": 0.0109,
+    "n2oG": 0.0088
+   }
+  },
+  {
+   "key": "motorcycle_vehicle_mile",
+   "label": "Motorcycle",
+   "group": "travel",
+   "scope": 3,
+   "unit": "vehicle-mile",
+   "co2e": 0.37547,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 10",
+   "gases": {
+    "co2Kg": 0.368,
+    "ch4G": 0.0888,
+    "n2oG": 0.0188
+   }
+  },
+  {
+   "key": "freight_truck_ton_mile",
+   "label": "Truck freight",
+   "group": "freight",
+   "scope": 3,
+   "unit": "short ton-mile",
+   "co2e": 0.18748,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 8",
+   "gases": {
+    "co2Kg": 0.186,
+    "ch4G": 0.0016,
+    "n2oG": 0.0054
+   }
+  },
+  {
+   "key": "freight_rail_ton_mile",
+   "label": "Rail freight",
+   "group": "freight",
+   "scope": 3,
+   "unit": "short ton-mile",
+   "co2e": 0.021177,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 8",
+   "gases": {
+    "co2Kg": 0.021,
+    "ch4G": 0.0016,
+    "n2oG": 0.0005
+   }
+  },
+  {
+   "key": "freight_air_ton_mile",
+   "label": "Air freight",
+   "group": "freight",
+   "scope": 3,
+   "unit": "short ton-mile",
+   "co2e": 1.0949,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 8",
+   "gases": {
+    "co2Kg": 1.086,
+    "ch4G": 0,
+    "n2oG": 0.0334
+   }
+  },
+  {
+   "key": "freight_sea_ton_mile",
+   "label": "Ship or barge freight",
+   "group": "freight",
+   "scope": 3,
+   "unit": "short ton-mile",
+   "co2e": 0.078398,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 8",
+   "gases": {
+    "co2Kg": 0.077,
+    "ch4G": 0.031,
+    "n2oG": 0.002
+   }
+  },
+  {
+   "key": "waste_mixed_landfilled",
+   "label": "Mixed waste, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 580.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_mixed_combusted",
+   "label": "Mixed waste, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 430.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_recyclables_recycled",
+   "label": "Mixed recycling, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 90.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_recyclables_landfilled",
+   "label": "Mixed recycling, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 750.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_recyclables_combusted",
+   "label": "Mixed recycling, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 110.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_food_landfilled",
+   "label": "Food waste, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 680.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_food_combusted",
+   "label": "Food waste, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 50.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_food_composted",
+   "label": "Food waste, composted",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 110.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_yard_landfilled",
+   "label": "Yard waste, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 360.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_yard_combusted",
+   "label": "Yard waste, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 50.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_yard_composted",
+   "label": "Yard waste, composted",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 140.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_cardboard_recycled",
+   "label": "Cardboard, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 110.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_cardboard_landfilled",
+   "label": "Cardboard, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 1000.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_cardboard_combusted",
+   "label": "Cardboard, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 50.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_office_paper_recycled",
+   "label": "Office paper, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_office_paper_landfilled",
+   "label": "Office paper, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 1410.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_office_paper_combusted",
+   "label": "Office paper, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 50.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_plastics_recycled",
+   "label": "Mixed plastics, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 220.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_plastics_landfilled",
+   "label": "Mixed plastics, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_plastics_combusted",
+   "label": "Mixed plastics, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 2340.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_metals_recycled",
+   "label": "Mixed metals, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 230.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_metals_landfilled",
+   "label": "Mixed metals, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_metals_combusted",
+   "label": "Mixed metals, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 10.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_electronics_recycled",
+   "label": "Electronics, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_electronics_landfilled",
+   "label": "Electronics, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_electronics_combusted",
+   "label": "Electronics, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 960.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_lumber_landfilled",
+   "label": "Lumber, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 170.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_lumber_combusted",
+   "label": "Lumber, burned",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 50.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_concrete_recycled",
+   "label": "Concrete, recycled",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 10.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_concrete_landfilled",
+   "label": "Concrete, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  },
+  {
+   "key": "waste_drywall_landfilled",
+   "label": "Drywall, to landfill",
+   "group": "waste",
+   "scope": 3,
+   "unit": "short ton",
+   "co2e": 20.0,
+   "source": "EPA GHG Emission Factors Hub 2025, Table 9 (AR4 GWP, as EPA publishes it)"
+  }
+ ]
+}

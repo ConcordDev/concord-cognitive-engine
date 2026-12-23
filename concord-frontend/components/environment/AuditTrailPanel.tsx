@@ -240,7 +240,6 @@ export function AuditTrailPanel() {
                       </div>
                       <div className="text-[10px] text-gray-400 truncate">
                         {e.detail}
-                        {e.verifier ? ` · ${e.verifier}` : ''}
                         {e.note ? ` · ${e.note}` : ''}
                       </div>
                     </div>
