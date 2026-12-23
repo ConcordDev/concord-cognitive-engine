@@ -57,9 +57,9 @@ export function ParksPanel({ className }: ParksPanelProps) {
 
       {view && view.kind === 'missing_key' && (
         <div className="px-3 py-4 text-xs space-y-2 bg-amber-500/5 border-y border-amber-500/20">
-          <div className="flex items-center gap-1.5 text-amber-300"><KeyRound className="w-3.5 h-3.5" /> <span className="font-medium">API key required</span></div>
-          <p className="text-zinc-300">Set <code className="text-amber-300 bg-zinc-900 px-1 rounded">{view.envVar}</code> in <code className="text-zinc-300 bg-zinc-900 px-1 rounded">.env</code> to enable real NPS data.</p>
-          {view.signupUrl && <a href={view.signupUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200"><ExternalLink className="w-3 h-3" /> Free signup</a>}
+          <div className="flex items-center gap-1.5 text-amber-300"><KeyRound className="w-3.5 h-3.5" /> <span className="font-medium">Not switched on yet</span></div>
+          <p className="text-zinc-300">The park list isn&apos;t switched on for this site yet. You can browse every park at <a href="https://www.nps.gov/findapark/index.htm" target="_blank" rel="noreferrer" className="text-emerald-300 underline hover:text-emerald-200">nps.gov</a>.</p>
+          {view.signupUrl && <a href={view.signupUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200"><ExternalLink className="w-3 h-3" /> Run this site? Add a free key ({view.envVar})</a>}
         </div>
       )}
 
