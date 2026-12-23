@@ -16,59 +16,90 @@ import { GuestProvider } from '@/lib/guest';
 import { SportsBall } from '@/components/hub/SportsBall';
 
 let asked: string[];
+let drawn: string[];
+let films: HTMLVideoElement[];
 const picture = (box: HTMLElement) => box.querySelector('img')!.getAttribute('src');
+const shown = (box: HTMLElement) => box.querySelector('[data-shown]')!.getAttribute('data-shown');
 const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const lessMotion = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches, addEventListener() {}, removeEventListener() {} }));
 
 beforeEach(() => {
   vi.useFakeTimers();
   asked = [];
+  drawn = [];
+  films = [];
   vi.stubGlobal('fetch', vi.fn(async (path: string) => { asked.push(String(path)); return { ok: true, blob: async () => path }; }));
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  lessMotion(false);
   URL.createObjectURL = vi.fn((b) => `blob:${b}`);
   URL.revokeObjectURL = vi.fn();
+  const gl = new Proxy({} as Record<string, unknown>, {
+    get: (_, name) => name === 'texImage2D' ? (...a: unknown[]) => { drawn.push((a[5] as HTMLVideoElement).src); } : name === 'getProgramParameter' ? () => true : typeof name === 'string' && name === name.toUpperCase() ? 1 : () => 0,
+  });
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => gl) as never;
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (this: HTMLVideoElement) {
+    films.push(this);
+    let at = 0;
+    Object.defineProperties(this, { readyState: { value: 4, configurable: true }, currentTime: { get: () => (at += 0.016), configurable: true } });
+  });
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); push.mockClear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); push.mockClear(); });
 
 describe('the ball', () => {
   it('waits closed at the side without downloading its animation', async () => {
     const { container } = render(<SportsBall centred={false} />);
     await settle(6000);
     expect(picture(container)).toBe('/orrery/sports.webp');
+    expect(shown(container)).toBe('closed');
     expect(asked).toEqual([]);
   });
 
-  it('opens once in the centre, then loops, and closes again at the side', async () => {
+  it('opens in the centre, then loops, and closes again at the side', async () => {
     const { container, rerender } = render(<SportsBall centred />);
-    await settle(10);
-    expect(picture(container)).toBe('blob:/orrery/sports-opening.avif');
-    await settle(4600);
-    expect(picture(container)).toBe('blob:/orrery/sports-loop.avif');
+    await settle(300);
+    expect(asked).toEqual([]);
+    await settle(400);
+    expect(shown(container)).toBe('moving');
+    expect(drawn.at(-1)).toContain('sports-opening.mp4');
+    await act(async () => { films[0].dispatchEvent(new Event('ended')); });
+    await settle(100);
+    expect(drawn.at(-1)).toContain('sports-loop.mp4');
+    expect(films[1].loop).toBe(true);
     rerender(<SportsBall centred={false} />);
-    expect(picture(container)).toBe('/orrery/sports.webp');
+    const count = drawn.length;
+    await settle(500);
+    expect(shown(container)).toBe('closed');
+    expect(drawn.length).toBe(count);
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
   });
 
-  it('shows it open and still for people who asked for less motion', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    const { container } = render(<SportsBall centred />);
-    await settle(6000);
-    expect(picture(container)).toBe('/orrery/sports-open.webp');
+  it('downloads nothing when someone only swipes past it', async () => {
+    const { rerender } = render(<SportsBall centred />);
+    await settle(200);
+    rerender(<SportsBall centred={false} />);
+    await settle(2000);
     expect(asked).toEqual([]);
   });
 
-  it('shows it open and still when the animation will not download', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })));
+  it('shows it open and still for people who asked for less motion', async () => {
+    lessMotion(true);
     const { container } = render(<SportsBall centred />);
-    await settle(6000);
+    await settle(1000);
     expect(picture(container)).toBe('/orrery/sports-open.webp');
+    expect(shown(container)).toBe('open');
+    expect(asked).toEqual([]);
   });
 
-  it('shows it open and still in a browser that cannot play the animation', async () => {
+  it.each([
+    ['the animation will not download', () => { vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 }))); }],
+    ['the browser cannot draw it', () => { HTMLCanvasElement.prototype.getContext = vi.fn(() => null) as never; }],
+    ['the browser refuses to play it', () => { vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new Error('no')); }],
+  ])('shows it open and still when %s', async (_, breakIt) => {
+    breakIt();
     const { container } = render(<SportsBall centred />);
-    await settle(10);
-    fireEvent.error(container.querySelector('img')!);
-    await settle(6000);
+    await settle(1000);
     expect(picture(container)).toBe('/orrery/sports-open.webp');
+    expect(shown(container)).toBe('open');
   });
 });
 
