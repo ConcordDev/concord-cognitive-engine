@@ -134,7 +134,9 @@ function rerunOnceIsolated(files) {
     // file surfacing as a timeout here is the intended, honest outcome, not
     // a regression.
     const args = ["--test", "--import=./tests/preload/no-egress.mjs",
-      "--test-timeout=180000", ...files];
+      // One file at a time: these files share the single fresh DB made below, and
+      // running them together let two servers migrate it at the same moment.
+      "--test-concurrency=1", "--test-timeout=180000", ...files];
     // CRITICAL: a FRESH throwaway DB + STATE so the re-run is a true clean room.
     // The full parallel suite leaves the shared DB_PATH/STATE polluted with rows,
     // so a count-exact assertion (e.g. "tallies artworks … exactly") would fail

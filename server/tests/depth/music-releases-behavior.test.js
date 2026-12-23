@@ -115,7 +115,9 @@ it("reviewed Music: immutable terms, atomic access, withdrawal and restart", asy
   assert.equal((await runMacro("marketplace", "unlist", listing, artist)).ok, true);
   assert.equal(getPublicMediaCatalog(STATE).items.some(item => item.id === mediaId), false);
   assert.equal(getMediaByAuthor(STATE, "review-artist").total, 0);
-  assert.equal(getMediaFeed(STATE, "review-fan").total, 0);
+  // The feed is shared with whatever other files left in this database, so check
+  // that nothing by this artist is in it rather than that it is empty.
+  assert.deepEqual(getMediaFeed(STATE, "review-fan", { limit: 10_000 }).feed.filter(item => item.id === mediaId || item.author === "review-artist"), []);
   assert.equal((await run("release-get", { id }, fan)).release.available, false);
   assert.equal((await run("release-buy", { id, version }, await depthCtx("late-fan"))).ok, false);
   assert.equal(getMediaDTUForViewer(STATE, mediaId, "review-fan").ok, true);

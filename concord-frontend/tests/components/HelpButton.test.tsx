@@ -30,6 +30,9 @@ vi.mock('next/link', () => ({
     React.createElement('a', { href, onClick }, children),
 }));
 
+let pathname = '/hub';
+vi.mock('next/navigation', () => ({ __esModule: true, usePathname: () => pathname }));
+
 // useBugContext → reportClientError (client-error funnel).
 const reportClientError = vi.fn();
 vi.mock('@/hooks/useBugContext', () => ({
@@ -301,6 +304,15 @@ describe('HelpButton', () => {
     const panel = screen.getByRole('dialog');
     expect(panel.className).toContain('bottom-[calc(7rem+env(safe-area-inset-bottom,0px))]');
     expect(panel.className).toContain('md:bottom-20');
+  });
+
+  it('stays off the page inside a lens on phones, and still opens on request', () => {
+    pathname = '/lenses/trades';
+    render(<HelpButton />);
+    pathname = '/hub';
+    expect(screen.getByLabelText('Help and feedback').className).toContain('max-md:hidden');
+    act(() => { window.dispatchEvent(new Event('concord:open-help')); });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('never shares a position with the Install banner: launcher + panel lift above its measured footprint', () => {

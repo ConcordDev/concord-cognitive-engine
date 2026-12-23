@@ -134,6 +134,7 @@ function DrawerContent({ initial, children }: { initial: View; children: ReactNo
                 ))}
                 <button className={styles.all} onClick={() => navigate('all')}>All apps <ArrowRight /></button>
                 <button className={styles.more} onClick={() => navigate('more')}>More places &amp; settings</button>
+                <button className={styles.more} onClick={() => { setOpen(false); window.dispatchEvent(new Event('concord:open-help')); }}>Help &amp; feedback</button>
               </>
             ) : (
               <div className={styles.results}>
