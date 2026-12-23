@@ -1357,7 +1357,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf', 'xlsx'],
     actions: ['notebook-list', 'inventory-list', 'protocol-list', 'plate-list', 'run-list', 'construct-list'],
     category: 'knowledge',
-    dataTier: 'SIM_GRADE_A',
+    // Lab records are the user's own persisted notebook/protocols/stock/
+    // plates/runs/constructs (server/domains/lab.js), not a simulation —
+    // same reasoning as the accounting books below. SIM_GRADE_A rendered a
+    // false "Simulated · Not real data" chip over real lab records.
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: 'Lab notebook empty.',
       caption: 'Author protocols, log runs, attach reagents + equipment calibration. Compare runs to spot drift.',

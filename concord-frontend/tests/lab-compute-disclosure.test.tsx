@@ -27,7 +27,7 @@ vi.mock("@/components/lens/RealtimeDataPanel", () => ({ RealtimeDataPanel: () =>
 vi.mock("@/components/lab/ArxivLabFeed", () => ({ ArxivLabFeed: () => null }));
 vi.mock("@/components/lab/ELNWorkbench", () => ({ ELNWorkbench: () => null }));
 vi.mock("@/components/lab/LabOrgPanel", () => ({ LabOrgPanel: () => null }));
-vi.mock("@/lib/api/client", () => ({ apiHelpers: {} }));
+vi.mock("@/lib/api/client", () => ({ apiHelpers: {}, lensRun: async () => ({ data: { ok: true, result: { entries: [], protocols: [{ id: "p1", name: "SOP", version: 1, steps: [{ order: 1, text: "Weigh" }] }], runs: [{ id: "r1", kind: "protocol", name: "SOP", protocolName: "SOP", steps: [{ order: 1, text: "Weigh" }], currentStep: 1, status: "running" }], items: [], labs: [] }, error: null } }) }));
 vi.mock("@/store/ui", () => ({ useUIStore: (sel: (s: Record<string, unknown>) => unknown) => sel({}) }));
 vi.mock("framer-motion", () => ({
   motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => { const { children, ...rest } = props as { children?: React.ReactNode }; return <div {...rest}>{children}</div>; } }),
@@ -37,11 +37,13 @@ vi.mock("framer-motion", () => ({
 import LabLensPage from "@/app/lenses/lab/page";
 
 describe("lab compute disclosure", () => {
-  it("the Run Experiment button carries the compute label", () => {
+  it("the Run Experiment button carries the compute label", async () => {
     const qc = new QueryClient();
     render(<QueryClientProvider client={qc}><LabLensPage /></QueryClientProvider>);
-    expect(screen.getByText("Run Experiment")).toBeTruthy();
-    const label = screen.getByTestId("lab-compute-disclosure");
+    // Bench v2: sandbox Run Experiment removed (it ran nothing);
+    // disclosure now sits on the step runner's reading entry.
+    expect(screen.queryByText("Run Experiment")).toBeNull();
+    const label = await screen.findByTestId("lab-compute-disclosure");
     expect(label.textContent).toMatch(/not executed/i);
     expect(label.textContent).toMatch(/no GPU/i);
     expect(label.textContent).toMatch(/no cost/i);

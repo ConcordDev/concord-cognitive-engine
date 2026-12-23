@@ -6,7 +6,9 @@
 // org/membership substrate (server/lib/world-organizations.js) instead of a
 // new parallel permissions layer — that substrate already has a "lab" org
 // type and 4 member roles. See the LAB_TIER_* mapping below.
-import { guardAnonWrites } from "../lib/lens-authz.js";
+import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
+import { cachedFetchJson } from "../lib/external-fetch.js";
+import { createHash } from "node:crypto";
 import {
   createOrganization,
   getOrganization,
@@ -29,11 +31,13 @@ export default function registerLabActions(registerLensAction) {
    */
   registerLensAction("lab", "calibrationCurve", (ctx, artifact, params) => {
   try {
-    const standards = artifact.data?.standards || [];
+    // Bench Analysis room sends user-entered standards via params (lensRun
+    // input); artifact.data remains the agent/DTU path. Same computation.
+    const standards = artifact.data?.standards?.length ? artifact.data.standards : (params.standards || []);
     if (standards.length < 2) return { ok: false, error: "Need at least 2 standard points." };
 
     const model = params.model || "linear";
-    const unknowns = artifact.data?.unknowns || [];
+    const unknowns = artifact.data?.unknowns?.length ? artifact.data.unknowns : (params.unknowns || []);
     const r = v => Math.round(v * 100000) / 100000;
 
     const xs = standards.map(s => s.concentration);
@@ -205,13 +209,13 @@ export default function registerLabActions(registerLensAction) {
    * artifact.data.controls = [{ value, timestamp?, level? }]
    * artifact.data.targetMean, artifact.data.targetSD
    */
-  registerLensAction("lab", "qcAnalysis", (ctx, artifact, _params) => {
+  registerLensAction("lab", "qcAnalysis", (ctx, artifact, params) => {
   try {
-    const controls = artifact.data?.controls || [];
+    const controls = artifact.data?.controls?.length ? artifact.data.controls : (params.controls || []);
     if (controls.length < 2) return { ok: false, error: "Need at least 2 control measurements." };
 
-    const targetMean = artifact.data?.targetMean;
-    const targetSD = artifact.data?.targetSD;
+    const targetMean = artifact.data?.targetMean ?? params.targetMean;
+    const targetSD = artifact.data?.targetSD ?? params.targetSD;
 
     const values = controls.map(c => c.value);
     const n = values.length;
@@ -326,9 +330,9 @@ export default function registerLabActions(registerLensAction) {
    * Track sample chain of custody and compute turnaround times.
    * artifact.data.samples = [{ id, type, receivedAt, steps: [{ action, timestamp, operator?, result? }] }]
    */
-  registerLensAction("lab", "sampleTracker", (ctx, artifact, _params) => {
+  registerLensAction("lab", "sampleTracker", (ctx, artifact, params) => {
   try {
-    const samples = artifact.data?.samples || [];
+    const samples = artifact.data?.samples?.length ? artifact.data.samples : (params.samples || []);
     // INC-SWEEP lab F3 — empty sample set is a refusal, not ok:true "No samples."
     if (samples.length === 0) return { ok: false, error: "samples required" };
 
@@ -429,7 +433,7 @@ export default function registerLabActions(registerLensAction) {
    */
   registerLensAction("lab", "experimentDesign", (ctx, artifact, params) => {
   try {
-    const factors = artifact.data?.factors || [];
+    const factors = artifact.data?.factors?.length ? artifact.data.factors : (params.factors || []);
     if (factors.length === 0) return { ok: false, error: "No factors defined." };
 
     const type = params.type || "full-factorial";
@@ -583,12 +587,19 @@ export default function registerLabActions(registerLensAction) {
     if (!entry || typeof entry !== "object") return entry;
     if (ctx?.internal === true || ctx?.actor?.internal === true) return entry;
     const out = { ...entry };
-    for (const key of ["author", "addedBy", "generatedBy", "ownerId", "userId"]) {
+    for (const key of ["author", "addedBy", "generatedBy", "ownerId", "userId", "signedBy", "witnessedBy", "witnessRequestedBy"]) {
       if (typeof out[key] === "string" && out[key] && out[key] !== "anon") {
         out[key] = labPublicActor(ctx, out[key]);
       }
     }
     return out;
+  };
+  // Runs carry safetyChecks.confirmedBy as a raw account id in storage;
+  // present a display label on the wire, never the raw id.
+  const labPresentRun = (ctx, run) => {
+    if (!run || typeof run !== "object" || !run.safetyChecks) return run;
+    if (ctx?.internal === true || ctx?.actor?.internal === true) return run;
+    return { ...run, safetyChecks: { ...run.safetyChecks, confirmedBy: labPublicActor(ctx, run.safetyChecks.confirmedBy) } };
   };
   const labClean = (v, max = 400) => String(v == null ? "" : v).trim().slice(0, max);
   const labNum = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -794,6 +805,7 @@ export default function registerLabActions(registerLensAction) {
         author: userId,
         signedBy: null, signedAt: null,
         witnessedBy: null, witnessedAt: null,
+        witnessRequestedAt: null, witnessRequestedBy: null, witnessRequestedNote: null,
         revisions: [],
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -864,7 +876,7 @@ export default function registerLabActions(registerLensAction) {
       const arr = labArr(L, store, key);
       const entry = labFind(arr, labClean(params.id, 64));
       if (!entry) return { ok: false, error: "entry not found" };
-      if (entry.status === "signed") return { ok: false, error: "signed entries are immutable" };
+      if (entry.status === "signed" || entry.status === "witnessed") return { ok: false, error: "signed entries are immutable" };
       entry.revisions.push({ body: entry.body, title: entry.title, at: entry.updatedAt });
       if (entry.revisions.length > 50) entry.revisions.shift();
       if (params.title != null) entry.title = labClean(params.title, 200) || entry.title;
@@ -894,18 +906,62 @@ export default function registerLabActions(registerLensAction) {
       const entry = labFind(arr, labClean(params.id, 64));
       if (!entry) return { ok: false, error: "entry not found" };
       const role = params.role === "witness" ? "witness" : "author";
-      const who = labClean(params.name, 120) || userId;
+      // Signing integrity (Bench v2): identity comes from the signed-in
+      // account, never a typed name. Author signs first and locks the
+      // page; a DIFFERENT account witnesses. Same-account witness and
+      // witness-before-sign are refused server-side.
+      const who = userId;
       const now = new Date().toISOString();
       if (role === "witness") {
+        if (entry.status !== "signed") return { ok: false, error: "author must sign before a witness can countersign" };
+        if (who === entry.author || who === entry.signedBy) return { ok: false, error: "signer and witness must differ" };
+        if (entry.witnessedBy) return { ok: false, error: "already witnessed" };
         entry.witnessedBy = who; entry.witnessedAt = now;
-        if (entry.status === "draft") entry.status = "witnessed";
+        entry.status = "witnessed";
       } else {
+        if (entry.status !== "draft") return { ok: false, error: "already signed" };
+        if (who !== entry.author) return { ok: false, error: "only the author can sign this page" };
         entry.signedBy = who; entry.signedAt = now;
+        entry.contentHash = createHash("sha256").update(`${entry.title}\n${entry.body}`).digest("hex");
         entry.status = "signed";
       }
       entry.updatedAt = now;
       saveLab();
       return { ok: true, result: { entry: labPresentEntry(ctx, entry) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // notebook-witness-request — the signer asks for a countersignature.
+  // Only the author/signer, only once the page is signed (a draft has
+  // nothing to witness; a witnessed page needs no request). Re-requesting
+  // updates the recorded time/note and says so (alreadyRequested).
+  registerLensAction("lab", "notebook-witness-request", (ctx, _a, params = {}) => {
+    try {
+      const no = refuseAnonWrite(ctx); if (no) return no;
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const userId = labActor(ctx);
+      const orgId = params.orgId ? labClean(params.orgId, 64) : null;
+      let store = "notebook", key = userId;
+      if (orgId) {
+        const gate = requireLabOrgAccess(ctx?.db, orgId, userId, "editNotebook");
+        if (!gate.ok) return gate;
+        store = "orgNotebook"; key = orgId;
+      }
+      const entry = labFind(labArr(L, store, key), labClean(params.id, 64));
+      if (!entry) return { ok: false, error: "entry not found" };
+      if (userId !== entry.author && userId !== entry.signedBy) {
+        return { ok: false, error: "only the signer can request a witness" };
+      }
+      if (entry.status === "draft") return { ok: false, error: "sign the page before requesting a witness" };
+      if (entry.status === "witnessed") return { ok: false, error: "already witnessed — no witness request needed" };
+      if (entry.status !== "signed") return { ok: false, error: `cannot request a witness for a ${entry.status} entry` };
+      const alreadyRequested = !!entry.witnessRequestedAt;
+      entry.witnessRequestedAt = new Date().toISOString();
+      entry.witnessRequestedBy = userId;
+      entry.witnessRequestedNote = labClean(params.note, 500) || null;
+      entry.updatedAt = entry.witnessRequestedAt;
+      saveLab();
+      return { ok: true, result: { entry: labPresentEntry(ctx, entry), alreadyRequested } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
@@ -1176,6 +1232,9 @@ export default function registerLabActions(registerLensAction) {
         importedAt: startedAt,
         estimatedMinutes: p.steps.reduce((s, st) => s + (st.durationMinutes || 0), 0),
         recordCount: p.steps.length,
+        status: "running",
+        sourceLink: p.sourceLink || null,
+        warnings: p.warnings || [],
       };
       labArr(L, "runs", userId).push(run);
       saveLab();
@@ -1306,7 +1365,8 @@ export default function registerLabActions(registerLensAction) {
     try {
       const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
       const runs = labArr(L, "runs", labActor(ctx))
-        .slice().sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || ""));
+        .slice().sort((a, b) => (b.importedAt || "").localeCompare(a.importedAt || ""))
+        .map((r) => labPresentRun(ctx, r));
       return { ok: true, result: { runs, total: runs.length } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
@@ -1633,6 +1693,184 @@ export default function registerLabActions(registerLensAction) {
           source: "protocol-store",
         },
       };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+
+  /* ── Bench v2: step runner, PubChem safety, ConKay handoffs ────────── */
+
+  // protocol-run-step — advance a run one step. Skip requires a reason;
+  // readings are recorded verbatim (provenance: entered by the runner).
+  registerLensAction("lab", "protocol-run-step", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const run = labFind(labArr(L, "runs", labActor(ctx)), labClean(params.runId, 64));
+      if (!run || run.kind !== "protocol") return { ok: false, error: "run not found" };
+      if (run.status === "completed") return { ok: false, error: "run already completed" };
+      const step = run.steps[(run.currentStep || 1) - 1];
+      if (!step) return { ok: false, error: "no current step" };
+      const action = params.action === "skip" ? "skip" : "complete";
+      if (action === "skip" && !labClean(params.reason, 500)) return { ok: false, error: "skip requires a reason" };
+      step.done = action === "complete";
+      step.skipped = action === "skip";
+      if (action === "skip") step.skipReason = labClean(params.reason, 500);
+      if (params.reading != null && String(params.reading).trim()) step.reading = labClean(params.reading, 200);
+      step.at = new Date().toISOString();
+      run.currentStep = (run.currentStep || 1) + 1;
+      if (run.currentStep > run.steps.length) { run.status = "completed"; run.completedAt = step.at; }
+      saveLab();
+      return { ok: true, result: { run: labPresentRun(ctx, run) } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // run-safety — record safety-interlock confirmations against a protocol
+  // run. Labels are recorded verbatim (the checklist prompts are the
+  // runner's own confirmations, not sensor data — nothing here claims a
+  // hood/glove/waste state was measured). Any protocol run may record,
+  // including after completion; latest record wins, history is kept.
+  registerLensAction("lab", "run-safety", (ctx, _a, params = {}) => {
+    try {
+      const no = refuseAnonWrite(ctx); if (no) return no;
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const run = labFind(labArr(L, "runs", labActor(ctx)), labClean(params.runId, 64));
+      if (!run || run.kind !== "protocol") return { ok: false, error: "run not found" };
+      if (!Array.isArray(params.checks) || params.checks.length === 0) {
+        return { ok: false, error: "checks required — record at least one safety confirmation" };
+      }
+      if (params.checks.length > 12) return { ok: false, error: "at most 12 safety checks per record" };
+      const checks = [];
+      for (const c of params.checks) {
+        const label = labClean(typeof c === "string" ? c : c?.label, 120);
+        if (!label) return { ok: false, error: "every safety check needs a label" };
+        checks.push({ label, confirmed: c?.confirmed === true });
+      }
+      const record = {
+        checks,
+        allConfirmed: checks.every(c => c.confirmed),
+        confirmedBy: labActor(ctx),
+        at: new Date().toISOString(),
+      };
+      run.safetyChecks = record;
+      run.safetyHistory = [...(Array.isArray(run.safetyHistory) ? run.safetyHistory : []), record].slice(-20);
+      saveLab();
+      const presented = labPresentRun(ctx, run);
+      return { ok: true, result: { run: presented, safety: presented.safetyChecks } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // safety-lookup — GHS from PubChem only, source + retrieved date.
+  // Not found shows nothing; no keyword/regex classification ever.
+  registerLensAction("lab", "safety-lookup", async (ctx, _a, params = {}) => {
+    const name = labClean(params.name, 200);
+    if (!name) return { ok: false, error: "compound name required" };
+    const fetchJson = typeof ctx?.fetchJson === "function" ? ctx.fetchJson
+      : (url) => cachedFetchJson(url, { ttlMs: 24 * 60 * 60 * 1000 });
+    const retrievedAt = new Date().toISOString();
+    try {
+      const ids = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(name)}/cids/JSON`);
+      const cid = ids?.IdentifierList?.CID?.[0];
+      if (!cid) return { ok: true, result: { found: false, compound: name, pictograms: [], hazardStatements: [], signalWord: null, source: "PubChem GHS", retrievedAt } };
+      const view = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON?heading=GHS+Classification`);
+      const sections = [];
+      const walk = (s) => { if (!s || typeof s !== "object") return; sections.push(s); (s.Section || []).forEach(walk); };
+      walk(view?.Record);
+      const ghs = sections.find(s => s.TOCHeading === "GHS Classification");
+      const info = ghs?.Information || [];
+      const strings = (label) => info.filter(i => i.Name === label)
+        .flatMap(i => (i.Value?.StringWithMarkup || []).map(m => m.String).filter(Boolean));
+      const pictograms = [...new Set(strings("Pictogram(s)").join(" ").match(/GHS\d{2}/g) || [])];
+      return { ok: true, result: {
+        found: true, compound: name, cid, pictograms,
+        signalWord: strings("Signal")[0] || null,
+        hazardStatements: strings("GHS Hazard Statements"),
+        precautionaryStatements: strings("Precautionary Statement Codes"),
+        source: "PubChem GHS", retrievedAt,
+        url: `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`,
+        note: "Not for safety decisions. Check the SDS and your lab's chemical hygiene plan.",
+      } };
+    } catch (e) {
+      if (e?.status === 404 || /404|not found/i.test(String(e?.message || ""))) {
+        return { ok: true, result: { found: false, compound: name, pictograms: [], hazardStatements: [], signalWord: null, source: "PubChem GHS", retrievedAt } };
+      }
+      return { ok: false, error: `PubChem lookup failed: ${e?.message || e}` };
+    }
+  });
+
+  function readDesignForLab(ctx, userId, designId) {
+    const db = ctx?.db;
+    if (!db || !designId) return null;
+    let row;
+    try { row = db.prepare("SELECT * FROM conkay_designs WHERE id = ?").get(String(designId)); } catch { return null; }
+    if (!row || row.owner_id !== userId) return null;
+    let ir = {};
+    try { ir = JSON.parse(row.ir_json || "{}"); } catch { ir = {}; }
+    const version = row.revision ?? ir.meta?.revision ?? ir.revision ?? 0;
+    const verdict = String(ir.meta?.verdict || ir.verdict || "NOT CHECKED").toUpperCase();
+    return { id: row.id, name: row.name || "Design", version, verdict };
+  }
+
+  // test-plan-from-design — ConKay → Lab handoff (PRODUCT_CONNECTIONS_PLAN).
+  // One server action for button and agent; idempotent per design version.
+  registerLensAction("lab", "test-plan-from-design", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const userId = labActor(ctx);
+      const design = readDesignForLab(ctx, userId, params.designId);
+      if (!design) return { ok: false, error: "design not found" };
+      const protocols = labArr(L, "protocols", userId);
+      const existing = protocols.find(p => p.sourceLink?.product === "conkay" && p.sourceLink.id === design.id && p.sourceLink.version === design.version);
+      if (existing) return { ok: true, result: { protocol: existing, alreadyExisted: true } };
+      const warnings = design.verdict === "PASS" ? []
+        : design.verdict === "FAIL" ? ["Design verdict: FAIL — this test plan carries the failure; it is not a passed design."]
+        : ["Design not checked — verdict NOT CHECKED travels with this record."];
+      const protocol = {
+        id: labId("proto"),
+        name: `Test plan — ${design.name}`,
+        category: "ConKay test",
+        description: `Physical test of ConKay design ${design.id} v${design.version}. Record measured values; do not edit the design from here.`,
+        version: 1,
+        steps: [
+          { order: 1, text: "Inspect the built part against the design; record dimensions measured", durationMinutes: 0, critical: true },
+          { order: 2, text: "Run the load/functional test the design specifies; record the measured result", durationMinutes: 0, critical: true },
+          { order: 3, text: "Record pass/fail against the design verdict and any deviation", durationMinutes: 0, critical: true },
+        ],
+        history: [], orgId: null, author: userId,
+        sourceLink: { product: "conkay", id: design.id, version: design.version },
+        designVerdict: design.verdict, warnings,
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      protocols.push(protocol);
+      saveLab();
+      return { ok: true, result: { protocol } };
+    } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+  });
+
+  // test-results-to-design — completed run → notebook results record
+  // linked back to the design version. Idempotent per run.
+  registerLensAction("lab", "test-results-to-design", (ctx, _a, params = {}) => {
+    try {
+      const L = getLabState(); if (!L) return { ok: false, error: "STATE unavailable" };
+      const userId = labActor(ctx);
+      const run = labFind(labArr(L, "runs", userId), labClean(params.runId, 64));
+      if (!run) return { ok: false, error: "run not found" };
+      if (!run.sourceLink) return { ok: false, error: "run is not linked to a design" };
+      if (run.status !== "completed") return { ok: false, error: "run not completed" };
+      const notebook = labArr(L, "notebook", userId);
+      const existing = notebook.find(e => e.sourceRunId === run.id);
+      if (existing) return { ok: true, result: { entry: existing, sourceLink: run.sourceLink, alreadyExisted: true } };
+      const body = run.steps.map(s => `${s.order}. ${s.text} — ${s.skipped ? `skipped (${s.skipReason})` : "done"}${s.reading ? ` · reading: ${s.reading}` : ""}`).join("\n");
+      const entry = {
+        id: labId("nb"), title: `Test results — ${run.protocolName || run.name}`,
+        project: "ConKay test", body, tags: ["test-results"], protocolId: run.protocolId || null,
+        status: "draft", orgId: null, author: userId,
+        signedBy: null, signedAt: null, witnessedBy: null, witnessedAt: null,
+        revisions: [], sourceLink: run.sourceLink, sourceRunId: run.id,
+        warnings: run.warnings || [],
+        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      notebook.push(entry);
+      saveLab();
+      return { ok: true, result: { entry, sourceLink: run.sourceLink } };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
 
