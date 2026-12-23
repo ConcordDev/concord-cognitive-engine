@@ -38,7 +38,7 @@ export function Suppliers({ ice }: { ice: Store }) {
         {list.length === 0 ? <p className={s.none}>Add the suppliers you spend the most with. Ask them for their emissions, then keep their answer here.</p> : (
           <ul className={s.cards}>{list.map((x) => (
             <li key={x.id}>
-              <div className={s.cardHead}><div><h3>{x.name}</h3><a href={`mailto:${encodeURIComponent(x.email).replace('%40', '@')}`} className={s.hint}>{x.email}</a></div><span className={s.state} data-on={x.reportedCo2eTonnes != null || undefined}>{state(x)}</span></div>
+              <div className={s.cardHead}><div><h3>{x.name}</h3><a href={`mailto:${encodeURIComponent(x.email).replace(/%40/g, '@')}`} className={s.hint}>{x.email}</a></div><span className={s.state} data-on={x.reportedCo2eTonnes != null || undefined}>{state(x)}</span></div>
               <dl className={s.facts}>
                 <div><dt>They reported</dt><dd className={s.mono}>{x.reportedCo2eTonnes != null ? `${tonnes(x.reportedCo2eTonnes)} (${x.reportingYear})` : 'No answer yet'}</dd></div>
                 <div><dt>In your {thisYear()} records</dt><dd className={s.mono}>{tonnes(linked(x.id))}</dd></div>
