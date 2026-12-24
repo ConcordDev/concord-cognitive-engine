@@ -64,8 +64,11 @@ test("lease: A wins, B loses, B wins after the TTL", () => {
   const { run } = mkRun(db);
   assert.equal(store.acquireLease(db, run.id, "A", 90, 1000), true);
   assert.equal(store.acquireLease(db, run.id, "B", 90, 1010), false);
+  assert.equal(store.renewLease(db, run.id, "A", 90, 1199), false);
   assert.equal(store.acquireLease(db, run.id, "B", 90, 1200), true);
+  assert.equal(store.renewLease(db, run.id, "A", 90, 1201), false);
   assert.equal(store.releaseLease(db, run.id, "B"), true);
+  assert.equal(store.renewLease(db, run.id, "B", 90, 1202), false);
 });
 
 test("findDueRuns: paused only once resume_at has passed", () => {

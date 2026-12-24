@@ -711,6 +711,45 @@
       "name": "nonNewtonianFlow"
     },
     {
+      "_derived": true,
+      "domain": "engineering",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "engineering.padCheck",
+      "name": "padCheck"
+    },
+    {
+      "_derived": true,
+      "domain": "engineering",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "engineering.padLightest",
+      "name": "padLightest"
+    },
+    {
+      "_derived": true,
+      "domain": "engineering",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "engineering.padShapes",
+      "name": "padShapes"
+    },
+    {
       "_derived": false,
       "domain": "engineering",
       "fuzz_cases": [
@@ -1359,5 +1398,5 @@
   ],
   "domain": "engineering",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 73
+  "macroCount": 76
 }

@@ -4,12 +4,39 @@ import { memDb, fakeExec } from "./_helpers.js";
 import { runAgentOnCore } from "../../lib/cockpit/agents-run.js";
 import { planRun } from "../../lib/cockpit/planner.js";
 import { createMockModel } from "../../lib/cockpit/mock-model.js";
+import { getRun, listSteps } from "../../lib/cockpit/run-store.js";
+import { driveRun } from "../../lib/cockpit/engine.js";
 
 const saved = process.env.CONCORD_COCKPIT_RUNS;
 before(() => { process.env.CONCORD_COCKPIT_RUNS = "1"; });
 after(() => { if (saved === undefined) delete process.env.CONCORD_COCKPIT_RUNS; else process.env.CONCORD_COCKPIT_RUNS = saved; });
 
 const st = (i, tool, goal) => ({ key: `s${i}`, goal, tool, args: null, expects: [], dependsOn: [], required: true });
+
+test("resume preserves the agent's tool list even for a fully bound step", async () => {
+  const db = memDb();
+  const exec = fakeExec({ web_search: [{ ok: true, result: { title: "not expected" } }] });
+  const r = await runAgentOnCore({
+    db, userId: "u1", goal: "notes only", allowTools: ["dtu_search"], maxSteps: 2, deadlineMs: 1,
+    deps: { planRun: async () => ({ ok: true, steps: [{ ...st(1, "web_search", "search"), args: { query: "notes" } }] }) },
+  });
+  const resumed = await driveRun({ db, runId: r.cockpitRunId, owner: "pump", deps: { exec } });
+  assert.equal(resumed.status, "failed");
+  assert.equal(exec.calls.length, 0);
+});
+
+test("a capped agent preserves unfinished work without marking the prefix complete", async () => {
+  const db = memDb();
+  const exec = fakeExec({ web_search: [{ ok: true, result: { title: "report" } }] });
+  const r = await runAgentOnCore({
+    db, userId: "u1", goal: "research", allowTools: ["web_search"], maxSteps: 1,
+    deps: { exec, planRun: async () => ({ ok: true, steps: [1, 2].map((i) => ({ ...st(i, "web_search", "search"), args: { query: `q${i}` } })) }) },
+  });
+  assert.equal(r.status, "paused");
+  assert.equal(getRun(db, r.cockpitRunId).statusReason, "budget:steps");
+  assert.equal(listSteps(db, r.cockpitRunId)[1].status, "pending");
+  assert.equal(exec.calls.length, 1);
+});
 
 test("a tool-less agent plans one answer step (CC-PRE-06)", async () => {
   const r = await planRun({ db: memDb(), userId: "u1", goal: "write me a haiku", profile: "local-2b", lensActions: new Map(), allowTools: [] });

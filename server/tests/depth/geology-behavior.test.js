@@ -56,10 +56,11 @@ describe("geology — calc contracts (exact computed values)", () => {
     assert.equal(r.result.baseSeismicRisk, 80);  // base 0.8 → 80%
     assert.equal(r.result.adjustedRisk, 100);    // min(1, 0.8*1.6) → 1.0 → 100%
     assert.equal(r.result.riskLevel, "high");
-    assert.ok(r.result.recommendations.includes("Seismic retrofit required"));
+    assert.equal(r.result.recommendations, undefined); // information, never building advice
+    assert.match(r.result.disclaimer, /not engineering design/);
   });
 
-  it("seismicRisk: a far-away site on rock is low risk with default code", async () => {
+  it("seismicRisk: a far-away site on rock is low risk, and no site means no answer", async () => {
     const r = await lensRun("geology", "seismicRisk", {
       data: { latitude: 50, longitude: 10, soilType: "rock" },
     });
@@ -67,8 +68,10 @@ describe("geology — calc contracts (exact computed values)", () => {
     assert.equal(r.result.baseSeismicRisk, 15);  // 0.15 → 15%
     assert.equal(r.result.adjustedRisk, 15);
     assert.equal(r.result.riskLevel, "low");
-    assert.equal(r.result.buildingCode, "IBC 2021"); // default
-    assert.ok(r.result.recommendations.includes("Standard building codes sufficient"));
+    assert.equal(r.result.recommendations, undefined);
+    const nowhere = await lensRun("geology", "seismicRisk", { data: { soilType: "rock" } });
+    assert.equal(nowhere.result.status, "NOT_COMPUTED");
+    assert.equal(nowhere.result.location, undefined);
   });
 
   it("mineralId: full property set scores high → silicate classification", async () => {

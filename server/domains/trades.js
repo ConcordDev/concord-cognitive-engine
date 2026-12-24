@@ -1331,7 +1331,7 @@ export default function registerTradesActions(registerLensAction) {
     return { ok: true, result: { review } };
   });
 
-  // ── Dashboard summary (DispatchShell data source) ─────────────
+  // ── Dashboard summary ─────────────
 
   registerLensAction("trades", "dashboard-summary", (ctx, _a, _p = {}) => {
   try {

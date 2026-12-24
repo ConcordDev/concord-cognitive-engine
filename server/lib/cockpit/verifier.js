@@ -14,7 +14,7 @@ export function pathGet(obj, path) {
   try {
     let cur = obj;
     for (const part of String(path || "").split(".").filter(Boolean)) {
-      if (cur === null || cur === undefined) return undefined;
+      if (cur === null || cur === undefined || !Object.hasOwn(cur, part)) return undefined;
       cur = cur[part];
     }
     return cur;
@@ -73,7 +73,10 @@ export async function verifyStep(a) {
   };
 
   // 1. ok
-  await guarded("ok", async () => ({ pass: a.result?.ok === true }));
+  await guarded("ok", async () => ({ pass: a.result?.ok === true && payload != null && payload.ok !== false && payload.isError !== true }));
+  if (a.call?.tool === "run_recipe" && payload?.passed === false) {
+    add("recipe_checks", false, payload.note || "Recipe checks failed");
+  }
 
   // 2. not_stub
   await guarded("not_stub", async () => {

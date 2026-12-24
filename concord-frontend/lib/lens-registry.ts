@@ -1854,6 +1854,18 @@ export const LENS_REGISTRY: LensEntry[] = [
     keywords: ['ecology', 'wildlife', 'conservation', 'sustainability'],
   },
   {
+    id: 'carbon',
+    name: 'Carbon',
+    icon: Globe,
+    description: 'The Ice Core — GHG inventory: activities frozen into year layers, gross totals, credits reported separately and never subtracted',
+    category: 'superlens',
+    showInSidebar: false,
+    showInCommandPalette: true,
+    path: '/lenses/carbon',
+    order: 215,
+    keywords: ['carbon', 'ghg', 'emissions', 'scope 1', 'scope 2', 'scope 3', 'inventory', 'offsets', 'recs', 'ice core'],
+  },
+  {
     id: 'government',
     name: 'Government',
     icon: Landmark,

@@ -40,7 +40,7 @@ The owner's calls on Dec 17: Pets folds into Home, Flashcards (`srs`) folds into
 | 14 | Home | `household` | Everyday | `diy`, `energy`, `home-improvement`, `maker`, `parenting`, `pets` | `docs/lens-specs/household-product-sheet.md` | home.md (Not ready) |
 | 15 | Food | `food` | Everyday | `cooking` | `docs/lens-specs/food-product-sheet.md` | food-walk.md (Not ready) |
 | 16 | Earth | `environment` | Learn and explore | `desert`, `forestry`, `geology`, `ocean` | `docs/lens-specs/environment-product-sheet.md` | earth.md (Not ready) |
-| 17 | Carbon | `carbon`, inside `environment` until its own page ships | Work | none | `docs/lens-specs/carbon-product-sheet.md` | earth.md (Not ready) |
+| 17 | Carbon | `carbon` | Work | none | `docs/lens-specs/carbon-product-sheet.md` | earth.md (Not ready) |
 | 18 | Mine | `mining` | Work | none | `docs/lens-specs/mining-product-sheet.md` | earth.md (Not ready) |
 | 19 | Sky | `astronomy` | Learn and explore | `space` | `docs/lens-specs/astronomy-product-sheet.md` | sky.md (Not ready) |
 | 20 | Engineering | `engineering` | Build and analyse | `robotics` | `docs/lens-specs/engineering-product-sheet.md` | engineering.md (Not ready) |

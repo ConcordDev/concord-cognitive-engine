@@ -57,6 +57,20 @@ export function mcpCallGuard(tool, extra, cap = _mcpCap) {
 // admin-only macros are NOT exposed.
 const EXPOSED_TOOLS = [
   {
+    name: "concord.recipes.list",
+    description: "Discover deterministic calculations with required fields and units before running one.",
+    domain: "recipes", macro: "list",
+    inputSchema: { query: z.string().optional() },
+    requiresAuth: true,
+  },
+  {
+    name: "concord.recipes.run",
+    description: "Run a listed calculation. Report failed checks even when execution succeeds. Never invent missing inputs.",
+    domain: "recipes", macro: "run",
+    inputSchema: { recipe: z.string().min(1), inputs: z.record(z.string(), z.unknown()) },
+    requiresAuth: true,
+  },
+  {
     name: "concord.dtu.search",
     description: "Search Concord's DTU corpus for matches to a query string.",
     domain: "discovery", macro: "search",
@@ -148,7 +162,13 @@ export function buildMcpServer({ runMacro, ctxFor }) {
           }
           const ctx = typeof ctxFor === "function" ? ctxFor(authedExtra) : { db: null, actor };
           const result = await runMacro(t.domain, t.macro, args || {}, ctx);
-          const text = JSON.stringify(result, null, 2).slice(0, 16_000);
+          const text = JSON.stringify(result);
+          if (!text || text.length > 16_000) {
+            const summary = text
+              ? { ok: !!result?.ok, truncated: true, preview: text.slice(0, 2400) }
+              : { ok: false, error: "empty_tool_result" };
+            return { content: [{ type: "text", text: JSON.stringify(summary) }], isError: !summary.ok };
+          }
           return {
             content: [{ type: "text", text }],
             isError: !result?.ok,
@@ -278,7 +298,7 @@ export function mountMcpServer({ app, runMacro, ctxFor, authMW }) {
 
   // B3 — discovery + auth metadata (no auth required; these are public).
   // Tool catalogue for directory listings / human inspection.
-  app.get("/mcp/tools", (_req, res) => res.json({ server: "concord-cognitive-engine", tools: listExposedTools() }));
+  app.get("/mcp/catalog", (_req, res) => res.json({ server: "concord-cognitive-engine", tools: listExposedTools() }));
   // RFC 9728 Protected Resource Metadata — tells MCP clients where to obtain a
   // token for the auth-required tools (write/personal). Anonymous read tools work
   // without it.
@@ -336,7 +356,7 @@ export function protectedResourceMetadata(baseUrl) {
     resource: `${origin}/mcp`,
     authorization_servers: [authServer],
     bearer_methods_supported: ["header"],
-    resource_documentation: `${origin}/mcp/tools`,
+    resource_documentation: `${origin}/mcp/catalog`,
     scopes_supported: ["concord:read", "concord:write"],
   };
 }
@@ -347,6 +367,7 @@ export function listExposedTools() {
     description: t.description,
     domain: t.domain,
     macro: t.macro,
+    requiresAuth: !!t.requiresAuth,
   }));
 }
 

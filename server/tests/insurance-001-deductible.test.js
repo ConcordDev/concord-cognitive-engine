@@ -18,8 +18,8 @@ beforeEach(() => {
 
 const ctx = { actor: { userId: "user_a" }, userId: "user_a" };
 
-describe("insurance.claim-update deductible (FIX-insurance-001)", () => {
-  it("marking a $2,000 claim paid on a $500-deductible policy pays $1,500", () => {
+describe("insurance.claim-update payout is recorded, never predicted (Policy Folder)", () => {
+  it("marking a $2,000 claim paid on a $500-deductible policy invents no $1,500 payout", () => {
     const policy = call("policy-add", ctx, { carrier: "Geico", policyNumber: "ABC123", kind: "auto", annualPremium: 1800, deductible: 500 });
     assert.equal(policy.ok, true);
     const filed = call("claim-file", ctx, { carrier: "Geico", description: "Rear-ended in parking lot", claimAmount: 2000, kind: "collision", policyId: policy.result.policy.id });
@@ -27,19 +27,22 @@ describe("insurance.claim-update deductible (FIX-insurance-001)", () => {
     const paid = call("claim-update", ctx, { id: filed.result.claim.id, status: "paid" });
     assert.equal(paid.ok, true);
     assert.equal(paid.result.claim.status, "paid");
-    assert.equal(paid.result.claim.payoutAmount, 1500);
+    // claimAmount − deductible is a prediction, not a payment record.
+    assert.equal(paid.result.claim.payoutAmount, null);
+    const recorded = call("claim-update", ctx, { id: filed.result.claim.id, payoutAmount: 1500 });
+    assert.equal(recorded.result.claim.payoutAmount, 1500);
   });
 
-  it("a claim below the deductible pays $0, never a negative payout", () => {
+  it("a claim below the deductible records no payout either", () => {
     const policy = call("policy-add", ctx, { carrier: "Geico", policyNumber: "ABC124", kind: "auto", annualPremium: 1800, deductible: 500 });
     const filed = call("claim-file", ctx, { carrier: "Geico", description: "Cracked mirror", claimAmount: 300, kind: "collision", policyId: policy.result.policy.id });
     const paid = call("claim-update", ctx, { id: filed.result.claim.id, status: "paid" });
-    assert.equal(paid.result.claim.payoutAmount, 0);
+    assert.equal(paid.result.claim.payoutAmount, null);
   });
 
-  it("a claim with no linked policy pays in full (no deductible known)", () => {
+  it("a claim with no linked policy also invents no payout", () => {
     const filed = call("claim-file", ctx, { carrier: "Geico", description: "No policy linked", claimAmount: 2000, kind: "collision" });
     const paid = call("claim-update", ctx, { id: filed.result.claim.id, status: "paid" });
-    assert.equal(paid.result.claim.payoutAmount, 2000);
+    assert.equal(paid.result.claim.payoutAmount, null);
   });
 });

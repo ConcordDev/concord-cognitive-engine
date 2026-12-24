@@ -59,7 +59,7 @@ export const SHELF: readonly ShelfApp[] = [
   { n: 14, id: 'household', name: 'Home', category: 'everyday', folds: ['diy', 'energy', 'home-improvement', 'maker', 'parenting', 'pets'] },
   { n: 15, id: 'food', name: 'Food', category: 'everyday', folds: ['cooking'] },
   { n: 16, id: 'environment', name: 'Earth', category: 'learn', folds: ['desert', 'forestry', 'geology', 'ocean'] },
-  { n: 17, id: 'carbon', name: 'Carbon', category: 'work', inside: 'environment', folds: [] },
+  { n: 17, id: 'carbon', name: 'Carbon', category: 'work', folds: [] },
   { n: 18, id: 'mining', name: 'Mine', category: 'work', folds: [] },
   { n: 19, id: 'astronomy', name: 'Sky', category: 'learn', folds: ['space'] },
   { n: 20, id: 'engineering', name: 'Engineering', category: 'build', folds: ['robotics'] },

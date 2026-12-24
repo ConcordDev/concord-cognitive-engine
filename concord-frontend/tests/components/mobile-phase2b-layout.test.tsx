@@ -32,7 +32,7 @@ describe('stat grids are 1-2 columns at phone width', () => {
   const cases: Array<[string, string, string]> = [
     ['components/forum/ForumSection.tsx', "'grid grid-cols-", '2'],
     ['app/lenses/training-room/page.tsx', 'grid grid-cols-2 sm:grid-cols-3 gap-2 text-center', '2'],
-    ['app/lenses/lab/page.tsx', 'grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs', '2'],
+    ['components/lab/AnalysisRoom.tsx', 'grid grid-cols-2 gap-2 text-sm sm:grid-cols-4', '2'],
     ['components/engineering/MultiPhysicsPanel.tsx', 'mt-3 grid grid-cols-2 sm:grid-cols-3', '2'],
   ];
   for (const [file, anchor, cols] of cases) {

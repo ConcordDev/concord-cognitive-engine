@@ -52,6 +52,17 @@ This chain uses the Trades job, quote and invoice stores. The Blueprint Table
 reads only these. The project desk, a tool in the Jobs room, still holds older job
 records people saved there; it says so, and nothing is moved without them.
 
+## Second pair: ConKay and the Lab
+
+| # | Step | Server action | Result |
+|---|---|---|---|
+| 1 | Test this design | `lab.test-plan-from-design {buildId}` | A step-by-step load test in the person's Lab protocols, from the design's own numbers. Asking again opens the same one. |
+| 2 | Do the test | `lab.protocol-run {id}`, `lab.protocol-run-step {runId, reading}` | The person takes and types every reading. |
+| 3 | Send it back | `lab.test-results-to-design {runId}` | Each reading is compared with ConKay's prediction and kept on the design. One that cannot be read is named, not dropped. |
+
+A person starts with "Test this in the Lab" in ConKay under Make. Signing a page
+and asking for a witness are on the ask-first list.
+
 ## Threads: how connections work now
 
 A record made in one app can become the next record in another. Joined records make a
@@ -82,8 +93,8 @@ takes a payment or moves money. Pinned by `server/tests/handoff-threads.test.js`
 |---|---|---|
 | ConKay | Marketplace | A parts list to source, or a design to sell |
 | Trades | Trades materials page, Marketplace | A job's materials as a list to buy. Needs that page first: the only shopping list today is with the groceries in Home |
+| Lab | The thread line | A design's load test and its readings, shown on the same line as the quote and job |
 | Research | Docs, Writing | A source with its citation |
-| ConKay | Lab | A test plan, and the results back |
 | Home, DIY | ConKay, Trades | A measured project to design or have quoted |
 
 ## ConKay's redesign

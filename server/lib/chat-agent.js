@@ -335,7 +335,7 @@ Available tools (with one working example each):
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
   Example: [TOOL_CALL: {"tool": "dtu_search", "params": {"query": "heat pump efficiency"}}]
 - get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Free public info, same tool: "news" (category top|world|business|tech|science|health|politics|sports|entertainment, optional query), "weather" (US place or zip), "air_quality" (place), "recalls" (type vehicle with make, model, year | food | product with query), "economy" (country code, topic population|gdp|gdp_per_person|gdp_growth|inflation|unemployment|life_expectancy|internet_users), "earthquakes" (feed, place), "disasters" (state), "encyclopedia" (query), "books" (query), "security_alerts" (query). Prefer it to web_search for these. Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
-- list_recipes: List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) and their inputs. Check this FIRST for an engineering calculation. Params: {"query": "what you want to do"}
+- list_recipes: Find tested calculations and their input fields and units. Check this FIRST for engineering calculations, conversions or reaction balancing. Ask for missing inputs. Params: {"query": "what you want to do"}
   Example: [TOOL_CALL: {"tool": "list_recipes", "params": {"query": "size a beam"}}]
 - run_recipe: Run a recipe in SI; returns the result, pass/fail checks and a receipt. Quote only numbers from its result. Params: {"recipe": "beam_sizing", "inputs": {"spanM": 4, "loadN": 10000, "widthM": "60 mm", "material": "steel-a36", "safetyFactor": 2}}
 - conkay_build: Design anything physical and check it with ConKay's solvers: Kay breaks the request into parts and puts on them every check that applies (frames and supports, pressure, pipe flow, heat, DC power, mixtures and concentrations, mass and cost), the solvers run, and you get what passed, what failed, what was NOT checked and why, plus questions only the person can answer and a 3D model shown below your reply. Any units. Use it for shelves, brackets, stands, tables, planters, tanks, plumbing, coolers, battery packs, recipes and solutions. Params: {"brief": "what to build in the person's own words and units", "answers": [{"ask": "a question it asked", "answer": "the person's answer"}], "buildId"?: "the open build, when this is a change to it (add a brace, a different layout): brief is then the change"}
@@ -2408,6 +2408,9 @@ export function formatToolResults(results) {
       // Param-validator error: include the worked example so the model
       // self-corrects next turn instead of giving up.
       let line = `[TOOL_RESULT: ${r.tool}] Error: ${r.error}`;
+      if (r.tool === "run_recipe" && r.inputSchema) {
+        line += `\nInputs: ${JSON.stringify(r.inputSchema)}. Ask for missing values; do not guess.`;
+      }
       if (r.validActions) {
         line += `\nValid actions: ${Array.isArray(r.validActions) ? r.validActions.join(", ") : r.validActions}`;
       }
