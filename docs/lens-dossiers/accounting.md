@@ -97,3 +97,40 @@ voided but never removed, which is correct ledger practice but
 reads as clutter without an explanation on the surface; and the
 validation style is inconsistent across panels — some refuse with a
 named inline message, others (until the 015 fix) failed in silence.
+
+## 8. Day Book redesign (2026-12-23)
+The whole lens is one book. Seven pages read off the same journal: Entries,
+Invoices and bills, Reconcile, Reports, Tax pack, Books, More tools. Records
+only: no page takes a payment, charges a fee or files a return.
+
+- **Entries:** money in, money out, or debits and credits. A posted entry is
+  never edited or deleted. Undo posts the opposite with a reason and both stay.
+  Search covers the whole book on the server.
+- **Invoices and bills:** item lines, a tax rate, part payments, void before any
+  money arrives, credit after, a printable invoice. Every step posts to the book,
+  and so do recurring invoices and accepted estimates.
+- **Reconcile:** CSV (quoted fields, one or two amount columns, either date
+  order, asked when it cannot be told), OFX and QFX. Rows that cannot be read are
+  named. Nothing matches or posts until the person presses it.
+- **Reports:** profit and loss, balance sheet, cash by month, trial balance.
+- **Closed periods:** every action that posts refuses a date in a closed period
+  before it changes anything. Reopening asks for a reason and keeps it.
+- **Handoffs:** Finance spending and Trades invoices and payments come in once
+  each, by the person's own account choices. Undone ones can come in again.
+- **More tools:** customers, vendors, payroll, stock, purchase orders, budgets,
+  estimates, recurring invoices, currencies, contractor and payroll files. A
+  refusal is shown with its reason and the figures on the cover update.
+- Bank links appear only when the site has a bank-connection service. Card
+  payment links for invoices have a server action but no button while money is off.
+
+Pinned by `server/tests/accounting-book-integrity.test.js`,
+`server/tests/accounting-daybook-honesty.test.js`,
+`concord-frontend/tests/accounting-daybook.test.tsx`,
+`concord-frontend/tests/accounting-more-tools.test.tsx` and
+`concord-frontend/tests/accounting-statement.test.ts`. The interface tests press
+the controls against the real server actions.
+
+Known limits: one book per person, one currency per book (foreign balances are
+revalued, not posted), no attached receipt files, US payroll and contractor
+forms only.
+
