@@ -143,3 +143,52 @@ clunky or confusing, functionally:
 - The floating "Write a pact" button duplicates a form that is already
   open by default at the top of the same view — on a 390px screen it
   competes with the form it summons (see the 008 re-walk).
+
+## 8. Since 2026-12-24: the Sealed Envelope
+
+Sections 1 to 7 describe the page this replaced. Death Insurance is now a record a
+person keeps for the people they leave behind. Nothing is sold, priced or advised,
+and it is not a will. The older pact actions stay registered for their own tests
+and are not on any screen. Opening them is the owner's decision.
+
+**Rooms.** Plan (the envelope and how it opens), Beneficiaries, Documents, Wishes,
+Keepers and review, Kept for others.
+
+**How it opens.** Concord cannot know that somebody has died, so a person says so.
+1. The owner asks up to five keepers by username. A keeper has to say yes, and sees
+   nothing inside until it opens.
+2. A keeper says the owner has died. With several keepers, the owner chose whether
+   one is enough or all must say so.
+3. The owner is told at once: bell, phone notification, and email when the server
+   sends email. Then a wait of 14, 30, 60 or 90 days, with more reminders.
+4. "I am here" stops it at any time, and closes it again if it had opened.
+5. If the owner's account is used from a browser or the app during the wait, it
+   stays sealed until a keeper explains who was using it, then waits 7 more days.
+   (`noteOwnerSeen`, called where `server.js` signs a request in. An agent's key
+   does not count.)
+
+**Who sees what once it is open.** Keepers: people, contacts, papers and their files.
+Each letter: only the people it is addressed to who have an account. A letter for
+someone without one goes to the keepers to pass on.
+
+**Letters** are locked with AES-256-GCM (`server/lib/sealed-envelope-crypto.js`) and
+tied to their own envelope. Five versions are kept. Their words are never in a list,
+the history, a notification or an email.
+
+**Operator.** Set `CONCORD_ENVELOPE_ENCRYPTION_KEY` to a long random value and back it
+up apart from the database. Without it letters cannot be written, and the page says
+so; the rest works. If it is lost or changed, letters already sealed cannot be read.
+`CONCORD_ENVELOPE_DAYS=0` stops the hourly check; nothing opens on its own then,
+though a page view still moves an envelope whose wait is over.
+
+**Connected apps.** "Bring them in" lists policies from Insurance and the current will
+from Inheritance. The review day goes on Calendar and follows changes. Agents use the
+same actions and ask first before anything another person sees, before opening a
+letter, and before "I am here" (`server/lib/ask-first.js`). Closing an account removes
+its envelope and files, and steps that person down as a keeper.
+
+**Saved** in `insLens.envelopes`, so it is in the Insurance record store and export.
+
+**Checks.** `server/tests/death-insurance-sealed-envelope.test.js`,
+`concord-frontend/tests/death-insurance-lens-states.test.tsx`, and a three-person walk
+in a real browser, desktop and phone, with the server's clock moved past the wait.

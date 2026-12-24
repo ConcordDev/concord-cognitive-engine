@@ -39,6 +39,9 @@ vi.mock('next/font/google', () => {
     Inter: face('Inter'),
     // Real Estate — the Agent's Window (components/realestate/window/fonts.ts)
     Petrona: face('Petrona'),
+    // Death Insurance — the Sealed Envelope (components/death-insurance/envelope/fonts.ts)
+    Bellefair: face('Bellefair'),
+    Lato: face('Lato'),
     // Crypto — the Coin Cabinet (components/crypto/cabinet/fonts.ts)
     // Bounties: the Commission Board (components/bounties/board/fonts.ts)
     Rokkitt: face('Rokkitt'),

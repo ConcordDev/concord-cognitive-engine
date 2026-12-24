@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { BrandCrystal } from './BrandCrystal';
+import css from './SplashScreen.module.css';
 
 export interface SplashScreenProps {
   /** Show the splash. Caller flips to false when ready. */
@@ -16,14 +18,11 @@ export interface SplashScreenProps {
 }
 
 /**
- * Branded splash overlay used on first paint + cold start.
- *
- * Renders an animated gradient mesh background + the brand mark + the
- * "CONCORD" wordmark + a tagline. Fades out in 600ms when `visible`
- * flips to false; `onHidden` fires after the fade.
- *
- * The animation is pure CSS — no JS RAF — so the splash works even
- * before the React tree has hydrated.
+ * The loading screen: Concord's crystal in front of an eclipse, over still water.
+ * It fades out in 600ms when `visible` flips to false, then calls `onHidden`.
+ * All of it is drawn with CSS and SVG, so it is complete on the first paint and
+ * moves without waiting for the page's code. It shows no progress, because it
+ * does not know any.
  */
 export default function SplashScreen({
   visible,
@@ -62,55 +61,17 @@ export default function SplashScreen({
     <div
       role="status"
       aria-label="Loading Concord"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        background:
-          'radial-gradient(circle at 30% 20%, rgba(95,191,255,0.16) 0%, transparent 60%),' +
-          'radial-gradient(circle at 70% 80%, rgba(236,72,153,0.14) 0%, transparent 55%),' +
-          'linear-gradient(180deg, #060812 0%, #0a0f1e 100%)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 28,
-        opacity,
-        transition: 'opacity 600ms cubic-bezier(0.4, 0, 0.2, 1)',
-        pointerEvents: opacity > 0.05 ? 'auto' : 'none',
-      }}
+      className={css.scene}
+      style={{ opacity, pointerEvents: opacity > 0.05 ? 'auto' : 'none' }}
     >
-      {showLogo && (
-        // The brand mark — the same tree-in-a-crystal orb the landing page and
-        // the sidebar use (it was a separate target-ring glyph here, so a new
-        // visitor saw three different logos in their first few seconds).
-        // eslint-disable-next-line @next/next/no-img-element -- tiny static SVG shown before hydration settles
-        <img src="/logo-cosmic.svg" alt="" aria-hidden="true" width={96} height={96} data-testid="splash-mark" />
-      )}
-      <div
-        style={{
-          fontFamily: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
-          fontSize: 38,
-          fontWeight: 600,
-          letterSpacing: '0.16em',
-          background: 'linear-gradient(90deg, #5fbfff 0%, #a78bfa 50%, #ec4899 100%)',
-          WebkitBackgroundClip: 'text',
-          backgroundClip: 'text',
-          color: 'transparent',
-        }}
-      >
-        CONCORD
-      </div>
-      <div
-        style={{
-          color: '#94a3b8',
-          fontFamily: 'ui-sans-serif, system-ui, -apple-system, sans-serif',
-          fontSize: 13,
-          letterSpacing: '0.18em',
-          textTransform: 'uppercase',
-        }}
-      >
-        {tagline}
+      <div className={css.stars} />
+      <div className={css.sun}><i className={css.bead} /></div>
+      <svg width="0" height="0" aria-hidden="true"><filter id="splash-ripple"><feTurbulence type="fractalNoise" baseFrequency=".003 .05" numOctaves="1" seed="4" /><feDisplacementMap in="SourceGraphic" scale="9" xChannelSelector="R" yChannelSelector="A" /></filter></svg>
+      <div className={css.water}>{showLogo && <BrandCrystal id="splash-mirror" className={css.mirror} />}</div>
+      {showLogo && <BrandCrystal id="splash-mark" className={css.gem} sweep={css.sweep} />}
+      <div className={css.words}>
+        <div className={css.name}>CONCORD</div>
+        <div className={css.tag}>{tagline}</div>
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 'use client';
 
 /** The pieces every room of the Commission Board shares. */
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { FILE_TYPES, keepFile } from '@/lib/keep-file';
 import css from './board.module.css';
@@ -94,12 +94,16 @@ export function Talk({ said, onSay, busy, label, empty, onTake }: { said: Said[]
 
 const next = (c: Commission) => (c.disputed ? 'Disagreement open' : c.role === 'poster' && c.asks.length ? `${many(c.asks.length, 'person', 'people')} asked` : c.status === 'claimed' ? `${c.role === 'worker' ? 'You are' : `${c.worker} is`} on it` : c.status === 'in_review' ? 'Work handed in' : c.status === 'finished' ? `Done by ${c.role === 'worker' ? 'you' : c.worker}` : c.asked ? 'You asked to do it' : c.pick === 'ask' ? 'Poster chooses' : null);
 /** A printed card on the board. It drops into place when the work has just moved. */
+const SEEN = new Map<string, string>();
 export function Card({ c, on, onOpen }: { c: Commission; on: boolean; onOpen: () => void }) {
-  const was = useRef(c.status), [moved, setMoved] = useState(false);
-  useEffect(() => { if (was.current === c.status) return; was.current = c.status; setMoved(true); const t = setTimeout(() => setMoved(false), 700); return () => clearTimeout(t); }, [c.status]);
+  // A card is rebuilt when it changes column, so where it was last seen is kept outside it.
+  const [moved, setMoved] = useState(() => (SEEN.has(c.id) ? SEEN.get(c.id) !== c.status : c.role === 'poster' && Date.now() - Date.parse(c.createdAt) < 15_000));
+  useEffect(() => { if (SEEN.has(c.id) && SEEN.get(c.id) !== c.status) setMoved(true); SEEN.set(c.id, c.status); }, [c.id, c.status]);
+  const spot = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (!moved) return; if (window.innerWidth > 900) spot.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); const t = setTimeout(() => setMoved(false), 1500); return () => clearTimeout(t); }, [moved]);
   const word = next(c);
   return (
-    <li className={css.card} data-kind={c.kind} data-moved={moved || undefined}>
+    <li ref={spot} className={css.card} data-kind={c.kind} data-moved={moved || undefined} style={{ '--hang': `${([...c.id].reduce((n, x) => (n * 31 + x.charCodeAt(0)) % 997, 7) % 13 - 6) / 10}deg` } as CSSProperties}>
       <button type="button" aria-pressed={on} onClick={onOpen}>
         <span className={css.tab}>{c.kindName}{c.seenBy === 'invited' && ', invited only'}</span>
         <strong>{c.title}</strong>

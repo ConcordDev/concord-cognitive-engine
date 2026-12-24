@@ -11,7 +11,7 @@ type Handler = (ctx: unknown, artifact: unknown, params: unknown) => unknown;
 const actions = vi.hoisted(() => new Map<string, unknown>());
 const net = vi.hoisted(() => ({ down: false }));
 vi.mock('../../server/lib/ssrf-guard.js', () => ({ validateSafeFetchUrl: async (url: string) => ({ ok: true, url: new URL(url) }), fetchWithPinnedIp: async () => { throw new Error('this test must not reach the network'); } }));
-vi.mock('../../server/lib/email-service.js', () => ({ sendEmail: async () => ({ ok: false }) }));
+vi.mock('../../server/lib/email-service.js', () => ({ sendEmail: async () => ({ ok: false }), emailConfigured: () => false }));
 vi.mock('next/font/google', () => { const f = () => ({ variable: 'f' }); return { Reddit_Sans: f, Cousine: f }; });
 vi.mock('@/lib/api/client', () => ({
   lensRun: vi.fn(async (d: string, n: string, i?: unknown) => {

@@ -14,7 +14,7 @@ import ChartRoom from './cabinet/ChartRoom';
 import HoldingsRoom from './cabinet/HoldingsRoom';
 import WalletsRoom from './cabinet/WalletsRoom';
 import { cabinetFonts } from './cabinet/fonts';
-import { many, run, type Act, type CabinetData, type Go, type Room } from './cabinet/kit';
+import { many, run, useLamp, type Act, type CabinetData, type Go, type Room } from './cabinet/kit';
 import css from './cabinet/cabinet.module.css';
 
 export type { Room } from './cabinet/kit';
@@ -31,7 +31,7 @@ export default function CoinCabinet({ room = 'holdings', onRoomChange }: { room?
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [coin, setCoin] = useState<string | null>(null);
-  const turn = useRef(0), working = useRef(false);
+  const lamp = useLamp(), turn = useRef(0), working = useRef(false);
 
   const load = useCallback(async () => {
     const mine = ++turn.current;
@@ -65,7 +65,7 @@ export default function CoinCabinet({ room = 'holdings', onRoomChange }: { room?
   const saveAll = () => saveFile('coins.csv', [['coin', 'ticker', 'amount', 'paid', 'date', 'network', 'note', 'price now', 'worth now'], ...w.coins.flatMap((c) => c.lots.map((l) => [c.name, c.ticker, l.qty, l.paid, l.date, l.networkName, [l.from, l.note].filter(Boolean).join(', '), c.price?.usd, c.price ? Math.round(l.qty * c.price.usd * 100) / 100 : null]))]);
 
   return (
-    <div className={`${css.cabinet} ${cabinetFonts}`} aria-busy={busy}>
+    <div ref={lamp} className={`${css.cabinet} ${cabinetFonts}`} aria-busy={busy}>
       <header className={css.head}>
         <nav aria-label="Cabinet drawers">{ROOMS.map(([id, word]) => <button key={id} type="button" aria-current={room === id ? 'page' : undefined} onClick={() => go(id)}><span>{word}</span></button>)}</nav>
         {w.next && w.next.room !== room && <button type="button" className={css.todo} onClick={() => go(w.next!.room)}>{w.next.label}</button>}

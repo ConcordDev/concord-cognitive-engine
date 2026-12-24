@@ -12,7 +12,7 @@ import { NotificationBell } from '@/components/social/NotificationBell';
 const item = (type: string, targetId: string, message: string) => ({ id: `n-${targetId}`, type, targetId, message, actorId: 'u2', actorName: 'Tom', actorAvatar: null, read: false, createdAt: new Date().toISOString() });
 beforeEach(() => {
   push.mockReset();
-  get.mockImplementation(async (url: string) => (url.endsWith('/social/notifications/count') ? { data: { count: 2 } } : url.endsWith('/social/notifications') ? { data: { notifications: [item('commission', 'com 1', 'picked up “Poster”.'), item('comment', 'dtu-9', 'commented on your post')] } } : { data: { unread: 0, notifications: [] } }));
+  get.mockImplementation(async (url: string) => (url.endsWith('/social/notifications/count') ? { data: { count: 2 } } : url.endsWith('/social/notifications') ? { data: { notifications: [item('commission', 'com 1', 'picked up “Poster”.'), item('envelope', 'e1', 'asked you to be a keeper of their envelope.'), item('comment', 'dtu-9', 'commented on your post')] } } : { data: { unread: 0, notifications: [] } }));
 });
 const open = async () => {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><NotificationBell userId="u1" /></QueryClientProvider>);
@@ -24,6 +24,11 @@ describe('the notification bell', () => {
     await open();
     fireEvent.click(await screen.findByText(/picked up “Poster”/));
     await waitFor(() => expect(push).toHaveBeenCalledWith('/lenses/bounties?commission=com%201'));
+  });
+  it('opens Death Insurance for an envelope', async () => {
+    await open();
+    fireEvent.click(await screen.findByText(/asked you to be a keeper/));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/lenses/death-insurance'));
   });
   it('still opens everything else where it did', async () => {
     await open();
