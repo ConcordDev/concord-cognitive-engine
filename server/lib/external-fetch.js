@@ -72,7 +72,7 @@ export async function fetchJsonWithTimeout(url, opts = {}, timeoutMs = DEFAULT_T
     const { fetchImpl, ...init } = opts || {};
     const r = await fetchPublicUrl(
       url,
-      { ...init, signal: ctrl.signal },
+      { timeoutMs, ...init, signal: ctrl.signal }, // the guard's own 15 s default would cut a longer wait short
       fetchImpl ? { fetchImpl } : {}
     );
     if (!r.ok) throw new Error(`HTTP ${r.status}`);

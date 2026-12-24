@@ -2,6 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { attachWorldRenderers } from '@/lib/world-lens/attach-world-renderers';
 
+// Loading a model file fails in jsdom, and the warning about it arrives after the
+// test has ended, which can crash the whole run ("Closing rpc while onUserConsoleLog
+// was pending"). A missing model is what the renderers get either way.
+vi.mock('@/lib/world-lens/asset-loader', async (original) => ({
+  ...(await original<typeof import('@/lib/world-lens/asset-loader')>()),
+  loadAsset: vi.fn(async () => null),
+  instanceFromCache: vi.fn(async () => null),
+}));
+
 // WS2 — the single mount point that takes the four already-tested renderer libs
 // live. This test pins the contract ConcordiaScene relies on: one update/dispose
 // handle, defensive against per-renderer throws, no network in a headless test.

@@ -127,6 +127,7 @@ test("an approval for args A does not approve args B on a high-risk step", () =>
   const approvals = [{ scope: "step", stepId: "stp_1", tool: "t", argsHash: argsHashOf({ a: 1 }) }];
   assert.equal(needsConfirm({ step, call: { tool: "t", args: { a: 1 } }, spec, approvals }).needed, false);
   assert.equal(needsConfirm({ step, call: { tool: "t", args: { a: 2 } }, spec, approvals }).needed, true);
+  assert.equal(needsConfirm({ step, call: { tool: "different", args: { a: 1 } }, spec, approvals }).needed, true);
 });
 
 test("the card has no tool id and no token field", () => {

@@ -6,6 +6,7 @@ import { cockpitFlag } from "./flags.js";
 import { tablesReady, findWaitingRun, listRunsForUser, listSteps } from "./run-store.js";
 import { planRun } from "./planner.js";
 import { stepLabel } from "./events.js";
+import { conversionPair } from "../chat/compute-si.js";
 
 export const REJECT_WORDS = Object.freeze(["no", "nope", "cancel", "stop", "don't", "dont", "no thanks"]);
 export const STATUS_ASKS = Object.freeze(["what happened", "what went wrong", "why did it fail", "why did it stop", "status"]);
@@ -14,7 +15,7 @@ export const STATUS_ASKS = Object.freeze(["what happened", "what went wrong", "w
 export function runStatusText(run, steps) {
   const done = steps.filter((s) => s.status === "done").length;
   const bad = steps.filter((s) => s.status === "failed" || s.status === "skipped");
-  const head = bad.length ? `${done} of ${steps.length} steps finished.` : `All ${steps.length} steps finished.`;
+  const head = steps.length && done === steps.length ? `All ${steps.length} steps finished.` : `${done} of ${steps.length} steps finished.`;
   const lines = bad.map((s) => scrubUserFacingToolNames(`${stepLabel(s)}: ${s.errorText || (s.status === "skipped" ? "skipped" : "did not finish")}`));
   const shown = lines.slice(0, 12);
   if (lines.length > 12) shown.push(`and ${lines.length - 12} more.`);
@@ -49,7 +50,8 @@ export async function decide(message, ctx) {
     if (run) return { kind: "answer", statusText: runStatusText(run, listSteps(db, run.id)) };
   }
 
-  if (!isLongTaskAsk(msg) && !chatAgentRoute(msg, { prevRoute: ctx.prevRoute, prevReply: ctx.prevReply })) return answer;
+  const conversion = /^convert\s/i.test(norm) && conversionPair(msg);
+  if (!conversion && !isLongTaskAsk(msg) && !chatAgentRoute(msg, { prevRoute: ctx.prevRoute, prevReply: ctx.prevReply })) return answer;
 
   const plan = await (ctx.deps?.planRun || planRun)({
     db, userId, goal: msg, lensContext: ctx.lensContext || null, profile: ctx.profile, lensActions: ctx.lensActions,

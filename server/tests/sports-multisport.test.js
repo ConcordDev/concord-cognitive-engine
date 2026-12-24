@@ -55,8 +55,8 @@ beforeEach(() => {
 });
 
 describe("sports registry", () => {
-  it("lists the five sports ready for the bar, and finds a league's sport", () => {
-    assert.deepEqual(listSports().map((s) => s.id), ["football", "basketball", "baseball", "hockey", "soccer"]);
+  it("lists every sport in the bar, and finds a league's sport", () => {
+    assert.deepEqual(listSports().map((s) => s.id), ["football", "basketball", "baseball", "hockey", "soccer", "tennis", "golf"]);
     assert.equal(findLeague("nba").sport.id, "basketball");
     assert.equal(findLeague("eng.1").sport.id, "soccer");
     assert.equal(findLeague("../../evil"), null);
@@ -374,7 +374,7 @@ describe("today", () => {
 describe("signed-out visitors", () => {
   it("can read public scores and nothing personal, and the frontend's list agrees", () => {
     const open = [...SPECS].filter(([, s]) => s.guestRead).map(([n]) => n).sort();
-    assert.deepEqual(open, ["all-scores", "espn-teams", "sport-board", "sport-catalog", "sport-event", "sport-player", "sport-team"]);
+    assert.deepEqual(open, ["all-scores", "espn-teams", "pickem-board", "sport-board", "sport-catalog", "sport-event", "sport-player", "sport-ranking", "sport-season", "sport-team"]);
     const mirror = readFileSync(new URL("../../concord-frontend/lib/guest-constants.ts", import.meta.url), "utf8");
     assert.deepEqual([...mirror.matchAll(/'sports\.([a-z-]+)'/g)].map((m) => m[1]).sort(), open);
   });

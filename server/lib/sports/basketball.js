@@ -1,11 +1,5 @@
 // server/lib/sports/basketball.js — quarters (or halves), leaders, player box, plays.
-import { lineScores, num, rawSides } from "./events.js";
-
-export function periodLabel(n, regulation) {
-  if (n <= regulation) return regulation === 2 ? `${n}H` : String(n);
-  const ot = n - regulation;
-  return ot === 1 ? "OT" : `${ot}OT`;
-}
+import { compareStats, num, periodLabel, periodScores, rawSides, sideFinder } from "./events.js";
 
 function leader(c) {
   const l = (c.leaders || []).find((x) => /^points/.test(x.name))?.leaders?.[0];
@@ -14,12 +8,8 @@ function leader(c) {
 
 export function boardDetail(e, event, league) {
   const { away, home } = rawSides(e);
-  const a = lineScores(away), h = lineScores(home);
-  const count = Math.max(league.periods, a.length, h.length);
-  const pad = (row) => Array.from({ length: count }, (_, i) => row[i] ?? null);
   return {
-    periods: Array.from({ length: count }, (_, i) => periodLabel(i + 1, league.periods)),
-    away: pad(a), home: pad(h),
+    ...periodScores(e, league),
     leaders: { away: leader(away), home: leader(home) },
   };
 }
@@ -32,14 +22,10 @@ const TEAM_STATS = [
 ];
 
 export function eventDetail(raw, event, league) {
-  const sideOf = (id) => (String(id) === event.home.id ? "home" : String(id) === event.away.id ? "away" : null);
-  const teams = {};
-  for (const t of raw.boxscore?.teams || []) teams[sideOf(t.team?.id)] = t.statistics || [];
-  const stat = (side, key) => (teams[side] || []).find((s) => (key instanceof RegExp ? key.test(s.name) : s.name === key))?.displayValue ?? null;
-
+  const sideOf = sideFinder(event);
   const box = { away: null, home: null };
   for (const p of raw.boxscore?.players || []) {
-    const side = sideOf(p.team?.id), g = p.statistics?.[0];
+    const side = sideOf(p.team), g = p.statistics?.[0];
     if (!side || !g) continue;
     box[side] = {
       columns: g.labels || g.names || [],
@@ -52,14 +38,13 @@ export function eventDetail(raw, event, league) {
     };
   }
   return {
-    teamStats: TEAM_STATS.map(([key, label]) => ({ label, away: stat("away", key), home: stat("home", key) }))
-      .filter((s) => s.away != null || s.home != null),
+    teamStats: compareStats(raw, event, TEAM_STATS),
     box,
     plays: (raw.plays || []).filter((p) => p.text).map((p) => ({
       id: String(p.id), text: p.text,
       period: periodLabel(num(p.period?.number) || 1, league.periods),
       clock: p.clock?.displayValue || null,
-      side: sideOf(p.team?.id), scoring: !!p.scoringPlay,
+      side: sideOf(p.team), scoring: !!p.scoringPlay,
       away: num(p.awayScore), home: num(p.homeScore),
     })),
   };

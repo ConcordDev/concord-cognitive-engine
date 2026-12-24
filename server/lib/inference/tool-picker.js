@@ -1,9 +1,51 @@
 // server/lib/inference/tool-picker.js
 // Selects the most relevant tools from the full lens toolset for a given intent.
 // Uses embedding cosine similarity when embeddings are available; falls back to
-// returning the full set (or a random sample) when embeddings are disabled.
+// deterministic keyword ranking when embeddings are disabled.
 
 const EMBEDDINGS_ENABLED = process.env.EMBEDDINGS_ENABLED !== "false" && process.env.ENABLE_EMBEDDINGS !== "false";
+
+const descriptions = new Map();
+
+// Cache only public tool descriptions. Cold starts warm the index gradually;
+// an unavailable model must not hold up lexical routing.
+export async function semanticCandidates(goal, tools, embedder) {
+  if (!goal || !tools.length || (!embedder && !EMBEDDINGS_ENABLED)) return [];
+  let timer;
+  const rank = async () => {
+    const api = embedder ? null : await import("../../embeddings.js");
+    if (api && !api.isEmbeddingAvailable()) return [];
+    const encode = embedder || api.embed;
+    const query = await encode(goal, "query", { timeoutMs: 300 });
+    if (!query?.length) return [];
+    const model = api?.getEmbeddingModel();
+    const scored = [];
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < tools.length && timer) {
+        const tool = tools[cursor++];
+        const text = `${tool.name}: ${tool.description}`;
+        const key = `${model}:${text}`;
+        let vector = api && descriptions.get(key);
+        if (!vector) {
+          vector = await encode(text, "passage", { timeoutMs: 300 });
+          if (api && vector?.length) {
+            if (descriptions.size >= 128) descriptions.delete(descriptions.keys().next().value);
+            descriptions.set(key, vector);
+          }
+        }
+        if (vector?.length) scored.push({ name: tool.name, score: cosineSimilarity(query, vector) });
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    return scored.filter((t) => t.score > 0).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+      .slice(0, 2).map((t) => t.name);
+  };
+  try {
+    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve([]), 500); });
+    return await Promise.race([rank(), timeout]);
+  } catch { return []; } finally { clearTimeout(timer); timer = null; }
+}
 
 /**
  * Cosine similarity between two float arrays.

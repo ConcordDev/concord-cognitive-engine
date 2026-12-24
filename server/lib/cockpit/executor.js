@@ -117,10 +117,15 @@ export async function runTool(a) {
       call: { tool: a.call.tool, params: a.call.args }, result: r,
     });
   } catch { /* telemetry never blocks */ }
+  // Keep the calculation fields at their original paths for $refs, but don't
+  // discard the verdict and evidence when the raw tool envelope goes away.
+  const payload = a.call.tool === "run_recipe" && r.receipt
+    ? { ...r.result, recipe: r.recipe, passed: r.passed, verified: r.verified, note: r.note, receipt: r.receipt }
+    : r.result ?? r;
   const out = {
     ok: !!r.ok,
     tool: a.call.tool,
-    result: r.ok ? (r.result ?? r) : null,
+    result: r.ok ? payload : null,
     errorClass: r.ok ? null : classifyFailure(r).class,
     error: r.ok ? null : scrubUserFacingToolNames(String(r.error || r.reason || "failed")),
     retryHint: r.retryHint || null,

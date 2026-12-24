@@ -35,10 +35,26 @@ vi.mock('next/font/google', () => {
     Source_Serif_4: face('Source Serif 4'),
     Instrument_Serif: face('Instrument Serif'),
     Montserrat: face('Montserrat'),
+    // Lab, The Bench (components/lab/benchFonts.ts)
+    Inter: face('Inter'),
+    // Real Estate — the Agent's Window (components/realestate/window/fonts.ts)
+    Petrona: face('Petrona'),
+    // Crypto — the Coin Cabinet (components/crypto/cabinet/fonts.ts)
+    Marcellus: face('Marcellus'),
+    Wix_Madefor_Text: face('Wix Madefor Text'),
+    // Marketing — the Campaign Board (components/marketing/board/fonts.ts)
+    Domine: face('Domine'),
+    // Accounting — the Day Book (components/accounting/book/fonts.ts)
+    Commissioner: face('Commissioner'),
+    Inconsolata: face('Inconsolata'),
+    Zilla_Slab: face('Zilla Slab'),
     // Film Studios — the Production Office (components/film-studios/office/officeFonts.ts)
     Oswald: face('Oswald'),
     Manrope: face('Manrope'),
     Cutive_Mono: face('Cutive Mono'),
+    // Insurance — the Policy Folder
+    Cousine: face('Cousine'),
+    Reddit_Sans: face('Reddit Sans'),
     // Animation — the Light Table (components/animation/table/tableFonts.ts)
     Josefin_Sans: face('Josefin Sans'),
     Figtree: face('Figtree'),
@@ -49,6 +65,10 @@ vi.mock('next/font/google', () => {
     // Education — the Reading Room (components/education/reading/readingFonts.ts)
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
+    // Carbon — the Ice Core (components/carbon/ice/iceFonts.ts)
+    Encode_Sans_Semi_Expanded: face('Encode Sans Semi Expanded'),
+    Radio_Canada: face('Radio Canada'),
+    Nanum_Gothic_Coding: face('Nanum Gothic Coding'),
     Public_Sans: face('Public Sans'),
     // Food — the Counter (components/food/counter/counterFonts.ts)
     Shrikhand: face('Shrikhand'),
@@ -65,6 +85,9 @@ vi.mock('next/font/google', () => {
     Sofia_Sans: face('Sofia Sans'),
     Sofia_Sans_Condensed: face('Sofia Sans Condensed'),
     Sofia_Sans_Extra_Condensed: face('Sofia Sans Extra Condensed'),
+    // Earth, the Flag Line (components/environment/flag/flagFonts.ts)
+    Atkinson_Hyperlegible_Next: face('Atkinson Hyperlegible Next'),
+    Atkinson_Hyperlegible_Mono: face('Atkinson Hyperlegible Mono'),
     // Sports — team pages (components/sports/app/team/teamFonts.ts)
     Graduate: face('Graduate'),
     // Board — the Cork Wall (components/board/wall/wallFonts.ts)
@@ -105,6 +128,7 @@ vi.mock('next/font/google', () => {
     // Mind — The Cairn (components/mind/cairn/cairnFonts.ts)
     Recursive: face('Recursive'),
     Inter_Tight: face('Inter Tight'),
+    Architects_Daughter: face('Architects Daughter'),
     IBM_Plex_Mono: face('IBM Plex Mono'),
     // Healthcare — the Medicine Cabinet (components/healthcare/cabinet/cabinetFonts.ts)
     IBM_Plex_Serif: face('IBM Plex Serif'),

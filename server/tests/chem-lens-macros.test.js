@@ -447,3 +447,45 @@ describe("chem — degrade-graceful (network-backed macros without network)", ()
     assert.equal(typeof r.error, "string");
   });
 });
+
+describe("chem — solutionChemistry params bridge (Bench calculators)", () => {
+  it("params.solution + operation pH computes from entered values", () => {
+    const r = call("solutionChemistry", ctxA, { operation: "pH", solution: { type: "strong-base", concentration: 0.01 } });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.pH, 12);
+    assert.equal(r.result.nature, "basic");
+  });
+  it("params path refuses missing concentration/type instead of defaulting 0.1/strong-acid", () => {
+    assert.equal(call("solutionChemistry", ctxA, { operation: "pH", solution: { type: "strong-acid" } }).ok, false);
+    assert.equal(call("solutionChemistry", ctxA, { operation: "pH", solution: { concentration: 0.01 } }).ok, false);
+    assert.equal(call("solutionChemistry", ctxA, { operation: "pH", solution: { type: "weak-acid", concentration: 0.1 } }).ok, false, "weak-acid needs pKa");
+    assert.equal(call("solutionChemistry", ctxA, { operation: "pH", solution: { type: "strong-acid", concentration: 0 } }).ok, false);
+  });
+  it("params dilute: C1V1=C2V2 from entered values; missing volume/target refused", () => {
+    const r = call("solutionChemistry", ctxA, { operation: "dilute", solution: { concentration: 1, volume: 0.05 }, targetConcentration: 0.1 });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.finalVolume, 0.5);
+    assert.equal(r.result.solventToAdd, 0.45);
+    assert.equal(r.result.dilutionFactor, 10);
+    assert.equal(call("solutionChemistry", ctxA, { operation: "dilute", solution: { concentration: 1 }, targetConcentration: 0.1 }).ok, false, "no 1 L default");
+    assert.equal(call("solutionChemistry", ctxA, { operation: "dilute", solution: { concentration: 1, volume: 0.05 } }).ok, false, "target required");
+    const r2 = call("solutionChemistry", ctxA, { operation: "dilute", solution: { concentration: 2, volume: 0.025 }, targetVolume: 0.1 });
+    assert.equal(r2.ok, true);
+    assert.equal(r2.result.finalConcentration, 0.5);
+  });
+  it("artifact.data.solution takes precedence over params.solution", () => {
+    const fn = ACTIONS.get("solutionChemistry");
+    const r = fn(ctxA, { id: null, data: { solution: { type: "strong-acid", concentration: 0.001 } } },
+      { operation: "pH", solution: { type: "strong-base", concentration: 0.01 } });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.pH, 3, "artifact values win");
+    assert.equal(r.result.type, "strong-acid");
+  });
+  it("flat {type, concentration} agent shape still computes, strictly", () => {
+    const r = call("solutionChemistry", ctxA, { type: "strong-acid", concentration: 0.001 });
+    assert.equal(r.ok, true);
+    assert.equal(r.result.pH, 3);
+    assert.equal(r.result.pOH, 11);
+    assert.equal(call("solutionChemistry", ctxA, { type: "strong-acid" }).ok, false, "no invented concentration");
+  });
+});

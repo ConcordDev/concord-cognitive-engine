@@ -63,7 +63,7 @@ describe('picking teams to follow', () => {
   it('searches every league by name, says which league each team is in, and follows the real team', async () => {
     replies['espn-teams'] = () => ({ ok: true, result: { teams: [KNICKS], failed: ['MLS'] } });
     show(<FollowPicker />);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search teams' }), { target: { value: 'Knicks' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search teams and players' }), { target: { value: 'Knicks' } });
     const row = (await screen.findByText('New York Knicks')).closest('li')!;
     expect(row).toHaveTextContent('NBA');
     expect(calls('espn-teams').at(-1)).toEqual({ q: 'knicks' });
@@ -82,7 +82,7 @@ describe('picking teams to follow', () => {
     expect(calls('espn-teams')).toEqual([{ league: 'nba', q: '' }]);
     replies['espn-teams'] = () => ({ ok: true, result: { teams: [], failed: [] } });
     fireEvent.click(screen.getByRole('button', { name: /try again|retry/i }));
-    expect(await screen.findByText(/No team called/)).toBeInTheDocument();
+    expect(await screen.findByText(/No one called/)).toBeInTheDocument();
   });
 
   it('swaps an old typed-in follow for the real team, or removes it', async () => {
@@ -137,7 +137,7 @@ describe('the older tools', () => {
 });
 
 describe('each sport’s own pages', () => {
-  it('opens a board for every sport, and a game page for the two that have one', async () => {
+  it('opens a board for every sport, and a game page for the ones that have one', async () => {
     replies['sport-board'] = replies['sport-event'] = () => ({ ok: false, error: 'ESPN isn’t answering.' });
     for (const sport of SPORTS) {
       const league = sport.leagues[0].id;
@@ -148,16 +148,16 @@ describe('each sport’s own pages', () => {
         v.unmount();
       }
     }
-    expect(SPORTS.filter((s) => s.Game).map((s) => s.id)).toEqual(['basketball', 'baseball']);
-    expect(new Set(calls('sport-board').map((c) => c.league)).size).toBe(5);
+    expect(SPORTS.filter((s) => s.Game).map((s) => s.id)).toEqual(['football', 'basketball', 'baseball', 'hockey', 'soccer', 'tennis', 'golf']);
+    expect(new Set(calls('sport-board').map((c) => c.league)).size).toBe(7);
   });
 });
 
 describe('the frame around every sports page', () => {
   it('draws each sport’s own markings, and the running track for anything else', () => {
     const drawn = (sport: string) => { const v = render(<FieldLines sport={sport} />); const html = v.container.querySelector('svg')!.innerHTML; v.unmount(); return html; };
-    const sports = ['home', 'football', 'basketball', 'baseball', 'hockey', 'soccer'].map(drawn);
-    expect(new Set(sports).size).toBe(6);
+    const sports = ['home', 'football', 'basketball', 'baseball', 'hockey', 'soccer', 'tennis', 'golf'].map(drawn);
+    expect(new Set(sports).size).toBe(8);
     expect(drawn('curling')).toBe(sports[0]);
   });
 
@@ -166,9 +166,9 @@ describe('the frame around every sports page', () => {
     render(<SportsFrame><p>the page</p></SportsFrame>);
     expect(screen.getByText('the page').closest('.scoreboard')).toHaveAttribute('data-sport', 'hockey');
     expect(screen.getByRole('link', { name: 'Hockey' })).toHaveAttribute('aria-current', 'page');
-    expect(h.commands.map((c) => c.keys)).toEqual(['0', '1', '2', '3', '4', '5']);
+    expect(h.commands.map((c) => c.keys)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
     h.commands.forEach((c) => c.action());
-    expect(h.push.mock.calls.map((c) => c[0])).toEqual(['', '/football', '/basketball', '/baseball', '/hockey', '/soccer'].map((s) => `/lenses/sports${s}`));
+    expect(h.push.mock.calls.map((c) => c[0])).toEqual(['', '/football', '/basketball', '/baseball', '/hockey', '/soccer', '/tennis', '/golf'].map((s) => `/lenses/sports${s}`));
     await act(async () => {});
   });
 

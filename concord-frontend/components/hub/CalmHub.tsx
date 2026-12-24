@@ -13,10 +13,11 @@ import { appName, resolveApps, useAppDirectory } from '@/lib/shell/app-directory
 import { useUIStore } from '@/store/ui';
 import { SessionRail, type SessionRow } from '@/components/lens/SessionRail';
 import { LensIdentityCard, LensIdentityMark } from './LensIdentityCard';
+import { SportsBall } from './SportsBall';
 import styles from './CosmicHub.module.css';
 
 const SessionDetail = dynamic(() => import('@/components/sessions/SessionDetail').then((m) => m.SessionDetail));
-const SCULPTURES = ['conkay', 'studio', 'research'];
+const SCULPTURES = ['conkay', 'sports', 'studio', 'research'];
 const PROMPTS = ['Write a song with me', 'Plan a podcast episode', 'Help me write my bio', 'Explain something simply'];
 
 interface OrbitItem { key: string; app: LensEntry; session?: SessionRow }
@@ -87,7 +88,7 @@ function Orrery({ sessions = [], refresh, error }: {
                 if (step) shift(step);
                 else open();
               }}>
-              {SCULPTURES.includes(app.id) ? (
+              {app.id === 'sports' ? <SportsBall centred={step === 0} /> : SCULPTURES.includes(app.id) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img className={styles.sculpture} alt="" draggable={false} src={`/orrery/${app.id}.webp`} />
               ) : <LensIdentityMark lens={app} size={220} className={styles.emblem} />}

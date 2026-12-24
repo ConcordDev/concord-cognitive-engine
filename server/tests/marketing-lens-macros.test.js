@@ -160,10 +160,15 @@ describe("marketing.abTestAnalysis — winner/lift/significance (exact card fiel
     });
     assert.equal(r.ok, true);
     const o = r.result;
-    assert.equal(o.winner, "Treatment");
+    // 5% of 1000 vs 7% of 1200: two-proportion z-test p≈0.051 — the old
+    // ">1000 visitors AND lift>5" heuristic called this significant; the
+    // real test does not (Campaign Board honesty fix).
+    assert.equal(o.winner, null);
+    assert.equal(o.leading, "Treatment");
     assert.equal(o.lift, 40);              // (7-5)/5×100
     assert.equal(o.totalVisitors, 2200);
-    assert.equal(o.statisticallySignificant, true); // >1000 visitors AND |lift|>5
+    assert.equal(o.statisticallySignificant, false);
+    assert.ok(o.pValue > 0.05 && o.pValue < 0.06);
     // the card maps variants[].name + conversionRate
     const byName = Object.fromEntries(o.variants.map((v) => [v.name, v.conversionRate]));
     assert.equal(byName.Control, 5);
@@ -179,7 +184,7 @@ describe("marketing.abTestAnalysis — winner/lift/significance (exact card fiel
       ],
     }).result;
     assert.equal(o.statisticallySignificant, false);
-    assert.match(o.recommendation, /Continue testing/);
+    assert.match(o.recommendation, /Not enough data/);
   });
 
   it("DEGRADE: <2 variants returns the guidance message, not a crash", () => {

@@ -27,17 +27,19 @@ async function seedUser(userId) {
 }
 
 
+const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
 describe("insurance — calc contracts (exact computed values)", () => {
-  it("coverageGap: enumerates missing coverage types from held policies", async () => {
+  it("coverageGap: lists the types with no current record; a record without dates is not counted as current", async () => {
     const r = await lensRun("insurance", "coverageGap", {
-      data: { policies: [{ type: "auto" }, { type: "home" }] },
+      data: { policies: [{ type: "auto", effectiveDate: day(-30), renewalDate: day(30) }, { type: "home", effectiveDate: day(-30), renewalDate: day(90) }, { type: "life" }] },
     });
     assert.equal(r.ok, true);
-    assert.equal(r.result.totalPolicies, 2);
-    // coverageTypes = health/auto/home/life/liability/umbrella; auto+home held
-    assert.equal(r.result.gapCount, 4);
-    assert.deepEqual(r.result.gaps.sort(), ["health", "liability", "life", "umbrella"]);
-    assert.ok(r.result.coveredTypes.includes("auto"));
+    assert.equal(r.result.totalPolicies, 3);
+    assert.equal(r.result.noCurrentRecordCount, 4);
+    assert.deepEqual([...r.result.typesWithNoCurrentRecord].sort(), ["health", "liability", "life", "umbrella"]);
+    assert.deepEqual([...r.result.recordedCurrentTypes].sort(), ["auto", "home"]);
+    assert.deepEqual(r.result.expiringSoon.map((p) => p.type), ["auto"]); // 30 days out, home is 90
   });
 
   it("commissionSummary: commission = premium × rate%, effectiveRate aggregates", async () => {
@@ -148,12 +150,14 @@ describe("insurance — policy/payment CRUD round-trips + validation (shared ctx
   let ctx;
   before(async () => { ctx = await depthCtx("insurance-crud"); });
 
-  it("policy-add → policy-list: policy reads back with derived defaults", async () => {
+  it("policy-add → policy-list: status comes from the recorded dates, never assumed", async () => {
     const add = await lensRun("insurance", "policy-add", {
       params: { carrier: "Geico", policyNumber: "G-100", kind: "auto", annualPremium: 1200, deductible: 500 },
     }, ctx);
     assert.equal(add.ok, true);
-    assert.equal(add.result.policy.status, "active");
+    assert.equal(add.result.policy.status, "dates_unrecorded");
+    const dated = await lensRun("insurance", "policy-update", { params: { id: add.result.policy.id, effectiveDate: day(-10), renewalDate: day(100) } }, ctx);
+    assert.equal(dated.result.policy.status, "active");
     assert.equal(add.result.policy.annualPremium, 1200);
     const id = add.result.policy.id;
 
@@ -186,6 +190,7 @@ describe("insurance — policy/payment CRUD round-trips + validation (shared ctx
     assert.equal(sched.ok, true);
     assert.equal(sched.result.perYear, 4);
     assert.equal(sched.result.installment, 300);   // 1200 / 4
+    assert.equal(sched.result.nextDueDate, null);  // nothing paid yet, so no date is made up
   });
 
   it("beneficiary-add → beneficiary-list: shares total to 100 ⇒ balanced", async () => {
@@ -206,7 +211,7 @@ describe("insurance — policy/payment CRUD round-trips + validation (shared ctx
       params: { carrier: "Geico", description: "fender bender", kind: "collision", claimAmount: 3000 },
     }, ctx);
     assert.equal(filed.ok, true);
-    assert.equal(filed.result.claim.status, "submitted");
+    assert.equal(filed.result.claim.status, "recorded"); // writing it down here does not file it with an insurer
     const id = filed.result.claim.id;
 
     const upd = await lensRun("insurance", "claim-update", { params: { id, status: "paid", payoutAmount: 2500 } }, ctx);

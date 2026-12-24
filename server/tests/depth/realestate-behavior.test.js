@@ -224,7 +224,7 @@ describe("realestate — CRUD round-trips + validation (shared ctx)", () => {
     assert.equal(hist.result.pricePerSqft, 200);
   });
 
-  it("preapproval-request: 28/36 DTI on lender rate + credit-tier decision (round-trip)", async () => {
+  it("preapproval-request: 28/36 estimate at the lender's rate, never a lender's decision (round-trip)", async () => {
     const lender = await lensRun("realestate", "lenders-add", { params: { name: "Acme Mortgage", loanType: "conventional", quotedRate: 7 } }, ctx);
     const lenderId = lender.result.lender.id;
     const pa = await lensRun("realestate", "preapproval-request", {
@@ -236,7 +236,10 @@ describe("realestate — CRUD round-trips + validation (shared ctx)", () => {
     assert.equal(pa.result.preapproval.maxHomePrice, 355646);
     assert.equal(pa.result.preapproval.maxMonthlyPayment, 2800);
     assert.equal(pa.result.preapproval.creditTier, "excellent"); // >= 740
-    assert.equal(pa.result.preapproval.status, "approved");        // >= 620
+    // Only a lender can approve: the record says it is an estimate and carries no decision.
+    assert.equal(pa.result.preapproval.status, "estimate_only");
+    assert.equal(pa.result.preapproval.isPreapproval, false);
+    assert.equal(pa.result.preapproval.decision, null);
 
     // round-trip: the preapproval is listed back
     const list = await lensRun("realestate", "preapprovals-list", {}, ctx);
@@ -282,7 +285,7 @@ describe("realestate — calculators + heuristics (wave 10 top-up)", () => {
     assert.equal(r.result.timeline.length, 10);
     const byName = (n) => r.result.timeline.find((m) => m.milestone === n);
     assert.equal(byName("Contract Executed").date, "2025-01-01");
-    assert.equal(byName("Contract Executed").status, "completed");
+    assert.equal(byName("Contract Executed").status, "recorded"); // the date the person gave
     assert.equal(byName("Earnest Money Due").date, "2025-01-04"); // +3
     assert.equal(byName("Home Inspection").date, "2025-01-11");   // +10
     assert.equal(byName("Closing").date, "2025-01-31");           // +30
@@ -840,14 +843,14 @@ describe("realestate — uncovered macros + compute branches (wave 10 top-up)", 
     assert.deepEqual(descPrices, [500000, 350000, 200000]);
   });
 
-  it("preapproval-request: sub-620 credit yields 'conditional' + 'fair' tier", async () => {
+  it("preapproval-request: sub-620 credit is a 'fair' tier and still only an estimate", async () => {
     const localCtx = await depthCtx("realestate-t10b-preapp");
     const lender = await lensRun("realestate", "lenders-add", { params: { name: "Mid Lender", quotedRate: 7 } }, localCtx);
     const pa = await lensRun("realestate", "preapproval-request", {
       params: { lenderId: lender.result.lender.id, annualIncome: 120000, monthlyDebts: 500, downPayment: 40000, creditScore: 600 },
     }, localCtx);
     assert.equal(pa.result.preapproval.creditTier, "fair");  // 580..669
-    assert.equal(pa.result.preapproval.status, "conditional"); // < 620 and maxLoan > 0
+    assert.equal(pa.result.preapproval.status, "estimate_only");
     // maxLoan still computes the same 28/36 numbers as a 760-score borrower
     assert.equal(pa.result.preapproval.maxLoanAmount, 315646);
   });
@@ -859,7 +862,7 @@ describe("realestate — uncovered macros + compute branches (wave 10 top-up)", 
       params: { lenderId: lender.result.lender.id, annualIncome: 120000, creditScore: 700 },
     }, localCtx);
     assert.equal(pa.result.preapproval.creditTier, "good"); // 670..739
-    assert.equal(pa.result.preapproval.status, "approved");  // >= 620
+    assert.equal(pa.result.preapproval.status, "estimate_only");
   });
 
   it("price-history-add: kind 'price_change' overwrites the listing's current price", async () => {

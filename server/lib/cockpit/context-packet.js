@@ -42,7 +42,13 @@ export async function buildContextPacket(a) {
   const deps = done.filter((s) => dependsOn.has(s.id));
   const rest = done.filter((s) => !dependsOn.has(s.id)).sort((x, y) => (y.seq || 0) - (x.seq || 0));
   const toPrior = (s) => ({ stepId: s.id, goal: s.goal, values: s.resultSummary?.values || {} });
-  const prior = [...deps, ...rest].slice(0, 6).map(toPrior).filter((p) => Object.keys(p.values).length);
+  const prior = [...deps, ...rest].map(toPrior).filter((p) => Object.keys(p.values).length).slice(0, Math.max(6, deps.length));
+  // Reconstruct from stored evidence on every resume, including steps outside
+  // the recent-value window. Never replay raw results or model instructions.
+  const memory = done.filter((s) => s.receipt?.ok && !prior.some((p) => p.stepId === s.id))
+    .map((s) => ({ id: s.id, tool: s.receipt.tool, fields: Object.keys(s.resultSummary?.values || {})
+      .filter((key) => /^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key)).slice(0, 6) }))
+    .slice(-20);
 
   // Evidence: lens first, then the user's own recalled notes. Recall is always user-scoped.
   // CKPT-18: with the flag on, an Ask run carries what its lens is and what it holds, ahead of recalled notes.
@@ -77,6 +83,7 @@ export async function buildContextPacket(a) {
     runGoal: String(a.run.goal || "").slice(0, 300),
     evidence: evidence.slice(0, 8),
     prior,
+    memory,
     constraints,
     doneWhen: describeExpects(a.step.expects),
     menu: a.menu,
@@ -87,6 +94,7 @@ export async function buildContextPacket(a) {
   // Trim to budget; never drop the menu, the step goal, doneWhen, or a depended-on prior.
   const over = () => estimateTokens("x".repeat(measure(packet))) > budget;
   while (over() && packet.evidence.length) packet.evidence.pop();
+  while (over() && packet.memory.length) packet.memory.shift();
   if (over()) packet.evidence.forEach((e) => { e.snippet = e.snippet.slice(0, 120); });
   while (over()) {
     let i = packet.prior.length - 1;
