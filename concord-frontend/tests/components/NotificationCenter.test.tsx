@@ -15,6 +15,7 @@ vi.mock('lucide-react', () => {
     return Component;
   };
   return {
+    Mail: createIcon('Mail'),
     Bell: createIcon('Bell'),
     BellOff: createIcon('BellOff'),
     Heart: createIcon('Heart'),
