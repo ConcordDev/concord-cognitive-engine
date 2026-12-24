@@ -77,10 +77,21 @@ describe('SplashScreen', () => {
     expect(screen.getByText('CONCORD')).toBeTruthy();
   });
 
-  it('shows the same brand mark as the rest of the site', () => {
+  it('shows the cut crystal the rail and the welcome page use, and its reflection', () => {
     const { container } = render(<SplashScreen visible />);
-    const mark = container.querySelector('[data-testid="splash-mark"]') as HTMLImageElement;
-    expect(mark.getAttribute('src')).toBe('/logo-cosmic.svg');
+    const mark = container.querySelector('[data-testid="splash-mark"]')!;
+    expect(mark.querySelectorAll('polygon').length).toBeGreaterThan(20);
+    expect(container.querySelector('[data-testid="splash-mirror"]')).toBeTruthy();
+    // Drawn, not downloaded, and two stones on one page never share a colour id.
+    expect(container.querySelector('img')).toBeNull();
+    const ids = [...container.querySelectorAll('[id]')].map((n) => n.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('never shows progress it does not know', () => {
+    const { container } = render(<SplashScreen visible />);
+    expect(container.querySelector('[role="progressbar"], progress')).toBeNull();
+    expect(container.textContent).not.toMatch(/%/);
   });
 
   it('renders custom tagline', () => {
