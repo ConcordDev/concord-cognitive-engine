@@ -15,6 +15,7 @@ import { economyAudit } from "../economy/audit.js";
 import { privacyExportForUser } from "../domains/privacy.js";
 import { settingsExportForUser } from "../domains/settings.js";
 import { purgeUserSocialRecords } from "../emergent/social-layer.js";
+import { forgetEnvelopes } from "./sealed-envelope.js";
 import { purgeUser as purgeUserMemory, exportMemory as exportUserMemory } from "./user-memory.js";
 
 function uid(prefix = "al") {
@@ -318,6 +319,7 @@ export function executeAccountDeletion(db, userId) {
         }
       }
     } catch (err) { console.warn('[account-lifecycle] failed to purge in-memory social records', { userId, err: err.message }); errors.push({ step: 'purge_memory_social', err }); }
+    try { stats.deleted += forgetEnvelopes(userId); } catch (err) { errors.push({ step: 'forget_envelopes', err }); }
 
     // 6. HARD-DELETE sign-in identity links (Google/Apple OAuth, `oauth_connections`).
     // Single-user-scoped, zero cross-user dependency (Finding 5 — previously not touched at all;

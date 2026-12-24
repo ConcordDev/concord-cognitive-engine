@@ -120,6 +120,7 @@ export const FNOL_TIMELINE_CAP = 200;
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { PREMIUM_EVERY, addMonths, claimItems, documentRow, dropFiles, isRealDate as isRealDateStr, policyExtras, registerFolderActions } from "../lib/insurance-folder.js";
+import { envelopeLine, registerEnvelopeActions } from "../lib/sealed-envelope.js";
 export default function registerInsuranceActions(register) {
   register = guardAnonWrites(register); // anonymous callers can read, not write (lib/lens-authz.js)
   // Legacy-convention shim: adapt canonical register(ctx, input) → the
@@ -2935,4 +2936,8 @@ export default function registerInsuranceActions(register) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // The Sealed Envelope (Death Insurance).
+  registerEnvelopeActions(register);
+  register("insurance", "record-line", (ctx, _a, p = {}) => ({ ok: true, result: { text: envelopeLine(ctx, String(p.action || ""), p.input || {}) } }));
 };

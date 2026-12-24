@@ -141,6 +141,7 @@ import { handleArchaeology, handleSubstrateDiff, handleTimeCrystalDetect } from 
 import { artifactDtuForViewer, publicArtifactRef } from "./lib/artifact-access.js";
 import { publishableDtuForCaller } from "./lib/public-lattice-access.js";
 import { lookupUserIdentity, enrichActorIdentity } from "./lib/user-identity.js";
+import { noteOwnerSeen } from "./lib/sealed-envelope.js";
 import {
   addSpoFact as _inferenceAddSpoFact,
   querySpoFacts as _inferenceQuerySpoFacts,
@@ -9114,6 +9115,7 @@ function authMiddleware(req, res, next) {
         if (user) {
           req.user = user;
           req.authMethod = "cookie";
+          noteOwnerSeen(user.id);
           // Update sliding idle timer so active sessions stay alive.
           if (decoded.jti) _SESSION_ACTIVITY.touch(decoded.jti);
           try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
@@ -9130,6 +9132,7 @@ function authMiddleware(req, res, next) {
         if (user) {
           req.user = user;
           req.authMethod = "jwt";
+          noteOwnerSeen(user.id);
           if (decoded.jti) _SESSION_ACTIVITY.touch(decoded.jti);
           try { _markActivity({ authed: true }); } catch (_e) { /* best-effort */ }
           return _sovereignGate();

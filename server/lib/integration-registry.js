@@ -373,8 +373,8 @@ export const REGISTRY = Object.freeze({
   aviation:      { tier: TIER.DEMO, paywallReason: "FAA NOTAM / SWIM feeds require commercial agreement" },
   telecommunications: { tier: TIER.DEMO, paywallReason: "FCC spectrum auctions + Telcordia data are paid" },
   automotive:    { tier: TIER.DEMO, paywallReason: "Edmunds / Kelley Blue Book are paid; OEM telematics are gated" },
-  death_insurance: { tier: TIER.DEMO, paywallReason: "actuarial mortality tables + carrier filings are paid" },
-  "death-insurance": { tier: TIER.DEMO, paywallReason: "actuarial mortality tables + carrier filings are paid" },
+  death_insurance: { tier: TIER.REAL_WORKSPACE, liveFromSubstrate: true, note: "each person’s own envelope, saved per account (server/lib/sealed-envelope.js)" },
+  "death-insurance": { tier: TIER.REAL_WORKSPACE, liveFromSubstrate: true, note: "each person’s own envelope, saved per account (server/lib/sealed-envelope.js)" },
 
   // Allow registry hits for the few additional manifest entries that surfaced
   // late and don't fit cleanly anywhere.

@@ -18,6 +18,7 @@ import {
   Filter,
   Loader2,
   Star,
+  Mail,
   Pin,
   AlertCircle,
 } from 'lucide-react';
@@ -39,7 +40,8 @@ type NotificationType =
   | 'achievement'
   | 'content_update'
   | 'reminder'
-  | 'commission';
+  | 'commission'
+  | 'envelope';
 
 type NotificationFilter = 'all' | 'unread' | NotificationType;
 
@@ -151,6 +153,12 @@ const NOTIFICATION_CONFIG: Record<
     icon: Pin,
     color: 'text-amber-300',
     bgColor: 'bg-amber-300/10',
+  },
+  // The Sealed Envelope (server/lib/sealed-envelope.js).
+  envelope: {
+    icon: Mail,
+    color: 'text-stone-200',
+    bgColor: 'bg-stone-200/10',
   },
 };
 
