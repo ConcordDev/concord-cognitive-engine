@@ -7,8 +7,8 @@
  * roll back with the server's reason if it refuses.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Plus, Repeat, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Blocks, Plus, Repeat, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showToast } from '@/components/common/Toasts';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
@@ -20,7 +20,14 @@ const NAMES = SECTION_NAMES;
 /** How long the strip waits for its sections before offering Retry. */
 export const SECTIONS_TIMEOUT_MS = 15_000;
 
-export function SongSections({ projectId, beatsPerBar, onLoop, onSections }: {
+export function SongSections({ projectId, beatsPerBar, rev = 0, planOpen = false, onPlan, onLoop, onSections, extra }: {
+  /** One more key beside Plan. */
+  extra?: ReactNode;
+  /** Changes when the sections were edited somewhere else, to load them again. */
+  rev?: number;
+  planOpen?: boolean;
+  /** Opens the arrangement sketch for this song. */
+  onPlan?: () => void;
   projectId: string;
   beatsPerBar: number;
   onLoop: (start: number, end: number) => void;
@@ -46,7 +53,7 @@ export function SongSections({ projectId, beatsPerBar, onLoop, onSections }: {
     latest.current = list;
     setSections(list);
   }, [projectId, saved]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, rev]);
   const tellSections = useRef(onSections);
   useEffect(() => { tellSections.current = onSections; });
   useEffect(() => {
@@ -122,7 +129,7 @@ export function SongSections({ projectId, beatsPerBar, onLoop, onSections }: {
       {!saved && <span className="text-[11px] text-zinc-500">Sections save with the song. Saving the new song first…</span>}
       {saved && sections === null && <span className="text-[11px] text-zinc-500">Loading sections…</span>}
       {error && <span className="text-[11px] text-red-300">{error} <button type="button" onClick={() => void load()} className="underline">Retry</button></span>}
-      {saved && sections?.length === 0 && !error && <span className="text-[11px] text-zinc-500">Mark where the verse and chorus start, then jump between them while you record.</span>}
+      {saved && sections?.length === 0 && !error && <span className="hidden text-[11px] text-zinc-500 sm:inline">Mark where the verse and chorus start, then jump between them while you record.</span>}
       {(sections || []).map((s, i, list) => (
         <span key={s.id} className={cn('group flex flex-shrink-0 items-center overflow-hidden rounded border border-white/10 bg-[var(--bo-panel)]', s.id.startsWith('pending_') && 'opacity-60', landed === s.id && 'bo-land')} data-testid="booth-section">
           <span className="h-6 w-1" style={{ background: s.colour }} />
@@ -167,6 +174,12 @@ export function SongSections({ projectId, beatsPerBar, onLoop, onSections }: {
             </button>
           ))}
         </span>
+      )}
+      {extra && <span className="ml-auto flex flex-shrink-0">{extra}</span>}
+      {saved && onPlan && (
+        <button type="button" onClick={onPlan} aria-pressed={planOpen} className={cn('bo-key flex h-6 flex-shrink-0 items-center gap-1 rounded px-2 text-[10px]', !extra && 'ml-auto')} title="Lay out the whole song in blocks: add, move and resize sections" data-testid="booth-plan-song">
+          <Blocks className="h-3 w-3" aria-hidden /> Plan
+        </button>
       )}
     </div>
   );

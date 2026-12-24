@@ -11,6 +11,7 @@ import { normalizeProject, snapshotForSave, snapshotHash } from './project';
 import { encodeWav, decodeWav } from './wav';
 import type { PcmAudio } from './render';
 import { renderStockSound, stockSound } from './stock-sounds';
+import { effectAudio, effectIdOf } from './sounds/effects';
 
 /** `waiting`: the server is busy or unreachable; the work is kept on this device and the save retries later. */
 export type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'waiting' | 'error';
@@ -82,11 +83,22 @@ export function saveBackoffMs(failures: number, retryAfterS?: number): number {
 }
 
 /**
- * A stock sound is rebuilt the same way on any device (seeded synthesis), so
- * it never needs a server copy. Only when the id is still in the library.
+ * A stock sound is rebuilt the same way on any device (seeded synthesis), and
+ * a library effect is fetched again from the site, so neither needs a server
+ * copy of its own.
  */
 export function isRebuildableStock(a: AudioAssetMeta): boolean {
-  return !!a.stockId && !!stockSound(a.stockId);
+  return !!a.stockId && (!!stockSound(a.stockId) || !!effectIdOf(a.stockId));
+}
+
+/** The sound itself, ready to own: callers may change it. */
+async function rebuildStock(stockId: string, sampleRate: number): Promise<PcmAudio | null> {
+  const effect = effectIdOf(stockId);
+  const r = effect
+    ? await effectAudio(new OfflineAudioContext(1, 1, sampleRate), effect).catch(() => null)
+    : renderStockSound(stockId, sampleRate);
+  // Copy: both libraries share what they return, and clip edits must not change it.
+  return r ? { channels: r.channels.map((c) => c.slice()), sampleRate: r.sampleRate } : null;
 }
 
 export function journalKey(projectId: string): string {
@@ -350,10 +362,9 @@ export async function resolveAudio(project: DAWProject, transport: StudioTranspo
       if (s) { audio.set(a.id, { channels: s.channelData, sampleRate: s.sampleRate }); continue; }
     } catch { /* fall through */ }
     if (isRebuildableStock(a)) {
-      const r = renderStockSound(a.stockId!, a.sampleRate || 48000);
+      const r = await rebuildStock(a.stockId!, a.sampleRate || 48000);
       if (r) {
-        // Copy: the render cache is shared and clip edits must not change it.
-        const channels = r.channels.map((c) => c.slice());
+        const { channels } = r;
         audio.set(a.id, { channels, sampleRate: r.sampleRate });
         try { await local.putAudio({ id: a.id, projectId: project.id, name: a.name, sampleRate: r.sampleRate, channelData: channels, createdAt: Date.now() }); } catch { /* cache only */ }
         continue;

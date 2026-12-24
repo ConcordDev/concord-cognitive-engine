@@ -2,7 +2,7 @@
  * Split a finished song into stems and lay them out under it.
  *
  * The server does the splitting (studio.stems-split → engines/concord-stems,
- * Spleeter): it reads the song's stored WAV and writes one new audio file per
+ * Demucs, or Spleeter where Demucs isn't installed): it reads the song's stored WAV and writes one new audio file per
  * stem into the same project. This module is the client half: the lens calls,
  * the wait, and `applyStems`, which turns the stems into tracks that play
  * exactly the part of the file the original clip plays, so they line up with
@@ -29,6 +29,11 @@ export interface StemJob {
   jobId: string;
   state: 'queued' | 'running' | 'done' | 'failed';
   queuePosition?: number;
+  /** What a running job is doing, and how far through it is (0 to 1). */
+  stage?: 'splitting' | 'reading';
+  progress?: number;
+  /** Whether the song was also read for tempo, key, sections, chords and notes. */
+  breakdown?: boolean;
   stems?: ServerStem[];
   reason?: string;
   detail?: string;
@@ -64,6 +69,16 @@ export function stemErrorMessage(reason: string | undefined, detail?: string | n
     default: return 'The split didn\'t work this time.';
   }
 }
+
+/** What a job is doing right now, in words. */
+export function stemJobLabel(j: StemJob): string {
+  if (j.state !== 'running') return j.queuePosition ? `Waiting for ${j.queuePosition} other song${j.queuePosition === 1 ? '' : 's'}` : 'Starting the split';
+  const pct = j.progress ? ` ${Math.round(j.progress * 100)}%` : '';
+  return j.stage === 'reading' ? `Reading beat, key and chords${pct}` : `Pulling the parts apart${pct}`;
+}
+
+/** How far the whole job is, 0 to 1. Splitting is most of the work; reading comes after. */
+export const stemJobFraction = (j: StemJob): number => (j.state !== 'running' ? 0 : j.stage === 'reading' ? 0.85 + 0.12 * (j.progress || 0) : 0.85 * (j.progress || 0));
 
 async function stemsCall(action: string, input: Record<string, unknown>): Promise<StemJob> {
   const r = await lensRun<{ job: StemJob }>('studio', action, input);

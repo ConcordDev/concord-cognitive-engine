@@ -65,7 +65,12 @@ export function StudioApp() {
     <Opener
       opening={opening}
       onOpenProject={(id) => void openProject(id)}
-      onNew={(p) => { void getStudioEngine().resume(); setOpen({ project: p, rev: 0, key: Date.now() }); }}
+      onNew={(p, audio) => {
+        const engine = getStudioEngine();
+        void engine.resume();
+        audio.forEach((a, id) => engine.setAudio(id, a));
+        setOpen({ project: p, rev: 0, key: Date.now() });
+      }}
       onBreakdown={(file) => {
         void getStudioEngine().resume();
         const p = buildTemplate('empty');

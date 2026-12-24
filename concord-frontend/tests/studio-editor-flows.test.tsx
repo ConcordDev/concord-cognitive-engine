@@ -131,6 +131,7 @@ vi.mock('@/components/studio/daw/AudioClipPane', () => ({ AudioClipPane: stub('A
 vi.mock('@/components/studio/daw/PublishDialog', () => ({ PublishDialog: stub('PublishDialog') }));
 vi.mock('@/components/studio/CollabPanel', () => ({ CollabPanel: stub('CollabPanel') }));
 vi.mock('@/components/studio/StudioKeepMenu', () => ({ StudioKeepMenu: stub('StudioKeepMenu') }));
+vi.mock('@/components/studio/ArrangementSketch', () => ({ ArrangementSketch: stub('ArrangementSketch') }));
 vi.mock('@/components/studio/booth/SongSections', () => ({ SongSections: stub('SongSections') }));
 vi.mock('@/components/studio/booth/LyricsPad', () => ({ LyricsPad: stub('LyricsPad') }));
 vi.mock('@/components/studio/booth/Tuner', () => ({ Tuner: stub('Tuner') }));
@@ -504,6 +505,34 @@ describe('Keyboard', () => {
 });
 
 describe('Drops, imports and stock sounds', () => {
+  it('plans the song from the Write room, and a saved change refreshes the sections', () => {
+    window.history.replaceState(null, '', '/lenses/studio?room=write');
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+    expect(P('ArrangementSketch')).toBeUndefined();
+    act(() => P('SongSections').onPlan());
+    expect(screen.getByTestId('studio-arrangement-sketch')).toBeTruthy();
+    expect(P('ArrangementSketch')).toMatchObject({ projectId: 'proj_1', hostPicksProject: true, pins: false });
+    const before = P('SongSections').rev;
+    act(() => P('ArrangementSketch').onChanged());
+    expect(P('SongSections').rev).toBe(before + 1);
+    act(() => P('SongSections').onPlan());
+    expect(screen.queryByTestId('studio-arrangement-sketch')).toBeNull();
+  });
+
+  it('puts library effects, parts and whole styles in the song', async () => {
+    window.history.replaceState(null, '', '/lenses/studio?room=produce');
+    render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
+    act(() => P('BrowserPanel').onAddPart('trap:bass'));
+    expect(current().tracks.at(-1).clips[0].midiNotes.length).toBeGreaterThan(3);
+    expect(current().bpm).toBe(142); // an empty song takes the part's tempo
+    const n = current().tracks.length;
+    act(() => P('BrowserPanel').onAddSet('house'));
+    expect(current().tracks.length).toBe(n + 5);
+    expect(current().bpm).toBe(142); // and then keeps its own
+    await act(async () => { P('ArrangeView').onDropItem(null, 4, JSON.stringify({ type: 'part', partId: 'rock:drums' })); });
+    expect(current().tracks.at(-1).instrumentId).toBe('drums:kit-rock');
+  });
+
   it('handles browser drops of instruments, library items and stock sounds', async () => {
     const ok = { ok: true, status: 200, blob: async () => new Blob([new Uint8Array(8)], { type: 'application/octet-stream' }) } as unknown as Response;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok);
@@ -525,9 +554,11 @@ describe('Drops, imports and stock sounds', () => {
     if (stockId) {
       await drop(JSON.stringify({ type: 'stock', stockId }), null);
       await drop(JSON.stringify({ type: 'stock', stockId }), null);
-      await act(async () => { await P('BrowserPanel').onPreviewStock(stockId); });
-      h.src.onended?.();
-      await act(async () => { await P('BrowserPanel').onPreviewStock(null); });
+      await act(async () => { P('BrowserPanel').onPreview({ kind: 'stock', id: stockId }); });
+      expect(P('BrowserPanel').preview).toEqual({ key: `stock:${stockId}`, loading: false });
+      act(() => h.src.onended?.());
+      expect(P('BrowserPanel').preview).toBeNull();
+      await act(async () => { P('BrowserPanel').onPreview(null); });
       await act(async () => { await P('BrowserPanel').onPlaceStock(stockId, null, 0); });
     }
     fetchSpy.mockRestore();

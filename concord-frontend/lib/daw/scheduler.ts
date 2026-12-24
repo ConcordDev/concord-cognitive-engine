@@ -59,6 +59,8 @@ export interface AudioEvent {
   fadeInSec?: number;
   fadeOutSec?: number;
   fadeShape?: 'linear' | 'equalPower';
+  /** The file repeats without a gap for as long as the clip lasts. */
+  seamless?: boolean;
 }
 
 export interface ClickEvent {
@@ -174,6 +176,7 @@ function collectClip(
           rateSecPerBeat: variable ? 60 / rateBpm : undefined,
           gainDb: clip.gain || 0,
           fadeShape: clip.fadeShape === 'equalPower' ? 'equalPower' : undefined,
+          ...(clip.seamless ? { seamless: true } : {}),
         });
       } else if (opts.catchUp && playStart < from && iterEnd > from) {
         const elapsed = variable && tempo ? secondsBetween(tempo, base, from) : (from - playStart) * secPerBeat;
@@ -185,6 +188,7 @@ function collectClip(
           rateSecPerBeat: variable ? 60 / rateBpm : undefined,
           gainDb: clip.gain || 0,
           fadeShape: clip.fadeShape === 'equalPower' ? 'equalPower' : undefined,
+          ...(clip.seamless ? { seamless: true } : {}),
         });
       }
       continue;
@@ -289,7 +293,7 @@ export function collectEvents(from: number, to: number, src: CollectSource, opts
             }
             continue;
           }
-          const loopLen = clip.looped && clip.loopLength > 0 ? clip.loopLength : clip.lengthBeats;
+          const loopLen = clip.looped && !clip.seamless && clip.loopLength > 0 ? clip.loopLength : clip.lengthBeats;
           collectClip(track, clip, clip.startBeat, clip.startBeat + clip.lengthBeats, loopLen, f, to, src.bpm, tempo, opts, out, src);
         }
       }

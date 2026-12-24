@@ -18,6 +18,8 @@ import { beatsPerBar, bpmAt, isConstantTempo, projectTempoPoints, renderClickTra
 import { preparePitchExportAsync } from './dsp/pitch/settings';
 import { applyBufferOverrides, bakePitchEdits } from './dsp/pitch/editor';
 import { bakeClipPlayback } from './clip-edit';
+import { soundStore } from './sounds/bank';
+import { prepareNotes, preparePads, recordedNames } from './sounds/prepare';
 
 export interface PcmAudio {
   channels: Float32Array[];
@@ -102,12 +104,23 @@ export async function renderProject(project: DAWProject, audio: Map<string, PcmA
     swing: song.transport.swing || 0,
     drumPatterns: song.drumPatterns,
   }, { catchUp: true });
+  // Recorded instruments load before anything is scheduled, so no note is missing from the file.
+  try {
+    await prepareNotes(ctx, soundStore(), song, events.flatMap((ev) => (ev.kind === 'note' ? [ev] : [])));
+    await preparePads(ctx, song);
+  } catch (e) {
+    throwIfAborted(opts.signal);
+    throw new Error(`Could not load ${recordedNames(song).join(' or ') || 'a sound on your drum pads'}. Check your connection and export again.`, { cause: e });
+  }
+  throwIfAborted(opts.signal);
+  const cues: Array<[time: number, place: () => void]> = [];
   for (const ev of events) {
     if (ev.kind === 'click') continue;
     const t = constant ? (ev.beat - start) * spb : secondsBetween(map, start, ev.beat);
     const evSpb = constant ? spb : 60 / bpmAt(map, ev.beat);
-    graph.schedule(ev, t, evSpb);
+    cues.push([t, () => graph.schedule(ev, t, evSpb)]);
   }
+  scheduleAsItGoes(ctx, cues, span + tail, opts.signal);
   const rendered = await ctx.startRendering();
   let channels = Array.from({ length: rendered.numberOfChannels }, (_, i) => new Float32Array(rendered.getChannelData(i)));
   if (opts.includeClicks) {
@@ -120,6 +133,30 @@ export async function renderProject(project: DAWProject, audio: Map<string, PcmA
     });
   }
   return { channels: trimTail(channels, opts.keepSpan ? Math.ceil(span * sampleRate) : 0), sampleRate };
+}
+
+const WINDOW_SEC = 4;
+const AHEAD_SEC = 1;
+
+/**
+ * Hand the renderer its notes a few seconds at a time. Given a whole song at
+ * once it mixes every future note on every step, so a song twice as long took
+ * four times as long. Browsers that can't pause an offline render get it all
+ * up front, as before; the audio is the same either way.
+ */
+function scheduleAsItGoes(ctx: OfflineAudioContext, cues: Array<[time: number, place: () => void]>, seconds: number, signal?: AbortSignal): void {
+  cues.sort((a, b) => a[0] - b[0]);
+  let next = 0;
+  const placeUntil = (t: number) => { while (next < cues.length && cues[next][0] < t) cues[next++][1](); };
+  if (typeof ctx.suspend !== 'function' || typeof ctx.resume !== 'function' || seconds <= WINDOW_SEC * 2) { placeUntil(Infinity); return; }
+  placeUntil(WINDOW_SEC + AHEAD_SEC);
+  for (let at = WINDOW_SEC; at < seconds; at += WINDOW_SEC) {
+    void ctx.suspend(at).then(() => {
+      // Cancelled: stop adding notes and let the rest run out as silence.
+      if (!signal?.aborted) placeUntil(at + WINDOW_SEC + AHEAD_SEC);
+      return ctx.resume();
+    }).catch(() => placeUntil(Infinity));
+  }
 }
 
 /**

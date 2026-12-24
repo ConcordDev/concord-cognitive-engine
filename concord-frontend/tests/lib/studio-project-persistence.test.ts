@@ -211,10 +211,10 @@ describe('MIDI file import', () => {
 });
 
 describe('templates', () => {
-  it('ships a demo plus music-only templates (no podcast)', () => {
+  it('ships a demo and sessions for music, film, voice and games', () => {
     const ids = STUDIO_TEMPLATES.map((t) => t.id);
     expect(ids).toEqual(expect.arrayContaining(['demo', 'beat', 'vocal', 'songwriter']));
-    expect(STUDIO_TEMPLATES.some((t) => /podcast/i.test(t.name + t.description))).toBe(false);
+    expect(new Set(STUDIO_TEMPLATES.map((t) => t.group))).toEqual(new Set(['music', 'screen', 'voice', 'games', 'blank']));
     const demo = buildTemplate('demo');
     expect(demo.tracks.reduce((n, t) => n + t.clips.length, 0)).toBeGreaterThan(4);
     expect(createTrack('drums', 0).instrumentId).toBe('drums:808');

@@ -28,7 +28,11 @@ import { LiveLoudness } from './dsp/live-loudness';
 import { playSlice, samplerAssetId, sliceForNote } from './sampler';
 import { padFor, padIsNeutral, padOutput, playPadSample, voiceShape } from './drum-pads';
 import { renderStockSound } from './stock-sounds';
+import { effectIdOf, effectNow } from './sounds/effects';
 import { dispatchControl } from './beat-tools';
+import { soundStore, type SoundStore } from './sounds/bank';
+import { recordedInstrument, recordedKit } from './sounds/recorded';
+import { cutsOf, playRecordedHit, playRecordedNote } from './sounds/voice';
 
 export interface ChannelNodes {
   input: GainNode;
@@ -64,6 +68,8 @@ export interface GraphOptions {
    * the correction and must leave this off.
    */
   pitchCompensate?: boolean;
+  /** Where recorded instruments come from. Tests pass their own. */
+  sounds?: SoundStore;
 }
 
 /**
@@ -155,6 +161,7 @@ export class ProjectGraph {
   readonly masterSpectrumAnalyser: AnalyserNode | null = null;
   readonly channels = new Map<string, ChannelNodes>();
   private opts: GraphOptions;
+  private readonly sounds: SoundStore;
   private buffers = new Map<string, AudioBuffer>();
   /** Stock one-shots used by drum pads, rendered once per graph at its own rate. */
   private stockBuffers = new Map<string, AudioBuffer | null>();
@@ -175,6 +182,7 @@ export class ProjectGraph {
   constructor(ctx: BaseAudioContext, opts: GraphOptions) {
     this.ctx = ctx;
     this.opts = opts;
+    this.sounds = opts.sounds || soundStore();
     this.masterIn = ctx.createGain();
     this.masterChain = new DeviceChain(ctx);
     this.masteringChain = new DeviceChain(ctx);
@@ -217,6 +225,10 @@ export class ProjectGraph {
 
   setBuffer(id: string, buf: AudioBuffer): void {
     this.buffers.set(id, buf);
+  }
+
+  dropBuffer(id: string): void {
+    this.buffers.delete(id);
   }
 
   hasBuffer(id: string): boolean {
@@ -490,7 +502,7 @@ export class ProjectGraph {
         g.connect(ch.input);
         dest = g;
       }
-      const v = this.startNote(track, dest, ev.pitch, ev.velocity, time, dur, project);
+      const v = this.startNote(track, dest, ev.pitch, ev.velocity, time, dur, project, ev.beat);
       if (v) {
         this.voices.add({ v, end: time + dur + 3, trackId: track.id });
         let live = this.liveVoices.get(track.id);
@@ -513,9 +525,9 @@ export class ProjectGraph {
       const level = dbToGain(ev.gainDb || 0);
       const spbFade = ev.rateSecPerBeat ?? secPerBeat;
       const rawDur = ev.durationSec ?? ev.lengthBeats * spbFade;
-      const dur = Math.max(0, Math.min(rawDur, buf.duration - ev.offsetSec));
+      const dur = Math.max(0, ev.seamless ? rawDur : Math.min(rawDur, buf.duration - ev.offsetSec));
       if (dur <= 0) return;
-      const placed = compensateProcessorDelay(time, ev.offsetSec, dur, buf.duration, this.pitchLeadSec(track), this.ctx.currentTime || 0);
+      const placed = compensateProcessorDelay(time, ev.offsetSec, dur, ev.seamless ? Infinity : buf.duration, this.pitchLeadSec(track), this.ctx.currentTime || 0);
       if (!placed) return;
       const when = placed.when;
       const playDur = placed.durationSec;
@@ -525,7 +537,8 @@ export class ProjectGraph {
       const shape = ev.fadeShape === 'equalPower' ? 'equalPower' : 'linear';
       scheduleSpanGain(g.gain, when, playDur, level, fadeIn, fadeOut, shape);
       src.connect(g).connect(ch.input);
-      src.start(when, placed.offsetSec, playDur);
+      if (ev.seamless) src.loop = true;
+      src.start(when, ev.seamless ? placed.offsetSec % buf.duration : placed.offsetSec, playDur);
       const v: Voice = { stop: (at?: number) => { try { src.stop(Math.max(at ?? 0, (this.ctx as AudioContext).currentTime || 0)); } catch { /* noop */ } } };
       this.voices.add({ v, end: when + playDur + 0.1 });
     }
@@ -571,24 +584,32 @@ export class ProjectGraph {
    * bends from the previous pitch only while that note is still sounding.
    * The 808 kit's kick drop stays inside playDrum. Sampler slices do not glide.
    */
-  private startNote(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number, dur: number, project: DAWProject): Voice | null {
+  private startNote(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number, dur: number, project: DAWProject, beat = 0): Voice | null {
     if (track.instrumentId === 'drums:sampler') {
       // A row given a stock sound plays it; other rows play their slice of the loaded sample.
-      if (padFor(track, pitch)?.sound) return this.startPad(track, dest, pitch, velocity, time);
+      if (padFor(track, pitch)?.sound) return this.startPad(track, dest, pitch, velocity, time, beat);
       const slice = sliceForNote(track.slices, pitch);
       const buf = this.sampleBuffer(track);
       return slice && buf ? playSlice(this.ctx, dest, buf, slice, velocity, time) : null;
     }
-    if (isDrumInstrument(track.instrumentId)) return this.startPad(track, dest, pitch, velocity, time);
+    if (isDrumInstrument(track.instrumentId)) return this.startPad(track, dest, pitch, velocity, time, beat);
     const prev = this.heldNote.get(track.id);
     const from = prev && time <= prev.until + 0.02 ? prev.hz : undefined;
     this.heldNote.set(track.id, { hz: midiToHz(pitch), until: time + dur });
+    const recorded = recordedInstrument(track.instrumentId);
+    if (recorded) {
+      return playRecordedNote(this.ctx, dest, this.sounds, recorded, {
+        pitch, velocity, time, dur, beat, glideFrom: from ? 69 + 12 * Math.log2(from / 440) : undefined, glideSec: track.glide, shape: track.shape,
+      });
+    }
     return playSynthNote(this.ctx, dest, trackSynthPreset(track, project.synthPresets), pitch, velocity, time, dur, from);
   }
 
   private stockBuffer(id: string): AudioBuffer | null {
     if (this.stockBuffers.has(id)) return this.stockBuffers.get(id) ?? null;
-    const r = renderStockSound(id, this.ctx.sampleRate);
+    const effect = effectIdOf(id);
+    const r = effect ? effectNow(effect, this.ctx.sampleRate) : renderStockSound(id, this.ctx.sampleRate);
+    if (effect && !r) return null; // still on its way: ask again next time
     let buf: AudioBuffer | null = null;
     if (r) {
       buf = this.ctx.createBuffer(r.channels.length, r.channels[0].length, r.sampleRate);
@@ -603,16 +624,22 @@ export class ProjectGraph {
    * 808 cuts its own tail); otherwise the kit's synthesized voice plays through
    * the pad's level and pan. A closed hat (42/44) cuts a ringing open hat (46).
    */
-  private startPad(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number): Voice | null {
+  private startPad(track: DAWTrack, dest: AudioNode, pitch: number, velocity: number, time: number, beat = 0): Voice | null {
     const pad = padFor(track, pitch);
     const kit = track.instrumentId as string;
     if (pitch === 42 || pitch === 44) this.padVoices.get(`${track.id}:46`)?.stop(time);
     const key = `${track.id}:${pitch}`;
     let voice: Voice | null;
     const buf = pad?.sound ? this.stockBuffer(pad.sound) : null;
+    const recorded = recordedKit(kit);
     if (buf) {
       this.padVoices.get(key)?.stop(time);
       voice = playPadSample(this.ctx, dest, buf, pad, velocity, time);
+    } else if (recorded) {
+      for (const cut of cutsOf(this.sounds, recorded, pitch)) this.padVoices.get(`${track.id}:${cut}`)?.stop(time);
+      const shape = voiceShape(track, pad);
+      voice = playRecordedHit(this.ctx, dest, this.sounds, recorded, { pitch, velocity, time, beat, pad, ...shape });
+      if (!voice) return null;
     } else if (padIsNeutral(pad)) {
       voice = playDrum(this.ctx, dest, kit, pitch, velocity, time, voiceShape(track, pad));
     } else {

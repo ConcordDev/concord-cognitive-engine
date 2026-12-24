@@ -9,6 +9,7 @@
 
 import { DEFAULT_SYNTH_PRESETS } from './engine';
 import type { SynthPreset } from './types';
+import { RECORDED, RECORDED_KITS } from './sounds/recorded';
 
 const base = {
   type: 'subtractive' as const,
@@ -57,10 +58,11 @@ export interface InstrumentOption {
   id: string;
   name: string;
   category: string;
-  kind: 'synth' | 'drums';
+  kind: 'synth' | 'drums' | 'recorded';
 }
 
 export const DRUM_KITS: InstrumentOption[] = [
+  ...RECORDED_KITS.map((k) => ({ id: k.id, name: k.name, category: 'drums', kind: 'drums' as const })),
   { id: 'drums:808', name: '808 Kit', category: 'drums', kind: 'drums' },
   { id: 'drums:acoustic', name: 'Studio Kit', category: 'drums', kind: 'drums' },
   { id: 'drums:sampler', name: 'Sampler', category: 'drums', kind: 'drums' },
@@ -111,6 +113,7 @@ export function trackSynthPreset(
 
 export function instrumentOptions(projectPresets?: Record<string, SynthPreset> | SynthPreset[]): InstrumentOption[] {
   return [
+    ...RECORDED.map((r) => ({ id: `rec:${r.id}`, name: r.name, category: r.family, kind: 'recorded' as const })),
     ...allSynthPresets(projectPresets).map((p) => ({ id: p.id, name: p.name, category: p.category, kind: 'synth' as const })),
     ...DRUM_KITS,
   ];

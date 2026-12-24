@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import type { DAWProject } from '@/lib/daw/types';
 import type { SaveInfo } from './useStudioProject';
 import { useBeatFrame, formatPosition } from './engine-hooks';
+import { SoundStatusChip } from './SoundStatusChip';
 import { beatsPerBar, projectTempoPoints, secondsFromBeat, TEMPO_MAX, TEMPO_MIN } from '@/lib/daw/tempo-map';
 import type { TransportState } from '@/lib/daw/playback-engine';
 import type { ClipKeyResult } from '@/lib/daw/dsp/pitch/key-detect';
@@ -141,7 +142,7 @@ export function TransportBar(p: TransportBarProps) {
     e.currentTarget.blur();
   };
   const playing = p.transport !== 'stopped';
-  const btn = 'h-8 w-8 flex items-center justify-center rounded-md transition-colors';
+  const btn = 'flex-shrink-0 h-8 w-8 flex items-center justify-center rounded-md transition-colors';
   return (
     // FIX-music-002: below lg the bar wraps into stacked rows — as one
     // fixed h-12 row its ~1,300px of controls pushed the tempo field to
@@ -157,9 +158,11 @@ export function TransportBar(p: TransportBarProps) {
         aria-label="Song title"
       />
       <SaveBadge save={p.save} onClick={p.onSaveNow} />
+      <SoundStatusChip />
+      <span className="h-0 w-full sm:hidden" aria-hidden />
       <RoomSwitch room={p.room} onRoom={p.onRoom} />
 
-      <div className="order-last flex w-full flex-wrap items-center justify-center gap-1 2xl:order-none 2xl:mx-auto 2xl:w-auto 2xl:flex-nowrap">
+      <div className="order-last flex w-full items-center gap-1 overflow-x-auto sm:flex-wrap sm:justify-center sm:overflow-visible 2xl:order-none 2xl:mx-auto 2xl:w-auto 2xl:flex-nowrap">
         <button onClick={p.onUndo} disabled={!p.canUndo} className={cn(btn, 'text-zinc-400 hover:bg-white/5 disabled:opacity-30')} title="Undo (⌘Z)" aria-label="Undo"><Undo2 className="h-4 w-4" /></button>
         <button onClick={p.onRedo} disabled={!p.canRedo} className={cn(btn, 'text-zinc-400 hover:bg-white/5 disabled:opacity-30')} title="Redo (⇧⌘Z)" aria-label="Redo"><Redo2 className="h-4 w-4" /></button>
         <div className="mx-1 h-6 w-px bg-white/10" />
@@ -204,14 +207,14 @@ export function TransportBar(p: TransportBarProps) {
       </div>
 
       <button onClick={p.onVersions} className="ml-auto flex h-8 items-center gap-1 rounded-md px-2 text-xs text-zinc-400 hover:bg-white/5 2xl:ml-0" title="Version history" aria-label="Version history"><History className="h-3.5 w-3.5" /></button>
-      <button onClick={p.onAutoMix} className="flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md bg-violet-500/15 px-2.5 text-xs text-violet-200 hover:bg-violet-500/25" title="One-click mix + master" data-testid="studio-automix">
-        <Wand2 className="h-3.5 w-3.5" /> Auto Mix
+      <button onClick={p.onAutoMix} className="flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md bg-violet-500/15 px-3 text-xs text-violet-200 hover:bg-violet-500/25 sm:px-2.5" title="One-click mix + master" aria-label="Auto Mix" data-testid="studio-automix">
+        <Wand2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Auto Mix</span>
       </button>
-      <button onClick={p.onExport} className="flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md bg-emerald-500/15 px-2.5 text-xs text-emerald-200 hover:bg-emerald-500/25" title="Render WAV, FLAC, or MP3, with stems, or save the mix to your Concord library" data-testid="studio-export">
-        <Upload className="h-3.5 w-3.5" /> Export
+      <button onClick={p.onExport} className="flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md bg-emerald-500/15 px-3 text-xs text-emerald-200 hover:bg-emerald-500/25 sm:px-2.5" aria-label="Export" title="Render WAV, FLAC, or MP3, with stems, or save the mix to your Concord library" data-testid="studio-export">
+        <Upload className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Export</span>
       </button>
-      <button onClick={p.onPublish} className="flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md bg-violet-500/15 px-2.5 text-xs text-violet-200 hover:bg-violet-500/25" title="Publish this song on the Concord marketplace" data-testid="studio-publish">
-        <Store className="h-3.5 w-3.5" /> Publish
+      <button onClick={p.onPublish} className="flex h-8 shrink-0 items-center whitespace-nowrap gap-1.5 rounded-md bg-violet-500/15 px-3 text-xs text-violet-200 hover:bg-violet-500/25 sm:px-2.5" aria-label="Publish" title="Publish this song on the Concord marketplace" data-testid="studio-publish">
+        <Store className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Publish</span>
       </button>
     </div>
   );

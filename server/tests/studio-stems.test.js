@@ -13,7 +13,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createStemService, resolveSeparator, spawnSeparator } from "../lib/studio-stems.js";
+import crypto from "node:crypto";
+import { createStemService, demucsPath, fetchDemucs, resolveSeparator, runTool, spawnSeparator } from "../lib/studio-stems.js";
 import { createAudioStore, readWavInfo } from "../lib/studio-audio-store.js";
 
 function wav({ seconds = 1, rate = 48000, channels = 2, float = true } = {}) {
@@ -216,6 +217,103 @@ describe("studio stem split", () => {
     assert.equal((await settle(svc, "u_dutch", b.job.jobId)).state, "done");
     assert.match(order[0], /proj_song/);
     assert.match(order[1], /proj_two/);
+  });
+});
+
+describe("reading the split song", () => {
+  const anatomy = { version: 1, seconds: 2, grid: { bpm: 96 }, chords: [] };
+  const service = (over = {}) => createStemService({ audioRoot: root, getState: () => state, separator: fakeSep, run: fakeRun([]), describe: async () => ({ ok: true, anatomy }), ...over });
+  const split = async (svc) => { const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" }); return settle(svc, "u_dutch", r.job.jobId); };
+
+  it("saves what was read beside the song, pointing at the new stems", async () => {
+    putSong();
+    const svc = service();
+    const job = await split(svc);
+    assert.equal(job.breakdown, true);
+    const r = svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    assert.equal(r.breakdown.grid.bpm, 96);
+    assert.equal(r.breakdown.assetId, "aud_song");
+    assert.deepEqual(r.breakdown.stems, Object.fromEntries(job.stems.map((s) => [s.stem, s.assetId])));
+  });
+
+  it("keeps it from people who aren't in the project, and refuses odd ids", async () => {
+    putSong();
+    const svc = service();
+    await split(svc);
+    assert.equal(svc.breakdown({ userId: "u_other", projectId: "proj_song", assetId: "aud_song" }).reason, "not_found");
+    assert.equal(svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "../aud_song" }).reason, "bad_id");
+    assert.equal(svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_unsplit" }).reason, "no_breakdown");
+  });
+
+  it("still hands over the stems when the song can't be read", async () => {
+    putSong();
+    const svc = service({ describe: async () => ({ ok: false, reason: "describe_failed" }) });
+    const job = await split(svc);
+    assert.deepEqual([job.state, job.stems.length, job.breakdown], ["done", 4, false]);
+  });
+
+  it("says which step it is on and how far along", async () => {
+    putSong();
+    const seen = [];
+    const svc = service({
+      run: async (sep, o) => { o.onProgress(0.5); o.onProgress(0.2); seen.push(peek()); return fakeRun([])(sep, o); },
+      describe: async (_files, o) => { o.onProgress(0.25); seen.push(peek()); return { ok: true, anatomy }; },
+    });
+    const r = await svc.start({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const peek = () => svc.status({ userId: "u_dutch", jobId: r.job.jobId }).job;
+    await settle(svc, "u_dutch", r.job.jobId);
+    assert.deepEqual(seen.map((j) => [j.stage, j.progress]), [["splitting", 0.5], ["reading", 0.25]], "progress never runs backwards");
+  });
+
+  it("falls back to the other splitter when the first can't finish", async () => {
+    putSong();
+    const tried = [];
+    const svc = service({
+      separator: () => ({ node: "node", script: "x", modelFile: "m", model: "demucs:htdemucs", fallback: fakeSep() }),
+      run: async (sep, o) => { tried.push(sep.model); return sep.node ? { ok: false, reason: "separator_failed" } : fakeRun([])(sep, o); },
+    });
+    const job = await split(svc);
+    assert.equal(job.state, "done");
+    assert.deepEqual(tried, ["demucs:htdemucs", "spleeter:4stems-16kHz"]);
+    assert.equal(job.model, "spleeter:4stems-16kHz");
+  });
+});
+
+describe("choosing and fetching the splitter", () => {
+  const env = () => ({ CONCORD_MODELS_DIR: path.join(root, "models"), CONCORD_STEMS_PYTHON: "/nowhere/python" });
+
+  it("uses Demucs only when both its model and its runtime are here", async () => {
+    assert.equal(await resolveSeparator(env(), () => true), null);
+    fs.mkdirSync(path.join(root, "models"));
+    fs.writeFileSync(demucsPath(env()), "model");
+    assert.equal((await resolveSeparator(env(), () => true)).model, "demucs:htdemucs");
+    assert.equal(await resolveSeparator(env(), () => false), null);
+  });
+
+  it("keeps a download only when its checksum matches", async () => {
+    const body = Buffer.from("a splitter model");
+    const get = async () => new Response(body);
+    const quiet = { log() {}, warn() {} };
+    const file = { name: "htdemucs.onnx", url: "https://example.test/m", bytes: body.length, sha256: crypto.createHash("sha256").update(body).digest("hex") };
+    assert.equal(await fetchDemucs({ env: env(), get, file: { ...file, sha256: "0".repeat(64) }, log: quiet }), null);
+    assert.equal(await fetchDemucs({ env: env(), get, file: { ...file, bytes: 3 }, log: quiet }), null, "bigger than pinned");
+    assert.equal(await fetchDemucs({ env: env(), get: async () => new Response("no", { status: 404 }), file, log: quiet }), null);
+    assert.deepEqual(fs.readdirSync(path.join(root, "models")), [], "nothing half-fetched is left behind");
+    const to = await fetchDemucs({ env: env(), get, file, log: quiet });
+    assert.equal(fs.readFileSync(to, "utf8"), "a splitter model");
+    assert.equal(await fetchDemucs({ env: env(), get: () => assert.fail("fetched twice"), file, log: quiet }), to);
+  });
+
+  it("reads a tool's progress and result, and reports one that dies or hangs", async () => {
+    const js = (code, more = {}) => runTool(process.execPath, ["-e", code], { env: process.env, timeoutMs: 20_000, failed: "tool_failed", ...more });
+    const seen = [];
+    const r = await js(`console.log('{"progress":0.5}\\nnoise\\n{"ok":true,"n":1}')`, { onProgress: (p) => seen.push(p) });
+    assert.deepEqual([r, seen], [{ ok: true, n: 1 }, [0.5]]);
+    const died = await js("console.error('boom');process.exit(2)");
+    assert.equal(died.reason, "tool_failed");
+    assert.match(died.detail, /boom/);
+    assert.equal((await js("setInterval(()=>{},1000)", { timeoutMs: 300 })).reason, "timeout");
+    assert.equal((await runTool("/nowhere/tool", [], { env: {}, timeoutMs: 1000, failed: "tool_failed" })).ok, false);
   });
 });
 

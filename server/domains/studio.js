@@ -1005,7 +1005,9 @@ export default function registerStudioActions(registerLensAction) {
   // The song must already be stored for the project (the studio uploads every
   // imported clip as a WAV). stems-split queues a job; stems-status reports
   // it, and when it's done lists the new audio files (one per stem) that the
-  // client then lays out as tracks. lib/studio-stems.js has the details.
+  // client then lays out as tracks. breakdown-get returns what was read out of
+  // the song on the way: tempo, bars, key, sections, chords, drum hits, notes
+  // and loops. lib/studio-stems.js has the details.
 
   registerLensAction("studio", "stems-available", async () => {
     const r = await stemService().available();
@@ -1023,6 +1025,11 @@ export default function registerStudioActions(registerLensAction) {
   registerLensAction("studio", "stems-status", (ctx, _artifact, params = {}) => {
     const r = stemService().status({ userId: studioActor(ctx), jobId: String(params.jobId || "") });
     return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
+  });
+
+  registerLensAction("studio", "breakdown-get", (ctx, _artifact, params = {}) => {
+    const r = stemService().breakdown({ userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || "") });
+    return r.ok ? { ok: true, result: { breakdown: r.breakdown } } : { ok: false, error: r.detail, reason: r.reason };
   });
 
   // ── Tracks ──

@@ -88,6 +88,8 @@ export interface DAWTrack {
   drumPads?: Record<string, KitPad>;
   /** Kit tracks: tune, length and drive for the whole kit's built-in voices. */
   kit?: KitShape;
+  /** Recorded instruments: how this track plays the sound. Left out, it plays as it was recorded. */
+  shape?: SoundShape;
   /** Recording input settings for this track. */
   recordInput?: { channelMode: 'stereo' | 'mono1' | 'mono2'; latencyMs?: number };
   /** Recorded passes. Audio assets are immutable; deleting a take does not delete the asset. */
@@ -97,6 +99,19 @@ export interface DAWTrack {
    * clips where they overlap. Flatten clears this and keeps the takes.
    */
   comp?: CompRegion[];
+}
+
+export interface SoundShape {
+  /** Seconds to fade each note in. */
+  attack?: number;
+  /** Seconds to let go. Set, it also stops notes that would ring on. */
+  release?: number;
+  /** Highest frequency let through, Hz. */
+  tone?: number;
+  /** Semitones. */
+  tune?: number;
+  /** 0..1 saturation. */
+  drive?: number;
 }
 
 export type TrackRole = 'vocal' | 'drums' | 'kick' | 'bass' | 'keys' | 'guitar' | 'synth' | 'pad' | 'fx' | 'other';
@@ -111,6 +126,8 @@ export interface DAWClip {
   offset: number; // seconds into the source
   color: string;
   looped: boolean;
+  /** Audio that repeats without a gap for the clip's whole length, whatever the tempo (rain, a crowd, room tone). */
+  seamless?: boolean;
   loopLength: number;
   fadeIn: number;
   fadeOut: number;

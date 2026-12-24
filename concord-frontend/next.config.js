@@ -112,6 +112,14 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
         ],
       },
+      {
+        // Studio's recorded sounds. The page asks for each file by its content
+        // hash (?v=), so a cached copy can never be out of date.
+        source: '/sounds/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+        ],
+      },
       // Production only: `next dev` serves /_next/static chunks under stable,
       // NON-hashed URLs, so an immutable header there pins the browser to stale
       // code across edits (Next warns about exactly this at dev startup).

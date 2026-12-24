@@ -1,0 +1,1413 @@
+{
+ "steinway": {
+  "id": "steinway",
+  "kind": "ring",
+  "player": "Steinway B grand",
+  "source": "vcsl",
+  "from": "Chordophones/Zithers/Grand Piano, Steinway B/Sus",
+  "notes": 66,
+  "lo": 22,
+  "hi": 104,
+  "layers": 3,
+  "bytes": 5920259,
+  "rev": "4c8e7ca3bc"
+ },
+ "upright": {
+  "id": "upright",
+  "kind": "ring",
+  "player": "Knight upright",
+  "source": "vcsl",
+  "from": "Chordophones/Zithers/Upright Piano, Knight/Sustains",
+  "notes": 46,
+  "lo": 21,
+  "hi": 108,
+  "layers": 2,
+  "bytes": 3262531,
+  "rev": "1bc8eb81ca"
+ },
+ "harpsichord": {
+  "id": "harpsichord",
+  "kind": "ring",
+  "player": "French double harpsichord",
+  "source": "vcsl",
+  "from": "Chordophones/Zithers/Harpsichord, French/Sustains",
+  "notes": 15,
+  "lo": 26,
+  "hi": 84,
+  "layers": 1,
+  "bytes": 857301,
+  "rev": "a20ab0ca9c"
+ },
+ "fm-piano": {
+  "id": "fm-piano",
+  "kind": "ring",
+  "player": "Yamaha TX81Z",
+  "source": "vcsl",
+  "from": "Electrophones/TX81Z/FM Piano",
+  "notes": 66,
+  "lo": 12,
+  "hi": 96,
+  "layers": 3,
+  "bytes": 2948011,
+  "rev": "fdcaeff72e"
+ },
+ "organ-full": {
+  "id": "organ-full",
+  "kind": "hold",
+  "player": "Church organ, full",
+  "source": "vcsl",
+  "from": "Aerophones/Edge-blown Aerophones/Pipe Organ/Loud",
+  "notes": 11,
+  "lo": 24,
+  "hi": 84,
+  "layers": 1,
+  "bytes": 741343,
+  "rev": "6b73ad8935"
+ },
+ "organ-soft": {
+  "id": "organ-soft",
+  "kind": "hold",
+  "player": "Church organ, soft stops",
+  "source": "vcsl",
+  "from": "Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet",
+  "notes": 11,
+  "lo": 36,
+  "hi": 96,
+  "layers": 1,
+  "bytes": 703277,
+  "rev": "42b271147f"
+ },
+ "marimba": {
+  "id": "marimba",
+  "kind": "ring",
+  "player": "Concert marimba",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Marimba",
+  "notes": 30,
+  "lo": 41,
+  "hi": 96,
+  "layers": 3,
+  "bytes": 476235,
+  "rev": "ac0c1a988c"
+ },
+ "vibraphone": {
+  "id": "vibraphone",
+  "kind": "ring",
+  "player": "Vibraphone, soft mallets",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets",
+  "notes": 22,
+  "lo": 53,
+  "hi": 88,
+  "layers": 2,
+  "bytes": 1568621,
+  "rev": "04a43edaf2"
+ },
+ "vibes-bowed": {
+  "id": "vibes-bowed",
+  "kind": "hold",
+  "player": "Vibraphone, bowed",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Vibraphone/Bowed",
+  "notes": 6,
+  "lo": 57,
+  "hi": 88,
+  "layers": 1,
+  "bytes": 423968,
+  "rev": "2507fce2d0"
+ },
+ "xylophone": {
+  "id": "xylophone",
+  "kind": "ring",
+  "player": "Xylophone",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Xylophone/Medium Mallets",
+  "notes": 16,
+  "lo": 67,
+  "hi": 108,
+  "layers": 2,
+  "bytes": 154307,
+  "rev": "747f18a43a"
+ },
+ "glockenspiel": {
+  "id": "glockenspiel",
+  "kind": "ring",
+  "player": "Glockenspiel",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Glockenspiel",
+  "notes": 18,
+  "lo": 79,
+  "hi": 108,
+  "layers": 3,
+  "bytes": 516015,
+  "rev": "c6dcfe3773"
+ },
+ "tubular-bells": {
+  "id": "tubular-bells",
+  "kind": "ring",
+  "player": "Tubular bells",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Tubular Bells 1",
+  "notes": 18,
+  "lo": 60,
+  "hi": 76,
+  "layers": 2,
+  "bytes": 1712643,
+  "rev": "b250c6f1cb"
+ },
+ "hand-chimes": {
+  "id": "hand-chimes",
+  "kind": "ring",
+  "player": "Hand chimes",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Hand Chimes",
+  "notes": 18,
+  "lo": 60,
+  "hi": 96,
+  "layers": 1,
+  "bytes": 526420,
+  "rev": "015d72dcbb"
+ },
+ "kalimba": {
+  "id": "kalimba",
+  "kind": "ring",
+  "player": "Kalimba from Tanzania",
+  "source": "vcsl",
+  "from": "Idiophones/Plucked Idiophones/Kalimba, Tanzania",
+  "notes": 22,
+  "lo": 43,
+  "hi": 92,
+  "layers": 1,
+  "bytes": 482217,
+  "rev": "02dcef329e"
+ },
+ "mbira": {
+  "id": "mbira",
+  "kind": "ring",
+  "player": "Mbira from Kenya",
+  "source": "vcsl",
+  "from": "Idiophones/Plucked Idiophones/Kalimba, Kenya",
+  "notes": 10,
+  "lo": 59,
+  "hi": 81,
+  "layers": 1,
+  "bytes": 366298,
+  "rev": "aeef88a798"
+ },
+ "balafon": {
+  "id": "balafon",
+  "kind": "ring",
+  "player": "Balafon",
+  "source": "vcsl",
+  "from": "Idiophones/Struck Idiophones/Balafon/Soft Mallet",
+  "notes": 18,
+  "lo": 61,
+  "hi": 89,
+  "layers": 3,
+  "bytes": 229606,
+  "rev": "fab7df8f49"
+ },
+ "glasses": {
+  "id": "glasses",
+  "kind": "hold",
+  "player": "Wine glasses, rubbed",
+  "source": "vcsl",
+  "from": "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow",
+  "notes": 4,
+  "lo": 75,
+  "hi": 86,
+  "layers": 1,
+  "bytes": 202681,
+  "rev": "6d6eab00f7"
+ },
+ "harp": {
+  "id": "harp",
+  "kind": "ring",
+  "player": "Concert harp",
+  "source": "vcsl",
+  "from": "Chordophones/Composite Chordophones/Concert Harp",
+  "notes": 45,
+  "lo": 28,
+  "hi": 101,
+  "layers": 2,
+  "bytes": 2574586,
+  "rev": "4bf503f858"
+ },
+ "dan-tranh": {
+  "id": "dan-tranh",
+  "kind": "ring",
+  "player": "Dan tranh, Vietnamese zither",
+  "source": "vcsl",
+  "from": "Chordophones/Zithers/Dan Tranh/Vibrato",
+  "notes": 32,
+  "lo": 47,
+  "hi": 83,
+  "layers": 2,
+  "bytes": 566142,
+  "rev": "b55536dd16"
+ },
+ "strumstick": {
+  "id": "strumstick",
+  "kind": "ring",
+  "player": "Strumstick",
+  "source": "vcsl",
+  "from": "Chordophones/Composite Chordophones/Strumstick/Finger",
+  "notes": 42,
+  "lo": 50,
+  "hi": 81,
+  "layers": 3,
+  "bytes": 1249631,
+  "rev": "cdb3fe1f58"
+ },
+ "archtop-pickup": {
+  "id": "archtop-pickup",
+  "kind": "ring",
+  "player": "Archtop guitar, pickup",
+  "source": "shinyguitar",
+  "from": "Samples/electric",
+  "notes": 102,
+  "lo": 37,
+  "hi": 84,
+  "layers": 3,
+  "bytes": 2436090,
+  "rev": "ab9f559c50"
+ },
+ "archtop-mic": {
+  "id": "archtop-mic",
+  "kind": "ring",
+  "player": "Archtop guitar, microphone",
+  "source": "shinyguitar",
+  "from": "Samples/acoustic",
+  "notes": 51,
+  "lo": 37,
+  "hi": 84,
+  "layers": 3,
+  "bytes": 1728481,
+  "rev": "49f9f161b2"
+ },
+ "electric-guitar": {
+  "id": "electric-guitar",
+  "kind": "ring",
+  "player": "Solid-body electric guitar",
+  "source": "emilyguitar",
+  "from": "notes",
+  "notes": 108,
+  "lo": 37,
+  "hi": 86,
+  "layers": 3,
+  "bytes": 2949760,
+  "rev": "4a24715398"
+ },
+ "jazz-bass": {
+  "id": "jazz-bass",
+  "kind": "ring",
+  "player": "Electric bass, roundwound",
+  "source": "growlybass",
+  "from": "sustain",
+  "notes": 84,
+  "lo": 25,
+  "hi": 63,
+  "layers": 3,
+  "bytes": 3127537,
+  "rev": "2cd222d29c"
+ },
+ "black-bass": {
+  "id": "black-bass",
+  "kind": "ring",
+  "player": "Electric bass, flatwound",
+  "source": "basses",
+  "from": "Samples/darkblack/reg",
+  "notes": 60,
+  "lo": 23,
+  "hi": 64,
+  "layers": 2,
+  "bytes": 2197141,
+  "rev": "a7dbcb6356"
+ },
+ "upright-bass": {
+  "id": "upright-bass",
+  "kind": "ring",
+  "player": "Double bass, plucked",
+  "source": "doublebass",
+  "from": "pizz",
+  "notes": 66,
+  "lo": 24,
+  "hi": 57,
+  "layers": 3,
+  "bytes": 1287662,
+  "rev": "3301e91d6c"
+ },
+ "violins": {
+  "id": "violins",
+  "kind": "hold",
+  "player": "Violin section",
+  "source": "vsco",
+  "from": "Strings/Violin Section/susVib",
+  "notes": 22,
+  "lo": 55,
+  "hi": 86,
+  "layers": 2,
+  "bytes": 1562943,
+  "rev": "435a12db0f"
+ },
+ "violas": {
+  "id": "violas",
+  "kind": "hold",
+  "player": "Viola section",
+  "source": "vsco",
+  "from": "Strings/Viola Section/susvib",
+  "notes": 26,
+  "lo": 48,
+  "hi": 86,
+  "layers": 2,
+  "bytes": 1722524,
+  "rev": "5404b2ae7c"
+ },
+ "cellos": {
+  "id": "cellos",
+  "kind": "hold",
+  "player": "Cello section",
+  "source": "vsco",
+  "from": "Strings/Cello Section/susvib",
+  "notes": 26,
+  "lo": 36,
+  "hi": 77,
+  "layers": 2,
+  "bytes": 1659623,
+  "rev": "243e955595"
+ },
+ "contrabass": {
+  "id": "contrabass",
+  "kind": "hold",
+  "player": "Contrabass, bowed",
+  "source": "vsco",
+  "from": "Strings/Solo Contrabass/SusVib",
+  "notes": 18,
+  "lo": 30,
+  "hi": 59,
+  "layers": 2,
+  "bytes": 1107941,
+  "rev": "c438aa384f"
+ },
+ "solo-violin": {
+  "id": "solo-violin",
+  "kind": "hold",
+  "player": "Solo violin",
+  "source": "vsco",
+  "from": "Strings/Solo Violin/Arco Vib",
+  "notes": 30,
+  "lo": 55,
+  "hi": 96,
+  "layers": 2,
+  "bytes": 2031863,
+  "rev": "a0f885bdc0"
+ },
+ "violins-short": {
+  "id": "violins-short",
+  "kind": "short",
+  "player": "Violins, short bow",
+  "source": "vsco",
+  "from": "Strings/Violin Section/Spic",
+  "notes": 44,
+  "lo": 55,
+  "hi": 86,
+  "layers": 2,
+  "bytes": 708758,
+  "rev": "4a4580b440"
+ },
+ "cellos-short": {
+  "id": "cellos-short",
+  "kind": "short",
+  "player": "Cellos, short bow",
+  "source": "vsco",
+  "from": "Strings/Cello Section/spic",
+  "notes": 52,
+  "lo": 36,
+  "hi": 77,
+  "layers": 2,
+  "bytes": 862796,
+  "rev": "da23c0a85e"
+ },
+ "violins-plucked": {
+  "id": "violins-plucked",
+  "kind": "short",
+  "player": "Violins, plucked",
+  "source": "vsco",
+  "from": "Strings/Violin Section/Pizz",
+  "notes": 44,
+  "lo": 55,
+  "hi": 86,
+  "layers": 2,
+  "bytes": 718383,
+  "rev": "fb30ee3b63"
+ },
+ "cellos-plucked": {
+  "id": "cellos-plucked",
+  "kind": "short",
+  "player": "Cellos, plucked",
+  "source": "vsco",
+  "from": "Strings/Cello Section/pizzT",
+  "notes": 52,
+  "lo": 36,
+  "hi": 77,
+  "layers": 2,
+  "bytes": 1160596,
+  "rev": "c50b16dcce"
+ },
+ "violins-tremolo": {
+  "id": "violins-tremolo",
+  "kind": "hold",
+  "player": "Violins, tremolo",
+  "source": "vsco",
+  "from": "Strings/Violin Section/Trem",
+  "notes": 21,
+  "lo": 55,
+  "hi": 86,
+  "layers": 2,
+  "bytes": 1519349,
+  "rev": "ab4fbccd1b"
+ },
+ "cellos-tremolo": {
+  "id": "cellos-tremolo",
+  "kind": "hold",
+  "player": "Cellos, tremolo",
+  "source": "vsco",
+  "from": "Strings/Cello Section/trem",
+  "notes": 24,
+  "lo": 36,
+  "hi": 77,
+  "layers": 2,
+  "bytes": 1612824,
+  "rev": "d9a55213fa"
+ },
+ "trumpet": {
+  "id": "trumpet",
+  "kind": "hold",
+  "player": "Trumpet",
+  "source": "vsco",
+  "from": "Brass/Trumpet/susvib",
+  "notes": 22,
+  "lo": 53,
+  "hi": 84,
+  "layers": 2,
+  "bytes": 1372472,
+  "rev": "1adc296960"
+ },
+ "trumpet-muted": {
+  "id": "trumpet-muted",
+  "kind": "hold",
+  "player": "Trumpet, harmon mute",
+  "source": "vsco",
+  "from": "Brass/Trumpet/harmonM-sus",
+  "notes": 16,
+  "lo": 58,
+  "hi": 81,
+  "layers": 2,
+  "bytes": 1129390,
+  "rev": "6790f56f09"
+ },
+ "horn": {
+  "id": "horn",
+  "kind": "hold",
+  "player": "French horn",
+  "source": "vsco",
+  "from": "Brass/F Horn/sus",
+  "notes": 27,
+  "lo": 33,
+  "hi": 77,
+  "layers": 3,
+  "bytes": 1442237,
+  "rev": "885d191abf"
+ },
+ "trombone": {
+  "id": "trombone",
+  "kind": "hold",
+  "player": "Tenor trombone",
+  "source": "vsco",
+  "from": "Brass/Tenor Trombone/sus",
+  "notes": 26,
+  "lo": 34,
+  "hi": 65,
+  "layers": 3,
+  "bytes": 1950487,
+  "rev": "55906f6939"
+ },
+ "tuba": {
+  "id": "tuba",
+  "kind": "hold",
+  "player": "Tuba",
+  "source": "vsco",
+  "from": "Brass/Tuba/sus",
+  "notes": 22,
+  "lo": 29,
+  "hi": 62,
+  "layers": 3,
+  "bytes": 1168624,
+  "rev": "2550ebebce"
+ },
+ "trumpet-short": {
+  "id": "trumpet-short",
+  "kind": "short",
+  "player": "Trumpet, short",
+  "source": "vsco",
+  "from": "Brass/Trumpet/stac",
+  "notes": 40,
+  "lo": 53,
+  "hi": 84,
+  "layers": 2,
+  "bytes": 671952,
+  "rev": "a0c6b2b0c9"
+ },
+ "horn-short": {
+  "id": "horn-short",
+  "kind": "short",
+  "player": "French horn, short",
+  "source": "vsco",
+  "from": "Brass/F Horn/stac",
+  "notes": 34,
+  "lo": 33,
+  "hi": 77,
+  "layers": 2,
+  "bytes": 611071,
+  "rev": "ee42b92519"
+ },
+ "trombone-short": {
+  "id": "trombone-short",
+  "kind": "short",
+  "player": "Trombone, short",
+  "source": "vsco",
+  "from": "Brass/Tenor Trombone/stac",
+  "notes": 28,
+  "lo": 34,
+  "hi": 65,
+  "layers": 2,
+  "bytes": 578027,
+  "rev": "156f5f6082"
+ },
+ "tuba-short": {
+  "id": "tuba-short",
+  "kind": "short",
+  "player": "Tuba, short",
+  "source": "vsco",
+  "from": "Brass/Tuba/stac",
+  "notes": 8,
+  "lo": 34,
+  "hi": 62,
+  "layers": 2,
+  "bytes": 117508,
+  "rev": "dcce747295"
+ },
+ "flute": {
+  "id": "flute",
+  "kind": "hold",
+  "player": "Flute",
+  "source": "vsco",
+  "from": "Woodwinds/Flute/susvib",
+  "notes": 10,
+  "lo": 60,
+  "hi": 96,
+  "layers": 1,
+  "bytes": 714483,
+  "rev": "891b5b0077"
+ },
+ "clarinet": {
+  "id": "clarinet",
+  "kind": "hold",
+  "player": "Clarinet",
+  "source": "vsco",
+  "from": "Woodwinds/Clarinet/susLong",
+  "notes": 22,
+  "lo": 50,
+  "hi": 90,
+  "layers": 2,
+  "bytes": 1463768,
+  "rev": "f13a946779"
+ },
+ "oboe": {
+  "id": "oboe",
+  "kind": "hold",
+  "player": "Oboe",
+  "source": "vsco",
+  "from": "Woodwinds/Oboe/Vib",
+  "notes": 18,
+  "lo": 58,
+  "hi": 89,
+  "layers": 2,
+  "bytes": 1153662,
+  "rev": "ada3216291"
+ },
+ "bassoon": {
+  "id": "bassoon",
+  "kind": "hold",
+  "player": "Bassoon",
+  "source": "vsco",
+  "from": "Woodwinds/Bassoon/vib",
+  "notes": 19,
+  "lo": 43,
+  "hi": 72,
+  "layers": 2,
+  "bytes": 1081200,
+  "rev": "fde3f3913a"
+ },
+ "tenor-sax": {
+  "id": "tenor-sax",
+  "kind": "hold",
+  "player": "Tenor saxophone",
+  "source": "vcsl",
+  "from": "Aerophones/Reed Aerophones/Tenor Saxophone/Vibrato",
+  "notes": 19,
+  "lo": 46,
+  "hi": 86,
+  "layers": 1,
+  "bytes": 1180083,
+  "rev": "7d4dba6bc5"
+ },
+ "alto-sax": {
+  "id": "alto-sax",
+  "kind": "hold",
+  "player": "Alto saxophone",
+  "source": "weresax",
+  "from": "Samples/alto",
+  "notes": 22,
+  "lo": 49,
+  "hi": 79,
+  "layers": 2,
+  "bytes": 790130,
+  "rev": "944eaff8af"
+ },
+ "recorder": {
+  "id": "recorder",
+  "kind": "hold",
+  "player": "Baroque tenor recorder",
+  "source": "vcsl",
+  "from": "Aerophones/Edge-blown Aerophones/Baroque Tenor Recorder/SusVib",
+  "notes": 11,
+  "lo": 60,
+  "hi": 83,
+  "layers": 1,
+  "bytes": 726943,
+  "rev": "ba39886e1e"
+ },
+ "ocarina": {
+  "id": "ocarina",
+  "kind": "hold",
+  "player": "Ocarina",
+  "source": "vcsl",
+  "from": "Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/SusVib",
+  "notes": 6,
+  "lo": 69,
+  "hi": 84,
+  "layers": 1,
+  "bytes": 343224,
+  "rev": "3da9b19aa2"
+ },
+ "harmonica": {
+  "id": "harmonica",
+  "kind": "hold",
+  "player": "Chromatic harmonica",
+  "source": "vcsl",
+  "from": "Aerophones/Free Aerophones/Harmonica-Hohner-Super64/Sustains/Normal",
+  "notes": 13,
+  "lo": 48,
+  "hi": 96,
+  "layers": 1,
+  "bytes": 509252,
+  "rev": "b809eefc20"
+ },
+ "kit-jazz": {
+  "id": "kit-jazz",
+  "kind": "kit",
+  "player": "Four-piece jazz kit",
+  "source": "virtuosity",
+  "notes": 49,
+  "pieces": [
+   {
+    "name": "Kick",
+    "gm": [
+     36,
+     35
+    ]
+   },
+   {
+    "name": "Snare",
+    "gm": [
+     38
+    ]
+   },
+   {
+    "name": "Rimshot",
+    "gm": [
+     40
+    ]
+   },
+   {
+    "name": "Cross stick",
+    "gm": [
+     37
+    ]
+   },
+   {
+    "name": "Closed hat",
+    "gm": [
+     42
+    ]
+   },
+   {
+    "name": "Pedal hat",
+    "gm": [
+     44
+    ]
+   },
+   {
+    "name": "Open hat",
+    "gm": [
+     46
+    ]
+   },
+   {
+    "name": "Low tom",
+    "gm": [
+     45,
+     41,
+     43,
+     47
+    ]
+   },
+   {
+    "name": "High tom",
+    "gm": [
+     50,
+     48
+    ]
+   },
+   {
+    "name": "Crash",
+    "gm": [
+     49,
+     57
+    ]
+   },
+   {
+    "name": "Ride",
+    "gm": [
+     51
+    ]
+   },
+   {
+    "name": "Ride bell",
+    "gm": [
+     53
+    ]
+   },
+   {
+    "name": "Sizzle crash",
+    "gm": [
+     59
+    ]
+   }
+  ],
+  "bytes": 3070539,
+  "rev": "c082c20070"
+ },
+ "kit-rock": {
+  "id": "kit-rock",
+  "kind": "kit",
+  "player": "Vintage kit with a 24-inch kick",
+  "source": "rusty",
+  "notes": 58,
+  "pieces": [
+   {
+    "name": "Kick",
+    "gm": [
+     36,
+     35
+    ]
+   },
+   {
+    "name": "Snare",
+    "gm": [
+     38
+    ]
+   },
+   {
+    "name": "Rimshot",
+    "gm": [
+     40
+    ]
+   },
+   {
+    "name": "Rim click",
+    "gm": [
+     37
+    ]
+   },
+   {
+    "name": "Closed hat",
+    "gm": [
+     42
+    ]
+   },
+   {
+    "name": "Pedal hat",
+    "gm": [
+     44
+    ]
+   },
+   {
+    "name": "Open hat",
+    "gm": [
+     46
+    ]
+   },
+   {
+    "name": "Floor tom",
+    "gm": [
+     41
+    ]
+   },
+   {
+    "name": "Low tom",
+    "gm": [
+     45,
+     43
+    ]
+   },
+   {
+    "name": "Mid tom",
+    "gm": [
+     47
+    ]
+   },
+   {
+    "name": "High tom",
+    "gm": [
+     50,
+     48
+    ]
+   },
+   {
+    "name": "Crash",
+    "gm": [
+     49
+    ]
+   },
+   {
+    "name": "Sizzle crash",
+    "gm": [
+     57,
+     59
+    ]
+   },
+   {
+    "name": "Ride",
+    "gm": [
+     51
+    ]
+   },
+   {
+    "name": "Ride bell",
+    "gm": [
+     53
+    ]
+   },
+   {
+    "name": "China",
+    "gm": [
+     52
+    ]
+   }
+  ],
+  "bytes": 3993300,
+  "rev": "d2addff8fc"
+ },
+ "kit-tight": {
+  "id": "kit-tight",
+  "kind": "kit",
+  "player": "Small dry kit, close mics",
+  "source": "unruly",
+  "notes": 47,
+  "pieces": [
+   {
+    "name": "Kick",
+    "gm": [
+     36,
+     35
+    ]
+   },
+   {
+    "name": "Snare",
+    "gm": [
+     38
+    ]
+   },
+   {
+    "name": "Rimshot",
+    "gm": [
+     40
+    ]
+   },
+   {
+    "name": "Side stick",
+    "gm": [
+     37
+    ]
+   },
+   {
+    "name": "Closed hat",
+    "gm": [
+     42
+    ]
+   },
+   {
+    "name": "Pedal hat",
+    "gm": [
+     44
+    ]
+   },
+   {
+    "name": "Open hat",
+    "gm": [
+     46
+    ]
+   },
+   {
+    "name": "Floor tom",
+    "gm": [
+     45,
+     41,
+     43
+    ]
+   },
+   {
+    "name": "Mid tom",
+    "gm": [
+     47
+    ]
+   },
+   {
+    "name": "High tom",
+    "gm": [
+     50,
+     48
+    ]
+   },
+   {
+    "name": "Crash",
+    "gm": [
+     49,
+     57
+    ]
+   },
+   {
+    "name": "Ride",
+    "gm": [
+     51
+    ]
+   },
+   {
+    "name": "Ride bell",
+    "gm": [
+     53
+    ]
+   }
+  ],
+  "bytes": 2872647,
+  "rev": "4f20d6b4e3"
+ },
+ "kit-dusty": {
+  "id": "kit-dusty",
+  "kind": "kit",
+  "player": "1970s-style kit through one old microphone",
+  "source": "gogodze+swirly",
+  "notes": 36,
+  "pieces": [
+   {
+    "name": "Kick",
+    "gm": [
+     36,
+     35
+    ]
+   },
+   {
+    "name": "Snare",
+    "gm": [
+     38
+    ]
+   },
+   {
+    "name": "Snare edge",
+    "gm": [
+     40
+    ]
+   },
+   {
+    "name": "Side stick",
+    "gm": [
+     37
+    ]
+   },
+   {
+    "name": "Closed hat",
+    "gm": [
+     42
+    ]
+   },
+   {
+    "name": "Pedal hat",
+    "gm": [
+     44
+    ]
+   },
+   {
+    "name": "Open hat",
+    "gm": [
+     46
+    ]
+   },
+   {
+    "name": "Low tom",
+    "gm": [
+     45,
+     41,
+     43
+    ]
+   },
+   {
+    "name": "Mid tom",
+    "gm": [
+     47
+    ]
+   },
+   {
+    "name": "High tom",
+    "gm": [
+     50,
+     48
+    ]
+   },
+   {
+    "name": "Crash",
+    "gm": [
+     49,
+     57
+    ]
+   },
+   {
+    "name": "Ride",
+    "gm": [
+     51
+    ]
+   },
+   {
+    "name": "Splash",
+    "gm": [
+     55
+    ]
+   }
+  ],
+  "bytes": 1256636,
+  "rev": "100b4cf625"
+ },
+ "kit-hands": {
+  "id": "kit-hands",
+  "kind": "kit",
+  "player": "Bongos, congas, cajon, shakers and bells",
+  "source": "virtuosity+vcsl+swirly",
+  "notes": 89,
+  "pieces": [
+   {
+    "name": "Cajon low",
+    "gm": [
+     36,
+     35
+    ]
+   },
+   {
+    "name": "Cajon slap",
+    "gm": [
+     38,
+     40
+    ]
+   },
+   {
+    "name": "Claps",
+    "gm": [
+     39
+    ]
+   },
+   {
+    "name": "Shaker down",
+    "gm": [
+     42
+    ]
+   },
+   {
+    "name": "Shaker up",
+    "gm": [
+     44
+    ]
+   },
+   {
+    "name": "Tambourine",
+    "gm": [
+     46,
+     54
+    ]
+   },
+   {
+    "name": "Tumba",
+    "gm": [
+     45,
+     64
+    ]
+   },
+   {
+    "name": "Conga",
+    "gm": [
+     50,
+     63
+    ]
+   },
+   {
+    "name": "Conga muted",
+    "gm": [
+     62
+    ]
+   },
+   {
+    "name": "High bongo",
+    "gm": [
+     60
+    ]
+   },
+   {
+    "name": "Low bongo",
+    "gm": [
+     61
+    ]
+   },
+   {
+    "name": "Djembe",
+    "gm": [
+     47
+    ]
+   },
+   {
+    "name": "Darbouka",
+    "gm": [
+     48
+    ]
+   },
+   {
+    "name": "Frame drum",
+    "gm": [
+     41,
+     43
+    ]
+   },
+   {
+    "name": "Cowbell",
+    "gm": [
+     56
+    ]
+   },
+   {
+    "name": "Claves",
+    "gm": [
+     75
+    ]
+   },
+   {
+    "name": "Woodblock",
+    "gm": [
+     76,
+     77
+    ]
+   },
+   {
+    "name": "High agogo",
+    "gm": [
+     67
+    ]
+   },
+   {
+    "name": "Low agogo",
+    "gm": [
+     68
+    ]
+   },
+   {
+    "name": "Cabasa",
+    "gm": [
+     69,
+     70
+    ]
+   },
+   {
+    "name": "Guiro short",
+    "gm": [
+     73
+    ]
+   },
+   {
+    "name": "Guiro long",
+    "gm": [
+     74
+    ]
+   },
+   {
+    "name": "Triangle",
+    "gm": [
+     81,
+     51
+    ]
+   },
+   {
+    "name": "Triangle muted",
+    "gm": [
+     80
+    ]
+   },
+   {
+    "name": "Sleigh bells",
+    "gm": [
+     83,
+     53
+    ]
+   },
+   {
+    "name": "Bell tree",
+    "gm": [
+     49,
+     57
+    ]
+   },
+   {
+    "name": "Vibraslap",
+    "gm": [
+     58
+    ]
+   }
+  ],
+  "bytes": 2796927,
+  "rev": "a6ceb5b011"
+ },
+ "kit-cinematic": {
+  "id": "kit-cinematic",
+  "kind": "kit",
+  "player": "Giant drum, orchestral bass drum, gong and metal",
+  "source": "vsco+vcsl",
+  "notes": 55,
+  "pieces": [
+   {
+    "name": "Giant drum",
+    "gm": [
+     36,
+     35
+    ]
+   },
+   {
+    "name": "Giant drum, sticks",
+    "gm": [
+     38
+    ]
+   },
+   {
+    "name": "Giant drum, hand",
+    "gm": [
+     40
+    ]
+   },
+   {
+    "name": "Orchestral bass drum",
+    "gm": [
+     41,
+     45
+    ]
+   },
+   {
+    "name": "Low tom, mallets",
+    "gm": [
+     43
+    ]
+   },
+   {
+    "name": "High tom, mallets",
+    "gm": [
+     50,
+     48
+    ]
+   },
+   {
+    "name": "Orchestral snare",
+    "gm": [
+     39
+    ]
+   },
+   {
+    "name": "Slapstick",
+    "gm": [
+     37
+    ]
+   },
+   {
+    "name": "Brake drum",
+    "gm": [
+     42
+    ]
+   },
+   {
+    "name": "Anvil",
+    "gm": [
+     46
+    ]
+   },
+   {
+    "name": "Clash cymbals",
+    "gm": [
+     49,
+     57
+    ]
+   },
+   {
+    "name": "Suspended cymbal",
+    "gm": [
+     51
+    ]
+   },
+   {
+    "name": "Gong",
+    "gm": [
+     52
+    ]
+   },
+   {
+    "name": "Slit drum low",
+    "gm": [
+     47
+    ]
+   },
+   {
+    "name": "Slit drum high",
+    "gm": [
+     54
+    ]
+   },
+   {
+    "name": "Cymbal swell",
+    "gm": [
+     55
+    ]
+   },
+   {
+    "name": "Triangle",
+    "gm": [
+     53,
+     56
+    ]
+   }
+  ],
+  "bytes": 4086638,
+  "rev": "456132b1ce"
+ }
+}

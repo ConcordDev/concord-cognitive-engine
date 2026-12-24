@@ -9,7 +9,9 @@ import {
 } from '@/lib/daw/drum-steps';
 import { DECAY_MAX, DECAY_MIN, padDecay, padFor, padGainDb, padPan, padTune, setPad } from '@/lib/daw/drum-pads';
 import { STOCK_CATEGORIES, STOCK_SOUNDS, stockSound } from '@/lib/daw/stock-sounds';
+import { EFFECT_GROUPS, effectIdOf, effectsNow, effectStockId, loadEffects, type SoundEffect } from '@/lib/daw/sounds/effects';
 import { newId } from '@/lib/daw/project';
+import { DRAG_TYPE } from './browser/rows';
 import { cn } from '@/lib/utils';
 
 const CELL = 20; // px, matches h-5 w-5
@@ -21,7 +23,15 @@ const SOUND_GROUPS = STOCK_CATEGORIES
   .map((c) => ({ label: c.label, sounds: STOCK_SOUNDS.filter((s) => s.category === c.id) }))
   .filter((g) => g.sounds.length);
 
-function SoundOptions() {
+/** The sound behind a pad id: a one-shot, or an effect once its list is here. */
+function padSound(id: string, known: SoundEffect[] | null): { id: string; name: string } | undefined {
+  const effect = effectIdOf(id);
+  if (!effect) return stockSound(id);
+  const e = known?.find((x) => x.id === effect);
+  return e && { id, name: e.name };
+}
+
+function SoundOptions({ effects }: { effects?: SoundEffect[] | null }) {
   return (
     <>
       {SOUND_GROUPS.map((g) => (
@@ -29,6 +39,11 @@ function SoundOptions() {
           {g.sounds.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </optgroup>
       ))}
+      {effects && EFFECT_GROUPS.map((g) => {
+        // Backgrounds are for the timeline; a pad wants something that ends.
+        const list = effects.filter((e) => e.group === g.id && !e.loop);
+        return list.length ? <optgroup key={g.id} label={`Effects: ${g.label.toLowerCase()}`}>{list.map((e) => <option key={e.id} value={effectStockId(e.id)}>{e.name}</option>)}</optgroup> : null;
+      })}
     </>
   );
 }
@@ -49,6 +64,9 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   const [paint, setPaint] = useState(1); // hits a click places: 1 is a plain hit, more is a roll
   const [drag, setDrag] = useState<Record<number, number> | null>(null);
   const laneRef = useRef<HTMLDivElement>(null);
+  const [effects, setEffects] = useState(effectsNow);
+  const [over, setOver] = useState<number | null>(null);
+  const wantEffects = () => { if (!effects) void loadEffects().then(setEffects, () => undefined); };
 
   /** Write the pattern, and optionally the track's pads, as one edit. */
   const write = (next: DrumPattern, pads?: DAWTrack['drumPads']) => onEdit((p) => ({
@@ -108,7 +126,7 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
 
   const pickSound = (r: number, soundId: string) => {
     const pitch = rowPitch(current.tracks[r], r);
-    const s = soundId ? stockSound(soundId) : undefined;
+    const s = soundId ? padSound(soundId, effectsNow()) : undefined;
     const was = padFor(track, pitch);
     // Tune carries over either way. A sound can't ring longer than it is, so a longer length is dropped.
     const decay = s && was?.decay && was.decay > 1 ? undefined : was?.decay;
@@ -118,13 +136,33 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
   };
 
   const addSoundRow = (soundId: string) => {
-    const s = stockSound(soundId);
+    const s = padSound(soundId, effectsNow());
     if (!s) return;
     const next = addRow(current, s.name);
     if (next.tracks.length === current.tracks.length) return;
     const at = next.tracks.length - 1;
     write(next, setPad(track.drumPads, rowPitch(next.tracks[at], at), { sound: s.id, name: s.name }));
     setRow(at);
+  };
+
+  /** A sound dragged from the library: onto a row it becomes that row's sound, below the rows it makes a new one. */
+  const dropSound = (e: React.DragEvent, r: number | null) => {
+    setOver(null);
+    const raw = e.dataTransfer.getData(DRAG_TYPE);
+    if (!raw) return;
+    e.preventDefault();
+    e.stopPropagation();
+    let data: { type?: string; stockId?: string; effectId?: string };
+    try { data = JSON.parse(raw) as typeof data; } catch { return; }
+    const id = data.type === 'stock' ? data.stockId : data.type === 'effect' && data.effectId ? effectStockId(data.effectId) : undefined;
+    if (!id) return;
+    if (r === null) addSoundRow(id); else pickSound(r, id);
+  };
+  const allowDrop = (e: React.DragEvent, r: number) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (over !== r) setOver(r);
   };
 
   // Velocity lane: drag across the bars to draw velocities for the selected row; written on release.
@@ -197,16 +235,24 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
           const pad = padFor(track, pitch);
           const label = pad?.name || labelFor(r, ri);
           return (
-            <div key={`${pitch}-${ri}`} className={cn('mb-1 flex items-center gap-1', ri === rowIdx && 'rounded bg-white/[0.03]')} data-testid="studio-step-row">
+            <div
+              key={`${pitch}-${ri}`}
+              onDragOver={(e) => allowDrop(e, ri)}
+              onDragLeave={() => setOver(null)}
+              onDrop={(e) => dropSound(e, ri)}
+              className={cn('mb-1 flex items-center gap-1', ri === rowIdx && 'rounded bg-white/[0.03]', over === ri && 'rounded ring-1 ring-violet-400')}
+              data-testid="studio-step-row"
+            >
               <button type="button" aria-label={r.mute ? `Unmute ${label}` : `Mute ${label}`} aria-pressed={!!r.mute} onClick={() => write(patchRow(current, ri, { mute: !r.mute }))} className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-zinc-500 hover:text-zinc-200">
                 {r.mute ? <VolumeX className="h-3 w-3 text-rose-300" /> : <Volume2 className="h-3 w-3" />}
               </button>
               <button type="button" onClick={() => { setRow(ri); onAudition?.(pitch, 110); }} title="Select this row and hear it" className={cn('w-24 shrink-0 truncate text-left text-[10px]', ri === rowIdx ? 'text-zinc-100' : 'text-zinc-500', r.mute && 'line-through')}>
                 {label}
               </button>
-              <select aria-label={`Sound for ${label}`} value={pad?.sound || ''} onChange={(e) => pickSound(ri, e.target.value)} className="w-20 shrink-0 rounded bg-black/40 px-0.5 py-0.5 text-[10px] text-zinc-300">
+              <select aria-label={`Sound for ${label}`} value={pad?.sound || ''} onPointerDown={() => { setRow(ri); wantEffects(); }} onFocus={() => { setRow(ri); wantEffects(); }} onChange={(e) => pickSound(ri, e.target.value)} className="w-20 shrink-0 rounded bg-black/40 px-0.5 py-0.5 text-[10px] text-zinc-300">
                 <option value="">{sampler ? 'Slice' : 'Kit voice'}</option>
-                <SoundOptions />
+                {pad?.sound && !stockSound(pad.sound) && !(ri === rowIdx && effects) && <option value={pad.sound}>{pad.name || 'Effect'}</option>}
+                <SoundOptions effects={ri === rowIdx ? effects : null} />
               </select>
               <div className="flex gap-0.5">
                 {r.steps.map((step, i) => {
@@ -242,12 +288,13 @@ export function StepGrid({ project, track, clip, onEdit, onAudition }: {
             Add rows for {missingSlices} more slice{missingSlices === 1 ? '' : 's'}
           </button>
         )}
-        <label className="mt-1 flex items-center gap-1 text-[10px] text-zinc-400">
+        <label className={cn('mt-1 flex w-fit items-center gap-1 rounded pr-2 text-[10px] text-zinc-400', over === -1 && 'ring-1 ring-violet-400')} onDragOver={(e) => allowDrop(e, -1)} onDragLeave={() => setOver(null)} onDrop={(e) => dropSound(e, null)}>
           <Plus className="h-3 w-3" />
-          <select aria-label="Add a row" value="" onChange={(e) => { if (e.target.value) addSoundRow(e.target.value); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-300">
+          <select aria-label="Add a row" value="" onPointerDown={wantEffects} onFocus={wantEffects} onChange={(e) => { if (e.target.value) addSoundRow(e.target.value); }} className="rounded bg-black/40 px-1 py-0.5 text-zinc-300">
             <option value="">Add a row with a sound…</option>
-            <SoundOptions />
+            <SoundOptions effects={effects} />
           </select>
+          or drag one here from the library
         </label>
       </div>
 

@@ -106,6 +106,79 @@
 }
 .bo-key:focus-visible { outline: 2px solid var(--bo-amber); outline-offset: 2px; }
 
+/* Console fader: a slot with a ribbed metal cap. */
+.booth .bo-fader {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 22px;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  background: linear-gradient(90deg, transparent 9px, #070504 9px 13px, transparent 13px);
+  cursor: grab;
+}
+.booth .bo-fader:active { cursor: grabbing; }
+.booth .bo-fader::-webkit-slider-runnable-track { background: transparent; }
+.booth .bo-fader::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background:
+    linear-gradient(transparent 14px, var(--bo-amber) 14px 16px, transparent 16px),
+    repeating-linear-gradient(rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 4px),
+    linear-gradient(180deg, #8d8276, #5a5148 46%, #3c352f 54%, #6d6359);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+}
+.booth .bo-fader::-moz-range-track { background: transparent; }
+.booth .bo-fader::-moz-range-thumb {
+  width: 22px;
+  height: 30px;
+  border: 0;
+  border-radius: 3px;
+  background:
+    linear-gradient(transparent 14px, var(--bo-amber) 14px 16px, transparent 16px),
+    linear-gradient(180deg, #8d8276, #5a5148 46%, #3c352f 54%, #6d6359);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.booth .bo-fader:focus-visible { outline: 2px solid var(--bo-amber); outline-offset: 2px; border-radius: 4px; }
+
+/* ── Sound library shelves ─────────────────────────────────────────────── */
+
+.bo-row { transition: background 100ms ease; }
+.bo-row:hover, .bo-row:focus-within { background: rgba(255, 226, 190, 0.05); }
+.bo-row[data-on='true'] { background: var(--bo-amber-soft); }
+.bo-crate {
+  background: linear-gradient(180deg, var(--bo-panel-hi), var(--bo-panel));
+  border: 1px solid var(--bo-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.05), 0 1px 0 rgba(0, 0, 0, 0.6);
+  transition: border-color 120ms ease, transform 80ms ease;
+}
+.bo-crate:hover { border-color: var(--bo-edge-strong); }
+button.bo-crate:active { transform: translateY(1px); }
+.bo-play {
+  color: var(--bo-soft);
+  background: radial-gradient(circle at 40% 30%, #453b33, #231d19);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 220, 0.14), 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.bo-play:hover { color: var(--bo-text); }
+.bo-play[aria-pressed='true'] {
+  color: var(--bo-cream-ink);
+  background: linear-gradient(180deg, #ffd27a, var(--bo-amber));
+  box-shadow: 0 0 12px var(--bo-amber-glow);
+}
+.bo-chip { color: var(--bo-soft); border: 1px solid var(--bo-edge-strong); }
+.bo-chip:hover { color: var(--bo-text); }
+.bo-chip[aria-pressed='true'] { color: var(--bo-cream-ink); background: var(--bo-amber); border-color: transparent; }
+.bo-tab { color: var(--bo-muted); transition: color 120ms ease; }
+.bo-tab:hover { color: var(--bo-soft); }
+.bo-tab[aria-selected='true'] { color: var(--bo-text); box-shadow: inset 0 -2px 0 var(--bo-amber); background: rgba(255, 226, 190, 0.04); }
+.bo-row button:focus-visible, .bo-crate:focus-visible, .bo-tab:focus-visible, .bo-chip:focus-visible { outline: 2px solid var(--bo-amber); outline-offset: -1px; }
+
 /* ── The record light ─────────────────────────────────────────────────── */
 
 .bo-rec-light {
@@ -167,7 +240,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .bo-rise, .bo-land { animation: none; }
-  .bo-key { transition: none; }
+  .bo-key, .bo-row, .bo-crate, .bo-tab { transition: none; }
 }
 [data-reduced-motion='true'] .bo-rise,
 [data-reduced-motion='true'] .bo-land { animation: none; }
@@ -308,3 +381,14 @@
 .booth .text-rose-400 { color: var(--bo-tape); }
 .booth .bg-rose-950\/40 { background-color: var(--bo-tape-soft); }
 .booth .border-rose-900 { border-color: color-mix(in srgb, var(--bo-tape) 40%, transparent); }
+
+/* On a phone every control is 44px tall. A track header fits a row of keys in 72px, so these stay at 28px with gaps between them. */
+@media (max-width: 767px) and (pointer: coarse) {
+  .booth .bo-tight button,
+  .booth .bo-tight select { min-height: 28px; }
+  .booth .bo-tight .bo-scribble { min-height: 24px; }
+}
+/* On a phone the devices stack, each as wide as the screen. */
+@media (max-width: 639px) {
+  .booth .bo-devices > * { width: 100%; height: auto; }
+}
