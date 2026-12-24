@@ -384,6 +384,9 @@ button.bo-crate:active { transform: translateY(1px); }
 
 /* On a phone every control is 44px tall. A track header fits a row of keys in 72px, so these stay at 28px with gaps between them. */
 @media (max-width: 767px) and (pointer: coarse) {
+  /* The whole labelled row is the 44px target; the tick itself stays its normal size. */
+  .booth label:has(> input[type='checkbox']) { min-height: 44px; }
+  .booth label > input[type='checkbox'] { min-width: 18px; min-height: 18px; width: 18px; height: 18px; flex: none; }
   .booth .bo-tight button,
   .booth .bo-tight select { min-height: 28px; }
   .booth .bo-tight .bo-scribble { min-height: 24px; }

@@ -12,7 +12,7 @@ import { Loader2, Mic2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showToast } from '@/components/common/Toasts';
 import type { DAWProject, DAWTrack } from '@/lib/daw/types';
-import { tuneVocal, tunedReport, type PcmAudio, type PitchReport, type TuneStyle } from '@/lib/daw/tune-vocal';
+import { hearVoice, trackTakes, tuneVocal, tunedReport, type PcmAudio, type PitchReport, type TuneStyle } from '@/lib/daw/tune-vocal';
 
 type Report = { before: PitchReport | null; after: PitchReport | null };
 
@@ -34,6 +34,10 @@ export function TuneVocal({ project, track, getAudio, onProject }: {
   const [note, setNote] = useState<string | null>(null);
   const [landed, setLanded] = useState(0);
   const abort = useRef<AbortController | null>(null);
+  const latest = useRef(project);
+  // Read after the take has been heard, long after this render.
+  // eslint-disable-next-line react-hooks/refs
+  latest.current = project;
   const fx = track?.effectChain.find((e) => e.type === 'pitchCorrect') ?? null;
   const style: TuneStyle | null = fx ? (Number(fx.params.retuneMs) === 0 && Number(fx.params.humanize) === 0 ? 'hard' : 'natural') : null;
 
@@ -57,9 +61,20 @@ export function TuneVocal({ project, track, getAudio, onProject }: {
     }
   };
 
-  const tune = (s: TuneStyle) => {
+  const tune = async (s: TuneStyle) => {
     if (!track) return;
-    const r = tuneVocal(project, track.id, getAudio(), s);
+    const take = trackTakes(track, getAudio())[0];
+    if (take) {
+      abort.current?.abort();
+      const ctl = new AbortController();
+      abort.current = ctl;
+      setBusy(true);
+      try { await hearVoice(take.pcm, ctl.signal); } catch { /* stopped, or read again below */ }
+      if (ctl.signal.aborted) return;
+      setBusy(false);
+    }
+    // The song as it is now: it may have been edited while the take was being read.
+    const r = tuneVocal(latest.current, track.id, getAudio(), s);
     if (!r.ok) { showToast('warning', r.reason); return; }
     onProject(r.project);
     const keyText = r.keySource === 'chromatic'
@@ -82,8 +97,8 @@ export function TuneVocal({ project, track, getAudio, onProject }: {
       {isVocal && (
         <>
           <div className="grid grid-cols-2 gap-1.5">
-            <button type="button" onClick={() => tune('natural')} disabled={busy} aria-pressed={style === 'natural'} className="bo-key h-9 rounded text-xs disabled:opacity-60" title="Gentle retune that keeps vibrato and slides" data-testid="booth-tune-natural">Natural</button>
-            <button type="button" onClick={() => tune('hard')} disabled={busy} aria-pressed={style === 'hard'} className="bo-key h-9 rounded text-xs disabled:opacity-60" title="Instant retune, the hard-tuned effect" data-testid="booth-tune-hard">Hard</button>
+            <button type="button" onClick={() => void tune('natural')} disabled={busy} aria-pressed={style === 'natural'} className="bo-key h-9 rounded text-xs disabled:opacity-60" title="Gentle retune that keeps vibrato and slides" data-testid="booth-tune-natural">Natural</button>
+            <button type="button" onClick={() => void tune('hard')} disabled={busy} aria-pressed={style === 'hard'} className="bo-key h-9 rounded text-xs disabled:opacity-60" title="Instant retune, the hard-tuned effect" data-testid="booth-tune-hard">Hard</button>
           </div>
           {note && <p className="mt-1.5 text-[11px] leading-relaxed text-zinc-400" data-testid="booth-tune-note">{note}</p>}
           <div className={cn('bo-well mt-2 grid grid-cols-2 gap-2 rounded-md p-2', landed > 0 && 'bo-land')} key={landed} data-testid="booth-tune-report">

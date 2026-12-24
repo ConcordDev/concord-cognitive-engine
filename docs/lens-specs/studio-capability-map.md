@@ -26,8 +26,19 @@
 >   written plan, which the audio engine does not play.
 > - **Stretching.** Clips stretch and pitch without smearing drum hits
 >   (`lib/daw/dsp/stretch.ts`), and export matches what you hear.
-> - **Not here.** Scoring to picture, voice clean-up tools, and a recorded choir
->   (none found under CC0).
+> - **Finish a vocal.** In Write, one button cleans a take (noise, room ring,
+>   breaths, mic pops), tunes it in key, and sets EQ, harsh-S control, levelling
+>   and space from what it measures (`lib/daw/vocal/`, `booth/FinishVocal`). Four
+>   styles. Doubles can be made or lined up to the lead. Cleaned takes are new
+>   recordings; the first one is kept and one tap brings it back. Before and after
+>   play at the same loudness.
+> - **Master to a reference.** In Mix, load a song and the mastering chain is set
+>   to its tone, width and loudness (`lib/daw/match-master.ts`,
+>   `booth/MatchMaster`). Only settings come from the reference, never its audio.
+>   Export and Publish then use that loudness.
+> - Both run in the browser on our own code, with no outside service or model.
+>   Agents have no server action for them.
+> - **Not here.** Scoring to picture, and a recorded choir (none found under CC0).
 
 > **The Booth redesign (2026-11-19, `docs/LENS_REDESIGN_PLAYBOOK.md`).**
 > Newest truth; everything below is history.

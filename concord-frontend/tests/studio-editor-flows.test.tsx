@@ -142,6 +142,8 @@ vi.mock('@/components/studio/booth/SongSections', () => ({ SongSections: stub('S
 vi.mock('@/components/studio/booth/LyricsPad', () => ({ LyricsPad: stub('LyricsPad') }));
 vi.mock('@/components/studio/booth/Tuner', () => ({ Tuner: stub('Tuner') }));
 vi.mock('@/components/studio/booth/TuneVocal', () => ({ TuneVocal: stub('TuneVocal') }));
+vi.mock('@/components/studio/booth/FinishVocal', () => ({ FinishVocal: stub('FinishVocal') }));
+vi.mock('@/components/studio/booth/MatchMaster', () => ({ MatchMaster: stub('MatchMaster') }));
 vi.mock('@/components/studio/booth/VuMeter', () => ({ VuMeter: stub('VuMeter') }));
 vi.mock('@/components/studio/booth/MidiLearn', () => ({ MidiLearn: stub('MidiLearn') }));
 vi.mock('@/components/studio/booth/ChainShelf', () => ({ ChainShelf: stub('ChainShelf') }));
@@ -668,5 +670,60 @@ describe('sounds an agent sent to this song', () => {
     render(<StudioEditor initial={project()} initialRev={1} onBack={() => {}} />);
     await act(async () => { await h.collect(); });
     expect(toasts).toEqual([]);
+  });
+});
+
+describe('A finished vocal coming back from the vocal desk', () => {
+  const pcm = { channels: [new Float32Array(80)], sampleRate: 8000 };
+  const withVocal = () => {
+    const p = project() as unknown as Props;
+    const t = createTrack('audio', 0, { name: 'Lead vocal' });
+    t.clips = [{ id: 'c1', trackId: t.id, type: 'audio', name: 'take', startBeat: 0, lengthBeats: 4, audioBufferId: 'aud_raw' } as never];
+    return { ...p, tracks: [t], audioAssets: { aud_raw: { id: 'aud_raw', name: 'take' } } } as Props;
+  };
+  const finished = (from: Props) => {
+    const next = { ...from, audioAssets: { ...from.audioAssets, aud_clean: { id: 'aud_clean', name: 'take, cleaned', madeFrom: 'aud_raw' } }, tracks: from.tracks.map((t: Props) => ({ ...t, clips: t.clips.map((c: Props) => ({ ...c, audioBufferId: 'aud_clean' })) })) };
+    return { made: [{ id: 'aud_clean', name: 'take, cleaned', pcm }], next };
+  };
+  const openDesk = () => {
+    window.history.replaceState(null, '', '/lenses/studio?room=write');
+    render(<StudioEditor initial={withVocal() as never} initialRev={1} onBack={() => {}} />);
+    return P('FinishVocal').project as Props;
+  };
+
+  it('puts the new recording on the track, keeps it on the device, and keeps the first one', async () => {
+    const kept: string[] = [];
+    h.putAudio = async (r: unknown) => { kept.push((r as { id: string }).id); };
+    const from = openDesk();
+    const { made, next } = finished(from);
+    let ok: boolean | undefined;
+    await act(async () => { ok = await P('FinishVocal').onMade(made, next, from); });
+    expect(ok).toBe(true);
+    const p = P('FinishVocal').project as Props;
+    expect(p.tracks[0].clips[0].audioBufferId).toBe('aud_clean');
+    expect(Object.keys(p.audioAssets)).toEqual(['aud_raw', 'aud_clean']);
+    expect(h.audio.has('aud_clean')).toBe(true);
+    expect(kept).toEqual(['aud_clean']);
+  });
+
+  it('leaves the track alone when it was edited in the meantime, or the song was swapped', async () => {
+    const from = openDesk();
+    const { made, next } = finished(from);
+    const stale = { ...from, tracks: from.tracks.map((t: Props) => ({ ...t, clips: [] })) };
+    let ok: boolean | undefined;
+    await act(async () => { ok = await P('FinishVocal').onMade(made, next, stale); });
+    expect(ok).toBe(false);
+    expect(said(/changed while the vocal tools were working/)).toBe(true);
+    await act(async () => { ok = await P('FinishVocal').onMade(made, next, { ...from, id: 'other' }); });
+    expect(ok).toBe(false);
+    expect((P('FinishVocal').project as Props).tracks[0].clips[0].audioBufferId).toBe('aud_raw');
+  });
+
+  it('says so when the device has no room to keep it', async () => {
+    h.putAudio = async () => { throw new Error('full'); };
+    const from = openDesk();
+    const { made, next } = finished(from);
+    await act(async () => { await P('FinishVocal').onMade(made, next, from); });
+    expect(said(/Could not store the new recording/)).toBe(true);
   });
 });

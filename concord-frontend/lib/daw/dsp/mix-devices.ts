@@ -96,22 +96,29 @@ export function createKeyedCompressor(ctx: BaseAudioContext, p: Record<string, u
   };
 }
 
+/** Linkwitz-Riley: each half is 6 dB down at the split. */
+const SPLIT_Q_DB = 20 * Math.log10(0.5);
+
 /** Split-band de-esser. Listen mode outputs only the high band. */
 export function createDeesser(ctx: BaseAudioContext, p: Record<string, unknown>): { input: AudioNode; output: AudioNode; reduction: () => number; dispose: () => void } {
   const freq = Math.max(2000, Math.min(12000, num(p.freq, 6000)));
   const listen = num(p.listen, 0) !== 0;
   const input = ctx.createGain();
   const output = ctx.createGain();
+  // Two matched halves with the top one flipped, so with nothing to reduce they
+  // add back up to the voice exactly. Q is in decibels for these filter types.
   const hp = ctx.createBiquadFilter();
   hp.type = 'highpass';
   hp.frequency.value = freq;
-  hp.Q.value = 0.707;
+  hp.Q.value = SPLIT_Q_DB;
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
   lp.frequency.value = freq;
-  lp.Q.value = 0.707;
-  const high = createKeyedCompressor(ctx, { threshold: num(p.threshold, -24), ratio: num(p.ratio, 4), knee: 6, release: 0.05, makeup: 0 }, false);
-  input.connect(hp).connect(high.input);
+  lp.Q.value = SPLIT_Q_DB;
+  const flip = ctx.createGain();
+  flip.gain.value = -1;
+  const high = createKeyedCompressor(ctx, { threshold: num(p.threshold, -24), ratio: num(p.ratio, 4), knee: 6, release: num(p.release, 0.05), makeup: 0 }, false);
+  input.connect(hp).connect(flip).connect(high.input);
   high.output.connect(output);
   if (!listen) input.connect(lp).connect(output);
   return {
@@ -119,7 +126,7 @@ export function createDeesser(ctx: BaseAudioContext, p: Record<string, unknown>)
     output,
     reduction: () => high.reduction(),
     dispose: () => {
-      try { input.disconnect(); output.disconnect(); hp.disconnect(); lp.disconnect(); } catch { /* noop */ }
+      try { input.disconnect(); output.disconnect(); hp.disconnect(); lp.disconnect(); flip.disconnect(); } catch { /* noop */ }
       high.dispose();
     },
   };

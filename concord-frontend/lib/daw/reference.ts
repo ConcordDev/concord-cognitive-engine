@@ -73,6 +73,8 @@ export interface ReferenceControl {
   gainDb(): number;
   /** Whether the mix has been measured, so loudness match has something to match. */
   mixMeasured(): boolean;
+  /** The loaded song itself, for matching a master to it. */
+  audio?(): { channels: Float32Array[]; sampleRate: number } | null;
 }
 
 type Ctx = Pick<BaseAudioContext, 'currentTime' | 'createGain' | 'createBufferSource'>;
@@ -123,6 +125,11 @@ export class ReferencePlayer {
   }
 
   info(): ReferenceInfo | null { return this.meta; }
+  audio(): { channels: Float32Array[]; sampleRate: number } | null {
+    const buf = this.buf;
+    if (!buf) return null;
+    return { sampleRate: buf.sampleRate, channels: Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, c) => buf.getChannelData(c)) };
+  }
   isActive(): boolean { return this.active; }
   isMatch(): boolean { return this.match; }
   offset(): number { return this.offsetSec; }
