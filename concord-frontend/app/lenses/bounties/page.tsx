@@ -1,21 +1,25 @@
 'use client';
 
+/** Bounties: the Commission Board. Rewards are not open, so the older reward and staking panels stay unmounted. */
+import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { LensShell } from '@/components/lens/LensShell';
-import CommissionBoard from '@/components/bounties/CommissionBoard';
+import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+import CommissionBoard, { ROOMS, type Room } from '@/components/bounties/CommissionBoard';
+import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 
-/**
- * Bounties — The Commission Board (approved look 2026-12-22 18:24 ET, Tier 2).
- * Money is off and rewards are not open: commissions, claims, milestones,
- * submissions, reviews and disputes are records only. No amounts, payout,
- * stake or escrow. Legacy reward/leaderboard/autofix-staking panels remain
- * in the tree unmounted — do not rewire while money is off.
- */
+const KEY: Record<Room, string> = { board: 'b', mine: 'm', milestones: 's', disputes: 'd', finished: 'f', post: 'n' };
+
 export default function BountiesLensPage() {
   useLensNav('bounties');
+  const [room, setRoom] = useState<Room>('board');
+  const start = useSearchParams()?.get('commission') || null;
+  useLensCommand(ROOMS.map(([id, description]) => ({ id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const, action: () => setRoom(id) })), { lensId: 'bounties' });
   return (
-    <LensShell lensId="bounties" asMain={false} disableAgentFab={true}>
-      <CommissionBoard />
+    <LensShell lensId="bounties" asMain={false}>
+      <CommissionBoard room={room} onRoomChange={setRoom} start={start} />
+      <CrossLensRecentsPanel lensId="bounties" hideWhenEmpty />
     </LensShell>
   );
 }

@@ -46,6 +46,7 @@ anonymous actor. Marked in this ticket:
 | `code.snippets-list` | Read-only; anonymous actors receive `[]` by the actorId rule (fixed above). The Code lens renders its client-side samples instead. |
 | `code.snapshots-list` | Same as snippets-list. |
 | `sports.sport-catalog`, `sports.sport-board`, `sports.sport-event`, `sports.sport-team`, `sports.sport-player`, `sports.sport-ranking`, `sports.sport-season`, `sports.pickem-board`, `sports.espn-teams`, `sports.all-scores` | Read-only names; no brain, no paid API (ESPN's public scoreboard, cached and shared for 30 s); the handlers never read per-user state, so an anonymous actor gets the same public scores as anyone. League codes are matched against `lib/sports/registry.js`. `sports.today` and the other `sports.pickem-*` names are NOT marked: they read who the caller follows, their picks and their groups. |
+| `bounties.board-state` | Read-only name; no brain, no paid API. An anonymous actor (placeholders count as nobody, via `actorId`) gets only commissions whose poster chose "Everyone, signed in or not". Invited-only ones, claim notes, private words, files, handed-in work and disagreements are left out. Pinned in server/tests/bounties-commission-board.test.js. |
 
 No other action is marked. Lens views whose data needs a non-guestRead
 action render the labelled guest empty state (plus req-5 sample content

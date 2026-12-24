@@ -118,9 +118,9 @@ export function NotificationBell({ userId, className, placement = 'below', onVie
   );
 
   const handleNavigateToContent = useCallback(
-    (contentId: string) => {
+    (contentId: string, type?: string) => {
       setIsOpen(false);
-      router.push(`/lenses/all?dtu=${contentId}`);
+      router.push(type === 'commission' ? `/lenses/bounties?commission=${encodeURIComponent(contentId)}` : `/lenses/all?dtu=${contentId}`);
     },
     [router]
   );

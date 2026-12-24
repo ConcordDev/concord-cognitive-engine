@@ -37,6 +37,7 @@ vi.mock('lucide-react', () => {
     Video: createIcon('Video'),
     FileText: createIcon('FileText'),
     Star: createIcon('Star'),
+    Pin: createIcon('Pin'),
     AlertCircle: createIcon('AlertCircle'),
   };
 });

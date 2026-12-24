@@ -15,7 +15,7 @@ describe('Bounties depth badge', () => {
   it('the header chip reads "Workspace" with the rewards-not-open caption', () => {
     const badge = renderHook(() => useDepthBadge('bounties')).result.current;
     expect(badge?.label).toBe('Workspace');
-    expect(badge?.caption).toMatch(/rewards are not open yet, nothing is paid here/);
+    expect(badge?.caption).toMatch(/Rewards are not open yet, so nothing is paid here/);
     expect(badge?.caption).not.toMatch(/external source/);
     expect(badge?.caption).not.toMatch(/Not real data/);
   });

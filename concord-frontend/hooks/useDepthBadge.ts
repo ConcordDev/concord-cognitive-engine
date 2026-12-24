@@ -370,7 +370,7 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
    */
   bounties: {
     label: 'Workspace',
-    caption: 'Real commission records posted and worked by Concord users — rewards are not open yet, nothing is paid here.',
+    caption: 'Commissions people on Concord posted and picked up. Rewards are not open yet, so nothing is paid here.',
   },
   /**
    * Construction's substrate is the user's own project record — jobs,
