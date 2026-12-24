@@ -4,15 +4,17 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import css from './bench.module.css';
 import { InstrumentData } from './InstrumentData';
+import { MissingCause } from '@/components/missing-cause/MissingCause';
 import { RealityExplorer } from './RealityExplorer';
 import { Calculators } from './bench-tools';
 import { KeepAsPage } from './KeepAsPage';
 import type { BenchState } from './useBench';
 import { chip, chipAmber, chipBad, chipStone, card, input, btn, primary, ComputedChip, ScatterChart, LeveyJennings, parsePairs } from './bench-shared';
 
-type Tool = 'calculators' | 'instrument' | 'calibration' | 'qc' | 'design' | 'custody';
+type Tool = 'calculators' | 'missing' | 'instrument' | 'calibration' | 'qc' | 'design' | 'custody';
 const TOOLS: { id: Tool; label: string }[] = [
   { id: 'calculators', label: 'Calculators' },
+  { id: 'missing', label: 'What’s missing?' },
   { id: 'calibration', label: 'Calibration curve' },
   { id: 'instrument', label: 'Instrument file' },
   { id: 'qc', label: 'Control chart' },
@@ -84,6 +86,8 @@ export default function AnalysisRoom({ bench }: { bench: BenchState }) {
       </div></div>
       <div className={css.full}>
       {tool === 'calculators' && <Calculators act={act} busy={busy} />}
+      {tool === 'missing' && <MissingCause look="light" files={bench.runs.filter(r => r.kind !== 'protocol' && r.records?.length).map(r => ({ id: r.id, name: r.name, columns: r.headers || [], rows: r.records! }))}
+        keep={(title, body) => <KeepAsPage act={act} busy={busy} title={title} body={body} />} />}
       {tool === 'instrument' && <InstrumentData bench={bench} />}
       {tool === 'calibration' && (
         <section className={card} aria-label="Calibration curve">

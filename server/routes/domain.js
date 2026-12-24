@@ -13,7 +13,7 @@ import path from "path";
 import { asyncHandler } from "../lib/async-handler.js";
 import { assertSessionAccessible } from "../lib/session-access.js";
 import { gateLogRead, gateLogAdmin, sendGate, httpStatusForLogMacro } from "../lib/log-access.js";
-import { readHypothesisStatus, callHypothesisEngine } from "../lib/hypothesis-rest.js";
+import { readHypothesisStatus, changeOwnHypothesis } from "../lib/hypothesis-rest.js";
 import {
   enforcePlatformInternalLensRole,
   isPlatformInternalLensDomain,
@@ -956,14 +956,14 @@ export default function registerDomainRoutes(app, {
     // (addTest), not the retired stub's design_experiment. Same missing-macro
     // class as GET /status: add_test is fleet-only, so runMacro 500s until
     // (and unless) the fleet registers it.
-    const http = await callHypothesisEngine("addTest", [
+    const http = await changeOwnHypothesis(makeCtx(req), "addTest", [
       req.params.hypothesisId,
       req.body?.design || req.body?.description || "Experiment",
     ]);
     return res.status(http.status).json(http.body);
   }));
   app.post("/api/hypothesis/:hypothesisId/evidence", asyncHandler(async (req, res) => {
-    const http = await callHypothesisEngine("addEvidence", [
+    const http = await changeOwnHypothesis(makeCtx(req), "addEvidence", [
       req.params.hypothesisId,
       req.body?.supports === false ? "against" : "for",
       req.body?.dtuId,

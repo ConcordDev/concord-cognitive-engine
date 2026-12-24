@@ -16,6 +16,7 @@ import { Router } from "express";
 import { asyncHandler } from "../lib/async-handler.js";
 import logger from "../logger.js";
 import { requireRecordOwner } from "../lib/lens-authz.js";
+import { mayRead } from "../lib/hypothesis-rest.js";
 
 const ALLOWED_ACTIONS = new Set([
   // Agent operations
@@ -215,7 +216,7 @@ export function createUserDispatchRouter({ STATE } = {}) {
     else if (action === "hypothesis-list" || action === "hypotheses") {
       const mod = await loadModule("../emergent/hypothesis-engine.js");
       if (!mod) return res.json({ ok: false, error: "hypothesis-engine not available" });
-      result = { ok: true, hypotheses: mod.listHypotheses(target || data?.status) };
+      result = { ok: true, hypotheses: mod.listHypotheses(target || data?.status).filter((h) => mayRead(ctxFromReq(req), h)) };
     }
 
     else if (action === "hypothesis-status" || action === "hypo-status") {
@@ -223,7 +224,7 @@ export function createUserDispatchRouter({ STATE } = {}) {
       if (!mod) return res.json({ ok: false, error: "hypothesis-engine not available" });
       if (!target) return res.status(400).json({ ok: false, error: "target (hypothesis id) required" });
       const hypo = mod.getHypothesis(target);
-      if (!hypo) return res.json({ ok: false, error: `Hypothesis ${target} not found` });
+      if (!mayRead(ctxFromReq(req), hypo)) return res.json({ ok: false, error: `Hypothesis ${target} not found` });
       result = { ok: true, hypothesis: hypo };
     }
 

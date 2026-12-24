@@ -52,6 +52,8 @@ const ASK_FIRST = Object.freeze({
   "trades.invoice-withdraw": "Take back this invoice",
   "handoff.confirm": "Take the next step",
   "handoff.undo": "Undo this step",
+  "handoff.routine-undo": "Undo what this button did",
+  "handoff.routine-remove": "Delete this button",
 });
 
 /** What the person is asked, or null when an agent may just do it. */

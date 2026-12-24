@@ -12,9 +12,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { ChevronDown, Copy, Plus, Share, TriangleAlert, Undo2 } from 'lucide-react';
-import { threadAct, useThread, type Taken, type Thread, type ThreadStep } from '@/lib/threads';
+import { ChevronDown, Copy, Plus, Share, TriangleAlert, Undo2, Zap } from 'lucide-react';
+import { threadAct, useThread, type Ran, type Taken, type Thread, type ThreadStep } from '@/lib/threads';
 import { AppMark, hueOf } from './AppMark';
+import { KeepSheet, RoutineSheet } from './Routines';
 import { StepSheet } from './StepSheet';
 import css from './threads.module.css';
 
@@ -44,15 +45,17 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const [fresh, setFresh] = useState<string[]>([]);
+  /** A saved button that has stopped for the person. */
+  const [waiting, setWaiting] = useState<{ id: string; name: string; step: NonNullable<Ran['waiting']> } | null>(null);
   const [looking, setLooking] = useState(false);
   const [sending, setSending] = useState(false);
   const bar = useRef<HTMLElement>(null), more = useRef<HTMLButtonElement>(null);
-  const slim = !!slot || inline === 'strip', down = slim && (looking || sending || !!open || !!note);
+  const slim = !!slot || inline === 'strip', down = slim && (looking || sending || !!open || !!waiting || !!note);
 
   // In the bar, a press anywhere else puts the drop-down away.
   useEffect(() => {
     if (!down || !slot) return;
-    const press = (e: PointerEvent) => { if (!bar.current?.contains(e.target as Node)) { setLooking(false); setSending(false); setOpen(null); setNote(null); } };
+    const press = (e: PointerEvent) => { if (!bar.current?.contains(e.target as Node)) { setLooking(false); setSending(false); setOpen(null); setWaiting(null); setNote(null); } };
     document.addEventListener('pointerdown', press);
     return () => document.removeEventListener('pointerdown', press);
   }, [down, slot]);
@@ -66,11 +69,11 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
   }
   if (thread.nodes.length < min) return null;
 
-  const after = (taken: { said: string; thread: Thread | null; stopped?: Taken['stopped'] }) => {
+  const after = (taken: { said: string; thread: Thread | null; stopped?: Taken['stopped']; next?: typeof waiting | undefined }) => {
     const had = new Set(thread.nodes.map((n) => n.ref));
     setFresh(taken.thread?.nodes.filter((n) => !had.has(n.ref)).map((n) => n.ref) ?? []);
-    setNote({ text: taken.stopped ? `${taken.said} It stopped at “${taken.stopped.label}”. ${taken.stopped.message}` : taken.said, bad: !!taken.stopped });
-    setOpen(null); setSending(false);
+    setNote(!taken.said && !taken.stopped ? null : { text: taken.stopped ? `${taken.said} It stopped at “${taken.stopped.label}”. ${taken.stopped.message}` : taken.said, bad: !!taken.stopped });
+    setOpen(null); setSending(false); setWaiting(taken.next ?? null);
     settle(taken.thread);
     onChange?.();
   };
@@ -83,6 +86,16 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
     setBusy(false);
   };
   const take = (step: ThreadStep, input: Record<string, unknown>) => change(() => threadAct<Taken>('confirm', { ref: step.on, step: step.id, input, view: on }));
+  const runButton = (id: string, name: string, first?: { step: ThreadStep; input: Record<string, unknown> }) => change(async () => {
+    const pressed = first && (await threadAct<Taken>('confirm', { ref: first.step.on, step: first.step.id, input: first.input, routine: id, view: on }));
+    let ran: Ran;
+    try { ran = await threadAct<Ran>('routine-run', { id, ref: on }); } catch (e) {
+      // The step they pressed is done whatever happens next.
+      if (!pressed) throw e;
+      return { ...pressed, stopped: { label: name, message: (e as Error).message } };
+    }
+    return { ...ran, said: [pressed?.said, ran.said, ran.missed && `Not possible here: ${ran.missed.join(', ')}.`].filter(Boolean).join(' ') || (ran.finished ? 'There was nothing left to do.' : ''), next: ran.waiting && { id, name, step: ran.waiting } };
+  });
   const mute = (step: ThreadStep) => change(async () => ({ said: 'It won’t be suggested here again.', ...(await threadAct<{ thread: Thread }>('mute', { ref: step.on, step: step.id, view: on })) }));
   const copy = async () => {
     try {
@@ -95,9 +108,10 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
   const steps = thread.steps.filter((s) => settles.has(s.id) || s.across || s.app !== within);
   const next = steps.find((s) => s.id === thread.next && !settles.has(s.id));
   const rest = steps.filter((s) => s !== next && !s.send && !settles.has(s.id));
-  const sheet = steps.find((s) => s.id === open);
-  const pick = (id: string) => { setNote(null); setOpen(open === id ? null : id); };
-  const away = () => { setLooking(false); setSending(false); setOpen(null); setNote(null); more.current?.focus(); };
+  const sheet = steps.find((s) => s.id === open), kept = thread.routines, chain = kept?.ready.find((r) => r.id === open);
+  const forms = !!(sheet || waiting || chain || (open === 'keep' && kept?.keep));
+  const pick = (id: string) => { setNote(null); setWaiting(null); setOpen(open === id ? null : id); };
+  const away = () => { setLooking(false); setSending(false); setOpen(null); setWaiting(null); setNote(null); more.current?.focus(); };
   const warnings = [...new Set(thread.nodes.map((n) => n.warning).filter(Boolean))];
   const hues = [...thread.nodes.map((n) => hueOf(n.app)), ...(next ? [hueOf(next.app)] : [])];
 
@@ -140,9 +154,13 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
     </div>
   );
   const send = thread.send.length > 0 && (
-    <button type="button" className={slim ? css.send : css.small} aria-expanded={sending} onClick={() => { setNote(null); setOpen(null); setLooking(false); setSending(!sending); }}><Share aria-hidden /><span>Send to…</span></button>
+    <button type="button" className={slim ? css.send : css.small} aria-expanded={sending} onClick={() => { setNote(null); setOpen(null); setWaiting(null); setLooking(false); setSending(!sending); }}><Share aria-hidden /><span>Send to…</span></button>
   );
-  const picked = sheet && <StepSheet key={sheet.id} step={sheet} busy={busy} take={take} close={() => setOpen(null)} mute={sheet === next ? () => void mute(sheet) : undefined} />;
+  const picked = waiting ? <StepSheet key={waiting.step.id} step={waiting.step} busy={busy} take={(step, input) => void runButton(waiting.id, waiting.name, { step, input })} close={() => setWaiting(null)} because={`“${waiting.name}” stopped here. ${waiting.step.because}`} />
+    : sheet ? <StepSheet key={sheet.id} step={sheet} busy={busy} take={take} close={() => setOpen(null)} mute={sheet === next ? () => void mute(sheet) : undefined} />
+    : chain ? <RoutineSheet key={chain.id} routine={chain} busy={busy} run={() => void runButton(chain.id, chain.name)} close={() => setOpen(null)}
+        remove={() => void change(async () => { await threadAct('routine-remove', { id: chain.id }); return { said: `“${chain.name}” is gone. The work it did stays.`, thread: { ...thread, routines: { ...kept!, ready: kept!.ready.filter((r) => r !== chain) } } }; })} />
+    : open === 'keep' && kept?.keep ? <KeepSheet draft={kept.keep} busy={busy} close={() => setOpen(null)} save={(name, asks) => void change(() => threadAct<Taken>('routine-save', { ref: on, name, asks }))} /> : null;
   const said = note && <p className={css.note} data-bad={note.bad} role={note.bad ? 'alert' : 'status'}>{note.text}</p>;
   const below = (
     <>
@@ -155,15 +173,18 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
       {warnings.map((w) => <p key={w} className={css.warn}><TriangleAlert aria-hidden />{w}</p>)}
 
       {picked}
-      {sending && !sheet && places}
+      {sending && !forms && places}
       {said}
 
-      {(rest.length > 0 || thread.undo || thread.others.length > 0 || thread.hidden > 0 || (!slim && send)) && !sheet && (
+      {(rest.length > 0 || thread.undo || thread.others.length > 0 || thread.hidden > 0 || (!slim && send) || !!kept?.ready.length || kept?.keep || kept?.undo) && !forms && (
         <div className={css.foot}>
           {!slim && send}
+          {kept?.ready.map((r) => <button key={r.id} type="button" className={css.small} disabled={busy} onClick={() => pick(r.id)}><Zap aria-hidden />{r.name}</button>)}
           {rest.map((s) => <button key={s.id} type="button" className={css.small} disabled={busy} onClick={() => pick(s.id)}>{s.label}</button>)}
+          {kept?.keep && <button type="button" className={css.small} disabled={busy} onClick={() => pick('keep')}><Zap aria-hidden />Save these {kept.keep.steps.length} steps as one button</button>}
           {thread.others.map((o) => <Link key={o.ref} href={o.href} prefetch={false}>Also quoted{o.who ? ` for ${o.who}` : ''}</Link>)}
           {thread.hidden > 0 && <small>{thread.hidden} older not shown</small>}
+          {kept?.undo && <button type="button" className={css.undo} disabled={busy} onClick={() => void change(() => threadAct<Taken>('routine-undo', { id: kept.undo!.id, ref: on }))}><Undo2 aria-hidden />Undo all {kept.undo.count} from “{kept.undo.name}”</button>}
           {thread.undo && (
             <button type="button" className={css.undo} disabled={busy} onClick={() => void change(() => threadAct<Taken>('undo', { id: thread.undo!.id, view: on }))}>
               <Undo2 aria-hidden />Undo “{thread.undo.label}”{thread.undo.by === 'agent' ? ', done by your agent' : ''}
@@ -177,6 +198,7 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
 
   if (!slim) return <section className={css.thread} aria-label={label} data-testid="thread-line">{line(css.line)}{below}</section>;
 
+  const chain0 = kept?.ready[0];
   const off = thread.disagree.length > 0 || warnings.length > 0;
   if (thread.nodes.length < 2 && !next && !rest.length && !thread.undo && !off && !send) return null;
   const strip = (
@@ -186,8 +208,9 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
         {line(css.stops, 26)}
         <button type="button" className={css.whole} aria-expanded={down} onClick={() => (down ? away() : setLooking(true))} aria-label={`${label}. ${next ? `Next: ${next.label}` : thread.nodes.at(-1)!.status}`} />
       </div>
+      {chain0 && <button type="button" className={`${css.send} ${css.chain}`} aria-expanded={open === chain0.id} disabled={busy} onClick={() => { setSending(false); setLooking(false); pick(chain0.id); }}><Zap aria-hidden /><span>{chain0.name}</span></button>}
       {send}
-      <button ref={more} type="button" className={css.more} data-off={off} aria-expanded={down && !sending} onClick={() => (down && !sending ? away() : (setSending(false), setOpen(null), setLooking(true)))}>
+      <button ref={more} type="button" className={css.more} data-off={off} aria-expanded={down && !sending} onClick={() => (down && !sending ? away() : (setSending(false), setOpen(null), setWaiting(null), setLooking(true)))}>
         {off ? <><TriangleAlert aria-hidden /><span>{thread.disagree.length ? 'Out of step' : 'Not checked'}</span></> : <span className={css.hush}>More on this work</span>}
         <ChevronDown aria-hidden />
       </button>

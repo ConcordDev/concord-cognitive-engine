@@ -16,11 +16,15 @@
 //                                                 "to-task", "to-page", "to-calendar" and the rest of "Send to…" start at any record
 //                                                 "wrap-up" finishes a job, bills it and puts it in the books in one press
 //   handoff.undo     { id }                         take a step back
+//   handoff.routines, routine-save { ref, name, asks? }, routine-run { id, ref }, routine-undo { id, ref }, routine-remove { id }
+//                                                 steps already taken on some work, saved as one button for the next (lib/handoff/routines.js).
+//                                                 A run stops at anything only a person may press, and pressing it again carries on
 //   handoff.mute     { ref, step }                  stop suggesting a step on this record
 
 import { refuseAnonWrite } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { findThreads, lineFor, muteStep, previewStep, readCard, readThread, takeStep, threadsInMotion, undoStep } from "../lib/handoff/engine.js";
+import { listRoutines, removeRoutine, runRoutine, saveRoutine, undoRoutine } from "../lib/handoff/routines.js";
 import { EXAMPLES, addRule, removeRule, rulesOf } from "../lib/handoff/rules.js";
 
 export default function registerHandoffActions(registerLensAction) {
@@ -40,6 +44,11 @@ export default function registerHandoffActions(registerLensAction) {
   mine("run", (ctx, userId, params) => takeStep(ctx, userId, params));
   mine("confirm", (ctx, userId, params) => takeStep(ctx, userId, params, { pressed: true }));
   mine("undo", undoStep);
+  mine("routines", listRoutines);
+  mine("routine-save", saveRoutine);
+  mine("routine-run", runRoutine);
+  mine("routine-undo", undoRoutine);
+  mine("routine-remove", removeRoutine);
   mine("mute", muteStep);
   mine("record-line", lineFor);
 }

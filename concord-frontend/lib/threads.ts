@@ -27,6 +27,10 @@ export interface ThreadStep {
   /** One of the ways out of the record on screen, listed under "Send to…". */
   send?: boolean;
 }
+/** One step of a saved button. `asks`: it stops there for the person, and `always` when that isn't theirs to turn off. */
+export interface RoutineStep { step: string; app: string; label: string; asks: boolean; always: boolean; state?: 'done' | 'next' | 'later' | 'off' }
+export interface Routine { id: string; name: string; why: string | null; begun: boolean; steps: RoutineStep[] }
+export interface RoutineDraft { name: string; from: string; steps: RoutineStep[] }
 /** An app the record on screen can go to: the step that takes it there, or what is there already. */
 export interface Destination { app: string; name: string; as: string; step?: string; open?: { ref: string; href: string; title: string } }
 export interface Thread {
@@ -40,9 +44,13 @@ export interface Thread {
   disagree: { id: string; between: string[]; says: string; fixes: string[] }[];
   next: string | null;
   undo: { id: string; label: string; at: string; by: 'person' | 'agent' } | null;
+  /** Steps saved as one button: those that work here, the steps taken here that could become one, and the last one's way back. */
+  routines?: { ready: Routine[]; keep: RoutineDraft | null; undo: { id: string; name: string; count: number } | null };
 }
 export interface Moving { ref: string; title: string; who: string; says: string; next: string | null; disagrees: boolean; apps: { ref: string; app: string; name: string }[] }
 export interface Taken { said: string; made: string | null; thread: Thread; stopped?: { label: string; message: string } }
+/** How far a saved button got. `waiting` is the step the person has to press before it carries on. */
+export interface Ran { said: string; did: number; finished: boolean; thread: Thread; stopped?: { label: string; message: string }; waiting?: ThreadStep & { because: string }; missed?: string[] }
 
 /** Run one thread action, or throw with the plain reason it was refused. Times are in this browser's zone. */
 export async function threadAct<T>(action: string, input: Record<string, unknown> = {}): Promise<T> {

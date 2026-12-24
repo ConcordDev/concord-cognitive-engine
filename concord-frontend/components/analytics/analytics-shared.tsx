@@ -45,7 +45,8 @@ export type AnalyticsView =
   | 'platform'
   | 'events'
   | 'advanced'
-  | 'funnels';
+  | 'funnels'
+  | 'missing';
 
 export type DeskMode = 'overview' | 'revenue' | 'dtus' | 'actions';
 
