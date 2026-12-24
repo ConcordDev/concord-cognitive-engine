@@ -296,8 +296,34 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "lab.notebook-addendum",
+      "name": "notebook-addendum"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "lab.notebook-create",
       "name": "notebook-create"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.notebook-delete",
+      "name": "notebook-delete"
     },
     {
       "_derived": true,
@@ -337,6 +363,32 @@
       ],
       "macro_id": "lab.notebook-update",
       "name": "notebook-update"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.notebook-witness-inbox",
+      "name": "notebook-witness-inbox"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.notebook-witness-request",
+      "name": "notebook-witness-request"
     },
     {
       "_derived": true,
@@ -530,6 +582,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "lab.protocol-run-step",
+      "name": "protocol-run-step"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "lab.publish",
       "name": "publish"
     },
@@ -595,8 +660,34 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "lab.record-line",
+      "name": "record-line"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "lab.repost",
       "name": "repost"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.run-amend-reading",
+      "name": "run-amend-reading"
     },
     {
       "_derived": true,
@@ -623,6 +714,71 @@
       ],
       "macro_id": "lab.run-list",
       "name": "run-list"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.run-log-point",
+      "name": "run-log-point"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.run-safety",
+      "name": "run-safety"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.run-use-stock",
+      "name": "run-use-stock"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.run-write-up",
+      "name": "run-write-up"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.safety-lookup",
+      "name": "safety-lookup"
     },
     {
       "_derived": true,
@@ -712,6 +868,32 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "lab.test-plan-from-design",
+      "name": "test-plan-from-design"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "lab.test-results-to-design",
+      "name": "test-results-to-design"
+    },
+    {
+      "_derived": true,
+      "domain": "lab",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "lab.validate-protocol",
       "name": "validate-protocol"
     },
@@ -731,5 +913,5 @@
   ],
   "domain": "lab",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 56
+  "macroCount": 70
 }

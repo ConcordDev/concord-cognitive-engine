@@ -100,8 +100,8 @@ describe("eco.carbonFootprint — exact emission math the AI panel renders", () 
     assert.equal(r.result.totalEmissionsKgCO2e, 503);
     // tonnes = round(total/10)/100 = round(50.3)/100 = 0.5
     assert.equal(r.result.totalEmissionsTonneCO2e, 0.5);
-    assert.equal(r.result.netEmissionsKgCO2e, 503);
-    assert.equal(r.result.carbonNeutral, false);
+    assert.equal("netEmissionsKgCO2e" in r.result, false); // gross only (2026-12-23)
+    assert.equal("carbonNeutral" in r.result, false);
     // electricity → scope 2, beef → scope 3
     assert.equal(r.result.scopeBreakdown.scope2.kgCO2e, 233);
     assert.equal(r.result.scopeBreakdown.scope3.kgCO2e, 270);
@@ -113,7 +113,7 @@ describe("eco.carbonFootprint — exact emission math the AI panel renders", () 
     assertNoNonFinite(r.result);
   });
 
-  it("offsets reduce net emissions and flip carbonNeutral", () => {
+  it("offsets are reported separately and never subtracted from gross", () => {
     const r = call("carbonFootprint", ctxA, { activities: [
       { category: "car", type: "km", quantity: 100, unit: "km" }, // 100 × 0.171 = 17.1
     ], offsets: [
@@ -121,8 +121,8 @@ describe("eco.carbonFootprint — exact emission math the AI panel renders", () 
     ] });
     assert.equal(r.result.totalEmissionsKgCO2e, 17.1);
     assert.equal(r.result.totalOffsetsKgCO2e, 22);
-    assert.equal(r.result.netEmissionsKgCO2e, -4.9);
-    assert.equal(r.result.carbonNeutral, true);
+    assert.equal("netEmissionsKgCO2e" in r.result, false); // was −4.9 netted
+    assert.match(r.result.offsetsNote, /never subtracted/);
     assertNoNonFinite(r.result);
   });
 

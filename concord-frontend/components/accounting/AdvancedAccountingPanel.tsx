@@ -2,8 +2,8 @@
 
 /**
  * AdvancedAccountingPanel — advanced accounting features:
- * live bank feeds, multi-currency FX, dimensional tagging, payroll
- * tax e-filing + ACH, recurring bills, receipt OCR, edit audit log,
+ * bank connections, multi-currency FX, dimensional tagging, payroll
+ * tax and pay files to download, recurring bills, receipt OCR, edit audit log,
  * and 1099/W-2 IRS FIRE export. All data is real user input or
  * computed from real platform state — no seed/mock data.
  */
@@ -14,20 +14,21 @@ import {
   Loader2, Plus, Trash2, RefreshCw, Banknote, Globe, Tags, Landmark,
   CalendarClock, ScanLine, History, FileDown, Check, AlertTriangle, Link2,
 } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
+import { money } from './money';
 
 type FeatureTab =
   | 'bankfeed' | 'currency' | 'dimensions' | 'payrolltax'
   | 'recurringbills' | 'receipt' | 'auditlog' | 'efiling';
 
 const FEATURE_TABS: { id: FeatureTab; label: string; icon: typeof Banknote }[] = [
-  { id: 'bankfeed',       label: 'Bank feeds',     icon: Banknote },
-  { id: 'currency',       label: 'Multi-currency', icon: Globe },
-  { id: 'dimensions',     label: 'Dimensions',     icon: Tags },
+  { id: 'bankfeed',       label: 'Bank links',     icon: Banknote },
+  { id: 'currency',       label: 'Currencies', icon: Globe },
+  { id: 'dimensions',     label: 'Projects and places',    icon: Tags },
   { id: 'payrolltax',     label: 'Payroll tax',    icon: Landmark },
   { id: 'recurringbills', label: 'Recurring bills', icon: CalendarClock },
-  { id: 'receipt',        label: 'Receipt OCR',    icon: ScanLine },
-  { id: 'auditlog',       label: 'Audit log',      icon: History },
+  { id: 'receipt',        label: 'Receipts',    icon: ScanLine },
+  { id: 'auditlog',       label: 'History',      icon: History },
   { id: 'efiling',        label: '1099 / W-2',     icon: FileDown },
 ];
 
@@ -44,14 +45,16 @@ function Empty({ text }: { text: string }) {
 function Err({ text }: { text: string }) {
   return <p className="text-[11px] text-rose-300 flex items-start gap-1 py-1"><AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{text}</p>;
 }
-const money = (n: number) => `$${(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export function AdvancedAccountingPanel() {
-  const [tab, setTab] = useState<FeatureTab>('bankfeed');
+  const [tab, setTab] = useState<FeatureTab>('currency');
+  // Linking a bank only works once the site has a bank-connection service, so it is not offered before then.
+  const [banks, setBanks] = useState(false);
+  useEffect(() => { lensRun('accounting', 'bank-feeds-institutions-list', {}).then((r) => setBanks(Boolean(r.data?.result?.aggregatorConfigured))).catch(() => setBanks(false)); }, []);
   return (
     <div className="p-3 space-y-3">
       <nav className="flex flex-wrap items-center gap-1">
-        {FEATURE_TABS.map((t) => {
+        {FEATURE_TABS.filter((t) => banks || t.id !== 'bankfeed').map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
           return (
@@ -145,8 +148,8 @@ function BankFeedTab() {
           : 'border-amber-500/30 bg-amber-500/5 text-amber-300',
       ].join(' ')}>
         {configured
-          ? 'Live aggregator configured — sync pulls real transactions.'
-          : 'Live aggregator not configured. Set CONCORD_BANK_AGGREGATOR_URL + token env to enable real bank-feed sync.'}
+          ? 'Bank connections are on. Sync brings in real transactions.'
+          : 'Automatic bank connections are not switched on yet. Bring in a statement file on the Reconcile page instead.'}
       </div>
       <section className="bg-black/30 border border-white/10 rounded-lg p-3 space-y-2">
         <h2 className="text-xs font-semibold text-gray-300">Link an institution</h2>
@@ -198,7 +201,7 @@ interface RevalLine {
 }
 
 function CurrencyTab() {
-  const [base, setBase] = useState('USD');
+  const [base, setBase] = useState('');
   const [rates, setRates] = useState<FxRate[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -212,7 +215,7 @@ function CurrencyTab() {
     setLoading(true);
     const r = await lensRun('accounting', 'currency-list', {});
     if (r.data?.ok && r.data.result) {
-      setBase(r.data.result.base || 'USD');
+      setBase(r.data.result.base || '');
       setRates(r.data.result.rates || []);
     }
     setLoading(false);
@@ -496,7 +499,7 @@ function PayrollTaxTab() {
     if (!runId) { setErr('Select a pay run.'); return; }
     const r = await lensRun('accounting', 'payroll-ach-batch', { runId });
     if (r.data?.ok && r.data.result) setBatch(r.data.result.batch);
-    else setErr(r.data?.error || 'ACH batch failed');
+    else setErr(r.data?.error || 'The list could not be made');
   };
 
   if (loading) return <Spin />;
@@ -524,13 +527,13 @@ function PayrollTaxTab() {
         )}
       </section>
       <section className="bg-black/30 border border-white/10 rounded-lg p-3 space-y-2">
-        <h2 className="text-xs font-semibold text-gray-300">ACH direct-deposit batch</h2>
+        <h2 className="text-xs font-semibold text-gray-300">Direct deposit list for your bank</h2>
         {runs.length === 0 ? <Empty text="No pay runs yet — run payroll first." /> : (
           <div className="flex items-center gap-1.5">
             <select aria-label="Payroll run" className={inp} value={runId} onChange={(e) => setRunId(e.target.value)}>
               {runs.map((r) => <option key={r.id} value={r.id}>{r.payDate} ({r.periodStart}–{r.periodEnd})</option>)}
             </select>
-            <button type="button" className={btn} onClick={prepAch}>Prepare ACH</button>
+            <button type="button" className={btn} onClick={prepAch}>Prepare list</button>
           </div>
         )}
         {batch && (
@@ -711,10 +714,10 @@ function ReceiptTab() {
 
   const scan = async () => {
     setErr(null); setParsed(null); setPostedMsg(null);
-    if (!ocrText.trim()) { setErr('Paste the OCR text from your receipt scan.'); return; }
+    if (!ocrText.trim()) { setErr('Paste the text from your receipt first.'); return; }
     const r = await lensRun('accounting', 'receipt-ocr', { ocrText });
     if (r.data?.ok && r.data.result) setParsed(r.data.result.parsed);
-    else setErr(r.data?.error || 'OCR parse failed');
+    else setErr(r.data?.error || 'That receipt could not be read');
   };
   const post = async () => {
     setErr(null);
@@ -730,10 +733,10 @@ function ReceiptTab() {
     <div className="space-y-3">
       <section className="bg-black/30 border border-white/10 rounded-lg p-3 space-y-2">
         <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-1">
-          <ScanLine className="w-3.5 h-3.5" /> Receipt OCR text
+          <ScanLine className="w-3.5 h-3.5" /> Read a receipt
         </h2>
         <p className="text-[10px] text-gray-400">
-          Paste the raw text from the mobile receipt scan (on-device OCR). Concord parses the real text — it never invents amounts.
+          Copy the text from a photo of the receipt and paste it here. Anything that cannot be read is left for you to fill in.
         </p>
         <textarea
           className="w-full h-28 bg-black/40 border border-white/10 rounded px-2 py-1.5 text-xs text-gray-100 font-mono resize-none"
@@ -741,7 +744,7 @@ function ReceiptTab() {
           value={ocrText}
           onChange={(e) => setOcrText(e.target.value)}
         />
-        <button type="button" className={btn} onClick={scan} disabled={!ocrText.trim()}>Parse receipt</button>
+        <button type="button" className={btn} onClick={scan} disabled={!ocrText.trim()}>Read receipt</button>
         {err && <Err text={err} />}
       </section>
       {parsed && (
@@ -754,7 +757,7 @@ function ReceiptTab() {
             <Row k="Confidence" v={`${Math.round(parsed.confidence * 100)}%`} />
           </div>
           {parsed.missing.length > 0 && (
-            <p className="text-[10px] text-amber-300">OCR could not find: {parsed.missing.join(', ')}.</p>
+            <p className="text-[10px] text-amber-300">Could not find: {parsed.missing.join(', ')}.</p>
           )}
           <select aria-label="Expense account for scanned bill" className={inp} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             <option value="">Select expense account…</option>

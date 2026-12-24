@@ -13,7 +13,6 @@ import TargetsTracker from '@/components/environment/TargetsTracker';
 import ProjectsBacklog from '@/components/environment/ProjectsBacklog';
 import RECsLedger from '@/components/environment/RECsLedger';
 import OffsetsLedger from '@/components/environment/OffsetsLedger';
-import EJScreenLookup from '@/components/environment/EJScreenLookup';
 import ReportsBuilder from '@/components/environment/ReportsBuilder';
 import CarbonFootprintDashboard from '@/components/environment/CarbonFootprintDashboard';
 import InventoryReportBuilder from '@/components/environment/InventoryReportBuilder';
@@ -35,7 +34,6 @@ const TABS = [
   { id: 'offsets', label: 'Offsets' },
   { id: 'audit', label: 'Audit trail' },
   { id: 'inventory', label: 'GHG inventory' },
-  { id: 'ejscreen', label: 'EJScreen' },
   { id: 'reports', label: 'Reports' },
 ] as const;
 
@@ -51,7 +49,7 @@ export function CarbonWorkbenchPanel() {
         GHG inventory desk
       </h2>
       <p className="text-xs text-gray-400">
-        EPA GHG Emission Factors Hub + eGRID — Scope 1/2/3 activities, SBTi targets, RECs, offsets
+        EPA GHG Emission Factors Hub 2024 + eGRID2022 — Scope 1/2/3 activities, targets, RECs, credits. Gross only: credits reported separately, never subtracted. The full Ice Core is the Carbon lens.
       </p>
       <nav
         className="flex items-center gap-1 overflow-x-auto border-b border-emerald-900/30 pb-2"
@@ -88,7 +86,6 @@ export function CarbonWorkbenchPanel() {
         {desk === 'offsets' && <OffsetsLedger />}
         {desk === 'audit' && <AuditTrailPanel />}
         {desk === 'inventory' && <InventoryReportBuilder />}
-        {desk === 'ejscreen' && <EJScreenLookup />}
         {desk === 'reports' && <ReportsBuilder />}
       </div>
     </section>

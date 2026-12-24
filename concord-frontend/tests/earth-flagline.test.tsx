@@ -6,11 +6,11 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import React from 'react';
 
 const s = vi.hoisted(() => ({
-  places: [] as Record<string, unknown>[], visits: [] as Record<string, unknown>[], failed: false,
+  places: [] as Record<string, unknown>[], visits: [] as Record<string, unknown>[], failed: false, oldEmissions: [] as Record<string, unknown>[],
   createPlace: vi.fn(), createVisit: vi.fn(), update: vi.fn(), remove: vi.fn(), refetch: vi.fn(), run: vi.fn(), map: null as null | Record<string, unknown>,
 }));
 vi.mock('@/lib/hooks/use-lens-data', () => ({
-  useLensData: (_d: string, type: string) => ({ items: type === 'Site' ? s.places : s.visits, isLoading: false, isError: s.failed, refetch: s.refetch, create: type === 'Site' ? s.createPlace : s.createVisit, update: s.update, remove: s.remove }),
+  useLensData: (_d: string, type: string) => ({ items: type === 'Site' ? s.places : type === 'CarbonEntry' ? s.oldEmissions : s.visits, isLoading: false, isError: s.failed, refetch: s.refetch, create: type === 'Site' ? s.createPlace : s.createVisit, update: s.update, remove: s.remove }),
 }));
 vi.mock('@/lib/api/client', () => ({ lensRun: s.run }));
 vi.mock('next/dynamic', () => ({ default: (load: () => Promise<unknown>) => (String(load).includes('RoomMap') ? () => null : (props: Record<string, unknown>) => { s.map = props; return null; }) }));
@@ -34,7 +34,7 @@ const type = (label: string, value: string) => fireEvent.change(screen.getByLabe
 
 beforeEach(() => {
   localStorage.clear(); localStorage.setItem('earth-units', '"metric"'); window.history.replaceState(null, '', '/lenses/environment');
-  s.places = []; s.visits = []; s.failed = false; s.map = null;
+  s.places = []; s.visits = []; s.oldEmissions = []; s.failed = false; s.map = null;
   for (const f of [s.createPlace, s.createVisit, s.update, s.remove, s.refetch, s.run]) f.mockReset();
   s.createPlace.mockResolvedValue({ artifact: { id: 'p9' } }); s.createVisit.mockResolvedValue({ artifact: { id: 'v9' } }); s.update.mockResolvedValue({}); s.remove.mockResolvedValue({});
   s.refetch.mockImplementation(async () => ({ data: { artifacts: s.visits } }));
@@ -245,9 +245,25 @@ describe('the other rooms', () => {
   });
   it('keeps every record the old page held', () => {
     render(<FlagLine />); room('Records');
-    for (const [name, shows] of [['Species', 'records: Species'], ['Samples', 'records: Sampling'], ['Trails', 'records: Trails'], ['Waste', 'records: Waste'], ['Permits', 'records: Compliance'], ['Permit and waste checks', 'ComplianceDiversionPanel'], ['Trends', 'FieldMonitoringPanel'], ['Resources', 'records: Resources'], ['Goals', 'records: Goals'], ['Site details', 'records: Sites'], ['Emissions log', 'records: Carbon'], ['Greenhouse gas desk', 'CarbonWorkbenchPanel'], ['Public feeds', 'WatchPanel']]) {
+    for (const [name, shows] of [['Species', 'records: Species'], ['Samples', 'records: Sampling'], ['Trails', 'records: Trails'], ['Waste', 'records: Waste'], ['Permits', 'records: Compliance'], ['Permit and waste checks', 'ComplianceDiversionPanel'], ['Trends', 'FieldMonitoringPanel'], ['Resources', 'records: Resources'], ['Goals', 'records: Goals'], ['Site details', 'records: Sites'], ['Greenhouse gas desk', 'CarbonWorkbenchPanel'], ['Public feeds', 'WatchPanel']]) {
       fireEvent.click(screen.getByRole('button', { name })); expect(screen.getByText(shows)).toBeInTheDocument();
     }
+  });
+  it('emissions are read from the one list Carbon keeps, and older entries stay in reach', async () => {
+    const entry = (status: string) => ({ id: status, status, co2eTonnes: 2 });
+    answers({ 'environment.place-now': NOW, 'environment.emissions-log': { entries: [entry('active'), entry('corrected')], total: 2, grossTonnes: 1234.5 } });
+    s.oldEmissions = [item('c1', { name: 'Diesel, 2024' })];
+    const { unmount } = render(<FlagLine />); room('Records');
+    fireEvent.click(screen.getByRole('button', { name: 'Emissions log' }));
+    expect(await screen.findByText(/1,234.5 tonnes CO₂e across 1 entry/)).toBeInTheDocument(); // the corrected one no longer counts
+    expect(screen.getByRole('link', { name: 'Open Carbon' })).toHaveAttribute('href', '/lenses/carbon');
+    expect(screen.getByText(/1 older entry from the log that used to be here, not counted in Carbon/)).toBeInTheDocument();
+    expect(screen.getByText('records: Carbon')).toBeInTheDocument();
+    unmount();
+    answers({ 'environment.place-now': NOW }); s.oldEmissions = [];
+    render(<FlagLine />); room('Records'); fireEvent.click(screen.getByRole('button', { name: 'Emissions log' }));
+    expect(await screen.findByText(/could not be read just now/)).toBeInTheDocument();
+    expect(screen.queryByText(/older/)).toBeNull();
   });
   it('the address opens a room, and a failed load can be tried again', () => {
     window.history.replaceState(null, '', '/lenses/environment?room=records'); s.failed = true;

@@ -10,6 +10,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "environment.activities-correct",
+      "name": "activities-correct"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "environment.activities-delete",
       "name": "activities-delete"
     },
@@ -140,6 +153,32 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "environment.carbon-bill-reminder",
+      "name": "carbon-bill-reminder"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.carbon-bills-to-log",
+      "name": "carbon-bills-to-log"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "environment.comment",
       "name": "comment"
     },
@@ -155,6 +194,32 @@
       ],
       "macro_id": "environment.complianceCheck",
       "name": "complianceCheck"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.custom-factors-add",
+      "name": "custom-factors-add"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.custom-factors-remove",
+      "name": "custom-factors-remove"
     },
     {
       "_derived": true,
@@ -296,6 +361,32 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "environment.factor-updates",
+      "name": "factor-updates"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.factor-updates-apply",
+      "name": "factor-updates-apply"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "environment.feed",
       "name": "feed"
     },
@@ -322,8 +413,60 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "environment.grid-by-zip",
+      "name": "grid-by-zip"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "environment.inventory-report",
       "name": "inventory-report"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.inventory-save",
+      "name": "inventory-save"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.inventory-saved",
+      "name": "inventory-saved"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
+      "macro_id": "environment.inventory-saved-delete",
+      "name": "inventory-saved-delete"
     },
     {
       "_derived": true,
@@ -848,5 +991,5 @@
   ],
   "domain": "environment",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 65
+  "macroCount": 76
 }

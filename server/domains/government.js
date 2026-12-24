@@ -1953,7 +1953,7 @@ export default function registerGovernmentActions(registerLensAction) {
     return { ok: true, result: { notification } };
   });
 
-  // ── Dashboard summary (CityGovShell data source) ────────────
+  // ── Dashboard summary ────────────
 
   registerLensAction("government", "dashboard-summary", (ctx, _a, _p = {}) => {
   try {

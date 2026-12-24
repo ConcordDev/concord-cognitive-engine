@@ -107,15 +107,16 @@ describe("chem — solution + gas calculators (exact computed values)", () => {
     assert.equal(r.result.V, 12.309);   // 1*0.08206*300/2
   });
 
-  // chem.solutionChemistry is overridden by the compute module (server.js:40834),
-  // which reads a FLAT { type, concentration } shape and returns its object
-  // directly. The strong-acid branch carries a real BUGFIX: pOH = pKw − pH
-  // (an earlier version returned pOH = pH for strong acids).
+  // chem.solutionChemistry is owned by server/domains/chem.js (the flat
+  // compute-module shadow in server.js was removed — it ignored
+  // { operation, solution } and returned neutral pH 7). The flat
+  // { type, concentration } agent shape still computes via the bridge;
+  // pOH = pKw − pH (an earlier version returned pOH = pH for strong acids).
   it("solutionChemistry strong-acid: 0.001 M → pH 3, pOH 11 (pH+pOH = pKw 14)", async () => {
     const r = await lensRun("chem", "solutionChemistry", {
       data: { type: "strong-acid", concentration: 0.001 },
     });
-    assert.equal(r.result.ok, true);
+    assert.equal(r.ok, true);
     assert.equal(r.result.pH, 3);              // -log10(0.001)
     assert.equal(r.result.pOH, 11);            // pKw(14) − pH — the bugfix
     assert.equal(r.result.pH + r.result.pOH, r.result.pKw);
@@ -125,7 +126,7 @@ describe("chem — solution + gas calculators (exact computed values)", () => {
     const r = await lensRun("chem", "solutionChemistry", {
       data: { type: "strong-base", concentration: 0.01 },
     });
-    assert.equal(r.result.ok, true);
+    assert.equal(r.ok, true);
     assert.equal(r.result.pOH, 2);             // -log10(0.01)
     assert.equal(r.result.pH, 12);             // pKw(14) − pOH
   });
@@ -304,32 +305,23 @@ describe("chem — periodic table + element profiles (exact bundled data)", () =
 });
 
 describe("chem — lab safety + incompatibilities (exact rule lookups)", () => {
-  it("generate-safety: sulfuric acid → corrosive, GHS05/06, corrosive storage", async () => {
+  it("generate-safety: PubChem-sourced or honest not-found, never regex classes", async () => {
+    // Bench v2 / data-integrity: keyword hazard table removed. With
+    // network, sulfuric acid returns PubChem GHS; without, an honest
+    // error or not-found — never invented classes/storage/first-aid.
     const r = await lensRun("chem", "generate-safety", { data: { name: "Sulfuric acid", formula: "H2SO4" } });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.compound, "Sulfuric acid");
-    assert.equal(r.result.formula, "H2SO4");
-    assert.ok(r.result.hazardClasses.includes("corrosive"));
-    assert.ok(r.result.ghsPictograms.includes("GHS05"));
-    assert.ok(r.result.ghsPictograms.includes("GHS06"));
-    assert.ok(r.result.storage.includes("Corrosive cabinet"));
-    assert.ok(r.result.firstAid.eye.includes("Eyewash"));
-  });
-
-  it("generate-safety: methanol → flammable + flammable-cabinet storage", async () => {
-    const r = await lensRun("chem", "generate-safety", { data: { name: "Methanol" } });
-    assert.equal(r.ok, true);
-    assert.ok(r.result.hazardClasses.includes("flammable"));
-    assert.ok(r.result.ghsPictograms.includes("GHS02"));
-    assert.ok(r.result.storage.includes("Flammable cabinet"));
-  });
-
-  it("generate-safety: an unmatched compound returns the unspecified default profile", async () => {
-    const r = await lensRun("chem", "generate-safety", { data: { name: "Glucose monohydrate" } });
-    assert.equal(r.ok, true);
-    assert.deepEqual(r.result.hazardClasses, ["unspecified"]);
-    assert.deepEqual(r.result.ghsPictograms, []);
-    assert.ok(r.result.summary.includes("no preset hazard profile"));
+    if (r.ok && r.result.found) {
+      assert.equal(r.result.source, "PubChem GHS");
+      assert.ok(r.result.retrievedAt);
+      assert.ok(Array.isArray(r.result.hazardStatements));
+    } else if (r.ok) {
+      assert.equal(r.result.found, false);
+      assert.deepEqual(r.result.ghsPictograms, []);
+    } else {
+      assert.match(String(r.error || r.result?.error || ""), /PubChem/);
+    }
+    assert.equal(r.result?.storage, undefined);
+    assert.equal(r.result?.firstAid, undefined);
   });
 
   it("check-interactions: bleach + ammonia → one HIGH-severity chloramine interaction", async () => {

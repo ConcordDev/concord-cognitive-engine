@@ -2,11 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { attachWorldRenderers } from '@/lib/world-lens/attach-world-renderers';
 
-// The creature and tree renderers start loading their real models on mount.
-// Those loads failed a few milliseconds after the last test ended, and a
-// warning logged while the worker was closing failed the whole coverage run.
-// Loading has its own tests; here every model is simply unavailable, so the
-// renderers take their real drawn-shape fallback and nothing outlives the test.
+// Loading a model file fails in jsdom, and the warning about it arrives after the
+// test has ended, which can crash the whole run ("Closing rpc while onUserConsoleLog
+// was pending"). A missing model is what the renderers get either way.
 vi.mock('@/lib/world-lens/asset-loader', async (original) => ({
   ...(await original<typeof import('@/lib/world-lens/asset-loader')>()),
   loadAsset: vi.fn(async () => null),

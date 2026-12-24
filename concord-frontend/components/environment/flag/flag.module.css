@@ -155,6 +155,9 @@
 .recordNav button { flex: none; min-height: 38px; padding: 0 12px; border-radius: 6px; text-align: left; font-weight: 600; font-size: 14px; color: var(--muted); }
 .recordNav button:hover { background: var(--lichen); color: var(--ink); }
 .recordNav [aria-current] { background: var(--ink) !important; color: #ffffff !important; }
+.emissions { display: grid; gap: 10px; justify-items: start; max-width: 62ch; }
+.emissions h2 { font-size: 20px; font-weight: 700; }
+.emissions summary { cursor: pointer; font-size: 14px; }
 .recordBody { flex: 1; min-width: 0; min-height: 0; padding: 14px; }
 @media (max-width: 640px) { .recordBody header { flex-wrap: wrap; gap: 10px; } }
 
