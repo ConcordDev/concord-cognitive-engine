@@ -155,7 +155,7 @@ function StudioStage({ bounds, span }: { bounds: Bounds3 | null; span: number })
 }
 
 /** CAD-style dimension lines with extension lines, and the frame-by-frame place of each one's label. */
-function DimensionLines({ callouts, labels }: { callouts: DimensionCallout[]; labels: RefObject<HTMLDivElement | null> }) {
+function DimensionLines({ callouts, labels }: { callouts: DimensionCallout[]; labels: RefObject<HTMLDivElement> }) {
   const at = useMemo(() => new Vector3(), []);
   useFrame(({ camera, size }) => {
     callouts.forEach((d, i) => {
@@ -183,7 +183,7 @@ function DimensionLines({ callouts, labels }: { callouts: DimensionCallout[]; la
  * The labels themselves: plain elements over the canvas. drei's Html gives each its own React root and takes it
  * down in the middle of React's commit, which threw every time someone left the page with a model on it.
  */
-function DimensionLabels({ callouts, labels }: { callouts: DimensionCallout[]; labels: RefObject<HTMLDivElement | null> }) {
+function DimensionLabels({ callouts, labels }: { callouts: DimensionCallout[]; labels: RefObject<HTMLDivElement> }) {
   return (
     <div ref={labels} className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
       {callouts.map((d) => (
