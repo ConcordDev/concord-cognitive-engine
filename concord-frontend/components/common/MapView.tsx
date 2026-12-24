@@ -64,7 +64,7 @@ export default function MapView({
       setMapFailed(true);
       return;
     }
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    try { map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right'); } catch { /* controls optional */ }
     mapRef.current = map;
     return () => { map.remove(); mapRef.current = null; };
     // center/zoom only seed the initial view; marker-driven recentering is below.
@@ -172,7 +172,27 @@ export default function MapView({
   return (
     <div className={`rounded-lg overflow-hidden border border-white/10 ${className}`} style={{ minHeight: 320 }}>
       <div ref={containerRef} style={{ height: '100%', width: '100%', minHeight: 320, display: mapFailed ? 'none' : undefined }} className="z-0" />
-      {mapFailed && <div role="status" className="p-6 text-center text-xs text-gray-400">{MAP_NEEDS_WEBGL}</div>}
+      {mapFailed && (
+        <div role="status" className="p-4 text-xs text-gray-300" data-testid="mapview-fallback">
+          <p className="font-medium">{MAP_NEEDS_WEBGL} Showing your places as a list instead — the rest of the lens keeps working.</p>
+          {markers.length > 0 ? (
+            <ul className="mt-3 space-y-1.5 text-left">
+              {markers.map((m, i) => (
+                <li key={`${m.label}-${i}`}>
+                  <button type="button" onClick={() => onMarkerClickRef.current?.(m)} className="underline-offset-2 hover:underline">
+                    {m.label}
+                  </button>{' '}
+                  <span className="font-mono text-gray-400">{m.lat.toFixed(5)}, {m.lng.toFixed(5)}</span>
+                  {m.popup ? <span className="text-gray-400"> — {m.popup}</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-gray-400">No places with coordinates to list yet.</p>
+          )}
+          {route.length > 1 && <p className="mt-2 text-gray-400">Route: {route.length} points (line needs the map).</p>}
+        </div>
+      )}
     </div>
   );
 }

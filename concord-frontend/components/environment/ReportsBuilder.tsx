@@ -11,8 +11,9 @@ interface Summary {
   ytdScope1: number;
   ytdScope2: number;
   ytdScope3: number;
-  lastYearTotal: number;
-  yoyPct: number;
+  priorSamePeriodTonnes: number;
+  yoyPeriod?: { current: string; prior: string };
+  yoyPct: number | null;
   activityCount: number;
   supplierCount: number;
   supplierResponseRate: number;
@@ -20,8 +21,7 @@ interface Summary {
   activeTargets: number;
   activeProjects: number;
   recsRetiredMwh: number;
-  offsetsRetiredTonnes: number;
-  netEmissionsTonnes: number;
+  creditsRetiredThisYearTonnes: number;
 }
 
 type Framework = 'CDP' | 'CSRD' | 'GRI' | 'TCFD' | 'SBTi';
@@ -58,17 +58,16 @@ export function ReportsBuilder() {
       ['Scope 2 (tCO2e)', summary.ytdScope2.toFixed(2)],
       ['Scope 3 (tCO2e)', summary.ytdScope3.toFixed(2)],
       ['Total gross emissions (tCO2e)', summary.ytdTotalCo2eTonnes.toFixed(2)],
-      ['Prior year (tCO2e)', summary.lastYearTotal.toFixed(2)],
-      ['YoY change %', summary.yoyPct.toFixed(1)],
+      ['Same dates last year (tCO2e)', summary.priorSamePeriodTonnes.toFixed(2)],
+      ['YoY change % (like-for-like)', summary.yoyPct == null ? 'not available — no prior-period data' : summary.yoyPct.toFixed(1)],
       ['Activity line items', String(summary.activityCount)],
       ['Suppliers engaged', String(summary.supplierCount)],
       ['Supplier response rate %', String(summary.supplierResponseRate)],
       ['Supplier-reported (tCO2e)', summary.supplierReportedTonnes.toFixed(2)],
       ['Active reduction targets', String(summary.activeTargets)],
       ['Active reduction projects', String(summary.activeProjects)],
-      ['RECs retired (MWh)', summary.recsRetiredMwh.toFixed(0)],
-      ['Offsets retired (tCO2e)', summary.offsetsRetiredTonnes.toFixed(2)],
-      ['Net emissions after retired offsets (tCO2e)', summary.netEmissionsTonnes.toFixed(2)],
+      ['RECs retired this year (MWh, reported separately)', summary.recsRetiredMwh.toFixed(0)],
+      ['Credits retired this year (tCO2e, reported separately and never subtracted)', summary.creditsRetiredThisYearTonnes.toFixed(2)],
     ];
     const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -105,8 +104,8 @@ export function ReportsBuilder() {
               <Tile label="Scope 2" value={`${summary.ytdScope2.toFixed(1)} t`} />
               <Tile label="Scope 3" value={`${summary.ytdScope3.toFixed(1)} t`} />
               <Tile label="Total" value={`${summary.ytdTotalCo2eTonnes.toFixed(1)} t`} />
-              <Tile label="YoY" value={`${summary.yoyPct > 0 ? '+' : ''}${summary.yoyPct.toFixed(1)}%`} tone={summary.yoyPct < 0 ? 'emerald' : 'rose'} />
-              <Tile label="Net after offsets" value={`${summary.netEmissionsTonnes.toFixed(1)} t`} />
+              <Tile label="YoY (same dates)" value={summary.yoyPct == null ? '—' : `${summary.yoyPct > 0 ? '+' : ''}${summary.yoyPct.toFixed(1)}%`} tone={(summary.yoyPct ?? 0) < 0 ? 'emerald' : 'rose'} />
+              <Tile label="Credits retired (separate)" value={`${summary.creditsRetiredThisYearTonnes.toFixed(1)} t`} />
             </div>
             <div className="rounded-md border border-white/10 bg-white/[0.03] p-3">
               <div className="text-[10px] uppercase tracking-wider text-cyan-300 mb-2">{framework} disclosure sections covered by your inventory</div>

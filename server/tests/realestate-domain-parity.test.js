@@ -227,10 +227,12 @@ describe("realestate.avm-estimate (Zestimate-shape)", () => {
     assert.ok(r.result.lowEstimate < r.result.estimate);
     assert.ok(r.result.highEstimate > r.result.estimate);
     assert.ok(r.result.pricePerSqft > 0);
-    assert.ok(r.result.rentEstimate > 0);
+    assert.equal(r.result.rentEstimate, null); // no rent yield stated — none invented
+    assert.equal(r.result.estimateOnly, true);
+    assert.equal(r.result.notAppraisal, true);
   });
   it("excellent condition > good > fair > poor", () => {
-    const base = { sqft: 2000, beds: 3, baths: 2, yearBuilt: 2010 };
+    const base = { sqft: 2000, beds: 3, baths: 2, yearBuilt: 2010, zipMedianPpsf: 280 };
     const exc = call("avm-estimate", ctxA, { ...base, condition: "excellent" }).result.estimate;
     const gd = call("avm-estimate", ctxA, { ...base, condition: "good" }).result.estimate;
     const poor = call("avm-estimate", ctxA, { ...base, condition: "poor" }).result.estimate;
@@ -602,7 +604,8 @@ describe("realestate.dashboard-summary (RealtorShell data source)", () => {
     assert.equal(r.result.favouriteCount, 1);
     assert.equal(r.result.upcomingTourCount, 1);
     assert.equal(r.result.savedSearchCount, 1);
-    assert.equal(r.result.unreadMessageCount, 1);
+    assert.equal(r.result.unreadMessageCount, null); // read state is not tracked — never invented
+    assert.equal(r.result.recordedMessageCount, 1);
     assert.equal(r.result.medianListPrice, 500000);
   });
   it("empty state returns zeros", () => {
@@ -701,16 +704,21 @@ describe("realestate mortgage pre-approval / lender connect", () => {
       lenderId: ld.result.lender.id, annualIncome: 150000, monthlyDebts: 500, downPayment: 60000, creditScore: 760,
     });
     assert.equal(pa.ok, true);
-    assert.equal(pa.result.preapproval.status, "approved");
+    assert.equal(pa.result.preapproval.status, "estimate_only"); // arithmetic, never a lender decision
+    assert.equal(pa.result.preapproval.isPreapproval, false);
+    assert.equal(pa.result.preapproval.decision, null);
     assert.equal(pa.result.preapproval.creditTier, "excellent");
     assert.ok(pa.result.preapproval.maxHomePrice > 0);
     const list = call("preapprovals-list", ctxA, {});
     assert.equal(list.result.preapprovals.length, 1);
   });
-  it("low credit yields conditional, per-user scoped", () => {
+  it("low credit still only an estimate, per-user scoped; unstated rate refused", () => {
     const ld = call("lenders-add", ctxA, { name: "X" });
-    const pa = call("preapproval-request", ctxA, { lenderId: ld.result.lender.id, annualIncome: 90000, creditScore: 600 });
-    assert.equal(pa.result.preapproval.status, "conditional");
+    assert.equal(call("preapproval-request", ctxA, { lenderId: ld.result.lender.id, annualIncome: 90000, creditScore: 600 }).ok, false);
+    const ld2 = call("lenders-add", ctxA, { name: "X2", quotedRate: 7.5 });
+    const pa = call("preapproval-request", ctxA, { lenderId: ld2.result.lender.id, annualIncome: 90000, creditScore: 600 });
+    assert.equal(pa.result.preapproval.status, "estimate_only");
+    assert.equal(pa.result.preapproval.decision, null);
     assert.equal(call("preapprovals-list", ctxB, {}).result.preapprovals.length, 0);
   });
   it("rejects unknown lender and zero income", () => {

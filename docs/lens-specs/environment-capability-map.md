@@ -79,7 +79,7 @@ components and the actual macro response shape.
 
 1. **18 of 19 components (`ActivityImportPanel`, `AirQualityPanel`,
    `AirQualityActionStack`, `AuditTrailPanel`, `CarbonFootprintDashboard`,
-   `ComplianceDiversionPanel`, `EJScreenLookup`, `EmissionFactorsLibrary`,
+   `ComplianceDiversionPanel`, `EmissionFactorsLibrary`,
    `EmissionsActivitiesPanel`, `GbifPanel`, `InventoryReportBuilder`,
    `OffsetsLedger`, `ProjectsBacklog`, `RECsLedger`, `ReportsBuilder`,
    `ScenarioModeler`, `SuppliersPortal`, `TargetsTracker`) — real, correctly

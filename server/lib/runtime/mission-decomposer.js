@@ -6,8 +6,8 @@ import { planDeterministic } from "../mission-planner.js";
 import { AUTONOMOUS_SAFE_TOOLS } from "../mission-templates.js";
 
 const PARALLEL_KEYWORDS = [
-  { re: /\baudit\b.*\b(trading|market|code|database)\b/i, branches: ["research_filter", "economic_check", "sentinel_sweep"] },
-  { re: /\b(research|audit).*\b(code|repo)\b/i, branches: ["repo_graph_index", "coding_loop_search", "concordia_verify"] },
+  { re: /\baudit\b.*\b(trading|market|database)\b/i, branches: ["research_filter", "economic_check", "sentinel_sweep"] },
+  { re: /\b(research|audit).*\b(code|repo)\b/i, branches: ["repo_graph_overview", "concordia_verify"] },
   { re: /\b(full|comprehensive)\b.*\b(system|fleet|ops)\b/i, branches: ["sentinel_sweep", "concordia_assemble", "economic_check", "experience_stats"] },
 ];
 
@@ -24,7 +24,7 @@ export function decomposeToParallelSteps(goal, opts = {}) {
   for (const { re, branches } of PARALLEL_KEYWORDS) {
     if (re.test(g)) {
       const tasks = branches
-        .filter((tool) => AUTONOMOUS_SAFE_TOOLS.has(tool) || tool.startsWith("repo_graph") || tool.startsWith("coding_loop"))
+        .filter((tool) => AUTONOMOUS_SAFE_TOOLS.has(tool) || tool === "repo_graph_overview")
         .map((tool) => ({ tool, args: opts.args || {} }));
       if (tasks.length >= 2) {
         return {
@@ -48,15 +48,19 @@ export function decomposeToParallelSteps(goal, opts = {}) {
   if (!base.ok) return base;
 
   if (shouldDecomposeParallel(g, opts.executionMode) && base.steps?.length >= 3) {
-    const safeTasks = base.steps.filter((s) => AUTONOMOUS_SAFE_TOOLS.has(s.tool));
+    const safeTasks = [];
+    for (const step of base.steps) {
+      if (!AUTONOMOUS_SAFE_TOOLS.has(step.tool) || safeTasks.length === 4) break;
+      safeTasks.push(step);
+    }
     if (safeTasks.length >= 2) {
       return {
         ...base,
         executionMode: "parallel",
         planner: "parallel_wrap",
         steps: [
-          { tool: "parallel_batch", args: { tasks: safeTasks.slice(0, 4), concurrency: 2 } },
-          ...base.steps.filter((s) => !safeTasks.find((t) => t.tool === s.tool)).slice(0, 2),
+          { tool: "parallel_batch", args: { tasks: safeTasks, concurrency: 2 } },
+          ...base.steps.slice(safeTasks.length),
         ],
       };
     }
@@ -67,10 +71,10 @@ export function decomposeToParallelSteps(goal, opts = {}) {
 
 export function mergeParallelResults(batchResult) {
   const results = batchResult?.results || batchResult?.result?.results || [];
-  const completed = results.filter((r) => r.ok !== false).length;
+  const completed = results.filter((r) => r.ok === true).length;
   const failed = results.length - completed;
   return {
-    ok: failed === 0,
+    ok: results.length > 0 && failed === 0,
     partial: failed > 0 && completed > 0,
     completed,
     failed,

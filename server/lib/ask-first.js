@@ -19,6 +19,10 @@ const ASK_FIRST = Object.freeze({
   "trades.payments-create-link": "Make this payment link",
   "trades.payments-mark-paid": "Mark this as paid",
   "printers.stop": "Stop this print",
+  "lab.notebook-sign": "Sign this lab page",
+  "lab.notebook-witness-request": "Ask this person to witness the page",
+  "lab.org-set-role": "Change this person's role on the bench",
+  "marketing.board-approve": "Approve these exact words",
   "trades.notifications-send": "Send this message to the customer",
 });
 

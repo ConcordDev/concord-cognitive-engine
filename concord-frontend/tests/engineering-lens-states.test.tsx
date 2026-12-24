@@ -44,13 +44,17 @@ function materialResponse(): Promise<LensResult> {
   });
 }
 
-const lensRun = vi.fn((domain: string, action: string): Promise<LensResult> => {
+const lensRun = vi.fn((spec: string | { domain: string; name: string }, act?: string): Promise<LensResult> => {
+  // lensRun takes (domain, action) or one spec object; the pad uses the second form
+  const domain = typeof spec === 'string' ? spec : spec.domain;
+  const action = typeof spec === 'string' ? (act ?? '') : spec.name;
   lensRunCalls.push({ domain, action });
   if (action === 'materialLibrary') return materialResponse();
   // listLoadCases + everything else: benign empty ok.
   return Promise.resolve({ data: { ok: true, result: { loadCases: [], parts: [] }, error: null } });
 });
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/lenses/engineering', useSearchParams: () => new URLSearchParams() }));
 vi.mock('@/lib/api/client', () => ({
   api: { get: vi.fn(() => Promise.resolve({ data: null })), post: vi.fn(() => Promise.resolve({ data: {} })), delete: vi.fn(() => Promise.resolve({ data: {} })) },
   apiHelpers: { lens: { runDomain: vi.fn(() => Promise.resolve({ data: { ok: true, result: {} } })) } },
@@ -105,6 +109,10 @@ import EngineeringLensPage from '@/app/lenses/engineering/page';
 // Helper: render then switch to the Materials tab (the externally-loaded surface).
 async function renderOnMaterials() {
   const utils = render(<EngineeringLensPage />);
+  // Calc Pad rooms (2026-12-23): Materials lives under Frames now.
+  await act(async () => {
+    fireEvent.click(utils.getByRole('tab', { name: 'Frames' }));
+  });
   await act(async () => {
     fireEvent.click(utils.getByText('Materials'));
   });

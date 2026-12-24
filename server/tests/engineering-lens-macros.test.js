@@ -122,10 +122,11 @@ describe('toleranceChain — TolerancePanel field contract', () => {
     // worst-case envelope
     assert.equal(r.result.closingDimension.worstCaseMin, 0);
     assert.equal(r.result.closingDimension.worstCaseMax, 0.1);
-    // fitVerdict — targetGap 0.05 is inside [0, 0.1]
+    // The tightest build leaves no gap, so 0.05 is possible but not assured.
     assert.ok(r.result.fitVerdict);
     assert.equal(r.result.fitVerdict.targetGap, 0.05);
-    assert.equal(r.result.fitVerdict.worstCaseFits, true);
+    assert.equal(r.result.fitVerdict.worstCaseFits, false);
+    assert.equal(run('toleranceChain', { links: LINKS, targetGap: 0 }).result.fitVerdict.worstCaseFits, true);
     assert.equal(r.result.fitVerdict.interferenceRisk, false);
     assert.equal(typeof r.result.method, 'string');
   });

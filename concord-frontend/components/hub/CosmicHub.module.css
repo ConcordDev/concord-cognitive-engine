@@ -54,6 +54,11 @@
   filter: drop-shadow(0 24px 28px #0009);
   -webkit-box-reflect: below -5% linear-gradient(transparent 68%, #ffffff5e);
 }
+.sculpture.ball { filter: none; }
+.ball > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity .3s; }
+.ball canvas, .ball[data-shown=moving] img { opacity: 0; }
+.ball[data-shown=moving] canvas { opacity: 1; }
+.ball[data-shown=moving] > * { transition: none; }
 .object .emblem { border-radius: 24%; max-width: 86%; max-height: 100%; box-shadow: 0 25px 60px #000c; }
 .selection, .actions, .dock, .ask, .heading, .prompts, .orbit button, .start button { display: flex; align-items: center; justify-content: center; gap: 10px; }
 .selection { width: min(540px, 96%); padding-inline: 10px; text-align: center; }
@@ -93,6 +98,7 @@
   .object[data-position='-1'] { transform: translate(-63%, 8%) scale(.34); }
   .object[data-position='1'] { transform: translate(63%, 8%) scale(.34); }
   .object > span:last-child { display: none; }
+  .sculpture.ball { width: 130%; left: -15%; }
   .selection { gap: 6px; }
   .selection span { font-size: 13px; }
   .actions { margin-bottom: 20px; }

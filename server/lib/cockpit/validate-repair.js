@@ -93,6 +93,12 @@ export function validateAndRepair(call, ctx) {
   const spec = ctx.getSpec(c.tool);
   const schema = spec?.inputSchema || {};
   const props = schema.properties || {};
+  if (c.tool === "conkay_compile_brief" && typeof c.args.brief === "string" && c.args.text === undefined) {
+    const before = snap();
+    c.args.text = c.args.brief;
+    delete c.args.brief;
+    note("key_normalize", before);
+  }
 
   // 7. Key normalize.
   if (c.tool === "run_compute" && c.args.input === undefined && typeof c.args.expression === "string") {
@@ -136,7 +142,10 @@ export function validateAndRepair(call, ctx) {
     if (e.code === "missing") {
       const k = e.path;
       let val;
-      for (const p of ctx.prior || []) { if (p?.values && p.values[k] !== undefined) { val = p.values[k]; break; } }
+      const candidates = new Set((ctx.prior || []).filter((p) => p?.values && Object.hasOwn(p.values, k))
+        .map((p) => p.values[k]).filter((v) => v != null && v !== "" && v !== "[removed]"));
+      if (candidates.size > 1) continue;
+      if (candidates.size === 1) [val] = candidates;
       if (val === undefined && ctx.hints?.[k]?.default !== undefined) val = ctx.hints[k].default;
       if (val !== undefined) { const before = snap(); c.args[k] = val; note("default", before, [e.code]); }
     } else if (e.code === "extra") {

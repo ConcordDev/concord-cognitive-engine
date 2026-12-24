@@ -1360,7 +1360,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf', 'xlsx'],
     actions: ['notebook-list', 'inventory-list', 'protocol-list', 'plate-list', 'run-list', 'construct-list'],
     category: 'knowledge',
-    dataTier: 'SIM_GRADE_A',
+    // Lab records are the user's own persisted notebook/protocols/stock/
+    // plates/runs/constructs (server/domains/lab.js), not a simulation —
+    // same reasoning as the accounting books below. SIM_GRADE_A rendered a
+    // false "Simulated · Not real data" chip over real lab records.
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: 'Lab notebook empty.',
       caption: 'Author protocols, log runs, attach reagents + equipment calibration. Compare runs to spot drift.',
@@ -1629,11 +1633,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === ACCOUNTING ===
   {
     domain: 'accounting',
-    label: 'Accounting & Finance',
+    label: 'Accounting',
     artifacts: ['Account', 'Transaction', 'Invoice', 'PayrollEntry', 'Budget', 'Property', 'TaxItem', 'Reconciliation'],
     macros: { list: 'lens.accounting.list', get: 'lens.accounting.get', create: 'lens.accounting.create', update: 'lens.accounting.update', delete: 'lens.accounting.delete', run: 'lens.accounting.run', export: 'lens.accounting.export' },
     exports: ['json', 'csv', 'pdf', 'qbo', 'xlsx'],
-    actions: ['trialBalance', 'profitLoss', 'invoiceAging', 'budgetVariance', 'rentRoll', 'reconcile', 'categorize', 'taxEstimate', 'auditReport'],
+    actions: ['daybook-overview', 'je-post', 'je-reverse', 'invoice-create', 'invoice-mark-paid', 'bills-create', 'bills-pay', 'bank-feeds-import', 'reconcile-suggest', 'reconcile-confirm', 'reports-summary', 'tax-pack', 'finance-import', 'trades-invoice-import', 'period-close'],
     category: 'finance',
     // The books are the user's own persisted CoA + journal entries
     // (server/domains/accounting.js), not a simulation — same tier as the
@@ -1641,15 +1645,15 @@ export const LENS_MANIFESTS: LensManifest[] = [
     // "Simulated · Not real data" chip over real ledgers.
     dataTier: 'REAL_FREE',
     emptyState: {
-      headline: "Books that close themselves.",
-      caption: "Accounts, transactions, invoices, payroll, tax \u2014 reconcile, categorize, audit.",
-      firstActionLabel: "Add your accounts",
+      headline: "One book for everything that comes in and goes out.",
+      caption: "Write down money in and out, send invoices, keep bills, check it against the bank and see your profit. Concord keeps the records; it does not move money or file taxes.",
+      firstActionLabel: "Post your first entry",
     },
     firstRunGuide: {
       steps: [
-        { caption: "trialBalance + profitLoss render live from the ledger." },
-        { caption: "categorize uses transaction patterns to auto-tag entries." },
-        { caption: "auditReport bundles everything an accountant needs." },
+        { caption: "Unbalanced entries are refused with the difference named." },
+        { caption: "Reconcile suggestions never match themselves \u2014 you confirm every tick." },
+        { caption: "Corrections reverse; originals stay in the book." },
       ],
     },
   },
@@ -1789,22 +1793,22 @@ export const LENS_MANIFESTS: LensManifest[] = [
   {
     domain: 'realestate',
     label: 'Real Estate',
-    artifacts: ['Listing', 'Showing', 'Transaction', 'RentalUnit', 'Deal', 'Appraisal'],
-    macros: { list: 'lens.realestate.list', get: 'lens.realestate.get', create: 'lens.realestate.create', update: 'lens.realestate.update', delete: 'lens.realestate.delete', run: 'lens.realestate.run', export: 'lens.realestate.export' },
-    exports: ['json', 'csv', 'pdf', 'xlsx'],
-    actions: ['capRate', 'cashFlow', 'closingTimeline', 'vacancyRate', 'comparableAnalysis', 'mortgageCalc', 'inspectionChecklist', 'netOperatingIncome'],
+    artifacts: ['Listing', 'Showing', 'OfferDraft', 'DocumentRecord'],
+    macros: { list: 'realestate.window-list', get: 'realestate.listings-get', create: 'realestate.place-record', update: 'realestate.place-record', delete: 'realestate.place-delete', run: 'realestate.window-list', export: 'realestate.window-list' },
+    exports: ['json', 'csv'],
+    actions: ['place-record', 'places-import', 'viewing-request', 'viewing-confirm', 'offer-record', 'document-record', 'place-verdict', 'place-find', 'loan-save'],
     category: 'finance',
-    dataTier: 'REAL_LIVE',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
-      headline: "Real estate workflow.",
-      caption: "Listings, showings, transactions, rentals, deals \u2014 cap rate, NOI, comparables.",
-      firstActionLabel: "Add your first listing",
+      headline: "The homes you are looking at, side by side.",
+      caption: "Keep asking prices, photos, viewings and papers, and see what each home costs a month. Nothing is bought, paid or sent here.",
+      firstActionLabel: "Add the first home",
     },
     firstRunGuide: {
       steps: [
-        { caption: "capRate + cashFlow + netOperatingIncome compute against deal inputs." },
-        { caption: "comparableAnalysis pulls comps from the substrate." },
-        { caption: "closingTimeline + inspectionChecklist drive the deal home." },
+        { caption: "Add a home. Only the address is needed." },
+        { caption: "Type an interest rate to see what each home costs a month." },
+        { caption: "Plan a viewing, then write down what you thought." },
       ],
     },
   },
@@ -1883,6 +1887,34 @@ export const LENS_MANIFESTS: LensManifest[] = [
         { caption: "oeeCalculate runs the standard availability \u00d7 performance \u00d7 quality formula." },
         { caption: "bomCost rolls up against current material prices." },
         { caption: "maintenancePredict surfaces machines drifting toward failure." },
+      ],
+    },
+  },
+
+  // === CARBON (The Ice Core) ===
+  // Split out of the Earth/environment dossier as its own shelf app
+  // (approved 2026-12-22). Records are the user's real GHG activities
+  // in the single environment activities bucket — a workspace, not a
+  // simulation — so the tier is REAL_WORKSPACE, never SIM_GRADE_A.
+  {
+    domain: 'carbon',
+    label: 'Carbon — The Ice Core',
+    artifacts: ['EmissionActivity', 'OffsetCreditRecord', 'RECRecord', 'ReductionTarget'],
+    macros: { list: 'environment.activities-list', get: 'environment.emissions-log', create: 'environment.activities-log', update: 'environment.activities-correct', delete: 'environment.activities-delete', run: 'environment.inventory-report', export: 'environment.inventory-report' },
+    exports: ['json', 'csv'],
+    actions: ['activities-log', 'activities-correct', 'emission-factors-list', 'dashboard-summary', 'inventory-report', 'audit-trail', 'offsets-purchase', 'targets-progress'],
+    category: 'government',
+    dataTier: 'REAL_WORKSPACE',
+    emptyState: {
+      headline: "An empty core.",
+      caption: "No activities frozen yet. Add one — what happened, how much, and the emission factor with its source — and it freezes into its year layer.",
+      firstActionLabel: "Add an activity",
+    },
+    firstRunGuide: {
+      steps: [
+        { caption: "Gross emissions only. Credits are reported separately and never subtracted." },
+        { caption: "Corrections leave a drill mark: the original is kept, marked corrected, never deleted." },
+        { caption: "Credits and RECs are recorded by you, not checked. Concord does not issue, verify, or buy them." },
       ],
     },
   },
@@ -2058,23 +2090,23 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === INSURANCE ===
   {
     domain: 'insurance',
-    label: 'Insurance & Risk',
-    artifacts: ['Policy', 'Claim', 'Risk', 'Benefit', 'Renewal', 'Assessment'],
-    macros: { list: 'lens.insurance.list', get: 'lens.insurance.get', create: 'lens.insurance.create', update: 'lens.insurance.update', delete: 'lens.insurance.delete', run: 'lens.insurance.run', export: 'lens.insurance.export' },
-    exports: ['json', 'csv', 'pdf', 'acord'],
-    actions: ['coverageGap', 'premiumHistory', 'claimStatus', 'riskScore', 'renewalForecast', 'benefitComparison', 'fraudIndicator', 'lossRunReport'],
+    label: 'Insurance',
+    artifacts: ['Policy', 'Claim', 'Document', 'Belonging', 'Renewal', 'Reminder'],
+    macros: { list: 'insurance.folder-summary', get: 'insurance.policy-detail', create: 'insurance.policy-add', update: 'insurance.policy-update', delete: 'insurance.policy-delete', run: 'insurance.folder-summary', export: 'insurance.folder-summary' },
+    exports: ['json', 'csv'],
+    actions: ['folder-summary', 'policy-add', 'policy-update', 'policy-renew', 'policy-document-add', 'payment-log', 'claim-file', 'claim-update', 'asset-add', 'renewals-due', 'reminder-create', 'renewal-to-calendar', 'belongings-from-automotive'],
     category: 'finance',
-    dataTier: 'REAL_LIVE',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
-      headline: "Insurance + risk.",
-      caption: "Policies, claims, benefits, renewals \u2014 modelled over your own records; no carrier feed is connected.",
-      firstActionLabel: "Open the policy book",
+      headline: "Your policy folder.",
+      caption: "Your policies, papers, claims and belongings in one private place. Your own records, not advice, and Concord does not sell insurance.",
+      firstActionLabel: "Add a policy",
     },
     firstRunGuide: {
       steps: [
-        { caption: "coverageGap finds policies that don't fully cover the underlying risk." },
-        { caption: "renewalForecast surfaces renewals coming due with risk-scored estimates." },
-        { caption: "lossRunReport composes the carrier-ready document." },
+        { caption: "Add a policy from your papers. Leave blank what you do not know yet." },
+        { caption: "The year chart shows when each policy runs. Striped means none is written down for then." },
+        { caption: "Set a reminder and it rings on the bell before the policy renews." },
       ],
     },
   },
@@ -3652,22 +3684,22 @@ export const LENS_MANIFESTS: LensManifest[] = [
   {
     domain: 'marketing',
     label: 'Marketing',
-    artifacts: ['campaign', 'audience', 'content', 'channel', 'metric'],
-    macros: { list: 'lens.marketing.list', get: 'lens.marketing.get', create: 'lens.marketing.create', update: 'lens.marketing.update', delete: 'lens.marketing.delete', run: 'lens.marketing.run', export: 'lens.marketing.export' },
-    exports: ['json', 'csv', 'pdf'],
-    actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
+    artifacts: ['campaign', 'piece', 'audience', 'result', 'test'],
+    macros: { list: 'marketing.board-list', get: 'marketing.board-list', create: 'marketing.board-campaign-create', update: 'marketing.board-campaign-update', delete: 'marketing.board-campaign-delete', run: 'marketing.board-stage-move', export: 'marketing.board-export' },
+    exports: ['json', 'csv'],
+    actions: ['board-campaign-create', 'board-piece-save', 'board-draft', 'board-approve', 'board-stage-move', 'board-piece-out', 'board-audience-create', 'board-results-record', 'board-effort-record'],
     category: 'services',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
-      headline: "Marketing campaigns.",
-      caption: "Campaigns, audiences, content, channels, metrics \u2014 analyze, generate, export.",
+      headline: "Start your first campaign.",
+      caption: "Write the posts, emails and posters for one thing you want people to know, plan the dates and see what came back. You post them yourself.",
       firstActionLabel: "Start a campaign",
     },
     firstRunGuide: {
       steps: [
-        { caption: "Audiences ride the substrate so retargeting stays consistent." },
-        { caption: "Content surfaces against your brand voice DTUs." },
-        { caption: "Export campaign briefs + creative bundles." },
+        { caption: "Start a campaign and say in plain words what it is for." },
+        { caption: "Write a piece for each channel. The proof shows how it will read." },
+        { caption: "Approve the words, put the dates in your Calendar, and mark each piece as out when you post it." },
       ],
     },
   },
@@ -3811,7 +3843,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'trades',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: "Mining ops.",
       caption: "Deposits, extractions, surveys, safety, yields \u2014 analyze, generate, validate.",

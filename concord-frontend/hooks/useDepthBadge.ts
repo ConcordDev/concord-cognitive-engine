@@ -686,8 +686,8 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
    * there is none — so the caption names the actual substrate.
    */
   insurance: {
-    label: 'Live',
-    caption: 'Live: your clients, policies, claims and certificates are your own records, saved in your workspace as you work, and the tools compute over your book. Carrier reference data is static, and no live carrier quotes are polled.',
+    label: 'Workspace',
+    caption: 'Your own records: policies, documents, claims and reminders you record in your Policy Folder, saved in your workspace. No carrier feed is polled, no quotes are priced, and nothing is filed with an insurer.',
   },
   /**
    * Government declared REAL_FREE ("Real but static / open-access

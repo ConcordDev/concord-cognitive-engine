@@ -286,7 +286,11 @@ export default function createMCPRouter({
           timestamp: new Date().toISOString(),
         });
 
-        return res.json({ ok: true, result: response?.result, source: "local" });
+        const result = response?.result;
+        if (!result || result.isError) {
+          return res.json({ ok: false, error: result ? "tool_failed" : "empty_tool_result", result, source: "local" });
+        }
+        return res.json({ ok: true, result, source: "local" });
       } catch (err) {
         return res.status(500).json({ ok: false, error: err?.message || "Failed to call tool" });
       }

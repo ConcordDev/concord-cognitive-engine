@@ -8,7 +8,12 @@ export interface SportInfo {
   id: string; name: string;
   /** Other words people type for it. "Football" means two sports, so both answer to it. */
   aliases: string[];
-  nav: 'day' | 'week';
+  /** By the day, by the week, or one tournament after another. */
+  nav: 'day' | 'week' | 'event';
+  /** Tennis and golf have players to follow, not teams. */
+  follows?: 'player';
+  /** What a day's play is counted in. */
+  unit?: [one: string, many: string];
   leagues: { id: string; name: string }[];
 }
 
@@ -23,6 +28,8 @@ export const SPORT_INFO: SportInfo[] = [
     { id: 'eng.1', name: 'Premier League' }, { id: 'uefa.champions', name: 'Champions League' },
     { id: 'esp.1', name: 'La Liga' }, { id: 'ger.1', name: 'Bundesliga' }, { id: 'ita.1', name: 'Serie A' },
     { id: 'fra.1', name: 'Ligue 1' }, { id: 'usa.1', name: 'MLS' }, { id: 'usa.nwsl', name: 'NWSL' }] },
+  { id: 'tennis', name: 'Tennis', nav: 'day', follows: 'player', unit: ['match', 'matches'], aliases: [], leagues: [{ id: 'atp', name: 'ATP' }, { id: 'wta', name: 'WTA' }] },
+  { id: 'golf', name: 'Golf', nav: 'event', follows: 'player', unit: ['tournament', 'tournaments'], aliases: [], leagues: [{ id: 'pga', name: 'PGA Tour' }, { id: 'lpga', name: 'LPGA Tour' }] },
 ];
 
 export const leagueLabel = (sport: SportInfo, league: { name: string }) =>

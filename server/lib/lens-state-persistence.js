@@ -221,6 +221,8 @@ export const LENS_STATE_KEYS = Object.freeze([
   // walker only reads this list, so a key left off it is wiped on every
   // deploy restart. Root values may be a Map (playerProfiles) or a bag of
   // Maps (_settings). Sequence counters are numbers next to those Maps.
+  // Reports people make, and what moderators decided, must outlive a restart.
+  "_moderation",
   "_settings", "_personas", "_lawEnforcement",
   "playerProfiles", "profileVisitors", "_profileVisitorSeq",
   "game", "entityGraph",
