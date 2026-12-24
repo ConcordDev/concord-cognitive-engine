@@ -1,7 +1,7 @@
 // Test-and-desk seams (CKPT-22). Both are refused when NODE_ENV is "production".
 //  - CONCORD_COCKPIT_DESK_FIXTURE=1 lets POST /api/cockpit/runs take a fixed `steps` plan.
 //  - CONCORD_COCKPIT_DESK_SLOW_TOOL=<tool id> makes that tool's first call in a run run out of time.
-import { newStepId } from "./run-store.js";
+import { newStepId, remapRefs } from "./run-store.js";
 
 const isProd = (env) => String(env.NODE_ENV || "").toLowerCase() === "production";
 
@@ -20,20 +20,6 @@ export function deskSlowThisCall(runId, tool, env = process.env) {
   slowed.add(k);
   return true;
 }
-
-const remapRefs = (v, idMap) => {
-  if (Array.isArray(v)) return v.map((x) => remapRefs(x, idMap));
-  if (v && typeof v === "object") {
-    const keys = Object.keys(v);
-    if (keys.length === 1 && keys[0] === "$ref" && typeof v.$ref === "string") {
-      const dot = v.$ref.indexOf(".");
-      const head = dot < 0 ? v.$ref : v.$ref.slice(0, dot);
-      return { $ref: `${idMap.get(head) || head}${dot < 0 ? "" : v.$ref.slice(dot)}` };
-    }
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remapRefs(x, idMap)]));
-  }
-  return v;
-};
 
 /**
  * Turn a posted fixture plan into plan steps materializePlan can store. Each posted step has `key`

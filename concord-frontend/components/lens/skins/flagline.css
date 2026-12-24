@@ -1,0 +1,29 @@
+/*
+ * Earth: The Flag Line. The older records on the same field paper: warm white
+ * cards, slate ink, lichen rules, flagging pink for the one action.
+ */
+
+.skin-flagline {
+  --sk-ground: transparent;
+  --sk-card: #fdfcf6;
+  --sk-card-2: #eef0e6;
+  --sk-field: #ffffff;
+  --sk-rule: #c3cbb9;
+  --sk-rule-2: #82907c;
+  --sk-text: #26323a;
+  --sk-muted: #55636a;
+  --sk-accent: #c4145f;
+  --sk-on-accent: #ffffff;
+  --sk-accent-text: #a81051;
+  --sk-good: #2f6338;
+  --sk-warn: #7d4a0a;
+  --sk-bad: #a3261b;
+  --lattice-void-rgb: 253 252 246; --lattice-deep-rgb: 253 252 246; --lattice-surface-rgb: 253 252 246; --lattice-elevated-rgb: 238 240 230;
+  --lattice-bg-rgb: 253 252 246; --lattice-base-rgb: 253 252 246; --lattice-border-rgb: 195 203 185; --lattice-edge-rgb: 195 203 185; --lattice-text-rgb: 38 50 58;
+  --sk-display: var(--fl-place), 'Arial Narrow', sans-serif;
+  --sk-ui: var(--fl-ui), system-ui, sans-serif;
+  --sk-mono: var(--fl-mono), ui-monospace, monospace;
+  --sk-heading: var(--sk-ui);
+}
+.skin-flagline.lens-skin { min-height: 0; }
+.skin-flagline :is(.rounded-xl, .rounded-2xl) { border-radius: 6px; }

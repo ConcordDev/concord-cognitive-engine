@@ -77,13 +77,13 @@ describe("finance — analytical calcs (exact recomputed values)", () => {
     // tax-estimate reads params (not artifact.data) — its handler is (_ctx, _artifact, params)
     const r = await lensRun("finance", "tax-estimate", { params: { wages: 100000, filing: "single", withholding: 0 } });
     assert.equal(r.ok, true);
-    // taxable = 100000 − 16100 std = 83900; bracket tax = 1170 + 4326 + 7953 = 13449
+    // taxable = 100000 − 16100 std = 83900; 10% of 12400 + 12% of 38000 + 22% of 33500 = 1240 + 4560 + 7370 = 13170
     assert.equal(r.result.taxableIncome, 83900);
     assert.equal(r.result.deductionUsed, 16100);
-    assert.equal(r.result.totalTax, 13449);
+    assert.equal(r.result.totalTax, 13170);
     assert.equal(r.result.marginalRate, 0.22);
-    assert.equal(r.result.effectiveRate, 0.134);      // round(13449/100000*1000)/1000
-    assert.equal(r.result.owed, 13449);               // withholding 0 → all owed
+    assert.equal(r.result.effectiveRate, 0.132);      // round(13170/100000*1000)/1000
+    assert.equal(r.result.owed, 13170);               // withholding 0 → all owed
   });
 
   it("tax-estimate: long-term gains taxed at the 15% LTCG rate band", async () => {
@@ -938,16 +938,19 @@ describe("finance — LLM macros fall back deterministically under no-egress (un
     assert.notEqual(r.result.error, true);
   });
 
-  it("assistant-ask rejects an empty question, then answers from the conscious brain when asked", async () => {
+  it("assistant-ask rejects an empty question, then answers, or says plainly that it cannot", async () => {
     const actx = await depthCtx("finance-cov-assistant");
     const bad = await lensRun("finance", "assistant-ask", { params: { question: "   " } }, actx);
     assert.equal(bad.result.ok, false);
     assert.ok(bad.result.error.includes("question required"));
     const r = await lensRun("finance", "assistant-ask", { params: { question: "How much do I have invested?" } }, actx);
-    assert.equal(r.ok, true);
-    assert.equal(typeof r.result.answer, "string");
-    // chat resolved → tagged conscious-brain, not the fallback/error branch
-    assert.equal(r.result.source, "conscious-brain");
-    assert.notEqual(r.result.error, true);
+    // With no brain running, an empty answer used to come back as a success.
+    if (r.result.ok === false) {
+      assert.equal(r.result.error, "ai_unavailable");
+      assert.match(r.result.message, /couldn't answer/);
+    } else {
+      assert.ok(r.result.answer.trim().length > 0);
+      assert.equal(r.result.source, "conscious-brain");
+    }
   });
 });

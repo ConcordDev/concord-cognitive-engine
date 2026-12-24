@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { calendarDateKey } from '@/lib/calendar-date';
 import { Skeleton } from '@/components/ui';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from 'recharts';
+import { money } from './money';
 
 interface MonthRow { month: string; in: number; out: number; net: number }
 interface CashFlow {
@@ -66,10 +67,10 @@ export function CashFlowStatement() {
               <BarChart data={cf.series}>
                 <CartesianGrid stroke="#ffffff10" strokeDasharray="2 4" vertical={false} />
                 <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#94a3b8' }} />
-                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickFormatter={(v) => `$${v}`} />
+                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} tickFormatter={(v) => money(v, 0)} />
                 <Tooltip
                   contentStyle={{ background: '#0d1117', border: '1px solid #ffffff20', fontSize: 11 }}
-                  formatter={(v) => `$${Number(v).toFixed(0)}`}
+                  formatter={(v) => `${money(Number(v), 0)}`}
                 />
                 <ReferenceLine y={0} stroke="#ffffff20" />
                 <Bar dataKey="in" stackId="cash" name="In" fill="#10b981" radius={[3, 3, 0, 0]} />
@@ -88,7 +89,7 @@ function Tile({ label, value, tone, bold }: { label: string; value: number; tone
     <div className={`rounded border border-white/10 bg-black/40 p-3 ${bold ? 'ring-1 ring-emerald-500/30' : ''}`}>
       <div className="text-[10px] uppercase tracking-wider text-gray-400">{label}</div>
       <div className={`text-xl font-mono tabular-nums ${tone === 'positive' ? 'text-emerald-300' : 'text-rose-300'} ${bold ? 'font-bold' : ''}`}>
-        ${value.toFixed(0)}
+        {money(value, 0)}
       </div>
     </div>
   );

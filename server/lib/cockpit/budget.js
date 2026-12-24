@@ -2,11 +2,15 @@
 
 const HARD = Object.freeze({ maxSteps: 200, maxToolCalls: 400 });
 
+export function consumedSteps(run, steps) {
+  return (steps || []).filter((s) => s.status === "done" || (run.surface === "agents_lens" && ["failed", "skipped"].includes(s.status))).length;
+}
+
 /** @returns {{ ok: true } | { ok: false, reason: "steps"|"tool_calls"|"model_calls"|"tokens"|"wall", resumable: boolean }} */
 export function checkBudget(run, steps, nowMs = Date.now()) {
   const b = run.budget || {};
   const u = run.usage || {};
-  const done = (steps || []).filter((s) => s.status === "done").length;
+  const done = consumedSteps(run, steps);
   if (b.maxSteps !== undefined && done >= b.maxSteps) return { ok: false, reason: "steps", resumable: true };
   if (b.maxToolCalls !== undefined && (u.toolCalls || 0) >= b.maxToolCalls) return { ok: false, reason: "tool_calls", resumable: true };
   if (b.maxModelCalls !== undefined && (u.modelCalls || 0) >= b.maxModelCalls) return { ok: false, reason: "model_calls", resumable: true };

@@ -4,8 +4,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { ErrorState, EmptyState } from '@/components/ui';
+import { money } from './money';
 
 interface TaxCode { id: string; name: string; rate: number }
 
@@ -47,7 +48,7 @@ export function AcSalesTaxPanel() {
     const amt = Number(payment);
     if (!(amt > 0)) return;
     const r = await lensRun({ domain: 'accounting', action: 'tax-payment-record', input: { amount: amt } });
-    setNote(r.data?.ok === false ? (r.data?.error || 'Failed') : `Recorded $${amt.toLocaleString()} remittance.`);
+    setNote(r.data?.ok === false ? (r.data?.error || 'Failed') : `Recorded ${money(amt)} remittance.`);
     setPayment('');
     await refresh();
   };
@@ -58,7 +59,7 @@ export function AcSalesTaxPanel() {
   return (
     <div className="space-y-4 p-1">
       <div className="bg-black/30 border border-white/10 rounded-lg p-3 text-center">
-        <p className="text-2xl font-bold font-mono tabular-nums text-amber-300">${liability.toLocaleString()}</p>
+        <p className="text-2xl font-bold font-mono tabular-nums text-amber-300">{money(liability)}</p>
         <p className="text-[10px] text-gray-400 uppercase">Sales tax payable</p>
       </div>
 

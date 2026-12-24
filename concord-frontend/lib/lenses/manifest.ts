@@ -1360,7 +1360,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf', 'xlsx'],
     actions: ['notebook-list', 'inventory-list', 'protocol-list', 'plate-list', 'run-list', 'construct-list'],
     category: 'knowledge',
-    dataTier: 'SIM_GRADE_A',
+    // Lab records are the user's own persisted notebook/protocols/stock/
+    // plates/runs/constructs (server/domains/lab.js), not a simulation —
+    // same reasoning as the accounting books below. SIM_GRADE_A rendered a
+    // false "Simulated · Not real data" chip over real lab records.
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: 'Lab notebook empty.',
       caption: 'Author protocols, log runs, attach reagents + equipment calibration. Compare runs to spot drift.',
@@ -1629,11 +1633,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === ACCOUNTING ===
   {
     domain: 'accounting',
-    label: 'Accounting & Finance',
+    label: 'Accounting',
     artifacts: ['Account', 'Transaction', 'Invoice', 'PayrollEntry', 'Budget', 'Property', 'TaxItem', 'Reconciliation'],
     macros: { list: 'lens.accounting.list', get: 'lens.accounting.get', create: 'lens.accounting.create', update: 'lens.accounting.update', delete: 'lens.accounting.delete', run: 'lens.accounting.run', export: 'lens.accounting.export' },
     exports: ['json', 'csv', 'pdf', 'qbo', 'xlsx'],
-    actions: ['trialBalance', 'profitLoss', 'invoiceAging', 'budgetVariance', 'rentRoll', 'reconcile', 'categorize', 'taxEstimate', 'auditReport'],
+    actions: ['daybook-overview', 'je-post', 'je-reverse', 'invoice-create', 'invoice-mark-paid', 'bills-create', 'bills-pay', 'bank-feeds-import', 'reconcile-suggest', 'reconcile-confirm', 'reports-summary', 'tax-pack', 'finance-import', 'trades-invoice-import', 'period-close'],
     category: 'finance',
     // The books are the user's own persisted CoA + journal entries
     // (server/domains/accounting.js), not a simulation — same tier as the
@@ -1641,15 +1645,15 @@ export const LENS_MANIFESTS: LensManifest[] = [
     // "Simulated · Not real data" chip over real ledgers.
     dataTier: 'REAL_FREE',
     emptyState: {
-      headline: "Books that close themselves.",
-      caption: "Accounts, transactions, invoices, payroll, tax \u2014 reconcile, categorize, audit.",
-      firstActionLabel: "Add your accounts",
+      headline: "One book for everything that comes in and goes out.",
+      caption: "Write down money in and out, send invoices, keep bills, check it against the bank and see your profit. Concord keeps the records; it does not move money or file taxes.",
+      firstActionLabel: "Post your first entry",
     },
     firstRunGuide: {
       steps: [
-        { caption: "trialBalance + profitLoss render live from the ledger." },
-        { caption: "categorize uses transaction patterns to auto-tag entries." },
-        { caption: "auditReport bundles everything an accountant needs." },
+        { caption: "Unbalanced entries are refused with the difference named." },
+        { caption: "Reconcile suggestions never match themselves \u2014 you confirm every tick." },
+        { caption: "Corrections reverse; originals stay in the book." },
       ],
     },
   },
@@ -1887,6 +1891,34 @@ export const LENS_MANIFESTS: LensManifest[] = [
     },
   },
 
+  // === CARBON (The Ice Core) ===
+  // Split out of the Earth/environment dossier as its own shelf app
+  // (approved 2026-12-22). Records are the user's real GHG activities
+  // in the single environment activities bucket — a workspace, not a
+  // simulation — so the tier is REAL_WORKSPACE, never SIM_GRADE_A.
+  {
+    domain: 'carbon',
+    label: 'Carbon — The Ice Core',
+    artifacts: ['EmissionActivity', 'OffsetCreditRecord', 'RECRecord', 'ReductionTarget'],
+    macros: { list: 'environment.activities-list', get: 'environment.emissions-log', create: 'environment.activities-log', update: 'environment.activities-correct', delete: 'environment.activities-delete', run: 'environment.inventory-report', export: 'environment.inventory-report' },
+    exports: ['json', 'csv'],
+    actions: ['activities-log', 'activities-correct', 'emission-factors-list', 'dashboard-summary', 'inventory-report', 'audit-trail', 'offsets-purchase', 'targets-progress'],
+    category: 'government',
+    dataTier: 'REAL_WORKSPACE',
+    emptyState: {
+      headline: "An empty core.",
+      caption: "No activities frozen yet. Add one — what happened, how much, and the emission factor with its source — and it freezes into its year layer.",
+      firstActionLabel: "Add an activity",
+    },
+    firstRunGuide: {
+      steps: [
+        { caption: "Gross emissions only. Credits are reported separately and never subtracted." },
+        { caption: "Corrections leave a drill mark: the original is kept, marked corrected, never deleted." },
+        { caption: "Credits and RECs are recorded by you, not checked. Concord does not issue, verify, or buy them." },
+      ],
+    },
+  },
+
   // === ENVIRONMENT ===
   {
     domain: 'environment',
@@ -2058,23 +2090,23 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === INSURANCE ===
   {
     domain: 'insurance',
-    label: 'Insurance & Risk',
-    artifacts: ['Policy', 'Claim', 'Risk', 'Benefit', 'Renewal', 'Assessment'],
-    macros: { list: 'lens.insurance.list', get: 'lens.insurance.get', create: 'lens.insurance.create', update: 'lens.insurance.update', delete: 'lens.insurance.delete', run: 'lens.insurance.run', export: 'lens.insurance.export' },
-    exports: ['json', 'csv', 'pdf', 'acord'],
-    actions: ['coverageGap', 'premiumHistory', 'claimStatus', 'riskScore', 'renewalForecast', 'benefitComparison', 'fraudIndicator', 'lossRunReport'],
+    label: 'Insurance',
+    artifacts: ['Policy', 'Claim', 'Document', 'Belonging', 'Renewal', 'Reminder'],
+    macros: { list: 'insurance.folder-summary', get: 'insurance.policy-detail', create: 'insurance.policy-add', update: 'insurance.policy-update', delete: 'insurance.policy-delete', run: 'insurance.folder-summary', export: 'insurance.folder-summary' },
+    exports: ['json', 'csv'],
+    actions: ['folder-summary', 'policy-add', 'policy-update', 'policy-renew', 'policy-document-add', 'payment-log', 'claim-file', 'claim-update', 'asset-add', 'renewals-due', 'reminder-create', 'renewal-to-calendar', 'belongings-from-automotive'],
     category: 'finance',
-    dataTier: 'REAL_LIVE',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
-      headline: "Insurance + risk.",
-      caption: "Policies, claims, benefits, renewals \u2014 modelled over your own records; no carrier feed is connected.",
-      firstActionLabel: "Open the policy book",
+      headline: "Your policy folder.",
+      caption: "Your policies, papers, claims and belongings in one private place. Your own records, not advice, and Concord does not sell insurance.",
+      firstActionLabel: "Add a policy",
     },
     firstRunGuide: {
       steps: [
-        { caption: "coverageGap finds policies that don't fully cover the underlying risk." },
-        { caption: "renewalForecast surfaces renewals coming due with risk-scored estimates." },
-        { caption: "lossRunReport composes the carrier-ready document." },
+        { caption: "Add a policy from your papers. Leave blank what you do not know yet." },
+        { caption: "The year chart shows when each policy runs. Striped means none is written down for then." },
+        { caption: "Set a reminder and it rings on the bell before the policy renews." },
       ],
     },
   },
@@ -3812,7 +3844,7 @@ export const LENS_MANIFESTS: LensManifest[] = [
     exports: ['json', 'csv', 'pdf'],
     actions: ['analyze', 'generate', 'validate', 'export', 'summarize'],
     category: 'trades',
-    dataTier: 'SIM_GRADE_A',
+    dataTier: 'REAL_WORKSPACE',
     emptyState: {
       headline: "Mining ops.",
       caption: "Deposits, extractions, surveys, safety, yields \u2014 analyze, generate, validate.",

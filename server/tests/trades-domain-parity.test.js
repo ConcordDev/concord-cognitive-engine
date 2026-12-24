@@ -282,7 +282,7 @@ describe("trades.reviews-* (rating + NPS)", () => {
   });
 });
 
-describe("trades.dashboard-summary (DispatchShell data source)", () => {
+describe("trades.dashboard-summary", () => {
   it("aggregates jobs + techs + quotes + payments + reviews", () => {
     const today = new Date().toISOString().slice(0, 10);
     const t1 = call("technicians-add", ctxA, { name: "T1" });

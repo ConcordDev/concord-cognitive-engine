@@ -5,7 +5,7 @@
 // projections, fantasy and betting blocks for some players; none are read here.
 
 import { read } from "./espn-client.js";
-import { num } from "./events.js";
+import { num, shapePerson } from "./events.js";
 
 const WEB = "https://site.api.espn.com/apis/common/v3/sports";
 const MIN = 60_000;
@@ -18,6 +18,9 @@ const bornOn = (v) => {
 };
 const zero = (v) => v == null || v === "" || v === "-" || v === "--" || Number(String(v).replace(/[,%:.+-]/g, "")) === 0;
 
+/** A tennis player's or golfer's flag stands where a team's logo would. */
+const soloParts = (a) => { const { country, flag } = shapePerson(a); return { country, flag }; };
+
 /** ESPN's own names that a fan would misread. */
 const RENAMED = { "Shootout Goals": ["SHO", "Shootout Goals"], "OBP Pct + SLG Pct": ["OPS", "On-base Plus Slugging"], "Starts-Substitute Appearances": ["APP", "Starts (and as a Sub)"] };
 const named = (label, name) => { const [l, n] = RENAMED[name] || [String(label).trim(), name || String(label).trim()]; return { label: l, name: n }; };
@@ -29,14 +32,14 @@ const ownFirst = (score, result) => {
   return `${result === "L" ? `${lo}–${hi}` : `${hi}–${lo}`}${m[3]}`;
 };
 
-function readBio({ league }, id) {
+export function readBio({ league }, id) {
   return read(`player:${league.id}:${id}`, `${WEB}/${league.path}/athletes/${id}`, 30 * MIN, (raw) => {
     const a = raw?.athlete;
     if (!a?.id) throw new Error("espn player: no athlete");
     const t = a.team;
     return {
       player: {
-        id: String(a.id), name: a.displayName || a.fullName, number: text(a.jersey), position: text(a.position?.abbreviation), positionName: text(a.position?.displayName),
+        ...soloParts(a), id: String(a.id), name: a.displayName || a.fullName, number: text(a.jersey), position: text(a.position?.abbreviation), positionName: text(a.position?.displayName),
         photo: photoOf(a.headshot?.href), height: text(a.displayHeight), weight: text(a.displayWeight), age: num(a.age), born: bornOn(a.displayDOB),
         from: text(a.displayBirthPlace) || text(a.citizenship), college: text(a.college?.name || a.collegeTeam?.displayName), draft: text(a.displayDraft),
         experience: text(a.displayExperience), hand: text(a.hand?.displayValue || a.displayBatsThrows), debut: num(a.debutYear),
@@ -53,7 +56,7 @@ function readBio({ league }, id) {
   });
 }
 
-const columnsOf = (c) => c.labels.map((label, i) => named(label, c.displayNames?.[i]));
+export const columnsOf = (c) => c.labels.map((label, i) => named(label, c.displayNames?.[i]));
 
 /** Every season, one table per kind of number. ESPN has no such page for soccer. */
 function readCareer({ sport, league }, id) {
@@ -99,6 +102,7 @@ function readRecent({ sport, league }, id) {
 
 /** Throws only when ESPN won't say who the player is. */
 export async function readPlayerPage(where, id) {
+  if (where.sport.module.readPlayer) return where.sport.module.readPlayer(where, id);
   const bio = await readBio(where, id);
   const missing = [];
   const or = (name, p) => p.catch(() => { missing.push(name); return null; });

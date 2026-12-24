@@ -21,6 +21,15 @@ const UNITS = {
   area: { m2: 1, cm2: 1e-4, mm2: 1e-6, in2: 0.0254 ** 2 },
 };
 
+/** A canonical unit pair can be bound without guessing a quantity or its dimension. */
+export function conversionPair(text) {
+  const match = /\bconvert\s+([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[a-z]+\s+)\s*([a-z][a-z*·0-9]*)\s+(?:to|into)\s+([a-z][a-z*·0-9]*)[.?]?$/i.exec(text.trim());
+  if (!match) return null;
+  const [, quantity, from, to] = match;
+  if (!Object.values(UNITS).some((units) => Object.hasOwn(units, from) && Object.hasOwn(units, to))) return null;
+  return { quantity: quantity.trim(), from, to };
+}
+
 /** A number, {value, unit} or "12 kN" -> SI number for the given dimension, or null. */
 export function toSI(raw, dim) {
   const table = UNITS[dim];

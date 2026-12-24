@@ -53,7 +53,7 @@ describe("finance.net-worth-history (real user snapshots only)", () => {
     const r = call("net-worth-history", ctxA, { range: "1Y" });
     assert.equal(r.ok, true);
     assert.equal(r.result.snapshots.length, 0);
-    assert.match(r.result.notes, /No snapshots yet/);
+    assert.match(r.result.notes, /Nothing yet/);
     assert.doesNotMatch(r.result.notes, /finance\./);
   });
 
@@ -115,18 +115,18 @@ describe("finance.tax-estimate (IRS 2026 brackets)", () => {
     assert.equal(r.ok, true);
     // After 16100 standard deduction → taxable 68900
     assert.equal(r.result.taxableIncome, 68900);
-    // 10% on first 11700 + 12% on (47750-11700) + 22% on (68900-47750)
-    //   = 1170 + 4326 + 4653 = 10149
-    assert.ok(Math.abs(r.result.totalTax - 10149) < 5);
+    // 10% of 12400 = 1240, 12% of (50400-12400) = 4560, 22% of (68900-50400) = 4070
+    assert.equal(r.result.totalTax, 9870);
     assert.equal(r.result.marginalRate, 0.22);
-    assert.ok(r.result.refund !== null);  // 12000 > 10149
+    assert.ok(r.result.refund !== null);  // 12000 > 9870
   });
 
   it("computes married-jointly tax at $200k correctly", () => {
     const r = call("tax-estimate", ctxA, { wages: 200000, filing: "married_jointly", withholding: 20000 });
     assert.equal(r.ok, true);
     assert.equal(r.result.taxableIncome, 200000 - 32200);  // standard deduction
-    assert.ok(r.result.totalTax > 20000);
+    // 10% of 24800 = 2480, 12% of 76000 = 9120, 22% of (167800-100800) = 14740
+    assert.equal(r.result.totalTax, 26340);
     assert.ok(r.result.owed !== null);
   });
 
@@ -541,7 +541,7 @@ describe("finance.assistant-ask", () => {
   it("graceful fallback when LLM unavailable", async () => {
     const r = await call("assistant-ask", ctxA, { question: "Should I increase savings?" });
     assert.equal(r.ok, true);
-    assert.match(r.result.answer, /LLM offline|fallback/i);
+    assert.match(r.result.answer, /without it/);
   });
   it("rejects empty question", async () => {
     const r = await call("assistant-ask", ctxA, { question: "" });
@@ -562,6 +562,20 @@ describe("finance.assistant-ask", () => {
     const r = await call("assistant-ask", ctx, { question: "How can I save more for my house?" });
     assert.equal(r.ok, true);
     assert.equal(r.result.source, "conscious-brain");
+  });
+});
+
+describe("finance.assistant-ask when the AI gives nothing back", () => {
+  const ask = (chat) => call("assistant-ask", { actor: { userId: userA }, userId: userA, llm: { chat } }, { question: "Where did it go?" });
+  it("an empty or failed reply is a refusal in words, never a blank answer", async () => {
+    for (const chat of [async () => ({ ok: false, error: "fetch failed" }), async () => ({ text: "  " }), async () => { throw new Error("down"); }]) {
+      const r = await ask(chat);
+      assert.equal(r.ok, false); assert.equal(r.error, "ai_unavailable"); assert.match(r.message, /couldn't answer/);
+    }
+  });
+  it("a spent daily allowance is said in its own words", async () => {
+    const r = await ask(async () => ({ ok: false, error: "ai_allowance_person", message: "You have used today's AI." }));
+    assert.equal(r.ok, false); assert.equal(r.message, "You have used today's AI.");
   });
 });
 

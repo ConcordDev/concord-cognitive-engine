@@ -34,6 +34,8 @@ test("a 3-step plan finishes and says so", async () => {
   const r = await handleChatTurn(t.args);
   assert.ok(r.reply.startsWith("Finished 3 steps."), r.reply);
   assert.equal(r.meta.cockpit.status, "done");
+  assert.deepEqual(r.meta.cockpit.calls.map((c) => c.tool), ["web_search", "web_search", "web_search"]);
+  assert.equal(r.meta.cockpit.modelCalls, 0);
   assert.ok(t.events.some((e) => e.type === "cockpit:step"));
 });
 

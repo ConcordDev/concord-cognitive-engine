@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * AuditTrailPanel — verification status + audit trail per activity entry.
+ * AuditTrailPanel — self-review status + audit trail per activity entry.
  *
- * Lists the user's real logged activities, lets a verifier transition each
- * one (unverified → in_review → verified / rejected) via
+ * Lists the user's real logged activities, lets them mark their own
+ * review (not_reviewed → in_review → self_reviewed / rejected) via
  * environment.activity-set-verification, and renders the full chronological
  * audit log from environment.audit-trail. No mock entries — empty until
  * the user has logged activities.
@@ -32,8 +32,8 @@ interface Activity {
   co2eTonnes: number;
   date: string;
   facility: string;
-  verificationStatus: string;
-  verifier?: string;
+  reviewStatus: string;
+  status?: string;
 }
 
 interface AuditEvent {
@@ -43,24 +43,23 @@ interface AuditEvent {
   from: string | null;
   to: string;
   detail: string;
-  verifier: string | null;
   note: string | null;
 }
 
 interface AuditResult {
   events: AuditEvent[];
   eventCount: number;
-  statusRollup: { unverified: number; in_review: number; verified: number; rejected: number };
+  statusRollup: { not_reviewed: number; in_review: number; self_reviewed: number; rejected: number };
   totalActivities: number;
 }
 
-const STATUSES = ['unverified', 'in_review', 'verified', 'rejected'] as const;
+const STATUSES = ['not_reviewed', 'in_review', 'self_reviewed', 'rejected'] as const;
 type VerStatus = (typeof STATUSES)[number];
 
 const STATUS_TONE: Record<VerStatus, { colour: string; icon: typeof CircleDot }> = {
-  unverified: { colour: 'text-gray-400 bg-white/5', icon: CircleDot },
+  not_reviewed: { colour: 'text-gray-400 bg-white/5', icon: CircleDot },
   in_review: { colour: 'text-amber-300 bg-amber-500/15', icon: Eye },
-  verified: { colour: 'text-emerald-300 bg-emerald-500/15', icon: CheckCircle2 },
+  self_reviewed: { colour: 'text-emerald-300 bg-emerald-500/15', icon: CheckCircle2 },
   rejected: { colour: 'text-rose-300 bg-rose-500/15', icon: XCircle },
 };
 
@@ -69,7 +68,6 @@ export function AuditTrailPanel() {
   const [audit, setAudit] = useState<AuditResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [verifier, setVerifier] = useState('');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -99,7 +97,6 @@ export function AuditTrailPanel() {
         const r = await lensRun('environment', 'activity-set-verification', {
           id,
           status,
-          verifier,
         });
         if (r.data?.ok) await refresh();
       } catch (e) {
@@ -108,7 +105,7 @@ export function AuditTrailPanel() {
         setBusyId(null);
       }
     },
-    [verifier, refresh],
+    [refresh],
   );
 
   return (
@@ -116,14 +113,9 @@ export function AuditTrailPanel() {
       <header className="px-4 py-2 border-b border-white/10 flex items-center gap-2">
         <ShieldCheck className="w-4 h-4 text-emerald-400" />
         <span className="text-xs uppercase font-semibold text-gray-300 tracking-wider">
-          Verification &amp; audit trail
+          Self-review &amp; audit trail
         </span>
-        <input
-          value={verifier}
-          onChange={(e) => setVerifier(e.target.value)}
-          placeholder="Verifier name"
-          className="ml-auto w-40 px-2 py-1 text-[11px] bg-lattice-deep border border-lattice-border rounded text-white"
-        />
+        <span className="ml-auto text-[10px] text-gray-400">Self-review only — Concord does not verify records</span>
       </header>
 
       {loading ? (
@@ -163,13 +155,13 @@ export function AuditTrailPanel() {
             {activities.length === 0 ? (
               <div className="px-3 py-8 text-center text-xs text-gray-400">
                 <ShieldCheck className="w-6 h-6 mx-auto mb-2 opacity-30" />
-                No activities to verify yet.
+                No activities to review yet.
               </div>
             ) : (
               <ul className="divide-y divide-white/5 max-h-72 overflow-y-auto">
                 {activities.map((a) => {
                   const tone =
-                    STATUS_TONE[(a.verificationStatus as VerStatus) || 'unverified'];
+                    STATUS_TONE[(a.reviewStatus as VerStatus) || 'not_reviewed'] || STATUS_TONE.not_reviewed;
                   return (
                     <li key={a.id} className="px-3 py-2 flex items-center gap-2">
                       <div className="flex-1 min-w-0">
@@ -179,7 +171,6 @@ export function AuditTrailPanel() {
                         </div>
                         <div className="text-[10px] text-gray-400">
                           {a.date} · S{a.scope} · {a.co2eTonnes.toFixed(2)} t
-                          {a.verifier ? ` · by ${a.verifier}` : ''}
                         </div>
                       </div>
                       <span
@@ -188,10 +179,10 @@ export function AuditTrailPanel() {
                           tone.colour,
                         )}
                       >
-                        {(a.verificationStatus || 'unverified').replace(/_/g, ' ')}
+                        {(a.reviewStatus || 'not_reviewed').replace(/_/g, ' ')}
                       </span>
-                      <select aria-label="Verification status"
-                        value={a.verificationStatus || 'unverified'}
+                      <select aria-label="Self-review status"
+                        value={a.reviewStatus || 'not_reviewed'}
                         disabled={busyId === a.id}
                         onChange={(e) =>
                           setStatus(a.id, e.target.value as VerStatus)
@@ -249,7 +240,6 @@ export function AuditTrailPanel() {
                       </div>
                       <div className="text-[10px] text-gray-400 truncate">
                         {e.detail}
-                        {e.verifier ? ` · ${e.verifier}` : ''}
                         {e.note ? ` · ${e.note}` : ''}
                       </div>
                     </div>

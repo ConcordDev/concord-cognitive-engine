@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Users, Plus, Trash2, Mail, Phone, Building2, Pencil, Check, X } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { SkeletonTableRows } from '@/components/ui';
 
 interface Customer {

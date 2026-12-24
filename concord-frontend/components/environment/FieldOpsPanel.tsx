@@ -416,6 +416,7 @@ function serverErrorText(e: unknown): string {
 }
 
 export type FieldOpsKind = ModeTab;
+const isRecord = (i: { data?: unknown }) => (i.data as { kind?: string } | undefined)?.kind !== 'field-visit';
 
 export function FieldOpsPanel({
   kind,
@@ -453,7 +454,7 @@ export function FieldOpsPanel({
 
 
   /* ---- data hooks for each artifact type ---- */
-  const { items, isLoading, isError, error, refetch, create, update, remove } =
+  const { items: stored, isLoading, isError, error, refetch, create, update, remove } =
     useLensData<ArtifactData>('environment', currentType, {
       seed: seedData[currentType] || [],
     });
@@ -462,11 +463,14 @@ export function FieldOpsPanel({
   const { items: speciesItems } = useLensData<SpeciesRecord>('environment', 'Species', {
     seed: [],
   });
-  const { items: sampleItems } = useLensData<EnvironmentalSample>(
+  const { items: storedSamples } = useLensData<EnvironmentalSample>(
     'environment',
     'EnvironmentalSample',
     { seed: [] }
   );
+  // Field Log visits share the sample store; they are not lab samples.
+  const items = useMemo(() => stored.filter(isRecord), [stored]);
+  const sampleItems = useMemo(() => storedSamples.filter(isRecord), [storedSamples]);
   const { items: trailItems } = useLensData<TrailAsset>('environment', 'TrailAsset', { seed: [] });
   const { items: wasteItems } = useLensData<WasteStream>('environment', 'WasteStream', {
     seed: [],
@@ -3231,7 +3235,7 @@ export function FieldOpsPanel({
     <LensPageShell
       domain="environment"
       title={MODE_TABS.find((t) => t.id === mode)?.label || 'Field records'}
-      description="EQuIS-style field survey desk — sites, species, samples, trails, waste, permits"
+      description="Sites, species, samples, trails, waste and permits, with their full records."
       headerIcon={<TreePine className="w-6 h-6 text-green-400" />}
       isLoading={isLoading}
       isError={isError}
@@ -3359,7 +3363,7 @@ export function FieldOpsPanel({
             </div>
           </div>
         </motion.div>
-      ) : (
+      ) : mode !== 'Carbon' ? null : (
         <div className="text-center py-6 text-gray-400 text-sm border border-dashed border-white/10 rounded-lg">
           <p>
             No carbon tracking data yet. Add carbon footprint records to see emissions analysis.

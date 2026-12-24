@@ -67,9 +67,8 @@ interface CarbonResult {
   totalEmissionsKgCO2e: number;
   totalEmissionsTonneCO2e: number;
   totalOffsetsKgCO2e: number;
-  netEmissionsKgCO2e: number;
-  offsetPercentage: number;
-  carbonNeutral: boolean;
+  offsetsNote?: string;
+  factorNote?: string;
   scopeBreakdown: Record<string, { kgCO2e: number; percentage: number; label: string }>;
   categoryBreakdown: { category: string; emissionsKgCO2e: number; percentage: number }[];
   equivalencies: { treesNeededToOffset: number; carKmEquivalent: number; londonToNewYorkFlights: number };
@@ -140,7 +139,8 @@ export function CarbonCalculator({ onSaved }: { onSaved?: () => void }) {
     setError(null);
     const r = await lensRun('eco', 'footprint-record', {
       totalKgCO2e: result.totalEmissionsKgCO2e,
-      netKgCO2e: result.netEmissionsKgCO2e,
+      // Gross snapshot only — offsets are never netted into a saved total.
+      netKgCO2e: result.totalEmissionsKgCO2e,
       categoryBreakdown: result.categoryBreakdown,
       label: label.trim(),
     });
@@ -262,7 +262,7 @@ export function CarbonCalculator({ onSaved }: { onSaved?: () => void }) {
             );
           })}
           {offsets.length === 0 && (
-            <p className="text-[10px] text-gray-500 italic">No offsets added — net will equal gross emissions.</p>
+            <p className="text-[10px] text-gray-500 italic">No offsets added. Offsets, if added, are reported separately and never subtracted from gross.</p>
           )}
         </div>
 
@@ -285,20 +285,16 @@ export function CarbonCalculator({ onSaved }: { onSaved?: () => void }) {
                 <p className="text-[10px] text-gray-400">Tonnes CO₂e</p>
               </div>
               <div className="p-2 bg-white/[0.03] rounded text-center">
-                <p className={`text-lg font-bold ${result.netEmissionsKgCO2e <= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                  {result.netEmissionsKgCO2e}
-                </p>
-                <p className="text-[10px] text-gray-400">Net kg CO₂e</p>
+                <p className="text-lg font-bold text-white">{result.totalEmissionsKgCO2e}</p>
+                <p className="text-[10px] text-gray-400">Gross kg CO₂e</p>
               </div>
               <div className="p-2 bg-white/[0.03] rounded text-center">
-                <p className="text-lg font-bold text-cyan-400">{result.offsetPercentage}%</p>
-                <p className="text-[10px] text-gray-400">Offset</p>
+                <p className="text-lg font-bold text-cyan-400">{result.totalOffsetsKgCO2e}</p>
+                <p className="text-[10px] text-gray-400">Offsets kg CO₂e (separate, never subtracted)</p>
               </div>
               <div className="p-2 bg-white/[0.03] rounded text-center">
-                <p className={`text-xs font-bold ${result.carbonNeutral ? 'text-green-400' : 'text-red-400'}`}>
-                  {result.carbonNeutral ? 'NEUTRAL' : 'NOT NEUTRAL'}
-                </p>
-                <p className="text-[10px] text-gray-400">Status</p>
+                <p className="text-xs font-bold text-gray-300">Illustrative</p>
+                <p className="text-[10px] text-gray-400">Built-in factor estimates; sourced inventory in Carbon lens</p>
               </div>
             </div>
 

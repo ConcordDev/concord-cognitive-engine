@@ -574,7 +574,7 @@ describe("education.discussions-* (forums)", () => {
   });
 });
 
-describe("education.dashboard-summary (ClassroomShell data source)", () => {
+describe("education.dashboard-summary", () => {
   it("aggregates courses + enrollments + skills + certs + points", () => {
     const c = call("courses-create", ctxA, { title: "C" });
     const l = call("lessons-create", ctxA, { courseId: c.result.course.id, title: "L" });

@@ -41,6 +41,17 @@ test("forcedTool skips phase 1", async () => {
   assert.deepEqual(chat.seen[0].opts.format, fillSchema(spec));
 });
 
+test("recipe fill describes the matched inputs without forcing absent user measurements", async () => {
+  const chat = fakeChat(['{"recipe":"column_buckling","inputs":{"lengthM":"4 m"}}']);
+  await run({ forcedTool: "run_recipe", recipeId: "column_buckling", deps: { brainChat: chat },
+    packet: packet({ runGoal: "check column buckling for a 4 m column", menu: [getToolSpec("run_recipe")] }) });
+  const schema = chat.seen[0].opts.format.properties;
+  assert.deepEqual(schema.recipe.enum, ["column_buckling"]);
+  assert.match(schema.inputs.properties.modulusPa.description, /Pa/);
+  assert.equal(schema.inputs.required, undefined);
+  assert.equal(schema.inputs.additionalProperties, false);
+});
+
 test("empty text is model_empty", async () => {
   const r = await run({ deps: { brainChat: fakeChat([""]), mock: null } });
   assert.equal(r.errorClass, "model_empty");

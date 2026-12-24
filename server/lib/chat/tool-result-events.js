@@ -36,6 +36,10 @@ export function formatChatToolResultText(t) {
   if (!t) return "";
   // Failure: the rail prints this as the error text.
   if (!t.ok) return String(t.error || "tool failed");
+  if (t.tool === "run_recipe" && t.passed === false) {
+    const failed = t.receipt?.checks?.filter((c) => !c.pass).map((c) => c.name) || [];
+    return `Checks failed${failed.length ? `: ${failed.join(", ")}` : ""}. ${JSON.stringify(t.result)}`.slice(0, MAX_RESULT_CHARS);
+  }
   if (typeof t.result === "string") return t.result;
   // browse_url / create_dtu carry their payload in sibling fields.
   if (t.result == null) return String(t.title || t.url || t.key || "ok");

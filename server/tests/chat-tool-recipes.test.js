@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { listRecipes, runRecipe } from "../lib/chat/tool-recipes/index.js";
+import { persistToolCall } from "../lib/chat/tool-call-normalize.js";
+import { formatChatToolResultText } from "../lib/chat/tool-result-events.js";
 
 const near = (a, b, tol = 0.002) => Math.abs(a - b) <= tol * Math.abs(b);
 
@@ -42,7 +44,25 @@ test("footbridge column: Pcr 568.5 kN, FS 7.11, L/r 144.3", () => {
 test("a failing design is reported failed, not passed", () => {
   const r = runRecipe("column_buckling", { lengthM: 2.5, modulusPa: 200e9, widthM: 0.06, heightM: 0.1, loadN: 500000 });
   assert.equal(r.passed, false);
+  assert.equal(r.verified, false);
+  assert.equal(r.receipt.verification.verified, false);
+  const call = { tool: "run_recipe", ...r };
+  const saved = persistToolCall(call);
+  assert.equal(saved.verified, false);
+  assert.equal(saved.receiptDigest, r.receipt.digest);
+  assert.match(formatChatToolResultText(call), /Checks failed: factor_of_safety/);
   assert.match(r.note, /factor_of_safety/);
+});
+
+test("binding rejects coercion and non-finite conversions before issuing a receipt", () => {
+  for (const value of [true, [], [2], " ", "1e308"]) {
+    const r = runRecipe("unit_conversion", { value, from: "kN", to: "N" });
+    assert.equal(r.ok, false);
+    assert.equal(r.receipt, undefined);
+  }
+  const r = runRecipe("column_buckling", { lengthM: { value: true, unit: "m" } });
+  assert.deepEqual(r.missing, ["modulusPa"]);
+  assert.match(r.invalid[0], /lengthM/);
 });
 
 test("missing and invalid inputs are named, never filled in", () => {

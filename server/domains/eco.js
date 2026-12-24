@@ -116,7 +116,7 @@ export default function registerEcoActions(registerLensAction) {
         emissionFactorUnit: "kgCO2e/unit",
         emissionsKgCO2e: Math.round(emissions * 100) / 100,
         scope,
-        factorSource: key in emissionFactors ? "built-in" : "user-provided",
+        factorSource: key in emissionFactors ? "built-in estimate (source edition not recorded)" : "user-provided",
       });
     }
 
@@ -144,7 +144,10 @@ export default function registerEcoActions(registerLensAction) {
       };
     });
 
-    const netEmissions = totalEmissions - totalOffsets;
+    // Gross only: offsets/credits are reported separately and never
+    // subtracted (Carbon Ice Core honesty, 2026-12-23). There is no
+    // net figure and no "carbon neutral" verdict from arithmetic.
+    const grossEmissions = totalEmissions;
 
     // Per-category breakdown
     const categoryBreakdown = Object.entries(categoryTotals)
@@ -156,9 +159,9 @@ export default function registerEcoActions(registerLensAction) {
       .sort((a, b) => b.emissionsKgCO2e - a.emissionsKgCO2e);
 
     // Equivalencies
-    const treesNeeded = Math.ceil(netEmissions / 22); // trees to offset annually
-    const carKmEquivalent = Math.round(netEmissions / 0.171);
-    const flightsLondon2NY = Math.round(netEmissions / (5570 * 0.195) * 100) / 100; // ~5570 km
+    const treesNeeded = Math.ceil(grossEmissions / 22); // illustrative equivalency on gross
+    const carKmEquivalent = Math.round(grossEmissions / 0.171);
+    const flightsLondon2NY = Math.round(grossEmissions / (5570 * 0.195) * 100) / 100; // ~5570 km
 
     return {
       ok: true,
@@ -166,9 +169,8 @@ export default function registerEcoActions(registerLensAction) {
         totalEmissionsKgCO2e: Math.round(totalEmissions * 100) / 100,
         totalEmissionsTonneCO2e: Math.round(totalEmissions / 10) / 100,
         totalOffsetsKgCO2e: Math.round(totalOffsets * 100) / 100,
-        netEmissionsKgCO2e: Math.round(netEmissions * 100) / 100,
-        offsetPercentage: totalEmissions > 0 ? Math.round((totalOffsets / totalEmissions) * 10000) / 100 : 0,
-        carbonNeutral: netEmissions <= 0,
+        offsetsNote: "Offsets are reported separately and never subtracted from gross emissions. Concord does not check offset claims.",
+        factorNote: "Built-in factors are estimates whose source edition is not recorded in this calculator — treat results as illustrative. For an inventory with sourced factors, use the Carbon lens (EPA GHG Emission Factors Hub 2024 / eGRID2022).",
         scopeBreakdown: {
           scope1: { kgCO2e: Math.round(scopeTotals[1] * 100) / 100, percentage: Math.round((scopeTotals[1] / Math.max(totalEmissions, 1)) * 10000) / 100, label: "Direct emissions" },
           scope2: { kgCO2e: Math.round(scopeTotals[2] * 100) / 100, percentage: Math.round((scopeTotals[2] / Math.max(totalEmissions, 1)) * 10000) / 100, label: "Indirect energy emissions" },
