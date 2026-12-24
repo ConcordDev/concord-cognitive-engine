@@ -27,7 +27,7 @@ function useTeams(league: string | null, q: string) {
   return { ...state, retry: () => setAgain((n) => n + 1) };
 }
 
-/** Pick a league, or type a team. With `replaces`, following a team swaps out an old typed-in one. */
+/** Pick a league, or type a team or a player. With `replaces`, following a team swaps out an old typed-in one. */
 export function FollowPicker({ start = '', replaces }: { start?: string; replaces?: string }) {
   const { follows } = useFollows();
   const [league, setLeague] = useState<string | null>(null);
@@ -38,23 +38,23 @@ export function FollowPicker({ start = '', replaces }: { start?: string; replace
   const sports = q && SPORT_INFO.some((s) => matchesSport(s, q)) ? SPORT_INFO.filter((s) => matchesSport(s, q)) : SPORT_INFO;
   const mine = follows.filter((f) => f.teamId);
   return (
-    <section className="sb-panel space-y-4" aria-label="Pick teams">
+    <section className="sb-panel space-y-4" aria-label="Pick teams and players">
       {!replaces && mine.length > 0 && !league && !q && (
         <ul className="sb-teams">{mine.map((f) => <li key={f.id}><Logo side={{ logo: f.logo ?? null }} size={28} /><span className="min-w-0 flex-1 truncate">{f.name}</span><FollowButton league={f.league} team={{ id: f.teamId!, name: f.name }} /></li>)}</ul>
       )}
-      <input type="search" className="sb-input w-full max-w-md" aria-label="Search teams" placeholder="Search for a team or sport" value={text} onChange={(e) => setText(e.target.value)} />
+      <input type="search" className="sb-input w-full max-w-md" aria-label="Search teams and players" placeholder="Team, player or sport" value={text} onChange={(e) => setText(e.target.value)} />
       <div className="sb-tools" role="group" aria-label="Leagues">
         {sports.flatMap((s) => s.leagues.map((l) => (
           <button key={l.id} type="button" className="sb-button" aria-pressed={league === l.id}
             onClick={() => { setLeague((v) => (v === l.id ? null : l.id)); if (q && matchesSport(s, q)) setText(''); }}>{leagueLabel(s, l)}</button>
         )))}
       </div>
-      {loading && !hits && <LensLoading label="Loading teams" rows={4} />}
-      {error && <LensError title="Teams didn’t load" error={error} onRetry={retry} />}
+      {loading && !hits && <LensLoading label="Loading" rows={4} />}
+      {error && <LensError title="The list didn’t load" error={error} onRetry={retry} />}
       {hits && (
         <>
           {hits.failed.length > 0 && <p role="status" className="sb-warn text-sm">Couldn’t search {hits.failed.join(', ')}.</p>}
-          {hits.teams.length === 0 && <p className="sb-muted">No team called “{text.trim()}”.</p>}
+          {hits.teams.length === 0 && <p className="sb-muted">No one called “{text.trim()}” here.</p>}
           <ul className="sb-teams" aria-busy={loading}>
             {hits.teams.map((t) => {
               const s = SPORT_INFO.find((x) => x.id === t.sport);
