@@ -172,6 +172,13 @@ describe("sports.espn-standings", () => {
     assert.equal(r.result.groups[0].teams[0].streak, "W3");
   });
 
+  it("puts the leader first, however ESPN orders the table", async () => {
+    const team = (abbreviation, stats) => ({ team: { abbreviation }, stats: Object.entries(stats).map(([name, value]) => ({ name, value })) });
+    const order = async (entries) => { clearExternalFetchCache(); mockJson({ children: [{ name: "East", standings: { entries } }] }); return (await call("espn-standings", ctxA, { sport: "nba" })).result.groups[0].teams.map((t) => t.abbrev); };
+    assert.deepEqual(await order([team("MIL", { playoffSeed: 15, winPercent: 0.15 }), team("WSH", { playoffSeed: 14, winPercent: 0.35 }), team("BOS", { playoffSeed: 1, winPercent: 0.8 })]), ["BOS", "WSH", "MIL"]);
+    assert.deepEqual(await order([team("NEW", {}), team("LOW", { winPercent: 0.2 }), team("TOP", { winPercent: 0.7 })]), ["TOP", "LOW", "NEW"], "no rank given");
+  });
+
   it("reads the v2 standings path and hides a raw status code", async () => {
     let url = "";
     globalThis.fetch = async (u) => {
