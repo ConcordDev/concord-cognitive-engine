@@ -60,7 +60,7 @@ mechanics that let a player actually push on it.
 
 ## 2. T3.1 resolved: FIXED, with direct code evidence
 
-`docs/POLISH_AUDIT.md`'s T3.1 claim ("fully dark — macros exist, no .tsx
+`docs/archive/POLISH_AUDIT.md`'s T3.1 claim ("fully dark — macros exist, no .tsx
 consumer, no socket emit") is **stale**. It was true when written
 (2026-05-29) and was fixed in a later sprint the CLAUDE.md "ConKay
 prod-audit" line references. Confirmed by reading the actual code, not

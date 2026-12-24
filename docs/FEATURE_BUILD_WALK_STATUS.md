@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Feature-build walk status — CLOSED (all 24 items resolved)
 
 **Read this first if you're picking up where a previous session left off.**

@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-22.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Wave 4 Inventory — Deferred Capabilities Across All 257 Lens Capability-Map Docs
 
 Generated 2026-07-11 as the first step of Wave 4 ("closing the hard 20%" — CLAUDE.md's sixth

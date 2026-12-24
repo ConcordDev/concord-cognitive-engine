@@ -1,6 +1,6 @@
 # Minigames & Interactive Stations — Capability Map (2026-07-11)
 
-Re-verification + fix pass against `docs/POLISH_AUDIT.md`'s "Minigame depth
+Re-verification + fix pass against `docs/archive/POLISH_AUDIT.md`'s "Minigame depth
 ranking" section, for the minigame-depth slice of the 7-part parallel audit.
 Every claim below was checked against the working tree at commit `8ad21e64`
 (one unrelated pre-existing uncommitted edit to `server/lib/kingdom-decrees.js`

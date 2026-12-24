@@ -7,8 +7,8 @@ changed. Benchmarked against The Witcher 3 (quest design: specific,
 morally-grey, consequences that land) and CK3/RDR2 (NPC behavioral depth:
 NPCs that feel like they have lives, not vending machines).
 
-Prior audits consulted: `docs/MMO_RPG_COMPLETENESS_AUDIT.md`,
-`docs/POLISH_AUDIT.md`. Both were re-verified against current code rather
+Prior audits consulted: `docs/archive/MMO_RPG_COMPLETENESS_AUDIT.md`,
+`docs/archive/POLISH_AUDIT.md`. Both were re-verified against current code rather
 than trusted; findings below note where they held up and where this pass
 found something neither had flagged.
 

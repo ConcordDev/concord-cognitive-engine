@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Concord Cognitive Engine — Audit Inventory (verified by direct codebase inspection)
 
 Originally generated: 2026-05-14 (post-Foundry merge — PR #361 / commit `6d32663`). **Top-level counts re-verified 2026-06-02.**

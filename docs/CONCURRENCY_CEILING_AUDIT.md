@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Concurrency ceiling — measured audit + ranked fix plan
 
 **2026-09-08.** Companion to `docs/CONCURRENCY_STATE_AUDIT.md` (which maps the

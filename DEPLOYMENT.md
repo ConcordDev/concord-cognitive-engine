@@ -1,4 +1,4 @@
-> See [`docs/STACK_REALITY.md`](docs/STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
+> See [`docs/archive/STACK_REALITY.md`](docs/archive/STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
 
 # Concord Cognitive Engine -- Deployment Guide
 

@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-23.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Front door, harness and ConKay — audit and plan (2026-12-10)
 
 Owner brief, 2026-12-10: the sign-up page, the shared chrome (top bar and left

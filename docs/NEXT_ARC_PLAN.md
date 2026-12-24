@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # NEXT ARC — ConKay JARVIS + Shared Primitives + the 43-Idea Backlog
 
 ## 🟢 HANDOFF — start here

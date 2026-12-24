@@ -3,7 +3,7 @@
 **Status:** locked architecture (owner, 2026-09-12). Spine of the laws is pinned by `server/tests/concordia-megaworld.test.js`.
 **Not a map generator.** The goal is: generate a giant world, let people inhabit it, and make every inhabited place become part of the world’s permanent history.
 
-This doc is the live Concordia arc. It does **not** replace `docs/LIVING_SOCIETY_PLAN.md` (labor → pay → grievance → chronicle) or `docs/CONCORDIA_UNITY_BUILD_PLAN.md` (AAA client + A/B/C). It unifies them under one topology: **one continuous physical universe**, with the existing engines as regions, settlements, memories, and a consequence→presentation pipeline.
+This doc is the live Concordia arc. It does **not** replace `docs/archive/LIVING_SOCIETY_PLAN.md` (labor → pay → grievance → chronicle) or `docs/CONCORDIA_UNITY_BUILD_PLAN.md` (AAA client + A/B/C). It unifies them under one topology: **one continuous physical universe**, with the existing engines as regions, settlements, memories, and a consequence→presentation pipeline.
 
 Do not rebuild `settlements`, `world_chronicle`, `world_consequences`, `npc_memories`, `world_buildings`, `procgen-settlements`, `fauna-spawner`, `creature-needs`, `npc-needs`, `food-web`, or faction strategy. Compose them.
 

@@ -1,6 +1,6 @@
 # Combat/Movement/Game-Feel Residuals — Capability Map (2026-07-11)
 
-Re-verification pass against `docs/POLISH_AUDIT.md`'s remaining open Tier-2/Tier-4
+Re-verification pass against `docs/archive/POLISH_AUDIT.md`'s remaining open Tier-2/Tier-4
 items and the mahjong legacy-route finding, for the 7-part parallel audit. Every
 claim below was checked against the working tree at commit `dd988863` (clean,
 except one unrelated pre-existing uncommitted edit to
@@ -201,7 +201,7 @@ reference should be updated to point at `lib/combat/attack-cooldown.js`
 table, which is a strict improvement over the flat literal the doc still
 describes) and the dodge-cooldown line number bumped to `9266`. No tuning
 values were guessed or changed. Left for the orchestrator to fold into a
-docs-only edit of `docs/POLISH_AUDIT.md` if desired — out of scope to edit a
+docs-only edit of `docs/archive/POLISH_AUDIT.md` if desired — out of scope to edit a
 PROTECTed-adjacent audit doc unilaterally in this pass.
 
 ## 7. Mahjong legacy checkbox route
