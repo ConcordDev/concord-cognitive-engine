@@ -3,6 +3,7 @@ import { fredLatest } from "../lib/sourced-inputs.js";
 import { notComputed, requireList } from "../lib/lens-inputs.js";
 import { finiteOrNull, boundedNum, badNumber, MAX_MONEY } from "../lib/finite-input.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
+import { registerWindowActions } from "../lib/estate-window.js";
 // FIX-realestate-003 (cap leg): the Desk form already refuses listing
 // prices above this bound client-side; the macro layer never enforced
 // it, so a $150,000,000 listing was accepted through listings-add.
@@ -41,6 +42,8 @@ export default function registerRealEstateActions(registerLensAction) {
     return {
       ok: true,
       result: {
+        estimateOnly: true,
+        assumptions: params.vacancyRate == null && artifact.data?.vacancyRate == null ? ["Vacancy 5% assumed — state vacancyRate to use your figure"] : [],
         monthly: { grossRent: rent, effectiveRent: Math.round(effectiveRent), expenses, mortgage, cashFlow: Math.round(monthlyCashFlow) },
         annual: { cashFlow: Math.round(annualCashFlow) },
         positive: monthlyCashFlow > 0,
@@ -49,11 +52,14 @@ export default function registerRealEstateActions(registerLensAction) {
   });
 
   registerLensAction("realestate", "closingTimeline", (ctx, artifact, params) => {
-    const contractDate = artifact.data?.contractDate || params.contractDate || new Date().toISOString().split('T')[0];
+    const contractDate = artifact.data?.contractDate || params.contractDate || null;
+    if (!contractDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(contractDate).slice(0, 10))) {
+      return { ok: false, error: "contractDate required — template dates are counted from a date you state, never assumed to be today" };
+    }
     const base = new Date(contractDate);
     const addDays = (d, n) => { const r = new Date(d); r.setDate(r.getDate() + n); return r.toISOString().split('T')[0]; };
     const timeline = [
-      { milestone: 'Contract Executed', date: contractDate, status: 'completed' },
+      { milestone: 'Contract Executed', date: contractDate, status: 'recorded' },
       { milestone: 'Earnest Money Due', date: addDays(base, 3), status: 'pending' },
       { milestone: 'Home Inspection', date: addDays(base, 10), status: 'pending' },
       { milestone: 'Inspection Response', date: addDays(base, 14), status: 'pending' },
@@ -64,7 +70,7 @@ export default function registerRealEstateActions(registerLensAction) {
       { milestone: 'Final Walkthrough', date: addDays(base, 29), status: 'pending' },
       { milestone: 'Closing', date: addDays(base, 30), status: 'pending' },
     ];
-    return { ok: true, result: { timeline, totalDays: 30 } };
+    return { ok: true, result: { timeline, totalDays: 30, estimateOnly: true, note: "Template offsets from your stated contract date — not a lender, title, or legal commitment. Milestone status is yours to record." } };
   });
 
   registerLensAction("realestate", "vacancyReport", (ctx, artifact, params) => {
@@ -256,6 +262,12 @@ export default function registerRealEstateActions(registerLensAction) {
         maxLoanAmount: Math.round(maxLoan * 100) / 100,
         maxHomePrice: Math.round(maxHomePrice * 100) / 100,
         band,
+        estimateOnly: true,
+        assumptions: [
+          ...(params.rate == null ? ["Rate 7% assumed — state rate to use your quoted rate"] : []),
+          "25% of the housing payment assumed for taxes/insurance/PMI",
+          "28/36 ratios are a rule of thumb, not a lender decision or pre-approval",
+        ],
         formula: "28% front-end / 36% back-end DTI",
       },
     };
@@ -305,9 +317,17 @@ export default function registerRealEstateActions(registerLensAction) {
         monthlyBuyTotal: Math.round(monthlyBuy),
         monthlyRent: rent,
         chartPoints: points,
+        estimateOnly: true,
+        assumptions: [
+          ...(params.rate == null ? ["Rate 7% assumed — state rate to use your quoted rate"] : []),
+          ...(params.appreciation == null ? ["Appreciation 3%/yr assumed"] : []),
+          ...(params.rentInflation == null ? ["Rent inflation 3%/yr assumed"] : []),
+          "Taxes/insurance/maintenance approximated at 1.8% of price per year",
+          "Past-style arithmetic on stated assumptions — not a prediction or advice",
+        ],
         verdict: breakEvenYear
-          ? `Buying wins after ${breakEvenYear} years.`
-          : `Renting wins over the ${horizonYears}-year horizon.`,
+          ? `On these assumptions, buying breaks even after ${breakEvenYear} years.`
+          : `On these assumptions, renting costs less over the ${horizonYears}-year horizon.`,
       },
     };
     } catch (e) { return handlerFailure(e); }
@@ -539,6 +559,15 @@ export default function registerRealEstateActions(registerLensAction) {
       lat: boundedNum(params.lat, { min: -90, max: 90 }, null),
       lng: boundedNum(params.lng, { min: -180, max: 180 }, null),
       imageUrl: String(params.imageUrl || ""),
+      floorPlanUrl: /^https?:\/\//i.test(String(params.floorPlanUrl || "")) || String(params.floorPlanUrl || "").startsWith("data:image/") ? String(params.floorPlanUrl) : "",
+      area: String(params.area || params.city || ""),
+      sourceType: params.sourceType === "imported" ? "imported" : "recorded",
+      sourceName: String(params.sourceName || ""),
+      sourceDate: reIsoDate(params.sourceDate),
+      sourceRef: String(params.sourceRef || ""),
+      viewingOpen: params.viewingOpen === true,
+      updatedAt: new Date().toISOString(),
+      lastCheckedAt: null,
       priceHistory: Array.isArray(params.priceHistory) ? params.priceHistory : [{ date: new Date().toISOString().slice(0, 10), price, kind: "listed" }],
       createdAt: new Date().toISOString(),
     };
@@ -619,6 +648,7 @@ export default function registerRealEstateActions(registerLensAction) {
     const favIds = ensureREBucket(s, "favourites", userId);
     const idx = favIds.indexOf(id);
     if (idx >= 0) { favIds.splice(idx, 1); saveREState(); return { ok: true, result: { id, favourited: false } }; }
+    if (!ensureREBucket(s, "listings", userId).some(l => l.id === id)) return { ok: false, error: "place not found in your records" };
     favIds.push(id); saveREState();
     return { ok: true, result: { id, favourited: true } };
   });
@@ -669,14 +699,15 @@ export default function registerRealEstateActions(registerLensAction) {
     const sqft = Math.max(0, Number(params.sqft) || 0);
     const beds = Math.max(0, Number(params.beds) || 0);
     const baths = Math.max(0, Number(params.baths) || 0);
-    const yearBuilt = Number(params.yearBuilt) || 1990;
+    const yearBuilt = Number(params.yearBuilt) || null;
     const lotSqft = Math.max(0, Number(params.lotSqft) || 0);
-    const zipMedian = Math.max(0, Number(params.zipMedianPpsf) || 240);
-    const condition = ["excellent", "good", "fair", "poor"].includes(params.condition) ? params.condition : "good";
+    const zipMedian = Math.max(0, Number(params.zipMedianPpsf) || 0);
+    const condition = ["excellent", "good", "fair", "poor"].includes(params.condition) ? params.condition : null;
     if (sqft <= 0) return { ok: false, error: "sqft must be > 0" };
-    const conditionMult = { excellent: 1.10, good: 1.00, fair: 0.90, poor: 0.78 }[condition];
-    const ageYears = Math.max(0, new Date().getFullYear() - yearBuilt);
-    const ageDepreciation = Math.max(0.7, 1 - ageYears * 0.004);
+    if (zipMedian <= 0) return { ok: false, error: "zipMedianPpsf required — state the $/sqft basis and its source; no market figure is assumed" };
+    const conditionMult = condition ? { excellent: 1.10, good: 1.00, fair: 0.90, poor: 0.78 }[condition] : 1;
+    const ageYears = yearBuilt ? Math.max(0, new Date().getFullYear() - yearBuilt) : null;
+    const ageDepreciation = ageYears == null ? 1 : Math.max(0.7, 1 - ageYears * 0.004);
     const bedBathBoost = 1 + (beds * 0.01) + (baths * 0.015);
     const lotPremium = lotSqft > 0 ? Math.min(0.10, lotSqft / 100000) : 0;
     const baseValue = sqft * zipMedian * conditionMult * ageDepreciation * bedBathBoost * (1 + lotPremium);
@@ -687,7 +718,8 @@ export default function registerRealEstateActions(registerLensAction) {
     // printed "±2%" over a ±8% range — the label overstated the
     // precision 4× on a figure people act on. 0.08 is the truth.
     const errorPct = 0.08;
-    const monthlyRent = Math.round(baseValue * 0.005);
+    const rentYieldPct = Number(params.rentYieldPct);
+    const monthlyRent = Number.isFinite(rentYieldPct) && rentYieldPct > 0 ? Math.round(baseValue * rentYieldPct / 100 / 12) : null;
     return {
       ok: true,
       result: {
@@ -697,9 +729,18 @@ export default function registerRealEstateActions(registerLensAction) {
         confidenceErrorPct: errorPct,
         pricePerSqft: Math.round(baseValue / sqft),
         rentEstimate: monthlyRent,
+        estimateOnly: true,
+        notAppraisal: true,
+        assumptions: [
+          `$/sqft basis ${zipMedian} as stated by the caller${params.zipMedianSource ? ` (source: ${String(params.zipMedianSource).slice(0, 120)})` : " — source not stated"}`,
+          ...(condition ? [`Condition "${condition}" multiplier ${conditionMult}`] : ["Condition not stated — no condition adjustment"]),
+          ...(yearBuilt ? [`Age adjustment from year built ${yearBuilt}`] : ["Year built not stated — no age adjustment"]),
+          ...(monthlyRent == null ? ["No rent figure — state rentYieldPct (%/yr) to estimate one"] : [`Rent at stated ${rentYieldPct}%/yr yield`]),
+          "Arithmetic on stated inputs, not an appraisal, valuation, or advice",
+        ],
         inputs: { sqft, beds, baths, yearBuilt, lotSqft, condition, zipMedianPpsf: zipMedian },
         factors: { conditionMult, ageDepreciation: Math.round(ageDepreciation * 100) / 100, bedBathBoost: Math.round(bedBathBoost * 100) / 100, lotPremium: Math.round(lotPremium * 100) / 100 },
-        notes: "Deterministic AVM. Replace zipMedianPpsf with live market data for production accuracy.",
+        notes: "Estimate from stated inputs only. Not an appraisal or a market valuation.",
       },
     };
   });
@@ -1046,7 +1087,6 @@ export default function registerRealEstateActions(registerLensAction) {
     if (/garage/.test(query)) tags.push("garage");
     if (/yard|backyard/.test(query)) tags.push("yard");
     if (/walkable|walk\s*score/.test(query)) tags.push("walkable");
-    if (/good\s*schools?/.test(query)) tags.push("good_schools");
     return {
       ok: true,
       result: { filters, tags, query, parsedFieldCount: Object.keys(filters).length + tags.length },
@@ -1095,8 +1135,8 @@ export default function registerRealEstateActions(registerLensAction) {
       brokerage: String(params.brokerage || ""),
       phone: String(params.phone || ""),
       email: String(params.email || ""),
-      rating: Math.max(0, Math.min(5, Number(params.rating) || 5)),
-      reviewCount: Math.max(0, Math.floor(finiteOrNull(params.reviewCount) ?? 0)),
+      rating: params.rating == null || params.rating === "" ? null : Math.max(0, Math.min(5, Number(params.rating) || 0)),
+      reviewCount: params.reviewCount == null || params.reviewCount === "" ? null : Math.max(0, Math.floor(finiteOrNull(params.reviewCount) ?? 0)),
       addedAt: new Date().toISOString(),
     };
     ensureREBucket(s, "agents", userId).push(agent);
@@ -1113,6 +1153,9 @@ export default function registerRealEstateActions(registerLensAction) {
     const msg = {
       id: uidRE("msg"), agentId, text,
       from: "user",
+      delivered: false,
+      recordedOnly: true,
+      note: "Recorded in Concord only — nothing was sent to the agent.",
       timestamp: new Date().toISOString(),
       listingId: params.listingId ? String(params.listingId) : null,
     };
@@ -1223,7 +1266,8 @@ export default function registerRealEstateActions(registerLensAction) {
         favouriteCount: favIds.length,
         upcomingTourCount: tours.filter(t => t.status === "requested").length,
         savedSearchCount: searches.length,
-        unreadMessageCount: messages.length,
+        unreadMessageCount: null,
+        recordedMessageCount: messages.length,
         medianListPrice: medianPrice,
       },
     };
@@ -1448,8 +1492,10 @@ export default function registerRealEstateActions(registerLensAction) {
     const creditScore = Math.max(300, Math.min(850, Number(params.creditScore) || 0));
     if (!Number.isFinite(annualIncome) || annualIncome <= 0) return { ok: false, error: "annualIncome must be > 0" };
     if (creditScore < 300) return { ok: false, error: "creditScore required (300-850)" };
-    // 28/36 DTI estimate at the lender's quoted rate (default 7%).
-    const rate = lender.quotedRate > 0 ? lender.quotedRate : 7;
+    // 28/36 DTI arithmetic at the lender's stated quoted rate. No rate
+    // is assumed, and the result is an estimate — never a lender decision.
+    if (!(lender.quotedRate > 0)) return { ok: false, error: "lender quotedRate required — no interest rate is assumed" };
+    const rate = lender.quotedRate;
     const monthlyGross = annualIncome / 12;
     const maxPITI = Math.min(monthlyGross * 0.28, monthlyGross * 0.36 - monthlyDebts);
     const piEquivalent = Math.max(0, maxPITI * 0.75);
@@ -1458,15 +1504,12 @@ export default function registerRealEstateActions(registerLensAction) {
     const maxLoan = r === 0 ? piEquivalent * n
       : piEquivalent * (Math.pow(1 + r, n) - 1) / (r * Math.pow(1 + r, n));
     const maxHomePrice = maxLoan + downPayment;
-    // Decision: credit tier + positive borrowing power.
-    let status, tier;
+    let tier;
     if (creditScore >= 740) tier = "excellent";
     else if (creditScore >= 670) tier = "good";
     else if (creditScore >= 580) tier = "fair";
     else tier = "poor";
-    if (maxLoan <= 0) status = "declined";
-    else if (creditScore >= 620) status = "approved";
-    else status = "conditional";
+    const status = "estimate_only";
     const preapproval = {
       id: uidRE("preapp"),
       lenderId, lenderName: lender.name,
@@ -1477,8 +1520,12 @@ export default function registerRealEstateActions(registerLensAction) {
       maxHomePrice: Math.round(maxHomePrice),
       maxMonthlyPayment: Math.round(maxPITI),
       status,
+      isPreapproval: false,
+      decision: null,
+      estimateOnly: true,
+      assumptions: ["28/36 DTI rule of thumb", "25% of housing payment assumed for taxes/insurance/PMI", `Rate ${rate}% as recorded for this lender`, "Not a pre-approval, approval, or lender decision — only a lender can decide"],
       requestedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10),
+      expiresAt: null,
     };
     ensureREBucket(s, "preapprovals", userId).push(preapproval);
     saveREState();
@@ -1672,6 +1719,9 @@ export default function registerRealEstateActions(registerLensAction) {
     saveREState();
     return { ok: true, result: { lead } };
   });
+
+  // The Estate Agent Window (the app's own page) lives in lib/estate-window.js.
+  registerWindowActions(registerLensAction, { getState: getREState, save: saveREState, uid: uidRE, bucket: ensureREBucket, actor: reActor, isoDate: reIsoDate, openHouse: reOpenHouse, calcMortgage: calcMortgageSync });
 
   // feed — ingest real median home-value data by US state from the
   // Census Bureau American Community Survey as visible DTUs. Free, no key.

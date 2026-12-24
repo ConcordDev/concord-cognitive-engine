@@ -101,3 +101,22 @@ can disagree with the list beneath them in the same moment, which
 reads as two sources of truth; and the Quick Analysis bench's honesty
 disclaimer is doing real work — the bench and the campaign record are
 easy to mistake for the same numbers.
+
+## 8. The Campaign Board (approved look 2026-12-22)
+One campaign is one thing a person wants people to know. It holds pieces: a post, an email, a poster, each for one channel.
+
+- **Campaigns**: the next two weeks, five stages (Draft, In review, Approved, Scheduled, Out) and one campaign open beside them.
+- **Content**: every piece as it will read, by channel and by state.
+- **Audience**: groups as counts, with where and when people agreed. Bought lists and groups built on sensitive things are refused.
+- **Results**: numbers typed in from each channel, compared by channel, and tests of two versions (two-proportion z-test).
+- **Budget**: hours planned and hours used.
+
+What the server holds to (`server/lib/campaign-board.js`, pinned by `server/tests/marketing-campaignboard-honesty.test.js`):
+- Approval covers the exact words, link, channel and picture. Change any of them and the campaign goes back to be read again.
+- An agent may write and plan, but approving asks the person first (`server/lib/ask-first.js`), and the card quotes the words.
+- Scheduling puts one event per piece in Calendar and moves or removes it with the piece. If Calendar does not take it, the board says so.
+- A piece is out only when the person says so. Concord posts, sends and buys nothing here.
+- Words that rush people ("only 3 left", "act now") are refused, in a person's draft and in an AI draft.
+- Links carry the channel and campaign (`utm_*`) so the person's own analytics can tell visits apart. Tags they set are kept.
+
+Not here: ad spend, sending email or posts, lead scoring, SEO and workflows. Their old panels stay in the folder, unmounted. Posting for the person would need each network's own paid or reviewed access.
