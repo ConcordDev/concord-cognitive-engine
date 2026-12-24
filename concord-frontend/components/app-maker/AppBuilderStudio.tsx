@@ -272,6 +272,11 @@ function CanvasEditor({ project, run, reload }: SubProps) {
   const dragOff = useRef({ x: 0, y: 0 });
   const canvasRef = useRef<HTMLDivElement>(null);
   const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 1800);
+    return () => clearTimeout(timer);
+  }, [saved]);
   const [bindDraft, setBindDraft] = useState<{ kind: 'table' | 'connector'; refId: string; query: string }>({ kind: 'table', refId: '', query: '' });
   const [binding, setBinding] = useState(false);
 
@@ -344,7 +349,7 @@ function CanvasEditor({ project, run, reload }: SubProps) {
 
   const savePage = async () => {
     const d = await run('editorSavePage', { projectId: project.id, pageId, elements });
-    if (d?.ok) { setSaved(true); setTimeout(() => setSaved(false), 1800); reload(); }
+    if (d?.ok) { setSaved(true); reload(); }
   };
 
   const addPage = async () => {
