@@ -8,7 +8,7 @@ const replies: Record<string, (input: Record<string, unknown>) => Reply> = {};
 const lensRun = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/client', () => ({ lensRun, api: { get: vi.fn() } }));
 
-import { ThreadLine } from '@/components/threads/ThreadLine';
+import { THREAD_SLOT, ThreadLine } from '@/components/threads/ThreadLine';
 import { WorkInMotion, useWorkInMotion } from '@/components/threads/WorkInMotion';
 import type { Thread, ThreadNode, ThreadStep } from '@/lib/threads';
 
@@ -150,6 +150,72 @@ describe('a thread', () => {
     replies.thread = () => ({ ok: true, result: { thread: base } });
     await press('Try again');
     expect(await screen.findByText('Quote')).toBeInTheDocument();
+  });
+});
+
+describe('in the bar above an app', () => {
+  const inBar = async (thread: Thread, props = {}) => {
+    replies.thread = () => ({ ok: true, result: { thread } });
+    const page = wrap(<><div id={THREAD_SLOT} data-testid="slot" /><p>the app</p><ThreadLine on="trades.job:1" within="trades" {...props} /></>);
+    await within(screen.getByTestId('slot')).findByRole('region', { name: 'Thread: Water heater' });
+    return page;
+  };
+  const drop = () => screen.queryByRole('button', { name: 'Finish this job' });
+
+  it('draws itself there, not in the page, and drops the rest down when asked', async () => {
+    await inBar(booked);
+    expect(within(screen.getByTestId('slot')).getAllByRole('listitem')).toHaveLength(3);
+    expect(drop()).toBeNull();
+    const more = screen.getByRole('button', { name: 'More on this work' });
+    await press('More on this work');
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(drop()).toBeInTheDocument();
+    fireEvent.keyDown(more, { key: 'Escape' });
+    expect(drop()).toBeNull();
+    expect(more).toHaveFocus();
+    await press('Thread: Water heater. Tue, Mar 9, 1 PM'); // what a phone taps
+    expect(drop()).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByText('the app'));
+    expect(drop()).toBeNull();
+  });
+
+  it('opens the next step under the line and shows how it went, with the way back', async () => {
+    await inBar(base);
+    await press('Put it on your calendar');
+    expect(screen.getByRole('form', { name: 'Put it on your calendar' })).toBeInTheDocument();
+    replies.confirm = () => ({ ok: true, result: { said: 'Booked.', made: 'calendar.event:1', thread: booked } });
+    await act(async () => { fireEvent.submit(screen.getByRole('form')); });
+    expect(await screen.findByRole('status')).toHaveTextContent('Booked.');
+    expect(screen.getByRole('button', { name: 'Undo “Put it on your calendar”' })).toBeInTheDocument();
+  });
+
+  it('says so in the bar when two records disagree, or a design was never checked', async () => {
+    const page = await inBar({ ...booked, disagree: [{ id: 'time', between: ['trades.job:1', 'calendar.event:1'], says: 'The job says 2 PM. Your calendar says 9 AM.', fixes: ['wrap-up'] }] });
+    expect(screen.queryByText(/The job says/)).toBeNull();
+    await press('Out of step');
+    expect(screen.getByText(/The job says/)).toBeInTheDocument();
+    page.unmount();
+    await inBar({ ...booked, nodes: [{ ...quote, warning: 'This design was not checked.' }, job] });
+    await press('Not checked');
+    expect(screen.getByText('This design was not checked.')).toBeInTheDocument();
+  });
+
+  it('leaves the bar alone while loading, and for one record with nothing to do next', async () => {
+    replies.thread = () => ({ ok: true, result: { thread: { ...base, nodes: [quote], steps: [], next: null } } });
+    wrap(<><div id={THREAD_SLOT} data-testid="slot" /><ThreadLine on="trades.job:1" within="trades" /></>);
+    expect(screen.getByTestId('slot')).toBeEmptyDOMElement();
+    await waitFor(() => expect(calls('thread')).toHaveLength(1));
+    expect(screen.getByTestId('slot')).toBeEmptyDOMElement();
+  });
+
+  it('is a strip in place inside a dialog that covers the bar', async () => {
+    replies.thread = () => ({ ok: true, result: { thread: booked } });
+    wrap(<><div id={THREAD_SLOT} data-testid="slot" /><div role="dialog"><ThreadLine on="calendar.event:1" min={2} inline="strip" /></div></>);
+    expect(await within(screen.getByRole('dialog')).findByRole('region')).toBeInTheDocument();
+    expect(screen.getByTestId('slot')).toBeEmptyDOMElement();
+    await press('More on this work');
+    fireEvent.pointerDown(document.body); // opened in place, so a press elsewhere must not move the page
+    expect(drop()).toBeInTheDocument();
   });
 });
 

@@ -52,13 +52,36 @@ This chain uses the Trades job, quote and invoice stores. The Blueprint Table
 reads only these. The project desk, a tool in the Jobs room, still holds older job
 records people saved there; it says so, and nothing is moved without them.
 
+## Threads: how connections work now
+
+A record made in one app can become the next record in another. Joined records make a
+**thread**, and it is drawn as one glowing line in the bar above every app (a slim strip
+inside a dialog that covers that bar, and "Work in motion" on Home).
+
+- **Records** (`server/lib/handoff/records.js`): each kind says how to find it, what it
+  came from and what was made from it. The links live on the records themselves, so a
+  thread is read, never stored. This is also where two records that disagree are caught.
+- **Steps** (`server/lib/handoff/steps.js`): each says when it fits, what stops it, what
+  it will do, how to do it and how to undo it. It works only through the apps' own
+  actions, so their rules still hold.
+- **One way to run them** (`server/lib/handoff/engine.js`, `server/domains/handoff.js`):
+  the button and a person's agent call the same action. It says what will happen first,
+  asks when money or a customer's answer is involved, reads the record back before
+  reporting it done, and keeps the way back open for a week.
+- **To connect another app:** add its record kind and its steps, then put
+  `<ThreadLine on="app.kind:id" />` on the page that shows the record.
+
+Built: ConKay design → quote → job → calendar booking → invoice → books → payment
+recorded. "Finish this job" does the last few together. Nothing here sends a message,
+takes a payment or moves money. Pinned by `server/tests/handoff-threads.test.js` and
+`concord-frontend/tests/threads.test.tsx`.
+
 ## Next connections
 
 | From | To | What moves |
 |---|---|---|
-| Trades | Calendar | A booked job |
 | ConKay | Marketplace | A parts list to source, or a design to sell |
-| Trades | Accounting | A paid invoice |
+| Trades | Shopping, DIY | A job's materials as a list to buy |
 | Research | Docs, Writing | A source with its citation |
 | ConKay | Lab | A test plan, and the results back |
 | Home, DIY | ConKay, Trades | A measured project to design or have quoted |

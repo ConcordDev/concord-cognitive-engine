@@ -93,7 +93,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 }
 
 /* In the bar above an app: the same line in one row. What it opens drops down below. */
-.bar { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; color: inherit; }
+.bar { --edge: #ffffff1f; --amber: #ffc46b; position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; color: inherit; }
 .bar :focus-visible { outline: 2px solid #9ec5ff; outline-offset: 2px; border-radius: 8px; }
 .rail { position: relative; flex: 1; min-width: 0; container: rail / inline-size; }
 .stops { display: flex; align-items: center; margin: 0; padding: 0 4px; list-style: none; }
@@ -107,6 +107,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .stops .node[aria-current] { cursor: default; }
 .stops .mark { flex: none; width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 0 12px oklch(.7 .15 var(--h) / 50%); }
 .stops .node[aria-current] .mark { outline-width: 1.5px; outline-offset: 2px; }
+.stops .ghost { flex-shrink: 0; }
 .stops .ghost .mark { box-shadow: none; }
 .stops .ghost i { width: 26px; height: 26px; border-radius: 7px; border-width: 1.5px; }
 .stops .ghost svg { width: 14px; height: 14px; }

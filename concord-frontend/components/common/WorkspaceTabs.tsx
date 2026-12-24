@@ -113,6 +113,7 @@ export function WorkspaceTabs({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={`More in ${tabs[0].label}`}
         onClick={() => setOpen((o) => !o)}
         className={cn(
           'flex h-11 min-w-0 items-center gap-1.5 rounded-lg px-3 text-[13px] transition-colors', // FIX-platform-008: 44px target at every width
