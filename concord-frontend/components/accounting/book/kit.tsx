@@ -44,8 +44,8 @@ export function saveFile(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-export function Sheet({ title, aside, children, label }: { title: string; aside?: ReactNode; children: ReactNode; label?: string }) {
-  return <section className={css.sheet} aria-label={label || title}><header><h2>{title}</h2>{aside}</header>{children}</section>;
+export function Sheet({ title, aside, children, label, ruled }: { title: string; aside?: ReactNode; children: ReactNode; label?: string; ruled?: boolean }) {
+  return <section className={`${css.sheet}${ruled ? ` ${css.ruled}` : ''}`} aria-label={label || title}><header><h2>{title}</h2>{aside}</header>{children}{ruled && <div className={css.rest} aria-hidden />}</section>;
 }
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className={css.field}>{label}{children}</label>;

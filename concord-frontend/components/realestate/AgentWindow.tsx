@@ -22,12 +22,12 @@ export const ROOMS: [Room, string][] = [['listings', 'Listings'], ['compare', 'C
 const PAGES = { listings: ListingsRoom, compare: CompareRoom, places: PlacesRoom, viewings: ViewingsRoom, offers: OffersRoom, documents: DocumentsRoom };
 const COMMON = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'INR', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'ZAR', 'NGN', 'KES', 'BRL', 'MXN', 'SGD', 'HKD', 'PHP', 'AED'];
 
-export default function AgentWindow({ room = 'listings', onRoomChange }: { room?: Room; onRoomChange?: (r: Room) => void }) {
+export default function AgentWindow({ room = 'listings', onRoomChange, start = null }: { room?: Room; onRoomChange?: (r: Room) => void; start?: string | null }) {
   const [w, setW] = useState<WindowData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(start);
   const turn = useRef(0);
   const working = useRef(false);
 

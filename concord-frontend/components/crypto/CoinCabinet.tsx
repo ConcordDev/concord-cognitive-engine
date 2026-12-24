@@ -25,12 +25,12 @@ const NAMES: Record<string, string[]> = { coin: ['coin', 'symbol', 'ticker', 'as
 /** A number as a spreadsheet writes it: $1,234.50 has a thousands comma, 1,25 has a decimal one. */
 export const plain = (v: string) => { const n = v.replace(/[$\s]/g, ''); return /^-?\d+,\d+$/.test(n) && !/^-?[1-9]\d{0,2},\d{3}$/.test(n) ? n.replace(',', '.') : n.replace(/,/g, ''); };
 
-export default function CoinCabinet({ room = 'holdings', onRoomChange }: { room?: Room; onRoomChange?: (r: Room) => void }) {
+export default function CoinCabinet({ room = 'holdings', onRoomChange, start = null }: { room?: Room; onRoomChange?: (r: Room) => void; start?: string | null }) {
   const [w, setW] = useState<CabinetData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [coin, setCoin] = useState<string | null>(null);
+  const [coin, setCoin] = useState<string | null>(start);
   const lamp = useLamp(), turn = useRef(0), working = useRef(false);
 
   const load = useCallback(async () => {

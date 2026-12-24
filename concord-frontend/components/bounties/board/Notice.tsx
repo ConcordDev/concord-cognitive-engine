@@ -4,6 +4,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import AppLink from 'next/link';
 import { Choose, Field, FileList, Files, Link, STATUS, Sure, Talk, day, dueText, keepAll, live, many, moment, run, today, zone, type Act, type BoardData, type Commission, type Draft, type Work } from './kit';
+import { WorkThread } from '@/components/threads/WorkThread';
 import Disagreement from './Disagreement';
 import css from './board.module.css';
 
@@ -63,6 +64,7 @@ export default function Notice({ c, w, act, busy, close, post }: { c: Commission
   const waiting = c.work.find((x) => x.status === 'waiting');
   return (
     <article className={css.notice} data-kind={c.kind} aria-label={c.title}>
+      {c.role && <WorkThread on={`bounties.commission:${c.id}`} within="bounties" stamp={`${c.status}${c.due}${c.inCalendar}${c.task?.id}`} onChange={() => void act(async () => '')} />}
       <button type="button" className={css.back} onClick={close}>Back to the list</button>
       <header><span className={css.tab}>{c.kindName}</span><button type="button" className={css.shut} aria-label="Close" onClick={close}>×</button><h2>{c.title}</h2>
         <p>{poster ? 'You' : c.poster} posted this {day(c.createdAt)}. <b data-late={(c.late && on) || undefined}>{dueText(c)}.</b></p></header>

@@ -8,11 +8,15 @@ import css from './book.module.css';
 const FROM: Record<string, string> = { 'finance-transaction': 'from Finance', finance: 'from Finance', 'trades-invoice': 'from Trades', 'trades-invoice-payment': 'from Trades', 'accounting-invoice': 'invoice', 'bank-feed': 'statement', 'bill-removed': 'bill removed' };
 const owned = (e: Entry) => e.source === 'accounting-invoice' || e.source === 'bank-feed' || !!e.autoFrom;
 
+const later = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true }) > 0;
+
 export default function EntriesPage({ ov, fmt, act, busy, search, setSearch }: PageProps & { search: string; setSearch: (s: string) => void }) {
+  // The newest number when this page opened. Anything after it was posted while the page was open.
+  const [last] = useState(() => (search ? null : ov.entries.reduce((m, e) => (later(e.number, m) ? e.number : m), '')));
   const matches = ov.entryMatches ?? ov.entries.length;
   return (
     <div className={css.split}>
-      <Sheet title="Entries" aside={<>
+      <Sheet ruled title="Entries" aside={<>
         <span className={css.note}>{ov.entries.length < matches ? `Newest ${ov.entries.length} of ${matches}` : `${matches} ${matches === 1 ? 'entry' : 'entries'}`}</span>
         <input type="search" className={css.find} aria-label="Search entries" placeholder="Search the whole book" value={search} onChange={(e) => setSearch(e.target.value)} />
       </>}>
@@ -23,7 +27,7 @@ export default function EntriesPage({ ov, fmt, act, busy, search, setSearch }: P
               <table className={css.ledger}>
                 <thead><tr><th className={css.date}>Date</th><th>Entry</th><th className={css.num}>Debit</th><th className={css.num}>Credit</th></tr></thead>
                 {ov.entries.map((e) => (
-                  <tbody key={e.id}>
+                  <tbody key={e.id} data-fresh={(last !== null && later(e.number, last)) || undefined}>
                     <tr>
                       <td className={css.date}><time dateTime={e.date}>{day(e.date)}</time></td>
                       <td colSpan={3}>

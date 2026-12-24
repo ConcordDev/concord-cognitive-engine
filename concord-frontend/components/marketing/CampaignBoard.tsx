@@ -20,12 +20,12 @@ export type { Room } from './board/kit';
 export const ROOMS: [Room, string][] = [['campaigns', 'Campaigns'], ['audience', 'Audience'], ['content', 'Content'], ['results', 'Results'], ['budget', 'Budget']];
 const PAGES = { campaigns: CampaignsRoom, audience: AudienceRoom, content: ContentRoom, results: ResultsRoom, budget: BudgetRoom };
 
-export default function CampaignBoard({ room = 'campaigns', onRoomChange }: { room?: Room; onRoomChange?: (r: Room) => void }) {
+export default function CampaignBoard({ room = 'campaigns', onRoomChange, start = null }: { room?: Room; onRoomChange?: (r: Room) => void; start?: string | null }) {
   const [w, setW] = useState<BoardData | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(start);
   const turn = useRef(0);
   const working = useRef(false);
 

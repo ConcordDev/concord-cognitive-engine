@@ -66,8 +66,29 @@ export function Front({ home, big }: { home: Home; big?: boolean }) {
     // eslint-disable-next-line @next/next/no-img-element -- the person's own photo or the link they saved
     return <img className={css.front} data-big={big || undefined} src={home.photoUrl} alt={`${nameOf(home)}`} loading="lazy" onError={() => setBroken(home.photoUrl)} />;
   }
-  const number = home.address.match(/^\s*(\d+[a-z]?)\b/i)?.[1];
-  return <span className={css.front} data-big={big || undefined} data-plate><i aria-hidden>{number || nameOf(home).slice(0, 1).toUpperCase()}</i><small>{home.photoUrl ? 'The photo would not load' : 'No photo yet'}</small></span>;
+  return <span className={css.front} data-big={big || undefined} data-plate data-paint={paintOf(home.id)}><FrontDoor number={home.address.match(/^\s*(\d+[a-z]?)\b/i)?.[1] || ''} /><small>{home.photoUrl ? 'The photo would not load' : 'No photo yet'}</small></span>;
+}
+/** Each home without a photo keeps the same door colour every time it is drawn. */
+const paintOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7) % 5;
+/** A painted front door with the home's own number on it. It stands in for a photo and never pretends to be one. */
+function FrontDoor({ number }: { number: string }) {
+  return (
+    <svg viewBox="0 0 160 100" preserveAspectRatio="xMidYMax meet" aria-hidden>
+      <g className={css.stone}><path d="M50 21 80 8l30 13v5H50Z" /><path d="M54 26h8v66h-8zM98 26h8v66h-8z" /><path d="M46 92h68v4H46zM40 96h80v4H40z" /></g>
+      <path className={css.recess} d="M62 26h36v66H62z" />
+      <path className={css.fan} d="M65 42a15 13 0 0 1 30 0Z" /><path className={css.bars} d="M80 42V29M80 42 69.5 33M80 42l10.5-9M65 42h30" />
+      <path className={css.leaf} d="M65 44h30v48H65z" />
+      <g className={css.panel}><path d="M68 47h11v17H68zM81 47h11v17H81zM68 74h11v15H68zM81 74h11v15H81z" /></g>
+      <path className={css.shine} d="M65 44h13L69 92h-4Z" />
+      <g className={css.brassy}><rect x="72" y="67.5" width="16" height="3" rx="1" /><circle cx="91.5" cy="69" r="1.5" /></g>
+      {number && <g><rect className={css.plaque} x={80 - 3 - number.length * 2.6} y="11.5" width={6 + number.length * 5.2} height="11" rx="2" /><text x="80" y="20" textAnchor="middle">{number}</text></g>}
+    </svg>
+  );
+}
+/** The small sign clipped to a card. It drops in when a choice made here has been saved. */
+export function Sash({ verdict }: { verdict: Verdict | null }) {
+  const [before] = useState(verdict);
+  return verdict && <em key={verdict} data-fresh={verdict !== before || undefined}>{VERDICT[verdict]}</em>;
 }
 // eslint-disable-next-line @next/next/no-img-element -- the person's own photo
 export const Thumb = ({ src }: { src: string }) => <img src={src} alt="" loading="lazy" />;

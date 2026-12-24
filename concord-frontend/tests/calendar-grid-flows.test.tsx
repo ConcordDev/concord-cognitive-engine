@@ -84,6 +84,21 @@ describe('creating', () => {
     expect(sent('events-create')[0]).toMatchObject({ title: 'Dentist', calendarId: 'c2', location: 'Main St', attendees: ['@kai', 'sam@x.test'], reminders: [60] });
   });
 
+  it('pencils a new event in, and inks it only once the server has saved it', async () => {
+    let save = (_: unknown) => {};
+    h.replies['events-create'] = new Promise((r) => { save = r; }) as never;
+    render(<CalendarGridWorkbench />);
+    const chip = (name: RegExp) => screen.findAllByRole('button', { name }).then((all) => all.find((b) => b.classList.contains('alm-chip'))!);
+    const d = await openNew();
+    type(within(d).getByPlaceholderText('Add title'), 'Dentist');
+    await click('Schedule', d);
+    expect(await chip(/Dentist/)).toHaveClass('alm-pencilled');
+    expect(await chip(/Dentist/)).not.toHaveAttribute('data-inked');
+    save(ok({ event: { id: 'e9' } }));
+    await waitFor(async () => expect(await chip(/Dentist/)).toHaveAttribute('data-inked', 'true'));
+    expect(await chip(/Dentist/)).not.toHaveClass('alm-pencilled');
+  });
+
   it('takes a refused event back off the calendar and says it was not saved', async () => {
     h.replies['events-create'] = no('calendar is full');
     await agenda();

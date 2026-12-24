@@ -10,6 +10,7 @@ import { createNotification, isBlocked } from "../emergent/social-layer.js";
 import { registerHeartbeat } from "../emergent/heartbeat-registry.js";
 import { submitReport, REPORT_CATEGORIES } from "./content-moderation.js";
 import { documentRow, dropFiles, isRealDate, webAddress } from "./insurance-folder.js";
+import { rows } from "./handoff/read.js";
 import { actorId, refuseAnonWrite } from "./lens-authz.js";
 import { getMediaDTU } from "./media-dtu.js";
 import { lookupUserIdentity, resolveUserByHandle } from "./user-identity.js";
@@ -437,8 +438,12 @@ export function registerCommissionActions(register) {
     return r.ok ? { reported: true } : fail(r.error);
   }));
 
-  register("bounties", "board-send-to-projects", on("party", async (c, u, _p, { ctx }) => {
+  register("bounties", "board-send-to-projects", on("party", async (c, u, p, { ctx }) => {
     c.made.projects ||= {};
+    if (p.remove === true) { if (c.made.projects[u]) await callAs(ctx, u, "projects", "task-delete", { id: c.made.projects[u].id }); delete c.made.projects[u]; return; }
+    // Deleted over there, so it can be sent again.
+    const tasks = state().projectsLens?.tasks;
+    if (c.made.projects[u] && tasks instanceof Map && !(tasks.get(u) || []).some?.((t) => t.id === c.made.projects[u].id)) delete c.made.projects[u];
     if (c.made.projects[u]) return { task: c.made.projects[u], again: true };
     const list = await callAs(ctx, u, "projects", "project-list", {});
     let project = (list?.result?.projects || []).find((x) => x.name === "Commissions" && !x.archived);
@@ -452,6 +457,7 @@ export function registerCommissionActions(register) {
     c.made.calendar ||= {};
     if (p.remove === true) { if (c.made.calendar[u]) await callAs(ctx, u, "calendar", "events-delete", { id: c.made.calendar[u] }); delete c.made.calendar[u]; return; }
     if (!c.due || !LIVE.includes(c.status)) return fail("There is no date to add.");
+    if (c.made.calendar[u] && rows("calendarLens", "events", u).some((e) => e.id === c.made.calendar[u] && e.deletedAt)) delete c.made.calendar[u];
     if (c.made.calendar[u]) return;
     const r = await callAs(ctx, u, "calendar", "events-create", eventFields(c)), id = r?.result?.event?.id;
     if (!id) return fail("Calendar did not take it. Try again.");

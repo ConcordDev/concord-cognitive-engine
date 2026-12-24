@@ -1,8 +1,8 @@
 'use client';
 
 /** Policies: every policy you hold, and the one you have open. */
+import { useEffect, useState } from 'react';
 import { WorkThread } from '@/components/threads/WorkThread';
-import { useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { AddDoc, day, DocList, EVERY, Field, KindIcon, KINDS, kindName, Remove, renews, run, saveFile, Sheet, Stamp, tel, type CoverLine, type PageProps, type Policy } from './kit';
 import { ToCalendar } from './CoverPage';
@@ -25,6 +25,7 @@ export function PolicyForm({ policy, act, busy, done, close }: { policy?: Policy
       void act(async () => {
         const input = { ...d, covers: covers.filter((c) => c.label.trim()), ...(policy ? { id: policy.id, status: state } : {}) };
         const r = await run<{ policy: Policy }>(policy ? 'policy-update' : 'policy-add', input);
+        if (!policy) SAVED.add(r.policy.id);
         done(r.policy.id);
         return policy ? 'Policy saved.' : `${r.policy.carrier} added.`;
       });
@@ -100,13 +101,17 @@ function People({ p, f, act, busy }: PageProps & { p: Policy }) {
   );
 }
 
+/** Policies saved while the page is open. Each is laminated once. */
+const SAVED = new Set<string>();
 export function IdCard({ p, act }: { p: Policy; act: PageProps['act'] }) {
+  const [fresh] = useState(() => SAVED.has(p.id));
+  useEffect(() => { const t = setTimeout(() => SAVED.delete(p.id), 1500); return () => clearTimeout(t); }, [p.id]);
   const copy = () => act(async () => {
     await navigator.clipboard.writeText([p.carrier, `Policy ${p.policyNumber}`, p.insuredName, p.effectiveDate && p.renewalDate && `${day(p.effectiveDate)} to ${day(p.renewalDate)}`, p.claimsPhone && `Claims ${p.claimsPhone}`].filter(Boolean).join('\n'));
     return 'Policy details copied.';
   });
   return (
-    <div className={css.card} data-off={['cancelled', 'lapsed', 'expired'].includes(p.status) || undefined}>
+    <div className={css.card} data-fresh={fresh || undefined} data-off={['cancelled', 'lapsed', 'expired'].includes(p.status) || undefined}>
       <div><span><KindIcon kind={p.kind} /> {kindName(p.kind)}</span><Stamp status={p.status} /></div>
       <h2>{p.carrier}</h2>
       <p className={css.typed}>{p.policyNumber}</p>

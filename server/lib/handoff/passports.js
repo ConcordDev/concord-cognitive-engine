@@ -18,6 +18,7 @@
 //               "thing" can be owned, "text" is words to work from
 
 import { loadBuild, listBuilds } from "../conkay/build/index.js";
+import { coinId, costOf, fromNetwork } from "../coin-cabinet.js";
 import { unpriced } from "../trades-design-quote.js";
 import { bookCurrency, customers, dayText, eventDay, moneyText, plain, ref, rows, sourceRef, usd, wallAt, wallText } from "./read.js";
 
@@ -38,6 +39,14 @@ const lab = (store, userId) => rows("labLens", store, userId);
 const books = (store, userId) => rows("accountingLens", store, userId);
 const inBooks = (n, userId) => moneyText(n, bookCurrency(userId));
 const ended = (p) => ["cancelled", "lapsed"].includes(p.userStatus || p.status);
+const homeOf = (v, userId) => rows("realestateLens", "listings", userId).find((h) => h.id === v.listingId);
+/** Money as this person's homes are priced. Without a currency picked, the number alone. */
+const homeMoney = (userId) => { const currency = globalThis._concordSTATE?.realestateLens?.windowSettings?.get?.(userId)?.currency; return (n) => (currency ? moneyText(n, currency) : Number(n).toLocaleString("en-US")); };
+export const LIVE_VIEWING = (v) => v.status !== "cancelled" && !v.seen;
+const CAMPAIGN_SAYS = { draft: "Draft", in_review: "In review", approved: "Approved", scheduled: "Scheduled", run_recorded: "It's out" };
+export const LIVE_COMMISSION = (c) => ["open", "claimed", "in_review"].includes(c.status);
+const COMMISSION_SAYS = { open: "On the board", claimed: "Being done", in_review: "Handed in", finished: "Finished", cancelled: "Taken down" };
+const coinQty = (n) => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
 const pageText = (p) => p.blocks.map((b) => {
   const t = plain(b.text);
   if (!t) return "";
@@ -238,8 +247,77 @@ export const KINDS = {
   },
 };
 
+Object.assign(KINDS, {
+  "realestate.home": {
+    app: "realestate", name: "Home", is: ["text"],
+    all: ({ userId }) => rows("realestateLens", "listings", userId),
+    from: () => null,
+    view: (h) => ({ title: h.title || h.address, at: h.createdAt, status: { yes: "Shortlisted", maybe: "Maybe", no: "Not this one" }[h.verdict] || "Not decided", state: h.verdict === "no" ? "off" : "live", href: go("realestate", { home: h.id }) }),
+    card: (h, { userId }) => {
+      const money = homeMoney(userId), open = h.openHouse?.date;
+      const known = [h.price > 0 && `Asking ${money(h.price)}`, h.beds > 0 && `${h.beds} bed`, h.baths > 0 && `${h.baths} bath`, h.sqft > 0 && `${h.sqft.toLocaleString("en-US")} sq ft`, h.yearBuilt && `built ${h.yearBuilt}`].filter(Boolean).join(", ");
+      const yearly = [h.annualTax != null && `Property tax ${money(h.annualTax)} a year`, h.monthlyFees != null && `Fees ${money(h.monthlyFees)} a month`].filter(Boolean).join(". ");
+      const notes = rows("realestateLens", "notes", userId).filter((n) => n.listingId === h.id).map((n) => `- ${plain(n.text)}`);
+      return { ...on(open, "Open house", open >= new Date().toISOString().slice(0, 10)), body: [h.title && h.address, known, yearly, plain(h.description), plain(h.why) && `Why: ${plain(h.why)}`, notes.length && `# Notes\n${notes.join("\n")}`].filter(Boolean).join("\n\n"), url: h.listingUrl || "" };
+    },
+  },
+  "realestate.viewing": {
+    app: "realestate", name: "Viewing", is: ["text"],
+    all: ({ userId }) => rows("realestateLens", "tours", userId),
+    from: (v) => ref("realestate", "home", v.listingId),
+    made: (v) => [v.status === "booked" && ref("calendar", "event", v.calendarEventId)],
+    view: (v, { userId }) => {
+      const home = homeOf(v, userId), off = v.status === "cancelled";
+      return { title: `Viewing: ${home?.title || home?.address || "a home you took out"}`, at: v.requestedAt, status: off ? "Cancelled" : v.seen ? "Seen" : v.time ? wallText(`${v.date}T${v.time}`) : dayText(v.date), state: off ? "off" : v.seen ? "done" : "live", href: go("realestate", { room: "viewings", home: v.listingId }) };
+    },
+    card: (v, { userId }) => ({ ...on(v.date, "Viewing", LIVE_VIEWING(v)), body: [homeOf(v, userId)?.address, plain(v.notes) && `To remember: ${plain(v.notes)}`, plain(v.thoughts) && `Afterwards: ${plain(v.thoughts)}`].filter(Boolean).join("\n") }),
+  },
+  "marketing.campaign": {
+    app: "marketing", name: "Campaign", is: ["text"],
+    all: ({ userId }) => rows("marketingLens", "campaigns", userId),
+    from: sourceRef,
+    made: (c) => (c.pieces || []).map((p) => ref("calendar", "event", p.calendarEventId)),
+    view: (c) => {
+      const pieces = c.pieces || [], out = pieces.filter((p) => p.out).length, stage = CAMPAIGN_SAYS[c.boardStage] ? c.boardStage : "draft";
+      return { title: c.name, at: c.createdAt, status: `${CAMPAIGN_SAYS[stage]}${out ? `, ${out} of ${pieces.length} out` : ""}`, state: stage === "run_recorded" ? "done" : "live", href: go("marketing", { campaign: c.id }) };
+    },
+    card: (c) => {
+      const waiting = (c.pieces || []).filter((p) => !p.out), next = waiting.map((p) => p.date).filter(Boolean).sort()[0];
+      return { ...on(next, "Next piece", true), body: [plain(c.boardGoal), ...(c.pieces || []).map((p) => [plain(p.title) && `# ${plain(p.title)}`, plain(p.body), p.link].filter(Boolean).join("\n"))].filter(Boolean).join("\n\n") };
+    },
+  },
+  "crypto.coin": {
+    // A coin is every record of it still held. What it is worth moves by the minute, so no price is copied out.
+    app: "crypto", name: "Coin", is: ["text"],
+    all: ({ userId }) => {
+      const coins = new Map();
+      for (const l of rows("cryptoLens", "holdings", userId)) {
+        const id = coinId(l);
+        if (!(l.qtyRemaining > 0) || !/^[\w-]{1,80}$/.test(id || "")) continue;
+        const c = coins.get(id) || { id, name: l.name || l.ticker || id, ticker: l.ticker || id.toUpperCase(), lots: [] };
+        c.lots.push(l); coins.set(id, c);
+      }
+      return [...coins.values()];
+    },
+    from: () => null,
+    view: (c) => ({ title: c.name, at: null, status: `${coinQty(c.lots.reduce((n, l) => n + l.qtyRemaining, 0))} ${c.ticker}`, state: "done", href: go("crypto", { coin: c.id }) }),
+    card: (c) => ({
+      body: c.lots.map((l) => { const paid = costOf(l); return `- ${[`${coinQty(l.qtyRemaining)} ${c.ticker}`, l.acquiredAt && `got ${dayText(l.acquiredAt)}`, paid === null ? "cost not known" : `paid ${usd(paid * l.qtyRemaining)}`, !fromNetwork(l) && plain(l.notes)].filter(Boolean).join(", ")}`; }).join("\n"),
+    }),
+  },
+  "bounties.commission": {
+    // Only the two people on it. Somebody else's notice on the board is not this person's work.
+    app: "bounties", name: "Commission", is: ["text"],
+    all: ({ userId }) => { const all = globalThis._concordSTATE?.bountiesLens?.commissions; return all instanceof Map ? [...all.values()].filter((c) => c.posterId === userId || c.workerId === userId) : []; },
+    from: () => null,
+    made: (c, { userId }) => [ref("projects", "task", c.made?.projects?.[userId]?.id), ref("calendar", "event", c.made?.calendar?.[userId])],
+    view: (c) => ({ title: c.title, at: c.createdAt, status: LIVE_COMMISSION(c) && c.due ? `${COMMISSION_SAYS[c.status]}, due ${dayText(c.due)}` : COMMISSION_SAYS[c.status] || "On the board", state: LIVE_COMMISSION(c) ? "live" : c.status === "finished" ? "done" : "off", href: go("bounties", { commission: c.id }) }),
+    card: (c) => ({ ...on(c.due, "Needed by", LIVE_COMMISSION(c)), body: [plain(c.brief), ...(c.steps || []).map((s) => `[${s.status === "confirmed" ? "x" : " "}] ${plain(s.title)}`)].filter(Boolean).join("\n"), url: c.links?.[0] || "" }),
+  },
+});
+
 /** The one word an app is called by on screen. */
-export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance" };
+export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance", realestate: "Real Estate", marketing: "Marketing", crypto: "Crypto", bounties: "Bounties" };
 
 /** A record as any other app can take it in. The words are the owner's own; nothing is made up for a field that is empty. */
 export function cardOf(node, who) {

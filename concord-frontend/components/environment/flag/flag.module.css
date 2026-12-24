@@ -200,3 +200,25 @@
   .recordBody { overflow: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .earth * { animation: none !important; transition: none !important; } }
+
+/* Material and light, for the screen only: a printed page stays plain. */
+@media screen {
+  .earth {
+    --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.3 0 0 0 0 0.32 0 0 0 0 0.22 0 0 0 0.3 -0.08'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url%28%23n%29'/%3E%3C/svg%3E");
+    --hills: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='300' fill='none' stroke='%2396481f' stroke-opacity='.13'%3E%3Cpath d='M0 60C60 20 120 90 190 50S310 20 360 60M0 90C60 55 120 120 190 84S310 55 360 90M0 124C70 92 120 156 195 120S310 92 360 124M0 160C70 134 130 190 200 156S310 134 360 160M0 200C80 178 130 226 205 196S310 178 360 200M0 244C80 226 140 264 210 240S310 226 360 244'/%3E%3Cpath stroke-width='2' d='M0 26C60 -10 120 56 190 18S310 -10 360 26M0 284C80 270 140 300 210 280S310 270 360 284'/%3E%3C/svg%3E");
+    --lift: inset 0 1px 0 #ffffff, 0 1px 2px #26323a2e, 0 10px 16px -12px #26323aa6;
+  }
+  .rooms { background: var(--fibre), var(--card); box-shadow: 0 3px 9px -5px #26323a80; z-index: 2; }
+  .rail { background: var(--hills), var(--fibre), var(--paper); }
+  /* the sheet was folded in a pocket: three creases across, one down */
+  .sheet::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, transparent calc(50% - 22px), #26323a14 50%, #ffffff59 50%, transparent calc(50% + 26px)) 0 0 / 33.34% 100%, linear-gradient(transparent calc(50% - 20px), #26323a12 50%, #ffffff4d 50%, transparent calc(50% + 24px)), var(--fibre);
+    box-shadow: inset 0 0 0 1px #26323a26, inset 0 5px 14px -6px #26323a80, inset -8px 0 14px -10px #26323a66; }
+  .sheet > *:not(.canvas), .find { z-index: 3; }
+  .find, .placing { box-shadow: 0 2px 7px #26323a4d; }
+  .placeCard, .card, .places, .visits, .tableWrap { background: var(--fibre), linear-gradient(#fffffb, var(--card) 60px); box-shadow: var(--lift); }
+  .drawer { background: var(--fibre), var(--card); box-shadow: 0 -4px 10px -6px #26323a73; position: relative; z-index: 2; }
+  .drawer li button { box-shadow: 0 1px 2px #26323a26; }
+  .go { background: linear-gradient(#d3246d, #b10d51); box-shadow: inset 0 1px 0 #ffffff52, 0 1px 3px #6d093499; }
+  .go:hover { background: linear-gradient(#bd1a5f, #960a44); }
+}

@@ -148,6 +148,42 @@
 .almanac input, .almanac select, .almanac textarea { color: var(--alm-ink); }
 .almanac input::placeholder, .almanac textarea::placeholder { color: var(--alm-secondary); }
 
+/* A wire-bound wall calendar: the month hangs on its loops, the coming
+   months lie under it, and the page is lit from above. */
+.almanac {
+  --alm-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .4 0 0 0 0 .28 0 0 0 0 .14 0 0 0 .26 -.07'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url%28%23n%29'/%3E%3C/svg%3E");
+  --alm-under: #EADFC8; --alm-drop: rgba(59, 42, 30, 0.5);
+  background: radial-gradient(75% 420px at 55% 60px, rgba(255, 252, 240, 0.85), transparent), var(--alm-grain),
+    repeating-linear-gradient(to bottom, transparent 0 27px, rgba(185,163,126,0.07) 27px 28px), var(--alm-paper);
+}
+.almanac.almanac-dark {
+  --alm-under: #2B231B; --alm-drop: rgba(0, 0, 0, 0.8);
+  background: radial-gradient(75% 420px at 55% 60px, rgba(255, 214, 150, 0.07), transparent), var(--alm-grain), var(--alm-paper);
+}
+.almanac :has(> .alm-grid) { position: relative; padding: 19px 10px 14px; }
+.almanac :has(> .alm-grid)::before { content: ''; position: absolute; z-index: 1; top: 0; left: 24px; right: 24px; height: 30px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cdefs%3E%3ClinearGradient id='w' x2='1' y2='0'%3E%3Cstop stop-color='%238b877f'/%3E%3Cstop offset='.4' stop-color='%23f4f2ec'/%3E%3Cstop offset='1' stop-color='%23a19c92'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='8.5' y='18' width='13' height='9' rx='1.5' fill='%233a2a1c' fill-opacity='.62'/%3E%3Cg fill='none' stroke='url%28%23w%29' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M12 23V7.5a3.4 3.4 0 0 1 3-3.4M18 23V7.5a3.4 3.4 0 0 0-3-3.4'/%3E%3C/g%3E%3C/svg%3E") 50% 0 / 30px 30px repeat-x; pointer-events: none; }
+.almanac .alm-grid {
+  background: var(--alm-grain), linear-gradient(var(--alm-raised), var(--alm-surface) 180px);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 -0.5px var(--alm-surface), 0 3px 0 0 var(--alm-lines-strong), 0 5px 0 -0.5px var(--alm-under), 0 6px 0 0 var(--alm-lines-strong), 0 20px 22px -14px var(--alm-drop);
+}
+.almanac .alm-weekday { padding-top: 15px; }
+.almanac .alm-rail .panel { background: var(--alm-grain), var(--alm-raised); box-shadow: 0 1px 2px rgba(59, 42, 30, 0.14), 0 10px 14px -12px var(--alm-drop); }
+.almanac .alm-btn-primary { background: linear-gradient(color-mix(in srgb, var(--alm-sky) 88%, #fff), var(--alm-sky) 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 1px 3px rgba(20, 50, 80, 0.45); }
+.almanac .alm-chip { box-shadow: 0 1px 1px rgba(59, 42, 30, 0.12); }
+
+/* On a short screen a second title line would cut the time in half. */
+@media (max-height: 1040px) { .almanac .alm-grid .alm-chip .line-clamp-2 { -webkit-line-clamp: 1; } }
+
+/* Saved for real: the pencil is inked over, left to right, and the ink dries. */
+.almanac [data-inked] { animation: alm-ink 1.5s ease-out; }
+.almanac [data-inked] > * { animation: alm-write 0.75s cubic-bezier(0.3, 0.1, 0.3, 1); }
+@keyframes alm-ink {
+  from { background-color: transparent; box-shadow: inset 0 0 0 1px var(--alm-pencil); }
+  45% { box-shadow: inset 0 0 0 2px var(--chip, var(--alm-sky)), 0 3px 9px -3px var(--chip, var(--alm-sky)); }
+}
+@keyframes alm-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
 @media (prefers-reduced-motion: reduce) {
   .almanac *, .almanac *::before, .almanac *::after {
     animation: none !important; transition: none !important;

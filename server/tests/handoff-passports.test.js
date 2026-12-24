@@ -1,4 +1,4 @@
-// "Send to…": a record of every kind in nine apps, taken into every app that
+// "Send to…": a record of every kind in every connected app, taken into every app that
 // says it can use it, by a person and by an agent, and undone again
 // (docs/PRODUCT_CONNECTIONS_PLAN.md).
 import { describe, it } from "node:test";
@@ -12,6 +12,10 @@ import registerDocs from "../domains/docs.js";
 import registerLab from "../domains/lab.js";
 import registerResearch from "../domains/research.js";
 import registerInsurance from "../domains/insurance.js";
+import registerRealestate from "../domains/realestate.js";
+import registerMarketing from "../domains/marketing.js";
+import registerCrypto from "../domains/crypto.js";
+import registerBounties from "../domains/bounties.js";
 import registerTimeline from "../domains/timeline.js";
 import registerHandoff from "../domains/handoff.js";
 import { checkBuild, saveBuild } from "../lib/conkay/build/index.js";
@@ -33,7 +37,7 @@ const arm = { design: { id: "arm", name: "Wall arm" },
   edges: [{ from: "ARM", to: "BAR", type: "CONTAINS" }] };
 
 const actions = new Map();
-for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
+for (const register of [registerTrades, registerCalendar, registerAccounting, registerProjects, registerDocs, registerLab, registerResearch, registerInsurance, registerRealestate, registerMarketing, registerCrypto, registerBounties, registerTimeline, registerHandoff]) register((d, n, h) => actions.set(`${d}.${n}`, h));
 const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
 const NOW = { tz: "America/Chicago", today: day(0) };
 
@@ -55,6 +59,9 @@ async function desk() {
   const project = (await must("projects.project-create", { name: "Workshop", description: "Fit out the shed", targetDate: day(40) })).project;
   const protocol = (await must("lab.protocol-create", { name: "Soil pH", description: "Three samples", steps: [{ text: "Weigh 10 g of soil" }, { text: "Read the pH" }] })).protocol;
   const policy = (await must("insurance.policy-add", { carrier: "Acme Mutual", policyNumber: "HO-1", kind: "home", annualPremium: 1200, effectiveDate: day(-30), renewalDate: day(60) })).policy;
+  const home = (await must("realestate.place-record", { title: "Mill Cottage", address: "4 Mill Lane", price: 325000, beds: 3, yearlyTax: 2100, description: "Stone, by the river." })).place;
+  await must("realestate.notes-save", { listingId: home.id, text: "Damp in the back bedroom" });
+  await must("crypto.cabinet-holding-record", { symbol: "bitcoin", ticker: "BTC", name: "Bitcoin", qty: 0.5, paid: 12000, date: "2025-03-01", note: "First one" });
   const start = `${day(9)}T15:00:00.000Z`;
   const ids = {
     "conkay.design": design,
@@ -75,6 +82,11 @@ async function desk() {
     "research.note": (await must("research.note-create", { title: "Which timber", body: "Oak beats pine. Order by spring." })).note.id,
     "insurance.policy": policy.id,
     "insurance.claim": (await must("insurance.claim-file", { policyId: policy.id, carrier: "Acme Mutual", description: "Hail broke the shed window", incidentDate: day(-3) })).claim.id,
+    "realestate.home": home.id,
+    "realestate.viewing": (await must("realestate.viewing-request", { listingId: home.id, date: day(6), time: "11:00", notes: "Ask about the roof" })).viewing.id,
+    "marketing.campaign": (await must("marketing.board-campaign-create", { name: "Spring open day", goal: "Get neighbours to visit" })).campaign.id,
+    "crypto.coin": "bitcoin",
+    "bounties.commission": (await must("bounties.board-create", { title: "Draw a shop sign", brief: "A hand-painted sign for the front window.", kind: "design", due: day(20), steps: ["Sketch", "Final"] })).commission.id,
     "insurance.belonging": (await must("insurance.asset-add", { name: "Camera", kind: "electronics", value: 900 })).asset.id,
   };
   await must("docs.block-add", { pageId: ids["docs.page"], type: "heading1", text: "What it needs" });
@@ -240,6 +252,84 @@ describe("Send to…", () => {
     const { thread } = await must("handoff.thread", { ref: page.made });
     assert.deepEqual(thread.nodes.map((n) => n.ref), [ref("lab.page"), page.made]);
     await must("handoff.undo", { id: page.undo });
+  });
+});
+
+describe("Real Estate, Marketing, Crypto and Bounties", () => {
+  const events = () => KINDS["calendar.event"].all({ userId: "ana" }).length, tasks = () => KINDS["projects.task"].all({ userId: "ana" }).length;
+
+  it("puts a viewing on the calendar once, whichever app the button is in", async () => {
+    const { must, as, ids, ref } = await desk(), before = events(), on = ref("realestate.viewing");
+    const took = await must("handoff.confirm", { ref: on, step: "viewing-calendar", input: {} });
+    assert.equal(events(), before + 1);
+    assert.deepEqual(took.thread.nodes.map((n) => n.kind), ["realestate.home", "realestate.viewing", "calendar.event"]);
+    assert.equal((await must("realestate.viewing-confirm", { id: ids["realestate.viewing"], tz: NOW.tz })).alreadyBooked, true, "Real Estate knows it is there");
+    await as("ana")("handoff.confirm", { ref: on, step: "viewing-calendar", input: {} });
+    assert.equal(events(), before + 1, "pressing again adds nothing");
+    await must("handoff.undo", { id: took.undo });
+    assert.equal(events(), before);
+    const { viewings } = await must("realestate.window-list");
+    assert.deepEqual([viewings[0].status, viewings[0].calendarEventId], ["requested", null], "and it is still planned");
+  });
+
+  it("shows a viewing booked from Real Estate itself, and books it again after it's deleted in Calendar", async () => {
+    const { must, ids, ref } = await desk();
+    const { viewing } = await must("realestate.viewing-confirm", { id: ids["realestate.viewing"], tz: NOW.tz });
+    const read = async () => (await must("handoff.thread", { ref: ref("realestate.viewing") })).thread;
+    assert.ok((await read()).nodes.some((n) => n.ref === `calendar.event:${viewing.calendarEventId}`));
+    await must("calendar.events-delete", { id: viewing.calendarEventId });
+    assert.ok((await read()).steps.some((s) => s.id === "viewing-calendar"), "offered again");
+    const again = await must("handoff.confirm", { ref: ref("realestate.viewing"), step: "viewing-calendar", input: {} });
+    assert.notEqual(again.made, `calendar.event:${viewing.calendarEventId}`);
+  });
+
+  it("sends a commission to Projects and Calendar with the board's own buttons, and takes them back", async () => {
+    const { must, ids, ref } = await desk(), on = ref("bounties.commission"), was = [events(), tasks()];
+    const mine = async () => (await must("bounties.board-get", { id: ids["bounties.commission"] })).commission;
+    const day1 = await must("handoff.confirm", { ref: on, step: "commission-calendar", input: {} }), task = await must("handoff.confirm", { ref: on, step: "commission-task", input: {} });
+    assert.deepEqual([events(), tasks()], [was[0] + 1, was[1] + 1]);
+    assert.ok((await mine()).inCalendar && (await mine()).task.ref, "the board shows both");
+    await must("bounties.board-send-to-projects", { id: ids["bounties.commission"] });
+    assert.equal(tasks(), was[1] + 1, "the board's button doesn't make a second");
+    await must("handoff.undo", { id: task.undo }); await must("handoff.undo", { id: day1.undo });
+    assert.deepEqual([events(), tasks(), (await mine()).inCalendar, (await mine()).task], [...was, false, null]);
+  });
+
+  it("keeps other people's commissions out of your work", async () => {
+    const { as, ref } = await desk();
+    assert.equal((await as("bo")("bounties.board-state")).result.commissions.length, 1, "Bo can see it on the board");
+    assert.equal((await as("bo")("handoff.thread", { ref: ref("bounties.commission") })).ok, false);
+    assert.deepEqual((await as("bo")("handoff.find", { text: "shop sign" })).result.found, []);
+  });
+
+  it("starts a campaign as a draft with nothing in it, and won't undo over pieces already written", async () => {
+    const { must, as, ref } = await desk();
+    const took = await must("handoff.run", { ref: ref("docs.page"), step: "to-campaign", input: { title: "Shed day", goal: "Show the shed" } }), id = took.made.split(":")[1];
+    const { campaigns } = await must("marketing.board-list"), c = campaigns.find((x) => x.id === id);
+    assert.deepEqual([c.stage, c.pieces.length, c.goal], ["draft", 0, "Show the shed"]);
+    await must("marketing.board-piece-save", { campaignId: id, channel: "other", title: "Come and see", body: "Saturday at ten." });
+    const r = await as("ana")("handoff.undo", { id: took.undo });
+    assert.equal(r.ok, false); assert.match(r.message, /pieces written|changed/);
+  });
+
+  it("never offers to advertise a coin, a policy or a home you're looking at", async () => {
+    const { must, ref } = await desk();
+    for (const kind of ["crypto.coin", "insurance.policy", "realestate.home", "bounties.commission"]) {
+      const { thread } = await must("handoff.thread", { ref: ref(kind) });
+      assert.ok(!thread.send.some((s) => s.app === "marketing"), kind);
+    }
+  });
+
+  it("carries what you wrote down, and no price that would go stale", async () => {
+    const { must, ref } = await desk();
+    const said = async (kind) => (await must("handoff.card", { ref: ref(kind) })).text;
+    const house = await said("realestate.home");
+    for (const words of ["4 Mill Lane", "Asking 325,000", "3 bed", "Property tax 2,100 a year", "Damp in the back bedroom"]) assert.ok(house.includes(words), `${words}: ${house}`);
+    assert.ok(!house.includes("For:"), "an address isn't a customer"); assert.ok(!house.includes("$"), "no currency was picked, so none is claimed");
+    const coin = await said("crypto.coin");
+    assert.match(coin, /0\.5 BTC, got .*2025, paid \$12,000\.00, First one/); assert.ok(!/worth/i.test(coin));
+    assert.match(await said("realestate.viewing"), /4 Mill Lane[\s\S]*Ask about the roof/);
+    assert.match(await said("bounties.commission"), /\[ \] Sketch/);
   });
 });
 

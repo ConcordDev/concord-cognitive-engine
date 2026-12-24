@@ -79,6 +79,9 @@ function visitOf(input, { card, today, tz }) {
   return { date, allDay, hours, wall: allDay ? null : `${date}T${String(hour).padStart(2, "0")}:00`, today, tz };
 }
 
+/** What a person might want others to hear about. A policy, a coin or a home they are looking at is their own business. */
+const TELLABLE = new Set(["conkay.design", "trades.job", "calendar.event", "projects.project", "docs.page", "research.note"]);
+
 export const TAKERS = [
   {
     id: "to-task", kind: "projects.task", app: "projects", as: "a task", many: true, label: () => "Make a task",
@@ -235,6 +238,21 @@ export const TAKERS = [
     does: (card, input) => [{ app: "insurance", text: `Adds "${named(input, card, 120)}" to your belongings${cents(input.value) > 0 ? `, worth ${moneyText(input.value)}` : ""}` }, { app: "insurance", text: "It doesn't change what your insurance covers" }],
     run: async (card, input, { call }) => ({ made: `insurance.belonging:${(await call("insurance", "asset-add", { name: named(input, card, 120), kind: input.kind || "other", value: cents(input.value) > 0 ? cents(input.value) : null, boughtOn: dayOf(input, "boughtOn") || null, source: from(card) })).asset.id}`, said: "It's with your belongings in Insurance." }),
     undo: async ({ made }, { call }) => { await call("insurance", "asset-delete", { id: made.split(":")[1] }); return "It's off your list of belongings."; },
+  },
+  {
+    // Starts the plan only. Every word is written, read and posted by the person, in Marketing.
+    id: "to-campaign", kind: "marketing.campaign", app: "marketing", as: "a campaign", label: () => "Tell people about it",
+    takes: (card) => TELLABLE.has(card.ref.split(":")[0]),
+    fields: (card) => [nameField(card, "Campaign name", 120), { name: "goal", label: "What it's for", type: "text", required: true, max: 300, value: `Let people know about ${card.title}`.slice(0, 300) }],
+    does: (card, input) => [{ app: "marketing", text: `Starts a draft campaign called "${named(input, card, 120)}"` }, { app: "marketing", text: "Nothing is posted. You write it, read it and post it yourself" }],
+    run: async (card, input, { call }) => {
+      const name = named(input, card, 120), goal = String(input.goal ?? `Let people know about ${card.title}`).trim().slice(0, 300);
+      if (!goal) throw refusal("goal_needed", "Say what the campaign is for.");
+      const { campaign } = await call("marketing", "board-campaign-create", { name, goal, source: from(card) });
+      return { made: `marketing.campaign:${campaign.id}`, said: `"${campaign.name}" is a draft in Marketing.` };
+    },
+    passed: (_t, { who, made }) => (rows("marketingLens", "campaigns", who.userId).find((c) => c.id === made.split(":")[1])?.pieces?.length ? "There are pieces written for it now. Take it down in Marketing if you're sure." : null),
+    undo: async ({ made }, { call }) => { await call("marketing", "board-campaign-delete", { id: made.split(":")[1] }); return "The draft campaign is gone."; },
   },
 ].map((t) => ({ ...t, send: true }));
 export { DAY };

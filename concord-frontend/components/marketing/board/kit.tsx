@@ -90,14 +90,16 @@ export function Inks({ w, stage }: { w: BoardData; stage: Stage }) {
 
 /** A piece as it will read, printed slightly out of register until its words are approved. */
 export function Proof({ p, small }: { p: Pick<Piece, 'channel' | 'channelName' | 'title' | 'body' | 'trackedLink' | 'approved'> & { picture?: Piece['picture']; date?: string | null; time?: string | null; out?: Piece['out'] }; small?: boolean }) {
+  const [before] = useState(p.approved);
   return (
-    <article className={css.proof} data-channel={p.channel} data-ok={p.approved || undefined} data-small={small || undefined}>
-      <p className={css.slug}><b>{p.channelName}</b><span>{p.out ? `Out ${day(p.out.date)}` : p.date ? `${day(p.date)}${p.time ? `, ${clock(p.time)}` : ''}` : 'No date yet'}</span></p>
+    <article className={css.proof} data-fresh={(p.approved && !before) || undefined} data-channel={p.channel} data-ok={p.approved || undefined} data-small={small || undefined}>
+      <p className={css.slug}><b>{p.channelName}</b><span className={css.swatch} aria-hidden><i /><i /><i /><i /></span><span>{p.out ? `Out ${day(p.out.date)}` : p.date ? `${day(p.date)}${p.time ? `, ${clock(p.time)}` : ''}` : 'No date yet'}</span></p>
       {p.title && <h3>{p.title}</h3>}
       {/* eslint-disable-next-line @next/next/no-img-element -- the person's own picture */}
       {p.picture && <img src={p.picture.url} alt={p.picture.name} loading="lazy" />}
       {p.body && <p className={css.words}>{p.body}</p>}
       {p.trackedLink && !small && <p className={css.address}>{p.trackedLink}</p>}
+      {p.approved && !small && <p className={css.stamp}>Approved</p>}
       {!p.title && !p.body && <p className={css.words}>Your words appear here as you write.</p>}
     </article>
   );

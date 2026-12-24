@@ -2,6 +2,7 @@
 
 /** One campaign: what it is for, its pieces as proofs, and the one next step. */
 import { useState, type FormEvent } from 'react';
+import { WorkThread } from '@/components/threads/WorkThread';
 import PieceWriter from './PieceWriter';
 import { Field, Inks, Proof, Remove, clock, composer, day, many, postText, run, today, zone, type Campaign, type Piece, type RoomProps } from './kit';
 import css from './board.module.css';
@@ -52,6 +53,7 @@ export default function CampaignSheet({ c, w, act, busy, go }: RoomProps & { c: 
   const cleared = ['approved', 'scheduled', 'run_recorded'].includes(c.stage);
   return (
     <section className={css.sheet} aria-label={c.name}>
+      <WorkThread on={`marketing.campaign:${c.id}`} within="marketing" stamp={`${c.stage}${c.pieces.length}`} />
       <button type="button" className={css.back} onClick={() => go('campaigns')}>All campaigns</button>
       <header><div className={css.split}><Inks w={w} stage={c.stage} /><b>{c.stageLabel}</b></div>
         {editing === 'plan' ? <Plan w={w} c={c} act={act} busy={busy} onDone={() => setEditing(null)} /> : <><h2>{c.name}</h2><p>{c.goal}</p>

@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { Brain, Hammer, Search, User } from 'lucide-react';
 import { DEMO_SIGNUP_HREF } from '@/lib/conkay/demo-api';
 import { VoiceComposer } from '../workspace/VoiceComposer';
+import { GearSet } from './GearSet';
 import { KayLog } from './KayLog';
 import type { WorkshopController } from './useWorkshopController';
 
@@ -61,18 +62,23 @@ export function KayHome({ c, onSend, onDraft, draft }: {
   const pick = (s: Starter) => (s.text.endsWith(' ') ? onDraft(s.text) : onSend(s.text));
   const welcome = (
     <div className="mx-auto max-w-2xl px-1 py-4" data-testid="kay-welcome">
-      <h1 className="text-[26px] font-semibold leading-tight text-[color:var(--ws-text)]">Hi, I’m Kay.</h1>
-      <p className="mt-2 text-[15px] leading-relaxed text-[color:var(--ws-muted)]">
-        Tell me what you’re working on. I’ll think it through with you and tell you what I really think, look things up when the facts matter, and build things when you need them.
-      </p>
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[30px] font-semibold leading-tight text-[color:var(--ws-text)] sm:text-[38px]">Hi, I’m Kay.</h1>
+          <p className="mt-2 text-[15px] leading-relaxed text-[color:var(--ws-muted)]">
+            Tell me what you’re working on. I’ll think it through with you and tell you what I really think, look things up when the facts matter, and build things when you need them.
+          </p>
+        </div>
+        <GearSet className="hidden w-[270px] flex-none sm:block" />
+      </div>
       {c.guest && (
         <p className="mt-3 rounded-lg border border-[color:var(--ws-line)] px-3 py-2 text-[13px] text-[color:var(--ws-muted)]">
           Talking with me needs an account. <Link href={DEMO_SIGNUP_HREF} className="text-[color:var(--ws-arc)] underline underline-offset-2">Sign up free</Link> — or try Build as a guest.
         </p>
       )}
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <div className="mt-5 grid gap-3 sm:grid-cols-2">
         {GROUPS.map((g) => (
-          <section key={g.title} className="rounded-xl border border-[color:var(--ws-line)] bg-white/[0.02] p-3.5" aria-label={g.title}>
+          <section key={g.title} className="ws-plate rounded-xl p-3.5" aria-label={g.title}>
             <h2 className="flex items-center gap-2 text-[14px] font-semibold text-[color:var(--ws-text)]"><g.icon className="h-4 w-4 text-[color:var(--ws-arc)]" aria-hidden /> {g.title}</h2>
             <p className="mt-0.5 text-[12.5px] text-[color:var(--ws-muted)]">{g.line}</p>
             <ul className="mt-2.5 flex flex-wrap gap-1.5">

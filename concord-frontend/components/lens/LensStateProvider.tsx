@@ -66,7 +66,10 @@ export function LensStateProvider({
 
   // Default: full-height scrollable container. Callers can override
   // sizing via className (e.g. `flex-1 min-h-0` inside a flex column).
-  const containerClass = className.trim() ? `overflow-y-auto ${className}`.trim() : 'overflow-y-auto h-full';
+  // `relative` keeps what a lens positions (a visually hidden file picker, say) inside this
+  // scroller. Without it such an element hangs off the page itself and makes the page taller
+  // than the screen, so the next scrollIntoView drags the top bar out of sight.
+  const containerClass = className.trim() ? `relative overflow-y-auto ${className}`.trim() : 'relative overflow-y-auto h-full';
 
   return (
     <LensStateContext.Provider value={value}>

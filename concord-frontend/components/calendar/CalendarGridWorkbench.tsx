@@ -1439,6 +1439,7 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
                       onPointerMove={moveDrag}
                       onPointerUp={endDrag}
                       onPointerCancel={cancelDrag}
+                      data-inked={event.pending === false || undefined}
                       className={cn(
                         'alm-chip alm-inked w-full px-2 py-1 text-left transition-colors cursor-grab touch-none',
                         event.pending && 'alm-pencilled',
@@ -1607,6 +1608,7 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
                             onPointerMove={moveDrag}
                             onPointerUp={endDrag}
                             onPointerCancel={cancelDrag}
+                            data-inked={event.pending === false || undefined}
                             className={cn(
                               'alm-inked absolute left-1 right-1 rounded px-2 py-1 text-xs font-medium overflow-hidden z-10 cursor-grab touch-none',
                               event.pending && 'alm-pencilled',
@@ -1721,6 +1723,7 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
                         onPointerMove={moveDrag}
                         onPointerUp={endDrag}
                         onPointerCancel={cancelDrag}
+                        data-inked={event.pending === false || undefined}
                         className={cn(
                           'alm-inked absolute left-2 right-2 rounded-lg px-3 py-2 text-sm overflow-hidden cursor-grab touch-none',
                           event.pending && 'alm-pencilled',
