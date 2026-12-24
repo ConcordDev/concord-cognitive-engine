@@ -35,6 +35,8 @@ vi.mock('next/font/google', () => {
     Source_Serif_4: face('Source Serif 4'),
     Instrument_Serif: face('Instrument Serif'),
     Montserrat: face('Montserrat'),
+    // Lab, The Bench (components/lab/benchFonts.ts)
+    Inter: face('Inter'),
     // Accounting — the Day Book (components/accounting/book/fonts.ts)
     Commissioner: face('Commissioner'),
     Inconsolata: face('Inconsolata'),
