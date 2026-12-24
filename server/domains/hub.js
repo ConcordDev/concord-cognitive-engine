@@ -15,9 +15,10 @@
 //
 // In-memory, STATE-backed (STATE.hubActivity), no migrations.
 //
-// Macros: activity-feed, activity-record, district-stats, hub-totals.
+// Macros: activity-feed, activity-record, district-stats, hub-totals, and for
+// the Home page: today, desk-get, desk-save.
 
-import { guardAnonWrites } from "../lib/lens-authz.js";
+import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 export default function registerHubActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -315,6 +316,106 @@ export default function registerHubActions(registerLensAction) {
       };
     } catch (e) { return { ok: false, error: String(e?.message || e) }; }
   });
+  // ── Home ─────────────────────────────────────────────────────────
+  // What the signed-in person's Home shows. `today` only gathers: every task,
+  // event and project comes from the app that owns it, through that app's own
+  // action, so Home and an agent asking "what's on today" read the same thing.
+  const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const HOME_TASKS = 12;
+  const HOME_EVENTS = 8;
+  const HOME_PROJECTS = 6;
+
+  registerLensAction("hub", "today", async (ctx, _artifact, params = {}) => {
+    const no = refuseAnonWrite(ctx); if (no) return no;
+    const today = DAY.test(params.today) ? params.today : new Date().toISOString().slice(0, 10);
+    // The person's own midnight to midnight; without one, the UTC day.
+    const from = new Date(params.dayStart || `${today}T00:00:00.000Z`);
+    if (Number.isNaN(from.getTime())) return { ok: false, error: "invalid dayStart" };
+    const to = new Date(from.getTime() + 86_400_000 - 1);
+    const failed = new Set();
+    const ask = async (domain, action, input) => {
+      try {
+        const r = await globalThis.__concordLensActions?.get(`${domain}.${action}`)?.(ctx, null, input);
+        if (r?.ok) return r.result;
+      } catch { /* reported in `failed` */ }
+      failed.add(domain);
+      return {};
+    };
+    const [todos, assigned, dated, agenda, plans] = await Promise.all([
+      ask("productivity", "today-view", { today }),
+      ask("projects", "my-work", {}),
+      ask("calendar", "tasks-list", { status: "todo" }),
+      ask("calendar", "events-list", { rangeStart: from.toISOString(), rangeEnd: to.toISOString() }),
+      ask("projects", "project-list", {}),
+    ]);
+
+    const tasks = [
+      ...(todos.tasks || []).map((x) => ({ app: "productivity", id: x.id, title: x.content || x.title, due: x.dueDate, recurring: !!x.recurring })),
+      ...(assigned.tasks || []).filter((x) => x.dueDate ? x.dueDate <= today : x.status === "in_progress")
+        .map((x) => ({ app: "projects", id: x.id, title: x.title, due: x.dueDate || null, status: x.status, project: x.projectName, projectId: x.projectId })),
+      // A calendar task holds either a day or a moment in time.
+      ...(dated.tasks || []).filter((x) => x.dueAt && (DAY.test(x.dueAt) ? x.dueAt <= today : new Date(x.dueAt) <= to))
+        .map((x) => ({ app: "calendar", id: x.id, title: x.title, due: DAY.test(x.dueAt) || new Date(x.dueAt) < from ? x.dueAt.slice(0, 10) : today })),
+    ].map((x) => ({ ...x, overdue: !!x.due && x.due < today }))
+      .sort((a, b) => String(a.due || "9999").localeCompare(String(b.due || "9999")));
+    const events = (agenda.events || []).map((e) => ({
+      id: e.id, title: e.title, start: e.occurrenceStart, end: e.occurrenceEnd, allDay: !!e.allDay, location: e.location || null,
+    }));
+    const projects = (plans.projects || []).filter((x) => x.status !== "completed" && x.status !== "canceled" && !(x.taskCount && x.doneCount === x.taskCount))
+      .sort((a, b) => String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt)))
+      .map((x) => ({ id: x.id, name: x.name, taskCount: x.taskCount, doneCount: x.doneCount, progressPct: x.progressPct, health: x.health, targetDate: x.targetDate || null }));
+    // What to do next in each: work already started, then the soonest due.
+    const listed = projects.slice(0, HOME_PROJECTS);
+    await Promise.all(listed.map(async (project) => {
+      const open = ((await ask("projects", "task-list", { projectId: project.id })).tasks || []).filter((x) => x.status !== "done");
+      const rank = (x) => `${x.status === "in_progress" ? 0 : 1}${x.dueDate || "9999"}`;
+      project.next = open.sort((a, b) => rank(a).localeCompare(rank(b)))[0]?.title || null;
+    }));
+    return {
+      ok: true,
+      result: {
+        today,
+        tasks: tasks.slice(0, HOME_TASKS), taskCount: tasks.length, overdue: tasks.filter((x) => x.overdue).length,
+        events: events.slice(0, HOME_EVENTS), eventCount: events.length,
+        projects: listed, projectCount: projects.length,
+        failed: [...failed],
+      },
+    };
+  });
+
+  // Pinned apps and the order of Home, kept with the account so every device
+  // shows the same desk. Nothing but this save ever changes them.
+  const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+  const DESK_LISTS = { pins: 83, order: 12, hidden: 12, muted: 83 };
+
+  registerLensAction("hub", "desk-get", (ctx) => {
+    const no = refuseAnonWrite(ctx); if (no) return no;
+    const saved = globalThis._concordSTATE?.hubDesks?.get(aid(ctx));
+    // Pins made on the old launcher page carry over.
+    const pins = globalThis.__concordLensActions?.get("all.pin-list")?.(ctx, null, {})?.result?.pins;
+    return { ok: true, result: { desk: saved || pins?.length ? { ...(pins?.length && { pins }), ...saved } : null } };
+  });
+
+  registerLensAction("hub", "desk-save", (ctx, _artifact, params = {}) => {
+    const no = refuseAnonWrite(ctx); if (no) return no;
+    const next = {};
+    for (const [key, max] of Object.entries(DESK_LISTS)) {
+      const list = params[key];
+      if (list === undefined) continue;
+      if (!Array.isArray(list) || list.length > max || !list.every((x) => typeof x === "string" && ID.test(x))) {
+        return { ok: false, error: `${key} must be a list of at most ${max} names` };
+      }
+      next[key] = [...new Set(list)];
+    }
+    if (!Object.keys(next).length) return { ok: false, error: "nothing to save" };
+    const s = store();
+    if (!(s.hubDesks instanceof Map)) s.hubDesks = new Map();
+    const desk = { ...s.hubDesks.get(aid(ctx)), ...next, updatedAt: new Date().toISOString() };
+    s.hubDesks.set(aid(ctx), desk);
+    save();
+    return { ok: true, result: { desk } };
+  });
+
   // export.no_file.hub (§D remainder, B11): the hub's recorded activity
   // lives in STATE.hubActivity — a flat event array, not a <domain>Lens
   // bag — so the shared STATE gather cannot reach it and the Export menu

@@ -1,331 +1,69 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
-// Mock next/navigation
-const mockPathname = vi.fn().mockReturnValue('/');
-vi.mock('next/navigation', () => ({
-  usePathname: () => mockPathname(),
+vi.mock('next/navigation', () => ({ usePathname: () => '/lenses/settings' }));
+let level = 'newcomer';
+vi.mock('@/components/world/concordia-hud/HUDContextProvider', () => ({
+  useHUDContext: (pick: (s: { expertiseLevel: string }) => unknown) => pick({ expertiseLevel: level }),
 }));
-
-// Mock next/link
-vi.mock('next/link', () => ({
-  default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) => (
-    <a href={href} {...props}>{children}</a>
-  ),
-}));
-
-// Mock UI store
-const mockUIStore = {
-  sidebarCollapsed: false,
-  setSidebarCollapsed: vi.fn(),
-  sidebarOpen: false,
-  setSidebarOpen: vi.fn(),
-  userRole: 'sovereign' as 'sovereign' | 'user',
-};
-
-vi.mock('@/store/ui', () => ({
-  useUIStore: () => mockUIStore,
-}));
-
-// Mock lens-registry
-vi.mock('@/lib/lens-registry', () => ({
-  CORE_LENSES: [
-    { id: 'chat', name: 'Chat', path: '/lenses/chat', icon: () => <span data-testid="icon-chat">C</span>, color: 'neon-cyan', absorbedLensIds: ['finance'] },
-    { id: 'board', name: 'Board', path: '/lenses/board', icon: () => <span data-testid="icon-board">B</span>, color: 'neon-blue', absorbedLensIds: [] },
-    { id: 'graph', name: 'Graph', path: '/lenses/graph', icon: () => <span data-testid="icon-graph">G</span>, color: 'neon-purple', absorbedLensIds: [] },
-    { id: 'code', name: 'Code', path: '/lenses/code', icon: () => <span data-testid="icon-code">Co</span>, color: 'neon-yellow', absorbedLensIds: [] },
-    { id: 'studio', name: 'Studio', path: '/lenses/studio', icon: () => <span data-testid="icon-studio">S</span>, color: 'neon-green', absorbedLensIds: [] },
-  ],
-  getAbsorbedLenses: (coreId: string) => {
-    if (coreId === 'chat') {
-      return [{ id: 'finance', name: 'Finance', path: '/lenses/finance', tabLabel: 'Finance', icon: () => <span>F</span> }];
-    }
-    return [];
-  },
-  getExtensionLenses: () => [
-    { id: 'ext1', name: 'Extension 1', path: '/lenses/ext1', category: 'tools', icon: () => <span>E1</span>, description: 'First extension', keywords: [] },
-  ],
-  getExtensionsByCategory: () => [
-    {
-      category: 'Tools',
-      color: 'text-neon-cyan',
-      lenses: [
-        { id: 'ext1', name: 'Extension 1', path: '/lenses/ext1', category: 'tools', icon: () => <span>E1</span>, description: 'First extension', keywords: [] },
-      ],
-    },
-  ],
-  getLensById: (id: string) => {
-    if (id === 'ext1') return { id: 'ext1', name: 'Extension 1', path: '/lenses/ext1', category: 'tools', description: 'First extension', keywords: ['tool'] };
-    return undefined;
-  },
-  isLensVisible: () => true,
-  type: { CoreLensConfig: {}, LensEntry: {} },
-}));
-
-// Mock cn utility
-vi.mock('@/lib/utils', () => ({
-  cn: (...args: (string | boolean | undefined | null)[]) => args.filter(Boolean).join(' '),
-}));
-
-// RailAccount (search / bell / theme / sessions / avatar) has its own data
-// hooks; stub it here — the sidebar test covers navigation.
-vi.mock('@/components/shell/RailAccount', () => ({
-  RailAccount: ({ expanded }: { expanded: boolean }) => <div data-testid="rail-account" data-expanded={String(expanded)} />,
-  TOGGLE_SESSIONS_EVENT: 'concord:toggle-sessions',
-}));
-
 import { Sidebar } from '@/components/shell/Sidebar';
+import { LENS_REGISTRY, meetsExpertiseGate } from '@/lib/lens-registry';
+import { OPERATOR_PAGES, PLATFORM_PAGES, SEPARATE_PAGES, SHELF, homeLens } from '@/lib/shell/shelf';
+import { useUIStore } from '@/store/ui';
 
-describe('Sidebar', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUIStore.sidebarCollapsed = false;
-    mockUIStore.sidebarOpen = false;
-    mockUIStore.userRole = 'sovereign';
-    mockPathname.mockReturnValue('/');
-  });
+beforeEach(() => {
+  level = 'newcomer';
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) { this.open = false; });
+  useUIStore.setState({ sidebarOpen: false, sidebarView: 'apps', userRole: 'user', pinnedApps: [] });
+});
+afterEach(cleanup);
 
-  it('renders the Concord logo', () => {
-    const { container } = render(<Sidebar />);
-    // The logo is a decorative <img> (alt="" aria-hidden) inside the
-    // "Go to dashboard" brand link; the brand wordmark renders as
-    // uppercase "CONCORD" when labels are shown.
-    const logo = container.querySelector('img[src="/logo-cosmic.svg"]');
-    expect(logo).toBeInTheDocument();
-    expect(screen.getByText('CONCORD')).toBeInTheDocument();
-  });
+const openDrawer = () => { render(<Sidebar />); act(() => useUIStore.setState({ sidebarOpen: true })); };
+const places = () => {
+  openDrawer();
+  fireEvent.click(screen.getByRole('button', { name: 'Account and data' }));
+  return screen.getAllByRole('link').map((a) => a.getAttribute('href'));
+};
+const allApps = () => {
+  openDrawer();
+  fireEvent.click(screen.getByRole('button', { name: /^All apps/ }));
+  return screen.getAllByRole('link').map((a) => a.getAttribute('href')).sort();
+};
+const pathOf = (id: string) => LENS_REGISTRY.find((lens) => lens.id === id)!;
 
-  it('renders Dashboard link', () => {
+describe('the app drawer', () => {
+  it('shows nothing until it is opened', () => {
     render(<Sidebar />);
-    expect(screen.getByText('Dashboard')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('renders all 5 core workspace links', () => {
-    render(<Sidebar />);
-    expect(screen.getByText('Chat')).toBeInTheDocument();
-    expect(screen.getByText('Board')).toBeInTheDocument();
-    expect(screen.getByText('Graph')).toBeInTheDocument();
-    expect(screen.getByText('Code')).toBeInTheDocument();
-    expect(screen.getByText('Studio')).toBeInTheDocument();
+  it('lists each app once and no older page, short of the ones this person has not unlocked', () => {
+    const home = SHELF.map((app) => pathOf(homeLens(app)));
+    expect(allApps()).toEqual(home.filter((lens) => meetsExpertiseGate(lens, 'newcomer')).map((lens) => lens.path).sort());
+    cleanup();
+    level = 'engineering';
+    expect(allApps()).toEqual(home.filter((lens) => meetsExpertiseGate(lens, 'engineering')).map((lens) => lens.path).sort());
   });
 
-  it('renders Lens Hub link', () => {
-    render(<Sidebar />);
-    expect(screen.getByText('Lens Hub')).toBeInTheDocument();
+  it('keeps account and data pages, marks the open one, and lists no app among them', () => {
+    const hrefs = places();
+    expect(hrefs).toEqual(expect.arrayContaining(['/profile', '/global', '/lenses/settings', '/lenses/byo-keys', '/lenses/export']));
+    const apps = new Set(SHELF.map((app) => pathOf(homeLens(app)).path));
+    expect(hrefs.filter((href) => apps.has(href!))).toEqual([]);
+    expect(within(screen.getByRole('navigation')).getByRole('link', { name: /^Settings/ })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('renders Workspaces section label', () => {
-    render(<Sidebar />);
-    expect(screen.getByText('Workspaces')).toBeInTheDocument();
+  it('shows the site controls only to whoever runs the site', () => {
+    const control = pathOf(OPERATOR_PAGES[0]).path;
+    expect(places()).not.toContain(control);
+    cleanup();
+    level = 'engineering';
+    useUIStore.setState({ userRole: 'sovereign' });
+    expect(places()).toEqual(expect.arrayContaining([...PLATFORM_PAGES, ...OPERATOR_PAGES].map((id) => pathOf(id).path)));
   });
 
-  it('has aria-label on main navigation', () => {
-    render(<Sidebar />);
-    expect(screen.getByRole('navigation', { name: /main navigation/i })).toBeInTheDocument();
-  });
-
-  it('has aria-label on lens navigation', () => {
-    render(<Sidebar />);
-    expect(screen.getByRole('navigation', { name: /lens navigation/i })).toBeInTheDocument();
-  });
-
-  it('highlights Dashboard when on / route', () => {
-    mockPathname.mockReturnValue('/');
-    render(<Sidebar />);
-    const dashLink = screen.getByText('Dashboard').closest('a');
-    expect(dashLink?.className).toContain('bg-neon-blue/20');
-  });
-
-  it('highlights Chat when on /lenses/chat route', () => {
-    mockPathname.mockReturnValue('/lenses/chat');
-    render(<Sidebar />);
-    const chatLink = screen.getByText('Chat').closest('a');
-    expect(chatLink?.getAttribute('aria-current')).toBe('page');
-  });
-
-  describe('Extensions section', () => {
-    it('renders Extensions toggle button', () => {
-      render(<Sidebar />);
-      expect(screen.getByText('Extensions')).toBeInTheDocument();
-    });
-
-    it('toggles extensions visibility on click', () => {
-      render(<Sidebar />);
-      const toggle = screen.getByText('Extensions').closest('button')!;
-
-      // Extensions hidden by default
-      expect(screen.queryByText('Extension 1')).not.toBeInTheDocument();
-
-      // Click to show — extensions are grouped by category, need to expand category
-      fireEvent.click(toggle);
-
-      // Category header is shown
-      expect(screen.getByText('Tools')).toBeInTheDocument();
-
-      // Expand the "Tools" category to see the lens
-      const categoryToggle = screen.getByText('Tools').closest('button')!;
-      fireEvent.click(categoryToggle);
-      expect(screen.getByText('Extension 1')).toBeInTheDocument();
-
-      // Click extensions toggle to hide
-      fireEvent.click(toggle);
-      expect(screen.queryByText('Extension 1')).not.toBeInTheDocument();
-    });
-
-    it('has aria-expanded attribute on extensions toggle', () => {
-      render(<Sidebar />);
-      const toggle = screen.getByText('Extensions').closest('button')!;
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-
-      fireEvent.click(toggle);
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    });
-
-    it('shows search input when extensions are expanded', () => {
-      render(<Sidebar />);
-      const toggle = screen.getByText('Extensions').closest('button')!;
-      fireEvent.click(toggle);
-      expect(screen.getByPlaceholderText('Filter lenses...')).toBeInTheDocument();
-    });
-
-    it('filters lenses by search query', () => {
-      render(<Sidebar />);
-      const toggle = screen.getByText('Extensions').closest('button')!;
-      fireEvent.click(toggle);
-
-      const searchInput = screen.getByPlaceholderText('Filter lenses...');
-      fireEvent.change(searchInput, { target: { value: 'Extension' } });
-
-      // When searching, categories auto-expand to show results
-      expect(screen.getByText('Extension 1')).toBeInTheDocument();
-    });
-
-    it('shows empty state when search has no results', () => {
-      render(<Sidebar />);
-      const toggle = screen.getByText('Extensions').closest('button')!;
-      fireEvent.click(toggle);
-
-      const searchInput = screen.getByPlaceholderText('Filter lenses...');
-      fireEvent.change(searchInput, { target: { value: 'zzzznonexistent' } });
-
-      expect(screen.queryByText('Extension 1')).not.toBeInTheDocument();
-    });
-  });
-
-  describe('mobile overlay', () => {
-    it('shows overlay when sidebarOpen is true', () => {
-      mockUIStore.sidebarOpen = true;
-      render(<Sidebar />);
-      const overlay = document.querySelector('[aria-hidden="true"]');
-      expect(overlay).toBeInTheDocument();
-    });
-
-    it('calls setSidebarOpen(false) when overlay clicked', () => {
-      mockUIStore.sidebarOpen = true;
-      render(<Sidebar />);
-      const overlay = document.querySelector('[aria-hidden="true"]');
-      fireEvent.click(overlay!);
-      expect(mockUIStore.setSidebarOpen).toHaveBeenCalledWith(false);
-    });
-  });
-
-  describe('collapsed mode', () => {
-    it('hides labels when sidebar is collapsed', () => {
-      mockUIStore.sidebarCollapsed = true;
-      render(<Sidebar />);
-      // Label text should not be rendered when collapsed
-      expect(screen.queryByText('Dashboard')).not.toBeInTheDocument();
-    });
-  });
-
-  describe('escape key', () => {
-    it('closes mobile sidebar on Escape', () => {
-      mockUIStore.sidebarOpen = true;
-      render(<Sidebar />);
-      fireEvent.keyDown(window, { key: 'Escape' });
-      expect(mockUIStore.setSidebarOpen).toHaveBeenCalledWith(false);
-    });
-  });
-
-  describe('version footer', () => {
-    it('renders the account / search footer on the rail', () => {
-      render(<Sidebar />);
-      expect(screen.getByTestId('rail-account')).toBeInTheDocument();
-    });
-  });
-
-  describe('sovereign role gating', () => {
-    it('reads userRole from UI store', () => {
-      mockUIStore.userRole = 'user';
-      render(<Sidebar />);
-      // Should render without error with non-sovereign role — the brand
-      // wordmark still renders, proving the store-driven render path ran.
-      expect(screen.getByText('CONCORD')).toBeInTheDocument();
-    });
-  });
-
-  // Purge-safety regression guard (CLAUDE.md Part 5 #7): Tailwind's JIT only
-  // emits class names it can see as complete literals in source. A
-  // `bg-${core.color}/20` interpolation is never a literal string, so the
-  // active-nav highlight silently vanishes in the PRODUCTION build (it works
-  // in dev because dev compiles on-demand). jsdom doesn't purge, so a render
-  // test can't catch this — assert on the source instead.
-  describe('active-highlight classes are purge-safe literals', () => {
-    it('Sidebar.tsx has no interpolated bg-/text-/border- color classes', () => {
-      const here = dirname(fileURLToPath(import.meta.url));
-      const src = readFileSync(resolve(here, '../../components/shell/Sidebar.tsx'), 'utf8');
-      // Strip comments so the doc-comment describing the antipattern doesn't
-      // trip the guard.
-      const code = src.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-      expect(code).not.toMatch(/(?:bg|text|border)-\$\{/);
-    });
-  });
-
-  describe('Escape on a sub-lens expander (CB-1271)', () => {
-    const expand = () => {
-      const btn = screen.getByRole('button', { name: 'Expand Chat sub-lenses' });
-      fireEvent.click(btn);
-      return screen.getByRole('button', { name: 'Collapse Chat sub-lenses' });
-    };
-
-    it('Escape on the expander collapses it and keeps focus on it', async () => {
-      render(<Sidebar />);
-      const btn = expand();
-      expect(btn.getAttribute('aria-expanded')).toBe('true');
-      btn.focus();
-      fireEvent.keyDown(btn, { key: 'Escape' });
-      const collapsed = await screen.findByRole('button', { name: 'Expand Chat sub-lenses' });
-      expect(collapsed.getAttribute('aria-expanded')).toBe('false');
-      await waitFor(() => expect(document.activeElement).toBe(collapsed));
-    });
-
-    it('Escape typed in a lens field outside the sidebar leaves the navigation as it is', () => {
-      render(<><Sidebar /><input aria-label="lens field" /></>);
-      expand();
-      const field = screen.getByLabelText('lens field');
-      field.focus();
-      fireEvent.keyDown(field, { key: 'Escape' });
-      expect(screen.getByRole('button', { name: 'Collapse Chat sub-lenses' }).getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it('an Escape another handler already used (a dialog closing) does not also collapse the expander', () => {
-      render(<Sidebar />);
-      const btn = expand();
-      btn.focus();
-      const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-      e.preventDefault();
-      act(() => { btn.dispatchEvent(e); });
-      expect(screen.getByRole('button', { name: 'Collapse Chat sub-lenses' }).getAttribute('aria-expanded')).toBe('true');
-    });
-
-    it('with nothing expanded, Escape still closes the open mobile sidebar', () => {
-      mockUIStore.sidebarOpen = true;
-      render(<Sidebar />);
-      fireEvent.keyDown(window, { key: 'Escape' });
-      expect(mockUIStore.setSidebarOpen).toHaveBeenCalledWith(false);
-    });
+  it('files each separately addressed screen under a real app', () => {
+    for (const id of Object.keys(SEPARATE_PAGES)) expect(SHELF.some((app) => app.id === id)).toBe(true);
   });
 });

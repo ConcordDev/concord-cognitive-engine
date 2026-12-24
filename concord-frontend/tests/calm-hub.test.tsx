@@ -18,6 +18,9 @@ vi.mock('@/lib/hooks/use-lens-artifacts', () => ({
 }));
 vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => <div data-testid="session-rail" /> }));
 
+// Home's own panels are covered in home-desk.test.tsx.
+vi.mock('@/components/hub/HomeDesk', () => ({ HomeDesk: ({ start }: { start: React.ReactNode }) => <div data-testid="home-desk">{start}</div> }));
+
 import LensHubPage from '@/app/hub/page';
 import { GuestProvider } from '@/lib/guest';
 import { TRY_LENSES } from '@/lib/try-lenses';
@@ -82,7 +85,7 @@ describe('calm hub', () => {
     // Twenty main apps first; the whole list is one more click.
     expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBe(20);
     fireEvent.click(screen.getByRole('button', { name: 'Show every app' }));
-    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBeGreaterThan(200);
+    expect(container.querySelectorAll('a[href^="/lenses/"]').length).toBe(83);
     expect(screen.getByLabelText('Grid view')).toBeTruthy();
     // and back
     fireEvent.click(screen.getByRole('button', { name: /where to start/i }));
@@ -94,9 +97,11 @@ describe('calm hub', () => {
   it('calm hub: members get the continue row (it hides itself when empty); guests never', () => {
     render(<GuestProvider value={false}><LensHubPage /></GuestProvider>);
     expect(screen.getByTestId('session-rail')).toBeTruthy();
+    expect(screen.getByTestId('home-desk')).toBeTruthy();
     cleanup();
     render(<GuestProvider value><LensHubPage /></GuestProvider>);
     expect(screen.queryByTestId('session-rail')).toBeNull();
+    expect(screen.queryByTestId('home-desk')).toBeNull();
   });
 
   it('a guest opening the explorer never mounts SessionRail (its write-shaped call bounces guests to signup)', () => {
@@ -114,14 +119,14 @@ describe('calm hub', () => {
   it('Home leaves an active search and clears it for the next visit', () => {
     window.history.replaceState(null, '', '/hub?view=explore');
     const { rerender } = render(<LensHubPage />);
-    fireEvent.change(screen.getByLabelText('Search lenses'), { target: { value: 'music' } });
+    fireEvent.change(screen.getByLabelText('Search apps'), { target: { value: 'music' } });
     expect(screen.queryByTestId('calm-hub')).toBeNull();
     window.history.pushState(null, '', '/hub');
     rerender(<LensHubPage />);
     expect(screen.getByTestId('calm-hub')).toBeTruthy();
     fireEvent.click(screen.getByTestId('calm-hub-explore'));
     rerender(<LensHubPage />);
-    expect(screen.getByLabelText('Search lenses')).toHaveValue('');
+    expect(screen.getByLabelText('Search apps')).toHaveValue('');
   });
 
   it('landing and hub share one try-these list', () => {

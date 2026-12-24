@@ -50,12 +50,13 @@ export interface UseLensCommandOptions {
 // '>' sequence form; the registered/displayed keys stay 'g o', and
 // single keys — including the ' ' spacebar binding — pass through
 // untouched.
+// The library reads which key was pressed by its name, so a bare '/' never matched.
+const KEY_NAMES: Record<string, string> = { ' ': 'space', '/': 'slash', '[': 'bracketleft', ']': 'bracketright', '-': 'minus' };
+
 // FIX-crafting-007: a keyless (palette-only) command binds nothing.
 function bindKeys(keys?: string): string {
   if (!keys) return '';
-  // The library's key name for the spacebar is 'space'; a literal
-  // ' ' registration never matches an event either.
-  if (keys === ' ') return 'space';
+  if (KEY_NAMES[keys]) return KEY_NAMES[keys];
   const m = /^(\S) (\S)$/.exec(keys.trim());
   return m ? `${m[1]}>${m[2]}` : keys;
 }

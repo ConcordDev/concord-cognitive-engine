@@ -42,6 +42,16 @@ describe('useLensCommand form-field discipline', () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
+  it.each([['/', 'Slash'], ['[', 'BracketLeft'], [']', 'BracketRight'], ['-', 'Minus'], [' ', 'Space']])('fires a shortcut on %s', (key, code) => {
+    const onAction = vi.fn();
+    const One = () => { useLensCommand([{ id: 'one', keys: key, description: 'One', category: 'actions', action: onAction }], { lensId: 'x' }); return <input />; };
+    render(<KeyboardProvider><One /></KeyboardProvider>);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key, code });
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key, code });
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
   it('still fires the same shortcut outside form fields', () => {
     const onAction = vi.fn();
     render(

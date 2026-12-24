@@ -77,6 +77,8 @@
 .heading button { background: #ffffff08; border: var(--edge); }
 .search { margin-top: 18px; border: var(--edge); border-radius: 14px; padding: 0 6px 0 14px; background: #04070c88; }
 .search input { width: 100%; min-width: 0; background: transparent; height: 46px; outline: none; font-size: 16px; color: #fff; }
+/* The whole field shows focus (below), so the bare input doesn't draw a second box. */
+.search input:focus-visible { outline: none !important; box-shadow: none !important; }
 .search input::placeholder { color: #b9bfca; }
 .search:focus-within { border-color: var(--ivory); }
 .label { color: #c3c9d2; justify-content: space-between; font-size: 14px; font-weight: 500; margin: 20px 0 10px; }
@@ -89,9 +91,12 @@
 .recent { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .recent a { font-size: 14px; gap: 9px; background: #ffffff08; border: var(--edge); border-radius: 14px; padding: 12px 9px; overflow-wrap: anywhere; }
 .group, .tile, .results a { width: 100%; text-align: left; min-height: 49px; border-radius: 12px; padding: 6px; }
-.group small, .tile small { color: #b8bfc9; font-size: 12px; display: block; }
+.group small, .tile small, .results small, .recent small { color: #b8bfc9; font-size: 12px; display: block; }
 .group svg:last-child { margin-left: auto; width: 16px; }
 .group[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
+.place { display: block; padding: 9px 6px; border-radius: 12px; }
+.place small { display: block; color: #b8bfc9; font-size: 12px; }
+.place:hover, .place[aria-current] { background: #ffffff0d; }
 .tile { padding-left: 22px; font-size: 14px; }
 .results { margin-top: 18px; }
 .results > div { border-bottom: var(--edge); }

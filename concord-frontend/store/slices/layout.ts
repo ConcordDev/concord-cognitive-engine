@@ -1,10 +1,20 @@
 import type { StateCreator } from 'zustand';
 
+import { getShelfApp, parentApp } from '@/lib/shell/shelf';
+
+const pinOf = (id: string) => (getShelfApp(id) ?? parentApp(id))?.id ?? id;
+
 export interface LayoutSlice {
   sidebarOpen: boolean;
   sidebarView: 'apps' | 'pins' | 'recent';
   pinnedApps: string[];
   toggleAppPin: (id: string) => void;
+  /** Home's sections in this person's order, and the ones they put away. */
+  homeOrder: string[];
+  homeHidden: string[];
+  /** Apps they asked Home to stop suggesting. */
+  mutedApps: string[];
+  setDesk: (desk: Partial<Pick<LayoutSlice, 'pinnedApps' | 'homeOrder' | 'homeHidden' | 'mutedApps'>>) => void;
   sidebarCollapsed: boolean;
   commandPaletteOpen: boolean;
   theme: 'dark' | 'light';
@@ -31,8 +41,15 @@ export const createLayoutSlice: StateCreator<LayoutSlice, [], [], LayoutSlice> =
   sidebarView: 'apps',
   pinnedApps: ['conkay', 'studio', 'research'],
   toggleAppPin: (id) => set(({ pinnedApps }) => ({
-    pinnedApps: pinnedApps.includes(id) ? pinnedApps.filter((pin) => pin !== id) : [...pinnedApps, id],
+    // A pin saved on an older page is a pin on the app that page now belongs to.
+    pinnedApps: pinnedApps.some((pin) => pinOf(pin) === id)
+      ? pinnedApps.filter((pin) => pinOf(pin) !== id)
+      : [...pinnedApps, id],
   })),
+  homeOrder: [],
+  homeHidden: [],
+  mutedApps: [],
+  setDesk: (desk) => set(desk),
   // Thin icon rail by default (lens north stars); users can still expand it.
   sidebarCollapsed: true,
   commandPaletteOpen: false,
