@@ -11,9 +11,7 @@ import { join } from 'node:path';
 
 const files = [
   ...readdirSync(join(process.cwd(), 'components/marketing'))
-    // CampaignBoard is the Tier 2 light-first newsroom design (warm
-    // off-white paper, cobalt ink) — its literal hexes ARE the light
-    // theme, not dark panels escaping the override. Pinned separately.
+    // CampaignBoard has its own token file, pinned below.
     .filter((f) => f.endsWith('.tsx') && f !== 'CampaignBoard.tsx')
     .map((f) => join(process.cwd(), 'components/marketing', f)),
   join(process.cwd(), 'app/lenses/marketing/page.tsx'),
@@ -40,10 +38,9 @@ describe('FIX-marketing-004 light theme panels', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('Campaign Board is light-first paper with cobalt ink', () => {
-    const src = readFileSync(join(process.cwd(), 'components/marketing/CampaignBoard.tsx'), 'utf8');
-    expect(src).toContain("const PAPER = '#faf7ef'");
-    expect(src).toContain("const COBALT = '#1d4ed8'");
-    expect(src).not.toMatch(/bg-zinc-9/);
+  it('Campaign Board keeps every colour in its own token file', () => {
+    const css = readFileSync(join(process.cwd(), 'components/marketing/board/board.module.css'), 'utf8');
+    expect(css).toContain('color-scheme: light');
+    expect(readFileSync(join(process.cwd(), 'components/marketing/CampaignBoard.tsx'), 'utf8')).not.toMatch(/#[0-9a-f]{3,6}\b|bg-zinc/i);
   });
 });

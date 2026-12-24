@@ -1,6 +1,8 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import registerActions from "../domains/marketing.js";
+import { trackedLink } from "../lib/campaign-board.js";
+import { askFirst } from "../lib/ask-first.js";
 
 const ACTIONS = new Map();
 function register(domain, name, fn) { ACTIONS.set(`${domain}.${name}`, fn); }
@@ -28,138 +30,178 @@ function audience(ctx = A, over = {}) {
 function campaign(ctx = A, over = {}) {
   return call("board-campaign-create", ctx, {
     name: "TEST Spring proof", goal: "Tell subscribers about the spring release",
-    contentType: "post", channel: "content", ...over,
+    ...over,
   }).result.campaign;
 }
+const piece = (c, over = {}, ctx = A) => call("board-piece-save", ctx, { campaignId: c.id, channel: "instagram", title: "TEST post", body: "Plain words.", ...over });
+async function toApproved(over = {}, pieceOver = {}) {
+  const c = campaign(A, over);
+  const { pieceId } = (await piece(c, pieceOver)).result;
+  await call("board-stage-move", A, { id: c.id, to: "in_review" });
+  assert.equal((await call("board-approve", A, { id: c.id })).ok, true);
+  return { id: c.id, pieceId };
+}
+const read = (id, ctx = A) => call("board-list", ctx).result.campaigns.find((c) => c.id === id);
+/** A stand-in Calendar that keeps what it was given. */
+function withCalendar() {
+  const events = new Map(); let n = 0;
+  return { events, ctx: { ...A, lensActions: new Map([
+    ["calendar.events-create", async (_c, _a, p) => { const id = `evt_${++n}`; events.set(id, p); return { ok: true, result: { event: { id } } }; }],
+    ["calendar.events-delete", async (_c, _a, p) => ({ ok: events.delete(p.id) })],
+  ]) } };
+}
 
-describe("campaign board — money off, one state, valid transitions", () => {
-  it("create invents nothing and strips money fields", () => {
-    const r = call("board-campaign-create", A, {
-      name: "TEST A", goal: "Share the update", budget: 5000, spend: 100, price: 9,
-    });
-    assert.equal(r.ok, true);
-    const c = r.result.campaign;
-    assert.equal(c.stage, "draft");
-    assert.equal(c.contentType, "");
-    assert.equal(c.channel, "");
-    assert.equal(c.audienceGroupId, null);
-    assert.equal(c.effortPlannedHours, null);
-    assert.equal("budget" in c, false);
-    assert.equal("spend" in c, false);
-    assert.match(r.result.note, /No ad spend/);
+describe("campaign board: campaigns", () => {
+  it("starts in draft, keeps no money, and belongs to one person", () => {
+    const c = campaign(A, { budget: 5000, spend: 100, price: 9 });
+    assert.equal(c.stage, "draft"); assert.deepEqual(c.pieces, []);
+    for (const k of ["budget", "spend", "price"]) assert.equal(k in c, false);
+    assert.equal(call("board-list", B).result.total, 0);
+    assert.equal(call("board-campaign-delete", B, { id: c.id }).ok === true, false);
   });
-  it("goal is required plain language, dark-pattern copy refused by name", () => {
-    assert.equal(call("board-campaign-create", A, { name: "TEST no goal" }).ok, false);
-    const dark = call("board-campaign-create", A, { name: "TEST sale", goal: "Hurry, only 3 left — act now" });
-    assert.equal(dark.ok, false);
-    assert.match(dark.error, /dark pattern/i);
+  it("needs a name and a goal, and refuses words that rush people", () => {
+    assert.match(call("board-campaign-create", A, { name: "x" }).error, /goal/);
+    assert.match(call("board-campaign-create", A, { name: "Sale", goal: "Hurry, only 3 left" }).error, /rushes people/);
+    assert.match(call("board-campaign-create", A, { name: "x", goal: "y", effortPlannedHours: "1e999" }).error, /hours/);
   });
-  it("lanes reconcile to board total; invalid jumps refused", async () => {
-    const c1 = campaign(); campaign(A, { name: "TEST B" });
-    call("board-content-save", A, { campaignId: c1.id, title: "TEST draft", body: "Plain words." });
-    assert.equal((await call("board-stage-move", A, { id: c1.id, to: "scheduled", scheduleDate: day(2) })).ok, false);
-    assert.equal((await call("board-stage-move", A, { id: c1.id, to: "in_review" })).ok, true);
-    const board = call("board-list", A, {}).result;
-    assert.equal(board.total, 2);
-    assert.equal(board.lanes.reduce((s, l) => s + l.count, 0), 2);
-    assert.equal(board.lanes.length, 5);
-    assert.equal(board.nextStep.campaignId, c1.id);
-    assert.match(board.nextStep.label, /waiting in review/);
-    // status line agrees with lane
-    const shown = board.campaigns.find((c) => c.id === c1.id);
-    assert.equal(shown.stage, "in_review");
-    assert.match(shown.statusLine, /In review/);
-    assert.equal(call("board-list", B, {}).result.total, 0); // isolation
+  it("reads a campaign saved before pieces existed, without calling it out", () => {
+    globalThis._concordSTATE.marketingLens = { campaigns: new Map([["u", [
+      { id: "old", name: "Old", status: "active", boardGoal: "g", boardChannel: "email", boardContent: { title: "Hi", body: "Words" }, schedule: { date: day(3), time: "09:00" }, createdAt: "2026-01-01" },
+    ]]]) };
+    const c = read("old");
+    assert.equal(c.stage, "scheduled"); assert.equal(c.pieces.length, 1);
+    assert.equal(c.pieces[0].channel, "email"); assert.equal(c.pieces[0].approved, true); assert.equal(c.pieces[0].out, null);
   });
-  it("in_review needs content; generated draft needs human approval to approve", async () => {
+  it("exports what is on the board, and a cell cannot run as a formula", async () => {
+    const c = campaign(A, { name: "=HYPERLINK(1)" }); await piece(c, { body: "Say \"hi\"" });
+    const { csv } = call("board-export", A).result;
+    assert.match(csv, /"'=HYPERLINK\(1\)"/); assert.match(csv, /"Say ""hi"""/); assert.doesNotMatch(csv, /budget|spend/i);
+  });
+  it("import adds rows once and says why a row was left out", () => {
+    const rows = [{ name: "One", goal: "g" }, { name: "Two" }, { name: "One", goal: "g" }, null];
+    const r = call("board-import", A, { sourceName: "sheet.csv", rows }).result;
+    assert.equal(r.added, 1); assert.equal(r.deduped, 1); assert.equal(r.rejected.length, 2);
+    assert.equal(call("board-import", A, { sourceName: "sheet.csv", rows }).result.added, 0);
+  });
+});
+
+describe("campaign board: words, approval and going out", () => {
+  it("only approving moves it on, and changed words must be read again", async () => {
     const c = campaign();
-    assert.equal((await call("board-stage-move", A, { id: c.id, to: "in_review" })).ok, false);
-    call("board-content-save", A, { campaignId: c.id, title: "TEST gen", body: "Draft words.", origin: "generated_draft" });
-    assert.equal((await call("board-stage-move", A, { id: c.id, to: "in_review" })).ok, true);
-    const blocked = await call("board-stage-move", A, { id: c.id, to: "approved" });
-    assert.equal(blocked.ok, false);
-    assert.match(blocked.error, /human/i);
-    call("board-content-save", A, { campaignId: c.id, title: "TEST gen", body: "Draft words, checked.", origin: "generated_draft", humanApproved: true });
-    assert.equal((await call("board-stage-move", A, { id: c.id, to: "approved" })).ok, true);
-  });
-  it("approve for scheduling is a labelled schedule record without Calendar; confirmed only with event id", async () => {
-    const c = campaign();
-    call("board-content-save", A, { campaignId: c.id, title: "T", body: "Words." });
+    assert.match((await call("board-stage-move", A, { id: c.id, to: "in_review" })).error, /piece/);
+    const { pieceId } = (await piece(c)).result;
+    assert.equal((await call("board-approve", A, { id: c.id })).ok, false);
     await call("board-stage-move", A, { id: c.id, to: "in_review" });
-    await call("board-stage-move", A, { id: c.id, to: "approved" });
-    const r = await call("board-stage-move", A, { id: c.id, to: "scheduled", scheduleDate: day(3), scheduleTime: "10:00" });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.campaign.stage, "scheduled");
+    assert.match((await call("board-stage-move", A, { id: c.id, to: "approved" })).error, /board-approve/);
+    assert.equal((await call("board-approve", A, { id: c.id })).result.campaign.stage, "approved");
+    assert.equal((await piece(c, { pieceId, date: day(2) })).result.readAgain, false, "a new date is not new words");
+    const changed = await piece(c, { pieceId, body: "Other words." });
+    assert.equal(changed.result.readAgain, true); assert.equal(changed.result.campaign.stage, "in_review");
+    assert.equal(changed.result.campaign.pieces[0].approved, false);
+  });
+  it("an agent has to ask the person before approving", () => {
+    assert.ok(askFirst("marketing", "board-approve"));
+    assert.equal(askFirst("marketing", "board-piece-save"), null);
+  });
+  it("the approval card quotes the words", async () => {
+    const c = campaign(); await piece(c);
+    assert.match(call("record-line", A, { input: { id: c.id } }).result.text, /Instagram: TEST post\. Plain words\./);
+    assert.equal(call("record-line", B, { input: { id: c.id } }).result.text, "");
+  });
+  it("checks channel, link, dates and time", async () => {
+    const c = campaign();
+    for (const [over, says] of [[{ channel: "__proto__" }, /channel/], [{ link: "javascript:alert(1)" }, /https/], [{ date: "2026-02-31" }, /real date/], [{ date: day(-5) }, /passed/], [{ time: "25:00" }, /time/], [{ title: "", body: "" }, /words/], [{ body: "Act now!" }, /rushes/]]) {
+      assert.match((await piece(c, over)).error, says);
+    }
+  });
+  it("puts the channel and campaign on a link and keeps the person's own tags", () => {
+    assert.equal(trackedLink("https://a.test/x?id=1", "email", "Spring Fête!"), "https://a.test/x?id=1&utm_source=email&utm_medium=email&utm_campaign=spring-fete");
+    assert.match(trackedLink("https://a.test/?utm_source=mine", "email", "S"), /utm_source=mine&/);
+  });
+  it("goes in Calendar once per piece, moves with the date, and leaves when taken back", async () => {
+    const cal = withCalendar();
+    const { id, pieceId } = await toApproved({}, { date: day(3), time: "14:30" });
+    const s = (await call("board-stage-move", cal.ctx, { id, to: "scheduled" })).result.campaign;
+    assert.equal(s.schedule.state, "calendar_confirmed"); assert.equal(s.schedule.sent, false); assert.equal(s.pieces[0].out, null);
+    assert.equal([...cal.events.values()][0].start, `${day(3)}T14:30:00`);
+    await call("board-piece-save", cal.ctx, { campaignId: id, pieceId, date: day(5) });
+    assert.equal(cal.events.size, 1); assert.equal([...cal.events.values()][0].start, `${day(5)}T14:30:00`);
+    await call("board-stage-move", cal.ctx, { id, to: "approved" });
+    assert.equal(cal.events.size, 0);
+  });
+  it("without Calendar the plan is kept and says so; dates are required", async () => {
+    const { id } = await toApproved();
+    assert.match((await call("board-stage-move", A, { id, to: "scheduled" })).error, /date/);
+    const r = await call("board-stage-move", A, { id, to: "scheduled", scheduleDate: day(2) });
     assert.equal(r.result.campaign.schedule.state, "record_only");
-    assert.equal(r.result.campaign.schedule.sent, false);
-    assert.equal(r.result.campaign.schedule.published, false);
-    assert.match(r.result.campaign.schedule.label, /not sent, not published/);
-    // with a real calendar handler confirming, state flips
-    const c2 = campaign(A, { name: "TEST Cal" });
-    call("board-content-save", A, { campaignId: c2.id, title: "T", body: "Words." });
-    await call("board-stage-move", A, { id: c2.id, to: "in_review" });
-    await call("board-stage-move", A, { id: c2.id, to: "approved" });
-    const ctxCal = { ...A, lensActions: new Map([["calendar.events-create", async () => ({ ok: true, result: { event: { id: "evt_1" } } })]]) };
-    const r2 = await call("board-stage-move", ctxCal, { id: c2.id, to: "scheduled", scheduleDate: day(4) });
-    assert.equal(r2.result.campaign.schedule.state, "calendar_confirmed");
-    assert.equal(r2.result.campaign.schedule.calendarEventId, "evt_1");
-    assert.equal(r2.result.campaign.schedule.sent, false); // calendar event is not a send
   });
-});
-
-describe("campaign board — audience consent and opt-outs", () => {
-  it("consent source and date required; purchased/scraped and sensitive targeting refused", () => {
-    assert.equal(call("board-audience-create", A, { name: "X", optedInCount: 10 }).ok, false);
-    assert.equal(call("board-audience-create", A, { name: "X", optedInCount: 10, consentSource: "Purchased list", consentDate: day(-1) }).ok, false);
-    assert.equal(call("board-audience-create", A, { name: "X", optedInCount: 10, consentSource: "Scraped emails", consentDate: day(-1) }).ok, false);
-    const sens = call("board-audience-create", A, { name: "By religion", optedInCount: 10, consentSource: "Signup form", consentDate: day(-1), criteria: "target by religion" });
-    assert.equal(sens.ok, false);
-    assert.match(sens.error, /sensitive/i);
-  });
-  it("opt-out honoured immediately in counts; groups overlap note, no unique-people sum", () => {
-    const g = audience();
-    audience(A, { name: "TEST customers", optedInCount: 80 });
-    const r = call("board-audience-optout", A, { id: g.id, count: 5 });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.group.optedInCount, 115);
-    assert.equal(r.result.group.optOutCount, 5);
-    const board = call("board-list", A, {}).result;
-    assert.match(board.audienceNote, /may overlap/);
-    assert.match(board.audienceNote, /no per-person targeting/i);
-    assert.equal("totalReach" in board, false);
-    assert.equal(call("board-audience-optout", B, { id: g.id, count: 1 }).ok, false); // isolation
-  });
-});
-
-describe("campaign board — results only from recorded runs, with source and basis", () => {
-  it("results refused before a run unless labelled prior campaign", async () => {
-    const c = campaign();
-    const early = call("board-results-record", A, { campaignId: c.id, date: day(-1), source: "analytics", views: 612, saves: 48 });
-    assert.equal(early.ok, false);
-    assert.match(early.error, /recorded live run|prior campaign/i);
-    const prior = call("board-results-record", A, {
-      campaignId: c.id, date: day(-20), source: "manual_import", views: 612, saves: 48,
-      priorCampaignName: "TEST Winter proof",
-    });
-    assert.equal(prior.ok, true);
-    assert.equal(prior.result.result.priorCampaignName, "TEST Winter proof");
-    assert.equal(call("board-list", A, {}).result.campaigns[0].stage, "draft"); // prior results don't move stage
-  });
-  it("scheduled campaign records results, moves to run_recorded, rates carry denominators", async () => {
-    const c = campaign();
-    call("board-content-save", A, { campaignId: c.id, title: "T", body: "Words." });
-    await call("board-stage-move", A, { id: c.id, to: "in_review" });
-    await call("board-stage-move", A, { id: c.id, to: "approved" });
-    await call("board-stage-move", A, { id: c.id, to: "scheduled", scheduleDate: day(1) });
-    assert.equal(call("board-results-record", A, { campaignId: c.id, date: day(2), source: "analytics", views: 10 }).ok, false); // future
-    assert.equal(call("board-results-record", A, { campaignId: c.id, date: day(0), views: 10 }).ok, false); // no source
-    const r = call("board-results-record", A, { campaignId: c.id, date: day(0), source: "analytics", views: 200, saves: 10, clicks: 20, conversions: 4 });
-    assert.equal(r.ok, true);
+  it("is out only when the person says so, and that can be taken back", async () => {
+    const c = campaign(); const { pieceId } = (await piece(c)).result;
+    assert.match(call("board-piece-out", A, { campaignId: c.id, pieceId }).error, /Approve/);
+    const a = await toApproved();
+    assert.match(call("board-piece-out", A, { campaignId: a.id, pieceId: a.pieceId, date: day(4) }).error, /not happened/);
+    const r = call("board-piece-out", A, { campaignId: a.id, pieceId: a.pieceId, url: "https://social.test/p/1" });
     assert.equal(r.result.campaign.stage, "run_recorded");
-    assert.equal(r.result.result.sourceLabel, "Analytics");
-    assert.equal(r.result.result.rates.saveRatePct, 5); // 10/200
-    assert.match(r.result.result.rates.basis, /of 200 recorded views/);
-    assert.ok(r.result.result.recordedAt);
+    assert.match((await piece({ id: a.id }, { pieceId: a.pieceId })).error, /already went out/);
+    assert.equal(call("board-piece-out", A, { campaignId: a.id, pieceId: a.pieceId, undo: true }).result.campaign.stage, "approved");
+  });
+  it("a draft from the AI is returned, not saved, and a rushing one is thrown away", async () => {
+    const c = campaign();
+    assert.match((await call("board-draft", A, { campaignId: c.id, channel: "email" })).error, /not running/);
+    const llm = (text) => ({ ...A, llm: { chat: async () => ({ text }) } });
+    assert.equal((await call("board-draft", llm("Come by on [day]."), { campaignId: c.id, channel: "email" })).result.words, "Come by on [day].");
+    assert.match((await call("board-draft", llm("Hurry!"), { campaignId: c.id, channel: "email" })).error, /thrown away/);
+    assert.equal(read(c.id).pieces.length, 0);
+  });
+});
+
+describe("campaign board: audience", () => {
+  it("needs consent, refuses bought lists and sensitive groups", () => {
+    const make = (over) => call("board-audience-create", A, { name: "News", optedInCount: 5, consentSource: "Signup form", consentDate: day(-3), ...over });
+    assert.match(make({ consentSource: "" }).error, /agreed/); assert.match(make({ consentDate: "2026-02-31" }).error, /date/);
+    assert.match(make({ consentSource: "Purchased list" }).error, /Bought/); assert.match(make({ criteria: "by religion" }).error, /sensitive/);
+    assert.match(make({ optedInCount: 2.5 }).error, /whole/); assert.equal(make({ optedInCount: 0 }).ok, true);
+  });
+  it("counts people leaving and joining, keeps the history, never goes below zero", () => {
+    const g = audience();
+    assert.match(call("board-audience-optout", A, { id: g.id, count: 500 }).error, /Only 120/);
+    assert.match(call("board-audience-optout", A, { id: g.id, count: -4 }).error, /whole number/);
+    assert.equal(call("board-audience-optout", A, { id: g.id, count: 20 }).result.group.optedInCount, 100);
+    const r = call("board-audience-joined", A, { id: g.id, count: 5 }).result.group;
+    assert.equal(r.optedInCount, 105); assert.equal(r.optOutCount, 20); assert.equal(r.history.at(-1).count, 105);
+    assert.equal(call("board-audience-optout", B, { id: g.id }).ok, false);
+  });
+  it("deleting a group takes it off its campaigns", () => {
+    const g = audience(); const c = campaign(A, { audienceGroupId: g.id });
+    assert.equal(c.audienceCount, 120);
+    call("board-audience-delete", A, { id: g.id });
+    assert.equal(read(c.id).audienceGroupId, null);
+  });
+});
+
+describe("campaign board: results and time", () => {
+  it("results wait for the campaign to go out, unless they are from an earlier one", async () => {
+    const c = campaign(); const row = { campaignId: c.id, date: day(-1), source: "analytics", views: 612, saves: 48 };
+    assert.match(call("board-results-record", A, row).error, /goes out/);
+    assert.equal(call("board-results-record", A, { ...row, priorCampaignName: "Winter" }).result.campaign.stage, "draft");
+  });
+  it("works out rates from the counts, and refuses counts that cannot be", async () => {
+    const { id, pieceId } = await toApproved(); call("board-piece-out", A, { campaignId: id, pieceId });
+    const rec = (over) => call("board-results-record", A, { campaignId: id, pieceId, date: day(0), source: "analytics", views: 200, saves: 10, clicks: 20, conversions: 4, ...over });
+    assert.match(rec({ source: "__proto__" }).error, /source/); assert.match(rec({ date: day(3) }).error, /not happened/);
+    assert.match(rec({ clicks: 300 }).error, /more clicks/); assert.match(rec({ views: -1 }).error, /whole numbers/);
+    const r = rec().result;
+    assert.deepEqual(r.result.rates, { saveRatePct: 5, clickRatePct: 10, conversionRatePct: 20 }); assert.equal(r.result.channel, "instagram");
+    assert.equal(call("board-results-delete", A, { campaignId: id, entryId: r.result.id }).result.campaign.results.length, 0);
+  });
+  it("adds up time and lets an entry be removed", () => {
+    const c = campaign(A, { effortPlannedHours: 6 });
+    const e = call("board-effort-record", A, { campaignId: c.id, hours: 2.5, date: day(0) }).result.entry;
+    call("board-effort-record", A, { campaignId: c.id, hours: 1, date: day(0) });
+    for (const hours of [-1, 0, 25, "x"]) assert.equal(call("board-effort-record", A, { campaignId: c.id, hours }).ok, false);
+    assert.deepEqual(call("board-list", A).result.hours, { planned: 6, used: 3.5 });
+    call("board-effort-delete", A, { campaignId: c.id, entryId: e.id });
+    assert.equal(call("board-list", A).result.hours.used, 1);
   });
   it("A/B verdict uses a real two-proportion test, not a visitor heuristic", () => {
     const fn = ACTIONS.get("marketing.abTestAnalysis");
@@ -171,6 +213,7 @@ describe("campaign board — results only from recorded runs, with source and ba
     assert.match(o.method, /two-proportion/);
     assert.match(o.recommendation, /not enough data/i);
     const t = call("abtest-create", A, { name: "TEST CTA" }).result.test;
+    assert.equal(call("abtest-record", A, { id: t.id, variant: "a", visitors: 5, conversions: 9 }).ok, false);
     call("abtest-record", A, { id: t.id, variant: "a", visitors: 100, conversions: 5 });
     call("abtest-record", A, { id: t.id, variant: "b", visitors: 100, conversions: 9 });
     const view = call("abtest-list", A, {}).result.tests[0];
@@ -188,38 +231,3 @@ describe("campaign board — results only from recorded runs, with source and ba
   });
 });
 
-describe("campaign board — effort, import, export", () => {
-  it("effort is planned/recorded hours only, totals reconcile", () => {
-    const c = campaign(A, { effortPlannedHours: 6 });
-    assert.equal(call("board-effort-record", A, { campaignId: c.id, hours: 2.5, date: day(0), note: "Drafting" }).ok, true);
-    assert.equal(call("board-effort-record", A, { campaignId: c.id, hours: -1 }).ok, false);
-    const board = call("board-list", A, {}).result;
-    assert.equal(board.effort.plannedHours, 6);
-    assert.equal(board.effort.recordedHours, 2.5);
-    assert.match(board.effort.label, /planned effort only/i);
-  });
-  it("import dedupes by source ref, rejects with reasons, strips money", () => {
-    const r = call("board-import", A, { sourceName: "TEST sheet", rows: [
-      { name: "TEST Imp 1", goal: "Share news", sourceRef: "r1", budget: 999 },
-      { name: "TEST Imp dup", goal: "Share news", sourceRef: "r1" },
-      { name: "TEST Imp bad" },
-    ] });
-    assert.equal(r.ok, true);
-    assert.equal(r.result.added, 1);
-    assert.equal(r.result.deduped, 1);
-    assert.equal(r.result.rejected.length, 1);
-    assert.match(r.result.rejected[0].reason, /goal/);
-    const board = call("board-list", A, {}).result;
-    assert.equal("budget" in board.campaigns[0], false);
-    assert.equal(board.campaigns[0].provenance.sourceName, "TEST sheet");
-  });
-  it("export carries provenance and no money fields", () => {
-    campaign(); audience();
-    const r = call("board-export", A, {}).result;
-    assert.match(r.csv, /TEST Spring proof/);
-    assert.doesNotMatch(r.csv, /budget|spend/i);
-    assert.equal(r.export.provenance.moneyOff, true);
-    assert.equal(r.export.campaigns.length, 1);
-    assert.equal(r.export.audienceGroups.length, 1);
-  });
-});

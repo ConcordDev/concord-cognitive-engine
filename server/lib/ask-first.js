@@ -22,6 +22,7 @@ const ASK_FIRST = Object.freeze({
   "lab.notebook-sign": "Sign this lab page",
   "lab.notebook-witness-request": "Ask this person to witness the page",
   "lab.org-set-role": "Change this person's role on the bench",
+  "marketing.board-approve": "Approve these exact words",
   "trades.notifications-send": "Send this message to the customer",
 });
 

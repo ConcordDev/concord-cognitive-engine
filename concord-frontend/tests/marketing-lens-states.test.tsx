@@ -12,12 +12,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import React from 'react';
 
+vi.mock('@/hooks/useLensCommand', () => ({ useLensCommand: () => {} }));
+vi.mock('@/components/lens/CrossLensRecentsPanel', () => ({ CrossLensRecentsPanel: () => null }));
 vi.mock('@/hooks/useLensNav', () => ({ useLensNav: () => {} }));
 vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) =>
     React.createElement('div', { 'data-testid': 'lens-shell' }, children),
 }));
 vi.mock('@/components/marketing/CampaignBoard', () => ({
+  ROOMS: [['campaigns', 'Campaigns']],
   default: () => React.createElement('div', { 'data-testid': 'campaign-board' }, 'Campaign Board'),
 }));
 
