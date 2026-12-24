@@ -2372,7 +2372,7 @@ import { initializeSense, recordReading as senseRecordReading, getSenseMetrics, 
 import { initializeIdentity, getIdentityMetrics, getIdentity as identityGetNode, verifyNode as identityVerifyNode, getAllIdentities } from "./lib/foundation-identity.js";
 import { initializeEnergy, getEnergyMetrics, getEnergyMap, getGridHealth, getRecentEnergyReadings } from "./lib/foundation-energy.js";
 import { initializeSpectrum, getSpectrumMetrics, getAvailableChannels as spectrumGetChannels, getSpectrumMap } from "./lib/foundation-spectrum.js";
-import { initializeEmergency, getEmergencyMetrics, triggerEmergency, resolveEmergency, getEmergencyStatus, getActiveEmergencies, getRecentAlerts as emergencyGetAlerts } from "./lib/foundation-emergency.js";
+import { initializeEmergency, getEmergencyMetrics, triggerEmergency, resolveEmergency, whoRaisedEmergency, getEmergencyStatus, getActiveEmergencies, getRecentAlerts as emergencyGetAlerts } from "./lib/foundation-emergency.js";
 import { applyShadowVault, deleteArtifact, retrieveArtifact } from "./lib/artifact-store.js";
 import { initializeMarket, getMarketMetrics, getRecentEarnings as marketGetEarnings, getRelayTopology as marketGetTopology, getNodeBalance as marketGetBalance } from "./lib/foundation-market.js";
 import { initializeArchive, getArchiveMetrics, getFossils, getDecoded as archiveGetDecoded } from "./lib/foundation-archive.js";
@@ -33492,7 +33492,10 @@ register("mesh", "stats", (ctx, input) => {
   return { ok: true, ...stats };
 }, { description: "Get transmission statistics per channel." });
 
+// The relay setting and the emergency state are shared by the whole site, so
+// changing them needs an admin. Same roles and wording as the shield gate.
 register("mesh", "relay", (ctx, input) => {
+  const denied = requireShieldAdminRole(ctx); if (denied) return denied;
   const config = meshConfigureRelay({
     enabled: input.enabled,
     maxQueueSize: input.maxQueueSize,
@@ -33595,7 +33598,11 @@ register("foundation", "spectrum.available", (ctx, input) => {
   return { ok: true, channels, count: channels.length };
 }, { description: "Get available usable channels from spectrum discovery." });
 
+// Anyone signed in may report an emergency. Only an admin may mark one verified
+// or put the whole site in emergency with it.
 register("foundation", "emergency.alert", async (ctx, input) => {
+  const denied = requireShieldAdminRole(ctx);
+  if (denied && input.verified) return denied;
   const result = triggerEmergency({
     severity: input.severity || 5,
     situation: input.situation || "",
@@ -33606,7 +33613,9 @@ register("foundation", "emergency.alert", async (ctx, input) => {
     shelter_locations: input.shelter_locations,
     medical_info: input.medical_info,
     evacuation_routes: input.evacuation_routes,
-    verified: input.verified || false,
+    verified: !!input.verified,
+    raisedBy: ctx?.actor?.userId,
+    siteWide: !denied,
   }, STATE);
   return result;
 }, { description: "Trigger emergency mode for a disaster scenario." });
@@ -33619,6 +33628,9 @@ register("foundation", "emergency.resolve", (ctx, input) => {
   // Stand an active emergency down once the situation clears (the resolver half
   // of emergency.alert — coordinators call this when nodes report safe).
   if (!input?.emergencyId) return { ok: false, error: "emergencyId required" };
+  const raisedBy = whoRaisedEmergency(input.emergencyId);
+  const denied = requireShieldAdminRole(ctx);
+  if (denied && getActiveEmergencies().some((e) => e.dtu.id === input.emergencyId) && (!raisedBy || raisedBy !== ctx?.actor?.userId)) return denied;
   return resolveEmergency(input.emergencyId);
 }, { description: "Resolve an active emergency once the situation has cleared." });
 
