@@ -18,8 +18,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { lensRun } from '@/lib/api/client';
 
-type Room = 'pass' | 'menu' | 'ordering' | 'prep' | 'floor' | 'schedule' | 'page';
-const ROOMS: { id: Room; label: string }[] = [
+export type Room = 'pass' | 'menu' | 'ordering' | 'prep' | 'floor' | 'schedule' | 'page';
+export const ROOMS: { id: Room; label: string }[] = [
   { id: 'pass', label: 'Pass' }, { id: 'menu', label: 'Menu & Costs' },
   { id: 'ordering', label: 'Ordering' }, { id: 'prep', label: 'Prep' },
   { id: 'floor', label: 'Floor' }, { id: 'schedule', label: 'Schedule' },
@@ -32,7 +32,7 @@ function localToday(): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 async function run(name: string, params: Record<string, unknown> = {}) {
-  const r: any = await lensRun('food', name, params);
+  const r: any = await lensRun('food', name, { today: localToday(), ...params });
   const data = r?.data ?? r;
   if (data?.ok === false) throw new Error(data.error || 'That did not save.');
   return data?.result ?? data;
@@ -68,8 +68,10 @@ function AllergenLine({ dish }: { dish: any }) {
   return <p className="text-xs text-[#5c574c]">{dish.allergenNote}</p>;
 }
 
-export default function ThePass() {
-  const [room, setRoom] = useState<Room>('pass');
+export default function ThePass({ room: asked, onRoomChange }: { room?: Room; onRoomChange?: (r: Room) => void } = {}) {
+  const [own, setOwn] = useState<Room>('pass');
+  const room = asked ?? own;
+  const setRoom = (r: Room) => { setOwn(r); onRoomChange?.(r); };
   const [board, setBoard] = useState<any>(null);
   const [date, setDate] = useState(localToday());
   const [loading, setLoading] = useState(true);

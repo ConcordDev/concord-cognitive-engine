@@ -280,8 +280,6 @@ const nextConfig = {
       { source: '/hermes', destination: '/agents', permanent: false },
       { source: '/dila', destination: '/agents', permanent: false },
       { source: '/lenses', destination: '/hub', permanent: false },
-      // Restaurant is a room inside Food (lib/shell/shelf.ts), not a page of its own.
-      { source: '/lenses/restaurant', destination: '/lenses/food', permanent: false },
       // tabLabel slugs from lib/lens-registry.ts (redirectsForTabLabels).
       // permanent → 308. Kept in lockstep by tests/lib/lens-tab-redirects.test.ts.
       { source: '/lenses/anonymous', destination: '/lenses/anon', permanent: true },

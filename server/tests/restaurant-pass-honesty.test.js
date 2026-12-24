@@ -215,7 +215,8 @@ describe("restaurant pass honesty", () => {
     assert.equal(s1.result.shift.labourCost, 144);
     const s2 = call("pass-shift-save", A, { staffName: "TEST Host", station: "Floor", date: TODAY, start: "17:00", end: "22:00" });
     assert.equal(s2.result.shift.labourCost, null);
-    const bad = call("pass-shift-save", A, { staffName: "X", date: TODAY, start: "23:00", end: "15:00" });
+    // a shift may cross midnight (product sheet: 11 pm to 2 am is 3 h); one with no length is refused
+    const bad = call("pass-shift-save", A, { staffName: "X", date: TODAY, start: "23:00", end: "23:00" });
     assert.equal(bad.ok, false);
     let board = call("pass-board", A, { date: TODAY }).result;
     assert.equal(board.schedule.labourCostKnown, 144);
