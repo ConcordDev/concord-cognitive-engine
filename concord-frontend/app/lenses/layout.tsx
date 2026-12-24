@@ -21,6 +21,8 @@ import { CrossDomainConnections } from '@/components/common/CrossDomainConnectio
 import { SkeletonCard } from '@/components/common/Skeleton';
 import { LensStateProvider } from '@/components/lens/LensStateProvider';
 import { THREAD_SLOT } from '@/components/threads/ThreadLine';
+import { frameProps } from '@/lib/shell/app-frame';
+import frame from '@/components/shell/Frame.module.css';
 import { useLensIdentity } from '@/hooks/useLensIdentity';
 import { useDiegetic } from '@/hooks/useDiegetic';
 import {
@@ -106,7 +108,8 @@ function UniversalLensFeatures({ children }: { children: React.ReactNode }) {
     <DepthBadgeHostContext.Provider value={true}>
     <div className="flex flex-col h-full min-h-0">
       {/* One quiet header row (lens north stars): workspace tabs on the left; share / export / ⋯ tools on the right. */}
-      <div data-lens-toolbar className="relative z-30 flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4">
+      <div data-lens-toolbar {...frameProps(`/lenses/${slug}`)}
+        className={`shell-dark relative z-30 flex h-11 flex-shrink-0 items-center gap-2 px-3 sm:h-12 sm:gap-3 sm:px-4 ${frame.frame} ${frame.strip}`}>
         {/* No lens name here: the shell's lens bar carries it (with the
             lens's artwork mark) at every width, so it would only repeat. */}
         <div className="min-w-0 flex-1 has-[+div:not(:empty)]:flex-none">

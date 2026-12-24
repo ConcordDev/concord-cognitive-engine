@@ -1,0 +1,31 @@
+/* The material of the shell's bars. Each app sets the colour under it and the
+   inlay's colour (lib/shell/app-frame.ts); this file adds the grain, the light
+   from the upper left, and the edge where the frame meets the app. */
+.frame {
+  --grain: none; --light: linear-gradient(#ffffff17, #ffffff05 56px, transparent 57px);
+  background-image: var(--light), var(--grain);
+  transition: background-color .3s ease;
+}
+.frame[data-grain=wood] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.006 0.32' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.4 0 0 0 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); }
+.frame[data-grain=metal] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='120'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.004 0.9' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.2 0 0 0 -0.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); --light: linear-gradient(#ffffff24, #ffffff08 56px, transparent 57px), linear-gradient(100deg, transparent 18%, #ffffff12 27%, transparent 38%, transparent 62%, #ffffff0d 70%, transparent 80%); }
+.frame[data-grain=stone] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75 0.75' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.32 0 0 0 -0.144'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); }
+.frame[data-grain=cloth] { --grain: repeating-linear-gradient(0deg, #ffffff0b 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, #00000026 0 1px, transparent 1px 3px); }
+.frame[data-grain=glass] { --light: linear-gradient(#ffffff1c, #ffffff05 56px, transparent 57px), linear-gradient(112deg, transparent 12%, #ffffff14 12.1% 19%, transparent 19.1% 22%, #ffffff0b 22.1% 24%, transparent 24.1% 66%, #ffffff0f 66.1% 74%, transparent 74.1%); }
+
+/* Upright, the grain runs down the board, so the corner reads as a joint. */
+.upright[data-grain=wood] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='480'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.32 0.006' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.4 0 0 0 -0.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); }
+.upright[data-grain=metal] { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='480'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.004' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.2 0 0 0 -0.09'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E"); --light: linear-gradient(#ffffff24, #ffffff08 56px, transparent 57px); }
+.upright[data-grain=glass] { --light: linear-gradient(#ffffff1c, #ffffff05 56px, transparent 57px), linear-gradient(160deg, transparent 30%, #ffffff10 30.1% 42%, transparent 42.1% 46%, #ffffff0a 46.1% 49%, transparent 49.1%); }
+.upright { box-shadow: inset -1px 0 #ffffff17, 1px 0 #00000059, 6px 0 14px -8px #0008; }
+
+/* The strip under the top bar is the same board, so it takes no light of its own. */
+.strip { --light: linear-gradient(transparent 60%, #0000001f); box-shadow: inset 0 -1px #ffffff17, 0 1px #00000059, 0 7px 14px -8px #0008; }
+.strip[data-grain] { --light: linear-gradient(transparent 60%, #0000001f); }
+
+.strip.strip :is(:global(.text-zinc-400), :global(.text-zinc-500), :global(.text-gray-400), :global(.text-gray-500)) { color: #d0d2d9; }
+
+/* The phone's bottom bar catches the light on its top edge. */
+.sill[data-grain] { --light: linear-gradient(#ffffff1f, transparent 14px); box-shadow: inset 0 1px #ffffff26, 0 -1px #00000059, 0 -7px 16px -8px #0008; }
+
+@media (prefers-reduced-motion: reduce) { .frame { transition: none; } }
+@media (forced-colors: active) { .frame { background-image: none; } }

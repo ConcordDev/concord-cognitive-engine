@@ -16,7 +16,7 @@ const contrast = (hex: string) => (lum(hex) + 0.05) / (lum(BAR) + 0.05);
 
 describe('the shared bars in light mode', () => {
   it.each(['Topbar.tsx', 'Rail.tsx', 'MobileNav.tsx'])('%s is marked as a dark bar', (f) => {
-    expect(read(`components/shell/${f}`)).toContain('className="shell-dark ');
+    expect(read(`components/shell/${f}`)).toMatch(/className=("|\{`)shell-dark /);
   });
 
   it('every text colour the bars use reads at 4.5:1 or better', () => {

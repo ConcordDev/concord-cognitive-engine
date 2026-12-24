@@ -17,7 +17,8 @@ import sitemap from '@/app/sitemap';
 import { APP_LINES, appAt } from '@/lib/shell/app-lines';
 import { APP_ICONS } from '@/lib/shell/app-icons';
 import { SYMBOLS } from '@/lib/shell/app-symbols.generated';
-import { shareCard, tone } from '@/lib/shell/share-card';
+import { shareCard } from '@/lib/shell/share-card';
+import { tone } from '@/lib/shell/tone';
 import { SHELF, getShelfApp } from '@/lib/shell/shelf';
 
 const card = (name: string) => GET(new Request('http://x/'), { params: Promise.resolve({ app: name }) });

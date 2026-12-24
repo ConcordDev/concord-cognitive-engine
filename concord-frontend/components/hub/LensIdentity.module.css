@@ -183,10 +183,11 @@
 
 /* ---------- mark (icon-size identity for app chrome) ---------- */
 .mark {
-  position: relative; flex-shrink: 0; display: inline-block; overflow: hidden;
-  border-radius: 8px; background: #0a0a12;
+  position: relative; flex-shrink: 0; display: inline-block; vertical-align: middle; overflow: hidden;
+  border-radius: 24%; background: #0a0a12;
   box-shadow: 0 0 0 1px rgba(255,255,255,0.1) inset;
 }
+.mark:has(.markArt) { background: none; box-shadow: none; }
 .markArt { width: 100%; height: 100%; object-fit: cover; display: block; }
 .mark .atmo { z-index: 0; }
 .markIcon {
@@ -196,7 +197,7 @@
 
 /* ---------- app icon: a lit glass tile with one bright symbol ---------- */
 .app {
-  position: relative; flex-shrink: 0; display: inline-grid; place-items: center; overflow: hidden;
+  position: relative; flex-shrink: 0; display: inline-grid; vertical-align: middle; place-items: center; overflow: hidden;
   border-radius: 24%; container-type: size; color: #fff;
   background:
     radial-gradient(120% 90% at 50% -25%, rgb(255 255 255 / 42%), transparent 58%),

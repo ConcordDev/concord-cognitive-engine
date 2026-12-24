@@ -1,13 +1,13 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, Search, Sparkles } from 'lucide-react';
 import { useUIStore } from '@/store/ui';
 import { safeGetItem } from '@/lib/safe-storage';
 import { useGuest, useGuestAuth } from '@/lib/guest';
-import { lensIdentity } from '@/lib/shell/lens-identity';
+import { frameProps } from '@/lib/shell/app-frame';
 import { setLensBarSlot } from '@/lib/shell/lens-bar-slot';
 import { usePowerMode } from '@/hooks/usePowerMode';
 import { useOnlineStatus } from '@/components/common/OfflineIndicator';
@@ -17,6 +17,7 @@ import { LensTitle } from './topbar/LensTitle';
 import { StatusPopover } from './topbar/StatusPopover';
 import { UserMenu, useShellUser } from './topbar/UserMenu';
 import styles from './topbar/Topbar.module.css';
+import frame from './Frame.module.css';
 
 export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   const setCommandPaletteOpen = useUIStore((s) => s.setCommandPaletteOpen);
@@ -26,7 +27,14 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   const guest = useGuest();
   const { openAuth } = useGuestAuth();
   const pathname = usePathname() ?? '';
-  const { color: accent } = lensIdentity(pathname);
+  const worn = frameProps(pathname);
+  const base = worn.style.backgroundColor;
+  // A phone paints its own status bar in this colour, so the frame runs to the top of the glass.
+  useEffect(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.append(meta); }
+    meta.content = base ?? '';
+  }, [base]);
 
   // Match Providers' client-visible session hint; don't probe /auth/me for visitors.
   const hasEntered = typeof window !== 'undefined' && !!safeGetItem(window.localStorage, 'concord_entered');
@@ -36,8 +44,8 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
   return (
     <header
       role="banner"
-      className="shell-dark sticky top-0 z-30 has-[[aria-expanded=true]]:z-50 h-14 backdrop-blur-xl lg:ml-16"
-      style={{ backgroundColor: 'rgb(9 12 18 / 96%)' }}
+      {...worn}
+      className={`shell-dark sticky top-0 z-30 has-[[aria-expanded=true]]:z-50 h-14 lg:ml-16 ${frame.frame}`}
     >
       <div className={styles.bar}>
         {pathname.startsWith('/lenses/') && (
@@ -45,7 +53,7 @@ export function Topbar({ trailing }: { trailing?: ReactNode } = {}) {
             aria-hidden="true"
             data-testid="lens-bar-underline"
             className="pointer-events-none absolute inset-x-0 -bottom-px h-px"
-            style={{ background: `linear-gradient(90deg, ${accent}, color-mix(in srgb, ${accent} 25%, transparent) 45%, transparent)` }}
+            style={{ background: 'linear-gradient(90deg, var(--inlay), color-mix(in srgb, var(--inlay) 45%, transparent) 60%, color-mix(in srgb, var(--inlay) 20%, transparent))' }}
           />
         )}
         <button
