@@ -34,7 +34,7 @@
   rendering, materials, shaders, or fidelity.** Its acceptance bars are behavioral —
   e.g. the B2 bar at `:32-33`: "Glance shows almost nothing (resource bars fade in on
   change + crosshair); depth lives in the Summon/Sanctum panels."
-  `docs/OFFICIAL_PLAN.md:108` reinforces the same framing ("Concord Link = the missing
+  `docs/archive/OFFICIAL_PLAN.md:108` reinforces the same framing ("Concord Link = the missing
   **pause**").
 
 - **The RENDER target is stylized BotW/Palworld, explicitly anti-photoreal.**

@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-17.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Super apps: the merge map
 
 > **Superseded count (Dec 17).** The owner chose a deeper sort. The shelf is now **83 apps**, listed in `docs/SHELF_LIST.md` with the three merge tests. Earth's row is now Earth alone (Carbon and Mine have their own sheets). This file still holds the merge groups, splits and corrections that list builds on.

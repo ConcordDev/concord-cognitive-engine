@@ -1,4 +1,6 @@
-> See [`STACK_REALITY.md`](./STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
+> **Written earlier, last changed 2026-10-27.** Useful for where things live; its counts and status notes may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
+> See [`STACK_REALITY.md`](archive/STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
 
 # Concord Novelty Inventory (curated)
 

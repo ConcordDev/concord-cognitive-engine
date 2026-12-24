@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-23.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Lens Completion Ledger
 
 **Started 2026-06-26.** The source-of-truth resume point for the per-lens "flawless pass" loop

@@ -12,16 +12,16 @@ This directory contains on-call runbooks for the Concord Cognitive Engine platfo
 
 | # | File | Alert / Trigger | Severity |
 |---|------|-----------------|----------|
-| RB-01 | [01-server-down.md](./01-server-down.md) | `ConcordServerDown` — Prometheus cannot scrape backend | critical |
-| RB-02 | [02-high-memory.md](./02-high-memory.md) | `ConcordHighMemory` / `ConcordMemoryCritical` — heap > 85% or > 1.7 GB | warning / critical |
-| RB-03 | [03-brain-offline.md](./03-brain-offline.md) | `ConcordBrainAllDown` / `ConcordSlowBrain` / `ConcordBrainErrors` — Ollama / AI unavailable | critical / warning |
-| RB-04 | [04-no-heartbeat.md](./04-no-heartbeat.md) | `ConcordNoHeartbeat` — heartbeat ticks stopped for 3+ minutes | critical |
-| RB-05 | [05-synthetic-check-failing.md](./05-synthetic-check-failing.md) | `ConcordSyntheticCheckFailing` — a critical-path check failing for 2+ minutes | warning |
-| RB-06 | [06-database-locked.md](./06-database-locked.md) | `SQLITE_BUSY` / `health-db` 503 / WAL growth | critical |
-| RB-07 | [07-redis-unavailable.md](./07-redis-unavailable.md) | Redis `ECONNREFUSED` — optional dependency down | warning |
-| RB-08 | [08-high-error-rate.md](./08-high-error-rate.md) | HTTP 500 spike — elevated error rate on any route | critical / warning |
-| RB-09 | [09-websocket-disconnect-storm.md](./09-websocket-disconnect-storm.md) | Mass Socket.IO disconnects / `health-ws` failing | critical / warning |
-| RB-10 | [10-disk-full.md](./10-disk-full.md) | `ENOSPC` / `SQLITE_FULL` — disk space exhausted | critical |
+| RB-01 | [01-server-down.md](01-server-down.md) | `ConcordServerDown` — Prometheus cannot scrape backend | critical |
+| RB-02 | [02-high-memory.md](02-high-memory.md) | `ConcordHighMemory` / `ConcordMemoryCritical` — heap > 85% or > 1.7 GB | warning / critical |
+| RB-03 | [03-brain-offline.md](03-brain-offline.md) | `ConcordBrainAllDown` / `ConcordSlowBrain` / `ConcordBrainErrors` — Ollama / AI unavailable | critical / warning |
+| RB-04 | [04-no-heartbeat.md](04-no-heartbeat.md) | `ConcordNoHeartbeat` — heartbeat ticks stopped for 3+ minutes | critical |
+| RB-05 | [05-synthetic-check-failing.md](05-synthetic-check-failing.md) | `ConcordSyntheticCheckFailing` — a critical-path check failing for 2+ minutes | warning |
+| RB-06 | [06-database-locked.md](06-database-locked.md) | `SQLITE_BUSY` / `health-db` 503 / WAL growth | critical |
+| RB-07 | [07-redis-unavailable.md](07-redis-unavailable.md) | Redis `ECONNREFUSED` — optional dependency down | warning |
+| RB-08 | [08-high-error-rate.md](08-high-error-rate.md) | HTTP 500 spike — elevated error rate on any route | critical / warning |
+| RB-09 | [09-websocket-disconnect-storm.md](09-websocket-disconnect-storm.md) | Mass Socket.IO disconnects / `health-ws` failing | critical / warning |
+| RB-10 | [10-disk-full.md](10-disk-full.md) | `ENOSPC` / `SQLITE_FULL` — disk space exhausted | critical |
 
 ---
 
@@ -29,26 +29,26 @@ This directory contains on-call runbooks for the Concord Cognitive Engine platfo
 
 | Prometheus Alert | Runbook |
 |---|---|
-| `ConcordServerDown` | [RB-01](./01-server-down.md) |
-| `ConcordHighMemory` | [RB-02](./02-high-memory.md) |
-| `ConcordMemoryCritical` | [RB-02](./02-high-memory.md) |
-| `ConcordBrainAllDown` | [RB-03](./03-brain-offline.md) |
-| `ConcordSlowBrain` | [RB-03](./03-brain-offline.md) |
-| `ConcordBrainErrors` | [RB-03](./03-brain-offline.md) |
-| `ConcordNoHeartbeat` | [RB-04](./04-no-heartbeat.md) |
-| `ConcordSyntheticCheckFailing` | [RB-05](./05-synthetic-check-failing.md) |
-| `ConcordUptime` (info) | [RB-01](./01-server-down.md) |
-| `health-db` check failing | [RB-06](./06-database-locked.md) |
-| Redis connection errors | [RB-07](./07-redis-unavailable.md) |
-| HTTP 500 spike | [RB-08](./08-high-error-rate.md) |
-| `health-ws` check failing | [RB-09](./09-websocket-disconnect-storm.md) |
-| `ENOSPC` / disk full | [RB-10](./10-disk-full.md) |
+| `ConcordServerDown` | [RB-01](01-server-down.md) |
+| `ConcordHighMemory` | [RB-02](02-high-memory.md) |
+| `ConcordMemoryCritical` | [RB-02](02-high-memory.md) |
+| `ConcordBrainAllDown` | [RB-03](03-brain-offline.md) |
+| `ConcordSlowBrain` | [RB-03](03-brain-offline.md) |
+| `ConcordBrainErrors` | [RB-03](03-brain-offline.md) |
+| `ConcordNoHeartbeat` | [RB-04](04-no-heartbeat.md) |
+| `ConcordSyntheticCheckFailing` | [RB-05](05-synthetic-check-failing.md) |
+| `ConcordUptime` (info) | [RB-01](01-server-down.md) |
+| `health-db` check failing | [RB-06](06-database-locked.md) |
+| Redis connection errors | [RB-07](07-redis-unavailable.md) |
+| HTTP 500 spike | [RB-08](08-high-error-rate.md) |
+| `health-ws` check failing | [RB-09](09-websocket-disconnect-storm.md) |
+| `ENOSPC` / disk full | [RB-10](10-disk-full.md) |
 
 ---
 
 ## Synthetic Checks Covered
 
-The following checks from `monitoring/synthetic/critical-paths.js` are covered in [RB-05](./05-synthetic-check-failing.md):
+The following checks from `monitoring/synthetic/critical-paths.js` are covered in [RB-05](05-synthetic-check-failing.md):
 
 | Check | Endpoint | Related Runbook(s) |
 |---|---|---|

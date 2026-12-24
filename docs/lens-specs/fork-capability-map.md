@@ -12,7 +12,7 @@ no `registerLensAction`/route references it anywhere outside its own test
 file). The `fork` **lens** is backed by `server/domains/fork.js`, whose own
 file header is explicit that it is unrelated: a GitHub-repo divergence/
 Levenshtein-distance + live-GitHub-API analysis domain, not a persona/DTU
-forking system. `docs/SCIFI_FEASIBILITY_MAP.md` independently confirms this
+forking system. `docs/archive/SCIFI_FEASIBILITY_MAP.md` independently confirms this
 scope split. This capability map is scoped to what `domains/fork.js` and the
 `fork` lens actually are: a **GitHub fork/network analysis tool**.
 

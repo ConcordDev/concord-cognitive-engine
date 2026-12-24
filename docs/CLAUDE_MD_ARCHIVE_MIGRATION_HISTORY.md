@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # CLAUDE.md archive — migration-by-migration history (Database section)
 
 Moved out of `CLAUDE.md` on 2026-09-07 purely to keep that file under a size budget — no content rewritten, this is a verbatim relocation of the old "### Database" paragraph's migration-by-migration narrative. `CLAUDE.md` now carries only the current facts (migration count, highest number, CREATE TABLE count, where the running ledger lives) — read this file for the chronological "what did migration N add and why" detail.

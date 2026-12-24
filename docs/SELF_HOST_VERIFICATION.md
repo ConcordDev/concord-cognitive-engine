@@ -1,4 +1,4 @@
-> See [`STACK_REALITY.md`](./STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
+> See [`STACK_REALITY.md`](archive/STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
 
 # Self-Host Verification — R7
 

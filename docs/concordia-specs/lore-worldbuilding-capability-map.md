@@ -1,6 +1,6 @@
 # Concordia Lore & World-Building Capability Map
 
-**Date:** 2026-07-11 · **Scope:** authored/procedural narrative content quality only — NOT mechanics, wiring, or combat feel (see `docs/MMO_RPG_COMPLETENESS_AUDIT.md` and `docs/POLISH_AUDIT.md` for those, both of which this doc treats as already-closed on the mechanical side).
+**Date:** 2026-07-11 · **Scope:** authored/procedural narrative content quality only — NOT mechanics, wiring, or combat feel (see `docs/archive/MMO_RPG_COMPLETENESS_AUDIT.md` and `docs/archive/POLISH_AUDIT.md` for those, both of which this doc treats as already-closed on the mechanical side).
 
 **Method:** read the two prior mechanical audits; read `content/world/_meta.json`, all three procedural template files in full, `content/world/concordia-hub/{npcs,factions,lore}.json` in full, sampled `npcs.json`/`npcs-extra.json`/`factions.json`/`lore.json` across `tunya`, `crime`, `cyber`, `fantasy`, `sovereign-ruins`, `superhero`, `lattice-crucible`, `concord-link-frontier`, and `sere` (in full — it's small); ran small verification scripts against the corpus (cross-world resonance link resolution, procedural-NPC template-pool sizing); read `server/lib/npc-backstory.js`, `npc-name.js`, `npc-persona.js`, and the `discoverSubWorlds`/validator functions in `server/lib/content-seeder.js`.
 

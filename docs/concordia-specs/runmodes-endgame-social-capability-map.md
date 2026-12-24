@@ -7,8 +7,8 @@ endgame content (dungeons/raids/world-bosses/party-combat), and social systems
 changed. Verified against the working tree at `8ad21e64` (a few unrelated
 uncommitted edits from another actor were present and untouched).
 
-This audit does **not** re-litigate `docs/MMO_RPG_COMPLETENESS_AUDIT.md`'s
-"Solid" scores for pillars #10/#11/#12 or `docs/POLISH_AUDIT.md`'s closed
+This audit does **not** re-litigate `docs/archive/MMO_RPG_COMPLETENESS_AUDIT.md`'s
+"Solid" scores for pillars #10/#11/#12 or `docs/archive/POLISH_AUDIT.md`'s closed
 Tier-0 items — both are correct about what they checked (wiring, presence of
 the substrate, wiring-integrity script results). This audit went one level
 deeper: **does the exposed mechanic actually do what the UI implies it does**,

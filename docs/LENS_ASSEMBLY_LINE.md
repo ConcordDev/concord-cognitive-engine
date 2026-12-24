@@ -75,7 +75,7 @@ API; commit, push and registry.
    studio has three users with different jobs. A lens is finished only when
    each of its users can do their whole job.
 2. **What "done" means per feature.** No parity sheet with depth.
-   `docs/LENS_APP_PARITY.md` counts panels mounted; capability maps grade
+   `docs/archive/LENS_APP_PARITY.md` counts panels mounted; capability maps grade
    themselves. Both said the studio was close to done.
 3. **Day-one content and defaults.** Nothing says what a new user sees on
    first open, what ships in the box, or what each "new" action produces.

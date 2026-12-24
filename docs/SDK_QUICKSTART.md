@@ -87,5 +87,5 @@ CONCORD_API_KEY=csk_… CONCORD_BASE_URL=http://localhost:5050 \
   npx tsx sdk/examples/living-village.ts
 ```
 
-See also **[SELF_HOST.md](./SELF_HOST.md)** to run the whole substrate against your own
+See also **[SELF_HOST.md](SELF_HOST.md)** to run the whole substrate against your own
 Ollama/OpenAI via BYO keys.

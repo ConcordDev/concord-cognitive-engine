@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-02.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Operator Guide — Running Your Own Concord
 
 Concord is **infrastructure you own**. This is what it takes to run your own instance — for yourself, for a small org, or as a federation peer.

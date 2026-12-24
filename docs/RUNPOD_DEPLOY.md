@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Concord — RunPod Deploy Guide
 
 Single-pod deployment of the full Concord stack (backend + frontend + 5 Ollama brains) on a RunPod GPU pod. End-to-end takes about 25 minutes the first time, ~5 minutes for redeploys.

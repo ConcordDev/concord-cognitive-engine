@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Concord continuation plan — Depth sweep (to ceiling) + ConKay honest hologram
 
 > **2026-07-02 handoff note:** arc sequencing has moved to **`docs/NEXT_ARC_PLAN.md`** —
@@ -15,7 +17,7 @@
 
 **Branch:** `claude/handoff-block-docs-7XVgT` (latest work)  ·  **Honest floor:** **0.688** (`node scripts/grade-macro-depth.mjs --honest`) — plateaued ~+0.001–0.002/wave (21 waves done; high-yield band exhausted; practical ceiling ~0.71–0.72). 100% of macros have shape coverage; ~70% of non-`utility` macros have a behavioral test. The whole sweep surfaced only ~9 real bugs total — a low defect rate, so the macro layer mostly works.
 
-> **Strategic companion doc (read alongside this):** `docs/SCIFI_FEASIBILITY_MAP.md` — a
+> **Strategic companion doc (read alongside this):** `docs/archive/SCIFI_FEASIBILITY_MAP.md` — a
 > code-grounded audit (2026-06-08) of what's already built vs. frontier (~10/13 iconic sci-fi
 > software systems already in-substrate). The audit **corrected** two things
 > this plan leans on: engineering **CAS + beam-frame FEA are a real STRENGTH**, and
@@ -34,7 +36,7 @@
   analytics world/global) + VoiceAssistant on the real STT+brain path. Each domain registered +
   behaviorally tested. 3D world render path untouched (only flat HUD panels changed).
 - **Depth sweep continued: floor → 0.688** (waves 7–21). See the recalibrated framing above.
-- **Strategy:** landed `docs/SCIFI_FEASIBILITY_MAP.md` (code-grounded, three-agent audit —
+- **Strategy:** landed `docs/archive/SCIFI_FEASIBILITY_MAP.md` (code-grounded, three-agent audit —
   inflated counts replaced with anchor-files + depth verdicts; engineering CAS/FEA confirmed a
   STRENGTH; connectors confirmed scaffold). Added the **reveal-not-invent reframe** + **Track C**
   (marquee connector honesty) above. CLAUDE.md handoff refreshed.
@@ -73,7 +75,7 @@
   awareness-index bridge probe; basis-completion saturation control), `tests/causal-closure.test.js`
   (15/15 synthetic ground truth), CLI `scripts/causal-closure-analyze.mjs`, two opt-in capture
   sites (`CONCORD_CAUSAL_LOG` in `runAwarenessLoop`, `CONCORD_CAUSAL_TICK_LOG` in `governorTick`),
-  doc `docs/CAUSAL_CLOSURE_EXPERIMENT.md` (grounded in `dtu_008_irreversible_constraint_cones`).
+  doc `docs/archive/CAUSAL_CLOSURE_EXPERIMENT.md` (grounded in `dtu_008_irreversible_constraint_cones`).
 
 **Two tracks, run in parallel (owner-locked):**
 
@@ -122,7 +124,7 @@ The product is **the verified, private compute-agent for R&D** — not a consume
   behavior for a scientist. ConKay's honest hologram makes the real, verified work *legible*.
 
 ### Strategic reframe: reveal, don't invent (2026-06-08, code-grounded)
-The `docs/SCIFI_FEASIBILITY_MAP.md` audit informs the *shape* of the work, not the honesty rule:
+The `docs/archive/SCIFI_FEASIBILITY_MAP.md` audit informs the *shape* of the work, not the honesty rule:
 - **~10/13 iconic sci-fi software systems are already in the substrate** — verified, mostly
   production-grade. The remaining software/AI work is surfacing + polish + testing, not new
   capability.

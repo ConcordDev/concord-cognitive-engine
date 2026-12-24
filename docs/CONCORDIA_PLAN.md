@@ -46,7 +46,7 @@ Branch `claude/lens-population-depth-DVcsF` — 7 commits, **161/161 tests green
 ### ⏳ REMAINING
 - **Presentation audit (2026-09-12)** — the MMO sim is already deep; Unity
   was presenting a fraction of the consequences. Ranked gap table:
-  `docs/CONCORDIA_UNITY_PRESENTATION_AUDIT.md`. First wave: faction
+  `docs/archive/CONCORDIA_UNITY_PRESENTATION_AUDIT.md`. First wave: faction
   war/alliance/truce, gatherings, bosses, seasons/festivals, gossip +
   tombs on `world:snapshot`, stress-break, heir last-words, one
   consequence strip. Second wave (this pass): those same payloads collide

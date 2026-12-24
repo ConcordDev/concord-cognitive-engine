@@ -2,8 +2,8 @@
 
 **Date:** 2026-07-11 · Scope: one lane of a 7-part parallel Concordia audit (crafting, economy,
 itemization, player housing/belonging only). Read-only; no code changes made. All claims below were
-verified by reading the actual source at the paths cited, not by trusting `docs/MMO_RPG_COMPLETENESS_AUDIT.md`
-or `docs/POLISH_AUDIT.md` (both skimmed first per instructions, then independently re-verified).
+verified by reading the actual source at the paths cited, not by trusting `docs/archive/MMO_RPG_COMPLETENESS_AUDIT.md`
+or `docs/archive/POLISH_AUDIT.md` (both skimmed first per instructions, then independently re-verified).
 
 ---
 
@@ -309,5 +309,5 @@ market + combat-affix wiring sections), `content/items.json`,
 `content/world/concordia-hub/recipes/chains.json`, `concord-frontend/app/lenses/crafting/page.tsx`,
 `concord-frontend/app/lenses/housing/page.tsx`,
 `concord-frontend/components/world-lens/SnapBuildCatalog.tsx`,
-`concord-frontend/lib/world-lens/snap-build-templates.ts`, `docs/MMO_RPG_COMPLETENESS_AUDIT.md`,
-`docs/POLISH_AUDIT.md`, `docs/LIVING_SOCIETY_PLAN.md`.
+`concord-frontend/lib/world-lens/snap-build-templates.ts`, `docs/archive/MMO_RPG_COMPLETENESS_AUDIT.md`,
+`docs/archive/POLISH_AUDIT.md`, `docs/archive/LIVING_SOCIETY_PLAN.md`.

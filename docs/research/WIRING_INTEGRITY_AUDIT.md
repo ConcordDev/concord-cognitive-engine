@@ -231,7 +231,7 @@ Only items NOT marked ✅/done are listed.
 
 **Other OPEN:** F1 ~24-50 runtime-only `CREATE TABLE IF NOT EXISTS` tables (fresh-install read-before-create hazard; `agents`/`social_*`/`spell_cast_log`/… — needs a boot-time `ensureRuntimeTables()`); S1 ~99 NPCs reference faction ids never defined in any `factions.json`; T3 `quality-pipeline.test.js` 60s timeout (manifestation of #27/the LLM-fallthrough hang); T4 stale `reports/emergent-wiring-audit.json` in git.
 
-### docs/POLISH_AUDIT.md — OPEN (re-verify against code; doc dated 2026-05-29)
+### docs/archive/POLISH_AUDIT.md — OPEN (re-verify against code; doc dated 2026-05-29)
 
 - **T1.1** Primary NPC dialogue LLM-or-nothing — *the opener was fixed* (`composeDeterministicDialogue`), but per PLAYTEST #1 the **`respond` path** still lacks the deterministic fallback. (`routes/worlds.js:1097/:1220` for opener; respond at `:1236`.)
 - **T1.2** Trivia unplayable — correctness is exact `citedDtuId === answer_dtu_id` and the UI asks the player to type a raw DTU id (`server/lib/trivia.js:64`, `TriviaKioskPanel.tsx:115-121`). *(Note: PLAYTEST claims a multiple-choice `getAnswerChoices` fix shipped — re-verify which is current.)*

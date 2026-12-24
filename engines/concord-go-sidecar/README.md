@@ -4,7 +4,7 @@ Long-lived Go process that owns **Whisper / Piper / sandbox** subprocess executi
 so the Node event loop never `spawnSync`s them on a request path.
 
 Concurrency Refactor **Phase 1** — audit finding **C03** ("spawnSync on hot paths
-masquerading as async"). See `docs/CLAUDE_HANDOFF_CONCURRENCY_REFACTOR-2026-09-08.md`.
+masquerading as async"). See `docs/archive/CLAUDE_HANDOFF_CONCURRENCY_REFACTOR-2026-09-08.md`.
 
 ## What it is
 

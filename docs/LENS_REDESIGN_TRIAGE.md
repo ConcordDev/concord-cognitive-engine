@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-11-29.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Lens redesign triage — 2026-11-28
 
 Every lens is a flagship: each is judged as its own product against its
