@@ -1887,6 +1887,34 @@ export const LENS_MANIFESTS: LensManifest[] = [
     },
   },
 
+  // === CARBON (The Ice Core) ===
+  // Split out of the Earth/environment dossier as its own shelf app
+  // (approved 2026-12-22). Records are the user's real GHG activities
+  // in the single environment activities bucket — a workspace, not a
+  // simulation — so the tier is REAL_WORKSPACE, never SIM_GRADE_A.
+  {
+    domain: 'carbon',
+    label: 'Carbon — The Ice Core',
+    artifacts: ['EmissionActivity', 'OffsetCreditRecord', 'RECRecord', 'ReductionTarget'],
+    macros: { list: 'environment.activities-list', get: 'environment.emissions-log', create: 'environment.activities-log', update: 'environment.activities-correct', delete: 'environment.activities-delete', run: 'environment.inventory-report', export: 'environment.inventory-report' },
+    exports: ['json', 'csv'],
+    actions: ['activities-log', 'activities-correct', 'emission-factors-list', 'dashboard-summary', 'inventory-report', 'audit-trail', 'offsets-purchase', 'targets-progress'],
+    category: 'government',
+    dataTier: 'REAL_WORKSPACE',
+    emptyState: {
+      headline: "An empty core.",
+      caption: "No activities frozen yet. Add one — what happened, how much, and the emission factor with its source — and it freezes into its year layer.",
+      firstActionLabel: "Add an activity",
+    },
+    firstRunGuide: {
+      steps: [
+        { caption: "Gross emissions only. Credits are reported separately and never subtracted." },
+        { caption: "Corrections leave a drill mark: the original is kept, marked corrected, never deleted." },
+        { caption: "Credits and RECs are recorded by you, not checked. Concord does not issue, verify, or buy them." },
+      ],
+    },
+  },
+
   // === ENVIRONMENT ===
   {
     domain: 'environment',

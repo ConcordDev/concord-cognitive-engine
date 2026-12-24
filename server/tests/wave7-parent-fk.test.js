@@ -158,7 +158,7 @@ describe("wave 7 parent ids", () => {
     const stand = call("forestry", "stand-add", ctxB, { name: "North" }).result.stand;
     refuse("forestry", "replant-project-create", ctxA, { name: "Plant", acres: 2, standId: "std_missing" }, noStand("std_missing"), replants);
     refuse("forestry", "replant-project-create", ctxA, { name: "Plant", acres: 2, standId: stand.id }, noStand(stand.id), replants);
-    refuse("forestry", "carbon-credit-issue", ctxA, { projectName: "Sink", tonsCO2: 4, standId: stand.id }, noStand(stand.id), credits);
+    refuse("forestry", "carbon-credit-record", ctxA, { projectName: "Sink", tonsCO2: 4, registry: "Verra", serialNumber: "VCS-1", standId: stand.id }, noStand(stand.id), credits);
     const ok = call("forestry", "replant-project-create", ctxA, { name: "Plant", acres: 2 });
     assert.equal(ok.ok, true);
     assert.equal(ok.result.project.standId, null);

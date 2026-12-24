@@ -1674,7 +1674,7 @@ export default function registerLogisticsActions(registerLensAction) {
     return { ok: true, result: { events: events.slice().reverse() } };
   });
 
-  // ── Dashboard summary (TmsShell data source) ──────────────────
+  // ── Dashboard summary ──────────────────
 
   registerLensAction("logistics", "dashboard-summary", (ctx, _a, _p = {}) => {
   try {

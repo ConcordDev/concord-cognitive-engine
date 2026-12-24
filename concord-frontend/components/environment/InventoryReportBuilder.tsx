@@ -23,7 +23,7 @@ interface LineItem {
   facility: string | null;
   category: string | null;
   factorSource: string;
-  verificationStatus: string;
+  reviewStatus: string;
 }
 
 interface ScopeSection {
@@ -47,11 +47,11 @@ interface Report {
     scope2Tonnes: number;
     scope3Tonnes: number;
     retiredOffsetsTonnes: number;
-    netEmissionsTonnes: number;
+    creditsNote?: string;
     recsRetiredMwh: number;
     totalLineItems: number;
-    verifiedLineItems: number;
-    verifiedPct: number;
+    selfReviewedLineItems: number;
+    selfReviewedPct: number;
     activeTargets: Array<{ name: string; targetYear: number; reductionPct: number }>;
   };
 }
@@ -103,7 +103,7 @@ export function InventoryReportBuilder() {
       'co2eTonnes',
       'facility',
       'category',
-      'verificationStatus',
+      'reviewStatus',
       'factorSource',
     ];
     const allItems = [
@@ -126,7 +126,7 @@ export function InventoryReportBuilder() {
         li.co2eTonnes,
         li.facility || '',
         li.category || '',
-        li.verificationStatus,
+        li.reviewStatus,
         li.factorSource,
       ];
     });
@@ -214,12 +214,11 @@ export function InventoryReportBuilder() {
             <SummaryTile label="Scope 2" value={`${report.summary.scope2Tonnes.toFixed(1)} t`} tone="amber" />
             <SummaryTile label="Scope 3" value={`${report.summary.scope3Tonnes.toFixed(1)} t`} tone="cyan" />
             <SummaryTile label="Gross total" value={`${report.summary.grossEmissionsTonnes.toFixed(1)} t`} tone="emerald" />
-            <SummaryTile label="Retired offsets" value={`${report.summary.retiredOffsetsTonnes.toFixed(1)} t`} tone="amber" />
-            <SummaryTile label="Net emissions" value={`${report.summary.netEmissionsTonnes.toFixed(1)} t`} tone="emerald" />
+            <SummaryTile label="Credits retired in year (separate, never subtracted)" value={`${report.summary.retiredOffsetsTonnes.toFixed(1)} t`} tone="amber" />
             <SummaryTile label="RECs retired" value={`${report.summary.recsRetiredMwh.toFixed(0)} MWh`} tone="cyan" />
             <SummaryTile
-              label="Verified"
-              value={`${report.summary.verifiedPct}% (${report.summary.verifiedLineItems}/${report.summary.totalLineItems})`}
+              label="Self-reviewed by you"
+              value={`${report.summary.selfReviewedPct}% (${report.summary.selfReviewedLineItems}/${report.summary.totalLineItems})`}
               tone="emerald"
             />
           </div>
@@ -307,14 +306,14 @@ export function InventoryReportBuilder() {
                                 <span
                                   className={cn(
                                     'text-[9px] px-1 py-0.5 rounded',
-                                    li.verificationStatus === 'verified'
+                                    li.reviewStatus === 'self_reviewed'
                                       ? 'bg-emerald-500/15 text-emerald-300'
-                                      : li.verificationStatus === 'rejected'
+                                      : li.reviewStatus === 'rejected'
                                         ? 'bg-rose-500/15 text-rose-300'
                                         : 'bg-white/5 text-gray-400',
                                   )}
                                 >
-                                  {li.verificationStatus}
+                                  {String(li.reviewStatus || 'not_reviewed').replace(/_/g, ' ')}
                                 </span>
                               </td>
                             </tr>

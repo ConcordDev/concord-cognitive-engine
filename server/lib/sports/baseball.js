@@ -1,5 +1,5 @@
 // server/lib/sports/baseball.js — the inning line, bases and outs, batting and pitching.
-import { lineScores, num, rawSides } from "./events.js";
+import { lineScores, num, rawSides, statTable } from "./events.js";
 
 const HALF = { top: "top", bot: "bottom", bottom: "bottom", mid: "middle", middle: "middle", end: "end" };
 const nameOf = (a) => a?.shortName || a?.displayName || a?.fullName || null;
@@ -40,18 +40,6 @@ export function boardDetail(e, event) {
   };
 }
 
-function table(group) {
-  if (!group) return null;
-  return {
-    columns: group.labels || group.names || [],
-    players: (group.athletes || []).filter((a) => (a.stats || []).length > 0).map((a) => ({
-      id: a.athlete?.id || null, name: a.athlete?.displayName || "", short: a.athlete?.shortName || null,
-      position: a.athlete?.position?.abbreviation || null, starter: !!a.starter, stats: a.stats,
-    })),
-    totals: group.totals?.length ? group.totals : null,
-  };
-}
-
 const ordinal = (n) => {
   const t = n % 100;
   return `${n}${t > 10 && t < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"}`;
@@ -63,7 +51,7 @@ export function eventDetail(raw, event) {
   for (const p of raw.boxscore?.players || []) {
     const side = sideOf(p.team?.id);
     if (!side) continue;
-    const g = (type) => table((p.statistics || []).find((s) => (s.type || s.name) === type));
+    const g = (type) => statTable((p.statistics || []).find((s) => (s.type || s.name) === type));
     box[side] = { batting: g("batting"), pitching: g("pitching") };
   }
   // ESPN lists every pitch. A fan wants what each batter did, so keep results only.

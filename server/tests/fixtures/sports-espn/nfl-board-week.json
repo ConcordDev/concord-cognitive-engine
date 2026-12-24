@@ -1,0 +1,557 @@
+{
+ "_note": "Built by hand to ESPN's published field names, not recorded: ESPN can't be reached where these tests were written. The games and numbers are invented.",
+ "leagues": [
+  {
+   "id": "28",
+   "season": {
+    "year": 2026
+   },
+   "calendar": [
+    {
+     "label": "Preseason",
+     "value": "1",
+     "entries": [
+      {
+       "label": "Hall of Fame Weekend",
+       "alternateLabel": "Hall of Fame Weekend",
+       "detail": "Aug 6-12",
+       "value": "1",
+       "startDate": "2026-09-09T07:00Z",
+       "endDate": "2026-09-16T06:59Z"
+      }
+     ]
+    },
+    {
+     "label": "Regular Season",
+     "value": "2",
+     "entries": [
+      {
+       "label": "Week 14",
+       "alternateLabel": "Week 14",
+       "detail": "Dec 9-15",
+       "value": "14",
+       "startDate": "2026-09-09T07:00Z",
+       "endDate": "2026-09-16T06:59Z"
+      },
+      {
+       "label": "Week 15",
+       "alternateLabel": "Week 15",
+       "detail": "Dec 16-22",
+       "value": "15",
+       "startDate": "2026-09-09T07:00Z",
+       "endDate": "2026-09-16T06:59Z"
+      },
+      {
+       "label": "Week 16",
+       "alternateLabel": "Week 16",
+       "detail": "Dec 23-29",
+       "value": "16",
+       "startDate": "2026-09-09T07:00Z",
+       "endDate": "2026-09-16T06:59Z"
+      }
+     ]
+    },
+    {
+     "label": "Postseason",
+     "value": "3",
+     "entries": [
+      {
+       "label": "Wild Card",
+       "alternateLabel": "Wild Card",
+       "detail": "Jan 13-19",
+       "value": "1",
+       "startDate": "2026-09-09T07:00Z",
+       "endDate": "2026-09-16T06:59Z"
+      }
+     ]
+    },
+    {
+     "label": "Off Season",
+     "value": "4",
+     "entries": [
+      {
+       "label": "Week 1",
+       "alternateLabel": "Week 1",
+       "detail": "Feb 18-Aug 1",
+       "value": "1",
+       "startDate": "2026-09-09T07:00Z",
+       "endDate": "2026-09-16T06:59Z"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "season": {
+  "type": 2,
+  "year": 2026
+ },
+ "week": {
+  "number": 15,
+  "teamsOnBye": [
+   {
+    "id": "9",
+    "displayName": "New York Jets",
+    "shortDisplayName": "Jets",
+    "name": "Packers",
+    "abbreviation": "GB",
+    "color": "204e32",
+    "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/gb.png"
+   }
+  ]
+ },
+ "events": [
+  {
+   "id": "401770003",
+   "date": "2026-12-22T01:15Z",
+   "name": "x",
+   "status": {
+    "displayClock": "0:00",
+    "period": 0,
+    "type": {
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "12/21 - 8:15 PM EST",
+     "shortDetail": "12/21 - 8:15 PM EST"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401770003",
+     "date": "2026-12-22T01:15Z",
+     "competitors": [
+      {
+       "id": "3",
+       "homeAway": "home",
+       "team": {
+        "id": "3",
+        "displayName": "Chicago Bears",
+        "shortDisplayName": "Bears",
+        "name": "Bears",
+        "abbreviation": "CHI",
+        "color": "0b1c3a",
+        "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/chi.png"
+       },
+       "score": "0",
+       "linescores": [],
+       "records": [
+        {
+         "name": "overall",
+         "type": "total",
+         "summary": "7-7"
+        }
+       ]
+      },
+      {
+       "id": "9",
+       "homeAway": "away",
+       "team": {
+        "id": "9",
+        "displayName": "Green Bay Packers",
+        "shortDisplayName": "Packers",
+        "name": "Packers",
+        "abbreviation": "GB",
+        "color": "204e32",
+        "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/gb.png"
+       },
+       "score": "0",
+       "linescores": [],
+       "records": [
+        {
+         "name": "overall",
+         "type": "total",
+         "summary": "9-5"
+        }
+       ]
+      }
+     ],
+     "status": {
+      "displayClock": "0:00",
+      "period": 0,
+      "type": {
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "12/21 - 8:15 PM EST",
+       "shortDetail": "12/21 - 8:15 PM EST"
+      }
+     },
+     "leaders": [
+      {
+       "name": "passingYards",
+       "displayName": "passingYards",
+       "leaders": [
+        {
+         "displayValue": "3301 YDS, 27 TD",
+         "athlete": {
+          "id": "1",
+          "displayName": "J. Love",
+          "shortName": "J. Love",
+          "team": {
+           "id": "9"
+          }
+         },
+         "team": {
+          "id": "9"
+         }
+        }
+       ]
+      }
+     ],
+     "venue": {
+      "fullName": "Soldier Field",
+      "address": {
+       "city": "City"
+      }
+     },
+     "broadcast": "ESPN",
+     "odds": [
+      {
+       "details": "KC -3.5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401770002",
+   "date": "2026-12-18T01:15Z",
+   "name": "x",
+   "status": {
+    "displayClock": "0:00",
+    "period": 5,
+    "type": {
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final/OT",
+     "shortDetail": "Final/OT"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401770002",
+     "date": "2026-12-18T01:15Z",
+     "competitors": [
+      {
+       "id": "21",
+       "homeAway": "home",
+       "team": {
+        "id": "21",
+        "displayName": "Philadelphia Eagles",
+        "shortDisplayName": "Eagles",
+        "name": "Eagles",
+        "abbreviation": "PHI",
+        "color": "06424d",
+        "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/phi.png"
+       },
+       "score": "17",
+       "linescores": [
+        {
+         "value": 7
+        },
+        {
+         "value": 3
+        },
+        {
+         "value": 0
+        },
+        {
+         "value": 7
+        },
+        {
+         "value": 0
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "type": "total",
+         "summary": "9-6"
+        }
+       ],
+       "winner": false
+      },
+      {
+       "id": "6",
+       "homeAway": "away",
+       "team": {
+        "id": "6",
+        "displayName": "Dallas Cowboys",
+        "shortDisplayName": "Cowboys",
+        "name": "Cowboys",
+        "abbreviation": "DAL",
+        "color": "002a5c",
+        "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/dal.png"
+       },
+       "score": "24",
+       "linescores": [
+        {
+         "value": 0
+        },
+        {
+         "value": 7
+        },
+        {
+         "value": 10
+        },
+        {
+         "value": 0
+        },
+        {
+         "value": 7
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "type": "total",
+         "summary": "8-7"
+        }
+       ],
+       "winner": true
+      }
+     ],
+     "status": {
+      "displayClock": "0:00",
+      "period": 5,
+      "type": {
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final/OT",
+       "shortDetail": "Final/OT"
+      }
+     },
+     "leaders": [
+      {
+       "name": "passingYards",
+       "displayName": "passingYards",
+       "leaders": [
+        {
+         "displayValue": "28/41, 301 YDS, 3 TD",
+         "athlete": {
+          "id": "1",
+          "displayName": "D. Prescott",
+          "shortName": "D. Prescott",
+          "team": {
+           "id": "6"
+          }
+         },
+         "team": {
+          "id": "6"
+         }
+        }
+       ]
+      }
+     ],
+     "venue": {
+      "fullName": "Lincoln Financial Field",
+      "address": {
+       "city": "City"
+      }
+     },
+     "broadcast": "Prime Video",
+     "odds": [
+      {
+       "details": "KC -3.5"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "401770001",
+   "date": "2026-12-20T21:25Z",
+   "name": "x",
+   "status": {
+    "displayClock": "8:12",
+    "period": 3,
+    "type": {
+     "name": "STATUS_IN_PROGRESS",
+     "state": "in",
+     "completed": false,
+     "description": "8:12 - 3rd",
+     "shortDetail": "8:12 - 3rd"
+    }
+   },
+   "competitions": [
+    {
+     "id": "401770001",
+     "date": "2026-12-20T21:25Z",
+     "competitors": [
+      {
+       "id": "12",
+       "homeAway": "home",
+       "team": {
+        "id": "12",
+        "displayName": "Kansas City Chiefs",
+        "shortDisplayName": "Chiefs",
+        "name": "Chiefs",
+        "abbreviation": "KC",
+        "color": "e31837",
+        "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/kc.png"
+       },
+       "score": "20",
+       "linescores": [
+        {
+         "value": 3
+        },
+        {
+         "value": 10
+        },
+        {
+         "value": 7
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "type": "total",
+         "summary": "10-4"
+        }
+       ]
+      },
+      {
+       "id": "2",
+       "homeAway": "away",
+       "team": {
+        "id": "2",
+        "displayName": "Buffalo Bills",
+        "shortDisplayName": "Bills",
+        "name": "Bills",
+        "abbreviation": "BUF",
+        "color": "00338d",
+        "logo": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/buf.png"
+       },
+       "score": "17",
+       "linescores": [
+        {
+         "value": 7
+        },
+        {
+         "value": 3
+        },
+        {
+         "value": 7
+        }
+       ],
+       "records": [
+        {
+         "name": "overall",
+         "type": "total",
+         "summary": "11-3"
+        }
+       ]
+      }
+     ],
+     "status": {
+      "displayClock": "8:12",
+      "period": 3,
+      "type": {
+       "name": "STATUS_IN_PROGRESS",
+       "state": "in",
+       "completed": false,
+       "description": "8:12 - 3rd",
+       "shortDetail": "8:12 - 3rd"
+      }
+     },
+     "leaders": [
+      {
+       "name": "passingYards",
+       "displayName": "passingYards",
+       "leaders": [
+        {
+         "displayValue": "19/27, 214 YDS, 2 TD",
+         "athlete": {
+          "id": "1",
+          "displayName": "J. Allen",
+          "shortName": "J. Allen",
+          "team": {
+           "id": "2"
+          }
+         },
+         "team": {
+          "id": "2"
+         }
+        }
+       ]
+      },
+      {
+       "name": "rushingYards",
+       "displayName": "rushingYards",
+       "leaders": [
+        {
+         "displayValue": "14 CAR, 71 YDS, 1 TD",
+         "athlete": {
+          "id": "1",
+          "displayName": "I. Pacheco",
+          "shortName": "I. Pacheco",
+          "team": {
+           "id": "12"
+          }
+         },
+         "team": {
+          "id": "12"
+         }
+        }
+       ]
+      },
+      {
+       "name": "receivingYards",
+       "displayName": "receivingYards",
+       "leaders": [
+        {
+         "displayValue": "6 REC, 82 YDS",
+         "athlete": {
+          "id": "1",
+          "displayName": "T. Kelce",
+          "shortName": "T. Kelce",
+          "team": {
+           "id": "12"
+          }
+         },
+         "team": {
+          "id": "12"
+         }
+        }
+       ]
+      }
+     ],
+     "venue": {
+      "fullName": "GEHA Field at Arrowhead Stadium",
+      "address": {
+       "city": "City"
+      }
+     },
+     "broadcast": "CBS",
+     "odds": [
+      {
+       "details": "KC -3.5"
+      }
+     ],
+     "situation": {
+      "down": 3,
+      "distance": 4,
+      "yardLine": 22,
+      "downDistanceText": "3rd & 4 at KC 22",
+      "shortDownDistanceText": "3rd & 4",
+      "possessionText": "KC 22",
+      "isRedZone": false,
+      "homeTimeouts": 2,
+      "awayTimeouts": 3,
+      "possession": "2",
+      "lastPlay": {
+       "id": "9",
+       "text": "J.Cook left tackle to KC 22 for 6 yards.",
+       "type": {
+        "text": "Rush"
+       }
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

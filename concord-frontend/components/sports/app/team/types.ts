@@ -1,5 +1,6 @@
 /** What sports.sport-team returns (server/lib/sports/teams.js). */
 import type { EventState } from '../types';
+import type { TennisMatch } from '../sports/tennis/types';
 
 export interface Team {
   id: string; sport: string; league: string; leagueName: string; name: string; place: string | null; nick: string;
@@ -34,7 +35,7 @@ export interface Column { label: string; name: string }
 export interface CareerTable { id: string; name: string; columns: Column[]; rows: { season: string; team: string | null; cells: string[] }[]; total: string[] | null }
 export interface PlayerPageData {
   player: {
-    id: string; name: string; number: string | null; position: string | null; positionName: string | null; photo: string | null;
+    id: string; name: string; country?: string | null; flag?: string | null; number: string | null; position: string | null; positionName: string | null; photo: string | null;
     height: string | null; weight: string | null; age: number | null; born: string | null; from: string | null; college: string | null;
     draft: string | null; experience: string | null; hand: string | null; debut: number | null;
     injury: { status: string; since: string | null } | null; team: { id: string; name: string; abbrev: string | null } | null;
@@ -43,4 +44,8 @@ export interface PlayerPageData {
   fetchedAt: string; missing: string[]; career: CareerTable[];
   recent: { name: string; columns: Column[]; rows: { id: string; start: string; at: 'home' | 'away'; result: 'W' | 'L' | 'D' | null; score: string | null; opponent: { id: string | null; name: string; abbrev: string | null; logo: string | null }; cells: string[] }[] } | null;
   awards: { name: string; times: string | null; seasons: string[] }[];
+  /** Tennis: the last eight weeks, newest first. */
+  matches?: { tournament: string; tournamentId: string; on: string; start: string; match: TennisMatch }[] | null;
+  /** Golf: the last tournaments, newest first. */
+  tournaments?: { id: string; name: string; start: string; position: string | null; status: string; score: string | null; rounds: number[] }[] | null;
 }
