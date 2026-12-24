@@ -5,6 +5,7 @@
  * Rewards are not open, so nothing here shows, holds or moves money. The older
  * reward, payout, leaderboard and staking panels in this folder stay unmounted.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BoardRoom from './board/BoardRoom';
 import Notice from './board/Notice';
@@ -51,7 +52,7 @@ export default function CommissionBoard({ room = 'board', onRoomChange, start }:
   const go = useCallback((r: Room) => { setSaid(null); setAt(null); setDraft(null); onRoomChange?.(r); }, [onRoomChange]);
   const post = useCallback((d: Draft) => { go('post'); setDraft(d); }, [go]);
 
-  if (!w) return <div className={`${css.board} ${boardFonts}`}>{failed ? <div className={css.blank} role="alert"><p>The board would not open. {failed}</p><button type="button" className={css.main} onClick={begin}>Try again</button></div> : <p className={css.blank} role="status">Opening the board</p>}</div>;
+  if (!w) return <div className={`${css.board} ${boardFonts}`}>{failed ? <UnlessVisitor because={failed}><div className={css.blank} role="alert"><p>The board would not open. {failed}</p><button type="button" className={css.main} onClick={begin}>Try again</button></div></UnlessVisitor> : <p className={css.blank} role="status">Opening the board</p>}</div>;
   const Page = PAGES[room], chosen = at ? w.commissions.find((c) => c.id === at) : undefined;
   const fights = w.commissions.filter((c) => c.disputed).length, mine = w.commissions.filter((c) => c.role && live(c)).length;
   const count: Partial<Record<Room, number>> = { mine, disputes: fights };

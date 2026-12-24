@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * SystemGuidePanel — Always-visible guidance sidebar panel.
+ * SystemGuidePanel — the guide, opened from the Help menu.
  *
  * Shows:
  * - System health summary (DB, storage, job queue)
@@ -71,15 +71,13 @@ interface EventItem {
 }
 
 function SystemGuidePanel() {
-  // Default collapsed to a single bulb on the right edge — the full-height rail
-  // (alongside the First-Win card) cluttered the lens. Expands on demand.
+  // Closed until someone asks for it from the Help menu. It used to leave a
+  // floating bulb in the corner, which sat on top of whatever the app had there.
   const [collapsed, setCollapsed] = useState(true);
-  // Sidebar rail is fixed z-50 (lg:w-16 collapsed / lg:w-64 expanded). The bulb
-  // must sit in the main-content gutter so the rail avatar never steals its hit target.
 
-  // Collapsed, the panel is one button and shows none of this: don't poll for it.
+  // Closed, it shows none of this: don't poll for it.
   const open = !collapsed;
-  // Other surfaces (the Help menu on phones) can open the guide.
+  // The Help menu opens it.
   useEffect(() => {
     const onOpen = () => setCollapsed(false);
     window.addEventListener(OPEN_GUIDE_EVENT, onOpen);
@@ -115,26 +113,7 @@ function SystemGuidePanel() {
   const suggestions = suggestionsData?.suggestions || [];
   const showFirstWin = firstWin && !firstWin.allDone;
 
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        onClick={() => setCollapsed(false)}
-        style={{ zIndex: Z_INDEX.GUIDE_PASSIVE }}
-        data-testid="expand-guide"
-        className={cn(
-          // Not shown on phones: there the bulb floated over page content
-          // (hub cards, lens text). The guide opens from the Help menu instead.
-          'fixed bottom-6 p-2 rounded-lg bg-lattice-surface border border-lattice-border hover:bg-lattice-border/50 transition-colors max-md:hidden',
-          // Mobile: the drawer is off-canvas. Desktop: clear the 4rem rail + 1.5rem gap.
-          'left-6 lg:left-20',
-        )}
-        title="Expand Guide"
-      >
-        <Lightbulb className="w-4 h-4 text-neon-blue" />
-      </button>
-    );
-  }
+  if (collapsed) return null;
 
   return (
     <div

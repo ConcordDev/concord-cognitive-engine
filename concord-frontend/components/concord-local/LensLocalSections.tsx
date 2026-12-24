@@ -24,6 +24,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
+import { useGuest } from '@/lib/guest';
+import { INK } from '@/lib/ui/ink';
 import { FOCUS_RING } from './HelpSection';
 import WorkspaceBindingPicker from './WorkspaceBindingPicker';
 import { tierLabel, type WorkspaceBinding } from './binding-model';
@@ -43,11 +45,9 @@ interface SectionProps {
 }
 
 const BTN =
-  `min-h-[44px] rounded-lg border border-lattice-border px-3 text-sm font-medium text-slate-200 transition hover:bg-neon-cyan/10 disabled:opacity-50 ${FOCUS_RING}`;
+  `${INK.button} min-h-[44px] px-3 text-sm ${FOCUS_RING}`;
 const INPUT =
-  `min-h-[44px] w-full min-w-0 rounded-lg border border-lattice-border bg-lattice-surface px-3 text-sm text-slate-100 ${FOCUS_RING}`;
-const LIGHT_OVERRIDES =
-  '[.light_&_.text-slate-100]:text-slate-900 [.light_&_.text-slate-200]:text-slate-800 [.light_&_.text-slate-300]:text-slate-700 [.light_&_.text-slate-400]:text-slate-600 [.light_&_.text-amber-200]:text-amber-800 [.light_&_.text-rose-200]:text-rose-800 [.light_&_.text-cyan-200]:text-cyan-800';
+  `${INK.field} min-h-[44px] w-full min-w-0 px-3 text-sm ${FOCUS_RING}`;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -144,12 +144,12 @@ function PanelOutput({ panel }: { panel: PanelState }) {
   return (
     <>
       {panel.error && (
-        <p role="alert" className="mt-2 break-words text-sm text-rose-200">{panel.error}</p>
+        <p role="alert" className={`mt-2 break-words text-sm ${INK.bad}`}>{panel.error}</p>
       )}
       {panel.output && (
         <pre
           aria-live="polite"
-          className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-lattice-border bg-black/40 p-3 text-xs leading-5 text-slate-200"
+          className={`mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-lg p-3 text-xs leading-5 ${INK.box}`}
         >
           {panel.output}
         </pre>
@@ -161,14 +161,14 @@ function PanelOutput({ panel }: { panel: PanelState }) {
 function BindingGate({ binding, children }: { binding: WorkspaceBinding | null; children: React.ReactNode }) {
   if (!binding) {
     return (
-      <p className="mt-2 break-words text-sm text-slate-400">
+      <p className={`mt-2 break-words text-sm ${INK.quiet}`}>
         Bind a workspace above to use this panel. Until then this lens cannot see any of your files.
       </p>
     );
   }
   return (
     <>
-      <p className="mt-2 break-words text-xs text-slate-400">
+      <p className={`mt-2 break-words text-xs ${INK.quiet}`}>
         Working in {binding.grantName}
         {binding.deviceName ? ` @ ${binding.deviceName}` : ''} · {tierLabel(binding.tier)}
         {binding.tier === 'tier05' ? ' — edits land on the copies, saving means downloading.' : ''}
@@ -214,7 +214,7 @@ export function WatchInvalidationBanner({ domain, runFn = defaultRun }: { domain
   }, [check]);
   if (!changes.length) return null;
   return (
-    <div role="status" className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200" data-testid="watch-invalidation-banner">
+    <div role="status" className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 p-3 text-sm" data-testid="watch-invalidation-banner">
       <p className="break-words">
         Changed on disk outside Concord (file watch):{' '}
         {changes.map((c) => `${c.path} (${c.kind})`).join(', ')}.
@@ -229,7 +229,12 @@ export function WatchInvalidationBanner({ domain, runFn = defaultRun }: { domain
 
 // ── Code: real-repo panel ─────────────────────────────────────────────
 
-export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) {
+/** Folders on the reader's own computer: nothing to bind until someone is signed in. */
+export function CodeLocalSection(props: SectionProps) {
+  return useGuest() ? null : <CodeLocalPanel {...props} />;
+}
+
+function CodeLocalPanel({ fetchFn, runFn = defaultRun }: SectionProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [binding, setBinding] = useState<WorkspaceBinding | null>(null);
   const [path, setPath] = useState('');
@@ -241,11 +246,11 @@ export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) 
   const canRun = binding !== null && binding.exec;
 
   return (
-    <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="code-local-section">
+    <div className="min-w-0 space-y-3" data-testid="code-local-section">
       <WorkspaceBindingPicker lensId="code" fetchFn={fetchFn} onBindingChange={setBinding} />
       {binding && <WatchInvalidationBanner domain="code" runFn={runFn} />}
-      <section aria-labelledby={`code-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
-        <h3 id={`code-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
+      <section aria-labelledby={`code-local-h-${uid}`} className={`min-w-0 rounded-xl p-4 ${INK.box}`}>
+        <h3 id={`code-local-h-${uid}`} className="text-sm font-semibold">
           Your real repo
         </h3>
         <BindingGate binding={binding}>
@@ -288,18 +293,18 @@ export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) 
           </div>
 
           <div className="mt-3">
-            <label htmlFor={`code-content-${uid}`} className="block text-sm font-medium text-slate-200">
+            <label htmlFor={`code-content-${uid}`} className="block text-sm font-medium">
               Proposed content for {path.trim() || 'the file above'}
             </label>
             <textarea id={`code-content-${uid}`} value={content} onChange={(e) => setContent(e.target.value)}
               rows={6} spellCheck={false}
-              className={`mt-1 w-full min-w-0 rounded-lg border border-lattice-border bg-lattice-surface p-3 font-mono text-xs leading-5 text-slate-100 ${FOCUS_RING}`} />
+              className={`mt-1 w-full min-w-0 p-3 font-mono text-xs leading-5 ${FOCUS_RING} ${INK.field}`} />
             <button type="button" className={`${BTN} mt-2`} disabled={panel.busy !== null || !canPropose || !path.trim()}
               onClick={() => void run('propose', 'code', 'local-propose', { path: path.trim(), content }, 'propose')}>
               {panel.busy === 'propose' ? 'Proposing…' : 'Propose change (not applied)'}
             </button>
             {!canPropose && (
-              <p className="mt-1 text-xs text-slate-400">This binding is read-only, so changes cannot be proposed.</p>
+              <p className={`mt-1 text-xs ${INK.quiet}`}>This binding is read-only, so changes cannot be proposed.</p>
             )}
           </div>
 
@@ -315,7 +320,7 @@ export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) 
             </button>
           </div>
           {!canRun && (
-            <p className="mt-1 text-xs text-slate-400">
+            <p className={`mt-1 text-xs ${INK.quiet}`}>
               Commands need a paired-device binding with commands allowed — a browser grant or imported copies cannot run them.
             </p>
           )}
@@ -328,7 +333,12 @@ export function CodeLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) 
 
 // ── Writing: manuscript in place ──────────────────────────────────────
 
-export function WritingLocalSection({ fetchFn, runFn = defaultRun }: SectionProps) {
+/** Folders on the reader's own computer: nothing to bind until someone is signed in. */
+export function WritingLocalSection(props: SectionProps) {
+  return useGuest() ? null : <WritingLocalPanel {...props} />;
+}
+
+function WritingLocalPanel({ fetchFn, runFn = defaultRun }: SectionProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [binding, setBinding] = useState<WorkspaceBinding | null>(null);
   const [path, setPath] = useState('');
@@ -337,11 +347,11 @@ export function WritingLocalSection({ fetchFn, runFn = defaultRun }: SectionProp
   const canPropose = binding !== null && binding.mode !== 'read';
 
   return (
-    <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="writing-local-section">
+    <div className="min-w-0 space-y-3" data-testid="writing-local-section">
       <WorkspaceBindingPicker lensId="creative-writing" fetchFn={fetchFn} onBindingChange={setBinding} />
       {binding && <WatchInvalidationBanner domain="creative-writing" runFn={runFn} />}
-      <section aria-labelledby={`writing-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
-        <h3 id={`writing-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
+      <section aria-labelledby={`writing-local-h-${uid}`} className={`min-w-0 rounded-xl p-4 ${INK.box}`}>
+        <h3 id={`writing-local-h-${uid}`} className="text-sm font-semibold">
           Manuscript files
         </h3>
         <BindingGate binding={binding}>
@@ -364,20 +374,20 @@ export function WritingLocalSection({ fetchFn, runFn = defaultRun }: SectionProp
             </button>
           </div>
           <div className="mt-3">
-            <label htmlFor={`writing-content-${uid}`} className="block text-sm font-medium text-slate-200">
+            <label htmlFor={`writing-content-${uid}`} className="block text-sm font-medium">
               Proposed text for {path.trim() || 'the file above'}
             </label>
             <textarea id={`writing-content-${uid}`} value={content} onChange={(e) => setContent(e.target.value)}
               rows={6}
-              className={`mt-1 w-full min-w-0 rounded-lg border border-lattice-border bg-lattice-surface p-3 text-sm leading-6 text-slate-100 ${FOCUS_RING}`} />
+              className={`mt-1 w-full min-w-0 p-3 text-sm leading-6 ${FOCUS_RING} ${INK.field}`} />
             <button type="button" className={`${BTN} mt-2`} disabled={panel.busy !== null || !canPropose || !path.trim()}
               onClick={() => void run('propose', 'creative-writing', 'local-propose', { path: path.trim(), content }, 'propose')}>
               {panel.busy === 'propose' ? 'Proposing…' : 'Propose edit (not applied)'}
             </button>
             {!canPropose && (
-              <p className="mt-1 text-xs text-slate-400">This binding is read-only, so edits cannot be proposed.</p>
+              <p className={`mt-1 text-xs ${INK.quiet}`}>This binding is read-only, so edits cannot be proposed.</p>
             )}
-            <p className="mt-1 break-words text-xs text-slate-400">
+            <p className={`mt-1 break-words text-xs ${INK.quiet}`}>
               Your editor stays the source of truth: external edits win, and a proposal never overwrites them silently.
             </p>
           </div>
@@ -395,22 +405,27 @@ export interface ConKayLocalSectionProps extends SectionProps {
   designId?: string | null;
 }
 
-export function ConKayLocalSection({ fetchFn, runFn = defaultRun, designId }: ConKayLocalSectionProps) {
+/** Folders on the reader's own computer: nothing to bind until someone is signed in. */
+export function ConKayLocalSection(props: ConKayLocalSectionProps) {
+  return useGuest() ? null : <ConKayLocalPanel {...props} />;
+}
+
+function ConKayLocalPanel({ fetchFn, runFn = defaultRun, designId }: ConKayLocalSectionProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const [binding, setBinding] = useState<WorkspaceBinding | null>(null);
   const { panel, run } = useLocalPanel(runFn);
   const canPropose = binding !== null && binding.mode !== 'read';
 
   return (
-    <div className={`min-w-0 space-y-3 ${LIGHT_OVERRIDES}`} data-testid="conkay-local-section">
+    <div className="min-w-0 space-y-3" data-testid="conkay-local-section">
       <WorkspaceBindingPicker lensId="conkay_design" fetchFn={fetchFn} onBindingChange={setBinding} />
       {binding && <WatchInvalidationBanner domain="conkay_design" runFn={runFn} />}
-      <section aria-labelledby={`conkay-local-h-${uid}`} className="min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4">
-        <h3 id={`conkay-local-h-${uid}`} className="text-sm font-semibold text-slate-100">
+      <section aria-labelledby={`conkay-local-h-${uid}`} className={`min-w-0 rounded-xl p-4 ${INK.box}`}>
+        <h3 id={`conkay-local-h-${uid}`} className="text-sm font-semibold">
           Export to your project folder
         </h3>
         <BindingGate binding={binding}>
-          <p className="mt-2 break-words text-sm text-slate-400">
+          <p className={`mt-2 break-words text-sm ${INK.quiet}`}>
             Proposes the design package (drawings, BOM, solver receipts) into the bound folder as one
             approval. Nothing is written until you approve the manifest.
             {designId ? '' : ' Open a design first — with none open, the export will refuse rather than guess.'}
@@ -420,7 +435,7 @@ export function ConKayLocalSection({ fetchFn, runFn = defaultRun, designId }: Co
             {panel.busy === 'export' ? 'Proposing package…' : 'Export design to local folder (propose)'}
           </button>
           {!canPropose && (
-            <p className="mt-1 text-xs text-slate-400">This binding is read-only, so a package cannot be proposed into it.</p>
+            <p className={`mt-1 text-xs ${INK.quiet}`}>This binding is read-only, so a package cannot be proposed into it.</p>
           )}
           <PanelOutput panel={panel} />
         </BindingGate>

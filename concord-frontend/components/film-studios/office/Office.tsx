@@ -18,6 +18,7 @@
  * an arm-then-confirm on the row.
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { DTUExportButton } from '@/components/lens/DTUExportButton';
@@ -514,10 +515,12 @@ export default function Office() {
                 </div>
               )}
               {phase === 'error' && (
-                <div data-testid="film-error" role="alert" className="fo-sheet col-span-full p-5">
-                  <p className="text-[14px]">{loadError || 'Could not load the production.'}</p>
-                  <button type="button" onClick={load} className="fo-btn mt-3">Retry</button>
-                </div>
+                <UnlessVisitor because={loadError} className="fo-sheet col-span-full">
+                  <div data-testid="film-error" role="alert" className="fo-sheet col-span-full p-5">
+                    <p className="text-[14px]">{loadError || 'Could not load the production.'}</p>
+                    <button type="button" onClick={load} className="fo-btn mt-3">Retry</button>
+                  </div>
+                </UnlessVisitor>
               )}
               {phase === 'ready' && (
                 <>

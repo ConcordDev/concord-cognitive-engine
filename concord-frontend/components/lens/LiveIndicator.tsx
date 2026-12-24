@@ -93,7 +93,7 @@ export function LiveIndicator({ isLive, lastUpdated, compact }: LiveIndicatorPro
   }
 
   return (
-    <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md bg-zinc-800/50 text-xs">
+    <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md bg-[color-mix(in_srgb,currentColor_8%,transparent)] text-xs">
       <span
         className={`w-2 h-2 rounded-full ${
           claim === 'live'
@@ -103,11 +103,11 @@ export function LiveIndicator({ isLive, lastUpdated, compact }: LiveIndicatorPro
               : 'bg-gray-400'
         }`}
       />
-      <span className={claim === 'live' ? 'text-green-400' : 'text-zinc-400'}>
+      <span>
         {claim === 'live' ? 'Connected' : claim === 'pending' ? 'Connecting' : 'Disconnected'}
       </span>
       {timeAgo && (
-        <span className="text-zinc-400">
+        <span className="opacity-80">
           {timeAgo}
         </span>
       )}

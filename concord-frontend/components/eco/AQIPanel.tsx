@@ -1,5 +1,6 @@
 'use client';
 
+import { useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { Wind, AlertCircle, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAqiData, type AqiData } from '@/hooks/useAqiData';
@@ -20,6 +21,7 @@ interface AQIPanelProps {
 
 export function AQIPanel({ lat, lng }: AQIPanelProps) {
   const { data, loading, locating, error, refresh, lastFetchedAt } = useAqiData({ lat, lng });
+  const visitor = useGuestBlocked(error);
 
   // FIX-graph-010: while the coordinates are still resolving the panel
   // used to fall through to the failure branch ('AQI failed: no data')
@@ -34,8 +36,8 @@ export function AQIPanel({ lat, lng }: AQIPanelProps) {
 
   if (error || !data) {
     return (
-      <div className="bg-[#0d1117] border border-red-500/30 rounded-lg p-4 text-red-400 text-sm" role="alert">
-        AQI failed: {error || 'no data'}
+      <div className={`bg-[#0d1117] border rounded-lg p-4 text-sm ${visitor ? 'border-white/10 text-gray-300' : 'border-red-500/30 text-red-400'}`} role="alert">
+        {visitor ? 'Sign up to see the air quality where you are.' : `AQI failed: ${error || 'no data'}`}
       </div>
     );
   }

@@ -8,8 +8,10 @@ import { isHandlerDefectRefusal, refusalToastMessage } from './lens-refusal';
 import { clearServerBusy, isServiceOverloadedPayload, noteServerBusy } from '@/lib/realtime/server-busy';
 import { createRestartWindow, isRestartFailure, type RestartWindow } from './restart-window';
 import {
+  GUEST_BLOCKED_MESSAGE,
   GuestActionBlocked,
   isGuestActionBlocked,
+  isAccountOnlyRead,
   isGuestMode,
   lensRunAllowedForGuest,
   openGuestAuth,
@@ -473,7 +475,7 @@ api.interceptors.request.use(
       // here would type-check against `code: string` and fail tsc. Not
       // attaching config costs nothing — axios.isCancel() below only needs
       // the instance type, not its config.
-      return Promise.reject(new axios.CanceledError('rate_limit_backoff'));
+      return Promise.reject(new axios.CanceledError('Too many requests at once. Try again in a moment.'));
     }
     // GB-1536 client backstop: a guest's non-GET is NEVER sent. The
     // request is refused here with a typed GuestActionBlocked and the
@@ -481,6 +483,9 @@ api.interceptors.request.use(
     // fake success, no navigation. Sole exception: a /api/lens/run call
     // whose (domain, action) is on the guest-read mirror list goes
     // through, and the server's spec registry gives the real verdict.
+    if (isGet && isGuestMode() && isAccountOnlyRead(config.url)) {
+      return Promise.reject(new GuestActionBlocked(currentReturnTo()));
+    }
     if (typeof window !== 'undefined' && isGuestMode() && !isGet) {
       const url = typeof config.url === 'string' ? config.url : '';
       let allowed = false;
@@ -680,6 +685,8 @@ api.interceptors.response.use(
           if (error.config?.method?.toUpperCase() !== 'GET' && hasUserActivation()) {
             openGuestAuth(currentReturnTo());
           }
+          // Screens print this message; "status code 401" tells a visitor nothing.
+          error.message = GUEST_BLOCKED_MESSAGE;
           return Promise.reject(error);
         }
 
@@ -1066,6 +1073,11 @@ export async function lensRun<T = any>(
     }
     return { data: err ? { ok: false, result: node as T, error: err, message: errMsg } : { ok: true, result: node as T, error: null } };
   } catch (e) {
+    // Nobody is signed in: say so in both fields, so a screen that shows its own
+    // "did not work" when `message` is empty does not call this a failure.
+    if (isGuestActionBlocked(e)) {
+      return { data: { ok: false, result: null, error: e.message, message: e.message, code: 'guest' } };
+    }
     const body = (e as { response?: { data?: unknown } })?.response?.data;
     const bodyErr = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined;
     const message = typeof bodyErr === 'string' && bodyErr

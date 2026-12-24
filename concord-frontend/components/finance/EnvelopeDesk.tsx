@@ -4,6 +4,7 @@
  * It never pays, transfers, buys or sells, and must not be wired to until the
  * owner opens money. Bank links are read only.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -53,7 +54,7 @@ export default function EnvelopeDesk() {
       </nav>
       {desk.said && <p className={s.said} data-bad={desk.said.bad || undefined} role={desk.said.bad ? 'alert' : 'status'}><span>{desk.said.text}</span><button type="button" className={s.close} aria-label="Dismiss" onClick={() => desk.setSaid(null)}>×</button></p>}
       <div className={s.room}>
-        {!ready ? desk.failure ? <div className={s.wait}><p>{desk.failure}</p><button type="button" className={s.quiet} onClick={desk.retry}>Try again</button></div> : <p className={s.wait} role="status">Laying out your desk…</p>
+        {!ready ? desk.failure ? <UnlessVisitor because={desk.failure}><div className={s.wait}><p>{desk.failure}</p><button type="button" className={s.quiet} onClick={desk.retry}>Try again</button></div></UnlessVisitor> : <p className={s.wait} role="status">Laying out your desk…</p>
           : room === 'overview' ? <OverviewRoom desk={ready} goTo={go} />
             : room === 'budgets' ? <BudgetsRoom key={key} desk={ready} first={aim.id} />
               : room === 'bills' ? <BillsRoom key={key} desk={ready} first={aim.id} />

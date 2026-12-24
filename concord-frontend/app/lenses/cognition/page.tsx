@@ -18,6 +18,7 @@
  * relationship to the platform's emergent-entity store (D3).
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
@@ -322,12 +323,14 @@ export default function CognitionPage() {
             </p>
           )}
           {phase === 'error' && (
-            <div data-testid="cg-error" role="alert">
-              <p className="text-[14px] text-zinc-300">{loadError || 'Could not load your question log.'}</p>
-              <button type="button" onClick={load} className="mt-4 inline-flex min-h-[40px] items-center text-[14px] text-zinc-100 underline">
-                Retry
-              </button>
-            </div>
+            <UnlessVisitor because={loadError}>
+              <div data-testid="cg-error" role="alert">
+                <p className="text-[14px] text-zinc-300">{loadError || 'Could not load your question log.'}</p>
+                <button type="button" onClick={load} className="mt-4 inline-flex min-h-[40px] items-center text-[14px] text-zinc-100 underline">
+                  Retry
+                </button>
+              </div>
+            </UnlessVisitor>
           )}
           {empty && (
             <div data-testid="cg-empty">

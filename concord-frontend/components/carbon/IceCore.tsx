@@ -7,6 +7,7 @@
  * stays. Totals are gross; credits sit beside them and are never subtracted.
  */
 import { useMemo, useState } from 'react';
+import { GuestWelcome, useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { useLensCommand } from '@/hooks/useLensCommand';
 import { coreYears } from './ice/Core';
 import { iceFonts } from './ice/iceFonts';
@@ -27,11 +28,14 @@ type Room = (typeof ROOMS)[number]['id'];
 
 export default function IceCore() {
   const ice = useIce();
+  const visitor = useGuestBlocked(ice.failure);
   const [room, setRoom] = useState<Room>('inventory'), [year, setYear] = useState(thisYear());
   const [chosen, setChosen] = useState<string | null>(null), [fresh, setFresh] = useState<string | null>(null), [adding, setAdding] = useState(false);
   const years = useMemo(() => coreYears(ice.activities, year), [ice.activities, year]);
   const show = (id: string) => { const a = ice.activities.find((x) => x.id === id); if (!a) return; setYear(yearOf(a)); setChosen(id); setRoom('inventory'); };
   useLensCommand(ROOMS.map((r, i) => ({ id: `room-${r.id}`, keys: String(i + 1), description: `Carbon: ${r.label}`, category: 'navigation' as const, action: () => setRoom(r.id) })), { lensId: 'carbon' });
+
+  if (ice.state === 'failed' && visitor) return <div data-ice className={`${s.ice} ${iceFonts}`}><GuestWelcome /></div>;
 
   return (
     <div data-ice className={`${s.ice} ${iceFonts}`}>

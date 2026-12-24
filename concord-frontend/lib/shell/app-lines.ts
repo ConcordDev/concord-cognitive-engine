@@ -93,6 +93,13 @@ export const APP_LINES: Readonly<Record<string, string>> = {
   telecommunications: 'Plan sites, coverage and spectrum, and track outages.',
 };
 
+/** Apps photographed in use (scripts/capture-app-screens.mjs, public/app-screens). */
+export const APP_PHOTOS: ReadonlySet<string> = new Set([
+  'accounting', 'board', 'bounties', 'calendar', 'carbon', 'chat', 'conkay', 'engineering',
+  'environment', 'finance', 'food', 'hr', 'insurance', 'lab', 'marketing', 'projects',
+  'realestate', 'research', 'retail', 'studio', 'trades',
+]);
+
 export const SITE_LINE = 'Apps for work, home, study, art and play, all in one place. Free, no ads, no subscriptions.';
 
 /** The app a page address belongs to; undefined for account, operator and other pages. */

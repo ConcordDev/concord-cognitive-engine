@@ -6,6 +6,7 @@
  * Buying, paying and sending an offer are off, and no room here may suggest
  * otherwise. Do not mount the older valuation, trading or agent panels here.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import CompareRoom from './window/CompareRoom';
 import DocumentsRoom from './window/DocumentsRoom';
@@ -50,7 +51,7 @@ export default function AgentWindow({ room = 'listings', onRoomChange, start = n
   const currency = w?.currency || null;
   const money = useCallback((n: number | null) => (Number(n) || 0).toLocaleString(undefined, { ...(currency ? { style: 'currency' as const, currency } : {}), minimumFractionDigits: 0, maximumFractionDigits: 2, ...(Number.isInteger(n) ? {} : { minimumFractionDigits: 2 }) }), [currency]);
 
-  if (!w) return <div className={`${css.window} ${windowFonts}`}>{failed ? <p className={css.none} role="alert">Your homes would not load. {failed} <button type="button" onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p> : <p className={css.none} role="status">Lighting the window…</p>}</div>;
+  if (!w) return <div className={`${css.window} ${windowFonts}`}>{failed ? <UnlessVisitor because={failed}><p className={css.none} role="alert">Your homes would not load. {failed} <button type="button" onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p></UnlessVisitor> : <p className={css.none} role="status">Lighting the window…</p>}</div>;
   const Page = PAGES[room];
   const next = w.viewings.find((v) => v.status !== 'cancelled' && !v.seen && v.date >= today());
   const prices = w.places.filter((h) => h.price && h.verdict !== 'no').map((h) => h.price as number);

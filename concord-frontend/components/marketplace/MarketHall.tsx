@@ -4,6 +4,7 @@
  * same place. Purchases are not open: a price is never shown, only "Free", and
  * no cart, checkout, fee or payout is wired here until the owner opens money.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -51,7 +52,7 @@ export default function MarketHall() {
         {room === 'shop' && <div className={s.shopTabs}><button type="button" aria-pressed={!mine} onClick={() => setMine(false)}>The hall</button><button type="button" aria-pressed={mine} onClick={() => setMine(true)}>My shop</button></div>}
         {room === 'shop' && !mine ? <HallRoom key={key} hall={hall} me={user?.id} goTo={go} first={aim.n ? aim.id : from.get('listing') ?? undefined} seller={seller} setSeller={setSeller} />
           : hall.state === 'loading' ? <p className={s.wait} role="status">Opening your shop…</p>
-            : hall.state === 'failed' ? <div className={s.wait}><p>{hall.failure}</p><button type="button" className={s.quiet} onClick={hall.retry}>Try again</button></div>
+            : hall.state === 'failed' ? <UnlessVisitor because={hall.failure}><div className={s.wait}><p>{hall.failure}</p><button type="button" className={s.quiet} onClick={hall.retry}>Try again</button></div></UnlessVisitor>
               : room === 'shop' ? <MyShop hall={hall} goTo={go} />
                 : room === 'listings' ? <ListingsRoom key={key} hall={hall} first={aim.id} />
                   : room === 'orders' ? <OrdersRoom key={key} hall={hall} goTo={go} first={aim.id} />

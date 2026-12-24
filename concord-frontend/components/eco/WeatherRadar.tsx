@@ -1,5 +1,6 @@
 'use client';
 
+import { useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { useEffect, useState } from 'react';
 import { Cloud, CloudRain, Sun, Snowflake, Wind, Droplets, Thermometer, AlertTriangle, Loader2, MapPin } from 'lucide-react';
 import { api } from '@/lib/api/client';
@@ -70,6 +71,7 @@ export function WeatherRadar({ lat, lng, locationLabel }: WeatherRadarProps) {
   const [data, setData] = useState<ForecastData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const visitor = useGuestBlocked(error);
 
   useEffect(() => {
     if (coords) return;
@@ -134,8 +136,8 @@ export function WeatherRadar({ lat, lng, locationLabel }: WeatherRadarProps) {
 
   if (error || !data) {
     return (
-      <div className="bg-[#0d1117] border border-red-500/30 rounded-lg p-4 text-red-400 text-sm">
-        Failed to load weather: {error || 'no data'}
+      <div className={`bg-[#0d1117] border rounded-lg p-4 text-sm ${visitor ? 'border-white/10 text-gray-300' : 'border-red-500/30 text-red-400'}`}>
+        {visitor ? 'Sign up to see the forecast where you are.' : `Failed to load weather: ${error || 'no data'}`}
       </div>
     );
   }

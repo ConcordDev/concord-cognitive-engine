@@ -109,7 +109,7 @@ export function LinerNotesApp() {
             <Icon className="h-4 w-4" aria-hidden /> {label}
           </button>
         ))}
-        <p className="mt-auto hidden px-3 pb-16 pt-6 text-[11px] leading-relaxed text-[color:var(--ln-faint)] md:block">Press / to search. Music keeps playing while you use the rest of Concord.</p>
+        <p className="mt-auto hidden px-3 pb-16 pt-6 text-[11px] leading-relaxed text-[color:var(--ln-muted)] md:block">Press / to search. Music keeps playing while you use the rest of Concord.</p>
       </nav>
 
       <main id="ln-main" className="relative min-h-0 min-w-0 flex-1 overflow-y-auto">

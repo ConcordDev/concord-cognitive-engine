@@ -6,6 +6,7 @@
  * Concord does not sell insurance, price it, decide cover or file claims, and
  * no page here may suggest it does while money and advice are off.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BelongingsPage from './folder/BelongingsPage';
 import ClaimsPage from './folder/ClaimsPage';
@@ -51,7 +52,7 @@ export default function PolicyFolder({ room = 'cover', onRoomChange, open = null
   const fmt = useCallback((n: number) => (Number(n) || 0).toLocaleString(undefined, { ...(currency ? { style: 'currency' as const, currency } : {}), minimumFractionDigits: 0, maximumFractionDigits: 2, ...(Number.isInteger(n) ? {} : { minimumFractionDigits: 2 }) }), [currency]);
 
   if (!f) {
-    return <div className={`${css.folder} ${folderFonts}`}>{failed ? <p className={css.empty} role="alert">Your folder would not open. {failed} <button type="button" className={css.btn} onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p> : <p className={css.empty} role="status">Opening your folder…</p>}</div>;
+    return <div className={`${css.folder} ${folderFonts}`}>{failed ? <UnlessVisitor because={failed}><p className={css.empty} role="alert">Your folder would not open. {failed} <button type="button" className={css.btn} onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p></UnlessVisitor> : <p className={css.empty} role="status">Opening your folder…</p>}</div>;
   }
   const Page = PAGES[room];
   const empty = !f.policies.length && !f.claims.length && !f.assets.length;

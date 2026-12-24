@@ -119,7 +119,7 @@ export default function CorkWall() {
     <LensShell lensId="board" asMain={false}>
       <main className={`cw ${wallFontVars} flex min-h-[calc(100vh-var(--top-bar-height,56px))] flex-col md:flex-row`} data-testid="cork-wall">
         {/* The board list, pinned down the frame */}
-        <nav className="flex shrink-0 flex-col gap-1 border-b-4 border-[var(--cw-frame)] bg-[rgba(60,35,12,0.35)] p-3 md:w-[230px] md:border-b-0 md:border-r-4" aria-label="Boards">
+        <nav className="cw-frame flex shrink-0 flex-col gap-1 border-b-4 border-[var(--cw-frame)] bg-[rgba(60,35,12,0.35)] p-3 md:w-[230px] md:border-b-0 md:border-r-4" aria-label="Boards">
           <h1 className="cw-marker cw-on-cork px-1 text-[36px] leading-none">Boards</h1>
           <button type="button" className={`cw-btn mt-2 justify-start ${current === 'mine' ? 'cw-btn-pin' : ''}`} onClick={() => setCurrent('mine')} data-testid="cw-nav-mine">My tasks <span className="ml-auto cw-mono text-[11px] opacity-70">M</span></button>
           {listErr && <p className="cw-error mt-2" role="alert">{listErr}</p>}
@@ -163,7 +163,7 @@ export default function CorkWall() {
                   })}
                 </span>
                 {here.filter((h) => !h.you).length > 0 && <span className="cw-on-cork text-[12.5px] font-semibold" data-testid="cw-here">{here.filter((h) => !h.you).map((h) => h.name).join(', ')} here now</span>}
-                {role !== 'owner' && <span className="cw-on-cork rounded bg-[rgba(40,20,5,0.35)] px-2 py-0.5 text-[11.5px] font-bold capitalize">{role}</span>}
+                {role !== 'owner' && <span className="cw-frame cw-on-cork rounded bg-[rgba(40,20,5,0.55)] px-2 py-0.5 text-[11.5px] font-bold capitalize">{role}</span>}
                 <span className="ml-auto flex flex-wrap gap-2">
                   <button type="button" className="cw-btn" aria-pressed={drawer === 'flow'} onClick={() => setDrawer(drawer === 'flow' ? null : 'flow')} data-testid="cw-open-flow">Flow</button>
                   <button type="button" className="cw-btn" aria-pressed={drawer === 'activity'} onClick={() => setDrawer(drawer === 'activity' ? null : 'activity')}>Activity</button>

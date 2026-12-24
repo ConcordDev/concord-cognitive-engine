@@ -1,4 +1,5 @@
 'use client';
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ask, isDigital, isLow, isOut, kindName, plural, type Shown } from './data';
 import { Place } from './Goods';
@@ -106,7 +107,7 @@ export function HallRoom({ hall, me, goTo, first, seller, setSeller }: {
 
       <section className={s.wall} aria-label="The shelves" aria-busy={!browse && !error}>
         {(seller || filtered) && browse && <p className={s.wallLine}><span>{plural(browse.total, 'listing')}{seller ? ` from ${shopName}` : ''}{look.q ? ` for “${look.q}”` : ''}</span>{filtered && <button type="button" className={s.link} onClick={clear}>Clear filters</button>}{seller && <button type="button" className={s.link} onClick={() => setSeller('')}>Whole hall</button>}</p>}
-        {error ? <div className={s.wait}><p>{error}</p><button type="button" className={s.quiet} onClick={() => setLook({ ...look })}>Try again</button></div>
+        {error ? <UnlessVisitor because={error}><div className={s.wait}><p>{error}</p><button type="button" className={s.quiet} onClick={() => setLook({ ...look })}>Try again</button></div></UnlessVisitor>
           : !browse ? <p className={s.wait} role="status">Setting out the shelves…</p>
             : browse.listings.length ? <ul className={s.shelves}>{browse.listings.map((l) => (
               <Place key={l.listingId} title={l.title} kind={l.kind} image={l.images?.[0]} stockQty={l.stockQty} free={l.priceUsd === 0} sub={l.shopName} chosen={open === l.listingId}

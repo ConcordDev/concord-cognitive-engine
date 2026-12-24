@@ -38,7 +38,7 @@ function CreatorChrome() {
     <>
 
       <div data-lens-theme="creator" className="relative min-h-full px-8 pb-28 pt-6">
-        <header className="mb-5 flex items-start justify-between gap-4">
+        <header className="mb-5 flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
           <div className="min-w-0">
             <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Creator Studio · {activeLabel}</h1>
             <p className="mt-2 text-[13px] text-lattice-muted">Pipeline, listings, audience, and the royalty cascade, in one desk.</p>

@@ -1,10 +1,17 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
+import { AppMark } from '@/components/threads/AppMark';
+import { appAt } from '@/lib/shell/app-lines';
+import css from '@/components/Opening.module.css';
+
+/** While an app's code arrives: its own icon and its name. */
 export default function LensesLoading() {
+  const app = appAt(usePathname());
   return (
-    <div className="space-y-4 p-6" role="status" aria-live="polite">
-      <div className="h-8 w-48 animate-pulse rounded bg-white/5" />
-      <div className="h-24 animate-pulse rounded bg-white/5" />
-      <div className="h-24 animate-pulse rounded bg-white/5" />
-      <p className="text-sm text-gray-500">Loading lens…</p>
+    <div className={css.room} role="status">
+      {app && <span className={css.lit}><AppMark app={app.id} size={64} /></span>}
+      <p>{app ? `Opening ${app.name}` : 'Opening'}</p>
     </div>
   );
 }

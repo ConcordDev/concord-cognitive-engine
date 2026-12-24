@@ -9,6 +9,7 @@
  * RSS + the shared library), re-read every five minutes.
  */
 
+import { GuestWelcome, useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, PanelRightOpen, Map as MapIcon, ListTree } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -71,6 +72,7 @@ export function SituationRoom() {
   const [data, setData] = useState<Situation | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const visitor = useGuestBlocked(error);
   const [range, setRange] = useState<[number, number]>([0, 0]);
   const [selected, setSelected] = useState<string | null>(null);
   const [openStory, setOpenStory] = useState<Story | null>(null);
@@ -174,7 +176,7 @@ export function SituationRoom() {
         </div>
       </header>
 
-      {error && <p className="border-b sr-rule px-6 py-2 text-[13px] sr-warn-text" role="alert">{error}</p>}
+      {visitor ? <GuestWelcome /> : error && <p className="border-b sr-rule px-6 py-2 text-[13px] sr-warn-text" role="alert">{error}</p>}
 
       {narrow && (
         <nav className="flex border-b sr-rule" aria-label="View">
@@ -186,7 +188,7 @@ export function SituationRoom() {
         </nav>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className={cn('flex min-h-0 flex-1 flex-col lg:flex-row', visitor && 'hidden')}>
         {(!narrow || mobile === 'map') && (
           <main className="sr-scroll flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-2 pb-4 pt-2 sm:px-4">
             <div className="relative mx-auto aspect-[96/50] w-full max-w-[1280px]">

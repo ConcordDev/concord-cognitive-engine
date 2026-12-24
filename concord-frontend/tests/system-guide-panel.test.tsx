@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const mockApiGet = vi.fn();
@@ -16,6 +16,7 @@ vi.mock('@/store/ui', () => ({
 }));
 
 import { SystemGuidePanel, formatTime } from '@/components/guidance/SystemGuidePanel';
+import { OPEN_GUIDE_EVENT } from '@/components/guidance/guide-events';
 
 function renderGuide() {
   const qc = new QueryClient({
@@ -27,6 +28,8 @@ function renderGuide() {
     </QueryClientProvider>,
   );
 }
+
+const openGuide = () => act(() => { window.dispatchEvent(new Event(OPEN_GUIDE_EVENT)); });
 
 describe('formatTime (SystemGuidePanel)', () => {
   it('returns an honest fallback when createdAt is missing', () => {
@@ -76,7 +79,7 @@ describe('SystemGuidePanel — missing createdAt (F1)', () => {
 
   it('expands without hitting the section error boundary when an event lacks createdAt', async () => {
     renderGuide();
-    fireEvent.click(screen.getByTitle('Expand Guide'));
+    openGuide();
 
     await waitFor(() => {
       expect(screen.getByText('Event without timestamp')).toBeInTheDocument();
@@ -88,36 +91,24 @@ describe('SystemGuidePanel — missing createdAt (F1)', () => {
   });
 });
 
-describe('SystemGuidePanel — Expand Guide hit target (F2)', () => {
+describe('SystemGuidePanel: where it opens from', () => {
   beforeEach(() => {
     mockSidebarCollapsed = true;
     mockApiGet.mockReset();
     mockApiGet.mockResolvedValue({ data: {} });
   });
 
-  it('places the bulb clear of the collapsed lg:w-16 sidebar rail', () => {
-    renderGuide();
-    const btn = screen.getByTitle('Expand Guide');
-    expect(btn.className).toMatch(/lg:left-20/);
-    expect(btn.className).not.toMatch(/lg:left-6\b/);
+  it('leaves nothing floating over the app and asks the server nothing while closed', () => {
+    const { container } = renderGuide();
+    expect(container.querySelector('button')).toBeNull();
+    expect(mockApiGet).not.toHaveBeenCalled();
   });
 
-  it('keeps the bulb clear of the fixed 4rem desktop rail even when the old expanded-sidebar flag is set', () => {
-    // The desktop rail (Rail.tsx) is always 4rem; the persisted sidebarCollapsed flag no longer moves it.
-    mockSidebarCollapsed = false;
-    renderGuide();
-    const btn = screen.getByTitle('Expand Guide');
-    expect(btn.className).toMatch(/lg:left-20/);
-    expect(btn.className).not.toMatch(/lg:left-\[17\.5rem\]/);
-  });
-
-  it('opens the guide rail on a real pointer click', () => {
-    renderGuide();
-    const btn = screen.getByTitle('Expand Guide');
-    fireEvent.pointerDown(btn);
-    fireEvent.pointerUp(btn);
-    fireEvent.click(btn);
-    expect(screen.getByText('Guide')).toBeInTheDocument();
-    expect(screen.getByLabelText('Collapse guide panel')).toBeInTheDocument();
+  it('opens from the Help menu and closes again', () => {
+    const { container } = renderGuide();
+    openGuide();
+    expect(screen.getByRole('dialog', { name: 'Guide' })).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Collapse guide panel'));
+    expect(container.querySelector('button')).toBeNull();
   });
 });

@@ -1043,7 +1043,7 @@ export function CasesPanel({ fileRequest = 0 }: { fileRequest?: number }) {
       {/* Tabs */}
       <div className={ds.tabBar}>
         <button
-          className={!showQueue ? ds.tabActive('neon-blue') : ds.tabInactive}
+          className={!showQueue ? `${ds.tabActive('neon-blue')} !text-inherit` : ds.tabInactive}
           onClick={() => { setActiveTab('my'); setStatusFilter('all'); }}
         >
           <MessageSquare size={14} />

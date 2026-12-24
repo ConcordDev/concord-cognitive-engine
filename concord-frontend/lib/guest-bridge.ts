@@ -102,12 +102,31 @@ export function hasUserActivation(): boolean {
   return ua.isActive;
 }
 
+/**
+ * Reads that only ever answer for an account. A guest page used to send them
+ * anyway: every one came back 401, and together they spent most of the thirty
+ * requests a minute a signed-out visitor gets, so the third app they opened
+ * was refused. They are answered here instead, without a request.
+ */
+const ACCOUNT_ONLY_READS =
+  /^(?:https?:\/\/[^/]+)?\/api\/(?:config\/client|auth\/age-status|guidance\/(?:first-win|suggestions)|tutorial\/first-cycle|push\/vapid-public-key|social\/(?:dm\/[a-z]+|feed\/following)|disputes\/my|chat\/sessions|local\/bindings)(?=[/?]|$)/;
+
+export function isAccountOnlyRead(url: unknown): boolean {
+  return typeof url === 'string' && ACCOUNT_ONLY_READS.test(url);
+}
+
+/**
+ * Shown wherever a refused request's own words are shown, so it has to read well
+ * alone. Some screens tell "signed out" from a failure by the words "sign up to".
+ */
+export const GUEST_BLOCKED_MESSAGE = 'Sign up to keep your own work here. It is free.';
+
 /** Typed rejection for a guest action the client refused to send. */
 export class GuestActionBlocked extends Error {
   readonly isGuestActionBlocked = true;
   readonly returnTo: string;
   constructor(returnTo: string) {
-    super('Sign up to do that — guests browse read-only.');
+    super(GUEST_BLOCKED_MESSAGE);
     this.name = 'GuestActionBlocked';
     this.returnTo = returnTo;
   }

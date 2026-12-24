@@ -1,5 +1,6 @@
 'use client';
 
+import { useGuest } from '@/lib/guest';
 import { useEffect, useRef, useState } from 'react';
 import { Music, Mic2, Plus, Loader2, Clock, Play, Split } from 'lucide-react';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
@@ -22,6 +23,7 @@ export function Opener({ onOpenProject, onNew, onBreakdown, opening }: OpenerPro
   const { user } = useAuth();
   const [recent, setRecent] = useState<ProjectRecord[] | null>(null);
   const [error, setError] = useState(false);
+  const guest = useGuest();
   useEffect(() => {
     let alive = true;
     studioTransport.list()
@@ -97,7 +99,7 @@ export function Opener({ onOpenProject, onNew, onBreakdown, opening }: OpenerPro
         {recent === null ? (
           <div className="flex items-center gap-2 text-xs text-zinc-500" role="status"><Loader2 className="h-3 w-3 animate-spin" /> Loading your sessions…</div>
         ) : recent.length === 0 ? (
-          <p className="text-xs text-zinc-500">{error ? 'Could not reach your projects right now. New work is still kept on this device and saved when you are back online.' : 'No sessions yet. Start one above.'}</p>
+          <p className="text-xs text-zinc-500">{guest ? 'Sign up to keep your sessions here.' : error ? 'Could not reach your projects right now. New work is still kept on this device and saved when you are back online.' : 'No sessions yet. Start one above.'}</p>
         ) : (
           <ul className="bo-well grid gap-1.5 rounded-lg p-2 sm:grid-cols-2">
             {recent.slice(0, 30).map((r) => (

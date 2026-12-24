@@ -14,6 +14,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GitMerge, RefreshCw, Clock } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { useGuest } from '@/lib/guest';
 import { cn } from '@/lib/utils';
 
 interface SurfaceRow {
@@ -74,6 +75,7 @@ export interface CrossLensRecentsPanelProps {
 }
 
 export function CrossLensRecentsPanel({ lensId, sinceDays = 7, limit = 8, hideWhenEmpty = true, className }: CrossLensRecentsPanelProps) {
+  const guest = useGuest();
   const [rows, setRows] = useState<SurfaceRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export function CrossLensRecentsPanel({ lensId, sinceDays = 7, limit = 8, hideWh
     let cancelled = false;
     (async () => {
       // Without a known lens there is nothing to filter by; degrade silently.
-      if (!lensId) {
+      if (!lensId || guest) {
         setRows([]);
         setError(null);
         setLoading(false);
@@ -116,7 +118,10 @@ export function CrossLensRecentsPanel({ lensId, sinceDays = 7, limit = 8, hideWh
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [lensId, sinceDays, limit]);
+  }, [lensId, sinceDays, limit, guest]);
+
+  // It lists the reader's own things, and a visitor has none.
+  if (guest && hideWhenEmpty) return null;
 
   // A hide-when-empty panel must stay hidden until its first read
   // settles. Rendering the shell while loading made the "From

@@ -17,6 +17,7 @@ import { tradesAct, usd } from '@/lib/trades/act';
 import { InvoiceRoom, JobsRoom, OnSiteRoom, ScheduleRoom } from './table/JobRooms';
 import { QuoteRoom } from './table/QuoteRoom';
 import { RoomTools, isTool, toolList, type ToolId } from './table/RoomTools';
+import { GuestWelcome, useGuestBlocked } from '@/components/auth/GuestWelcome';
 import css from './table/table.module.css';
 import { useTable } from './table/useTable';
 import { STEPS, agreedTotal, stageOf, unpriced, when, type Room, type Table, type Work } from './table/work';
@@ -36,6 +37,7 @@ interface Next { text: string; label: string; run: () => void }
 export default function BlueprintTable() {
   const table = useTable();
   const { work, open, loaded, busy, note } = table;
+  const visitor = useGuestBlocked(note?.text);
   const [room, setRoom] = useState<Room>('quote');
   const [tool, setTool] = useState<ToolId | null>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -74,6 +76,8 @@ export default function BlueprintTable() {
   const next = nextFor(work, table, go, write, () => { go('quote'); setEditing('draft'); });
   const stage = work ? stageOf(work) : 1, paid = work?.invoice?.status === 'paid';
   const show = (to: Room) => (w: Work) => { open(w.id); if (to !== room) go(to); };
+
+  if (!loaded && visitor) return <div className={css.table} data-lens-theme="trades"><GuestWelcome /></div>;
 
   return (
     <div ref={top} className={css.table} data-lens-theme="trades">

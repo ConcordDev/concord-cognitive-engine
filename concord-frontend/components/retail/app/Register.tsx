@@ -16,6 +16,7 @@
  * (cart-tender computes them when the order is created).
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, ScanLine, Loader2, Minus, Plus, X, Tag, PauseCircle, Trash2, Camera, Clock, PenLine } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -325,9 +326,11 @@ export function Register({ onNavigate }: { onNavigate: (s: RetailSection, sub?: 
                 {Array.from({ length: 8 }).map((_, i) => <div key={i} className="stall-crate h-[176px] animate-pulse rounded-xl" />)}
               </div>
             ) : catalogState === 'error' ? (
-              <div role="alert" className="rounded-lg bg-[color:var(--stall-tomato-dim)] p-4 text-[13px] text-[color:var(--stall-tomato)]">
-                {catalogError} <button type="button" onClick={loadProducts} className="ml-2 underline">Retry</button>
-              </div>
+              <UnlessVisitor because={catalogError}>
+                <div role="alert" className="rounded-lg bg-[color:var(--stall-tomato-dim)] p-4 text-[13px] text-[color:var(--stall-tomato)]">
+                  {catalogError} <button type="button" onClick={loadProducts} className="ml-2 underline">Retry</button>
+                </div>
+              </UnlessVisitor>
             ) : products.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
                 <p className="font-[family-name:var(--stall-font-marker)] text-[26px]">The stall is empty.</p>

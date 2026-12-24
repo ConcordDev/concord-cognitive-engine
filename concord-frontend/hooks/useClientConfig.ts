@@ -11,6 +11,7 @@
 // A failed fetch is harmless — the defaults stand.
 
 import { useEffect, useState } from 'react';
+import { isGuestMode } from '@/lib/guest-bridge';
 
 export interface ClientConfig {
   poll: {
@@ -89,7 +90,7 @@ async function fetchConfig(): Promise<ClientConfig> {
     path === '/login' || path === '/register' || path === '/signup' || path === '/conkay/demo' || path.startsWith('/legal/');
   // Not cached: the visitor may sign in without a reload, and the next
   // component to ask must then get the real settings.
-  if (guestPublic) return CLIENT_CONFIG_DEFAULTS;
+  if (guestPublic || isGuestMode()) return CLIENT_CONFIG_DEFAULTS;
   _inflight = (async () => {
     try {
       const j = await fetch('/api/config/client', { credentials: 'include' }).then((r) => r.json());
