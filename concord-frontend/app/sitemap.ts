@@ -1,35 +1,8 @@
 import type { MetadataRoute } from 'next';
+import { SHELF, getShelfApp } from '@/lib/shell/shelf';
 
-const LENS_SLUGS = [
-  'accounting', 'admin', 'affect', 'agents', 'agriculture', 'all', 'alliance',
-  'analytics', 'animation', 'anon', 'app-maker', 'ar', 'art', 'artistry',
-  'astronomy', 'atlas', 'attention', 'audit', 'automotive', 'aviation',
-  'billing', 'bio', 'board', 'bridge', 'calendar', 'carpentry', 'chat',
-  'chem', 'code', 'collab', 'command-center', 'commonsense', 'construction',
-  'consulting', 'cooking', 'council', 'creative', 'creative-writing', 'cri',
-  'crypto', 'custom', 'daily', 'database', 'debug', 'defense',
-  'desert', 'diy', 'docs', 'dtus', 'eco', 'education', 'electrical',
-  'emergency-services', 'energy', 'engineering', 'entity', 'environment',
-  'ethics', 'events', 'experience', 'export', 'fashion', 'feed',
-  'film-studios', 'finance', 'fitness', 'food', 'forestry', 'fork', 'forum',
-  'fractal', 'game', 'game-design', 'geology', 'global', 'goals',
-  'government', 'graph', 'healthcare', 'history',
-  'home-improvement', 'household', 'hr', 'hvac', 'hypothesis', 'import',
-  'inference', 'ingest', 'insurance', 'integrations', 'invariant', 'lab',
-  'landscaping', 'law', 'law-enforcement', 'legacy', 'legal', 'linguistics',
-  'lock', 'logistics', 'manufacturing', 'market', 'marketing', 'marketplace',
-  'masonry', 'materials', 'math', 'mental-health', 'mentorship', 'meta',
-  'metacognition', 'metalearning', 'mining', 'ml', 'music', 'neuro', 'news',
-  'nonprofit', 'ocean', 'offline', 'organ', 'parenting', 'pets',
-  'pharmacy', 'photography', 'physics', 'platform', 'plumbing',
-  'podcast', 'poetry', 'projects', 'quantum', 'questmarket', 'queue',
-  'realestate', 'reflection', 'repos', 'research', 'resonance',
-  'retail', 'robotics', 'schema', 'science', 'security', 'services', 'sim',
-  'space', 'sports', 'srs', 'studio', 'suffering', 'supplychain',
-  'telecommunications', 'temporal', 'thread', 'tick', 'timeline', 'trades',
-  'transfer', 'travel', 'urban-planning', 'veterinary', 'voice', 'vote',
-  'wallet', 'welding', 'whiteboard', 'world',
-] as const;
+/** Every app, and the older addresses folded into them. */
+const LENS_SLUGS = SHELF.flatMap((app) => (app.inside ? [] : [app.id, ...app.folds]));
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://concord-os.org';
@@ -48,7 +21,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     url: `${baseUrl}/lenses/${slug}`,
     lastModified: new Date(),
     changeFrequency: 'daily' as const,
-    priority: 0.7,
+    priority: getShelfApp(slug) ? 0.7 : 0.4,
   }));
 
   return [...staticPages, ...lensPages];

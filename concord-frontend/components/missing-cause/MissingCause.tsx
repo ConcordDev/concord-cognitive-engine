@@ -9,7 +9,7 @@
  * It belongs to no app: Lab and Analytics both show it in their own colours.
  */
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { Check, Copy, Loader2, Plus, Table2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { numberColumns, readTable } from '@/lib/table-text';
@@ -40,9 +40,13 @@ export function sayMissing(a: MissingAnswer): { title: string; text: string; mor
   return { title: 'What’s left looks like chance.', text: much, more: a.ordered ? 'No other column explains the rest, and it follows no pattern down the rows. Steadier measuring would shrink it.' : 'No other column explains the rest. If your rows are in the order you measured them, tick that box and check again: it can then look for something that isn’t in the table.' };
 }
 
+const NARROW = '(max-width: 620px)';
+const isNarrow = () => window.matchMedia?.(NARROW)?.matches ?? false;
+const onResize = (tell: () => void) => { const m = window.matchMedia?.(NARROW); m?.addEventListener?.('change', tell); return () => m?.removeEventListener?.('change', tell); };
+
 /** How far each row was from what the columns say it should be. Adding the missing column moves the same dots. */
 function Leftover({ answer, withIt }: { answer: MissingAnswer; withIt: Candidate | null }) {
-  const W = 720, H = 250, L = 46, top = 14, bottom = 34;
+  const W = useSyncExternalStore(onResize, isNarrow, () => false) ? 340 : 720, H = 250, L = 46, top = 14, bottom = 34;
   const most = Math.max(...answer.leftover.map((d) => Math.abs(d.value)), 1e-12), n = answer.leftover.length;
   const x = (i: number) => L + 10 + (i / Math.max(1, n - 1)) * (W - L - 24), y = (v: number) => top + (1 - v / most) * (H - top - bottom) / 2;
   const tick = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : Number(v.toPrecision(2)).toString());
@@ -51,7 +55,7 @@ function Leftover({ answer, withIt }: { answer: MissingAnswer; withIt: Candidate
       {[most, 0, -most].map((v) => <g key={v}><line x1={L} x2={W - 6} y1={y(v)} y2={y(v)} data-zero={v === 0} /><text x={L - 8} y={y(v) + 4} textAnchor="end">{v > 0 ? '+' : ''}{tick(v)}</text></g>)}
       {answer.leftover.map((d, i) => {
         const v = withIt ? withIt.leftover[i] : d.value;
-        return <g key={d.row} className={css.dot} style={{ transform: `translateY(${y(Math.max(-most, Math.min(most, v)))}px)`, transitionDelay: `${(i / n) * 260}ms` } as CSSProperties}><circle cx={x(i)} r={n > 200 ? 2.5 : 4.5} /></g>;
+        return <g key={d.row} className={css.dot} style={{ transform: `translateY(${y(Math.max(-most, Math.min(most, v)))}px)`, transitionDelay: `${(i / n) * 260}ms` } as CSSProperties}><circle cx={x(i)} r={n > 200 ? 2.5 : W < 400 ? 3.5 : 4.5} /></g>;
       })}
       <text x={(L + W) / 2} y={H - 8} textAnchor="middle">{answer.ordered ? 'your rows, in the order measured' : 'your rows'}</text>
     </svg>

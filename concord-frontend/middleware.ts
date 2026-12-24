@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 import { TAB_LABEL_REDIRECTS } from './lib/lens-tab-redirects';
 import { lookupOwnerDtu } from './lib/dtu/public-fetch';
 import { RUNNER_FRAME_PATH, runnerFrameCsp, browserOrigin } from './lib/code/runnerCsp';
+import { PAGE_PATH_HEADER } from './lib/page-path';
 import { WORD_PANEL_CSP, WORD_PANEL_PATH } from '@/lib/research/wordPanelCsp';
 
 // Signed-out browsing of Music + Market (GB-0664). Kept literal here (not imported from lib/anon-browse.tsx,
@@ -476,6 +477,9 @@ export function middleware(request: NextRequest): NextResponse | Promise<NextRes
   // GB-1536: same for the guest header — a client must never mint its
   // own guest flag (role gates key off it downstream).
   forwardedHeaders.delete(GUEST_HEADER);
+  // The layout names the page for link previews from this; set here, so a client's own copy is overwritten.
+  // Sent to sign in on the way to an app, the link is still that app's.
+  forwardedHeaders.set(PAGE_PATH_HEADER, encodeURI((pathname === '/login' && new URL(request.url).searchParams.get('from')) || pathname));
 
   function withCspHeaders(response: NextResponse): NextResponse {
     let effectiveCsp = csp;

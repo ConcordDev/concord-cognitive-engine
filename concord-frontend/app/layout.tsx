@@ -8,6 +8,8 @@ import { AnonBrowseProvider } from '@/lib/anon-browse';
 import { ANON_BROWSE_HEADER } from '@/lib/anon-browse-constants';
 import { GuestProvider, GuestAuthProvider } from '@/lib/guest';
 import { GUEST_HEADER } from '@/lib/guest-constants';
+import { PAGE_PATH_HEADER } from '@/lib/page-path';
+import { APP_LINES, appAt, cardFor } from '@/lib/shell/app-lines';
 
 /**
  * Self-hosted fonts via next/font — no render-blocking @import in globals.css.
@@ -69,7 +71,7 @@ const sourceSerif = Source_Serif_4({
  * Fixes FE-002: root layout no longer forces entire tree into client mode.
  */
 
-export const metadata: Metadata = {
+const siteMetadata: Metadata = {
   title: {
     default: 'Concord — A place to create, sell, and trade',
     template: '%s | Concord OS',
@@ -134,6 +136,20 @@ export const metadata: Metadata = {
     },
   },
 };
+
+/** A link to an app is shared as that app: its own name, line and picture. */
+export async function generateMetadata(): Promise<Metadata> {
+  const path = (await headers()).get(PAGE_PATH_HEADER), app = appAt(path);
+  if (!path || !app) return siteMetadata;
+  const title = `${app.name} on Concord`, description = APP_LINES[app.id], alt = `${app.name}. ${description}`;
+  return {
+    ...siteMetadata,
+    title: { default: `${app.name} | Concord OS`, template: '%s | Concord OS' },
+    description,
+    openGraph: { type: 'website', locale: 'en_US', siteName: 'Concord OS', url: path, title, description, images: [{ url: cardFor(app), width: 1200, height: 630, alt }] },
+    twitter: { card: 'summary_large_image', title, description, images: [{ url: cardFor(app), alt }] },
+  };
+}
 
 export const viewport: Viewport = {
   width: 'device-width',

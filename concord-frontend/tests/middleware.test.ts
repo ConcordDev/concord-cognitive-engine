@@ -399,3 +399,20 @@ describe('Auth Middleware', () => {
     });
   });
 });
+
+describe('telling the layout which page this is (link previews)', () => {
+  const told = async (path: string, headers: Record<string, string> = {}) => {
+    const { middleware } = await import('@/middleware');
+    mockNext.mockClear();
+    await middleware({ url: `http://localhost:3000${path}`, nextUrl: new URL(`http://localhost:3000${path}`), headers: new Headers(headers), cookies: { has: () => false, get: () => undefined } } as never);
+    return mockNext.mock.calls[0]?.[0]?.request?.headers?.get('x-concord-path');
+  };
+  it('names the page itself, whatever the visitor claims', async () => {
+    expect(await told('/lenses/trades?x=1', { 'x-concord-path': '/lenses/admin' })).toBe('/lenses/trades');
+    expect(await told('/about')).toBe('/about');
+  });
+  it('names the app someone is signing in to reach', async () => {
+    expect(await told('/login?from=%2Flenses%2Fvault')).toBe('/lenses/vault');
+    expect(await told('/login?from=%2Fa%0D%0Ax')).toBe('/a%0D%0Ax');
+  });
+});

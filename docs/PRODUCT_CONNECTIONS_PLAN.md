@@ -100,6 +100,18 @@ add a way in to `takers.js` if it can take something, and put
 Where the app already has its own button for a handoff, give the thread a step that runs that
 action and list it in `OWN_WAY` (`steps.js`), so the two can't make the same thing twice.
 
+**One button for steps taken again and again** (`server/lib/handoff/routines.js`). Once two or more
+steps have been taken on some work, its thread offers to save them. The next record of that kind
+then shows one button that takes the same steps through the engine, one at a time.
+- It keeps the steps, which record each started from, and habits: a start time, a length, the
+  project. Days, names and customers are never kept.
+- It stops at money and at anything only a person may press, always, and at any step the person
+  asked to see first. They press that one and it carries on.
+- How far it got is read from the history and the records, so a second press never does a step
+  twice. "Undo all" goes back last first, and stops at anything changed since.
+- An agent uses `handoff.routines`, `routine-save` and `routine-run`. Undoing or deleting a button
+  is the person's. Pinned by `server/tests/handoff-routines.test.js`.
+
 **Connected so far:** ConKay, Trades, Calendar, Accounting, Projects, Docs, Lab, Research,
 Insurance, Real Estate, Marketing, Crypto and Bounties. Some limits are on purpose:
 - A **coin** carries the person's own records and no price, which would be stale the next day.

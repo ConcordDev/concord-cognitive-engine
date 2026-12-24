@@ -163,7 +163,13 @@ Each app gets its own launch day (owner, 2026-12-24). It isn't finished until:
 1. **One clean link opens it.** `/lenses/<lens>` works signed out, on a phone
    too, and lands in the app instead of an error or a sign-in wall.
 2. **The link looks good when shared.** It has the app's own title, one plain
-   sentence and its own picture, not the site-wide card.
+   sentence and its own picture, not the site-wide card. The sentence is in
+   `lib/shell/app-lines.ts` and must stay true, so check it when the app
+   changes. The picture (`/card/<app>.jpg`) is the app's icon beside a photo of
+   its real screen. When a redesign is finished, give it sample work in
+   `scripts/app-screen-samples.mjs` and run
+   `node scripts/capture-app-screens.mjs <app>`; until then the card shows the
+   icon large. After changing a symbol run `node scripts/generate-app-symbols.mjs`.
 3. **A visitor can try it before signing up.** The sample is marked as a
    sample, saves nothing and runs the real tools. Never show a visitor
    "would not load".
