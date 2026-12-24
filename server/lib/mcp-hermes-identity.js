@@ -224,5 +224,6 @@ export function bridgeActorCtx(actor) {
     orgId: actor?.orgId || "default",
     service: id === HERMES_USER_ID ? "hermes-mcp-bridge" : null,
     internal: false,
+    via: "agent", // an agent is calling, not the person pressing a button
   };
 }

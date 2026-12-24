@@ -113,13 +113,14 @@ export function WorkspaceTabs({
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
+        aria-label={`More in ${tabs[0].label}`}
         onClick={() => setOpen((o) => !o)}
         className={cn(
           'flex h-11 min-w-0 items-center gap-1.5 rounded-lg px-3 text-[13px] transition-colors', // FIX-platform-008: 44px target at every width
           open ? 'bg-white/[0.06] text-zinc-100' : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100',
         )}
       >
-        <span className="truncate">More in {tabs[0].label}</span>
+        <span className="truncate">More<span className="max-sm:hidden"> in {tabs[0].label}</span></span>
         <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} aria-hidden="true" />
       </button>
       <div

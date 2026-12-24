@@ -9,8 +9,9 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { PerspectiveCamera } from 'three';
 
-type FrameCb = (s: { clock: { elapsedTime: number } }) => void;
+type FrameCb = (s: { clock: { elapsedTime: number }; camera: PerspectiveCamera; size: { width: number; height: number } }) => void;
 const frames = new Set<FrameCb>();
 const sceneMats: Array<{ clippingPlanes?: unknown[] }> = [{}];
 const fakeScene = {
@@ -73,7 +74,13 @@ const MM = { units: 'mm', geometryUnits: 'mm', bbox_mm: { length: 100, width: 50
 const partRanges = [{ id: 'LID', name: 'lid', nodeName: 'lid', i0: 0, i1: 3 }, { id: 'BASE', name: 'base', nodeName: 'base', i0: 3, i1: 6 }];
 
 const meshByName = (c: HTMLElement, n: string) => c.querySelector(`mesh[name="${n}"]`) as HTMLElement | null;
-const tick = (t: number) => act(() => { for (const f of [...frames]) f({ clock: { elapsedTime: t } }); });
+// What a real frame carries: the clock, and a camera 300 mm in front of the model.
+const camera = new PerspectiveCamera(40, 800 / 600, 1, 1000);
+const tick = (t: number, z = 300) => act(() => {
+  camera.position.set(50, 25, z);
+  camera.updateMatrixWorld();
+  for (const f of [...frames]) f({ clock: { elapsedTime: t }, camera, size: threeState.size });
+});
 
 describe('MeshArtifactView — scene', () => {
   it('a plain model draws one mesh, the stage, the grid and dimension lines', () => {
@@ -87,6 +94,20 @@ describe('MeshArtifactView — scene', () => {
     expect(screen.getByTestId('mesh-dim-x').textContent).toMatch(/mm/);
     fireEvent.click(screen.getByTestId('mesh-dims-toggle'));
     expect(container.querySelectorAll('[data-line]').length).toBe(0);
+  });
+
+  it('each size label follows its line on screen, and hides once the line is behind the camera', () => {
+    render(<MeshArtifactView positions={positions} indices={indices} {...MM} />);
+    const label = screen.getByTestId('mesh-dim-x');
+    expect(label.style.opacity).toBe('0'); // not shown in a wrong place before the first frame
+    tick(0);
+    const [x, y] = label.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+    expect(label.style.opacity).toBe('1');
+    expect(x).toBeGreaterThan(0); expect(x).toBeLessThan(800);
+    expect(y).toBeGreaterThan(300); expect(y).toBeLessThan(600); // the length runs along the bottom edge
+    expect(screen.getByTestId('mesh-dim-y').style.transform).not.toBe(label.style.transform);
+    tick(1, -300);
+    expect(label.style.opacity).toBe('0');
   });
 
   it('a build draws one mesh per part in its check colour; the picked part glows', () => {

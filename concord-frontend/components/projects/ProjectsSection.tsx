@@ -12,6 +12,7 @@ import {
   Flag, Users, Settings2, Briefcase, Radio, History, Inbox, ListTodo,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { cn } from '@/lib/utils';
 import { Skeleton, ErrorState } from '@/components/ui';
@@ -165,8 +166,9 @@ export function ProjectsSection() {
     const list: Project[] = r.data?.result?.projects || [];
     setProjects(list);
     // A link to one project (from Home) wins over the remembered one, on arrival only.
-    const asked = landedRef.current ? null : new URLSearchParams(window.location.search).get('project');
-    const linked = list.find((p) => p.id === asked)?.id;
+    const arrived = landedRef.current ? null : new URLSearchParams(window.location.search);
+    const linked = list.find((p) => p.id === arrived?.get('project'))?.id;
+    if (linked && arrived?.get('task')) setBoardOpenRequest(arrived.get('task'));
     setActiveProject((prev) => {
       if (list.some((p) => p.id === prev)) return prev;
       // FIX-projects-005: restore the last selected project (persisted
@@ -337,6 +339,7 @@ export function ProjectsSection() {
 
   return (
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111]">
+      <WorkThread on={activeProject ? `projects.project:${activeProject}` : null} within="projects" />
 
       {error && <div className="mx-4 mt-3 text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2">{error}</div>}
 

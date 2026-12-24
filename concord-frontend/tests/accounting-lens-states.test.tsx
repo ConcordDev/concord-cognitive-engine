@@ -5,7 +5,8 @@
  * generic-artifact CRUD sandbox and the CC wallet strip must not return.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { act } from '@testing-library/react';
+import { render } from './render-with-queries';
 import React from 'react';
 
 const registeredCommands: Array<{ id: string; keys: string; action: () => void }> = [];

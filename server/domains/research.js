@@ -2,6 +2,7 @@
 // Domain actions for research: citation network analysis, methodology scoring,
 // reproducibility assessment, and literature gap detection.
 
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { autoSource, publishAutoSourceSummary, buildSummaryPrompt, autoSourceEnabled, autoSourceUsage } from "../lib/auto-source.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
@@ -512,6 +513,7 @@ export default function registerResearchActions(registerLensAction) {
       title, body, tags,
       createdAt: nowIsoRes(),
       updatedAt: nowIsoRes(),
+      ...sourceOf(params.source),
     };
     if (!s.notes.has(userId)) s.notes.set(userId, new Map());
     s.notes.get(userId).set(note.id, note);

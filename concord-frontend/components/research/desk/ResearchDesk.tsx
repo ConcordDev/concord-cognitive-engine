@@ -13,6 +13,7 @@ import { keys, useCollections, useHighlights, useSources, type Highlight, type S
 import { ALL, inScope, LibraryRail, type Scope } from './LibraryRail';
 import { Group, NewGroup } from './Group';
 import { Margin } from './Margin';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { NotesDesk, startNote } from './NotesDesk';
 import { AddSource, bringIn } from './AddSource';
 import { ExportLibrary } from './ExportLibrary';
@@ -140,6 +141,8 @@ export function ResearchDesk() {
         {TABS.map((t) => <button key={t.id} type="button" role="tab" id={`rs-tab-${t.id}`} aria-controls="rs-panel" aria-selected={t.id === tab} tabIndex={t.id === tab ? 0 : -1} title={`${t.name} (${t.keys})`} onClick={() => toTab(t.id)}>{t.name}</button>)}
       </div>
       {said ? <p role="status" className="rs-said">{said} <button type="button" className="rs-icon" aria-label="Dismiss" onClick={() => setSaid(null)}><X aria-hidden="true" /></button></p> : null}
+
+      <WorkThread on={tab === 'notes' ? (noteId ? `research.note:${noteId}` : null) : source ? `research.source:${source.id}` : null} within="research" />
 
       <div role="tabpanel" id="rs-panel" aria-labelledby={`rs-tab-${tab}`} className="rs-panel" key={tab}>
         {tab === 'notes' ? <NotesDesk noteId={noteId} onOpen={openNote} sources={all} onOpenSource={openSource} />

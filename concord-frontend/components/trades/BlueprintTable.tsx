@@ -10,8 +10,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Briefcase, Calendar, CalendarDays, Check, FileText, FolderOpen, HardHat, LayoutGrid, Loader2, Receipt, Ruler, ShoppingCart, type LucideIcon } from 'lucide-react';
+import { Briefcase, CalendarDays, Check, FileText, FolderOpen, HardHat, LayoutGrid, Loader2, Receipt, Ruler, ShoppingCart, type LucideIcon } from 'lucide-react';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { ThreadLine } from '@/components/threads/ThreadLine';
 import { tradesAct, usd } from '@/lib/trades/act';
 import { InvoiceRoom, JobsRoom, OnSiteRoom, ScheduleRoom } from './table/JobRooms';
 import { QuoteRoom } from './table/QuoteRoom';
@@ -100,6 +101,8 @@ export default function BlueprintTable() {
             {!loaded && note ? <button type="button" className={`mt-3 ${css.button}`} onClick={() => void table.reload()}>Try again</button> : null}
           </section>
 
+          {work ? <ThreadLine on={threadOf(work)} within="trades" stamp={stampOf(work)} onChange={table.refresh} /> : null}
+
           {!loaded ? null : room === 'quote' ? <QuoteRoom table={table} editing={editing} setEditing={setEditing} />
             : room === 'jobs' ? <JobsRoom table={table} onOpen={(w) => { open(w.id); go(w.invoice ? 'invoice' : !w.job ? 'quote' : w.job.scheduledFor ? 'onsite' : 'schedule'); }} />
               : room === 'schedule' ? <ScheduleRoom table={table} onOpen={show('onsite')} />
@@ -116,8 +119,7 @@ export default function BlueprintTable() {
           <RoomTools room={room} tool={tool} onTool={(t) => { table.refresh(); go(room, t); }} />
 
           <nav aria-label="Goes with this job" className={css.links}>
-            <Place href="/lenses/conkay" icon={Ruler} name="Design in ConKay" says={work?.quote?.design ? work.quote.design.name : 'Draw it, then quote it'} />
-            <Place href="/lenses/calendar" icon={Calendar} name="Calendar" says={work?.job?.scheduledFor ? when(work.job.scheduledFor) : 'Not booked yet'} />
+            {work?.quote?.design ? null : <Place href="/lenses/conkay" icon={Ruler} name="Design in ConKay" says="Draw it, then quote it" />}
             <Place href="/lenses/marketplace" icon={ShoppingCart} name="Marketplace" says="Find materials" />
             <Place href="/lenses/sync" icon={FolderOpen} name="Your computer" says="Files through Concord Local" />
           </nav>
@@ -130,6 +132,10 @@ export default function BlueprintTable() {
 function Place({ href, icon: Icon, name, says }: { href: string; icon: LucideIcon; name: string; says: string }) {
   return <Link href={href}><Icon aria-hidden /><span className="min-w-0"><b>{name}</b><small className="break-words">{says}</small></span></Link>;
 }
+
+const threadOf = ({ quote, job, invoice }: Work) => (job ? `trades.job:${job.id}` : quote ? `trades.quote:${quote.id}` : invoice ? `trades.invoice:${invoice.id}` : null);
+/** Changes whenever something the thread shows has changed here. */
+const stampOf = ({ quote, job, invoice }: Work) => JSON.stringify([quote?.status, quote?.total, job?.status, job?.scheduledFor, job?.changeOrders?.map((o) => o.status), invoice?.status, invoice?.amountPaid]);
 
 /** The one next thing, read from the saved records. */
 function nextFor(work: Work | null, { run }: Table, go: (r: Room) => void, write: () => void, price: () => void): Next {

@@ -1,6 +1,7 @@
 'use client';
 
 /** Belongings: what you own, room by room, ready for the day you have to prove it. */
+import { WorkThread } from '@/components/threads/WorkThread';
 import { useEffect, useState } from 'react';
 import { AddDoc, day, DocList, Field, Remove, run, saveFile, Sheet, type Asset, type PageProps } from './kit';
 import css from './folder.module.css';
@@ -27,9 +28,9 @@ function ThingForm({ a, f, act, busy, close }: PageProps & { a?: Asset; close?: 
 }
 
 export default function BelongingsPage(props: PageProps) {
-  const { f, fmt, act, busy } = props;
+  const { f, fmt, act, busy, open } = props;
   const [bare, setBare] = useState(false);
-  const [openId, setOpen] = useState<string | null>(null);
+  const [openId, setOpen] = useState<string | null>(f.assets.some((a) => a.id === open) ? open : null);
   const [vans, setVans] = useState(0);
   useEffect(() => { run<{ waiting: number }>('belongings-from-automotive').then((r) => setVans(r.waiting)).catch(() => setVans(0)); }, [f.assets.length]);
   const shown = f.assets.filter((a) => !bare || !a.policyId);
@@ -53,7 +54,7 @@ export default function BelongingsPage(props: PageProps) {
                     <span className={css.note}>{[policy(a.policyId) || 'Not on a policy', a.serialNumber, a.boughtOn && `bought ${day(a.boughtOn)}`, a.files?.length ? `${a.files.length} ${a.files.length === 1 ? 'photo or paper' : 'photos and papers'}` : ''].filter(Boolean).join(', ')}</span>
                     <b className={css.typed}>{a.value == null ? 'No value' : fmt(a.value)}</b>
                   </div>
-                  {openId === a.id && <div className={css.inset}><ThingForm {...props} a={a} close={() => setOpen(null)} /><DocList docs={a.files || []} owner="asset" id={a.id} act={act} busy={busy} /><div className={`${css.pad} ${css.row}`}><AddDoc owner="asset" id={a.id} act={act} busy={busy} photo /><Remove label="Delete" what={a.name} busy={busy} onYes={() => void act(async () => { await run('asset-delete', { id: a.id }); return `${a.name} deleted.`; })} /></div></div>}
+                  {openId === a.id && <div className={css.inset}><WorkThread on={`insurance.belonging:${a.id}`} within="insurance" /><ThingForm {...props} a={a} close={() => setOpen(null)} /><DocList docs={a.files || []} owner="asset" id={a.id} act={act} busy={busy} /><div className={`${css.pad} ${css.row}`}><AddDoc owner="asset" id={a.id} act={act} busy={busy} photo /><Remove label="Delete" what={a.name} busy={busy} onYes={() => void act(async () => { await run('asset-delete', { id: a.id }); return `${a.name} deleted.`; })} /></div></div>}
                 </li>))}</ul>
             </div>);
         })}
