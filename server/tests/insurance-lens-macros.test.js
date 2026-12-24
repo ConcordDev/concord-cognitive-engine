@@ -56,23 +56,27 @@ function dispatch(action, input) {
 const book = (data, title = "Insurance book") => ({ artifact: { title, data } });
 
 describe("insurance lens — component-exact calculator contracts (real dispatch + peel)", () => {
-  // ── coverageGap ── component renders: gapCount, gaps[], expiringSoon.length,
-  //                   coveredTypes, totalPolicies
-  it("coverageGap: renders gapCount/gaps/coveredTypes/expiringSoon from the exact book wrapper", () => {
-    const soon = new Date(Date.now() + 10 * 86400000).toISOString();
+  // ── coverageGap ── recorded-period language only
+  it("coverageGap: recorded periods only, never a coverage determination", () => {
+    const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
     const r = dispatch(
       "coverageGap",
-      book({ policies: [{ type: "auto" }, { type: "home", expiryDate: soon }], claims: [] }),
+      book({ policies: [
+        { type: "auto", effectiveDate: day(-30), renewalDate: day(335) },
+        { type: "home", effectiveDate: day(-355), expiryDate: day(10) },
+        { type: "health", effectiveDate: day(-400), renewalDate: day(-10) },
+      ], claims: [] }),
     );
     assert.equal(r.ok, true);
-    assert.equal(r.result.totalPolicies, 2);
-    // catalog = health/auto/home/life/liability/umbrella; auto+home held → 4 gaps
-    assert.equal(r.result.gapCount, 4);
-    assert.deepEqual(r.result.gaps.slice().sort(), ["health", "liability", "life", "umbrella"]);
-    assert.ok(r.result.coveredTypes.includes("auto"));
-    assert.ok(r.result.coveredTypes.includes("home"));
-    // home expires in 10d (≤30) → exactly one expiringSoon entry
+    assert.equal(r.result.totalPolicies, 3);
+    assert.deepEqual(r.result.recordedCurrentTypes.slice().sort(), ["auto", "home"]);
+    assert.deepEqual(r.result.typesWithNoCurrentRecord.slice().sort(),
+      ["health", "liability", "life", "umbrella"]);
+    assert.equal(r.result.noCurrentRecordCount, 4);
+    assert.match(r.result.note, /No cover recorded here/);
+    assert.equal("coveredTypes" in r.result, false);
     assert.equal(r.result.expiringSoon.length, 1);
+    assert.equal(r.result.expiringSoon[0].daysUntilRenewal, 10);
   });
 
   // ── lossRatioReport ── component renders: lossRatio, assessment,
@@ -191,11 +195,12 @@ describe("insurance lens — component-exact calculator contracts (real dispatch
 });
 
 describe("insurance lens — validation rejection + degrade-graceful", () => {
-  it("coverageGap: an empty book degrades to all-gaps, never throws", () => {
+  it("coverageGap: an empty book records no current types, never throws", () => {
     const r = dispatch("coverageGap", book({ policies: [], claims: [] }));
     assert.equal(r.ok, true);
     assert.equal(r.result.totalPolicies, 0);
-    assert.equal(r.result.gapCount, 6); // all 6 catalog types missing
+    assert.equal(r.result.noCurrentRecordCount, 6);
+    assert.deepEqual(r.result.recordedCurrentTypes, []);
   });
 
   it("lossRatioReport: zero premiums → lossRatio 0 (no divide-by-zero, finite)", () => {

@@ -91,3 +91,33 @@ Sibling specs from earlier passes ride the sweep record.
   lens's richest calculators are its least discoverable surface.
   No visual decisions recorded here — look and feel are the
   founder's.
+
+
+## 8. Estate Agent Window (approved 2026-12-22; asking price and payment calculator approved 2026-12-24)
+Server: `server/lib/estate-window.js`. Screen: `components/realestate/AgentWindow.tsx`
+and `components/realestate/window/` (one file per room, colours in `window.module.css`).
+The page's own actions; the older search, valuation, comps, desk and world panels
+stay unmounted while money is off.
+
+- **Off:** buying, paying, sending an offer. An offer is a tick list with notes. No
+  amount is kept, `sent` is always false, and "sent" or "heard back" is only a note of
+  what the person did elsewhere, with who and when. Concord contacts nobody.
+- **Listings:** a home needs only an address. Asking price is what the person typed or
+  imported; a new price goes into `priceHistory` and the card says how far it moved.
+  Photos are private uploads, checked to belong to the person. No photo shows the door number.
+- **Monthly cost:** one set of loan numbers per person (`loan-save`), run through the
+  existing mortgage calculator for every home. Nothing is assumed: property tax,
+  insurance, fees or mortgage insurance left blank are named as not counted, the figure
+  reads "From", and Compare names a lowest cost only when every home counted the same things.
+- **Compare:** up to four homes on the same loan, with what the person thought of each.
+- **Places:** an address goes to OpenStreetMap only when the person asks for a pin
+  (`place-find`, through the shared one-a-second lookup). The matched address is shown, and
+  changing the home's address drops the pin.
+- **Viewings:** planned here, put in Calendar by its own action, and taken out again when
+  cancelled. If Calendar refuses, the viewing is kept here and the page says so.
+- **Documents:** private files or links per home; deleting a home deletes its files.
+- **Left out on purpose:** school ratings and neighbourhood demographics (fair housing).
+- **Would need a paid source:** live listings, sold prices and valuations.
+- Checks: `server/tests/realestate-estate-window.test.js`,
+  `server/tests/realestate-agentwindow-honesty.test.js`,
+  `concord-frontend/tests/realestate-agentwindow.test.tsx`.

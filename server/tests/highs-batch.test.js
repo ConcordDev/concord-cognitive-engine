@@ -58,7 +58,7 @@ describe("remaining highs", () => {
     assert.equal(ok.result.patient.dob, "1990-01-01");
   });
 
-  it("pays a claim net of the policy deductible", () => {
+  it("marking a claim paid invents no payout net of deductible", () => {
     const policy = call("insurance", "policy-add", ctx, {
       carrier: "QA", policyNumber: "P-1", deductible: 500, annualPremium: 100,
     }).result.policy;
@@ -67,7 +67,7 @@ describe("remaining highs", () => {
     }).result.claim;
     const paid = call("insurance", "claim-update", ctx, { id: claim.id, status: "paid" });
     assert.equal(paid.ok, true);
-    assert.equal(paid.result.claim.payoutAmount, 1500);
+    assert.equal(paid.result.claim.payoutAmount, null);
   });
 
   it("counts a donor gift toward the named campaign", () => {

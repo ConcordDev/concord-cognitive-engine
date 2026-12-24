@@ -52,6 +52,17 @@ This chain uses the Trades job, quote and invoice stores. The Blueprint Table
 reads only these. The project desk, a tool in the Jobs room, still holds older job
 records people saved there; it says so, and nothing is moved without them.
 
+## Second pair: ConKay and the Lab
+
+| # | Step | Server action | Result |
+|---|---|---|---|
+| 1 | Test this design | `lab.test-plan-from-design {buildId}` | A step-by-step load test in the person's Lab protocols, from the design's own numbers. Asking again opens the same one. |
+| 2 | Do the test | `lab.protocol-run {id}`, `lab.protocol-run-step {runId, reading}` | The person takes and types every reading. |
+| 3 | Send it back | `lab.test-results-to-design {runId}` | Each reading is compared with ConKay's prediction and kept on the design. One that cannot be read is named, not dropped. |
+
+A person starts with "Test this in the Lab" in ConKay under Make. Signing a page
+and asking for a witness are on the ask-first list.
+
 ## Next connections
 
 | From | To | What moves |
@@ -60,7 +71,6 @@ records people saved there; it says so, and nothing is moved without them.
 | ConKay | Marketplace | A parts list to source, or a design to sell |
 | Trades | Accounting | A paid invoice |
 | Research | Docs, Writing | A source with its citation |
-| ConKay | Lab | A test plan, and the results back |
 | Home, DIY | ConKay, Trades | A measured project to design or have quoted |
 
 ## ConKay's redesign

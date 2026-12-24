@@ -65,6 +65,16 @@ export function createRun(db, { userId, surface, goal, chatSessionId = null, len
   }
 }
 
+export function remapRefs(v, idMap) {
+  if (Array.isArray(v)) return v.map((x) => remapRefs(x, idMap));
+  if (!v || typeof v !== "object") return v;
+  if (Object.keys(v).length === 1 && typeof v.$ref === "string") {
+    const [head, ...path] = v.$ref.split(".");
+    return { $ref: [idMap.get(head) || head, ...path].join(".") };
+  }
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remapRefs(x, idMap)]));
+}
+
 /** Insert steps for a plan version. Steps get seq 1..n in array order. Returns the stored steps. */
 export function insertSteps(db, runId, planVersion, steps) {
   try {
@@ -199,6 +209,12 @@ export function acquireLease(db, runId, owner, ttlSec = 90, now = nowSec()) {
     ).run(owner, now + ttlSec, runId, owner, now);
     return info.changes === 1;
   } catch { return false; }
+}
+// Unlike acquisition, a delayed heartbeat must never claim an unowned run.
+export function renewLease(db, runId, owner, ttlSec, now = nowSec()) {
+  return db.prepare(
+    "UPDATE cockpit_runs SET lease_until = ? WHERE id = ? AND lease_owner = ? AND lease_until >= ?",
+  ).run(now + ttlSec, runId, owner, now).changes === 1;
 }
 export function releaseLease(db, runId, owner) {
   try {

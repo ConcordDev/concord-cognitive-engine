@@ -621,6 +621,19 @@
         "typeof output === 'object'",
         "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
       ],
+      "macro_id": "environment.place-now",
+      "name": "place-now"
+    },
+    {
+      "_derived": true,
+      "domain": "environment",
+      "fuzz_cases": [],
+      "inputs": {},
+      "invariants": [
+        "output !== null && output !== undefined",
+        "typeof output === 'object'",
+        "(typeof output.ok === 'boolean') || (output !== null && typeof output === 'object')"
+      ],
       "macro_id": "environment.populationTrend",
       "name": "populationTrend"
     },
@@ -978,5 +991,5 @@
   ],
   "domain": "environment",
   "generatedBy": "scripts/contracts/derive-contracts.mjs",
-  "macroCount": 75
+  "macroCount": 76
 }

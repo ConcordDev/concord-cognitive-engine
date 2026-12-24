@@ -306,7 +306,7 @@ export function createMCPServer({
         domain,
         action,
         durationMs,
-        ok: result?.ok !== false,
+        ok: result != null && result.ok !== false,
       });
 
       // MCP tools/call response must have content array
@@ -322,10 +322,10 @@ export function createMCPServer({
           });
         }
       } else {
-        content.push({ type: "text", text: '{"ok": true}' });
+        content.push({ type: "text", text: '{"ok":false,"error":"empty_tool_result"}' });
       }
 
-      return { content, isError: false };
+      return { content, isError: result == null || result.ok === false };
     } catch (err) {
       logger.log("error", "mcp", `tools/call ${name} failed`, {
         error: err?.message || String(err),

@@ -155,6 +155,9 @@ export function persistToolCall(t) {
   const key = typeof t.key === "string" && t.key ? t.key : (t.params && typeof t.params.key === "string" ? t.params.key : "");
   return {
     tool: t.tool, ok: t.ok !== false,
+    ...(t.tool === "run_recipe" && t.receipt ? {
+      recipe: t.recipe, passed: t.passed, verified: t.verified, receiptDigest: t.receipt.digest,
+    } : {}),
     ...(Object.keys(params).length ? { params } : { params: {} }),
     ...(key ? { key: key.slice(0, 120) } : {}),
     ...(t.error ? { error: String(t.error).slice(0, 300) } : {}),

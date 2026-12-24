@@ -6,12 +6,12 @@
  *    and platform economy are the real economy ledger, so the chip is Real
  *    and the copy does not say Simulated.
  *  - /lenses/insurance hides the Reddit community panel unless
- *    NEXT_PUBLIC_COMMUNITY_REDDIT is on, and keeps the workbench tools
- *    behind one Tools menu.
+ *    NEXT_PUBLIC_COMMUNITY_REDDIT is on, and is one Policy Folder with no
+ *    quote comparison or agency tools.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, renderHook } from '@testing-library/react';
+import { render, screen, waitFor, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,6 +21,8 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
 }));
+
+vi.mock('next/font/google', () => { const f = () => ({ variable: 'f' }); return { Reddit_Sans: f, Cousine: f }; });
 
 vi.mock('next/link', () => ({
   default: ({ children, href, ...props }: { children: React.ReactNode; href: string; [key: string]: unknown }) =>
@@ -63,6 +65,7 @@ vi.mock('@/components/lens/LensShell', () => ({
   useLensId: () => 'insurance',
 }));
 
+import { lensRun } from '@/lib/api/client';
 import { DESTINATIONS, getDestinationForLens } from '@/lib/destinations';
 import { getAbsorbedLenses, getLensById, getParentCoreLens } from '@/lib/lens-registry';
 import { DestinationNav } from '@/components/common/DestinationNav';
@@ -70,6 +73,10 @@ import { CoreLensNav } from '@/components/common/CoreLensNav';
 import { useDepthBadge } from '@/hooks/useDepthBadge';
 import InsuranceLensPage from '@/app/lenses/insurance/page';
 
+const EMPTY_FOLDER = {
+  today: '2026-12-23', currency: null, policies: [], documents: [], missingDocuments: [], claims: [], reminders: [], renewals: [], nextRenewal: null, payments: [], beneficiaries: [], assets: [],
+  totals: { yearlyPremium: 0, policiesRunning: 0, policiesPriced: 0, paidThisYear: 0, belongings: 0, belongingsUncovered: 0 },
+};
 const read = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf8');
 
 function renderInsurance() {
@@ -142,20 +149,16 @@ describe('Finance group honesty — insurance', () => {
     vi.unstubAllEnvs();
   });
 
-  it('hides the Reddit community panel and keeps one Tools menu', async () => {
+  it('hides the Reddit community panel and is one folder, with no quotes or agency tools', async () => {
+    vi.mocked(lensRun).mockResolvedValue({ data: { ok: true, result: EMPTY_FOLDER } } as never);
     renderInsurance();
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Compare quotes' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Insurance rooms' })).toBeInTheDocument());
     expect(screen.queryByText('Community feed unavailable')).toBeNull();
     expect(screen.queryByText('Community discussion (Reddit)')).toBeNull();
     const urls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[0]));
     expect(urls.some((url) => url.includes('/api/community/reddit-listing') || url.includes('reddit.com'))).toBe(false);
     expect(errorSpy).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Compare quotes' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tools' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Loss ratio/ })).toBeNull();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
-    expect(screen.getAllByRole('menuitem').length).toBeGreaterThanOrEqual(11);
-    expect(screen.getByRole('menuitem', { name: /Loss ratio/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /quote|tools/i })).toBeNull();
+    expect(screen.queryByText(/loss ratio|commission|producer/i)).toBeNull();
   });
 });

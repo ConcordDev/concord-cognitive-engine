@@ -19,6 +19,12 @@ test("the whole sentence is not a place", async () => {
   assert.equal(r.reason, "slot_missing");
 });
 
+test("a plausible place absent from the sentence is not a slot", async () => {
+  const r = await ask({ tool: "extract_slots", args: { place: "Porto" } });
+  assert.equal(r.ok, false);
+  assert.equal(r.values.place, null);
+});
+
 test("null for a required slot fails", async () => {
   const r = await ask({ tool: "extract_slots", args: { place: null } });
   assert.equal(r.ok, false);

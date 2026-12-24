@@ -14,6 +14,13 @@ function makeDb() {
 }
 const wait = () => new Promise((r) => setTimeout(r, 80));
 
+test("completed calculations with failed design checks count as verification failures", async () => {
+  const db = makeDb();
+  recordToolOutcomeEvent(db, { userId: "u1", surface: "agent", call: { tool: "run_recipe" }, result: { ok: true, passed: false } });
+  await wait();
+  assert.deepEqual(failureCounts(db, { userId: "u1", sinceSec: 0 }).byClass, { verify_failed: 1 });
+});
+
 test("a failed call writes error:<class>|<surface>", async () => {
   delete process.env.CONCORD_COCKPIT_TELEMETRY;
   const db = makeDb();
