@@ -1,6 +1,7 @@
 // server/domains/trades.js
 // Domain actions for trades/contracting: estimates, inspections, materials costs.
 
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { assertPayable } from "../lib/money-guards.js";
 import { finiteOrNull, boundedNum, moneyOrNull, badNumber } from "../lib/finite-input.js";
@@ -536,6 +537,7 @@ export default function registerTradesActions(registerLensAction) {
       notes: "",
       createdAt: nowIsoTrades(),
       updatedAt: nowIsoTrades(),
+      ...sourceOf(params.source),
     };
     seq.job++;
     if (!s.jobs.has(userId)) s.jobs.set(userId, new Map());
@@ -1398,6 +1400,24 @@ export default function registerTradesActions(registerLensAction) {
     return { ok: true, result: { job } };
   });
 
+  /**
+   * schedule-clear
+   * input: { jobId: string, scheduledFor?: string }
+   * Takes the job off the schedule, or puts back the time it had before.
+   */
+  registerLensAction("trades", "schedule-clear", (ctx, _a, params = {}) => {
+    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const job = s.jobs.get(tradesActor(ctx))?.get(String(params.jobId || ""));
+    if (!job) return { ok: false, error: "job not found" };
+    const was = params.scheduledFor ? String(params.scheduledFor) : null;
+    if (was && (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?/.test(was) || was.length > 30 || Number.isNaN(Date.parse(was)))) return { ok: false, error: "scheduledFor must be a date" };
+    job.scheduledFor = was;
+    if (was?.length > 12) job.scheduledSlot = Number(was.slice(11, 13)); else delete job.scheduledSlot;
+    job.updatedAt = nowIsoTrades();
+    saveTradesState();
+    return { ok: true, result: { job } };
+  });
+
   registerLensAction("trades", "schedule-week", (ctx, _a, params = {}) => {
   try {
     const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -1487,6 +1507,31 @@ export default function registerTradesActions(registerLensAction) {
     return { ok: true, result: { invoice } };
     } catch (e) { return handlerFailure(e); }
 });
+
+  /**
+   * invoice-withdraw
+   * input: { id: string }
+   * Takes back an invoice nobody has paid. Its number is not used again, and the job can be billed again.
+   */
+  registerLensAction("trades", "invoice-withdraw", (ctx, _a, params = {}) => {
+    const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };
+    const userId = tradesActor(ctx);
+    const list = ensureTrBucket(s, "invoices", userId), at = list.findIndex((i) => i.id === String(params.id || ""));
+    if (at < 0) return { ok: false, error: "invoice not found" };
+    const invoice = list[at];
+    if (invoice.amountPaid > 0 || invoice.status === "paid") return { ok: false, error: "invoice_paid", message: `${invoice.number} has a payment on it, so it stays on the record.` };
+    const inBooks = globalThis._concordSTATE?.accountingLens?.invoices?.get?.(userId)?.some((b) => b.source?.id === invoice.id && b.status !== "void");
+    if (inBooks) return { ok: false, error: "in_books", message: `${invoice.number} is in your books. Take it out of the books first.` };
+    list.splice(at, 1);
+    const job = s.jobs.get(userId)?.get(invoice.jobId);
+    if (job) {
+      if (job.invoiceId === invoice.id) delete job.invoiceId;
+      if (job.status === "invoiced") job.status = "completed";
+      job.updatedAt = nowIsoTrades();
+    }
+    saveTradesState();
+    return { ok: true, result: { withdrawn: invoice.id, number: invoice.number } };
+  });
 
   registerLensAction("trades", "invoices-record-payment", (ctx, _a, params = {}) => {
     const s = getTradesState(); if (!s) return { ok: false, error: "STATE unavailable" };

@@ -7,10 +7,10 @@
  * A TRELLIS mesh with no requested size stays unitless.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Boxes, ChevronDown, ChevronUp, Crosshair, Eye, EyeOff } from 'lucide-react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bounds, ContactShadows, Edges, Environment, Grid, Html, Lightformer, Line, OrbitControls, type EdgesRef } from '@react-three/drei';
+import { Bounds, ContactShadows, Edges, Environment, Grid, Lightformer, Line, OrbitControls, type EdgesRef } from '@react-three/drei';
 import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshStandardMaterial, Plane, Raycaster, Vector2, Vector3, type Group, type Material, type MeshBasicMaterial, PerspectiveCamera } from 'three';
 import { boundsOf, dimensionCallouts, revealProgress, type Bounds3, type DimensionCallout } from '@/lib/mesh/dimension-callouts';
 import { dimensionLabel, displayScale, gridStep, isUnitless, scaleBarLength, spanMm, type MeshSize } from '@/lib/mesh/scale-readout';
@@ -154,8 +154,18 @@ function StudioStage({ bounds, span }: { bounds: Bounds3 | null; span: number })
   );
 }
 
-/** CAD-style dimension lines with extension lines and a millimetre label on each. */
-function DimensionLines({ callouts }: { callouts: DimensionCallout[] }) {
+/** CAD-style dimension lines with extension lines, and the frame-by-frame place of each one's label. */
+function DimensionLines({ callouts, labels }: { callouts: DimensionCallout[]; labels: RefObject<HTMLDivElement> }) {
+  const at = useMemo(() => new Vector3(), []);
+  useFrame(({ camera, size }) => {
+    callouts.forEach((d, i) => {
+      const el = labels.current?.children[i] as HTMLElement | undefined;
+      if (!el) return;
+      at.set(...d.labelAt).project(camera);
+      el.style.opacity = at.z > -1 && at.z < 1 ? '1' : '0';
+      el.style.transform = `translate(${((at.x + 1) / 2) * size.width}px, ${((1 - at.y) / 2) * size.height}px) translate(-50%, -50%)`;
+    });
+  });
   return (
     <group>
       {callouts.map((d) => (
@@ -163,14 +173,26 @@ function DimensionLines({ callouts }: { callouts: DimensionCallout[] }) {
           <Line points={[d.from, d.to]} color="#fbbf24" lineWidth={1.25} />
           <Line points={d.extFrom} color="#fbbf24" lineWidth={0.75} transparent opacity={0.6} />
           <Line points={d.extTo} color="#fbbf24" lineWidth={0.75} transparent opacity={0.6} />
-          <Html position={d.labelAt} center zIndexRange={[5, 0]}>
-            <span data-testid={`mesh-dim-${d.axis}`} className="pointer-events-none whitespace-nowrap rounded bg-black/70 px-1 py-px font-mono text-[10px] tabular-nums text-amber-200 ring-1 ring-amber-300/40">
-              {d.label}
-            </span>
-          </Html>
         </group>
       ))}
     </group>
+  );
+}
+
+/**
+ * The labels themselves: plain elements over the canvas. drei's Html gives each its own React root and takes it
+ * down in the middle of React's commit, which threw every time someone left the page with a model on it.
+ */
+function DimensionLabels({ callouts, labels }: { callouts: DimensionCallout[]; labels: RefObject<HTMLDivElement> }) {
+  return (
+    <div ref={labels} className="pointer-events-none absolute inset-0 z-[5] overflow-hidden">
+      {callouts.map((d) => (
+        <span key={d.axis} data-testid={`mesh-dim-${d.axis}`} style={{ opacity: 0 }}
+          className="absolute left-0 top-0 whitespace-nowrap rounded bg-black/70 px-1 py-px font-mono text-[10px] tabular-nums text-amber-200 ring-1 ring-amber-300/40">
+          {d.label}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -355,6 +377,7 @@ export default function MeshArtifactView({
   const [isolated, setIsolated] = useState<string | null>(null);
   const [partsOpen, setPartsOpen] = useState(true);
   const [dimsOn, setDimsOn] = useState(startWithDims);
+  const dimLabels = useRef<HTMLDivElement>(null);
   const [explode, setExplode] = useState(0);
   // A rebuilt model starts clean: section/measure/hidden state from the
   // previous model must not hide or annotate the new one (audit step 7/8).
@@ -417,6 +440,7 @@ export default function MeshArtifactView({
           This 3D model could not be loaded.
         </div>
       ) : (
+        <>
         <Canvas
           key={`${modelKey}-${view}-${scene ? 'glb' : 'inline'}`}
           onPointerMissed={onPickPart && !measuring ? () => onPickPart(null) : undefined}
@@ -469,10 +493,12 @@ export default function MeshArtifactView({
               })
             ) : showPositions && shownIndices.length >= 3 ? <Part positions={positions!} indices={shownIndices} color={color} scale={scale} clip={planes} /> : scene ? <primitive object={scene} /> : null}
           </Bounds>
-          {dimsOn && !bare && callouts.length ? <DimensionLines callouts={callouts} /> : null}
+          {dimsOn && !bare && callouts.length ? <DimensionLines callouts={callouts} labels={dimLabels} /> : null}
           {drawnBounds && view === 'orbit' ? <FillFrame bounds={drawnBounds} fill={bare ? 0.92 : dimsOn && callouts.length ? 0.74 : 0.84} /> : null}
           <OrbitControls key={`${modelKey}-${view}`} makeDefault enableDamping enableRotate={view === 'orbit'} target={fit.target} />
         </Canvas>
+        {dimsOn && !bare && callouts.length ? <DimensionLabels callouts={callouts} labels={dimLabels} /> : null}
+        </>
       )}
       {bare ? null : <Readout mesh={size} massText={massLabel(engineering) || ''} stepNote={partStatus ? null : STEP_EXPORT.note} />}
       <div className={`${bare ? 'hidden' : 'flex'} pointer-events-auto absolute inset-x-0 top-0 z-10 items-center gap-1 overflow-x-auto border-b border-white/10 bg-black/50 px-2 py-1 text-[11px] backdrop-blur-sm [scrollbar-width:none]`}>

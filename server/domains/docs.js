@@ -1,3 +1,4 @@
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { checkNumber } from "../lib/bounds.js";
 
@@ -645,6 +646,7 @@ export default function registerDocsActions(registerLensAction) {
       blocks: [],
       createdAt: dcNow(),
       updatedAt: dcNow(),
+      ...sourceOf(params.source),
     };
     pages.push(page);
     saveDocs();

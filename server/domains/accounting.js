@@ -1,6 +1,7 @@
 // server/domains/accounting.js
 // Domain actions for accounting: trial balance, P&L, invoice aging, budget variance, rent roll.
 
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { requireOwner } from "../lib/lens-authz.js";
 import { getErApiLatest, ERAPI_ATTRIBUTION, ERAPI_ATTRIBUTION_URL } from "../lib/market-feed-sources.js";
@@ -1381,7 +1382,7 @@ function seedDefaultCoA(userId, s) {
     const lockErr = dbPeriodLockError(s, userId, issuedAt);
     if (lockErr) return { ok: false, error: lockErr };
     const { invoice, je } = issueInvoice(s, userId, {
-      customerId: params.customerId ? String(params.customerId) : null, customerName, issuedAt, dueAt, money, notes: String(params.notes || "").slice(0, 1000),
+      customerId: params.customerId ? String(params.customerId) : null, customerName, issuedAt, dueAt, money, notes: String(params.notes || "").slice(0, 1000), ...sourceOf(params.source),
     });
     saveAccountingState();
     return { ok: true, result: { invoice, journalEntry: je } };
@@ -1865,6 +1866,7 @@ function seedDefaultCoA(userId, s) {
       paidAt: null,
       jeEntryId: null, // will hold the AP-side JE id if we post a bill JE
       payJeEntryId: null,
+      ...sourceOf(params.source),
     };
     seq.bill++;
     ensureList(s.bills, userId).push(bill);
@@ -2864,6 +2866,7 @@ Output the single best account code:`;
       memo,
       receiptUrl: String(params.receiptUrl || ""),
       createdAt: nowIso(),
+      ...sourceOf(params.source),
     };
     seq.exp++;
     ensureList(s.expenses, userId).push(exp);

@@ -6,6 +6,8 @@
 // Google Calendar via the SSRF-guarded connector client (honoring the account's
 // pull/push/two-way direction). The legacy ICS pull (`accounts-sync`) stays.
 
+import { sourceOf } from "../lib/handoff/source.js";
+import { brokenRule } from "../lib/handoff/rules.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { writeGoogleCalendarEvent, readGoogleCalendarEvents } from "../lib/connector-client.js";
@@ -881,6 +883,12 @@ export default function registerCalendarActions(registerLensAction) {
     return null;
   }
 
+  /** An agent can't book over what the person ruled out. The person can. */
+  function overRule(ctx, userId, when) {
+    const rule = ctx?.actor?.via === "agent" ? brokenRule(userId, when) : null;
+    return rule ? { ok: false, error: "house_rule", message: `Their house rule says "${rule}". Pick another time, or ask them to book it themselves.` } : null;
+  }
+
   registerLensAction("calendar", "events-create", (ctx, _a, params = {}) => {
   try {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -894,6 +902,8 @@ export default function registerCalendarActions(registerLensAction) {
     if (!end || isNaN(new Date(end).getTime())) end = new Date(new Date(start).getTime() + 3_600_000).toISOString();
     const rangeError = invalidEventRange(start, end, Boolean(params.allDay));
     if (rangeError) return { ok: false, error: rangeError };
+    const against = overRule(ctx, userId, { start, end, allDay: Boolean(params.allDay), tz: isValidZoneName(params.tz) ? params.tz : null });
+    if (against) return against;
     let calendarId = String(params.calendarId || "");
     let targetOwnerId = userId;
     if (!calendars.find(c => c.id === calendarId)) {
@@ -927,6 +937,7 @@ export default function registerCalendarActions(registerLensAction) {
       attendees: Array.isArray(params.attendees) ? params.attendees.map(String) : [],
       conferenceLink: String(params.conferenceLink || ""),
       createdAt: isoCal(),
+      ...sourceOf(params.source),
     };
     seq.evt++;
     if (targetOwnerId !== userId) event.createdBy = userId;
@@ -965,6 +976,8 @@ export default function registerCalendarActions(registerLensAction) {
     const list = found ? found.list : listCal(s.events, userId);
     const e = found ? found.event : null;
     if (!e || e.deletedAt) return { ok: false, error: "event not found" };
+    const against = (params.start || params.end) && overRule(ctx, userId, { start: params.start || e.start, end: params.end || e.end, allDay: params.allDay ?? e.allDay, tz: params.tz || e.tz });
+    if (against) return against;
     const scope = params.scope === "this" || params.scope === "following" ? params.scope : "all";
     if (scope !== "all" && e.recurrence) {
       const key = params.occurrenceKey ? new Date(params.occurrenceKey) : null;
@@ -2451,16 +2464,17 @@ export default function registerCalendarActions(registerLensAction) {
   // from the materialization branch of reminders-due, which the
   // firedKeys guard runs exactly once per (event, occurrence,
   // offset) — re-polls can never duplicate a bell entry.
-  function notifyReminderBell(userId, note) {
+  function notifyReminderBell(userId, note, tz) {
     try {
       const STATE = globalThis._concordSTATE;
       if (!STATE || !userId) return;
+      const at = new Date(note.occurrenceStart).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(isValidZoneName(tz) ? { timeZone: tz } : { timeZone: "UTC", timeZoneName: "short" }) });
       createNotification(STATE, {
         userId,
         type: "reminder",
         content: note.missed
-          ? `Missed reminder: "${note.eventTitle}" started at ${note.occurrenceStart} (its ${note.offsetMin}-minute reminder).`
-          : `Reminder: "${note.eventTitle}" starts at ${note.occurrenceStart} (${note.offsetMin} min before).`,
+          ? `Missed reminder: "${note.eventTitle}" started ${at} (its ${note.offsetMin}-minute reminder).`
+          : `Reminder: "${note.eventTitle}" starts ${at} (${note.offsetMin} min before).`,
       });
     } catch (_e) { /* best effort — never break reminders over the bell */ }
   }
@@ -2506,7 +2520,7 @@ export default function registerCalendarActions(registerLensAction) {
               snoozedUntil: null,
             };
             queue.push(note);
-            notifyReminderBell(userId, note);
+            notifyReminderBell(userId, note, e.tz || e.recurrence?.tz);
             firedKeys.add(key);
             firedNow++;
           } else if (lookAheadMin > 0 && fireAt > now && fireAt <= now + lookAheadMin * 60_000) {

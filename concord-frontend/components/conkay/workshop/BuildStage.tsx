@@ -12,6 +12,7 @@ import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Eye, EyeOff, Hammer, Loader2, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ThreadLine } from '@/components/threads/ThreadLine';
 import { DISPLAY_LABELS, VIEW_LABELS, utilizationColor, type DisplayMode, type ViewPreset } from '@/lib/conkay/beam-view';
 import { DEMO_SIGNUP_HREF } from '@/lib/conkay/demo-api';
 import { isBuildReport } from '@/lib/conkay/build-report';
@@ -143,6 +144,7 @@ export function BuildStage({ c, t, phone, tight = false, onPickPart, onDimFocus 
   const pick = (id: string | null) => { c.setSelectedPart(id); if (id) onPickPart(); };
   return (
     <section aria-label="Study viewport" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {report && c.build?.buildId && !c.guest ? <ThreadLine on={`conkay.design:${c.build.buildId}`} stamp={report.headline} /> : null}
       <div className="ws-table relative min-h-[180px] flex-1 overflow-hidden">
         <div className={cn('absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 px-3 py-2', tight && 'hidden')}>
           <div className="flex min-w-0 items-center gap-2">

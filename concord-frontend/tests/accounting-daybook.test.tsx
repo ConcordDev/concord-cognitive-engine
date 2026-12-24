@@ -1,6 +1,7 @@
 /** The Day Book against its real server actions: what a person presses is what the book holds. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from './render-with-queries';
 
 type Handler = (ctx: unknown, artifact: unknown, params: unknown) => unknown;
 const actions = vi.hoisted(() => new Map<string, unknown>());
@@ -107,6 +108,17 @@ describe('Accounting Day Book', () => {
     press('Credit'); fill(/^Amount, or blank/, '120'); press('Credit customer');
     await said(/Credit note for/);
     expect((await call('balance-sheet-compute')).balanced).toBe(true);
+  });
+
+  it('opens the bill a link names, with the way to send it on', async () => {
+    const { bill } = await call('bills-create', { vendorName: 'City Power', total: 80, expenseAccountId: 'acct_6200' });
+    await call('bills-create', { vendorName: 'Northside', total: 40, expenseAccountId: 'acct_6000' });
+    render(<DayBook room="owed" bill={bill.id} onRoomChange={vi.fn()} onWorkbench={vi.fn()} />);
+    const send = await screen.findByRole('button', { name: `Send ${bill.number} to another app` });
+    expect(send).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('button', { name: /^Send .* to another app$/ }).map((b) => b.getAttribute('aria-expanded')).sort()).toEqual(['false', 'true']);
+    fireEvent.click(send);
+    expect(send).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('writes down a bill from a new supplier, pays it, and removing it undoes both', async () => {

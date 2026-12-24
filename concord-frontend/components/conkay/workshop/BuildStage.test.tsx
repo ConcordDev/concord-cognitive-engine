@@ -1,7 +1,8 @@
 /// <reference types="@testing-library/jest-dom/vitest" />
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { render } from '@/tests/render-with-queries';
 
 vi.mock('next/dynamic', () => ({ default: () => () => <div data-testid="model" /> }));
 vi.mock('@/lib/api/client', () => ({ lensRun: vi.fn(), api: { get: vi.fn(), post: vi.fn() } }));
