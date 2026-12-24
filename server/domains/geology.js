@@ -112,19 +112,21 @@ export default function registerGeologyActions(registerLensAction) {
     const rockType = texture.includes("crystal") || texture.includes("foliat") ? "metamorphic" : texture.includes("vesicul") || texture.includes("porphyr") ? "igneous" : texture.includes("clastic") || texture.includes("fossil") ? "sedimentary" : "unclassified";
     return { ok: true, result: { specimen: data.name || artifact.title, rockType, mohsHardness: hardness, luster, color, texture, durability: hardness >= 7 ? "highly-durable" : hardness >= 5 ? "moderate" : "soft", commonUses: hardness >= 7 ? ["construction", "countertops", "monuments"] : hardness >= 4 ? ["building stone", "crushed aggregate"] : ["carving", "talc", "filler"] } };
   });
-  registerLensAction("geology", "seismicRisk", (ctx, artifact, _params) => {
-    const data = artifact.data || {};
-    // Coordinates clamp to the real lat/lon envelope; a poisoned Infinity/NaN
-    // falls back to the default site rather than leaking null into `location`.
-    const lat = Math.max(-90, Math.min(90, fin(data.latitude, 37)));
-    const lon = Math.max(-180, Math.min(180, fin(data.longitude, -122)));
-    const soilType = (data.soilType || "rock").toLowerCase();
-    const buildingCode = data.buildingCode || "IBC 2021";
+  registerLensAction("geology", "seismicRisk", (ctx, artifact, params = {}) => {
+    const data = { ...(artifact?.data || {}), ...(params || {}) };
+    // Hazard information only — never design/retrofit/insurance advice.
+    // Coordinates must be user-entered; no default site is invented.
+    const latRaw = data.latitude ?? data.lat, lonRaw = data.longitude ?? data.lon ?? data.lng;
+    const lat = Number(latRaw), lon = Number(lonRaw);
+    if (latRaw == null || latRaw === "" || lonRaw == null || lonRaw === "" || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+      return { ok: true, result: { status: "NOT_COMPUTED", missing: ["latitude", "longitude"], message: "Enter the site latitude and longitude you measured or chose — no default location is assumed.", disclaimer: "Hazard information for learning only, not engineering design. Use USGS/ASCE sources and a licensed professional for design decisions." } };
+    }
+    const soilType = String(data.soilType || "rock").toLowerCase();
     const amplificationFactors = { rock: 1.0, "stiff-soil": 1.2, "soft-soil": 1.6, "very-soft": 2.0, sand: 1.4, clay: 1.5 };
     const amp = amplificationFactors[soilType] || 1.0;
     const baseRisk = Math.abs(lat - 37) < 5 && Math.abs(lon + 122) < 5 ? 0.8 : Math.abs(lat - 35) < 10 ? 0.4 : 0.15;
     const adjustedRisk = Math.min(1, baseRisk * amp);
-    return { ok: true, result: { location: { lat, lon }, soilType, amplificationFactor: amp, baseSeismicRisk: Math.round(baseRisk * 100), adjustedRisk: Math.round(adjustedRisk * 100), riskLevel: adjustedRisk > 0.6 ? "high" : adjustedRisk > 0.3 ? "moderate" : "low", buildingCode, recommendations: adjustedRisk > 0.5 ? ["Seismic retrofit required", "Foundation isolation recommended", "Earthquake insurance essential"] : ["Standard building codes sufficient"] } };
+    return { ok: true, result: { location: { lat, lon }, soilType, amplificationFactor: amp, baseSeismicRisk: Math.round(baseRisk * 100), adjustedRisk: Math.round(adjustedRisk * 100), screeningIndex: Math.round(adjustedRisk * 100), riskLevel: adjustedRisk > 0.6 ? "high" : adjustedRisk > 0.3 ? "moderate" : "low", basis: "Coarse screening index from a fixed soil-amplification table and distance heuristic — not a site hazard assessment. Live USGS design values (usgs-seismic-hazard) are the sourced figures.", disclaimer: "Hazard information for learning only, not engineering design. No retrofit, foundation, or insurance recommendation is made here; consult USGS/ASCE sources and a licensed professional.", source: "soil amplification table (screening) + USGS for design values" } };
   });
   registerLensAction("geology", "mineralId", (ctx, artifact, _params) => {
     const data = artifact.data || {};

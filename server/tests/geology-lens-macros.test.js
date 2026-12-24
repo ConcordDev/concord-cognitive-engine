@@ -132,24 +132,23 @@ describe("geology.seismicRisk — amplification, risk level + coordinate clamp",
     // base 0.8 × 1.6 = 1.28 → clamped to 1.0 (100%).
     assert.equal(r.result.adjustedRisk, 100);
     assert.equal(r.result.riskLevel, "high");
-    assert.ok(Array.isArray(r.result.recommendations) && r.result.recommendations.length >= 3);
+    assert.equal(r.result.recommendations, undefined); // hazard info only, no advice (Earth dossier blocker 2)
+    assert.match(r.result.disclaimer, /not engineering design/i);
     assertNoNonFinite(r.result);
   });
 
-  it("rock site far from a fault → low risk, standard codes", () => {
+  it("rock site far from a fault → low screening index, still no advice", () => {
     const r = call("seismicRisk", ctxA, { latitude: 5, longitude: 5, soilType: "rock" });
     assert.equal(r.result.amplificationFactor, 1.0);
     assert.equal(r.result.riskLevel, "low");
-    assert.deepEqual(r.result.recommendations, ["Standard building codes sufficient"]);
+    assert.equal(r.result.recommendations, undefined);
   });
 
-  it("fail-CLOSED: poisoned Infinity/NaN coords fall back + clamp; location never leaks null", () => {
+  it("fail-CLOSED: poisoned Infinity/NaN coords are NOT_COMPUTED — no invented default site", () => {
     const r = call("seismicRisk", ctxA, { latitude: Infinity, longitude: "NaN", soilType: "rock" });
     assert.equal(r.ok, true);
-    assert.ok(Number.isFinite(r.result.location.lat));
-    assert.ok(Number.isFinite(r.result.location.lon));
-    assert.ok(r.result.location.lat >= -90 && r.result.location.lat <= 90);
-    assert.ok(r.result.location.lon >= -180 && r.result.location.lon <= 180);
+    assert.equal(r.result.status, "NOT_COMPUTED");
+    assert.equal(r.result.location, undefined);
     assertNoNonFinite(r.result);
   });
 });
