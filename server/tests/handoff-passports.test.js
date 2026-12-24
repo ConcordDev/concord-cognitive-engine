@@ -216,7 +216,8 @@ describe("Send to…", () => {
   it("belongs to one person, and survives a restart", async () => {
     const { must, as, ref } = await desk(), ben = as("ben");
     const page = await must("handoff.confirm", { ref: ref("lab.page"), step: "to-page", input: {} });
-    for (const kind of Object.keys(KINDS)) for (const [name, params] of [["thread", {}], ["card", {}], ["preview", { step: "to-task" }], ["run", { step: "to-task", input: { projectName: "Mine" } }], ["confirm", { step: "to-page" }]]) {
+    const tries = [["thread", {}], ["card", {}], ["preview", { step: "to-task" }], ["run", { step: "to-task", input: { projectName: "Mine" } }], ["confirm", { step: "to-page" }]];
+    for (const [kind, [name, params]] of Object.keys(KINDS).flatMap((k) => tries.map((t) => [k, t]))) {
       const r = await ben(`handoff.${name}`, { ref: ref(kind), ...params });
       assert.equal(r.ok, false, `${kind} ${name} for someone else: ${JSON.stringify(r)}`);
     }

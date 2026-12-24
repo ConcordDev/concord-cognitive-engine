@@ -69,22 +69,40 @@ A record made in one app can become the next record in another. Joined records m
 **thread**, and it is drawn as one glowing line in the bar above every app (a slim strip
 inside a dialog that covers that bar, and "Work in motion" on Home).
 
-- **Records** (`server/lib/handoff/records.js`): each kind says how to find it, what it
-  came from and what was made from it. The links live on the records themselves, so a
-  thread is read, never stored. This is also where two records that disagree are caught.
-- **Steps** (`server/lib/handoff/steps.js`): each says when it fits, what stops it, what
-  it will do, how to do it and how to undo it. It works only through the apps' own
-  actions, so their rules still hold.
+- **A passport per app** (`server/lib/handoff/passports.js`): each kind of record is
+  described once. What it's called, what it came from, what a thread shows, and the few
+  things another app can use: a day that matters, its words, what it cost. The links live
+  on the records themselves, so a thread is read, never stored.
+- **Ways in** (`server/lib/handoff/takers.js`): each app says once what it can take in.
+  One entry works for every other app's records, so nobody writes "policy to calendar"
+  and "task to calendar" twice.
+- **Steps of their own** (`server/lib/handoff/steps.js`): where two apps need more than
+  that, such as a design's parts on a quote. These replace the general way in.
+- **The thread** (`server/lib/handoff/records.js`): the records joined up, and where two
+  of them stop agreeing.
 - **One way to run them** (`server/lib/handoff/engine.js`, `server/domains/handoff.js`):
   the button and a person's agent call the same action. It says what will happen first,
   asks when money or a customer's answer is involved, reads the record back before
-  reporting it done, and keeps the way back open for a week.
-- **To connect another app:** add its record kind and its steps, then put
-  `<ThreadLine on="app.kind:id" />` on the page that shows the record.
+  reporting it done, and keeps the way back open for a week. It won't undo over work
+  the person has put in since.
+- **House rules** (`server/lib/handoff/rules.js`): days and hours a person keeps free, in
+  their own words. The Calendar itself refuses an agent that books over one. The person
+  is told and can still go ahead. A rule that can't be checked is turned down, not kept.
+- **A word about unfinished work** (`server/lib/handoff/nudge.js`): records that stopped
+  matching, a job whose day has gone by, finished work nobody billed. Once a week for
+  each at most, within the reach-out limits, and never after a talk that went badly.
 
-Built: ConKay design → quote → job → calendar booking → invoice → books → payment
-recorded. "Finish this job" does the last few together. Nothing here sends a message,
-takes a payment or moves money. Pinned by `server/tests/handoff-threads.test.js` and
+**To connect another app:** give each kind of record an entry in `passports.js` and its
+name in `APP_NAMES`, keep `...sourceOf(params.source)` on what its create action saves,
+add a way in to `takers.js` if it can take something, and put
+`<WorkThread on="app.kind:id" within="app" />` on the page that shows the record.
+`server/tests/handoff-passports.test.js` then tries it with every other app.
+
+Built: nine apps (ConKay, Trades, Calendar, Accounting, Projects, Docs, Lab, Research,
+Insurance), and in full the line from a ConKay design to its quote, job, booking,
+invoice, books and recorded payment. "Finish this job" does the last few together.
+ConKay sends designs out and takes nothing in yet. Nothing here sends a message, takes a
+payment or moves money. Also pinned by `server/tests/handoff-threads.test.js` and
 `concord-frontend/tests/threads.test.tsx`.
 
 ## Next connections
@@ -93,8 +111,8 @@ takes a payment or moves money. Pinned by `server/tests/handoff-threads.test.js`
 |---|---|---|
 | ConKay | Marketplace | A parts list to source, or a design to sell |
 | Trades | Trades materials page, Marketplace | A job's materials as a list to buy. Needs that page first: the only shopping list today is with the groceries in Home |
-| Lab | The thread line | A design's load test and its readings, shown on the same line as the quote and job |
-| Research | Docs, Writing | A source with its citation |
+| Research, Docs | ConKay | A written idea to design from |
+| Research | Writing | A source with its citation |
 | Home, DIY | ConKay, Trades | A measured project to design or have quoted |
 
 ## ConKay's redesign

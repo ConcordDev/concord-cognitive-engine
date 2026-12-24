@@ -9,7 +9,7 @@
  * database (table) views and per-page share/permission controls.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText, Plus, Loader2, Search,
   History, MessageSquare, Share2, Table2, Sparkles, Link2, Users,
@@ -134,7 +134,8 @@ export function DocsWorkspace() {
   }, []);
   useEffect(() => { void refreshTree(); }, [refreshTree]);
 
-  useEffect(() => {
+  // Before paint, so Publish never sees a page behind the one on screen.
+  useLayoutEffect(() => {
     setDocsWorkspaceSnapshot({ pages, active });
   }, [pages, active]);
 
@@ -373,7 +374,7 @@ export function DocsWorkspace() {
   return (
     <div>
       <DeleteReceiptToast />
-      <WorkThread on={active ? `docs.page:${active.id}` : null} within="docs" stamp={active?.updatedAt} />
+      <WorkThread on={active ? `docs.page:${active.id}` : null} within="docs" stamp={active ? `${active.title}${active.blocks.length}` : undefined} />
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <FileText className="w-4 h-4 text-zinc-300" />
         <h3 className="text-sm font-bold text-zinc-100">Docs Workspace</h3>
