@@ -56,14 +56,34 @@ export function Remove({ what, onYes, busy, label = 'Remove' }: { what: string; 
 
 const METALS = ['silver', 'copper', 'steel', 'bronze', 'rose', 'nickel'];
 const metal = (id: string) => (id === 'bitcoin' ? 'gold' : id === 'ethereum' ? 'silver' : METALS[[...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % METALS.length]);
-/** A struck coin: its letters on the face, its share of the cabinet on the back. */
-export function Coin({ id, ticker, share, turned, size }: { id: string; ticker: string; share?: number | null; turned?: boolean; size: number }) {
+/** A struck coin: its letters on the face, its share of the cabinet on the back. `hero` leans with the lamp; `landed` drops in once the server has it. */
+export function Coin({ id, ticker, share, turned, size, hero, landed }: { id: string; ticker: string; share?: number | null; turned?: boolean; size: number; hero?: boolean; landed?: boolean }) {
   return (
-    <span className={css.coin} data-metal={metal(id)} data-turned={turned || undefined} style={{ '--size': `${size}px`, '--letters': Math.max(3, ticker.length) } as CSSProperties} aria-hidden="true">
-      <span className={css.face}><b>{ticker.slice(0, 6)}</b></span>
-      <span className={css.face} data-back="true"><b>{share == null ? '?' : `${Math.round(share)}%`}</b></span>
+    <span className={css.coin} data-metal={metal(id)} data-turned={turned || undefined} data-hero={hero || undefined} data-landed={landed || undefined} style={{ '--size': `${size}px`, '--letters': Math.max(3, ticker.length) } as CSSProperties} aria-hidden="true">
+      <span className={css.disc}>
+        {size >= 60 && [-2, -1, 0, 1, 2].map((z) => <i key={z} style={{ '--z': z } as CSSProperties} />)}
+        <span className={css.face}><b>{ticker.slice(0, 6)}</b></span>
+        <span className={css.face} data-back="true"><b>{share == null ? '?' : `${Math.round(share)}%`}</b></span>
+      </span>
     </span>
   );
+}
+
+/** The lamp over the cabinet leans toward the pointer, and every coin catches it. */
+export function useLamp() {
+  const room = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    const move = (e: PointerEvent) => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
+      const el = room.current; if (!el) return;
+      const lean = (v: number, whole: number) => Math.max(-1, Math.min(1, (v / whole - 0.5) * 2)).toFixed(3);
+      el.style.setProperty('--lx', lean(e.clientX, window.innerWidth)); el.style.setProperty('--ly', lean(e.clientY, window.innerHeight));
+    }); };
+    window.addEventListener('pointermove', move, { passive: true });
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('pointermove', move); };
+  }, []);
+  return room;
 }
 
 export interface Pick { id: string; ticker: string; name: string; priceUsd?: number }

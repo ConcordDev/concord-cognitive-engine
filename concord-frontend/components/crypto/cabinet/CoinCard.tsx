@@ -38,7 +38,7 @@ export default function CoinCard({ w, act, busy, go, held, onBack }: RoomProps &
     <article className={css.card} aria-label={held.name}>
       <button type="button" className={css.back} onClick={onBack}>Back to the cabinet</button>
       <header>
-        <Coin id={held.id} ticker={held.ticker} share={held.share} size={76} />
+        <Coin id={held.id} ticker={held.ticker} share={held.share} size={108} hero />
         <div><h2>{held.name}</h2><p>{p ? <>{usd(p.usd)} each{p.change24h !== null && <> <span data-trend={trend(p.change24h)}>{pct(p.change24h)} today</span></>}</> : 'No price yet'}</p></div>
       </header>
       <dl className={css.figures}>
