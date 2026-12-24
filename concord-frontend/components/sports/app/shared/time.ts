@@ -15,6 +15,18 @@ export const boardDay = (day: string) =>
 export const calendarDate = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
 
+/** ESPN dates a tournament by its days in the eastern US. */
+const eastern = (iso: string, o: Intl.DateTimeFormatOptions) => new Date(iso).toLocaleDateString(undefined, { timeZone: 'America/New_York', ...o });
+/** "Apr 9 – 12, 2026", or "Jun 29 – Jul 12, 2026". */
+export function dateRange(start: string, end: string): string {
+  const at = (o: Intl.DateTimeFormatOptions) => [eastern(start, o), eastern(end, o)];
+  const [a, b] = at({ month: 'short', day: 'numeric' }), [m, n] = at({ month: 'short' });
+  const year = eastern(end, { year: 'numeric' });
+  if (a === b) return `${a}, ${year}`;
+  return `${a} – ${m === n ? eastern(end, { day: 'numeric' }) : b}, ${year}`;
+}
+export const monthOf = (iso: string) => eastern(iso, { month: 'long', year: 'numeric' });
+
 export function todayLocal(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
