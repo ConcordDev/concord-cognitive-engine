@@ -22,12 +22,12 @@ export const ROOMS: [Room, string][] = [['cover', 'Cover'], ['policies', 'Polici
 const PAGES = { cover: CoverPage, policies: PoliciesPage, claims: ClaimsPage, documents: DocumentsPage, belongings: BelongingsPage, renewals: RenewalsPage };
 const COMMON = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'INR', 'JPY', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'ZAR', 'NGN', 'KES', 'BRL', 'MXN', 'SGD', 'HKD', 'PHP', 'AED'];
 
-export default function PolicyFolder({ room = 'cover', onRoomChange }: { room?: Room; onRoomChange?: (r: Room) => void }) {
+export default function PolicyFolder({ room = 'cover', onRoomChange, open = null }: { room?: Room; onRoomChange?: (r: Room) => void; open?: string | null }) {
   const [f, setF] = useState<Folder | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [spot, setSpot] = useState<{ open: string | null; about: string | null }>({ open: null, about: null });
+  const [spot, setSpot] = useState<{ open: string | null; about: string | null }>({ open, about: null });
   const turn = useRef(0);
   const working = useRef(false);
 

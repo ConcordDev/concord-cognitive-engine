@@ -6,6 +6,8 @@
 //
 //   handoff.find     { text }                       your work whose name, customer or number matches: "henderson"
 //   handoff.card     { ref }                        one record in plain words, to read, copy or hand on
+//   handoff.rules, rule-add { text }, rule-remove { id }
+//                                                 days and hours the person keeps free. An agent can add one, never take one off
 //   handoff.motion   { limit? }                     work still going, with the next step for each
 //   handoff.thread   { ref }                        the line a record is on, where it disagrees, and the steps open now
 //   handoff.preview  { ref, step, input? }          what a step will do, before it does it
@@ -19,6 +21,7 @@
 import { refuseAnonWrite } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
 import { findThreads, lineFor, muteStep, previewStep, readCard, readThread, takeStep, threadsInMotion, undoStep } from "../lib/handoff/engine.js";
+import { EXAMPLES, addRule, removeRule, rulesOf } from "../lib/handoff/rules.js";
 
 export default function registerHandoffActions(registerLensAction) {
   // Every action is about the caller's own work, so all of them need someone signed in.
@@ -28,6 +31,9 @@ export default function registerHandoffActions(registerLensAction) {
   });
   mine("find", findThreads);
   mine("card", readCard);
+  mine("rules", (_ctx, userId) => ({ ok: true, result: { rules: rulesOf(userId), examples: EXAMPLES } }));
+  mine("rule-add", (_ctx, userId, p) => addRule(userId, p?.text));
+  mine("rule-remove", (ctx, userId, p) => (ctx?.actor?.via === "agent" ? { ok: false, error: "needs_person", message: "Only the person can take a house rule off." } : removeRule(userId, p?.id)));
   mine("motion", threadsInMotion);
   mine("thread", readThread);
   mine("preview", previewStep);

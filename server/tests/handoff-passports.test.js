@@ -19,6 +19,8 @@ import { executeToolCall } from "../lib/chat-agent.js";
 import { askFirst } from "../lib/ask-first.js";
 import { APP_NAMES, KINDS } from "../lib/handoff/passports.js";
 import { TAKERS } from "../lib/handoff/takers.js";
+import { readRule } from "../lib/handoff/rules.js";
+import { pendingWork } from "../lib/handoff/nudge.js";
 import { hydrateLensState, serializeLensState } from "../lib/lens-state-persistence.js";
 import { up as migrate518 } from "../migrations/518_conkay_builds.js";
 import { up as migrate543 } from "../migrations/543_conkay_build_measurements.js";
@@ -224,5 +226,59 @@ describe("Send to…", () => {
     const { thread } = await must("handoff.thread", { ref: page.made });
     assert.deepEqual(thread.nodes.map((n) => n.ref), [ref("lab.page"), page.made]);
     await must("handoff.undo", { id: page.undo });
+  });
+});
+
+describe("house rules", () => {
+  it("reads days and hours, and turns down what it can't check", () => {
+    const read = (t) => readRule(t);
+    assert.deepEqual(read("Nothing on Sundays"), { days: [0], before: null, after: null });
+    assert.deepEqual(read("no work before 9:30 am on weekdays"), { days: [1, 2, 3, 4, 5], before: 570, after: null });
+    assert.deepEqual(read("Don't book me after 6 p.m."), { days: [], before: null, after: 1080 });
+    assert.deepEqual(read("Keep Saturday mornings free, nothing after noon"), { days: [6], before: null, after: 720 });
+    for (const no of ["Be nice", "I love Sundays", "Never use Accounting", "Nothing on Sundays except church", "Nothing before 45 am", ""]) assert.equal(read(no), null, no);
+  });
+
+  it("holds an agent to them everywhere it can book, and only warns the person", async () => {
+    const { must, kay, ctx, ref } = await desk();
+    await must("handoff.rule-add", { text: "Nothing on Sundays" });
+    const { rules } = await must("handoff.rule-add", { text: "Nothing after 6 PM" });
+    const sunday = (() => { for (let i = 1; ; i++) if (new Date(`${day(i)}T00:00:00Z`).getUTCDay() === 0) return day(i); })(), monday = new Date(Date.parse(sunday) + 86_400_000).toISOString().slice(0, 10);
+    const book = (over) => ({ ref: ref("projects.task"), step: "to-calendar", input: { date: sunday, hour: "9", ...over } });
+    assert.equal((await must("handoff.preview", book())).rule, "Nothing on Sundays");
+    assert.equal((await must("handoff.preview", book({ hour: "all" }))).rule, "Nothing on Sundays");
+    assert.equal((await must("handoff.preview", book({ date: monday, hour: "17", hours: 2 }))).rule, "Nothing after 6 PM");
+    assert.equal((await must("handoff.preview", book({ date: monday, hour: "16", hours: 2 }))).rule, null, "ending on the hour is fine");
+    const events = () => globalThis._concordSTATE.calendarLens.events.get("ana").filter((e) => !e.deletedAt).length, had = events();
+    const no = await kay("run", book());
+    assert.equal(no.ok, false);
+    assert.match(JSON.stringify(no), /house_rule|Nothing on Sundays/);
+    // Going straight to the calendar is no way round it.
+    const direct = await executeToolCall(ctx("ana"), async () => ({ ok: false }), actions, { tool: "run_lens_action", params: { domain: "calendar", action: "events-create", approval: true, params: { title: "x", start: `${sunday}T15:00:00.000Z`, tz: NOW.tz } } });
+    assert.match(JSON.stringify(direct), /Nothing on Sundays/);
+    assert.equal(events(), had, "nothing was booked");
+    assert.equal((await kay("rule-remove", { id: rules[0].id })).ok, false, "and it can't take the rule off");
+    await must("handoff.confirm", book());
+    assert.equal(events(), had + 1, "the person can book over their own rule");
+    const saved = JSON.parse(JSON.stringify(serializeLensState(globalThis._concordSTATE)));
+    globalThis._concordSTATE = {}; hydrateLensState(globalThis._concordSTATE, saved);
+    assert.equal((await must("handoff.rules")).rules.length, 2, "they last through a restart");
+    assert.equal((await must("handoff.rule-remove", { id: rules[0].id })).rules.length, 1);
+  });
+});
+
+describe("reaching out about work", () => {
+  it("brings up what was left, once a week, and not after a bad talk", async () => {
+    const { db, must, ref } = await desk();
+    assert.equal(pendingWork(db, "ana"), null, "nothing is wrong, so nothing is said");
+    const later = Date.now() + 7 * 86_400_000;
+    assert.match(pendingWork(db, "ana", { now: later }).message, /^"Replace water heater" was booked for .+ and isn't marked done\. Did it happen\?$/);
+    assert.equal(pendingWork(db, "ana", { now: later, valence: -0.6 }), null);
+    pendingWork(db, "ana", { now: later }).noted();
+    assert.equal(pendingWork(db, "ana", { now: later + 86_400_000 }), null, "said once is enough for a week");
+    assert.ok(pendingWork(db, "ana", { now: later + 8 * 86_400_000 }));
+    await must("handoff.confirm", { ref: ref("trades.job"), step: "finish-job" });
+    assert.match(pendingWork(db, "ana", { now: later + 9 * 86_400_000 })?.message || "", /finished and hasn't been billed/);
+    assert.equal(pendingWork(db, "ben", { now: later }), null, "and never someone else's");
   });
 });

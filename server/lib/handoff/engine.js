@@ -9,6 +9,7 @@
 import crypto from "node:crypto";
 import { APP_NAMES } from "./passports.js";
 import { KINDS, cardOf, disagreements, findRecords, followThread, graphOf, parseRef, viewOf, wallAt, workRefs } from "./records.js";
+import { brokenRule } from "./rules.js";
 import { OWN_WAY, STEPS, STEP_IDS, refusal, stepById } from "./steps.js";
 import { TAKERS, wordsOf } from "./takers.js";
 
@@ -27,6 +28,14 @@ function notebook(userId, write = false) {
   return STATE.handoffs.get(userId);
 }
 const save = () => { try { globalThis._concordSaveStateDebounced?.(); } catch { /* saved with the next change */ } };
+
+/** When this piece of work was last brought up with the person unasked, if it was (nudge.js). */
+export const broughtUp = (userId, ref) => notebook(userId).raised?.[ref] || null;
+export function markBroughtUp(userId, ref, now) {
+  const book = notebook(userId, true);
+  book.raised = Object.fromEntries([...Object.entries(book.raised || {}).filter(([r]) => r !== ref), [ref, new Date(now).toISOString()]].slice(-100));
+  save();
+}
 
 const zoneOf = (tz) => { try { return tz ? new Intl.DateTimeFormat("en-US", { timeZone: String(tz) }).resolvedOptions().timeZone : null; } catch { return null; } };
 
@@ -180,7 +189,7 @@ const asRefusal = (e) => { if (e?.refusal) return e.refusal; throw e; };
 export function previewStep(ctx, userId, params = {}) {
   const r = ready(ctx, userId, params);
   if (r.no) return r.no;
-  try { return { ok: true, result: { step: r.step.id, on: r.on, ask: !!r.step.ask, undo: !!r.step.undo, does: r.step.does(r.record, r.input, r.env) } }; } catch (e) { return asRefusal(e); }
+  try { return { ok: true, result: { step: r.step.id, on: r.on, ask: !!r.step.ask, undo: !!r.step.undo, does: r.step.does(r.record, r.input, r.env), rule: r.step.when ? brokenRule(userId, r.step.when(r.record, r.input, r.env)) : null } }; } catch (e) { return asRefusal(e); }
 }
 
 // One step at a time per person, so pressing twice, or a person and their agent together, can't make two.

@@ -117,6 +117,7 @@ export const TAKERS = [
       { name: "hour", label: "Start", type: "select", value: card.on ? "all" : "9", options: [{ value: "all", label: "All day" }, ...Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: hourText(h) }))] },
       { name: "hours", label: "How long", type: "select", value: 1, unless: { hour: "all" }, options: HOURS.map((h) => ({ value: h, label: h === 1 ? "1 hour" : `${h} hours` })) },
     ],
+    when: (_card, input, env) => { const v = visitOf(input, env), start = v.allDay ? `${v.date}T00:00:00.000Z` : momentOf(v.wall, env.tz); return { start, end: new Date(Date.parse(start) + v.hours * 3_600_000).toISOString(), allDay: v.allDay, tz: env.tz }; },
     does: (card, input, env) => { const v = visitOf(input, env); return [{ app: "calendar", text: `Adds "${named(input, card, 200)}" on ${v.allDay ? `${dayText(v.date)}, all day` : wallText(v.wall)}` }]; },
     run: async (card, input, env) => {
       const { call, tz, zoneKnown, who } = env, v = visitOf(input, env), title = named(input, card, 200);

@@ -12,6 +12,9 @@ export interface StepField {
   value?: string | number | null; options?: { value: string | number; label: string }[];
   /** The field to fill in when none of the options fits. */
   other?: string;
+  otherLabel?: string;
+  /** Not asked while another field has this value: no length for an all-day booking. */
+  unless?: Record<string, string>;
 }
 export interface ThreadStep {
   id: string; on: string; app: string; label: string; makes: string | null; ready: boolean; why: string | null; fields: StepField[];
@@ -20,9 +23,17 @@ export interface ThreadStep {
   undo: boolean;
   /** It changes more than the app it starts in. */
   across: boolean;
+  /** One of the ways out of the record on screen, listed under "Send to…". */
+  send?: boolean;
 }
+/** An app the record on screen can go to: the step that takes it there, or what is there already. */
+export interface Destination { app: string; name: string; as: string; step?: string; open?: { ref: string; href: string; title: string } }
 export interface Thread {
-  ref: string; title: string; who: string; nodes: ThreadNode[]; steps: ThreadStep[];
+  /** The record on screen, which is where "Send to…" starts. */
+  here: string;
+  ref: string; title: string; who: string; nodes: ThreadNode[]; steps: ThreadStep[]; send: Destination[];
+  /** Records left off because one of these led to more than twenty. */
+  hidden: number;
   others: { ref: string; title: string; who?: string; status: string; href: string }[];
   /** Where two records no longer agree, and the steps that would settle it. */
   disagree: { id: string; between: string[]; says: string; fixes: string[] }[];

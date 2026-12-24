@@ -18,6 +18,7 @@
 //   undo      absent when it cannot be taken back, and the person is told so
 //   passed    why it is too late to undo, or null
 //   across    it changes more than the app it starts in
+//   when      the time it would put on the calendar, to hold against the person's house rules (rules.js)
 //   chain     the steps this one takes in order, in place of run
 //   node      the record it starts at, when it isn't the job's own of that kind
 //
@@ -33,6 +34,10 @@ import { billOf } from "../trades-job-flow.js";
 const stop = (error, message) => Object.assign(new Error(message), { refusal: { ok: false, error, message } });
 /** The record of this kind that the job on this thread runs through. */
 const get = (t, kind) => t.work[kind]?.record || null;
+/** An event as it would be from another start, as long as it was. */
+const moved = (e, start) => ({ start, end: new Date(Date.parse(start) + (Date.parse(e.end) - Date.parse(e.start))).toISOString(), allDay: e.allDay, tz: e.tz });
+/** The same time of day on another day. */
+const movedTo = (e, day) => (e.allDay ? `${day}${String(e.start).slice(10)}` : momentOf(`${day}${wallAt(e.start, e.tz).slice(10)}`, e.tz));
 const drifted = (t) => t.disagree.find((d) => d.id === "date");
 const waitingChange = (j) => (j.changeOrders || []).find((o) => o.status === "draft");
 const owed = (i) => cents(i.total - (i.amountPaid || 0));
@@ -124,6 +129,7 @@ export const STEPS = [
   {
     id: "calendar-follows-job", from: "trades.job", app: "calendar", label: "Move it in your calendar",
     fits: (t) => t.disagree.some((d) => d.id === "time"),
+    when: (j, _i, { thread, tz }) => moved(get(thread, "calendar.event"), momentOf(j.scheduledFor, get(thread, "calendar.event").tz || tz)),
     does: (j) => [{ app: "calendar", text: `Moves the booking to ${wallText(j.scheduledFor)}` }],
     run: async (j, _i, { call, thread, tz }) => {
       const e = get(thread, "calendar.event"), zone = e.tz || tz, start = momentOf(j.scheduledFor, zone);
@@ -148,11 +154,11 @@ export const STEPS = [
     id: "calendar-follows", app: "calendar", label: "Move it in your calendar",
     node: (t) => t.line.find((n) => n.ref === drifted(t)?.between[1]),
     fits: (t) => !!drifted(t),
+    when: (e, _i, { thread }) => moved(e, movedTo(e, drifted(thread).day)),
     does: (e, _i, { thread }) => [{ app: "calendar", text: `Moves "${e.title}" to ${dayText(drifted(thread).day)}` }],
     run: async (e, _i, { call, thread }) => {
-      const { day, between } = drifted(thread), zone = e.tz || "UTC", back = { id: e.id, start: e.start, end: e.end };
-      const start = e.allDay ? `${day}${String(e.start).slice(10)}` : momentOf(`${day}${wallAt(e.start, zone).slice(10)}`, zone);
-      await call("calendar", "events-update", { id: e.id, start, end: new Date(Date.parse(start) + (Date.parse(e.end) - Date.parse(e.start))).toISOString() });
+      const { day, between } = drifted(thread), back = { id: e.id, start: e.start, end: e.end }, { start, end } = moved(e, movedTo(e, day));
+      await call("calendar", "events-update", { id: e.id, start, end });
       return { made: null, proof: (t) => { const now = t.line.find((n) => n.ref === between[1]); return !!now && eventDay(now.record) === day; }, back, said: `Your calendar now says ${dayText(day)}.` };
     },
     undo: async ({ back }, { call }) => { await call("calendar", "events-update", back); return "It's back where it was in your calendar."; },
@@ -165,6 +171,7 @@ export const STEPS = [
       { name: "hour", label: "Start", type: "hour", required: true, value: Number(j.scheduledFor?.slice(11, 13) || 9) },
       { name: "hours", label: "How long", type: "select", value: j.estimatedHours > 0 ? j.estimatedHours : 2, options: [...new Set([...HOURS, ...(j.estimatedHours > 0 ? [j.estimatedHours] : [])])].sort((a, b) => a - b).map((h) => ({ value: h, label: h === 1 ? "1 hour" : `${h} hours` })) },
     ],
+    when: (j, input, { tz }) => { const b = bookingOf(input, j), start = momentOf(b.wall, tz); return { start, end: new Date(Date.parse(start) + b.length * 3_600_000).toISOString(), tz }; },
     does: (j, input) => { const b = bookingOf(input, j); return [{ app: "calendar", text: `Adds "${j.description}" on ${wallText(b.wall)}` }, ...(j.scheduledFor?.slice(0, 16) === b.wall ? [] : [{ app: "trades", text: `Books ${j.number} for the same time` }])]; },
     run: async (j, input, { call, tz, zoneKnown }) => {
       const b = bookingOf(input, j), start = momentOf(b.wall, tz);

@@ -7,6 +7,7 @@
 // pull/push/two-way direction). The legacy ICS pull (`accounts-sync`) stays.
 
 import { sourceOf } from "../lib/handoff/source.js";
+import { brokenRule } from "../lib/handoff/rules.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { writeGoogleCalendarEvent, readGoogleCalendarEvents } from "../lib/connector-client.js";
@@ -882,6 +883,12 @@ export default function registerCalendarActions(registerLensAction) {
     return null;
   }
 
+  /** An agent can't book over what the person ruled out. The person can. */
+  function overRule(ctx, userId, when) {
+    const rule = ctx?.actor?.via === "agent" ? brokenRule(userId, when) : null;
+    return rule ? { ok: false, error: "house_rule", message: `Their house rule says "${rule}". Pick another time, or ask them to book it themselves.` } : null;
+  }
+
   registerLensAction("calendar", "events-create", (ctx, _a, params = {}) => {
   try {
     const s = getCalState(); if (!s) return { ok: false, error: "STATE unavailable" };
@@ -895,6 +902,8 @@ export default function registerCalendarActions(registerLensAction) {
     if (!end || isNaN(new Date(end).getTime())) end = new Date(new Date(start).getTime() + 3_600_000).toISOString();
     const rangeError = invalidEventRange(start, end, Boolean(params.allDay));
     if (rangeError) return { ok: false, error: rangeError };
+    const against = overRule(ctx, userId, { start, end, allDay: Boolean(params.allDay), tz: isValidZoneName(params.tz) ? params.tz : null });
+    if (against) return against;
     let calendarId = String(params.calendarId || "");
     let targetOwnerId = userId;
     if (!calendars.find(c => c.id === calendarId)) {
@@ -967,6 +976,8 @@ export default function registerCalendarActions(registerLensAction) {
     const list = found ? found.list : listCal(s.events, userId);
     const e = found ? found.event : null;
     if (!e || e.deletedAt) return { ok: false, error: "event not found" };
+    const against = (params.start || params.end) && overRule(ctx, userId, { start: params.start || e.start, end: params.end || e.end, allDay: params.allDay ?? e.allDay, tz: params.tz || e.tz });
+    if (against) return against;
     const scope = params.scope === "this" || params.scope === "following" ? params.scope : "all";
     if (scope !== "all" && e.recurrence) {
       const key = params.occurrenceKey ? new Date(params.occurrenceKey) : null;

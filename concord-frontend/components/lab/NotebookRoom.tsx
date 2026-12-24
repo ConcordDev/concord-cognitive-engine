@@ -1,5 +1,6 @@
 'use client';
 /** The notebook: pages you write, sign and have witnessed, and pages other people asked you to witness. */
+import { WorkThread } from '@/components/threads/WorkThread';
 import { useEffect, useRef, useState } from 'react';
 import { Lock, NotebookPen, Plus, Printer, TriangleAlert } from 'lucide-react';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
@@ -148,6 +149,7 @@ export function NotebookRoom({ bench, picked, pick, editing, setEditing, openRun
 
   return (
     <div className={css.three}>
+      {entry && <WorkThread on={`lab.page:${entry.id}`} within="lab" stamp={entry.status} />}
       <section className={css.card} aria-label="Notebook pages">
         {!!inbox.length && <div className="mb-3"><h3 className={css.head}>For you to witness{inbox.some((e) => e.canWitness) && <span className={chipAmber}>{inbox.filter((e) => e.canWitness).length}</span>}</h3><ul className={`${css.list} mt-1`}>{inbox.map(line)}</ul></div>}
         <div className={css.head}><h3>Pages</h3>{canWrite && <button className={`${css.link} ${css.push}`} onClick={() => setEditing(true)}><Plus className="h-4 w-4" />New</button>}</div>

@@ -11,6 +11,7 @@ import {
   Code2 as Github, MessageCircle, CheckCircle2, Clock,
 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { RelayHandoff } from '@/components/projects/relay/RelayHandoff';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui';
@@ -364,6 +365,7 @@ export function PjTaskDetail({
         </div>
 
         <div className="p-4 space-y-3">
+          <WorkThread on={`projects.task:${t.id}`} within="projects" inline="strip" stamp={`${t.title}${t.status}${t.dueDate || ''}`} onChange={() => { void refresh(); onChange(); }} />
           <input value={titleDraft} onChange={(e) => setTitleDraft(e.target.value)}
             onBlur={(e) => { if (e.target.value !== t.title) void patch({ title: e.target.value }); }}
             className="w-full bg-lattice-surface border border-lattice-border rounded-lg px-3 py-2 text-sm font-semibold text-white" />

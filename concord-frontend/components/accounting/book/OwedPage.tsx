@@ -197,7 +197,7 @@ function Paper({ invoice: i, settings, fmt, close, refresh }: { invoice: Invoice
         <button type="button" autoFocus className={css.main} onClick={() => window.print()}>Print or save as PDF</button>
         <button type="button" className={css.btn} style={{ background: '#fff' }} onClick={close}>Close</button>
       </div>
-      <div style={{ maxWidth: '46rem', margin: '0 auto 0.8rem' }}><ThreadLine on={`accounting.invoice:${i.id}`} min={2} inline="strip" stamp={`${i.status}${i.amountPaid}`} onChange={refresh} /></div>
+      <div style={{ maxWidth: '46rem', margin: '0 auto 0.8rem' }}><ThreadLine on={`accounting.invoice:${i.id}`} inline="strip" stamp={`${i.status}${i.amountPaid}`} onChange={refresh} /></div>
       <article id="invoice-paper" className={css.invoice}>
         <div className={css.row} style={{ alignItems: 'start', marginBottom: '1.5rem' }}>
           <div style={{ flex: 1, minWidth: '12rem' }}><h2>{settings.bookName || 'Invoice'}</h2>{settings.details || (settings.bookName ? '' : 'Add your business name and address on the Books page.')}</div>

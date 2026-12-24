@@ -10,6 +10,8 @@ vi.mock('@/lib/api/client', () => ({ lensRun, api: { get: vi.fn() } }));
 
 import { THREAD_SLOT, ThreadLine } from '@/components/threads/ThreadLine';
 import { WorkInMotion, useWorkInMotion } from '@/components/threads/WorkInMotion';
+import { WorkThread } from '@/components/threads/WorkThread';
+import { HouseRules } from '@/components/threads/HouseRules';
 import type { Thread, ThreadNode, ThreadStep } from '@/lib/threads';
 
 const node = (kind: string, name: string, status: string, more: Partial<ThreadNode> = {}): ThreadNode =>
@@ -20,7 +22,7 @@ const quote = node('trades.quote', 'Quote', 'Customer said yes'), job = node('tr
 const book = step('book-job', 'Put it on your calendar', 'calendar', { fields: [
   { name: 'date', label: 'Day', type: 'date', required: true, value: '2027-03-09' }, { name: 'hour', label: 'Start', type: 'hour', value: 9 },
   { name: 'hours', label: 'How long', type: 'select', value: 2, options: [{ value: 1, label: '1 hour' }, { value: 2, label: '2 hours' }] }] });
-const base: Thread = { ref: 'trades.job:1', title: 'Water heater', who: 'Lee', nodes: [quote, job], steps: [book, step('finish-job', 'Mark the work done', 'trades'), step('wrap-up', 'Finish this job', 'trades', { across: true, ask: true })], others: [], disagree: [], next: 'book-job', undo: null };
+const base: Thread = { ref: 'trades.job:1', title: 'Water heater', who: 'Lee', nodes: [quote, job], steps: [book, step('finish-job', 'Mark the work done', 'trades'), step('wrap-up', 'Finish this job', 'trades', { across: true, ask: true })], others: [], disagree: [], send: [], hidden: 0, here: 'trades.job:1', next: 'book-job', undo: null };
 const booked: Thread = { ...base, nodes: [quote, job, node('calendar.event', 'Booking', 'Tue, Mar 9, 1 PM')], steps: base.steps.slice(1), next: null, undo: { id: 'ho_1', label: 'Put it on your calendar', at: '2027-03-01', by: 'person' } };
 
 const calls = (action: string) => lensRun.mock.calls.map((c) => c[0]).filter((c) => c.action === action).map((c) => c.input);
@@ -216,6 +218,96 @@ describe('in the bar above an app', () => {
     await press('More on this work');
     fireEvent.pointerDown(document.body); // opened in place, so a press elsewhere must not move the page
     expect(drop()).toBeInTheDocument();
+  });
+});
+
+describe('Send to…', () => {
+  const page = node('docs.page', 'Page', '12 words');
+  const task = step('to-task', 'Make a task', 'projects', { on: 'docs.page:1', send: true, fields: [
+    { name: 'projectId', label: 'Project', type: 'select', options: [{ value: 'p1', label: 'Shed' }], other: 'projectName', otherLabel: 'New project', required: true },
+    { name: 'projectName', label: 'Name of the new project', type: 'text' }, { name: 'title', label: 'Task', type: 'text', required: true, value: 'Shed plan' }, { name: 'dueDate', label: 'Due (optional)', type: 'date', value: '2027-03-09' }] });
+  const when = step('to-calendar', 'Put it in your calendar', 'calendar', { on: 'docs.page:1', send: true, fields: [
+    { name: 'hour', label: 'Start', type: 'select', value: 'all', options: [{ value: 'all', label: 'All day' }, { value: '9', label: '9 AM' }] },
+    { name: 'hours', label: 'How long', type: 'select', value: 1, unless: { hour: 'all' }, options: [{ value: 1, label: '1 hour' }] }] });
+  const one: Thread = { ...base, ref: 'docs.page:1', here: 'docs.page:1', title: 'Shed plan', nodes: [page], steps: [task, when], next: null, send: [
+    { app: 'calendar', name: 'Calendar', as: 'a day', step: 'to-calendar' }, { app: 'projects', name: 'Projects', as: 'a task', step: 'to-task' },
+    { app: 'research', name: 'Research', as: 'open it', open: { ref: 'research.note:4', href: '/lenses/research?tab=notes&note=4', title: 'Shed plan' } }] };
+  beforeEach(() => { replies.thread = () => ({ ok: true, result: { thread: one } }); });
+
+  it('lists only where this can go, opens what is already there, and sends it with what was filled in', async () => {
+    replies.confirm = () => ({ ok: true, result: { said: 'SHE-1 is in Shed.', made: 'projects.task:9', thread: { ...one, nodes: [page, node('projects.task', 'Task', 'To do', { ref: 'projects.task:9', from: 'docs.page:1' })] } } });
+    wrap(<ThreadLine on="docs.page:1" within="docs" inline="strip" />);
+    await screen.findByRole('region');
+    expect(screen.queryByRole('button', { name: 'Make a task' })).toBeNull();
+    await press('Send to…');
+    const places = within(screen.getByRole('group', { name: 'Send to' }));
+    expect(places.getByRole('link', { name: /Research/ })).toHaveAttribute('href', '/lenses/research?tab=notes&note=4');
+    await press(/Projects/);
+    const sheet = within(screen.getByRole('form', { name: 'Make a task' }));
+    expect(sheet.queryByLabelText('Name of the new project')).toBeNull();
+    fireEvent.change(sheet.getByLabelText('Project'), { target: { value: '' } });
+    expect(sheet.getByRole('option', { name: 'New project' })).toBeInTheDocument();
+    fireEvent.change(sheet.getByLabelText('Name of the new project'), { target: { value: 'Garden' } });
+    fireEvent.change(sheet.getByLabelText('Due (optional)'), { target: { value: '' } });
+    await press('Make a task');
+    expect(calls('confirm')[0]).toMatchObject({ ref: 'docs.page:1', view: 'docs.page:1', step: 'to-task', input: { projectName: 'Garden', title: 'Shed plan', dueDate: '' } });
+    expect(await screen.findByText('SHE-1 is in Shed.')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Send to' })).toBeNull();
+  });
+
+  it('asks how long only when it has a start time, and says when a house rule is in the way', async () => {
+    replies.preview = () => ({ ok: true, result: { does: [{ app: 'calendar', text: 'Adds it' }], rule: 'Nothing on Sundays' } });
+    wrap(<ThreadLine on="docs.page:1" inline="strip" />);
+    await screen.findByRole('region');
+    await press('Send to…'); await press(/Calendar/);
+    expect(screen.queryByLabelText('How long')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '9' } });
+    expect(screen.getByLabelText('How long')).toBeInTheDocument();
+    expect(await screen.findByText(/Your rule says “Nothing on Sundays”/)).toBeInTheDocument();
+    await press('Not now');
+    expect(screen.getByRole('group', { name: 'Send to' })).toBeInTheDocument();
+  });
+
+  it('copies a summary, and says so when the browser will not let it', async () => {
+    replies.card = () => ({ ok: true, result: { text: 'Shed plan\nPage in Docs. 12 words' } });
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('no'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    wrap(<ThreadLine on="docs.page:1" inline="strip" />);
+    await screen.findByRole('region');
+    await press('Send to…'); await press(/Copy a summary/);
+    expect(writeText).toHaveBeenCalledWith('Shed plan\nPage in Docs. 12 words');
+    expect(await screen.findByText('Copied. Paste it anywhere.')).toBeInTheDocument();
+    await press('Send to…'); await press(/Copy a summary/);
+    expect(await screen.findByText(/couldn’t be copied/)).toBeInTheDocument();
+  });
+
+  it('shows nothing where there is no bar, and draws itself into one', async () => {
+    const { rerender, container } = render(<WorkThread on="docs.page:1" within="docs" />);
+    expect(container).toBeEmptyDOMElement();
+    const slot = document.body.appendChild(Object.assign(document.createElement('div'), { id: THREAD_SLOT }));
+    rerender(<QueryClientProvider client={new QueryClient()}><WorkThread on="docs.page:1" within="docs" /></QueryClientProvider>);
+    expect(await within(slot).findByRole('button', { name: 'Send to…' })).toBeInTheDocument();
+    slot.remove();
+  });
+});
+
+describe('days and hours to keep free', () => {
+  it('adds a rule, says why one cannot be kept, and takes one off', async () => {
+    replies.rules = () => ({ ok: true, result: { rules: [], examples: ['Nothing on Sundays'] } });
+    replies['rule-add'] = (i) => (i.text === 'Be nice' ? { ok: false, message: 'Only rules about days and hours can be kept.' } : { ok: true, result: { rules: [{ id: 'r1', text: i.text }] } });
+    replies['rule-remove'] = () => ({ ok: true, result: { rules: [] } });
+    const { container } = wrap(<HouseRules />);
+    expect(calls('rules')).toHaveLength(0);
+    const box = container.querySelector('details')!;
+    await act(async () => { box.open = true; fireEvent(box, new Event('toggle')); });
+    const field = await screen.findByLabelText('A new rule');
+    fireEvent.change(field, { target: { value: 'Be nice' } }); await press('Add');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only rules about days and hours');
+    fireEvent.change(field, { target: { value: 'Nothing on Sundays' } }); await press('Add');
+    expect(await screen.findByText('Nothing on Sundays')).toBeInTheDocument();
+    expect(field).toHaveValue('');
+    await press('Remove “Nothing on Sundays”');
+    await waitFor(() => expect(screen.queryByText('Nothing on Sundays')).toBeNull());
   });
 });
 

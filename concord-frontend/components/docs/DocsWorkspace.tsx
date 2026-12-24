@@ -14,7 +14,9 @@ import {
   FileText, Plus, Loader2, Search,
   History, MessageSquare, Share2, Table2, Sparkles, Link2, Users,
 } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
 import { lensRun } from '@/lib/api/client';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { useLensStatePersistence } from '@/lib/lens-state-persistence';
 import { cn } from '@/lib/utils';
 import { setDocsWorkspaceSnapshot } from './docsSession';
@@ -144,6 +146,14 @@ export function DocsWorkspace() {
     }
   }, [persist]);
 
+  // A link to one page wins over the page that was open last time.
+  const linked = useSearchParams()?.get('page') || '';
+  const followed = useRef('');
+  useEffect(() => {
+    if (loading || !linked || followed.current === linked) return;
+    followed.current = linked; didRestore.current = true;
+    if (pages.some((p) => p.id === linked)) void openPage(linked);
+  }, [loading, linked, pages, openPage]);
   useEffect(() => {
     if (loading || didRestore.current) return;
     didRestore.current = true;
@@ -363,6 +373,7 @@ export function DocsWorkspace() {
   return (
     <div>
       <DeleteReceiptToast />
+      <WorkThread on={active ? `docs.page:${active.id}` : null} within="docs" stamp={active?.updatedAt} />
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <FileText className="w-4 h-4 text-zinc-300" />
         <h3 className="text-sm font-bold text-zinc-100">Docs Workspace</h3>

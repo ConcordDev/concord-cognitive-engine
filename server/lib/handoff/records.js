@@ -142,7 +142,7 @@ export function disagreements(thread, { db, userId }) {
   for (const n of thread.line) {
     const was = n.kind === "calendar.event" && n.record.source?.on, parent = was && thread.line.find((p) => p.ref === n.from), now = parent && cardOf(parent, { db, userId });
     if (!now?.on || !isDay(now.on.date) || now.on.date === was || eventDay(n.record) === now.on.date) continue;
-    out.push({ id: "date", between: [parent.ref, n.ref], says: `${now.title} now says ${dayText(now.on.date)}. Your calendar says ${dayText(eventDay(n.record))}.`, fixes: ["calendar-follows"], day: now.on.date });
+    out.push({ id: "date", between: [parent.ref, n.ref], says: `${now.title} now says ${dayText(now.on.date)}. Your calendar says ${dayText(eventDay(n.record))}.`, fixes: out.some((d) => d.id === "date") ? [] : ["calendar-follows"], day: now.on.date });
   }
   return out;
 }
