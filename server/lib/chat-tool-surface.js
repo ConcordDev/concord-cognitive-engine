@@ -76,7 +76,7 @@ export const CHAT_RESPOND_TOOLS = Object.freeze([
   },
   {
     name: "list_recipes",
-    description: "List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) with their inputs. Prefer a matching recipe to composing tools yourself.",
+    description: "Find tested engineering, unit conversion and reaction balancing recipes with required fields and units. Prefer a matching recipe to composing tools yourself.",
     params: { query: { type: "string", required: false, description: "What you want to do, in words" } },
     requiresOptIn: false,
     operatorOnly: false,

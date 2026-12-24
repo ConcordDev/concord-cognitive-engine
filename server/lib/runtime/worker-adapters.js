@@ -3,7 +3,8 @@
 // Worker adapters — groq / mistral / gemini / cerebras / local only (no missing keys).
 
 import { providerChat } from "../byo-providers.js";
-import { pickBrainEndpoint } from "../brain-config.js";
+import { ollamaChat } from "../inference/ollama-client.js";
+import { TASK_PROMPTS } from "../prompt-registry.js";
 
 const DEFAULT_ALLOW = [
   "wr-groq", "wr-mistral", "wr-cerebras", "wr-gemini",
@@ -38,7 +39,7 @@ function providerForWorker(workerId) {
  * Execute a coding/reasoning task on an allowed worker and return structured output.
  */
 export async function executeWorkerTask({
-  workerId, task, content, taskClass = "coding", compiledPrompt, maxResponseTokens,
+  workerId, task, content, taskClass = "coding", compiledPrompt, maxResponseTokens, review = false, localChat = ollamaChat,
 } = {}) {
   if (!isWorkerAllowed(workerId)) {
     return { ok: false, reason: "worker_not_allowed", workerId };
@@ -49,18 +50,30 @@ export async function executeWorkerTask({
     return { ok: false, reason: "no_adapter", workerId };
   }
 
+  if (review && !route.local) return { ok: false, reason: "review_requires_local_worker", workerId };
   if (route.local) {
-    const endpoint = pickBrainEndpoint(taskClass === "coding" ? "utility" : "conscious");
-    return {
-      ok: true,
-      workerId,
-      provider: "ollama",
-      endpoint,
-      result: {
-        observation: { task, content, routed: "local", endpoint },
-        note: "Local worker — use marathon or coding_loop_closure for edits",
-      },
-    };
+    const slot = taskClass === "coding" ? "utility" : "conscious";
+    const messages = [
+      { role: "system", content: compiledPrompt || TASK_PROMPTS.missionWorker() },
+      { role: "user", content: JSON.stringify({ task, content }) },
+    ];
+    const response = await localChat(slot, messages, { maxTokens: maxResponseTokens || 1024, temperature: 0 });
+    if (!response?.ok || !response.text?.trim()) return { ok: false, workerId, reason: response?.error || "empty_worker_response" };
+    const out = { workerId, provider: "ollama", text: response.text, tokensIn: response.tokensIn, tokensOut: response.tokensOut };
+    if (!review) return { ...out, ok: true };
+    const reviewer = slot === "utility" ? "conscious" : "utility";
+    const checked = await localChat(reviewer, [
+      { role: "system", content: TASK_PROMPTS.missionReview() },
+      { role: "user", content: JSON.stringify({ task, content, answer: response.text }) },
+    ], { maxTokens: 256, temperature: 0 });
+    if (!checked?.ok) return { ...out, ok: false, reason: "review_unavailable" };
+    let verdict;
+    try { verdict = JSON.parse(checked.text); } catch { return { ...out, ok: false, reason: "invalid_review" }; }
+    if (typeof verdict?.pass !== "boolean" || typeof verdict.reason !== "string" || !verdict.reason.trim()) {
+      return { ...out, ok: false, reason: "invalid_review" };
+    }
+    return { ...out, ok: verdict.pass, review: { reviewer, pass: verdict.pass, reason: verdict.reason.slice(0, 600) },
+      tokensIn: (out.tokensIn || 0) + (checked.tokensIn || 0), tokensOut: (out.tokensOut || 0) + (checked.tokensOut || 0) };
   }
 
   if (!route.envKey) {
@@ -83,7 +96,7 @@ export async function executeWorkerTask({
   });
 
   return {
-    ok: chat.ok !== false,
+    ok: chat.ok === true && Boolean(chat.text?.trim()),
     workerId,
     provider: route.provider,
     latencyMs: Date.now() - started,

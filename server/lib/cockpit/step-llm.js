@@ -4,6 +4,8 @@ import { parseToolCalls } from "../chat-agent.js";
 import { MODEL_PROFILES } from "./model-caps.js";
 import { pickSchema, fillSchema, nativeTools, safeName, ASK_USER_SCHEMA, DONE_SCHEMA, ANSWER_SCHEMA } from "./call-schema.js";
 import { getToolSpec } from "./tool-spec.js";
+import { recipeCallSchema } from "../chat/tool-recipes/index.js";
+import { estimateByoCost, PRICE_TABLE } from "../byo-limits.js";
 import { loadMockFromEnv } from "./mock-model.js";
 
 const SYSTEM = [
@@ -18,6 +20,10 @@ export function packetMessages(packet, { reask = null } = {}) {
   if (packet.runGoal) lines.push(`Task: ${packet.runGoal}`);
   if (packet.goal) lines.push(`Step: ${packet.goal}`);
   if (packet.doneWhen) lines.push(`Done when: ${packet.doneWhen}`);
+  if (packet.memory?.length) {
+    lines.push("Earlier completed steps (reference fields by step ID; do not repeat):");
+    for (const m of packet.memory) lines.push(`[${m.id}] ${m.tool}: ${m.fields.join(", ")}`);
+  }
   if (packet.constraints?.length) {
     lines.push("Rules:");
     for (const c of packet.constraints) lines.push(`- ${c}`);
@@ -25,8 +31,9 @@ export function packetMessages(packet, { reask = null } = {}) {
   const prior = (packet.prior || []).filter((p) => p && p.values && Object.keys(p.values).length);
   if (prior.length) {
     lines.push("Known values:");
+    if (prior.some((p) => p.stepId)) lines.push('For exact binding in object inputs, use {"$ref":"<stepId>.values.<field>"} with a listed step and field.');
     for (const p of prior) {
-      lines.push(`- ${p.goal}: ${Object.entries(p.values).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+      lines.push(`- ${p.stepId ? `[${p.stepId}] ` : ""}${p.goal}: ${Object.entries(p.values).map(([k, v]) => `${k}=${v}`).join(", ")}`);
     }
   }
   if (packet.evidence?.length) {
@@ -71,7 +78,7 @@ export async function requestStepCall(a) {
   const menuIds = menu.map((m) => m.id);
   const messages = packetMessages(a.packet, { reask: a.reask });
   const timeoutMs = a.timeoutMs || 60000;
-  const acc = { modelCalls: 0, tokensIn: 0, tokensOut: 0, provider: null, model: null };
+  const acc = { modelCalls: 0, tokensIn: 0, tokensOut: 0, provider: null, model: null, pricedCalls: 0, estimatedUsd: 0 };
   const fail = (errorClass, transport, raw) => ({ ok: false, errorClass, transport, raw, ...acc });
   const call1 = async (msgs, opts) => {
     const r = await chat({ db: a.db, userId: a.userId, slot: p.slot, messages: msgs, opts: { timeoutMs, ...opts } });
@@ -79,6 +86,10 @@ export async function requestStepCall(a) {
     acc.tokensIn += r?.tokensIn || 0;
     acc.tokensOut += r?.tokensOut || 0;
     acc.provider = r?.provider ?? acc.provider;
+    if (Object.hasOwn(PRICE_TABLE, r?.provider) && Number.isFinite(r.tokensIn) && Number.isFinite(r.tokensOut)) {
+      acc.pricedCalls++;
+      acc.estimatedUsd += estimateByoCost(r.provider, r.tokensIn, r.tokensOut);
+    }
     acc.model = r?.model ?? acc.model;
     return r || {};
   };
@@ -140,7 +151,11 @@ export async function requestStepCall(a) {
   }
 
   // Phase 2: fill the chosen tool's own schema.
-  const schema = tool === "ask_user" ? ASK_USER_SCHEMA : tool === "done" ? DONE_SCHEMA : tool === "answer" ? ANSWER_SCHEMA : fillSchema(getToolSpec(tool) || menu.find((m) => m.id === tool));
+  const recipeSchema = tool === "run_recipe" && recipeCallSchema(a.recipeId);
+  const schema = recipeSchema || (tool === "ask_user" ? ASK_USER_SCHEMA
+    : tool === "done" ? DONE_SCHEMA
+    : tool === "answer" ? ANSWER_SCHEMA
+    : fillSchema(getToolSpec(tool) || menu.find((m) => m.id === tool)));
   const msgs2 = messages.map((m, i) => i === 1 ? { ...m, content: `${m.content}\nChosen tool: ${tool}. Give its arguments as JSON.` } : m);
   const r2 = await call1(msgs2, { temperature: 0, maxTokens: 400, format: schema, ...thinkOpt });
   if (!r2.ok && !r2.text) return failFrom(r2, "format");

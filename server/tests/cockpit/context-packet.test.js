@@ -6,6 +6,14 @@ import { packetMessages } from "../../lib/cockpit/step-llm.js";
 const run = { id: "run_1", userId: "u1", goal: "size a garage beam and save it", chatSessionId: "s1" };
 const mk = (i, over = {}) => ({ id: `stp_${i}`, seq: i, goal: `step ${i} ${"words ".repeat(10)}`, status: "done", expects: [], dependsOn: [], resultSummary: { values: { [`total${i}`]: i, title: `T${i}` } }, ...over });
 const menu = [{ id: "web_search", description: "Search the web.", inputSchema: { type: "object", properties: {} } }];
+test("resume remembers evidence handles outside the six recent values without copying raw results", async () => {
+  const priorSteps = Array.from({ length: 10 }, (_, i) => mk(i, { result: { secret: "never copy" }, receipt: { tool: "web_search", ok: true } }));
+  const packet = await buildContextPacket({ run, step: step(), priorSteps, menu, profile: "local-2b", userId: "u1" });
+  const text = packetMessages(packet)[1].content;
+  assert.match(text, /\[stp_0\] web_search: total0/);
+  assert.doesNotMatch(text, /never copy/);
+  assert.ok(packet.estTokens <= packet.tokenBudgetIn);
+});
 const step = (over = {}) => ({ id: "stp_99", seq: 99, goal: "do the thing", status: "ready", expects: [{ kind: "ok" }], dependsOn: [], ...over });
 const recall10 = async () => ({ dtus: Array.from({ length: 10 }, (_, i) => ({ id: `d${i}`, title: `Note ${i}`, snippet: "x".repeat(300) })) });
 

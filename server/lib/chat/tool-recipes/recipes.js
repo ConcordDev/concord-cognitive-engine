@@ -62,7 +62,7 @@ export const RECIPES = [
   {
     id: "column_buckling",
     title: "Euler buckling of a pinned/fixed rectangular or general column",
-    keywords: ["column", "buckling", "euler", "slenderness", "strut", "compression"],
+    keywords: ["column", "size", "buckling", "euler", "slenderness", "strut", "compression"],
     inputs: {
       lengthM: { dim: "length", unit: "m", required: true, desc: "unsupported length" },
       modulusPa: { dim: "stress", unit: "Pa", required: true, desc: "Young's modulus" },

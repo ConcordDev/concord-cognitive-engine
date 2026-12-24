@@ -1,7 +1,16 @@
 // Plan templates for the task shapes Concord already does well (CKPT-10).
 // A template is used instead of a model plan whenever its match() is true.
 import { wants3dModel } from "../chat-agent.js";
-import { listRecipes } from "../chat/tool-recipes/index.js";
+import { recipeForGoal } from "../chat/tool-recipes/index.js";
+import { conversionPair } from "../chat/compute-si.js";
+
+function conversionArgs(goal) {
+  if (!/^convert\s/i.test(goal)) return null;
+  const pair = conversionPair(goal);
+  if (!pair) return null;
+  const value = Number(pair.quantity);
+  return Number.isFinite(value) ? { recipe: "unit_conversion", inputs: { value, from: pair.from, to: pair.to } } : null;
+}
 
 const OK = { kind: "ok" };
 const step = (key, goal, tool, args, expects, dependsOn = [], required = true) =>
@@ -29,10 +38,10 @@ export const PLAN_TEMPLATES = [
   },
   {
     id: "recipe_calc",
-    match: (g) => /\b(size|check|calculate|compute|compare|convert)\b/i.test(g) && listRecipes(g).length > 0,
+    match: (g) => !!recipeForGoal(g),
     build: (g) => [
       step("s1", "Find the tested calculation that fits", "list_recipes", { query: g }, [OK, { kind: "nonempty", path: "recipes" }]),
-      step("s2", "Run the matching tested calculation with the user's numbers", "run_recipe", null, [OK, { kind: "receipt" }], ["s1"], true),
+      step("s2", "Run the matching tested calculation with the user's numbers", "run_recipe", conversionArgs(g), [OK, { kind: "receipt" }], ["s1"], true),
     ],
   },
   {

@@ -11,6 +11,14 @@ after(() => {
 });
 
 const SEARCH = "search the web for heat pump prices";
+test("canonical unit requests reach the recipe plan and preserve the full quantity", async () => {
+  const result = await decide("Convert 125.5kN to N.", { db: memDb(), userId: "u1" });
+  assert.equal(result.kind, "run");
+  assert.deepEqual(result.plan.steps[1].args.inputs, { value: 125.5, from: "kN", to: "N" });
+});
+test("a paused run is not described as finished", () => {
+  assert.match(runStatusText({ status: "paused" }, [{ status: "done" }, { status: "pending" }]), /1 of 2/);
+});
 const plan = (n) => ({ ok: true, source: "template", steps: Array.from({ length: n }, (_, i) => ({ key: `s${i + 1}`, goal: `step ${i + 1}`, tool: null, args: null, expects: [], dependsOn: [], required: true })) });
 function ctxFor(db, over = {}) {
   const calls = { n: 0 };

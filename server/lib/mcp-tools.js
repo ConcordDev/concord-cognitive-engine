@@ -106,6 +106,16 @@ function organSchema(properties, required) {
 }
 
 export const MCP_TOOLS = [
+  {
+    name: "list_recipes",
+    description: "Find deterministic calculations and their required inputs, units and optional fields.",
+    inputSchema: jsonSchema({ query: textProp("Calculation or recipe id") }),
+  },
+  {
+    name: "run_recipe",
+    description: "Run a calculation from list_recipes. Check passed and verified separately from execution success.",
+    inputSchema: jsonSchema({ recipe: textProp("Recipe id"), inputs: { type: "object", description: "Named inputs in SI or tagged units" } }, ["recipe", "inputs"]),
+  },
   // ── AGENT RUNTIME HEARTBEAT ────────────────────────────────────────────
   {
     name: "rt_tick",
@@ -2786,6 +2796,11 @@ export async function callMCPTool(db, toolName, args, STATE, callCtx = null) {
   const validationError = validateMcpToolArgs(toolName, args);
   if (validationError) return validationError;
   switch (toolName) {
+    case "list_recipes":
+    case "run_recipe": {
+      const { dispatchChatRecipe } = await import("./chat-tool-surface.js");
+      return dispatchChatRecipe(toolName, args);
+    }
     // === Agent runtime heartbeat (lib/agent-runtime.js) ===
     // Ticked every 60s by launchd com.concord.entity-heartbeat. These cases
     // were never wired, so every heartbeat call since 2026-08-31 returned

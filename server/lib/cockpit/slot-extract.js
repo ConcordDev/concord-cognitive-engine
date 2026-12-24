@@ -39,7 +39,8 @@ export async function extractSlots(a) {
   let ok = true;
   for (const s of slots) {
     const v = typeof got[s.name] === "string" ? got[s.name].trim() : "";
-    const bad = !v || v.length > MAX_SLOT_CHARS || v.toLowerCase() === text.toLowerCase();
+    const bad = !v || v.length > MAX_SLOT_CHARS || v.toLowerCase() === text.toLowerCase()
+      || !text.toLowerCase().includes(v.toLowerCase());
     if (bad) { if (s.required) ok = false; continue; }
     values[s.name] = v;
   }
