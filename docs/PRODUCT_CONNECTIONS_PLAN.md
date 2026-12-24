@@ -97,6 +97,17 @@ name in `APP_NAMES`, keep `...sourceOf(params.source)` on what its create action
 add a way in to `takers.js` if it can take something, and put
 `<WorkThread on="app.kind:id" within="app" />` on the page that shows the record.
 `server/tests/handoff-passports.test.js` then tries it with every other app.
+Where the app already has its own button for a handoff, give the thread a step that runs that
+action and list it in `OWN_WAY` (`steps.js`), so the two can't make the same thing twice.
+
+**Connected so far:** ConKay, Trades, Calendar, Accounting, Projects, Docs, Lab, Research,
+Insurance, Real Estate, Marketing, Crypto and Bounties. Some limits are on purpose:
+- A **coin** carries the person's own records and no price, which would be stale the next day.
+- A **commission** is on a thread only for the two people working on it.
+- Only things a person would want others to hear about can start a **campaign**. A policy, a coin
+  or a home they're looking at can't. The campaign starts as an empty draft and posts nothing.
+- **Death Insurance has no passport.** Letters are sealed and the plan opens only by its own rules,
+  so nothing in it is searchable, sent on, or readable by an agent through a thread.
 
 Built: nine apps (ConKay, Trades, Calendar, Accounting, Projects, Docs, Lab, Research,
 Insurance), and in full the line from a ConKay design to its quote, job, booking,

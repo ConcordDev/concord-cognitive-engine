@@ -8,6 +8,7 @@
  */
 import { boundedNum } from "./finite-input.js";
 import { documentRow, dropFiles } from "./insurance-folder.js";
+import { rows } from "./handoff/read.js";
 
 const STALE_DAYS = 30;
 const PRICE_MAX = 100_000_000;
@@ -381,7 +382,18 @@ export function registerWindowActions(registerLensAction, h) {
     const l = find(s, userId, tour.listingId);
     const seen = () => ({ ...tour, listingTitle: named(l) });
     if (tour.status === "cancelled") return { ok: false, error: "This viewing was cancelled. Plan a new one." };
-    if (tour.status === "booked" && tour.calendarEventId) return { ok: true, result: { viewing: seen(), alreadyBooked: true } };
+    // Taken off the calendar again, and still planned here.
+    if (params.remove === true) {
+      if (tour.calendarEventId) {
+        const r = await other(ctx, "calendar.events-delete", { id: tour.calendarEventId });
+        if (!r?.ok && !/not found/.test(r?.error || "")) return { ok: false, error: "Calendar did not take it off. Try again." };
+      }
+      Object.assign(tour, { status: "requested", calendarEventId: null, confirmedAt: null });
+      save();
+      return { ok: true, result: { viewing: seen() } };
+    }
+    const binned = rows("calendarLens", "events", userId).some((e) => e.id === tour.calendarEventId && e.deletedAt);
+    if (tour.status === "booked" && tour.calendarEventId && !binned) return { ok: true, result: { viewing: seen(), alreadyBooked: true } };
     // Both ends are written the same way, as clock time, so the event is an hour long in any time zone.
     const start = `${tour.date}T${tour.time || "12:00"}:00`;
     const end = new Date(Date.parse(`${start}Z`) + 3_600_000).toISOString().slice(0, 19);

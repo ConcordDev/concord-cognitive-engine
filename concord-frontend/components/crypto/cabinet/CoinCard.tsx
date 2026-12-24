@@ -2,6 +2,7 @@
 
 /** The catalogue card for one coin: what it is worth, what was paid, and every record behind it. */
 import { useState, type FormEvent } from 'react';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { OwnPrice, PutIn, TakeOut } from './PutIn';
 import { Coin, Dollars, Field, HistoryChart, Remove, amount, day, moment, pct, run, signed, today, trend, usd, type Held, type Lot, type RoomProps } from './kit';
 import css from './cabinet.module.css';
@@ -36,6 +37,7 @@ export default function CoinCard({ w, act, busy, go, held, onBack }: RoomProps &
   const own = held.lots.some((l) => !l.read), p = held.price;
   return (
     <article className={css.card} aria-label={held.name}>
+      <WorkThread on={`crypto.coin:${held.id}`} within="crypto" stamp={`${held.qty}`} />
       <button type="button" className={css.back} onClick={onBack}>Back to the cabinet</button>
       <header>
         <Coin id={held.id} ticker={held.ticker} share={held.share} size={108} hero />

@@ -8,6 +8,7 @@
  */
 import { boundedNum } from "./finite-input.js";
 import { documentRow, dropFiles, isRealDate } from "./insurance-folder.js";
+import { sourceOf } from "./handoff/source.js";
 import { TASK_PROMPTS } from "./prompt-registry.js";
 
 export const STAGES = [
@@ -178,7 +179,7 @@ export function registerBoardActions(register, h) {
     bucket(s.campaigns, u).push(c);
     return { c };
   }
-  register("marketing", "board-campaign-create", open((s, u, p) => { const r = create(s, u, p); return r.error ? no(r.error) : done(s, u, r.c); }));
+  register("marketing", "board-campaign-create", open((s, u, p) => { const r = create(s, u, p); if (r.c) Object.assign(r.c, sourceOf(p.source)); return r.error ? no(r.error) : done(s, u, r.c); }));
   register("marketing", "board-campaign-update", onCampaign((s, u, c, p) => {
     if (p.stage != null && p.stage !== stageOf(c)) return no("Use board-stage-move to change the stage.");
     const got = plan(s, u, p, c); if (got.error) return no(got.error);

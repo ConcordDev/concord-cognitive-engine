@@ -3,6 +3,7 @@
 /** One home, taken out of the window: photos, price, what it costs a month, viewings, notes and papers. */
 import { useRef, useState } from 'react';
 import { ExternalLink, ImagePlus } from 'lucide-react';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { keepFile } from '@/lib/keep-file';
 import Costs from './Costs';
 import HomeForm from './HomeForm';
@@ -27,6 +28,7 @@ export default function HomeSheet({ home, w, money, act, busy, go, reload, back 
   const lines: [string, string][] = [['Type', kindName(home.kind)], ['Built', home.yearBuilt ? String(home.yearBuilt) : ''], ['Lot', home.lotSqft ? `${home.lotSqft.toLocaleString()} sq ft` : ''], ['Price per sq ft', home.pricePerSqft ? money(home.pricePerSqft) : ''], ['Property tax', home.yearlyTax != null ? `${money(home.yearlyTax)} a year` : ''], ['Building fees', home.monthlyFees != null ? (home.monthlyFees ? `${money(home.monthlyFees)} a month` : 'None') : ''], ['From', home.sourceType === 'imported' ? `${home.sourceName}, ${day(home.sourceDate)}` : '']];
   return (
     <article className={`${css.card} ${css.sheet}`} aria-label={nameOf(home)}>
+      <WorkThread on={`realestate.home:${home.id}`} within="realestate" stamp={`${home.verdict}${home.notes.length}`} />
       <button type="button" className={css.back} onClick={back}>All homes</button>
       <div className={css.gallery}>
         <Front home={photo ? { ...home, photoUrl: photo.url } : home} big />

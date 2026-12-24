@@ -2,6 +2,7 @@
 
 /** Going to see homes: what is planned, and what you thought afterwards. */
 import { useState } from 'react';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { Card, clock, day, Field, HomePick, nameOf, plusDays, run, today, Verdicts, type RoomProps, type Viewing } from './kit';
 import css from './window.module.css';
 
@@ -23,6 +24,7 @@ export default function ViewingsRoom({ w, act, busy, go, open }: RoomProps) {
   const [calendar, setCalendar] = useState(true);
   const live = w.viewings.filter((v) => v.status !== 'cancelled');
   const coming = live.filter((v) => v.date >= now && !v.seen);
+  const shown = coming.find((v) => v.listingId === home?.id) || coming[0];
   const past = live.filter((v) => v.date < now || v.seen).reverse();
   const doors = homes.filter((h) => h.openHouse && h.openHouse.date >= now && !coming.some((v) => v.listingId === h.id && v.date === h.openHouse!.date));
   const toCalendar = async (id: string) => { await run('viewing-confirm', { id, tz: zone() }); };
@@ -37,6 +39,7 @@ export default function ViewingsRoom({ w, act, busy, go, open }: RoomProps) {
   if (!home) return <Card title="Viewings"><p className={css.hint}>Add a home first. <button type="button" className={css.link} onClick={() => go('listings')}>Go to your homes</button></p></Card>;
   return (
     <div className={css.cols}>
+      {shown && <WorkThread on={`realestate.viewing:${shown.id}`} within="realestate" stamp={shown.status} onChange={() => void act(async () => '')} />}
       <div className={css.stack}>
         <Card title="Coming up">
           {!coming.length && <p className={css.hint}>No viewings planned.</p>}

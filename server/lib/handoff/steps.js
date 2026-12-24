@@ -26,7 +26,7 @@
 // works between any two apps, is in takers.js.
 
 import { DAY, bookCurrency, cents, customers, dayText, eventDay, momentOf, usd, wallAt, wallText } from "./read.js";
-import { LIVE_JOB as LIVE } from "./passports.js";
+import { LIVE_COMMISSION, LIVE_JOB as LIVE, LIVE_VIEWING } from "./passports.js";
 import { TAKERS } from "./takers.js";
 import { unpriced } from "../trades-design-quote.js";
 import { billOf } from "../trades-job-flow.js";
@@ -85,6 +85,10 @@ async function payBooks({ call, tz }, booked, amount) {
   if (!(amount > 0)) return;
   await call("accounting", "invoice-mark-paid", { id: booked.id, amount: Math.min(amount, cents(booked.total - (booked.amountPaid || 0))), paidAt: wallAt(new Date().toISOString(), tz).slice(0, 10) });
 }
+
+/** The record on screen, when it is of this kind. */
+const only = (kind) => (t) => (t.here.kind === kind ? t.here : null);
+const already = (t, kind) => t.graph.kids(t.here).some((n) => n.kind === kind);
 
 export const STEPS = [
   {
@@ -297,10 +301,37 @@ export const STEPS = [
       return { made: null, proof, said: `${usd(amount)} recorded in Trades and in your books.` };
     },
   },
+  // These three press the button the app itself has, so a day or a task is never added twice.
+  {
+    id: "viewing-calendar", from: "realestate.viewing", app: "calendar", makes: "Booking", label: "Put this viewing on your calendar",
+    node: only("realestate.viewing"), fits: (t) => LIVE_VIEWING(t.here.record) && !already(t, "calendar.event"),
+    offer: (v, { today }) => v.date >= today,
+    does: (v) => [{ app: "calendar", text: `Adds the viewing on ${v.time ? wallText(`${v.date}T${v.time}`) : dayText(v.date)}` }, { app: "realestate", text: "The agent isn't contacted. Agree the time with them yourself" }],
+    run: async (v, _i, { call, tz, zoneKnown }) => {
+      if (!zoneKnown) throw stop("zone_needed", 'Say which time zone this is in: tz, such as "America/Chicago".');
+      const { viewing } = await call("realestate", "viewing-confirm", { id: v.id, tz });
+      return { made: `calendar.event:${viewing.calendarEventId}`, said: `The viewing is in your calendar for ${dayText(viewing.date)}.` };
+    },
+    undo: async ({ on }, { call }) => { await call("realestate", "viewing-confirm", { id: on.split(":")[1], remove: true }); return "Off your calendar. The viewing is still planned in Real Estate."; },
+  },
+  {
+    id: "commission-calendar", from: "bounties.commission", app: "calendar", makes: "Booking", label: "Put the date on your calendar",
+    node: only("bounties.commission"), fits: (t) => LIVE_COMMISSION(t.here.record) && !!t.here.record.due && !already(t, "calendar.event"),
+    does: (c) => [{ app: "calendar", text: `Adds "${c.title}" on ${dayText(c.due)}, all day` }],
+    run: async (c, _i, { call, who }) => { const r = await call("bounties", "board-to-calendar", { id: c.id }); return { made: r.commission && `calendar.event:${c.made.calendar[who.userId]}`, said: `It's in your calendar for ${dayText(c.due)}.` }; },
+    undo: async ({ on }, { call }) => { await call("bounties", "board-to-calendar", { id: on.split(":")[1], remove: true }); return "Off your calendar."; },
+  },
+  {
+    id: "commission-task", from: "bounties.commission", app: "projects", makes: "Task", label: "Make it a task",
+    node: only("bounties.commission"), fits: (t) => LIVE_COMMISSION(t.here.record) && !already(t, "projects.task"), offer: () => false,
+    does: (c) => [{ app: "projects", text: `Adds "${c.title}" to your Commissions project${c.due ? `, due ${dayText(c.due)}` : ""}` }],
+    run: async (c, _i, { call }) => { const { task } = await call("bounties", "board-send-to-projects", { id: c.id }); return { made: `projects.task:${task.id}`, said: `${task.ref} is in ${task.project}.` }; },
+    undo: async ({ on }, { call }) => { await call("bounties", "board-send-to-projects", { id: on.split(":")[1], remove: true }); return "The task is gone."; },
+  },
 ];
 
 /** Where a step of our own takes a record into an app, in place of the general way in. */
-export const OWN_WAY = { "conkay.design": { trades: "quote-design" }, "trades.job": { calendar: "book-job" }, "trades.invoice": { accounting: "keep-books" } };
+export const OWN_WAY = { "conkay.design": { trades: "quote-design" }, "trades.job": { calendar: "book-job" }, "trades.invoice": { accounting: "keep-books" }, "realestate.viewing": { calendar: "viewing-calendar" }, "bounties.commission": { calendar: "commission-calendar", projects: "commission-task" } };
 
 const ALL = [...STEPS, ...TAKERS];
 export const STEP_IDS = ALL.map((s) => s.id);

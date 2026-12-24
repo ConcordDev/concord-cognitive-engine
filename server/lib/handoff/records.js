@@ -36,7 +36,7 @@ export function graphOf(who) {
     down.set(parent, [...(down.get(parent) || []), child]);
   };
   for (const n of all.values()) join(n.ref, [KINDS[n.kind].from(n.record)].flat().find(known));
-  for (const n of all.values()) for (const ref of KINDS[n.kind].made?.(n.record) || []) join(ref, n.ref);
+  for (const n of all.values()) for (const ref of KINDS[n.kind].made?.(n.record, who) || []) join(ref, n.ref);
   const get = (ref) => {
     if (!all.has(ref) && String(ref || "").startsWith(DESIGN)) {
       const record = KINDS["conkay.design"].find(ref.slice(DESIGN.length), who);

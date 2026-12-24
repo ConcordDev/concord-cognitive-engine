@@ -59,11 +59,11 @@ const rows = (map, id) => { if (!map.has(id)) map.set(id, []); return map.get(id
 const save = () => { try { globalThis._concordSaveStateDebounced?.(); } catch { /* the next save catches up */ } };
 const newId = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 const lotsOf = (s, u) => rows(s.holdings, u);
-const fromNetwork = (lot) => String(lot.source || "").startsWith("onchain-sync");
+export const fromNetwork = (lot) => String(lot.source || "").startsWith("onchain-sync");
 /** Whether the person said what they paid. Records from the older wallet page always carried a cost. */
-const costOf = (lot) => (lot.costKnown ?? (!fromNetwork(lot) && lot.costBasisUsd > 0) ? lot.unitCostUsd || 0 : null);
+export const costOf = (lot) => (lot.costKnown ?? (!fromNetwork(lot) && lot.costBasisUsd > 0) ? lot.unitCostUsd || 0 : null);
 /** Polygon renamed its coin; records kept under the old id follow it. */
-const coinId = (lot) => (lot.symbol === "matic-network" ? "polygon-ecosystem-token" : lot.symbol);
+export const coinId = (lot) => (lot.symbol === "matic-network" ? "polygon-ecosystem-token" : lot.symbol);
 function note(s, u, kind, words) { const e = rows(s.cabinetEvents, u); e.push({ id: newId("cev"), group: kind, text: words, at: new Date().toISOString() }); if (e.length > 500) e.splice(0, e.length - 500); }
 
 /** The newest price for a coin: the live one, or one the person wrote down if that is newer. */
