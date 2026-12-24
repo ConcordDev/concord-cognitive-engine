@@ -88,6 +88,7 @@ describe("reminders-acknowledge", () => {
     assert.equal(bell().length, 1);
     assert.equal(bell()[0].type, "reminder");
     assert.match(bell()[0].content, /Soon/);
+    assert.doesNotMatch(bell()[0].content, /\d{4}-\d\d-\d\dT/); // a time a person can read
     assert.equal(bell()[0].read, false);
     // Re-polling never duplicates the bell entry.
     call("reminders-due", {});

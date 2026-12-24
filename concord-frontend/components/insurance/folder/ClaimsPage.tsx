@@ -1,6 +1,7 @@
 'use client';
 
 /** Claims: what happened, what was lost, who you spoke to, and what the insurer said. You keep the record; Concord sends nothing to an insurer. */
+import { WorkThread } from '@/components/threads/WorkThread';
 import { useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { AddDoc, day, DocList, Field, PolicyPick, Remove, run, Sheet, tel, type Asset, type Claim, type ClaimItem, type PageProps } from './kit';
@@ -99,6 +100,7 @@ export default function ClaimsPage(props: PageProps) {
   const adding = open === 'new' || !f.claims.length;
   return (
     <div className={css.desk} data-open={open || !f.claims.length ? '' : undefined}>
+      <WorkThread on={c ? `insurance.claim:${c.id}` : null} within="insurance" stamp={c?.status} />
       <div>
         <Sheet title={`${f.claims.length} ${f.claims.length === 1 ? 'claim' : 'claims'}`}>
           <ul className={css.picks}>

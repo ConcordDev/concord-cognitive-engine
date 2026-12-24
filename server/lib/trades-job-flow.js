@@ -23,6 +23,14 @@ const refuse = (error, message) => ({ ok: false, error, message });
 const askForPrices = (lines) => refuse("needs_price", `Set a price for, or remove: ${lines.map((l) => l.desc).join("; ")}.`);
 export const CHANGE_LABOUR = "Labour for this change";
 
+/** What a quoted job comes to: the quote, and every change the customer said yes to. */
+export function billOf(job, quote) {
+  const line = (l) => ({ description: l.desc || l.description || "", qty: qtyOf(l), unitPrice: signed(l) });
+  const agreedTo = (job.changeOrders || []).filter((o) => o.status === "approved");
+  const lineItems = [...quote.lineItems.map(line), ...agreedTo.flatMap((o) => o.lineItems.map((l) => ({ ...line(l), description: `Change ${o.number}: ${l.desc}` })))];
+  return { lineItems, ...money(lineItems, Number(quote.taxRate) || 0) };
+}
+
 /** The design the customer has agreed to so far: the quote's, or the last approved change's. */
 export const agreed = (job, quote) => (job.changeOrders || []).filter((o) => o.status === "approved" && o.design).at(-1)?.design || quote.design;
 
@@ -288,9 +296,7 @@ export function registerJobFlow(registerLensAction, { state, save, actor, bucket
       dueDate = String(params.dueDate).slice(0, 10);
       if (!/^\d{4}-\d\d-\d\d$/.test(dueDate) || Number.isNaN(Date.parse(dueDate))) return refuse("invalid_due_date", "Pick a due date.");
     }
-    const line = (l) => ({ description: l.desc || l.description || "", qty: qtyOf(l), unitPrice: signed(l) });
-    const lineItems = [...quote.lineItems.map(line), ...orders.filter((o) => o.status === "approved").flatMap((o) => o.lineItems.map((l) => ({ ...line(l), description: `Change ${o.number}: ${l.desc}` })))];
-    const sums = money(lineItems, Number(quote.taxRate) || 0);
+    const { lineItems, ...sums } = billOf(job, quote);
     if (!(sums.total > 0)) return refuse("nothing_to_bill", "The changes bring this job to zero or less, so there is nothing to bill.");
     if (!s.seq.has(userId)) s.seq.set(userId, { job: 1, invoice: 1 });
     const seq = s.seq.get(userId);

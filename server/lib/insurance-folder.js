@@ -267,7 +267,7 @@ export function registerFolderActions(register, h) {
     const known = p.calendar?.eventId;
     let r = known ? await other("calendar.events-update", ctx, { id: known, ...event }) : null;
     const moved = Boolean(r?.ok);
-    if (!moved) r = await other("calendar.events-create", ctx, event);
+    if (!moved) r = await other("calendar.events-create", ctx, { ...event, source: { product: "insurance", kind: "policy", id: p.id, on: p.renewalDate } });
     if (!r.ok) return { ok: false, error: r.error === "not_available" ? "Calendar did not answer. Try again." : r.error };
     p.calendar = { eventId: r.result?.event?.id || known, date: p.renewalDate };
     save();

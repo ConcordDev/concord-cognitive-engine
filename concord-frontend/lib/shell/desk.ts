@@ -9,6 +9,7 @@ import { useUIStore } from '@/store/ui';
 
 export const HOME_SECTIONS = {
   today: 'Today',
+  threads: 'Work in motion',
   projects: 'Projects',
   suggested: 'For you',
   recent: 'Recent apps',

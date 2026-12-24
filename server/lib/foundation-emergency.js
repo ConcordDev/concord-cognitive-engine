@@ -110,8 +110,12 @@ export function triggerEmergency(data, STATE) {
     verified: data.verified || false,
   });
 
+  const siteWide = data.siteWide !== false && dtu.severity >= EMERGENCY_SEVERITY.EMERGENCY.min;
   _emergencyState.activeEmergencies.set(dtu.id, {
     dtu,
+    // Kept beside the record, not in it: the record is public.
+    raisedBy: data.raisedBy || null,
+    siteWide,
     activatedAt: nowISO(),
     status: "active",
     nodesInvolved: 0,
@@ -127,8 +131,9 @@ export function triggerEmergency(data, STATE) {
     _emergencyState.affectedAreas.push(dtu.affected_area);
   }
 
-  // Activate emergency mode if severity >= 7
-  if (dtu.severity >= EMERGENCY_SEVERITY.EMERGENCY.min) {
+  // Severity 7 and up puts the whole site in emergency, unless the caller
+  // may only report (siteWide: false).
+  if (siteWide) {
     _emergencyState.emergencyMode = true;
     _emergencyState.stats.emergencyModeActivations++;
   }
@@ -174,6 +179,10 @@ export function getCoordinationStatus() {
 
 // ── Emergency Resolution ────────────────────────────────────────────────────
 
+export function whoRaisedEmergency(emergencyId) {
+  return _emergencyState.activeEmergencies.get(emergencyId)?.raisedBy || null;
+}
+
 export function resolveEmergency(emergencyId) {
   const emergency = _emergencyState.activeEmergencies.get(emergencyId);
   if (!emergency) return { ok: false, error: "not_found" };
@@ -183,8 +192,8 @@ export function resolveEmergency(emergencyId) {
   _emergencyState.activeEmergencies.delete(emergencyId);
   _emergencyState.stats.activeEmergencies = _emergencyState.activeEmergencies.size;
 
-  // Deactivate emergency mode if no more active emergencies
-  if (_emergencyState.activeEmergencies.size === 0) {
+  // Emergency mode ends with the last emergency that called for it
+  if (![..._emergencyState.activeEmergencies.values()].some((e) => e.siteWide)) {
     _emergencyState.emergencyMode = false;
   }
 

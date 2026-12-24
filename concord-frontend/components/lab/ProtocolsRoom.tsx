@@ -1,5 +1,6 @@
 'use client';
 /** Protocols: the library, one protocol to read, and the runs made from it. */
+import { WorkThread } from '@/components/threads/WorkThread';
 import { useState } from 'react';
 import { Copy, FlaskConical, Pencil, Play, Plus, TriangleAlert } from 'lucide-react';
 import css from './bench.module.css';
@@ -18,7 +19,7 @@ export function ProtocolsRoom({ bench, picked, pick, runId, openRun, editing, se
   const [query, setQuery] = useState('');
   const [checked, setChecked] = useState<Validation | null>(null);
   const run = runs.find((r) => r.id === runId && r.kind === 'protocol');
-  if (run) return <RunView run={run} bench={bench} onBack={() => openRun('')} onOpenPage={openPage} />;
+  if (run) return <><WorkThread on={`lab.run:${run.id}`} within="lab" stamp={`${run.status}${run.currentStep}`} /><RunView run={run} bench={bench} onBack={() => openRun('')} onOpenPage={openPage} /></>;
 
   const proto = protocols.find((p) => p.id === picked) || protocols[0] || null;
   const shown = protocols.filter((p) => `${p.name} ${p.category} ${p.description || ''}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -35,6 +36,7 @@ export function ProtocolsRoom({ bench, picked, pick, runId, openRun, editing, se
 
   return (
     <div className={css.three}>
+      {proto && <WorkThread on={`lab.protocol:${proto.id}`} within="lab" />}
       <section className={css.card} aria-label="Protocol library">
         <div className={css.head}><h3>Library</h3>{canWrite && <button className={`${css.link} ${css.push}`} onClick={() => setEditing('new')}><Plus className="h-4 w-4" />New</button>}</div>
         {protocols.length > 3 && <input aria-label="Search protocols" className={`${css.field} mt-2 w-full`} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search protocols" />}

@@ -37,6 +37,9 @@ const ASK_FIRST = Object.freeze({
   "bounties.board-dispute-agree": "Agree to settle on these words",
   "marketing.board-approve": "Approve these exact words",
   "trades.notifications-send": "Send this message to the customer",
+  "trades.invoice-withdraw": "Take back this invoice",
+  "handoff.confirm": "Take the next step",
+  "handoff.undo": "Undo this step",
 });
 
 /** What the person is asked, or null when an agent may just do it. */
@@ -44,10 +47,11 @@ export const askFirst = (domain, action) => ASK_FIRST[`${domain}.${action}`] || 
 
 /** The card for an action that is waiting for the person. Its details come from the stored record, not from the model. */
 export async function approvalCard({ ctx, lensActions, domain, action, input }) {
-  let about = "";
+  let about = "", title = "";
   try {
     const line = lensActions?.get?.(`${domain}.record-line`);
-    if (line) about = String((await line(ctx, { data: {} }, { action, input }))?.result?.text || "").slice(0, 300);
+    const said = line && (await line(ctx, { data: {} }, { action, input }))?.result;
+    if (said) { about = String(said.text || "").slice(0, 300); title = String(said.title || "").slice(0, 80); }
   } catch { /* the card still shows the action and what will be sent */ }
-  return { kind: "approval", id: `ask_${crypto.randomUUID()}`, title: askFirst(domain, action) || `Run ${String(action).replace(/[-_.]+/g, " ")}`, domain, action, input, about };
+  return { kind: "approval", id: `ask_${crypto.randomUUID()}`, title: title || askFirst(domain, action) || `Run ${String(action).replace(/[-_.]+/g, " ")}`, domain, action, input, about };
 }
