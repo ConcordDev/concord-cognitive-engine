@@ -28,7 +28,7 @@ export function CrossDomainSearch() {
         const list = Array.isArray(data) ? data : (data.dtus || data.results || []);
         setHits(list as DtuHit[]);
         setSearched({ q, total: !Array.isArray(data) && typeof data.total === 'number' ? data.total : list.length });
-      } catch (e) { setError(e instanceof Error ? e.message : 'search failed'); setHits([]); setSearched(null); }
+      } catch (e) { setError(e instanceof Error ? e.message : 'That search did not work. Try again.'); setHits([]); setSearched(null); }
     },
   });
 
@@ -43,7 +43,7 @@ export function CrossDomainSearch() {
           <SaveAsDtuButton
             compact
             apiSource="concord-search"
-            title={`DTU search — "${query}" (${hits.length} hits)`}
+            title={`Search — "${query}" (${hits.length} hits)`}
             content={`Query: ${query}\n\n${hits.slice(0, 25).map((h, i) => `${i + 1}. ${h.title || h.id} — ${(h.content || '').slice(0, 100)} [${(h.tags || []).slice(0, 4).join(', ')}]`).join('\n')}`}
             extraTags={['search', 'dtu-substrate']}
             rawData={{ query, hits }}
@@ -60,7 +60,7 @@ export function CrossDomainSearch() {
           Search
         </button>
       </form>
-      {error && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">{error}</div>}
+      {error && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300" role="alert">{error}</div>}
       <div className="space-y-1 max-h-96 overflow-y-auto">
         {hits.map((h) => (
           <a key={h.id} href={`/lenses/dtus?id=${encodeURIComponent(h.id)}`} className="block rounded border border-zinc-800 bg-zinc-950 p-2 hover:border-cyan-500/30">
@@ -83,10 +83,10 @@ export function CrossDomainSearch() {
           </a>
         ))}
         {hits.length === 0 && !search.isPending && searched && (
-          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">No DTUs match &ldquo;{searched.q}&rdquo;. Try different terms, or check the spelling.</div>
+          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Nothing saved matches &ldquo;{searched.q}&rdquo;. Try different terms, or check the spelling.</div>
         )}
         {hits.length === 0 && !search.isPending && !searched && (
-          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Enter a query to search every DTU in your substrate.</div>
+          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Search everything saved in Concord.</div>
         )}
       </div>
     </div>

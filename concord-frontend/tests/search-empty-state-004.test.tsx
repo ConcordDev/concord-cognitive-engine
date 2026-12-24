@@ -8,7 +8,7 @@
  * 'Enter a query…' placeholder as before any search, so a nonsense
  * query was indistinguishable from a hit query. The cure tracks the
  * completed search (query + total) and renders an honest
- * 'No DTUs match "<q>"' state for it, distinct from the pre-search
+ * 'Nothing saved matches "<q>"' state for it, distinct from the pre-search
  * placeholder. On pristine main there is no searched state and the
  * gate fails.
  */
@@ -28,13 +28,13 @@ describe('FIX-search-004 — a completed search with no hits gets an honest empt
   });
 
   it('a zero-hit completed search renders its own empty state naming the query', () => {
-    expect(src).toContain('No DTUs match &ldquo;{searched.q}&rdquo;');
+    expect(src).toContain('Nothing saved matches &ldquo;{searched.q}&rdquo;');
     expect(src).toContain('hits.length === 0 && !search.isPending && searched &&');
   });
 
   it('the pre-search placeholder renders only before any search', () => {
     expect(src).toContain('hits.length === 0 && !search.isPending && !searched &&');
-    expect(src).toContain('Enter a query to search every DTU in your substrate.');
+    expect(src).toContain('Search everything saved in Concord.');
   });
 
   it('an error clears the searched state (the error box speaks instead)', () => {
