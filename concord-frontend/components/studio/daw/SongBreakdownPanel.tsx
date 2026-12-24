@@ -239,7 +239,7 @@ export function SongBreakdownPanel({ project, breakdown: asRead, name, onEdit, o
               {b.chords.length > 0 && (
                 <div className="relative hidden h-6 sm:block" aria-label="Chords" role="group">
                   {b.chords.map((c) => (
-                    <button key={c.bar} type="button" onClick={() => goTo(barTime(b, c.bar), true)} style={{ left: pct(barTime(b, c.bar)), width: `calc(${pct(barTime(b, c.bar + c.bars))} - ${pct(barTime(b, c.bar))} - 1px)` , backgroundColor: `hsl(${(c.root * 210) % 360} 38% ${/^m(?!aj)|dim/.test(c.kind) ? 20 : 27}%)` }} className="absolute inset-y-0 overflow-hidden rounded-sm px-1 text-left text-[10px] leading-6 text-[var(--bo-text)] hover:brightness-150" title={`${c.name}, bar ${Math.floor(c.bar) + 1}`} aria-label={`Play from ${c.name}, bar ${Math.floor(c.bar) + 1}`}>{(c.bars * barSeconds(b)) / b.seconds > 0.024 ? plainChord(c.name) : ''}</button>
+                    <button key={c.bar} type="button" onClick={() => goTo(barTime(b, c.bar), true)} style={{ left: pct(barTime(b, c.bar)), width: `calc(${pct(barTime(b, c.bar + c.bars))} - ${pct(barTime(b, c.bar))} - 1px)` , backgroundColor: `hsl(${(c.root * 210) % 360} 38% ${/^(?:m(?!aj)|dim)/.test(c.kind) ? 20 : 27}%)` }} className="absolute inset-y-0 overflow-hidden rounded-sm px-1 text-left text-[10px] leading-6 text-[var(--bo-text)] hover:brightness-150" title={`${c.name}, bar ${Math.floor(c.bar) + 1}`} aria-label={`Play from ${c.name}, bar ${Math.floor(c.bar) + 1}`}>{(c.bars * barSeconds(b)) / b.seconds > 0.024 ? plainChord(c.name) : ''}</button>
                   ))}
                 </div>
               )}
