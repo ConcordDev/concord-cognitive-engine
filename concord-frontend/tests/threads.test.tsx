@@ -12,6 +12,7 @@ import { THREAD_SLOT, ThreadLine } from '@/components/threads/ThreadLine';
 import { WorkInMotion, useWorkInMotion } from '@/components/threads/WorkInMotion';
 import { WorkThread } from '@/components/threads/WorkThread';
 import { HouseRules } from '@/components/threads/HouseRules';
+import { SavedButtons } from '@/components/threads/Routines';
 import type { Thread, ThreadNode, ThreadStep } from '@/lib/threads';
 
 const node = (kind: string, name: string, status: string, more: Partial<ThreadNode> = {}): ThreadNode =>
@@ -326,5 +327,83 @@ describe('work in motion', () => {
     expect(await screen.findByRole('region', { name: 'Thread: Water heater' })).toBeInTheDocument();
     await press(/^Water heater/);
     expect(screen.queryByRole('region')).toBeNull();
+  });
+});
+
+describe('steps saved as one button', () => {
+  const part = (step: string, label: string, app: string, more = {}) => ({ step, label, app, asks: false, always: false, ...more });
+  const ready = { id: 'hb_1', name: 'See it through', why: null, begun: false, steps: [part('book-job', 'Put it on your calendar', 'calendar', { asks: true, state: 'next' }), part('finish-job', 'Mark the work done', 'trades', { state: 'later' })] };
+  const none = { ready: [], keep: null, undo: null };
+
+  it('shows what it will do, stops for the person, and carries on once they press', async () => {
+    replies.thread = () => ({ ok: true, result: { thread: { ...base, routines: { ...none, ready: [ready] } } } });
+    wrap(<ThreadLine on="trades.job:1" />);
+    await screen.findByText('Quote');
+    await press('See it through');
+    const sheet = within(screen.getByRole('group', { name: 'See it through' }));
+    expect(sheet.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Put it on your calendarStops for you', 'Mark the work done']);
+    expect(calls('routine-run')).toEqual([]);
+    replies['routine-run'] = () => ({ ok: true, result: { said: '', did: 0, finished: false, thread: { ...base, routines: { ...none, ready: [ready] } }, waiting: { ...book, because: 'You asked to see this one first.' } } });
+    await act(async () => { fireEvent.click(sheet.getByRole('button', { name: 'See it through' })); });
+    expect(calls('routine-run')[0]).toMatchObject({ id: 'hb_1', ref: 'trades.job:1' });
+    expect(await screen.findByText(/“See it through” stopped here. You asked to see this one first./)).toBeInTheDocument();
+    expect(calls('confirm')).toEqual([]);
+    replies.confirm = () => ({ ok: true, result: { said: 'Booked for Tue.', made: 'calendar.event:1', thread: booked } });
+    replies['routine-run'] = () => ({ ok: true, result: { said: 'Work done.', did: 1, finished: true, missed: ['Bill it'], thread: { ...booked, routines: { ...none, undo: { id: 'hb_1', name: 'See it through', count: 2 } } } } });
+    await act(async () => { fireEvent.submit(screen.getByRole('form', { name: 'Put it on your calendar' })); });
+    expect(calls('confirm')[0]).toMatchObject({ step: 'book-job', routine: 'hb_1' });
+    expect(await screen.findByRole('status')).toHaveTextContent('Booked for Tue. Work done. Not possible here: Bill it.');
+    replies['routine-undo'] = () => ({ ok: true, result: { said: 'Off your calendar.', thread: base } });
+    await press('Undo all 2 from “See it through”');
+    expect(calls('routine-undo')[0]).toMatchObject({ id: 'hb_1', ref: 'trades.job:1' });
+  });
+
+  it('still says a step was done when carrying on fails', async () => {
+    replies.thread = () => ({ ok: true, result: { thread: { ...base, routines: { ...none, ready: [ready] } } } });
+    replies['routine-run'] = () => ({ ok: true, result: { said: '', did: 0, finished: false, thread: base, waiting: { ...book, because: 'It needs a day.' } } });
+    wrap(<ThreadLine on="trades.job:1" />);
+    await screen.findByText('Quote'); await press('See it through');
+    await act(async () => { fireEvent.click(within(screen.getByRole('group', { name: 'See it through' })).getByRole('button', { name: 'See it through' })); });
+    replies.confirm = () => ({ ok: true, result: { said: 'Booked for Tue.', made: 'calendar.event:1', thread: booked } });
+    replies['routine-run'] = () => ({ ok: false, message: 'That button isn’t there any more.' });
+    await act(async () => { fireEvent.submit(screen.getByRole('form', { name: 'Put it on your calendar' })); });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Booked for Tue\. It stopped at .* any more\./);
+    expect(screen.getByText('Booking')).toBeInTheDocument();
+  });
+
+  it('saves the steps just taken, and won’t let billing go unasked', async () => {
+    const keep = { name: 'Booking and invoice', from: 'Job', steps: [part('book-job', 'Put it on your calendar', 'calendar', { asks: true }), part('bill-job', 'Bill it', 'trades', { asks: true, always: true })] };
+    replies.thread = () => ({ ok: true, result: { thread: { ...booked, routines: { ...none, keep } } } });
+    replies['routine-save'] = () => ({ ok: true, result: { said: '“Usual job” is saved.', thread: { ...booked, routines: none } } });
+    wrap(<ThreadLine on="trades.job:1" />);
+    await screen.findByText('Quote');
+    await press('Save these 2 steps as one button');
+    const form = within(screen.getByRole('form', { name: 'Save as one button' }));
+    expect(form.getByRole('checkbox', { name: /Bill it/ })).toBeDisabled();
+    fireEvent.click(form.getByRole('checkbox', { name: /Put it on your calendar/ }));
+    fireEvent.change(form.getByLabelText('Name of the button'), { target: { value: 'Usual job' } });
+    await act(async () => { fireEvent.submit(screen.getByRole('form')); });
+    expect(calls('routine-save')[0]).toMatchObject({ ref: 'trades.job:1', name: 'Usual job', asks: ['bill-job'] });
+    expect(await screen.findByRole('status')).toHaveTextContent('is saved');
+  });
+
+  it('deletes one only on a second press, and lists them all on Home', async () => {
+    replies.thread = () => ({ ok: true, result: { thread: { ...base, routines: { ...none, ready: [ready] } } } });
+    replies['routine-remove'] = () => ({ ok: true, result: { routines: [] } });
+    const view = wrap(<ThreadLine on="trades.job:1" />);
+    await screen.findByText('Quote'); await press('See it through'); await press('Delete button');
+    expect(calls('routine-remove')).toEqual([]);
+    await press('Press again to delete it');
+    expect(await screen.findByRole('status')).toHaveTextContent('The work it did stays.');
+    expect(screen.queryByRole('button', { name: 'See it through' })).toBeNull();
+    view.unmount();
+
+    replies.routines = () => ({ ok: true, result: { routines: [{ ...ready, starts: 'Job', app: 'trades', appName: 'Trades' }] } });
+    wrap(<SavedButtons />);
+    const box = screen.getByText('Buttons you’ve saved').closest('details')!;
+    await act(async () => { box.open = true; fireEvent(box, new Event('toggle')); });
+    expect(await screen.findByText(/Put it on your calendar, then Mark the work done. Starts from a job in Trades./)).toBeInTheDocument();
+    await press('Delete “See it through”');
+    expect(await screen.findByText(/None yet/)).toBeInTheDocument();
   });
 });

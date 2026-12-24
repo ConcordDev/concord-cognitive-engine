@@ -11,7 +11,8 @@
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
-import { addTest as engineAddTest, updateTestResult as engineUpdateTestResult, listHypothesesForOwner } from "../emergent/hypothesis-engine.js";
+import { addTest as engineAddTest, updateTestResult as engineUpdateTestResult, getHypothesis as engineGetHypothesis, listHypothesesForOwner } from "../emergent/hypothesis-engine.js";
+import { mayRead } from "../lib/hypothesis-rest.js";
 import { saveAfterWrites } from "../lib/lens-save-on-write.js";
 export default function registerHypothesisActions(rawRegister) {
   rawRegister = saveAfterWrites(guardAnonWrites(rawRegister)); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -1464,7 +1465,7 @@ export default function registerHypothesisActions(rawRegister) {
       const alpha = params.alpha || 0.05;
 
       const attachIfLinked = (out) => {
-        if (!d.hypothesisId || !out || out.ok === false) return out;
+        if (!d.hypothesisId || !out || out.ok === false || !mayRead(ctx, engineGetHypothesis(d.hypothesisId))) return out;
         try {
           const inner = (out.result && typeof out.result === "object") ? out.result : out;
           const p = typeof inner.pValue === "number" ? inner.pValue

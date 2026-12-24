@@ -1,0 +1,129 @@
+/**
+ * What each app holds when it's photographed for its share card
+ * (capture-app-screens.mjs): made-up work, saved through the app's own actions
+ * in a throwaway account. An app listed here has a finished screen; one that
+ * isn't listed shows its icon large until its screen is ready.
+ *
+ * fill(act, keep)  saves the records: act(domain, action, input) runs an action,
+ *             keep(domain, record) saves a plain record; both return the result
+ * at          where to open it, if not the app's front page (may use what fill returned)
+ * go(page)    what to press before the picture is taken
+ */
+const day = (ahead) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+const NOW = { tz: 'America/Chicago', today: day(0) };
+const each = async (rows, save) => { const out = []; for (const [i, row] of rows.entries()) out.push(await save(row, i)); return out; };
+
+export const SAMPLES = {
+  trades: {
+    async fill(act) {
+      const { customer } = await act('trades', 'customer-upsert', { name: 'Lee Henderson' });
+      const { quote } = await act('trades', 'quotes-create', { customerId: customer.id, title: 'Kitchen refit', lineItems: [{ desc: 'Take out old units', qty: 6, unitPrice: 65 }, { desc: 'Fit base units', qty: 8, unitPrice: 140 }, { desc: 'Worktop, oak', qty: 1, unitPrice: 720 }, { desc: 'Sink and taps', qty: 1, unitPrice: 310 }] });
+      return quote;
+    },
+  },
+  projects: {
+    at: (made) => `/lenses/projects?project=${made.id}`,
+    async fill(act) {
+      const { project } = await act('projects', 'project-create', { name: 'Greenhouse', description: 'Build it before the seeds go in', targetDate: day(40) });
+      const tasks = await each([['Clear and level the ground', 2], ['Order glass panels', 5], ['Pour the base', 9], ['Put up the frame', 16], ['Fit the door and vents', 21], ['Run water to the bench', 25]], ([title, due]) => act('projects', 'task-create', { projectId: project.id, title, dueDate: day(due) }));
+      await each([[0, 'done'], [1, 'in_progress'], [2, 'in_progress']], ([i, status]) => act('projects', 'task-update', { id: tasks[i].task.id, status }));
+      return project;
+    },
+  },
+  research: {
+    async fill(act) {
+      await act('research', 'note-create', { title: 'Reading list', body: 'Start with the clay study.' });
+      const { note } = await act('research', 'note-create', { title: 'Why oak lasts in wet ground', body: 'Oak heartwood keeps its strength in clay far longer than pine. The tannins slow the fungi that cause most rot.\n\nStill open:\n\n- Does the soil’s pH change how long it lasts?\n- How much does the post’s shape matter?\n\nNext: compare the two field trials and write down where they disagree.' });
+      return note;
+    },
+    at: (note) => `/lenses/research?tab=notes&note=${note.id}`,
+  },
+  lab: {
+    async fill(act) {
+      const { protocol } = await act('lab', 'protocol-create', { name: 'Soil pH, three beds', description: 'Same day, same meter, one sample from each bed.', steps: [{ text: 'Weigh 10 g of dry soil from each bed' }, { text: 'Add 25 ml of distilled water and stir for one minute' }, { text: 'Let it stand for 30 minutes' }, { text: 'Read the pH and write it down' }] });
+      await act('lab', 'protocol-create', { name: 'Seed germination count', description: 'Fifty seeds on damp paper.', steps: [{ text: 'Lay out the seeds' }, { text: 'Count sprouts each morning' }] });
+      await act('lab', 'protocol-run', { id: protocol.id });
+    },
+  },
+  calendar: {
+    fill: (act) => each([['Plant the garlic', -8, 15, 1], ['Choir practice', -5, 23, 2], ['Dentist', -2, 16, 1], ['Dinner with Sam', 1, 23, 2], ['Site visit', 4, 15, 1], ['Choir practice', 2, 23, 2], ['Pick up timber', -6, 18, 1], ['Book club', 6, 22, 2], ['Train to Leeds', -12, 14, 3]],
+      ([title, ahead, hour, long]) => act('calendar', 'events-create', { title, start: `${day(ahead)}T${hour}:00:00.000Z`, end: new Date(Date.parse(`${day(ahead)}T${hour}:00:00.000Z`) + long * 3_600_000).toISOString() })),
+  },
+  accounting: {
+    async fill(act) {
+      await each([['acct_6000', 240, 'Tool Shop', 'Table saw blade', -9], ['acct_6000', 64.2, 'Timber Yard', 'Oak offcuts', -6], ['acct_6200', 80, 'City Power', 'Workshop power', -4], ['acct_6000', 18.75, 'Hardware Lane', 'Screws and glue', -2]], ([accountId, amount, vendor, memo, on]) => act('accounting', 'expenses-create', { accountId, amount, vendor, memo, date: day(on) }));
+      await act('accounting', 'invoice-create', { customerName: 'Sam Ortiz', total: 860 });
+    },
+  },
+  insurance: {
+    async fill(act) {
+      const { policy } = await act('insurance', 'policy-add', { carrier: 'Acme Mutual', policyNumber: 'HO-1', kind: 'home', annualPremium: 1200, effectiveDate: day(-300), renewalDate: day(65) });
+      await act('insurance', 'policy-add', { carrier: 'Northway', policyNumber: 'AU-77', kind: 'auto', annualPremium: 940, effectiveDate: day(-200), renewalDate: day(165) });
+      await act('insurance', 'claim-file', { policyId: policy.id, carrier: 'Acme Mutual', description: 'Hail broke the shed window', incidentDate: day(-3) });
+      await act('insurance', 'asset-add', { name: 'Camera', kind: 'electronics', value: 900 });
+    },
+  },
+  realestate: {
+    fill: (act) => each([['Mill Cottage', '4 Mill Lane', 325000, 3, 'Stone, by the river.'], ['The Old Bakery', '18 High Street', 289000, 2, 'Two floors over a shop.'], ['Hill View', '7 Orchard Rise', 410000, 4, 'Garden faces south.']], ([title, address, price, beds, description]) => act('realestate', 'place-record', { title, address, price, beds, yearlyTax: 2100, description })),
+  },
+  marketing: {
+    fill: (act) => each([['Spring open day', 'Get neighbours to visit'], ['Pottery classes', 'Fill the Tuesday class']], ([name, goal]) => act('marketing', 'board-campaign-create', { name, goal })),
+  },
+  // Crypto is left out on purpose: its screen is live prices, and a public picture of a price or a gain would be out of date the next day.
+  bounties: {
+    fill: (act) => each([['Draw a shop sign', 'A hand-painted sign for the front window.', 'design', 20], ['Fix the search box', 'It forgets what you typed when you go back.', 'code', 12], ['Record a short theme', 'Thirty seconds, piano and strings.', 'music', 30]], ([title, brief, kind, due]) => act('bounties', 'board-create', { title, brief, kind, due: day(due), ...NOW })),
+  },
+  food: {
+    async fill(act) {
+      await each([['Lemon chicken with greens', 'Dinner', 4, 15, 40], ['Tomato and lentil soup', 'Dinner', 6, 10, 35], ['Oat pancakes', 'Breakfast', 3, 5, 15]], ([title, slot, servings, prepMin, cookMin]) => act('food', 'recipe-add', { title, slot, servings, prepMin, cookMin, ingredients: ['2 lemons', '1 onion', '3 cloves garlic', '1 tin tomatoes'], steps: ['Heat the oven.', 'Chop everything.', 'Cook until done.'] }));
+      await each([['Lemons', 3], ['Garlic', 5], ['Lentils', 1], ['Oats', 1]], ([itemName, qty], i) => act('food', 'pantry-add', { itemName, qty, expirationDate: day(3 + i) }));
+    },
+  },
+  hr: {
+    async fill(act) {
+      const team = await each([['Ana Reyes', 'Workshop lead', 'Workshop'], ['Tom Beck', 'Joiner', 'Workshop'], ['Priya Nair', 'Front desk', 'Shop'], ['Joe Ellis', 'Delivery', 'Shop'], ['Mei Chen', 'Finisher', 'Workshop'], ['Sam Ortiz', 'Apprentice', 'Workshop']], ([name, title, department], i) => act('hr', 'employee-add', { name, title, department, payType: 'hourly', hourlyRate: 21 + i, hireDate: day(-200) }));
+      await each(team.slice(0, 4), (r) => act('hr', 'clock-in', { employeeId: r.employee?.id }));
+    },
+  },
+  engineering: { go: async (page) => { await page.getByText('Try it with an example').click(); await page.getByRole('button', { name: /^Run check/ }).click(); await page.waitForTimeout(3500); } },
+  carbon: {
+    fill: (act) => each([['electricity_kwh_us_avg', 1900, -20], ['electricity_kwh_us_avg', 2300, -51], ['natural_gas_therm', 90, -82], ['gasoline_gallon', 70, -112], ['air_travel_medium_haul_passenger_mile', 2400, -150], ['electricity_kwh_us_avg', 1700, -200]], ([factorKey, amount, on]) => act('environment', 'activities-log', { factorKey, amount, date: day(on), evidenceSource: 'Invoice' })),
+  },
+  board: {
+    async fill(act) {
+      const { board } = await act('board', 'board-create', { name: 'Village fair' });
+      const [todo, doing, done] = board.columns;
+      await each([[todo, 'Book the marquee', 9], [todo, 'Ask three bakers', 12], [todo, 'Print the map', 20], [doing, 'Poster artwork', 4], [doing, 'Stall list', 6], [done, 'Pick the date', -6], [done, 'Hire the field', -3]], ([column, title, due]) => act('board', 'card-create', { boardId: board.id, columnId: column.id, title, dueDate: day(due) }));
+      return board;
+    },
+    go: (page) => page.getByText('Village fair').first().click(),
+  },
+  retail: {
+    fill: (act) => each([['HON-1', 'Wildflower honey', 9.5, 24], ['JAM-2', 'Plum jam', 5, 18], ['CAN-3', 'Beeswax candle', 7, 30], ['SOA-4', 'Oat soap', 4.5, 40], ['TEA-5', 'Mint tea', 6, 12], ['BRD-6', 'Rye loaf', 4, 9]], ([sku, name, price, stock]) => act('retail', 'product-upsert', { sku, name, price, stock })),
+  },
+  finance: {
+    async fill(act) {
+      await each([['Everyday', 'checking', 2140], ['Savings', 'savings', 6800]], ([name, kind, balance]) => act('finance', 'accounts-link', { name, institution: 'Harbour Bank', kind, balance, ...NOW }));
+      await each([['Groceries', 420], ['Dining', 120], ['Transportation', 90], ['Bills', 640], ['Shopping', 150], ['Health', 60]], ([category, monthlyTarget]) => act('finance', 'envelopes-create', { category, monthlyTarget }));
+      await each([['Corner market', -86.4, 'Groceries', -2], ['Farm shop', -131, 'Groceries', -9], ['Noodle bar', -34.5, 'Dining', -4], ['Bus pass', -45, 'Transportation', -12], ['Rain boots', -62, 'Shopping', -7]], ([merchant, amount, category, on]) => act('finance', 'transactions-ingest', { merchant, description: merchant, amount, category, date: day(on), ...NOW }));
+    },
+  },
+  studio: { go: async (page) => { await page.getByText('Demo song: Night Drive').click(); await page.waitForTimeout(6000); } },
+  chat: {},
+  concord: {
+    at: '/hub',
+    async fill(act) {
+      const { project } = await act('projects', 'project-create', { name: 'Kitchen refit', targetDate: day(30) });
+      await each([['Measure the wall', 0], ['Order the oak', 3], ['Fit the units', 12]], ([title, due]) => act('projects', 'task-create', { projectId: project.id, title, dueDate: day(due) }));
+    },
+  },
+  conkay: {},
+  environment: {
+    wait: 9000,
+    async fill(act, keep) {
+      const places = await each([['Half Dome trail', 'rocks', 37.746, -119.533], ['Mirror Lake', 'air-water', 37.749, -119.55], ['Tuolumne Grove', 'woods', 37.771, -119.807]], ([title, kit, lat, lon]) => keep('environment', { type: 'Site', title, data: { name: title, kit, lat, lon } }));
+      const id = (places[2].artifact ?? places[2]).id;
+      await keep('environment', { type: 'EnvironmentalSample', title: `Tuolumne Grove, ${day(-1)}`, data: { kind: 'field-visit', placeId: id, placeName: 'Tuolumne Grove', kit: 'woods', date: day(-1), notes: 'New cones on the big sequoia. Path dry.', clientKey: 'one' } });
+    },
+  },
+};

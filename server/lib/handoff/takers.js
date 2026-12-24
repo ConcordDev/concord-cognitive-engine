@@ -87,7 +87,7 @@ export const TAKERS = [
     id: "to-task", kind: "projects.task", app: "projects", as: "a task", many: true, label: () => "Make a task",
     takes: () => true,
     fields: (card, { who }) => [
-      { name: "projectId", label: "Project", type: "select", options: projects(who.userId).filter((p) => !["completed", "canceled"].includes(p.status)).map((p) => ({ value: p.id, label: p.name })), other: "projectName", otherLabel: "New project", required: true },
+      { name: "projectId", label: "Project", type: "select", options: projects(who.userId).filter((p) => !["completed", "canceled"].includes(p.status)).map((p) => ({ value: p.id, label: p.name })), other: "projectName", otherLabel: "New project", required: true, standing: true },
       { name: "projectName", label: "Name of the new project", type: "text", max: 160 },
       nameField(card, "Task", 240),
       { name: "dueDate", label: "Due (optional)", type: "date", value: card.on?.date || null },

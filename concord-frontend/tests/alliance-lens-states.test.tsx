@@ -144,7 +144,7 @@ describe('alliance lens — header KPI refetch after create', () => {
     dispatchSpy.mockClear();
 
     // Open create form in the mounted workspace and create.
-    fireEvent.click(screen.getByLabelText('new alliance'));
+    fireEvent.click(await screen.findByLabelText('new alliance'));
     const nameInput = await screen.findByPlaceholderText(/Alliance name/i);
     fireEvent.change(nameInput, { target: { value: 'Fresh Pact' } });
     fireEvent.click(screen.getByRole('button', { name: /^Create$/i }));

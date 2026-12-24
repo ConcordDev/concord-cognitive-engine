@@ -16,6 +16,7 @@ import { appName, resolveApp, resolveApps, useAppDirectory, type AppDirectory } 
 import { HOME_SECTIONS, homeSections, suggestApps, type HomeSection } from '@/lib/shell/desk';
 import { useUIStore } from '@/store/ui';
 import { HouseRules } from '@/components/threads/HouseRules';
+import { SavedButtons } from '@/components/threads/Routines';
 import { WorkInMotion, useWorkInMotion } from '@/components/threads/WorkInMotion';
 import { LensIdentityMark } from './LensIdentityCard';
 import styles from './HomeDesk.module.css';
@@ -125,6 +126,7 @@ function TodayPanel({ data, error, retry, apps }: { data?: Today; error: boolean
         <input value={text} onChange={(e) => setText(e.target.value)} maxLength={300} placeholder="Add a task for today" aria-label="Add a task for today" />
         {text.trim() && <button type="submit" disabled={adding}>Add</button>}
       </form>
+      <SavedButtons />
       <HouseRules />
     </>
   );

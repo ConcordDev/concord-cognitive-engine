@@ -9,6 +9,7 @@
 import crypto from "node:crypto";
 import { APP_NAMES } from "./passports.js";
 import { KINDS, cardOf, disagreements, findRecords, followThread, graphOf, parseRef, viewOf, wallAt, workRefs } from "./records.js";
+import { habits, routinesOn, variesOf } from "./routines.js";
 import { brokenRule } from "./rules.js";
 import { OWN_WAY, STEPS, STEP_IDS, refusal, stepById } from "./steps.js";
 import { TAKERS, wordsOf } from "./takers.js";
@@ -17,9 +18,9 @@ const KEEP = 400;
 const TWICE_MS = 60_000;
 const UNDO_FOR_MS = 7 * 86_400_000;
 const refuse = (error, message, more = {}) => ({ ok: false, error, message, ...more });
-const NOT_FOUND = refuse("not_found", "That isn't in your account.");
+export const NOT_FOUND = refuse("not_found", "That isn't in your account.");
 
-function notebook(userId, write = false) {
+export function notebook(userId, write = false) {
   const STATE = globalThis._concordSTATE;
   const has = STATE?.handoffs instanceof Map && STATE.handoffs.get(userId);
   if (has || !write) return has || { log: [], muted: [] };
@@ -27,7 +28,7 @@ function notebook(userId, write = false) {
   STATE.handoffs.set(userId, { log: [], muted: [] });
   return STATE.handoffs.get(userId);
 }
-const save = () => { try { globalThis._concordSaveStateDebounced?.(); } catch { /* saved with the next change */ } };
+export const save = () => { try { globalThis._concordSaveStateDebounced?.(); } catch { /* saved with the next change */ } };
 
 /** When this piece of work was last brought up with the person unasked, if it was (nudge.js). */
 export const broughtUp = (userId, ref) => notebook(userId).raised?.[ref] || null;
@@ -44,7 +45,7 @@ const zoneOf = (tz) => { try { return tz ? new Intl.DateTimeFormat("en-US", { ti
  * person and throws its refusal in words. The person's time zone comes from
  * their browser and is kept, so an agent books in it too.
  */
-function contextFor(ctx, userId, { tz, today } = {}) {
+export function contextFor(ctx, userId, { tz, today } = {}) {
   const given = zoneOf(tz), known = notebook(userId).tz;
   if (given && given !== known && userId && ctx?.actor?.via !== "agent") { notebook(userId, true).tz = given; save(); }
   const zone = given || known || "UTC";
@@ -62,7 +63,7 @@ function contextFor(ctx, userId, { tz, today } = {}) {
 }
 
 /** The thread a record is on, with its records, or null. It reads the records afresh unless it's given a graph of them. */
-function load(ref, env, { deep = true, graph = graphOf(env.who) } = {}) {
+export function load(ref, env, { deep = true, graph = graphOf(env.who) } = {}) {
   const t = followThread(ref, graph);
   if (!t) return null;
   t.graph = graph;
@@ -75,15 +76,21 @@ const nodeOf = (step, thread) => (step.send ? thread.here : step.node ? step.nod
 /** What a step is given: the stored record, or its card when it's going to another app. */
 const given = (step, node, env) => (step.send ? env.card : node.record);
 const about = (thread, step, env) => { const node = nodeOf(step, thread); return { ...env, thread, record: node?.record, card: step.send && node ? cardOf(node, env.who) : null }; };
-const labelOf = (step) => (typeof step.label === "function" ? step.label() : step.label);
+export const labelOf = (step) => (typeof step.label === "function" ? step.label() : step.label);
 const made = (thread, step) => thread.graph.kids(thread.here).find((n) => n.kind === step.kind || n.kind === step.also);
 /** A step that is already taken isn't offered twice, except where one record can lead to several. */
 const sends = (step, thread, env) => step.app !== KINDS[thread.here.kind].app && !stepIn(thread, step.app) && step.takes(env.card) && (step.many || !made(thread, step));
 /** The step of our own that takes the record on screen into this app, open or already taken. */
 const stepIn = (thread, app) => { const step = stepById(OWN_WAY[thread.here.kind]?.[app]); return step && (step.fits(thread) || thread.graph.kids(thread.here).some((n) => KINDS[n.kind].app === app)) ? step : null; };
 
+/** What a step's own functions are given for this input: the record, the input and what they may use. */
+export function optionsFor(step, ref, env, input) {
+  const t = load(ref, env), node = nodeOf(step, t), at = about(t, step, env);
+  return [given(step, node, at), input, at];
+}
+
 /** The steps open on a thread. Each says what is in its way, if anything is. */
-function stepsOf(thread, env, { sending = true } = {}) {
+export function stepsOf(thread, env, { sending = true } = {}) {
   return [...STEPS, ...(sending ? TAKERS : [])].flatMap((step) => {
     const node = nodeOf(step, thread), at = node && about(thread, step, env);
     if (!node || !(step.send ? sends(step, thread, at) : step.fits(thread))) return [];
@@ -112,7 +119,7 @@ function sendTo(thread, steps) {
 const muteKey = (step) => `${step.on}|${step.id}`;
 
 /** What the person sees: the line, where it disagrees with itself, what can be done, and the one thing to suggest. */
-function show(thread, env, { sending = true } = {}) {
+export function show(thread, env, { sending = true } = {}) {
   const { userId } = env.who, book = notebook(userId);
   const steps = stepsOf(thread, env, { sending }), settling = new Set(thread.disagree.flatMap((d) => d.fixes));
   const open = steps.filter((s) => s.offer && !book.muted.includes(muteKey(s)));
@@ -126,6 +133,7 @@ function show(thread, env, { sending = true } = {}) {
     others: thread.others.map((n) => viewOf(n, env.who)).map(({ ref, title, who, status, href }) => ({ ref, title, who, status, href })),
     disagree: thread.disagree.map(({ id, between, says, fixes }) => ({ id, between, says, fixes: fixes.filter((f) => steps.some((s) => s.id === f)) })),
     steps: steps.map(({ offer: _o, ...s }) => s), send: sending ? sendTo(thread, steps) : [], next: next?.id || null,
+    ...(sending ? { routines: routinesOn(thread, env) } : {}),
     undo: last && stepById(last.step)?.undo && Date.now() - Date.parse(last.at) < UNDO_FOR_MS ? { id: last.id, label: labelOf(stepById(last.step)), at: last.at, by: last.by } : null,
   };
 }
@@ -183,10 +191,10 @@ function ready(ctx, userId, params) {
   const said = params.input && typeof params.input === "object" && !Array.isArray(params.input) ? params.input : {};
   // What wasn't said is what the form already shows, so "put that on my calendar" is enough.
   const shown = step.send ? Object.fromEntries((open.fields || []).filter((f) => f.value !== undefined && f.value !== null).map((f) => [f.name, f.value])) : {};
-  return { step, env: at, record: given(step, node, at), on: node.ref, input: { ...shown, ...said } };
+  return { step, env: at, fields: open.fields, record: given(step, node, at), on: node.ref, input: { ...shown, ...said } };
 }
 /** The thread to answer with: that of the record on screen, when it's still there. */
-const seenFrom = (params, ref, env) => (parseRef(params.view) && load(params.view, env)) || load(ref, env);
+export const seenFrom = (params, ref, env) => (parseRef(params.view) && load(params.view, env)) || load(ref, env);
 const printOf = (thing) => crypto.createHash("sha256").update(JSON.stringify(thing ?? null)).digest("hex").slice(0, 24);
 const asRefusal = (e) => { if (e?.refusal) return e.refusal; throw e; };
 
@@ -198,7 +206,7 @@ export function previewStep(ctx, userId, params = {}) {
 
 // One step at a time per person, so pressing twice, or a person and their agent together, can't make two.
 const running = new Map();
-async function inTurn(userId, work) {
+export async function inTurn(userId, work) {
   const before = running.get(userId);
   const mine = (async () => { await before?.catch(() => {}); return work(); })();
   running.set(userId, mine);
@@ -232,7 +240,7 @@ async function takeChain(ctx, userId, params) {
   return last ? { ok: true, result: { ...last, said: said.join(" ") } } : refuse("not_now", "That's already done.");
 }
 
-async function takeOne(ctx, userId, params) {
+export async function takeOne(ctx, userId, params) {
   const r = ready(ctx, userId, params);
   if (r.no) return r.no;
   try {
@@ -244,9 +252,11 @@ async function takeOne(ctx, userId, params) {
     // Saying so isn't proof: read the records again and find what was made joined to this one before calling it done.
     const after = load(r.on, r.env), there = made && after?.graph.get(made);
     if (!after || (made && (!there || after.graph.parent(there)?.ref !== r.on)) || (proof && !proof(after))) return refuse("not_there", `${APP_NAMES[r.step.app]} said yes, but the change isn't on the record. Check it there before you try again.`);
-    const book = notebook(userId, true);
+    const book = notebook(userId, true), kept = habits(r.fields, r.input, back);
     const entry = {
       id: `ho_${crypto.randomUUID()}`, step: r.step.id, on: r.on, made: made || null, back, at: new Date().toISOString(), by: ctx?.actor?.via === "agent" ? "agent" : "person",
+      // For saving these steps as one button (routines.js): the habits in the answer, and whether it differs each time.
+      ...(Object.keys(kept).length ? { kept } : {}), ...(variesOf(r.fields) ? { varies: true } : {}), ...(params.routine && book.routines?.some((b) => b.id === params.routine) ? { via: params.routine } : {}),
       ...(asked ? { asked } : {}), ...(r.step.send ? { was: printOf(there.record) } : {}),
     };
     book.log = [...book.log, entry].slice(-KEEP);
@@ -255,30 +265,30 @@ async function takeOne(ctx, userId, params) {
   } catch (e) { return asRefusal(e); }
 }
 
-export function undoStep(ctx, userId, params = {}) {
-  return inTurn(userId, async () => {
-    const entry = notebook(userId).log.find((e) => e.id === String(params.id || ""));
-    const step = entry && stepById(entry.step);
-    if (!entry || entry.undoneAt) return refuse("not_found", "That's already been undone.");
-    if (!step?.undo) return refuse("no_way_back", "That step can't be undone.");
-    if (Date.now() - Date.parse(entry.at) > UNDO_FOR_MS) return refuse("too_late", "That was over a week ago. Change it in the app itself.");
-    const env = contextFor(ctx, userId, params), graph = graphOf(env.who);
-    // Undoing the middle of a thread would strand what came after it.
-    const made = entry.made && graph.get(entry.made), after = made && graph.kids(made)[0];
-    if (entry.made && !made) return refuse("gone", "What that step made isn't there any more.");
-    if (after) return refuse("undo_later_first", `Undo "${KINDS[after.kind].name}" first. It was made from this.`);
-    const now = load(entry.on, env, { graph }), passed = now && step.passed?.(now, { ...env, made: entry.made });
-    if (passed) return refuse("undo_later_first", passed);
-    // Work put into it since is the person's, and undo would throw it away.
-    if (entry.was && printOf(made.record) !== entry.was) return refuse("changed_since", `This has been changed in ${APP_NAMES[step.app]} since. If you don't want it, delete it there.`);
-    try {
-      const said = await step.undo(entry, env);
-      entry.undoneAt = new Date().toISOString();
-      save();
-      const t = seenFrom(params, entry.on, env);
-      return { ok: true, result: { said, thread: t ? show(t, env) : null } };
-    } catch (e) { return asRefusal(e); }
-  });
+export const undoStep = (ctx, userId, params = {}) => inTurn(userId, () => undoOne(ctx, userId, params));
+
+export async function undoOne(ctx, userId, params) {
+  const entry = notebook(userId).log.find((e) => e.id === String(params.id || ""));
+  const step = entry && stepById(entry.step);
+  if (!entry || entry.undoneAt) return refuse("not_found", "That's already been undone.");
+  if (!step?.undo) return refuse("no_way_back", "That step can't be undone.");
+  if (Date.now() - Date.parse(entry.at) > UNDO_FOR_MS) return refuse("too_late", "That was over a week ago. Change it in the app itself.");
+  const env = contextFor(ctx, userId, params), graph = graphOf(env.who);
+  // Undoing the middle of a thread would strand what came after it.
+  const made = entry.made && graph.get(entry.made), after = made && graph.kids(made)[0];
+  if (entry.made && !made) return refuse("gone", "What that step made isn't there any more.");
+  if (after) return refuse("undo_later_first", `Undo "${KINDS[after.kind].name}" first. It was made from this.`);
+  const now = load(entry.on, env, { graph }), passed = now && step.passed?.(now, { ...env, made: entry.made });
+  if (passed) return refuse("undo_later_first", passed);
+  // Work put into it since is the person's, and undo would throw it away.
+  if (entry.was && printOf(made.record) !== entry.was) return refuse("changed_since", `This has been changed in ${APP_NAMES[step.app]} since. If you don't want it, delete it there.`);
+  try {
+    const said = await step.undo(entry, env);
+    entry.undoneAt = new Date().toISOString();
+    save();
+    const t = seenFrom(params, entry.on, env);
+    return { ok: true, result: { said, thread: t ? show(t, env) : null } };
+  } catch (e) { return asRefusal(e); }
 }
 
 /** Wave a suggestion away for good on this record (rule 5). The step itself stays available. */
@@ -297,6 +307,10 @@ export function lineFor(ctx, userId, { action, input } = {}) {
   if (action === "undo") {
     const e = notebook(userId).log.find((x) => x.id === i.id), n = e && graphOf(env.who).get(e.made || e.on);
     return { ok: true, result: n ? { title: `Undo: ${labelOf(stepById(e.step))}`, text: [viewOf(n, env.who).title, viewOf(n, env.who).who].filter(Boolean).join(", ") } : { text: "" } };
+  }
+  if (action === "routine-undo" || action === "routine-remove") {
+    const b = notebook(userId).routines?.find((r) => r.id === i.id), n = action === "routine-undo" && parseRef(i.ref) && graphOf(env.who).get(i.ref);
+    return { ok: true, result: b ? { title: action === "routine-undo" ? `Undo what “${b.name}” did` : `Delete “${b.name}”`, text: n ? [viewOf(n, env.who).title, viewOf(n, env.who).who].filter(Boolean).join(", ") : "The work it did stays." } : { text: "" } };
   }
   const r = ready(ctx, userId, i);
   if (r.no) return { ok: true, result: { text: r.no.message } };

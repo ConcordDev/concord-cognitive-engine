@@ -37,7 +37,7 @@ function mount() {
   app.use(express.json());
   registerDomainRoutes(app, {
     STATE: {},
-    makeCtx: () => ({ actor: { userId: "anon", role: "viewer" }, reqMeta: { path: "/api/hypothesis/status", method: "GET" } }),
+    makeCtx: () => ({ actor: { userId: "ana", role: "viewer" }, reqMeta: { path: "/api/hypothesis/status", method: "GET" } }),
     runMacro: async (domain, name) => {
       calls.push(`${domain}.${name}`);
       return productionMissingMacro(domain, name);
@@ -119,7 +119,7 @@ describe("hypothesis REST routes when hypothesis.metrics is not registered", () 
   });
 
   it("POST experiment and evidence do not 500 when add_test and add_evidence are unregistered", async () => {
-    const created = proposeHypothesis("sibling routes call the lifecycle engine", "test", "normal");
+    const created = proposeHypothesis("sibling routes call the lifecycle engine", "test", "normal", { ownerId: "ana" });
     assert.equal(created.ok, true);
     const id = created.hypothesis.id;
 

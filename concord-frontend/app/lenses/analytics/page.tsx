@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  BarChart3, Coins, FileText, Filter, LineChart, Sparkles, TrendingUp, Zap,
+  BarChart3, Coins, FileText, Filter, LineChart, SearchX, Sparkles, TrendingUp, Zap,
 } from 'lucide-react';
 import { LensShell } from '@/components/lens/LensShell';
 import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
@@ -27,6 +27,7 @@ import { AnalyticsDeskPanel } from '@/components/analytics/AnalyticsDeskPanel';
 import { PlatformGrowth } from '@/components/analytics/PlatformGrowth';
 import { EventAnalytics } from '@/components/analytics/EventAnalytics';
 import { AdvancedAnalytics } from '@/components/analytics/AdvancedAnalytics';
+import { MissingCause } from '@/components/missing-cause/MissingCause';
 import { FunnelsPanel } from '@/components/analytics/FunnelsPanel';
 import { type AnalyticsView, type DeskMode } from '@/components/analytics/analytics-shared';
 
@@ -39,6 +40,7 @@ const VIEWS: { id: AnalyticsView; label: string; keys: string; hint: string; ico
   { id: 'events', label: 'Events', keys: 'e', hint: 'Event analytics', icon: LineChart },
   { id: 'advanced', label: 'Advanced', keys: 'v', hint: 'Advanced analytics', icon: Sparkles },
   { id: 'funnels', label: 'Funnels', keys: 'f', hint: 'Funnel analysis', icon: Filter },
+  { id: 'missing', label: 'What’s missing?', keys: 'm', hint: 'Find what a table leaves out', icon: SearchX },
 ];
 
 const DESK_MODES = new Set<AnalyticsView>(['overview', 'revenue', 'dtus', 'actions']);
@@ -82,6 +84,8 @@ export default function AnalyticsPage() {
     body = <EventAnalytics />;
   } else if (active === 'advanced') {
     body = <AdvancedAnalytics />;
+  } else if (active === 'missing') {
+    body = <MissingCause />;
   } else {
     body = <FunnelsPanel />;
   }

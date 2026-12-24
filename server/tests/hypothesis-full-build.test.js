@@ -83,7 +83,7 @@ describe("hypothesis S2 — promotion lands in the canonical DTU store", () => {
 
 describe("hypothesis S3 — dataset runs record on a linked hypothesis", () => {
   it("import with a link, run ANOVA, the hypothesis gains a test record", () => {
-    const a = engine.proposeHypothesis("Join fixture", "test", "normal", { force: true });
+    const a = engine.proposeHypothesis("Join fixture", "test", "normal", { force: true, ownerId: ctx.actor?.userId || ctx.userId });
     const hid = a.hypothesis.id;
     const imp = call("datasetImport", ctx, {
       name: "linked",

@@ -78,11 +78,19 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .fields select, .fields input { display: block; width: 100%; min-width: 0; height: 44px; margin-top: 4px; padding: 0 10px; border-radius: 10px; border: 1px solid #ffffff38; background: #131a27; color: var(--ink); font-size: 15px; }
 .does h3 { font-size: 12.5px; font-weight: 500; color: var(--dim); margin-bottom: 6px; }
 .does li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.does ol > li > span:last-of-type, .does label > span:last-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.does li > small { margin: 0; display: inline-flex; align-items: center; gap: 4px; text-align: right; }
+.does li > small svg { width: 14px; height: 14px; }
+.does li[data-state='done'], .does li[data-state='off'] { opacity: .6; }
+.does li label { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.does li input { flex: none; width: 18px; height: 18px; min-width: 0 !important; min-height: 0 !important; accent-color: oklch(.82 .13 var(--h)); }
+.sheet > .because { grid-column: 1 / -1; color: #ffd9a0; }
 .does .rule { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; color: #ffd9a0; }
 .rule svg { flex: none; width: 14px; height: 14px; color: var(--amber); }
 .does small { display: block; margin-top: 6px; font-size: 12.5px; color: var(--dim); }
 .press button { min-height: 44px; border-radius: 22px; }
 .press button:not(.go) { border-color: transparent; color: var(--dim); }
+.press .go svg { width: 16px; height: 16px; }
 .press .go { display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; border: 0; background: oklch(.82 .13 var(--h)); color: #10131a; font-weight: 700; }
 .press .go:hover:not(:disabled) { background: oklch(.88 .11 var(--h)); }
 .spin { width: 16px; height: 16px; animation: spin 1s linear infinite; }
@@ -142,6 +150,9 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .send { display: inline-flex; flex: none; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: oklch(.7 .02 260 / 14%); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: background .15s; }
 .send:hover, .send[aria-expanded='true'] { background: oklch(.7 .02 260 / 28%); }
 .send svg { width: 15px; height: 15px; }
+.chain { max-width: 210px; box-shadow: inset 0 0 0 1px oklch(.82 .13 85 / 45%); }
+.chain svg { flex: none; color: oklch(.76 .15 80); }
+.chain span { overflow: hidden; text-overflow: ellipsis; }
 .hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .drop { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; width: 100%; min-width: 340px; max-width: 760px; max-height: calc(100dvh - 130px); overflow: auto; box-shadow: inset 0 0 0 1px var(--edge), 0 18px 50px #000000a6; }
 .drop > .sheet:first-child { margin-top: 0; }
@@ -174,6 +185,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
   .send { min-height: 44px; min-width: 40px; justify-content: center; padding: 0; background: none; }
   .send svg { width: 18px; height: 18px; }
   .send span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .chain { display: none; }
   .more { min-height: 44px; padding: 0 2px; min-width: 28px; }
   .more span { display: none; }
   .drop { left: 8px; right: 8px; width: auto; min-width: 0; }
@@ -203,6 +215,9 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .rules li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; border-top: 1px solid #ffffff14; }
 .rules li button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
 .rules li button:hover { background: #ffffff14; }
+.title small { display: block; font-size: 12.5px; color: #a9b1c0; }
+.rules li .title { padding: 8px 0; }
+.rules li .drops { width: auto; padding: 0 12px; border-radius: 22px; font-size: 13.5px; }
 .rules li svg { width: 16px; height: 16px; }
 .rules form { display: flex; gap: 8px; margin: 10px 0; }
 .rules input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #ffffff38; background: #131a27; color: #eef1f6; font-size: 15px; }

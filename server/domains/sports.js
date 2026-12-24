@@ -1294,7 +1294,8 @@ export default function registerSportsActions(registerLensAction) {
                 streak: ((e.stats || []).find((x) => x.name === "streak") || {}).displayValue || null,
                 rank: stat("playoffSeed") ?? stat("rank") ?? null,
               };
-            }),
+            // ESPN sends some leagues bottom first. Its own rank decides, then the win rate; a team with neither goes last.
+            }).sort((x, y) => (x.rank ?? Infinity) - (y.rank ?? Infinity) || (y.winPercent ?? -1) - (x.winPercent ?? -1) || 0),
           });
         }
         for (const c of node.children || []) walk(c);

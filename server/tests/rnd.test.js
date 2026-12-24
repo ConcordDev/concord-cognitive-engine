@@ -96,7 +96,7 @@ describe("R&D engine — wired engines reachable via macros", () => {
     assert.ok(r.dtuId, "minted a provenance DTU");
     const dtu = db.prepare("SELECT lens_id, visibility FROM dtus WHERE id = ?").get(r.dtuId);
     assert.equal(dtu.lens_id, "rnd");
-    assert.equal(dtu.visibility, "public");
+    assert.notEqual(dtu.visibility, "public", "a run stays private until its owner publishes it");
   });
 
   it("the hypothesis-cycle heartbeat runs without throwing", async () => {

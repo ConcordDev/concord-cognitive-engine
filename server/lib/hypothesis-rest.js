@@ -108,7 +108,6 @@ export async function callHypothesisEngine(method, args) {
   return { status: 200, body: out };
 }
 
-
 /**
  * Owner check for a hypothesis change. Returns null when the caller (from the
  * session) owns it or is an admin, an `{ ok:false }` refusal otherwise.
@@ -118,4 +117,14 @@ export function refuseIfNotHypothesisOwner(ctx, hypothesis) {
   if (!hypothesis) return null;
   const ok = requireRecordOwner(ctx, hypothesis);
   return ok.ok ? null : { ok: false, error: ok.reason, reason: ok.reason, status: ok.reason === "auth_required" ? 401 : 403 };
+}
+
+/** Someone else's hypothesis reads the same as a missing one. */
+export const mayRead = (ctx, hypothesis) => !!hypothesis && !refuseIfNotHypothesisOwner(ctx, hypothesis);
+
+/** One change through the engine, once the caller is known to own the hypothesis. */
+export async function changeOwnHypothesis(ctx, method, args) {
+  const hypo = await loadHypothesisEngine();
+  const no = refuseIfNotHypothesisOwner(ctx, hypo?.getHypothesis?.(args[0]));
+  return no ? { status: no.status, body: { ok: false, error: no.error, reason: no.reason } } : callHypothesisEngine(method, args);
 }

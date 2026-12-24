@@ -23,7 +23,9 @@ function inputOf(fields: StepField[], values: Values) {
   }));
 }
 
-export function StepSheet({ step, busy, take, close, mute }: {
+export function StepSheet({ step, busy, take, close, mute, because }: {
+  /** Why a saved button stopped at this step. */
+  because?: string;
   step: ThreadStep; busy: boolean; take: (step: ThreadStep, input: Record<string, unknown>) => void; close: () => void; mute?: () => void;
 }) {
   const [values, setValues] = useState<Values>(() => Object.fromEntries(step.fields.map((f) => [f.name, String(f.value ?? (f.type === 'select' ? f.options?.[0]?.value ?? '' : ''))])));
@@ -52,6 +54,7 @@ export function StepSheet({ step, busy, take, close, mute }: {
   return (
     <form ref={form} className={css.sheet} aria-label={step.label} onSubmit={submit} style={{ '--h': hueOf(step.app) } as React.CSSProperties}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+      {because && <p className={css.because}>{because}</p>}
       {step.why ? <p>{step.why}</p> : (
         <>
           {shown.length > 0 && (

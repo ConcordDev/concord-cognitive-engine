@@ -20,10 +20,12 @@
 
 import { runFEA } from "../lib/simulation/fea-solver.js";
 import { causalClosure } from "../lib/causal-closure.js";
+import { findMissingCause } from "../lib/missing-cause.js";
 import {
   proposeHypothesis, listHypotheses, getHypothesis, addEvidence,
   recalculateConfidence, checkAutoTransitions,
 } from "../emergent/hypothesis-engine.js";
+import { mayRead } from "../lib/hypothesis-rest.js";
 import {
   simplify, expand, differentiate, integrate, solve, evaluate, stringify,
 } from "../lib/compute/symbolic-math.js";
@@ -71,21 +73,29 @@ export default function registerRndMacros(register) {
     } catch (e) { return { ok: false, reason: String(e?.message || e) }; }
   }, { note: "fits a capacity ladder + analyses the out-of-sample residual; flags hidden variables / unexplained variance" });
 
+  // The same fitting for a table of measurements, answered in plain words (lib/missing-cause.js).
+  register("rnd", "missing_cause", async (_ctx, input = {}) => {
+    try { return await findMissingCause(input); } catch { return { ok: false, error: "could_not_check", message: "That table couldn't be checked. Look for odd values and try again." }; }
+  }, { note: "input {rows, result, causes, ordered}: do these columns explain the measured one, is something missing, and which other column fits" });
+
   // ── Hypothesis lifecycle (wire the engine) ────────────────────────────────
-  register("rnd", "hypothesize", async (_ctx, input = {}) => {
-    return proposeHypothesis(String(input.statement || ""), input.domain || "rnd", input.priority || "normal");
+  // An idea belongs to whoever wrote it. Nobody else can list, open or add to it.
+  const ownerOf = (ctx) => ({ ownerId: ctx?.actor?.userId || ctx?.userId || null });
+  register("rnd", "hypothesize", async (ctx, input = {}) => {
+    return proposeHypothesis(String(input.statement || ""), input.domain || "rnd", input.priority || "normal", ownerOf(ctx));
   }, { note: "propose a falsifiable hypothesis (proposed -> testing -> confirmed/rejected)" });
 
-  register("rnd", "hypotheses", async (_ctx, input = {}) => {
-    return { ok: true, hypotheses: listHypotheses(input.status) };
-  }, { note: "list hypotheses, optionally filtered by status" });
+  register("rnd", "hypotheses", async (ctx, input = {}) => {
+    return { ok: true, hypotheses: listHypotheses(input.status).filter((h) => mayRead(ctx, h)) };
+  }, { note: "list your own hypotheses, optionally filtered by status" });
 
-  register("rnd", "hypothesis_get", async (_ctx, input = {}) => {
+  register("rnd", "hypothesis_get", async (ctx, input = {}) => {
     const h = getHypothesis(String(input.id || ""));
-    return h ? { ok: true, hypothesis: h } : { ok: false, reason: "not_found" };
+    return mayRead(ctx, h) ? { ok: true, hypothesis: h } : { ok: false, reason: "not_found" };
   }, { note: "get one hypothesis by id" });
 
-  register("rnd", "hypothesis_evidence", async (_ctx, input = {}) => {
+  register("rnd", "hypothesis_evidence", async (ctx, input = {}) => {
+    if (!mayRead(ctx, getHypothesis(String(input.id || "")))) return { ok: false, reason: "not_found" };
     const r = addEvidence(String(input.id || ""), input.side, input.dtuId, Number(input.weight) || 0.5, input.summary || "");
     if (!r?.ok) return r;
     recalculateConfidence(String(input.id));
@@ -104,7 +114,7 @@ export default function registerRndMacros(register) {
     // 1) Frame a falsifiable hypothesis.
     let hypothesisId = null;
     try {
-      const h = proposeHypothesis(goal, input.domain || "rnd", input.priority || "normal");
+      const h = proposeHypothesis(goal, input.domain || "rnd", input.priority || "normal", ownerOf(ctx));
       if (h?.ok) { hypothesisId = h.hypothesis?.id; steps.hypothesis = h.hypothesis; }
     } catch { /* engine optional */ }
 
@@ -171,7 +181,8 @@ export default function registerRndMacros(register) {
           citationMode: "original",
           metadata: { via: "rnd-run", hypothesisId, grounded: grounding.map((g) => g.dtuId || g.chunkId), hasCompute: Object.keys(compute).length > 0, hasClosure: !!closure?.ok },
         });
-        if (res?.ok) { dtuId = res.dtu?.id; try { db.prepare("UPDATE dtus SET visibility='public' WHERE id=?").run(dtuId); } catch { /* col optional */ } }
+        // It stays private. Publishing it is the person's own choice, made from the record itself.
+        if (res?.ok) dtuId = res.dtu?.id;
       } catch { dtuId = null; }
     }
 
