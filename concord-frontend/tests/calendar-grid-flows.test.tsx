@@ -3,7 +3,8 @@
  * sends, and that a refusal puts things back and says why.
  */
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render } from './render-with-queries';
 import React from 'react';
 
 const h = vi.hoisted(() => ({ calls: [] as { action: string; input: any }[], replies: {} as Record<string, any>, toast: [] as string[], get: null as any }));

@@ -287,6 +287,7 @@ import digitalTwin from './digital-twin.js';
 import registerDistrictActions from './district.js';
 import registerCobuildActions from './cobuild.js';
 import registerCompanionActions from './companion.js';
+import handoff from './handoff.js';
 import hub from './hub.js';
 // `dila` already imported above (line ~218 — HEAD's block). Merge dedup.
 import zuko from './zuko.js';
@@ -616,6 +617,7 @@ export default [
   registerDistrictActions,
   registerCobuildActions,
   registerCompanionActions,
+  handoff,
   hub,
   predict,
   dila,

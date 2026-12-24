@@ -24,7 +24,7 @@ const ROOMS: [DayBookRoom, string][] = [['entries', 'Entries'], ['owed', 'Invoic
 
 interface Loaded { ov: Overview; report: Report; balance: Balance; suggestions: Suggestion[]; pack: TaxPack }
 
-export default function DayBook({ room = 'entries', onRoomChange, onWorkbench }: { room?: DayBookRoom; onRoomChange?: (r: DayBookRoom) => void; onWorkbench?: () => void }) {
+export default function DayBook({ room = 'entries', invoice = null, bill = null, onRoomChange, onWorkbench }: { room?: DayBookRoom; invoice?: string | null; bill?: string | null; onRoomChange?: (r: DayBookRoom) => void; onWorkbench?: () => void }) {
   const [got, setGot] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [said, setSaid] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -108,7 +108,7 @@ export default function DayBook({ room = 'entries', onRoomChange, onWorkbench }:
       {(said || failed) && <p className={css.said} role={said && !said.bad ? 'status' : 'alert'}>{said?.text || failed}</p>}
       <div key={room} className={css.page}>
         {room === 'entries' && <EntriesPage {...shared} search={search} setSearch={setSearch} />}
-        {room === 'owed' && <OwedPage {...shared} />}
+        {room === 'owed' && <OwedPage {...shared} first={invoice} firstBill={bill} refresh={refresh} />}
         {room === 'reconcile' && <ReconcilePage {...shared} suggestions={suggestions} />}
         {room === 'reports' && <ReportsPage {...shared} report={report} balance={balance} range={range} setRange={setRange} />}
         {room === 'taxpack' && <TaxPackPage {...shared} pack={pack} year={year} setYear={setYear} download={(y) => void download(y)} />}

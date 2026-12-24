@@ -118,6 +118,7 @@ export const AMS_LIST_CAP = 200;
 export const STATEMENT_LINE_CAP = 200;
 export const FNOL_TIMELINE_CAP = 200;
 
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { PREMIUM_EVERY, addMonths, claimItems, documentRow, dropFiles, isRealDate as isRealDateStr, policyExtras, registerFolderActions } from "../lib/insurance-folder.js";
 import { envelopeLine, registerEnvelopeActions } from "../lib/sealed-envelope.js";
@@ -1455,7 +1456,7 @@ export default function registerInsuranceActions(register) {
       policyId,
       serialNumber: insClean(params.serialNumber, 60) || null,
       room: insClean(params.room, 60) || null,
-      boughtOn: params.boughtOn || null,
+      boughtOn: params.boughtOn || null, ...sourceOf(params.source),
       createdAt: insNow(),
     };
     insListB(s.assets, insAid(ctx)).push(asset);

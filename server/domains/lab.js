@@ -6,6 +6,7 @@
 // org/membership substrate (server/lib/world-organizations.js) instead of a
 // new parallel permissions layer — that substrate already has a "lab" org
 // type and 4 member roles. See the LAB_TIER_* mapping below.
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites, refuseAnonWrite } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { createNotification } from "../emergent/social-layer.js";
@@ -843,7 +844,7 @@ export default function registerLabActions(registerLensAction) {
         signedBy: null, signedAt: null,
         witnessedBy: null, witnessedAt: null,
         witnessRequestedAt: null, witnessRequestedBy: null, witnessRequestedNote: null,
-        revisions: [],
+        revisions: [], ...sourceOf(params.source),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -1199,6 +1200,7 @@ export default function registerLabActions(registerLensAction) {
         author: userId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
+        ...sourceOf(params.source),
       };
       labArr(L, store, key).push(protocol);
       saveLab();

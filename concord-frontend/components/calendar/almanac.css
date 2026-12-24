@@ -132,7 +132,10 @@
 .almanac .text-zinc-300, .almanac .text-gray-300 { color: var(--alm-ink); }
 .almanac .text-zinc-400, .almanac .text-gray-400, .almanac .text-lattice-muted { color: var(--alm-secondary); }
 .almanac .bg-lattice-surface, .almanac .bg-lattice-elevated,
-.almanac .bg-lattice-deep, .almanac .bg-lattice-bg { background-color: var(--alm-surface); }
+.almanac .bg-lattice-deep, .almanac .bg-lattice-bg,
+.almanac .bg-lattice-elevated\/30, .almanac .bg-lattice-elevated\/40 { background-color: var(--alm-surface); }
+.almanac .bg-lattice-bg\/40 { background-color: var(--alm-hover); }
+.almanac .border-lattice-border\/40 { border-color: var(--alm-lines); }
 .almanac .border-lattice-border { border-color: var(--alm-lines); }
 .almanac .hover\:bg-lattice-elevated:hover,
 .almanac .hover\:bg-white\/\[0\.06\]:hover,

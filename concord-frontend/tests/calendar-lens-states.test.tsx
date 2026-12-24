@@ -27,7 +27,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor, act } from '@testing-library/react';
+import { fireEvent, waitFor, act } from '@testing-library/react';
+import { render } from './render-with-queries';
 import React from 'react';
 
 // ── backend channel: lensRun (calendar.calendars-list / calendar.events-list) ──

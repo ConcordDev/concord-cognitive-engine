@@ -2,6 +2,7 @@
 
 /** Policies: every policy you hold, and the one you have open. */
 import { useEffect, useState } from 'react';
+import { WorkThread } from '@/components/threads/WorkThread';
 import { ChevronLeft } from 'lucide-react';
 import { AddDoc, day, DocList, EVERY, Field, KindIcon, KINDS, kindName, Remove, renews, run, saveFile, Sheet, Stamp, tel, type CoverLine, type PageProps, type Policy } from './kit';
 import { ToCalendar } from './CoverPage';
@@ -178,6 +179,7 @@ export default function PoliciesPage(props: PageProps) {
   const list = (
     <Sheet title={`${f.policies.length} ${f.policies.length === 1 ? 'policy' : 'policies'}`} aside={<button type="button" className={css.link} onClick={() => saveFile('insurance-policies.csv', [['Insurer', 'Policy number', 'Kind', 'Insured', 'Starts', 'Renews', 'Premium a year', 'Deductible', 'Liability limit', 'Claims phone'], ...f.policies.map((x) => [x.carrier, x.policyNumber, kindName(x.kind), x.insuredName, x.effectiveDate, x.renewalDate, x.annualPremium, x.deductible, x.liabilityLimit, x.claimsPhone])])}>Download list</button>}>
       <div className={`${css.bar} ${css.row}`}>
+        <WorkThread on={p ? `insurance.policy:${p.id}` : null} within="insurance" stamp={p?.renewalDate || ''} onChange={() => void act(async () => '')} />
         <input type="search" aria-label="Find a policy" placeholder="Find an insurer, number or cover" value={find} onChange={(e) => setFind(e.target.value)} />
         <select aria-label="Kind of policy" value={kind} onChange={(e) => setKind(e.target.value)}><option value="">All kinds</option>{[...new Set(f.policies.map((x) => x.kind || 'other'))].map((k) => <option key={k} value={k}>{kindName(k)}</option>)}</select>
       </div>

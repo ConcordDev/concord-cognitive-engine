@@ -1,4 +1,5 @@
 // server/domains/projects.js
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { createArtifactAcl, registerArtifactOwnerResolver } from "../lib/artifact-acl.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
@@ -711,7 +712,7 @@ export default function registerProjectsActions(registerLensAction) {
       startDate: pjDayStrict(params.startDate),
       dueDate: pjDayStrict(params.dueDate),
       rank: siblings.length,
-      createdAt: pjNow(), updatedAt: pjNow(), completedAt: null,
+      createdAt: pjNow(), updatedAt: pjNow(), completedAt: null, ...sourceOf(params.source),
     };
     if (task.status === "done") task.completedAt = pjNow();
     pjRunRules(s, userId, task, "task_created");
