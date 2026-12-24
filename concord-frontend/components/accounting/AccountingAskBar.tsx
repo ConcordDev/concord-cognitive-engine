@@ -9,7 +9,7 @@
 
 import { useState } from 'react';
 import { Sparkles, Send, Loader2 } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 
 interface Answer {
   intent: string;
@@ -44,7 +44,7 @@ export function AccountingAskBar() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Ask anything about your books… (e.g. show me overdue invoices)"
+            placeholder="Ask about your books, such as: which invoices are overdue?"
             className="flex-1 bg-transparent text-xs text-white placeholder:text-gray-400 outline-none"
           />
           {q && (
@@ -59,7 +59,6 @@ export function AccountingAskBar() {
           <Sparkles className="w-3.5 h-3.5 text-emerald-300 mt-0.5 flex-shrink-0" />
           <div>
             <div>{answer.answer}</div>
-            <div className="text-[10px] text-emerald-400/60 mt-0.5 font-mono">intent: {answer.intent}</div>
           </div>
         </div>
       )}

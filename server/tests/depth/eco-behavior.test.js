@@ -48,12 +48,14 @@ describe("eco — environmental calc contracts (exact computed values)", () => {
     assert.equal(r.result.totalEmissionsKgCO2e, 503);
     assert.equal(r.result.scopeBreakdown.scope2.kgCO2e, 233);
     assert.equal(r.result.scopeBreakdown.scope3.kgCO2e, 270);
-    assert.equal(r.result.totalOffsetsKgCO2e, 110);   // 5 × 22
-    assert.equal(r.result.netEmissionsKgCO2e, 393);   // 503 − 110
-    assert.equal(r.result.carbonNeutral, false);
+    assert.equal(r.result.totalOffsetsKgCO2e, 110);   // 5 × 22, reported separately
+    // Updated 2026-12-23: offsets never subtracted — no net, no neutral verdict.
+    assert.equal("netEmissionsKgCO2e" in r.result, false);
+    assert.equal("carbonNeutral" in r.result, false);
+    assert.match(r.result.offsetsNote, /never subtracted/);
   });
 
-  it("carbonFootprint: scope-1 fuel inferred; carbonNeutral when offsets exceed", async () => {
+  it("carbonFootprint: scope-1 fuel inferred; offsets reported separately even when they exceed gross", async () => {
     // diesel 100 L × 2.68 = 268 (scope 1, inferred). offset carbon_credit 1 tonne × 1000 = 1000.
     const r = await lensRun("eco", "carbonFootprint", {
       data: {
@@ -63,8 +65,8 @@ describe("eco — environmental calc contracts (exact computed values)", () => {
     });
     assert.equal(r.result.totalEmissionsKgCO2e, 268);
     assert.equal(r.result.scopeBreakdown.scope1.kgCO2e, 268);
-    assert.equal(r.result.netEmissionsKgCO2e, -732);  // 268 − 1000
-    assert.equal(r.result.carbonNeutral, true);
+    assert.equal(r.result.totalOffsetsKgCO2e, 1000);  // separate, never netted to −732
+    assert.equal("netEmissionsKgCO2e" in r.result, false);
   });
 
   it("carbonFootprint: empty activities returns the no-activities message", async () => {

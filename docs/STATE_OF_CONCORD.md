@@ -38,14 +38,14 @@ Still reclassifies 10 data-modules (172k lines, e.g. the deprecated 145k-line
 
 | Surface | Verified (2026-08-01) | Reproduce |
 |---|---|---|
-| Frontend lens directories | **269** | `ls -d concord-frontend/app/lenses/*/ \| wc -l` |
+| Frontend lens directories | **270** | `ls -d concord-frontend/app/lenses/*/ \| wc -l` |
 | Lens wiring | **263 WIRED · 0 broken · 2 by-design** | `node scripts/verify-lens-backends.mjs` |
 | Macro domains | **547** | verifier `macroDomains` |
 | Route prefixes | **2,983** | verifier `routePrefixes` |
 | Backend domain files | **469** | `ls server/domains/*.js \| wc -l` |
 | Numbered migrations | **542 files** (highest `541`) | `ls server/migrations/[0-9]*.js \| wc -l` |
 | Route files | **153** | `ls server/routes/*.js \| wc -l` |
-| Lib modules | **1,093** top (`ls server/lib/*.js \| wc -l`) · **2,277** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
+| Lib modules | **1,093** top (`ls server/lib/*.js \| wc -l`) · **2,285** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
 | `server/server.js` | **97,718 lines** | `wc -l server/server.js` |
 | DB tables (cartographer) | **765** | `cd server && npm run cartograph:static` |
 | Socket events (cartographer) | **337** | cartographer |

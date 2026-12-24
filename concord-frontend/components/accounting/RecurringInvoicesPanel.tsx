@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { Calendar, Loader2, Plus, Play, Pause, Zap } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { SkeletonTableRows } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { money } from './money';
 
 interface Recurring {
   id: string; number: string;
@@ -121,7 +122,7 @@ export function RecurringInvoicesPanel() {
                   {r.memo && <div className="text-[11px] text-gray-400 truncate">{r.memo}</div>}
                   <div className="text-[10px] text-gray-400">Next run {r.nextRunAt} · {r.runCount} run{r.runCount === 1 ? '' : 's'}{r.lastRunAt && ` · last ${r.lastRunAt}`}</div>
                 </div>
-                <div className="text-sm font-mono tabular-nums text-white w-24 text-right">${r.total.toFixed(2)}</div>
+                <div className="text-sm font-mono tabular-nums text-white w-24 text-right">{money(r.total)}</div>
               </li>
             ))}
           </ul>

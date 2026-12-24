@@ -28,7 +28,7 @@ function Mine() {
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <h1 className="sb-title">{board.data ? boardDay(board.data.date) : 'Today'}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="sb-button" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>{picking ? 'Done' : 'Teams you follow'}</button>
+          <button type="button" className="sb-button" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>{picking ? 'Done' : 'Who you follow'}</button>
           {board.data && <UpdatedAt at={board.data.fetchedAt} error={board.error} onRefresh={board.refresh} />}
         </div>
       </header>
@@ -40,7 +40,7 @@ function Mine() {
             {d.unmatched.map((f) => <MatchOldFollow key={f.id} follow={f} />)}
             {d.events.length > 0
               ? <div className="sb-games">{d.events.map((e) => <EventRow key={`${e.league}-${e.id}`} event={e} />)}</div>
-              : d.failed.length === 0 && <p>None of your teams play today.</p>}
+              : d.failed.length === 0 && <p>No one you follow plays today.</p>}
             {d.next.length > 0 && (
               <section className="space-y-1">
                 <h2 className="sb-h2">Coming up</h2>
@@ -62,14 +62,14 @@ function Mine() {
 
 export function TodayView() {
   const { follows, ready, signedIn, error } = useFollows();
-  if (!ready) return <LensLoading label="Loading your teams" rows={6} />;
+  if (!ready) return <LensLoading label="Loading who you follow" rows={6} />;
   // Scores are for everyone; following needs an account.
   if (!signedIn) return <AllScoresView signedOut />;
   if (error && !follows.length) return <div className="space-y-6"><p role="alert" className="sb-warn">{error}</p><AllScoresView /></div>;
   if (!follows.length) {
     return (
       <div className="space-y-4">
-        <div><h1 className="sb-title">Who do you follow?</h1><p className="sb-muted">Pick your teams and their games show up here every day.</p></div>
+        <div><h1 className="sb-title">Who do you follow?</h1><p className="sb-muted">Pick your teams and players, and their games show up here every day.</p></div>
         <FollowPicker />
       </div>
     );

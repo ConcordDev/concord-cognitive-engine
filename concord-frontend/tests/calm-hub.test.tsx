@@ -36,6 +36,8 @@ describe('calm hub', () => {
     expect(orbit.getByRole('heading')).toHaveTextContent('ConKay');
     const next = orbit.getByLabelText('Next workspace');
     fireEvent.click(next);
+    expect(orbit.getByRole('heading')).toHaveTextContent('Sports');
+    fireEvent.click(next);
     expect(orbit.getByRole('heading')).toHaveTextContent('Studio');
     fireEvent.keyDown(next, { key: 'ArrowRight' });
     expect(orbit.getByRole('heading')).toHaveTextContent('Research');

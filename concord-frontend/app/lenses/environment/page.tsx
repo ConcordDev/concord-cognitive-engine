@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import Link from 'next/link';
 import {
   Wind,
   MapPin,
@@ -83,7 +84,6 @@ const FIELD_KIND: Partial<Record<EnvView, FieldOpsKind>> = {
   trails: 'Trails',
   waste: 'Waste',
   compliance: 'Compliance',
-  ledger: 'Carbon',
   resources: 'Resources',
   goals: 'Goals',
   map: 'Map',
@@ -160,6 +160,40 @@ function EnvironmentView({ active }: { active: EnvView }) {
   if (active === 'diversion') return <ComplianceDiversionPanel />;
   if (active === 'field') return <FieldMonitoringPanel />;
   if (active === 'ghg') return <CarbonWorkbenchPanel />;
+  if (active === 'ledger') return <EmissionsLogPointer />;
   const fieldKind = FIELD_KIND[active];
   return <FieldOpsPanel kind={fieldKind ?? 'Sites'} />;
+}
+
+
+/**
+ * Emissions log — one carbon store. This tab used to open a second,
+ * disagreeing carbon ledger (CarbonEntry artifacts) beside the GHG
+ * desk's activities bucket. The single store is now the GHG
+ * activities bucket, surfaced as the Carbon lens (The Ice Core);
+ * environment.emissions-log reads that same bucket. Legacy
+ * CarbonEntry artifacts are untouched in storage but no longer
+ * presented as a parallel ledger.
+ */
+function EmissionsLogPointer() {
+  return (
+    <section className="mx-auto max-w-2xl rounded-lg border border-emerald-900/40 bg-white/[0.03] p-6">
+      <h2 className="text-lg font-semibold">Emissions log lives in Carbon — one store</h2>
+      <p className="mt-2 text-sm leading-relaxed opacity-80">
+        There used to be two carbon ledgers here that could disagree. Now there is one:
+        the GHG activities bucket. The Carbon lens (The Ice Core) is its home — activities
+        freeze into year layers, gross totals only, credits reported separately and never
+        subtracted, corrections keep the original with a drill mark.
+      </p>
+      <Link
+        href="/lenses/carbon"
+        className="mt-4 inline-flex min-h-[44px] items-center rounded-md bg-emerald-700 px-4 font-semibold text-white hover:bg-emerald-800"
+      >
+        Open Carbon — The Ice Core
+      </Link>
+      <p className="mt-3 text-xs opacity-60">
+        The GHG desk tab above reads and writes the same bucket, so both surfaces always agree.
+      </p>
+    </section>
+  );
 }
