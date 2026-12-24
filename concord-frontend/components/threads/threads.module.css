@@ -99,7 +99,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .stops { display: flex; align-items: center; margin: 0; padding: 0 4px; list-style: none; }
 .stops > li { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; --hue: oklch(.74 .15 var(--h)); --to: oklch(.74 .15 var(--n)); }
 .stops > li:not(:last-child)::after {
-  content: ''; flex: 1 0 20px; width: 34px; height: 2px; margin: 0 9px; border-radius: 2px; transform-origin: left;
+  content: ''; flex: 0 1000 auto; width: 34px; min-width: 10px; height: 2px; margin: 0 9px; border-radius: 2px; transform-origin: left;
   background: linear-gradient(90deg, var(--hue), var(--to)); box-shadow: 0 0 9px 1px oklch(.74 .15 var(--n) / 60%);
 }
 .stops > li[data-ghost-next='true']::after { background: repeating-linear-gradient(90deg, var(--to) 0 4px, transparent 4px 8px); box-shadow: none; }
@@ -107,7 +107,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .stops .node[aria-current] { cursor: default; }
 .stops .mark { flex: none; width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 0 12px oklch(.7 .15 var(--h) / 50%); }
 .stops .node[aria-current] .mark { outline-width: 1.5px; outline-offset: 2px; }
-.stops .ghost { flex-shrink: 0; }
+.stops > li:has(> .node[aria-current]), .stops .ghost { flex-shrink: 0; }
 .stops .ghost .mark { box-shadow: none; }
 .stops .ghost i { width: 26px; height: 26px; border-radius: 7px; border-width: 1.5px; }
 .stops .ghost svg { width: 14px; height: 14px; }
@@ -130,9 +130,17 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 /* the same strip inside a dialog, opening in place */
 .strip { flex-wrap: wrap; padding: 2px 6px 2px 12px; border-radius: 14px; background: #0c1019; color: #eef1f6; box-shadow: inset 0 0 0 1px #ffffff1f; }
 .strip .drop { position: static; flex: 1 0 100%; min-width: 0; max-width: none; max-height: none; padding: 6px 0 10px; border-radius: 0; background: none; box-shadow: none; }
-/* less room: only the record on screen and the next step keep their words */
-@container rail (max-width: 860px) { .stops > li:nth-child(n):has(~ li:nth-child(5)) .node:not([aria-current]) .says, .stops > li:nth-child(n+5):not(.ghost) .node:not([aria-current]) .says { display: none; } }
-@container rail (max-width: 560px) { .stops .node:not([aria-current]) .says { display: none; } .stops .ghost .node .says { display: block; } }
+/* less room: the record on screen and the next step are the last to lose their words */
+@container rail (max-width: 1000px) {
+  .stops:has(> li:nth-child(6)) .node:not([aria-current]) small { display: none; }
+  .stops:has(> li:nth-child(6)) > li::after { width: 20px !important; }
+}
+@container rail (max-width: 860px) { .stops:has(> li:nth-child(6)) > li:not(.ghost) .node:not([aria-current]) .says { display: none; } }
+@container rail (max-width: 560px) {
+  .stops > li:not(.ghost) .node:not([aria-current]) .says, .stops:has(> li:nth-child(6)) > li:not(.ghost) .says { display: none; }
+  .stops > li:not(:last-child)::after { margin: 0 6px; }
+  .stops:has(> li:nth-child(6)) > li::after { width: 12px !important; }
+}
 @media (max-width: 767px) {
   /* a phone has room for the marks alone, newest first; a tap opens the whole line */
   .bar:not(.strip) { position: static; }
@@ -141,7 +149,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
   .strip .stops { justify-content: flex-start; }
   .stops > li { flex: none; }
   .stops .says, .stops .ghost .node .says { display: none; }
-  .stops > li:not(:last-child)::after { flex: none; width: 10px; margin: 0 4px; }
+  .stops > li:not(:last-child)::after { flex: none; width: 10px !important; margin: 0 4px; }
   .whole { display: block; position: absolute; inset: 0; width: 100%; background: none; border: 0; cursor: pointer; }
   .more { min-height: 44px; padding: 0 2px; min-width: 28px; }
   .more span { display: none; }
