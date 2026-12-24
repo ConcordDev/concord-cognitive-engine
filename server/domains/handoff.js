@@ -5,18 +5,20 @@
 // thread and an agent call these same actions.
 //
 //   handoff.find     { text }                       your work whose name, customer or number matches: "henderson"
+//   handoff.card     { ref }                        one record in plain words, to read, copy or hand on
 //   handoff.motion   { limit? }                     work still going, with the next step for each
 //   handoff.thread   { ref }                        the line a record is on, where it disagrees, and the steps open now
 //   handoff.preview  { ref, step, input? }          what a step will do, before it does it
 //   handoff.run      { ref, step, input?, tz? }     take a step that needs no one's say-so
 //   handoff.confirm  { ref, step, input?, tz? }     take any step; only a person may press this one (lib/ask-first.js)
+//                                                 "to-task", "to-page", "to-calendar" and the rest of "Send to…" start at any record
 //                                                 "wrap-up" finishes a job, bills it and puts it in the books in one press
 //   handoff.undo     { id }                         take a step back
 //   handoff.mute     { ref, step }                  stop suggesting a step on this record
 
 import { refuseAnonWrite } from "../lib/lens-authz.js";
 import { handlerFailure } from "../lib/lens-action-dispatch.js";
-import { findThreads, lineFor, muteStep, previewStep, readThread, takeStep, threadsInMotion, undoStep } from "../lib/handoff/engine.js";
+import { findThreads, lineFor, muteStep, previewStep, readCard, readThread, takeStep, threadsInMotion, undoStep } from "../lib/handoff/engine.js";
 
 export default function registerHandoffActions(registerLensAction) {
   // Every action is about the caller's own work, so all of them need someone signed in.
@@ -25,6 +27,7 @@ export default function registerHandoffActions(registerLensAction) {
     try { return await fn(ctx, ctx?.actor?.userId || ctx?.userId || "anon", params || {}); } catch (e) { return handlerFailure(e); }
   });
   mine("find", findThreads);
+  mine("card", readCard);
   mine("motion", threadsInMotion);
   mine("thread", readThread);
   mine("preview", previewStep);

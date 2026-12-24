@@ -1866,6 +1866,7 @@ function seedDefaultCoA(userId, s) {
       paidAt: null,
       jeEntryId: null, // will hold the AP-side JE id if we post a bill JE
       payJeEntryId: null,
+      ...sourceOf(params.source),
     };
     seq.bill++;
     ensureList(s.bills, userId).push(bill);
@@ -2865,6 +2866,7 @@ Output the single best account code:`;
       memo,
       receiptUrl: String(params.receiptUrl || ""),
       createdAt: nowIso(),
+      ...sourceOf(params.source),
     };
     seq.exp++;
     ensureList(s.expenses, userId).push(exp);

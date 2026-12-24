@@ -84,7 +84,7 @@ describe("a thread, pressed by a person", () => {
     assert.deepEqual([booked.total, booked.tax, booked.customerName], [invoice.total, invoice.tax, "Sam Ortiz"]);
     ({ thread } = await go("get-paid", { amount: invoice.total, method: "check" }));
     assert.deepEqual([invoice.status, booked.status], ["paid", "paid"]);
-    assert.deepEqual([thread.steps, thread.disagree, thread.next], [[], [], null]);
+    assert.deepEqual([thread.steps.filter((s) => !s.send), thread.disagree, thread.next], [[], [], null]);
 
     const all = ["conkay.design", "trades.quote", "trades.job", "calendar.event", "trades.invoice", "accounting.invoice"];
     for (const ref of [from, drafted.made, jobRef, bill.made, `calendar.event:${booking.id}`, `accounting.invoice:${booked.id}`]) {

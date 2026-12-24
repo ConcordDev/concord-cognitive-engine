@@ -1,210 +1,124 @@
 // server/lib/handoff/records.js
 //
-// The records a thread runs through, and how each one points at the one it
-// came from (docs/PRODUCT_CONNECTIONS_PLAN.md, rule 2). Everything here only
-// reads: the records stay in the app that owns them, so a thread shows work
-// made long before threads existed and can never disagree with the app.
+// A thread: the records joined to one another, and where two of them stop
+// agreeing. What a record is and what it came from is in its app's passport
+// (passports.js). Everything here only reads: the records stay in the app that
+// owns them, so a thread shows work made long before threads existed and can
+// never disagree with the app.
 //
 // A record is named by a ref, "trades.job:job_abc".
 
-import { loadBuild, listBuilds } from "../conkay/build/index.js";
+import { loadBuild } from "../conkay/build/index.js";
 import { agreed } from "../trades-job-flow.js";
-import { fingerprint, unpriced } from "../trades-design-quote.js";
+import { fingerprint } from "../trades-design-quote.js";
+import { KINDS, LIVE_JOB, cardOf, factsOf } from "./passports.js";
+import { cents, dayText, eventDay, isDay, ref as link, rows, usd, wallAt, wallText } from "./read.js";
 
-export const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
-export const usd = (n) => cents(n).toLocaleString("en-US", { style: "currency", currency: "USD" });
+export * from "./read.js";
+export { KINDS, cardOf, factsOf };
 
-const lens = (name) => globalThis._concordSTATE?.[name];
-const rows = (store, userId) => { const v = store?.get?.(userId); return v instanceof Map ? [...v.values()] : Array.isArray(v) ? v : []; };
-const trades = (name, userId) => rows(lens("tradesLens")?.[name], userId);
-export const events = (userId) => rows(lens("calendarLens")?.events, userId).filter((e) => !e.deletedAt);
-export const bookInvoices = (userId) => rows(lens("accountingLens")?.invoices, userId).filter((i) => i.status !== "void");
-export const bookCurrency = (userId) => lens("accountingLens")?.daybookSettings?.get?.(userId)?.currency || null;
-export const customers = (userId) => trades("customers", userId);
-
-/** "2027-01-05T09:00" as people read it. The stored time is the job's own wall clock, so no zone is applied. */
-export function wallText(wall) {
-  const d = new Date(`${String(wall).slice(0, 16)}:00Z`);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", hour: "numeric", ...(d.getUTCMinutes() ? { minute: "2-digit" } : {}) });
-}
-
-/** The wall clock in `tz` at a moment, as "2027-01-05T09:00". */
-export function wallAt(iso, tz) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz || "UTC", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
-    .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-}
-
-/** The moment a wall clock in `tz` reads `wall`. */
-export function momentOf(wall, tz) {
-  const want = Date.parse(`${wall.slice(0, 16)}:00Z`);
-  let at = want;
-  // Twice, because the first guess can land on the other side of a clock change.
-  for (let i = 0; i < 2; i++) at += want - Date.parse(`${wallAt(new Date(at).toISOString(), tz)}:00Z`);
-  return new Date(at).toISOString();
-}
-
-const link = (product, kind, id) => (id ? `${product}.${kind}:${id}` : null);
-const sourceRef = (r) => (r?.source?.product ? link(r.source.product, r.source.kind, r.source.id) : null);
-const LIVE_JOB = (j) => !["completed", "invoiced", "cancelled"].includes(j.status);
-const JOB_SAYS = { completed: "Work done", invoiced: "Billed", cancelled: "Cancelled" };
-const notChecked = (d) => (d && !d.ready ? `ConKay: ${d.headline}` : null);
-
-/**
- * Each kind of record. `find` returns the stored record of this person or
- * null; `from` names what it was made from; `made` lists what was made from
- * it; `view` is what the thread shows.
- */
-export const KINDS = {
-  "conkay.design": {
-    app: "conkay", name: "Design",
-    find: (id, { db, userId }) => loadBuild(db, id, userId),
-    from: () => null,
-    made: (b, { userId }) => trades("quotes", userId).filter((q) => q.design?.id === b.id).map((q) => link("trades", "quote", q.id)),
-    view: (b) => ({
-      title: b.plan?.ir?.design?.name || b.brief.slice(0, 80), at: new Date(b.createdAt * 1000).toISOString(),
-      status: b.report?.verdict === "passes_checked" ? "Checks pass" : b.report ? b.report.headline : "Not finished", state: b.report?.verdict === "passes_checked" ? "done" : "live",
-      href: `/lenses/conkay?build=${encodeURIComponent(b.id)}`,
-      warning: b.report && b.report.verdict !== "passes_checked" ? `ConKay: ${b.report.headline}` : null,
-    }),
-  },
-  "trades.quote": {
-    app: "trades", name: "Quote",
-    find: (id, { userId }) => trades("quotes", userId).find((q) => q.id === id) || null,
-    from: (q) => (q.design?.product === "conkay" ? link("conkay", "design", q.design.id) : null),
-    made: (q) => [link("trades", "job", q.jobId)].filter(Boolean),
-    view: (q, { userId }) => ({
-      title: q.title, who: customers(userId).find((c) => c.id === q.customerId)?.name || "", amount: q.total, at: q.createdAt,
-      status: q.status === "accepted" ? "Customer said yes" : q.status === "rejected" ? "Turned down" : unpriced(q.lineItems).length ? "Needs prices" : q.status === "sent" ? "Sent" : "Draft",
-      state: q.status === "accepted" ? "done" : q.status === "rejected" ? "off" : "live",
-      href: `/lenses/trades?room=quote&quote=${encodeURIComponent(q.id)}`, warning: notChecked(q.design),
-    }),
-  },
-  "trades.job": {
-    app: "trades", name: "Job",
-    find: (id, { userId }) => trades("jobs", userId).find((j) => j.id === id) || null,
-    from: (j) => link("trades", "quote", j.quoteId),
-    made: (j, { userId }) => [
-      ...events(userId).filter((e) => sourceRef(e) === link("trades", "job", j.id)).map((e) => link("calendar", "event", e.id)),
-      ...trades("invoices", userId).filter((i) => i.jobId === j.id).map((i) => link("trades", "invoice", i.id)),
-    ],
-    view: (j) => ({
-      title: j.description, who: j.customerName, at: j.createdAt, number: j.number,
-      status: JOB_SAYS[j.status] || (j.scheduledFor ? `Booked for ${wallText(j.scheduledFor)}` : "Not booked"),
-      state: j.status === "cancelled" ? "off" : LIVE_JOB(j) ? "live" : "done",
-      href: `/lenses/trades?room=onsite&quote=${encodeURIComponent(j.id)}`, warning: notChecked(j.design),
-    }),
-  },
-  "calendar.event": {
-    app: "calendar", name: "Booking",
-    find: (id, { userId }) => events(userId).find((e) => e.id === id) || null,
-    from: sourceRef,
-    made: () => [],
-    view: (e) => ({
-      title: e.title, at: e.createdAt, status: e.allDay ? e.start.slice(0, 10) : wallText(wallAt(e.start, e.tz)),
-      state: new Date(e.end) < new Date() ? "done" : "live", href: `/lenses/calendar?event=${encodeURIComponent(e.id)}&day=${wallAt(e.start, e.tz).slice(0, 10)}`,
-    }),
-  },
-  "trades.invoice": {
-    app: "trades", name: "Invoice",
-    find: (id, { userId }) => trades("invoices", userId).find((i) => i.id === id) || null,
-    from: (i) => link("trades", "job", i.jobId),
-    made: (i, { userId }) => bookInvoices(userId).filter((b) => sourceRef(b) === link("trades", "invoice", i.id)).map((b) => link("accounting", "invoice", b.id)),
-    view: (i) => ({
-      title: i.number, who: i.customerName, amount: i.total, at: i.createdAt,
-      status: i.status === "paid" ? "Paid" : i.amountPaid > 0 ? `${usd(i.total - i.amountPaid)} still owed` : "Waiting to be paid", state: i.status === "paid" ? "done" : "live",
-      href: `/lenses/trades?room=invoice&quote=${encodeURIComponent(i.jobId || "")}`, warning: notChecked(i.design),
-    }),
-  },
-  "accounting.invoice": {
-    app: "accounting", name: "In your books",
-    find: (id, { userId }) => bookInvoices(userId).find((i) => i.id === id) || null,
-    from: sourceRef,
-    made: () => [],
-    view: (i) => ({
-      title: i.number, who: i.customerName, amount: i.total, at: i.journalEntryId ? `${i.issuedAt}T12:00:00.000Z` : null,
-      status: i.status === "paid" ? "Paid" : i.amountPaid > 0 ? "Part paid" : i.status === "credited" ? "Credited" : "Owed to you", state: i.status === "open" ? "live" : "done",
-      href: `/lenses/accounting?room=owed&invoice=${encodeURIComponent(i.id)}`,
-    }),
-  },
-};
+const DESIGN = "conkay.design:";
+const node = (kind, record) => ({ ref: `${kind}:${record.id}`, kind, id: record.id, record });
 
 export function parseRef(ref) {
   const m = /^([a-z]+\.[a-z]+):([\w-]{1,80})$/.exec(String(ref || ""));
   return m && KINDS[m[1]] ? { kind: m[1], id: m[2] } : null;
 }
 
-/** One record of this person's, or null. */
-export function readRef(ref, who) {
-  const at = parseRef(ref);
-  const record = at && KINDS[at.kind].find(at.id, who);
-  return record ? { ref: `${at.kind}:${at.id}`, kind: at.kind, id: at.id, record } : null;
+/** All of this person's records and how they are joined, read once for one request. */
+export function graphOf(who) {
+  const all = new Map(), up = new Map(), down = new Map();
+  for (const [kind, k] of Object.entries(KINDS)) for (const record of k.all(who)) all.set(`${kind}:${record.id}`, node(kind, record));
+  const known = (ref) => !!ref && (all.has(ref) || ref.startsWith(DESIGN));
+  const join = (child, parent) => {
+    if (!known(parent) || !all.has(child) || child === parent || up.has(child)) return;
+    up.set(child, parent);
+    down.set(parent, [...(down.get(parent) || []), child]);
+  };
+  for (const n of all.values()) join(n.ref, [KINDS[n.kind].from(n.record)].flat().find(known));
+  for (const n of all.values()) for (const ref of KINDS[n.kind].made?.(n.record) || []) join(ref, n.ref);
+  const get = (ref) => {
+    if (!all.has(ref) && String(ref || "").startsWith(DESIGN)) {
+      const record = KINDS["conkay.design"].find(ref.slice(DESIGN.length), who);
+      if (record) all.set(ref, node("conkay.design", record));
+    }
+    return all.get(ref) || null;
+  };
+  const order = Object.keys(KINDS);
+  return {
+    who, get, parent: (n) => get(up.get(n.ref)),
+    kids: (n) => (down.get(n.ref) || []).map(get).filter(Boolean).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)),
+    /** Every record, the designs too, newest first. */
+    every: () => { for (const id of KINDS["conkay.design"].ids(who)) get(DESIGN + id); return [...all.values()].reverse(); },
+  };
 }
 
 /** The records above this one, the first of them where it all started. */
-function lineage(here, who) {
+function lineage(here, g) {
   const up = [here];
   while (up.length < 12) {
-    const next = readRef(KINDS[up[0].kind].from(up[0].record, who), who);
+    const next = g.parent(up[0]);
     if (!next || up.some((n) => n.ref === next.ref)) break;
     up.unshift(next);
   }
   return up;
 }
 
-/** What a thread is about: its job, or its quote until there is one. So every record on a thread shows the same thread. */
-function centreOf(here, who) {
-  const up = lineage(here, who), at = (kind) => up.find((n) => n.kind === kind);
-  if (at("trades.job")) return at("trades.job");
-  const quoted = at("trades.quote") || (here.kind === "conkay.design" && quotesFor(here, who)[0]);
-  if (!quoted) return here;
-  return readRef(KINDS["trades.quote"].made(quoted.record)[0], who) || quoted;
-}
+/** The records a job runs through. Joined to any of them, a record is part of that job. */
+const JOB = new Set([DESIGN.slice(0, -1), "trades.quote", "trades.job", "trades.invoice"]);
+const KIDS_SHOWN = 20;
 
-/** The quotes made from a design, the one to follow first: those still alive, newest first. */
-function quotesFor(design, who) {
-  const alive = (n) => Number(n.record.status !== "rejected");
-  return KINDS["conkay.design"].made(design.record, who).map((ref) => readRef(ref, who)).filter(Boolean)
-    .sort((a, b) => alive(b) - alive(a) || String(b.record.createdAt).localeCompare(String(a.record.createdAt)));
-}
-
-/** Every record joined to this one, oldest first: up to where it started, then down through all that came of it. */
-export function followThread(ref, who) {
-  const here = readRef(ref, who);
+/**
+ * Every record joined to this one, each after the one it came from. A record
+ * that is part of a job shows the whole job, so all of them show the same
+ * thread. Any other shows what it came from and what came of it.
+ */
+export function followThread(ref, g) {
+  const here = g.get(ref);
   if (!here) return null;
-  const centre = centreOf(here, who);
-  const line = lineage(centre, who).map((n, i, all) => ({ ...n, from: all[i - 1]?.ref || null }));
-  const seen = new Set(line.map((n) => n.ref));
-  const down = (node) => {
-    for (const ref2 of KINDS[node.kind].made(node.record, who)) {
-      const n = !seen.has(ref2) && readRef(ref2, who);
-      if (!n) continue;
-      seen.add(ref2);
-      line.push({ ...n, from: node.ref });
-      down(n);
-    }
+  const up = lineage(here, g), top = up.find((n) => JOB.has(n.kind)) || here, onWay = new Set(up.map((n) => n.ref));
+  const kid = (n, kind) => (n && g.kids(n).find((k) => k.kind === kind)) || null, last = (kind) => up.findLast((n) => n.kind === kind) || null;
+
+  // One design can be quoted to several customers. Each is its own thread; a design follows the one still alive, newest first.
+  const alive = (n) => Number(n.record.status !== "rejected");
+  const quotes = top.kind === "conkay.design" ? g.kids(top).filter((n) => n.kind === "trades.quote").sort((a, b) => alive(b) - alive(a) || String(b.record.createdAt).localeCompare(String(a.record.createdAt))) : [];
+  const followed = quotes.find((q) => onWay.has(q.ref)) || quotes[0] || null, others = quotes.filter((q) => q !== followed);
+
+  const jobAbove = last("trades.job"), above = jobAbove && g.parent(jobAbove);
+  const quote = jobAbove ? (above?.kind === "trades.quote" ? above : null) : last("trades.quote") || followed;
+  const job = jobAbove || kid(quote, "trades.job"), design = (quote && g.parent(quote)) || top;
+  const invoice = job ? kid(job, "trades.invoice") : last("trades.invoice");
+  const work = {
+    "conkay.design": design.kind === "conkay.design" ? design : null, "trades.quote": quote, "trades.job": job, "calendar.event": kid(job, "calendar.event"),
+    "trades.invoice": invoice, "accounting.invoice": kid(invoice, "accounting.invoice"),
   };
-  if (centre.kind !== "conkay.design") down(centre);
-  const order = Object.keys(KINDS), design = line.find((n) => n.kind === "conkay.design");
-  // One design can be quoted to several customers. Each is its own thread.
-  const others = design ? quotesFor(design, who).filter((q) => !seen.has(q.ref)) : [];
-  return { centre, others, line: line.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)) };
+
+  const seen = new Set(others.map((q) => q.ref)), line = [];
+  let hidden = 0;
+  const walk = (n, from) => {
+    seen.add(n.ref);
+    line.push({ ...n, from });
+    const kids = g.kids(n).filter((k) => !seen.has(k.ref)), first = kids.length - KIDS_SHOWN;
+    kids.forEach((k, i) => { if (i >= first || onWay.has(k.ref)) walk(k, n.ref); else hidden++; });
+  };
+  const start = up.indexOf(top);
+  up.slice(0, start).forEach((n, i) => { seen.add(n.ref); line.push({ ...n, from: up[i - 1]?.ref || null }); });
+  walk(top, up[start - 1]?.ref || null);
+  return { here, centre: job || quote || invoice || top, work, others, line, hidden };
 }
 
 /** What this record looks like on the thread. */
-export function viewOf(node, who) {
-  const kind = KINDS[node.kind];
-  return { ref: node.ref, kind: node.kind, app: kind.app, name: kind.name, from: node.from || null, ...kind.view(node.record, who) };
+export function viewOf(n, who) {
+  const kind = KINDS[n.kind];
+  return { ref: n.ref, kind: n.kind, app: kind.app, name: kind.name, from: n.from || null, ...kind.view(n.record, who) };
 }
 
 /**
  * Where two linked records no longer agree (rule 3). Nothing is changed for
  * the person; each names the steps that would settle it.
  */
-export function disagreements(line, { db, userId }) {
-  const at = (kind) => line.find((n) => n.kind === kind)?.record;
-  const [quote, job, event, invoice, booked] = ["trades.quote", "trades.job", "calendar.event", "trades.invoice", "accounting.invoice"].map(at);
+export function disagreements(thread, { db, userId }) {
+  const [quote, job, event, invoice, booked] = ["trades.quote", "trades.job", "calendar.event", "trades.invoice", "accounting.invoice"].map((kind) => thread.work[kind]?.record);
   const out = [];
   const design = quote?.design && (job ? agreed(job, quote) : quote.design);
   if (design && !invoice && quote.status !== "rejected") {
@@ -224,25 +138,40 @@ export function disagreements(line, { db, userId }) {
     if (booked.status !== "credited" && taken > inBooks) out.push({ id: "paid", between: [`trades.invoice:${invoice.id}`, `accounting.invoice:${booked.id}`], says: `${usd(taken)} was paid in Trades. Your books show ${inBooks ? usd(inBooks) : "nothing"} received.`, fixes: ["books-catch-up"] });
     else if (inBooks > taken) out.push({ id: "paid", between: [`trades.invoice:${invoice.id}`, `accounting.invoice:${booked.id}`], says: `Your books show ${usd(inBooks)} received. Trades shows ${taken ? usd(taken) : "nothing"}.`, fixes: [] });
   }
+  // A day copied into the calendar, and moved since where it came from.
+  for (const n of thread.line) {
+    const was = n.kind === "calendar.event" && n.record.source?.on, parent = was && thread.line.find((p) => p.ref === n.from), now = parent && cardOf(parent, { db, userId });
+    if (!now?.on || !isDay(now.on.date) || now.on.date === was || eventDay(n.record) === now.on.date) continue;
+    out.push({ id: "date", between: [parent.ref, n.ref], says: `${now.title} now says ${dayText(now.on.date)}. Your calendar says ${dayText(eventDay(n.record))}.`, fixes: ["calendar-follows"], day: now.on.date });
+  }
   return out;
 }
 
 /** This person's open quotes, and jobs that are not cancelled: the 400 touched last, newest first. */
 export function workRefs(userId) {
-  const quotes = trades("quotes", userId).filter((q) => !q.jobId && q.status !== "rejected");
-  const jobs = trades("jobs", userId).filter((j) => j.status !== "cancelled");
+  const quotes = rows("tradesLens", "quotes", userId).filter((q) => !q.jobId && q.status !== "rejected");
+  const jobs = rows("tradesLens", "jobs", userId).filter((j) => j.status !== "cancelled");
   return [...quotes.map((q) => [link("trades", "quote", q.id), q.sentAt || q.createdAt]), ...jobs.map((j) => [link("trades", "job", j.id), j.updatedAt || j.createdAt])]
     .sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, 400).map(([ref]) => ref);
 }
 
-/** Records whose name, customer or number has every word of `text`. */
-export function findRecords(text, { db, userId }) {
-  const words = String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !["the", "job", "quote", "invoice", "design", "for", "s"].includes(w));
+/** What a person calls their records, so "the Henderson job" looks for Henderson. */
+const SMALL = new Set(["the", "a", "an", "my", "of", "for", "to", "on", "s", ...Object.values(KINDS).flatMap((k) => k.name.toLowerCase().split(" "))]);
+
+/** Records with every word of `text`: in the name, customer or number first, then in their own words. */
+export function findRecords(text, who, limit = 8) {
+  const said = String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), words = said.filter((w) => !SMALL.has(w));
   if (!words.length) return [];
-  const all = [
-    ...trades("jobs", userId).map((j) => link("trades", "job", j.id)), ...trades("quotes", userId).filter((q) => !q.jobId).map((q) => link("trades", "quote", q.id)),
-    ...trades("invoices", userId).filter((i) => !i.jobId).map((i) => link("trades", "invoice", i.id)), ...listBuilds(db, userId, 100).map((b) => link("conkay", "design", b.id)),
-  ];
-  return all.map((ref) => readRef(ref, { db, userId })).filter(Boolean).map((n) => viewOf(n, { db, userId }))
-    .filter((v) => { const said = [v.title, v.who, v.number].join(" ").toLowerCase(); return words.every((w) => said.includes(w)); }).slice(0, 8);
+  const has = (s) => { const t = s.toLowerCase(); return words.every((w) => t.includes(w)); };
+  // A job already shows its quote and invoice, so only the furthest along of the three is listed.
+  const past = (n) => (n.kind === "trades.quote" && n.record.jobId) || (n.kind === "trades.invoice" && n.record.jobId);
+  const named = [], within = [];
+  for (const n of graphOf(who).every()) {
+    if (past(n)) continue;
+    const c = cardOf(n, who), title = [c.title, c.who, c.number].join(" ");
+    if (has(title)) named.push([n, title]); else if (has(`${title} ${c.body} ${(c.tags || []).join(" ")}`)) within.push([n, title]);
+  }
+  // "the Henderson policy": the kind they named comes first.
+  const asked = ([n]) => Number(KINDS[n.kind].name.toLowerCase().split(" ").some((w) => said.includes(w)));
+  return [...named.sort((a, b) => asked(b) - asked(a)), ...within.sort((a, b) => asked(b) - asked(a))].slice(0, limit).map(([n]) => viewOf(n, who));
 }

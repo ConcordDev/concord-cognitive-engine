@@ -19,15 +19,21 @@
 //   passed    why it is too late to undo, or null
 //   across    it changes more than the app it starts in
 //   chain     the steps this one takes in order, in place of run
+//   node      the record it starts at, when it isn't the job's own of that kind
+//
+// These are the steps with something of their own to do. "Send to…", which
+// works between any two apps, is in takers.js.
 
-import { cents, customers, usd, wallText, wallAt, momentOf, bookCurrency } from "./records.js";
+import { DAY, bookCurrency, cents, customers, dayText, eventDay, momentOf, usd, wallAt, wallText } from "./read.js";
+import { LIVE_JOB as LIVE } from "./passports.js";
+import { TAKERS } from "./takers.js";
 import { unpriced } from "../trades-design-quote.js";
 import { billOf } from "../trades-job-flow.js";
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const stop = (error, message) => Object.assign(new Error(message), { refusal: { ok: false, error, message } });
-const get = (t, kind) => t.line.find((n) => n.kind === kind)?.record || null;
-const LIVE = (j) => !["completed", "invoiced", "cancelled"].includes(j.status);
+/** The record of this kind that the job on this thread runs through. */
+const get = (t, kind) => t.work[kind]?.record || null;
+const drifted = (t) => t.disagree.find((d) => d.id === "date");
 const waitingChange = (j) => (j.changeOrders || []).find((o) => o.status === "draft");
 const owed = (i) => cents(i.total - (i.amountPaid || 0));
 function billSays(job, quote) {
@@ -81,7 +87,7 @@ export const STEPS = [
     fits: (t) => !get(t, "trades.quote"),
     stop: (b) => (b.plan?.ir && b.report ? null : "This design isn't finished. Finish it in ConKay first."),
     fields: (b, { who }) => [
-      { name: "customerId", label: "Customer", type: "select", options: customers(who.userId).map((c) => ({ value: c.id, label: c.name })), other: "customerName", required: true },
+      { name: "customerId", label: "Customer", type: "select", options: customers(who.userId).map((c) => ({ value: c.id, label: c.name })), other: "customerName", otherLabel: "New customer", required: true },
       { name: "customerName", label: "New customer", type: "text", max: 120 },
     ],
     does: (b, input, { who }) => {
@@ -137,6 +143,19 @@ export const STEPS = [
       return { made: null, proof: (t) => !t.disagree.some((d) => d.id === "time"), back, said: `The job now says ${wallText(wall)}.` };
     },
     undo: async ({ back }, { call }) => { await call("trades", "schedule-set", back); return "The job is back at its old time."; },
+  },
+  {
+    id: "calendar-follows", app: "calendar", label: "Move it in your calendar",
+    node: (t) => t.line.find((n) => n.ref === drifted(t)?.between[1]),
+    fits: (t) => !!drifted(t),
+    does: (e, _i, { thread }) => [{ app: "calendar", text: `Moves "${e.title}" to ${dayText(drifted(thread).day)}` }],
+    run: async (e, _i, { call, thread }) => {
+      const { day, between } = drifted(thread), zone = e.tz || "UTC", back = { id: e.id, start: e.start, end: e.end };
+      const start = e.allDay ? `${day}${String(e.start).slice(10)}` : momentOf(`${day}${wallAt(e.start, zone).slice(10)}`, zone);
+      await call("calendar", "events-update", { id: e.id, start, end: new Date(Date.parse(start) + (Date.parse(e.end) - Date.parse(e.start))).toISOString() });
+      return { made: null, proof: (t) => { const now = t.line.find((n) => n.ref === between[1]); return !!now && eventDay(now.record) === day; }, back, said: `Your calendar now says ${dayText(day)}.` };
+    },
+    undo: async ({ back }, { call }) => { await call("calendar", "events-update", back); return "It's back where it was in your calendar."; },
   },
   {
     id: "book-job", from: "trades.job", app: "calendar", makes: "Booking", label: "Put it on your calendar",
@@ -273,5 +292,10 @@ export const STEPS = [
   },
 ];
 
-export const stepById = (id) => STEPS.find((s) => s.id === id) || null;
+/** Where a step of our own takes a record into an app, in place of the general way in. */
+export const OWN_WAY = { "conkay.design": { trades: "quote-design" }, "trades.job": { calendar: "book-job" }, "trades.invoice": { accounting: "keep-books" } };
+
+const ALL = [...STEPS, ...TAKERS];
+export const STEP_IDS = ALL.map((s) => s.id);
+export const stepById = (id) => ALL.find((s) => s.id === id) || null;
 export { stop as refusal };

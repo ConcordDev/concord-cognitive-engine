@@ -1,0 +1,257 @@
+// server/lib/handoff/passports.js
+//
+// Each app's passport: the records it makes, described once
+// (docs/PRODUCT_CONNECTIONS_PLAN.md). Every other app reads these, so a new
+// app needs one entry here and works with all of them.
+//
+//   app, name   the app, and what one of these is called
+//   all         this person's records of the kind, oldest first
+//   from        what it was made from. With several, the first that still exists
+//   made        records it points at that don't point back
+//   view        what a thread shows for it
+//   card        what another app can use, all optional:
+//                 on      { date, what } the day that matters, while it still does
+//                 body    its words, plain
+//                 cost    what it costs, when that is known
+//                 url, tags
+//   is          what it can become: "spend" costs money, "work" can be a job,
+//               "thing" can be owned, "text" is words to work from
+
+import { loadBuild, listBuilds } from "../conkay/build/index.js";
+import { unpriced } from "../trades-design-quote.js";
+import { bookCurrency, customers, dayText, eventDay, moneyText, plain, ref, rows, sourceRef, usd, wallAt, wallText } from "./read.js";
+
+export const LIVE_JOB = (j) => !["completed", "invoiced", "cancelled"].includes(j.status);
+const JOB_SAYS = { completed: "Work done", invoiced: "Billed", cancelled: "Cancelled" };
+const TASK_SAYS = { backlog: "Not started", todo: "To do", in_progress: "In progress", in_review: "In review", done: "Done" };
+const PROJECT_SAYS = { planned: "Planned", started: "Under way", paused: "Paused", completed: "Finished", canceled: "Cancelled" };
+const notChecked = (d) => (d && !d.ready ? `ConKay: ${d.headline}` : null);
+/** What a step of a protocol asks for. */
+const stepText = (s) => plain(s.text);
+const words = (n) => (n === 1 ? "1 word" : `${n.toLocaleString("en-US")} words`);
+const countWords = (t) => (plain(t).match(/\S+/g) || []).length;
+const go = (app, query) => `/lenses/${app}?${new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString()}`;
+/** The day that matters on a record, or nothing once it's settled. */
+const on = (date, what, live = true) => (live && date ? { on: { date: String(date).slice(0, 10), what } } : {});
+
+const lab = (store, userId) => rows("labLens", store, userId);
+const books = (store, userId) => rows("accountingLens", store, userId);
+const inBooks = (n, userId) => moneyText(n, bookCurrency(userId));
+const ended = (p) => ["cancelled", "lapsed"].includes(p.userStatus || p.status);
+const pageText = (p) => p.blocks.map((b) => {
+  const t = plain(b.text);
+  if (!t) return "";
+  if (b.type === "todo") return `${b.checked ? "[x]" : "[ ]"} ${t}`;
+  return /^heading/.test(b.type) ? `# ${t}` : /list$/.test(b.type) ? `- ${t}` : t;
+}).filter(Boolean).join("\n");
+
+/**
+ * What decides a project's finish date: its open tasks, each as long as its own
+ * dates say (a day when they don't), one after another where one blocks the next.
+ */
+export function holdsUp(project, userId) {
+  const run = globalThis.__concordLensActions?.get("timeline.criticalPath");
+  const open = rows("projectsLens", "tasks", userId).filter((t) => t.projectId === project.id && t.status !== "done"), ids = new Set(open.map((t) => t.id));
+  const before = new Map(open.map((t) => [t.id, new Set()]));
+  for (const r of rows("projectsLens", "relations", userId)) {
+    const [first, then] = r.kind === "blocks" ? [r.fromTaskId, r.toTaskId] : r.kind === "blocked_by" ? [r.toTaskId, r.fromTaskId] : [];
+    if (ids.has(first) && ids.has(then)) before.get(then).add(first);
+  }
+  // With nothing waiting on anything else, no task holds up the rest.
+  if (!run || ![...before.values()].some((b) => b.size)) return null;
+  const days = (t) => (t.startDate && t.dueDate ? Math.max(1, Math.round((Date.parse(t.dueDate) - Date.parse(t.startDate)) / 86_400_000) + 1) : 1);
+  const r = run({}, { data: { tasks: open.map((t) => ({ id: t.id, name: t.title, duration: days(t), dependencies: [...before.get(t.id)] })) } }, {});
+  return r?.ok ? r.result.criticalPath[0]?.name || null : null;
+}
+
+export const KINDS = {
+  "conkay.design": {
+    app: "conkay", name: "Design", is: ["spend", "thing", "text"],
+    // Designs are in the database, so one is read when a record points at it.
+    find: (id, { db, userId }) => (db ? loadBuild(db, id, userId) : null),
+    ids: ({ db, userId }) => (db ? listBuilds(db, userId, 100).map((b) => b.id) : []),
+    all: () => [], from: () => null,
+    view: (b) => ({
+      title: b.plan?.ir?.design?.name || b.brief.slice(0, 80), at: new Date(b.createdAt * 1000).toISOString(),
+      status: b.report?.verdict === "passes_checked" ? "Checks pass" : b.report ? b.report.headline : "Not finished", state: b.report?.verdict === "passes_checked" ? "done" : "live",
+      href: go("conkay", { build: b.id }), warning: b.report && b.report.verdict !== "passes_checked" ? `ConKay: ${b.report.headline}` : null,
+    }),
+    card: (b) => ({ body: [plain(b.brief), b.report?.headline].filter(Boolean).join("\n\n") }),
+  },
+  "trades.quote": {
+    app: "trades", name: "Quote",
+    all: ({ userId }) => rows("tradesLens", "quotes", userId),
+    from: (q) => [q.design?.product === "conkay" && ref("conkay", "design", q.design.id), sourceRef(q)],
+    view: (q, { userId }) => ({
+      title: q.title, who: customers(userId).find((c) => c.id === q.customerId)?.name || "", amount: q.total, at: q.createdAt,
+      status: q.status === "accepted" ? "Customer said yes" : q.status === "rejected" ? "Turned down" : unpriced(q.lineItems).length ? "Needs prices" : q.status === "sent" ? "Sent" : "Draft",
+      state: q.status === "accepted" ? "done" : q.status === "rejected" ? "off" : "live",
+      href: go("trades", { room: "quote", quote: q.id }), warning: notChecked(q.design),
+    }),
+    card: (q) => ({ body: (q.lineItems || []).map((l) => `- ${l.desc}${l.qty > 1 ? ` × ${l.qty}` : ""}`).join("\n") }),
+  },
+  "trades.job": {
+    app: "trades", name: "Job", is: ["spend", "text"],
+    all: ({ userId }) => rows("tradesLens", "jobs", userId),
+    from: (j) => [ref("trades", "quote", j.quoteId), sourceRef(j)],
+    view: (j) => ({
+      title: j.description, who: j.customerName, at: j.createdAt, number: j.number,
+      status: JOB_SAYS[j.status] || (j.scheduledFor ? `Booked for ${wallText(j.scheduledFor)}` : "Not booked"),
+      state: j.status === "cancelled" ? "off" : LIVE_JOB(j) ? "live" : "done",
+      href: go("trades", { room: "onsite", quote: j.id }), warning: notChecked(j.design),
+    }),
+    card: (j) => ({ ...on(j.scheduledFor, "Visit", LIVE_JOB(j)), body: plain(j.notes) }),
+  },
+  "calendar.event": {
+    app: "calendar", name: "Booking", is: ["spend", "work", "text"],
+    all: ({ userId }) => rows("calendarLens", "events", userId).filter((e) => !e.deletedAt),
+    from: sourceRef,
+    view: (e) => ({
+      title: e.title, at: e.createdAt, status: e.allDay ? dayText(eventDay(e)) : wallText(wallAt(e.start, e.tz)),
+      state: new Date(e.end) < new Date() ? "done" : "live", href: go("calendar", { event: e.id, day: eventDay(e) }),
+    }),
+    card: (e) => ({ ...on(eventDay(e), "On", new Date(e.end) > new Date()), body: plain(e.description), url: e.conferenceLink || "" }),
+  },
+  "trades.invoice": {
+    app: "trades", name: "Invoice",
+    all: ({ userId }) => rows("tradesLens", "invoices", userId),
+    from: (i) => [ref("trades", "job", i.jobId), sourceRef(i)],
+    view: (i) => ({
+      title: i.number, who: i.customerName, amount: i.total, at: i.createdAt,
+      status: i.status === "paid" ? "Paid" : i.amountPaid > 0 ? `${usd(i.total - i.amountPaid)} still owed` : "Waiting to be paid", state: i.status === "paid" ? "done" : "live",
+      href: go("trades", { room: "invoice", quote: i.jobId || "" }), warning: notChecked(i.design),
+    }),
+    card: (i) => on(i.dueDate, "Payment due", i.status !== "paid"),
+  },
+  "accounting.invoice": {
+    app: "accounting", name: "In your books",
+    all: ({ userId }) => books("invoices", userId).filter((i) => i.status !== "void"),
+    from: sourceRef,
+    view: (i) => ({
+      title: i.number, who: i.customerName, amount: i.total, at: i.journalEntryId ? `${i.issuedAt}T12:00:00.000Z` : null,
+      status: i.status === "paid" ? "Paid" : i.amountPaid > 0 ? "Part paid" : i.status === "credited" ? "Credited" : "Owed to you", state: i.status === "open" ? "live" : "done",
+      href: go("accounting", { room: "owed", invoice: i.id }),
+    }),
+    card: (i) => on(i.dueAt, "Payment due", i.status === "open"),
+  },
+  "accounting.expense": {
+    app: "accounting", name: "Expense", is: ["thing"],
+    all: ({ userId }) => books("expenses", userId).filter((e) => e.status !== "void" && !e.voidedAt),
+    from: sourceRef,
+    view: (e, { userId }) => ({ title: e.memo || e.vendor || e.number, who: e.vendor, amount: e.amount, at: e.createdAt, number: e.number, status: `Paid ${inBooks(e.amount, userId)}`, state: "done", href: go("accounting", { room: "entries" }) }),
+    card: (e) => ({ cost: e.amount, bought: e.date }),
+  },
+  "accounting.bill": {
+    app: "accounting", name: "Bill", is: ["thing"],
+    all: ({ userId }) => books("bills", userId).filter((b) => b.status !== "void"),
+    from: sourceRef,
+    view: (b, { userId }) => ({ title: b.memo || b.vendorName, who: b.vendorName, amount: b.total, at: b.createdAt || `${b.issuedAt}T12:00:00.000Z`, number: b.number, status: b.status === "paid" ? "Paid" : `${inBooks(b.total, userId)} due ${dayText(b.dueAt)}`, state: b.status === "paid" ? "done" : "live", href: go("accounting", { room: "owed", side: "bills" }) }),
+    card: (b) => ({ ...on(b.dueAt, "Bill due", b.status !== "paid"), cost: b.total, bought: b.issuedAt }),
+  },
+  "projects.project": {
+    app: "projects", name: "Project", is: ["spend", "work", "text"],
+    all: ({ userId }) => rows("projectsLens", "projects", userId),
+    from: sourceRef,
+    view: (p, { userId }) => {
+      const tasks = rows("projectsLens", "tasks", userId).filter((t) => t.projectId === p.id), over = ["completed", "canceled"].includes(p.status), first = over ? null : holdsUp(p, userId);
+      return {
+        title: p.name, at: p.createdAt, number: p.key, state: p.status === "canceled" ? "off" : over ? "done" : "live", href: go("projects", { project: p.id }),
+        status: tasks.length && !over ? `${tasks.filter((t) => t.status === "done").length} of ${tasks.length} done${first ? `. "${first}" decides the finish` : ""}` : PROJECT_SAYS[p.status] || "Planned",
+      };
+    },
+    card: (p) => ({ ...on(p.targetDate, "Finish", !["completed", "canceled"].includes(p.status)), body: plain(p.description) }),
+  },
+  "projects.task": {
+    app: "projects", name: "Task", is: ["spend", "work", "text"],
+    all: ({ userId }) => rows("projectsLens", "tasks", userId),
+    from: sourceRef,
+    view: (t) => ({ title: t.title, at: t.createdAt, number: t.ref, status: t.status !== "done" && t.dueDate ? `Due ${dayText(t.dueDate)}` : TASK_SAYS[t.status] || "Not started", state: t.status === "done" ? "done" : "live", href: go("projects", { project: t.projectId, task: t.id }) }),
+    card: (t) => ({ ...on(t.dueDate, "Due", t.status !== "done"), body: plain(t.description), tags: t.labels }),
+  },
+  "docs.page": {
+    app: "docs", name: "Page", is: ["work", "text"],
+    all: ({ userId }) => rows("docsLens", "pages", userId),
+    from: sourceRef,
+    view: (p) => ({ title: p.title, at: p.createdAt, status: words(p.blocks.reduce((n, b) => n + countWords(b.text), 0)), state: "done", href: go("docs", { page: p.id }) }),
+    card: (p) => ({ body: pageText(p) }),
+  },
+  "lab.protocol": {
+    app: "lab", name: "Protocol", is: ["text"],
+    all: ({ userId }) => lab("protocols", userId),
+    from: (p) => [p.sourceLink?.product === "conkay" && ref("conkay", "design", p.sourceLink.id), sourceRef(p)],
+    view: (p) => ({ title: p.name, at: p.createdAt, status: `${p.steps.length} ${p.steps.length === 1 ? "step" : "steps"}`, state: "done", href: go("lab", { room: "protocols", protocol: p.id }), warning: p.warnings?.[0] || null }),
+    card: (p) => ({ body: [plain(p.description), ...p.steps.map((s, i) => `${i + 1}. ${stepText(s)}`)].filter(Boolean).join("\n") }),
+  },
+  "lab.run": {
+    app: "lab", name: "Test run", is: ["spend", "text"],
+    all: ({ userId }) => lab("runs", userId).filter((r) => r.kind === "protocol"),
+    from: (r) => [ref("lab", "protocol", r.protocolId), r.sourceLink?.product === "conkay" && ref("conkay", "design", r.sourceLink.id)],
+    view: (r) => ({ title: r.protocolName || r.name, at: r.startedAt, status: r.status === "completed" ? "Finished" : `Step ${Math.min(r.currentStep, r.steps.length)} of ${r.steps.length}`, state: r.status === "completed" ? "done" : "live", href: go("lab", { room: "protocols", protocol: r.protocolId, run: r.id }), warning: r.warnings?.[0] || null }),
+    card: (r) => ({ body: r.steps.filter((s) => s.reading != null && s.reading !== "").map((s) => `- ${stepText(s)}: ${plain(String(s.reading))}`).join("\n") }),
+  },
+  "lab.page": {
+    app: "lab", name: "Lab page", is: ["text"],
+    all: ({ userId }) => lab("notebook", userId),
+    from: (e) => [ref("lab", "run", e.runId), sourceRef(e)],
+    view: (e) => ({ title: e.title, at: e.createdAt, status: { signed: "Signed", witnessed: "Witnessed" }[e.status] || "Draft", state: e.status === "draft" ? "live" : "done", href: go("lab", { room: "notebook", page: e.id }), warning: e.warnings?.[0] || null }),
+    card: (e) => ({ body: plain(e.body), tags: e.tags }),
+  },
+  "research.source": {
+    app: "research", name: "Source", is: ["text"],
+    all: ({ userId }) => rows("researchLens", "references", userId),
+    from: sourceRef,
+    view: (r) => ({ title: r.title, who: r.authors ? plain(r.authors).split(/[;,]| and /)[0] : "", at: r.createdAt, status: [r.year, r.journal].filter(Boolean).join(", ") || "Saved", state: "done", href: go("research", { source: r.id }) }),
+    card: (r) => ({ body: plain(r.abstract), url: r.url || (r.doi ? `https://doi.org/${r.doi}` : ""), tags: r.tags }),
+  },
+  "research.note": {
+    app: "research", name: "Note", is: ["work", "text"],
+    all: ({ userId }) => rows("researchLens", "notes", userId),
+    from: sourceRef,
+    view: (n) => ({ title: n.title, at: n.createdAt, status: words(countWords(n.body)), state: "done", href: go("research", { tab: "notes", note: n.id }) }),
+    card: (n) => ({ body: plain(n.body), tags: n.tags }),
+  },
+  "insurance.policy": {
+    app: "insurance", name: "Policy", is: ["spend"],
+    all: ({ userId }) => rows("insLens", "policies", userId),
+    from: sourceRef,
+    // Insurance puts a renewal in the calendar itself, and the link is kept on the policy.
+    made: (p) => [ref("calendar", "event", p.calendar?.eventId)],
+    view: (p) => {
+      const over = ended(p);
+      return { title: `${p.carrier} ${p.kind || "policy"}`, who: "", at: p.createdAt, number: p.policyNumber, status: over ? "Ended" : p.renewalDate ? `Renews ${dayText(p.renewalDate)}` : "No renewal date", state: over ? "off" : "live", href: go("insurance", { room: "policies", open: p.id }) };
+    },
+    card: (p) => ({ ...on(p.renewalDate, "Renews", !ended(p)), cost: p.annualPremium || undefined }),
+  },
+  "insurance.claim": {
+    app: "insurance", name: "Claim", is: ["work", "text"],
+    all: ({ userId }) => rows("insLens", "claims", userId),
+    from: (c) => [ref("insurance", "policy", c.policyId), sourceRef(c)],
+    view: (c) => ({ title: plain(c.description).slice(0, 80) || "Claim", who: "", at: c.createdAt, status: c.status ? c.status[0].toUpperCase() + c.status.slice(1).replace(/_/g, " ") : "Recorded", state: ["closed", "denied", "paid", "settled"].includes(c.status) ? "done" : "live", href: go("insurance", { room: "claims", open: c.id }) }),
+    card: (c) => ({ body: [plain(c.description), c.incidentDate && `Happened ${dayText(c.incidentDate)}`].filter(Boolean).join("\n") }),
+  },
+  "insurance.belonging": {
+    app: "insurance", name: "Belonging", is: ["spend"],
+    all: ({ userId }) => rows("insLens", "assets", userId),
+    from: sourceRef,
+    view: (a) => ({ title: a.name, at: a.createdAt, status: a.value ? `Worth ${usd(a.value)}` : "No value yet", state: "done", href: go("insurance", { room: "belongings", open: a.id }) }),
+    card: () => ({}),
+  },
+};
+
+/** The one word an app is called by on screen. */
+export const APP_NAMES = { conkay: "ConKay", trades: "Trades", calendar: "Calendar", accounting: "Accounting", projects: "Projects", docs: "Docs", lab: "Lab", research: "Research", insurance: "Insurance" };
+
+/** A record as any other app can take it in. The words are the owner's own; nothing is made up for a field that is empty. */
+export function cardOf(node, who) {
+  const kind = KINDS[node.kind], v = kind.view(node.record, who), c = kind.card(node.record, who);
+  return { ref: node.ref, app: kind.app, name: kind.name, title: v.title, who: v.who || "", number: v.number || "", status: v.status, warning: v.warning || "", href: v.href, amount: v.amount, on: c.on || null, body: c.body || "", url: c.url || "", tags: c.tags || [], cost: c.cost, bought: c.bought || null, is: kind.is || [] };
+}
+
+/** What a card says about its record in a line each, before its own words. */
+export function factsOf(card, userId) {
+  return [
+    ["For", card.app === "accounting" ? "" : card.who], ["Paid to", card.app === "accounting" && card.cost !== undefined ? card.who : ""], ["Number", card.number === card.title ? "" : card.number],
+    ["Amount", card.amount !== undefined ? (card.app === "accounting" ? inBooks(card.amount, userId) : usd(card.amount)) : card.cost !== undefined ? usd(card.cost) : ""],
+    [card.on?.what, card.on ? dayText(card.on.date) : ""], ["Link", card.url], ["Take care", card.warning],
+  ].filter(([k, v]) => k && v).map(([label, value]) => ({ label, value }));
+}
