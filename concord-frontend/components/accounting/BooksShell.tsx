@@ -42,7 +42,9 @@ export type BooksNav =
   | 'salestax'
   | 'purchaseorders'
   | 'ratios'
-  | 'actions';
+  | 'actions'
+  | 'advanced'
+  | 'rules';
 
 interface NavItem {
   id: BooksNav;
@@ -57,6 +59,8 @@ export interface BooksShellProps {
   onNavChange: (next: BooksNav) => void;
   /** Counts driven by dashboard-summary backend data. Show in nav as red pills. */
   badges?: Partial<Record<BooksNav, number | string>>;
+  /** Destinations that live elsewhere in the lens and are left out of the list. */
+  hide?: BooksNav[];
   children: React.ReactNode;
   /** Slot for the JAX-style "Ask anything" bar mounted in the header. */
   askBar?: React.ReactNode;
@@ -65,7 +69,9 @@ export interface BooksShellProps {
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard',   icon: Home,     group: 'core' },
   { id: 'banking',   label: 'Banking',     icon: Banknote, group: 'core' },
-  { id: 'actions',   label: 'Bench',       icon: Calculator, group: 'core' },
+  { id: 'actions',   label: 'Checks',       icon: Calculator, group: 'core' },
+  { id: 'rules',     label: 'Sorting rules', icon: Banknote, group: 'core' },
+  { id: 'advanced',  label: 'Currencies, files', icon: Banknote, group: 'core' },
   { id: 'invoices',  label: 'Invoices',    icon: FileText, group: 'sales' },
   { id: 'estimates', label: 'Estimates',   icon: ScrollText, group: 'sales' },
   { id: 'recurring', label: 'Recurring',   icon: Calendar, group: 'sales' },
@@ -97,7 +103,7 @@ const GROUP_LABELS: Record<NavItem['group'], string> = {
   reports: 'Reports',
 };
 
-export function BooksShell({ activeNav, onNavChange, badges = {}, children, askBar }: BooksShellProps) {
+export function BooksShell({ activeNav, onNavChange, badges = {}, hide = [], children, askBar }: BooksShellProps) {
   const groups: NavItem['group'][] = ['core', 'sales', 'expenses', 'reports'];
   // Mobile nav drawer — the w-44 sidebar is hidden below md:, replaced by a
   // hamburger in the main header that opens the same nav as a slide-over.
@@ -111,7 +117,7 @@ export function BooksShell({ activeNav, onNavChange, badges = {}, children, askB
         <div key={g} className="mb-3">
           <div className="px-3 mb-1 text-[9px] uppercase tracking-wider text-gray-400 font-semibold">{GROUP_LABELS[g]}</div>
           <ul>
-            {NAV.filter((n) => n.group === g).map((n) => {
+            {NAV.filter((n) => n.group === g && !hide.includes(n.id)).map((n) => {
               const Icon = n.icon;
               const active = activeNav === n.id;
               const badge = badges[n.id];
@@ -183,10 +189,10 @@ export function BooksShell({ activeNav, onNavChange, badges = {}, children, askB
         {/* Mobile header row — hamburger + current destination */}
         <header className="flex md:hidden items-center gap-2 px-3 py-2 border-b border-white/5 bg-[#0a0c10]/60">
           <button type="button" aria-label="Open navigation" onClick={() => setDrawerOpen(true)}
-            className="p-1 rounded text-gray-400 hover:text-white">
+            className="flex min-h-11 flex-1 items-center gap-2 rounded px-1 text-gray-200">
             <Menu className="w-4 h-4" />
+            <span className="text-xs font-semibold">{activeLabel}</span>
           </button>
-          <span className="text-xs font-semibold text-gray-200">{activeLabel}</span>
         </header>
         {askBar && (
           <header className="px-4 py-2 border-b border-white/5 bg-[#0a0c10]/60">

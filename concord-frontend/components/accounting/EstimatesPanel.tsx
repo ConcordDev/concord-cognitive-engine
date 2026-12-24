@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { ScrollText, Plus, ArrowRight } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { SkeletonTableRows } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { money } from './money';
 
 interface Estimate {
   id: string; number: string;
@@ -97,7 +98,7 @@ export function EstimatesPanel() {
                   {e.memo && <div className="text-[11px] text-gray-400 truncate">{e.memo}</div>}
                   <div className="text-[10px] text-gray-400">Issued {e.issuedAt} · expires {e.expiresAt}</div>
                 </div>
-                <div className="text-sm font-mono tabular-nums text-white w-24 text-right">${e.total.toFixed(2)}</div>
+                <div className="text-sm font-mono tabular-nums text-white w-24 text-right">{money(e.total)}</div>
                 {!e.convertedInvoiceId ? (
                   <button onClick={() => convert(e.id)} className="px-2 py-1 text-[10px] rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 inline-flex items-center gap-1">
                     Convert <ArrowRight className="w-3 h-3" />

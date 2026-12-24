@@ -1,27 +1,17 @@
 'use client';
 
-/**
- * BooksSection — top-level workbench for the accounting lens.
- *
- * Owns the nav-state and mounts the right panel per nav. Wires the
- * dashboard's "jump-to" shortcuts and the JAX-style ask bar to the
- * accounting domain macros.
- */
+/** The tools that keep records around the book: people, payroll, stock, budgets and files. */
 
 import { useEffect, useState } from 'react';
-import { lensRun } from '@/lib/api/client';
 import { BooksShell, BooksNav } from './BooksShell';
 import { AccountingAskBar } from './AccountingAskBar';
-import { AccountingDashboard } from './AccountingDashboard';
-import { BankFeedsInbox } from './BankFeedsInbox';
+import { CategoryRulesPanel } from './CategoryRulesPanel';
+import { listenToTools } from './tool-run';
 import { CustomersPanel } from './CustomersPanel';
 import { VendorsPanel } from './VendorsPanel';
-import { BillsPanel } from './BillsPanel';
 import { ExpensesPanel } from './ExpensesPanel';
 import { EstimatesPanel } from './EstimatesPanel';
 import { RecurringInvoicesPanel } from './RecurringInvoicesPanel';
-import { PLStatement } from './PLStatement';
-import { BalanceSheetTab } from './AccountingWorkbench';
 import { CashFlowStatement } from './CashFlowStatement';
 import { RunwayForecast } from './RunwayForecast';
 import { APAgingPanel } from './APAgingPanel';
@@ -32,69 +22,42 @@ import { AcInventoryPanel } from './AcInventoryPanel';
 import { AcSalesTaxPanel } from './AcSalesTaxPanel';
 import { AcPurchaseOrdersPanel } from './AcPurchaseOrdersPanel';
 import { AcRatiosPanel } from './AcRatiosPanel';
-import { StripeInvoicePanel } from './StripeInvoicePanel';
-import { AccountingActionPanel } from './AccountingActionPanel';
-import { PipingProvider } from '@/components/panel-polish';
+import { AdvancedAccountingPanel } from './AdvancedAccountingPanel';
+
+/** These have a page of their own in the Day Book, on the same entries. The bench of
+ *  checks only took pasted data; Reports now runs the same sums on the real book. */
+const OWN_PAGE: BooksNav[] = ['actions', 'dashboard', 'banking', 'invoices', 'bills', 'pl', 'balance', 'aging-ar', 'ledger', 'coa'];
 
 export interface BooksSectionProps {
-  /** Controlled nav — pass together with onNavChange to drive the section
-   *  from the parent (e.g. lens-scoped keyboard shortcuts). Uninitialized
-   *  falls back to internal state ('dashboard'). */
-  nav?: BooksNav;
-  onNavChange?: (next: BooksNav) => void;
+  /** Something in the book changed, so the figures around this need reading again. */
+  onChanged?: () => void;
 }
 
-export function BooksSection({ nav: controlledNav, onNavChange }: BooksSectionProps = {}) {
-  const [internalNav, setInternalNav] = useState<BooksNav>('dashboard');
-  const nav = controlledNav ?? internalNav;
-  const setNav = onNavChange ?? setInternalNav;
-  const [badges, setBadges] = useState<Partial<Record<BooksNav, number>>>({});
-
-  useEffect(() => { refreshBadges(); }, [nav]);
-
-  async function refreshBadges() {
-    try {
-      const r = await lensRun({ domain: 'accounting', action: 'dashboard-summary', input: {} });
-      const d = r.data?.result;
-      if (d) {
-        setBadges({
-          banking: d.uncategorizedTxns || 0,
-          invoices: d.openInvCount || 0,
-          bills: d.openBillsCount || 0,
-        });
-      }
-    } catch {}
-  }
+export function BooksSection({ onChanged }: BooksSectionProps = {}) {
+  const [nav, setNav] = useState<BooksNav>('customers');
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(() => listenToTools((n) => {
+    if (n.error) setRefused(n.error);
+    else { setRefused(null); onChanged?.(); }
+  }), [onChanged]);
 
   return (
     <BooksShell
+      hide={OWN_PAGE}
       activeNav={nav}
-      onNavChange={setNav}
-      badges={badges}
+      onNavChange={(next) => { setRefused(null); setNav(next); }}
       askBar={<AccountingAskBar />}
     >
-      {nav === 'dashboard' && <AccountingDashboard onJumpTo={(n) => setNav(n as BooksNav)} />}
-      {nav === 'actions'   && (
-        <PipingProvider>
-          <AccountingActionPanel />
-        </PipingProvider>
-      )}
-      {nav === 'banking'   && <BankFeedsInbox />}
-      {nav === 'invoices'  && <StripeInvoicePanel />}
+      {refused && <p role="alert" className="mb-3 rounded border border-rose-400/40 px-3 py-2 text-sm text-rose-300">{refused}</p>}
+      {nav === 'rules'     && <CategoryRulesPanel />}
       {nav === 'estimates' && <EstimatesPanel />}
       {nav === 'recurring' && <RecurringInvoicesPanel />}
       {nav === 'customers' && <CustomersPanel />}
-      {nav === 'bills'     && <BillsPanel />}
       {nav === 'expenses'  && <ExpensesPanel />}
       {nav === 'vendors'   && <VendorsPanel />}
-      {nav === 'pl'        && <PLStatement />}
-      {nav === 'balance'   && <BalanceSheetTab />}
       {nav === 'cashflow'  && <CashFlowStatement />}
       {nav === 'runway'    && <RunwayForecast />}
-      {nav === 'aging-ar'  && <ARAgingPlaceholder />}
       {nav === 'aging-ap'  && <APAgingPanel />}
-      {nav === 'ledger'    && <LedgerHint />}
-      {nav === 'coa'       && <CoaHint />}
       {nav === 'ten99'     && <Form1099Panel />}
       {nav === 'payroll'   && <AcPayrollPanel />}
       {nav === 'budgets'   && <AcBudgetsPanel />}
@@ -102,29 +65,8 @@ export function BooksSection({ nav: controlledNav, onNavChange }: BooksSectionPr
       {nav === 'salestax'  && <AcSalesTaxPanel />}
       {nav === 'purchaseorders' && <AcPurchaseOrdersPanel />}
       {nav === 'ratios'    && <AcRatiosPanel />}
+      {nav === 'advanced'  && <AdvancedAccountingPanel />}
     </BooksShell>
-  );
-}
-
-function ARAgingPlaceholder() {
-  return (
-    <div className="p-6 text-center text-sm text-gray-400 bg-black/30 border border-white/10 rounded">
-      A/R aging — open the Workbench &gt; Aging tab.
-    </div>
-  );
-}
-function LedgerHint() {
-  return (
-    <div className="p-6 text-center text-sm text-gray-400 bg-black/30 border border-white/10 rounded">
-      Full ledger lives in the Workbench &gt; Ledger tab (date / account filters).
-    </div>
-  );
-}
-function CoaHint() {
-  return (
-    <div className="p-6 text-center text-sm text-gray-400 bg-black/30 border border-white/10 rounded">
-      Chart of accounts — Workbench &gt; CoA tab supports create / archive.
-    </div>
   );
 }
 

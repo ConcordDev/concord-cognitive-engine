@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { FileText } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { cn } from '@/lib/utils';
 import { SkeletonTableRows } from '@/components/ui';
+import { money } from './money';
 
 interface Form1099Row {
   vendorId: string; vendorName: string; taxId: string;
@@ -80,7 +81,7 @@ function Table({ rows, highlight }: { rows: Form1099Row[]; highlight?: boolean }
             <td className="py-1.5 text-white">{r.vendorName}</td>
             <td className="font-mono tabular-nums text-[11px] text-gray-300">{r.taxId || <span className="text-rose-400">missing</span>}</td>
             <td className="text-right text-gray-400 font-mono tabular-nums">{r.billCount}</td>
-            <td className="text-right font-mono tabular-nums text-white">${r.total.toFixed(2)}</td>
+            <td className="text-right font-mono tabular-nums text-white">{money(r.total)}</td>
           </tr>
         ))}
       </tbody>

@@ -1629,11 +1629,11 @@ export const LENS_MANIFESTS: LensManifest[] = [
   // === ACCOUNTING ===
   {
     domain: 'accounting',
-    label: 'Accounting & Finance',
+    label: 'Accounting',
     artifacts: ['Account', 'Transaction', 'Invoice', 'PayrollEntry', 'Budget', 'Property', 'TaxItem', 'Reconciliation'],
     macros: { list: 'lens.accounting.list', get: 'lens.accounting.get', create: 'lens.accounting.create', update: 'lens.accounting.update', delete: 'lens.accounting.delete', run: 'lens.accounting.run', export: 'lens.accounting.export' },
     exports: ['json', 'csv', 'pdf', 'qbo', 'xlsx'],
-    actions: ['trialBalance', 'profitLoss', 'invoiceAging', 'budgetVariance', 'rentRoll', 'reconcile', 'categorize', 'taxEstimate', 'auditReport'],
+    actions: ['daybook-overview', 'je-post', 'je-reverse', 'invoice-create', 'invoice-mark-paid', 'bills-create', 'bills-pay', 'bank-feeds-import', 'reconcile-suggest', 'reconcile-confirm', 'reports-summary', 'tax-pack', 'finance-import', 'trades-invoice-import', 'period-close'],
     category: 'finance',
     // The books are the user's own persisted CoA + journal entries
     // (server/domains/accounting.js), not a simulation — same tier as the
@@ -1641,15 +1641,15 @@ export const LENS_MANIFESTS: LensManifest[] = [
     // "Simulated · Not real data" chip over real ledgers.
     dataTier: 'REAL_FREE',
     emptyState: {
-      headline: "Books that close themselves.",
-      caption: "Accounts, transactions, invoices, payroll, tax \u2014 reconcile, categorize, audit.",
-      firstActionLabel: "Add your accounts",
+      headline: "One book for everything that comes in and goes out.",
+      caption: "Write down money in and out, send invoices, keep bills, check it against the bank and see your profit. Concord keeps the records; it does not move money or file taxes.",
+      firstActionLabel: "Post your first entry",
     },
     firstRunGuide: {
       steps: [
-        { caption: "trialBalance + profitLoss render live from the ledger." },
-        { caption: "categorize uses transaction patterns to auto-tag entries." },
-        { caption: "auditReport bundles everything an accountant needs." },
+        { caption: "Unbalanced entries are refused with the difference named." },
+        { caption: "Reconcile suggestions never match themselves \u2014 you confirm every tick." },
+        { caption: "Corrections reverse; originals stay in the book." },
       ],
     },
   },

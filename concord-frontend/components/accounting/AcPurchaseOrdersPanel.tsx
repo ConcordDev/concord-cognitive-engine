@@ -4,8 +4,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, PackageCheck } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { ErrorState, EmptyState } from '@/components/ui';
+import { money } from './money';
 
 interface Vendor { id: string; name: string }
 interface POLine { description: string; qty: number; unitCost: number }
@@ -94,7 +95,7 @@ export function AcPurchaseOrdersPanel() {
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono tabular-nums text-emerald-400">{po.number}</span>
                 <span className="text-xs text-gray-200 flex-1">{po.vendorName}</span>
-                <span className="text-xs text-gray-300 font-mono tabular-nums">${po.total.toLocaleString()}</span>
+                <span className="text-xs text-gray-300 font-mono tabular-nums">{money(po.total)}</span>
                 {po.status === 'open' ? (
                   <button type="button" onClick={() => receive(po.id)}
                     className="flex items-center gap-1 text-[10px] px-2 py-0.5 bg-emerald-700 hover:bg-emerald-600 text-white rounded">

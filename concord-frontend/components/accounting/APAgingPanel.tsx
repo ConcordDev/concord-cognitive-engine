@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { Skeleton, SkeletonTableRows } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { money } from './money';
 
 interface Bill {
   id: string; number: string; vendorName: string;
@@ -33,7 +34,7 @@ export function APAgingPanel() {
       <header className="px-4 py-2.5 border-b border-white/10 flex items-center gap-2">
         <AlertCircle className="w-4 h-4 text-amber-400" />
         <span className="text-sm font-semibold text-gray-200">A/P aging</span>
-        {data && <span className="text-[10px] text-gray-400">as of {data.asOf} · ${data.totalOpen.toFixed(0)} open</span>}
+        {data && <span className="text-[10px] text-gray-400">as of {data.asOf} · {money(data.totalOpen, 0)} open</span>}
       </header>
       {loading ? (
         <div className="p-4 space-y-3" aria-busy="true">
@@ -55,7 +56,7 @@ export function APAgingPanel() {
                 b.key === 'd90plus' ? 'border-rose-500/40 bg-rose-500/5' : b.key === 'd60' ? 'border-amber-500/30 bg-amber-500/5' : 'border-white/10 bg-black/30',
               )}>
                 <div className="text-[10px] uppercase tracking-wider text-gray-400">{b.label}</div>
-                <div className="text-xl font-mono tabular-nums text-amber-200 mt-1">${b.total.toFixed(0)}</div>
+                <div className="text-xl font-mono tabular-nums text-amber-200 mt-1">{money(b.total, 0)}</div>
                 <div className="text-[10px] text-gray-400">{b.bills.length} bill{b.bills.length === 1 ? '' : 's'}</div>
               </div>
             ))}
@@ -73,7 +74,7 @@ export function APAgingPanel() {
                     <span className="font-mono text-[10px] text-gray-400">{b.number}</span>
                     <span className="flex-1 truncate text-white">{b.vendorName}</span>
                     <span className="text-[10px] text-gray-400">due {b.dueAt}</span>
-                    <span className="font-mono tabular-nums text-rose-300 w-20 text-right">${b.total.toFixed(2)}</span>
+                    <span className="font-mono tabular-nums text-rose-300 w-20 text-right">{money(b.total)}</span>
                   </li>
                 ))}
             </ul>

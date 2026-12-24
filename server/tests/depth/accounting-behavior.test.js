@@ -1329,14 +1329,18 @@ describe("accounting — bank-feeds bulk-accept + uncategorize JE math (wave 15 
     const txnId = imp.result.imported[0].id;
     const cat = await lensRun("accounting", "bank-feeds-categorize", { params: { txnId, accountId: "acct_4000" } }, uc);
     assert.equal(cat.result.txn.accountId, "acct_4000");
-    // After categorize there's one journal entry; uncategorize must remove it.
+    // After categorize there's one journal entry; uncategorize must reverse
+    // it with a new entry — the original is never silently deleted (Day Book).
     const before = await lensRun("accounting", "ledger-list", { params: { accountId: "acct_4000" } }, uc);
     assert.equal(before.result.total, 1);
     const un = await lensRun("accounting", "bank-feeds-uncategorize", { params: { txnId } }, uc);
     assert.equal(un.ok, true);
     assert.equal(un.result.txn.accountId, null);
     const after = await lensRun("accounting", "ledger-list", { params: { accountId: "acct_4000" } }, uc);
-    assert.equal(after.result.total, 0);            // auto-posted JE reversed
+    assert.equal(after.result.total, 2);            // original kept + reversing JE
+    const net = after.result.rows.reduce((n, r) => n + (r.debit || 0) - (r.credit || 0), 0);
+    assert.equal(net, 0);                           // reversal cancels exactly
+    assert.ok(un.result.reversal, "reversing entry returned");
     // Double-uncategorize is rejected.
     const again = await lensRun("accounting", "bank-feeds-uncategorize", { params: { txnId } }, uc);
     assert.equal(again.result.ok, false);
@@ -1473,7 +1477,9 @@ describe("accounting — bills/customers/recurring-bills/category-rules delete +
     const list = await lensRun("accounting", "bills-list", { params: { status: "all" } }, ctx);
     assert.ok(!(list.result.bills || []).some((x) => x.id === billId), "deleted bill gone");
     const after = await lensRun("accounting", "ledger-list", { params: { accountId: "acct_6000" } }, ctx);
-    assert.ok(after.result.total < beforeCount, "auto-posted JE reversed on delete");
+    // Nothing leaves the book: the expense stays and an equal credit undoes it.
+    assert.equal(after.result.total, beforeCount + 1, "undone by an opposite entry, not by deletion");
+    assert.equal(after.result.rows.reduce((n, r) => n + r.debit - r.credit, 0), 0);
     const bad = await lensRun("accounting", "bills-delete", { params: { id: billId } }, ctx);
     assert.equal(bad.result.ok, false);
     assert.match(String(bad.result.error), /bill not found/i);
