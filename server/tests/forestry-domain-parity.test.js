@@ -196,25 +196,38 @@ describe("forestry — replanting / silviculture scheduler", () => {
   });
 });
 
-describe("forestry — carbon-credit registry workflow", () => {
-  it("issues, verifies and retires a credit", () => {
+describe("forestry — carbon credits record-only workflow", () => {
+  // Rewritten 2026-12-23: issue/verify (self-issued, self-verified,
+  // generated serial) removed. Credits are user-typed registry
+  // records, "recorded by you, not checked".
+  it("issue/verify refuse; records, self-reviews and retires a credit with a user-typed serial", () => {
     const issue = call("carbon-credit-issue", ctxA, {
       projectName: "Riparian afforestation", tonsCO2: 500, vintageYear: 2025,
       pricePerTon: 30, registry: "Verra",
     });
-    assert.equal(issue.ok, true);
-    assert.equal(issue.result.credit.status, "pending_verification");
-    assert.equal(issue.result.credit.estimatedValue, 15000);
-    const cantRetire = call("carbon-credit-retire", ctxA, { id: issue.result.credit.id });
-    assert.equal(cantRetire.ok, false);
-    const verify = call("carbon-credit-verify", ctxA, {
-      id: issue.result.credit.id, verifier: "SCS Global",
+    assert.equal(issue.ok, false);
+    assert.match(issue.error, /does not issue/);
+
+    const rec = call("carbon-credit-record", ctxA, {
+      projectName: "Riparian afforestation", tonsCO2: 500, vintageYear: 2025,
+      pricePerTon: 30, registry: "Verra", serialNumber: "VCU-TEST-500",
     });
-    assert.equal(verify.ok, true);
-    assert.equal(verify.result.credit.status, "verified");
-    assert.ok(verify.result.credit.serialNumber);
+    assert.equal(rec.ok, true);
+    assert.equal(rec.result.credit.status, "recorded");
+    assert.equal(rec.result.credit.estimatedValue, 15000);
+    assert.equal(rec.result.credit.serialNumber, "VCU-TEST-500");
+    assert.equal(rec.result.credit.checkedByConcord, false);
+
+    const verify = call("carbon-credit-verify", ctxA, { id: rec.result.credit.id, verifier: "SCS Global" });
+    assert.equal(verify.ok, false);
+    assert.match(verify.error, /does not verify/);
+
+    const sr = call("carbon-credit-self-review", ctxA, { id: rec.result.credit.id, note: "matched registry" });
+    assert.equal(sr.ok, true);
+    assert.equal(sr.result.credit.status, "recorded");
+
     const retire = call("carbon-credit-retire", ctxA, {
-      id: issue.result.credit.id, retiredBy: "Acme Corp", reason: "Scope 1 offset",
+      id: rec.result.credit.id, retiredBy: "Acme Corp", reason: "Scope 1 offset record",
     });
     assert.equal(retire.ok, true);
     assert.equal(retire.result.credit.status, "retired");
@@ -224,16 +237,17 @@ describe("forestry — carbon-credit registry workflow", () => {
   });
 
   it("rejects an out-of-range vintage year", () => {
-    const r = call("carbon-credit-issue", ctxA, {
-      projectName: "X", tonsCO2: 10, vintageYear: 1850,
+    const r = call("carbon-credit-record", ctxA, {
+      projectName: "X", tonsCO2: 10, vintageYear: 1850, registry: "Verra", serialNumber: "S-1",
     });
     assert.equal(r.ok, false);
     assert.match(r.error, /vintageYear/);
   });
 
-  it("rejects zero tons", () => {
-    const r = call("carbon-credit-issue", ctxA, { projectName: "X", tonsCO2: 0 });
-    assert.equal(r.ok, false);
-    assert.match(r.error, /tonsCO2/);
+  it("rejects zero tons and a missing serial", () => {
+    assert.equal(call("carbon-credit-record", ctxA, { projectName: "X", tonsCO2: 0, registry: "Verra", serialNumber: "S-1" }).ok, false);
+    const noSerial = call("carbon-credit-record", ctxA, { projectName: "X", tonsCO2: 10, vintageYear: 2025, registry: "Verra" });
+    assert.equal(noSerial.ok, false);
+    assert.match(noSerial.error, /serial/i);
   });
 });

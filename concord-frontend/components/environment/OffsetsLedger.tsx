@@ -5,7 +5,7 @@ import { Trees, Plus, Loader2 } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 
-interface Offset { id: string; tonnes: number; project: string; kind: string; registry: string; vintage: string; pricePerTonneUsd: number; serialNumber: string; verified?: boolean; status: 'purchased' | 'retired'; retiredAt: string | null; retirementReason?: string }
+interface Offset { id: string; tonnes: number; project: string; kind: string; registry: string; vintage: string; pricePerTonneUsd: number; serialNumber: string; checkedByConcord?: boolean; status: 'recorded' | 'retired'; retiredAt: string | null; retirementReason?: string }
 
 const KIND_LABEL: Record<string, string> = {
   forestry_redd: 'Forest REDD+',
@@ -77,9 +77,9 @@ export function OffsetsLedger() {
           <option value="Puro_earth">Puro.earth</option>
         </select>
         <input type="number" step="0.01" value={form.pricePerTonneUsd} onChange={e => setForm({ ...form, pricePerTonneUsd: e.target.value })} placeholder="$/tonne" className="px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white" />
-        <button onClick={purchase} className="col-span-6 px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 inline-flex items-center justify-center gap-1"><Plus className="w-3 h-3" />Log offset purchase</button>
+        <button onClick={purchase} className="col-span-6 px-3 py-1.5 text-xs rounded bg-emerald-500 text-black font-bold hover:bg-emerald-400 inline-flex items-center justify-center gap-1"><Plus className="w-3 h-3" />Record offset purchase made elsewhere</button>
         <input value={form.serialNumber} onChange={e => setForm({ ...form, serialNumber: e.target.value })} placeholder="Registry serial (from your registry record, optional)" className="col-span-6 px-2 py-1.5 text-xs bg-lattice-deep border border-lattice-border rounded text-white font-mono" />
-        <p className="col-span-6 text-[10px] text-gray-400">Concord does not sell or verify credits. Log purchases you made through a registry or broker; entries here are self-reported.</p>
+        <p className="col-span-6 text-[10px] text-gray-400">Record-only: Concord does not buy, sell, or check credits and no money moves here. Entries are recorded by you, not checked, and credits are never subtracted from gross emissions.</p>
       </div>
       <div className="max-h-80 overflow-y-auto">
         {loading ? (
@@ -97,7 +97,7 @@ export function OffsetsLedger() {
                 </div>
                 <span className="font-mono text-sm tabular-nums text-emerald-300">{o.tonnes.toFixed(0)}t</span>
                 {o.pricePerTonneUsd > 0 && <span className="text-[10px] text-gray-400 font-mono">${(o.tonnes * o.pricePerTonneUsd).toFixed(0)}</span>}
-                {o.status === 'purchased' ? (
+                {o.status !== 'retired' ? (
                   <button onClick={() => retire(o.id)} className="px-2 py-0.5 text-[10px] rounded bg-emerald-500/30 text-emerald-300 hover:bg-emerald-500/50">Retire</button>
                 ) : (
                   <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">retired</span>

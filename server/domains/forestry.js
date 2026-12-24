@@ -956,89 +956,121 @@ export default function registerForestryActions(registerLensAction) {
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
 
-  // ─── Carbon-credit registry workflow ───────────────────────────────
+  // ─── Carbon credits: record-only ───────────────────────────────────
+  // Concord is not a registry. It does not issue credits, does not
+  // verify them, and never generates a serial number. A credit here
+  // is a record the user typed from their registry account —
+  // "recorded by you, not checked" — with the registry serial exactly
+  // as entered. The old issue→verify flow (self-issued, self-verified,
+  // generated serial) was removed 2026-12-23; those action names now
+  // refuse honestly instead of minting a credential.
   function frCredits(s, userId) { if (!s.carbonCredits.has(userId)) s.carbonCredits.set(userId, []); return s.carbonCredits.get(userId); }
-
-  registerLensAction("forestry", "carbon-credit-issue", (ctx, _a, params = {}) => {
-    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
+  function frCreditState() {
+    const s = getForestryState(); if (!s) return null;
     if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
+    return s;
+  }
+  const FR_CREDIT_NOTE = "Recorded by you, not checked. Concord does not issue or verify credits and never generates a serial — the serial is exactly what you typed from your registry record.";
+
+  registerLensAction("forestry", "carbon-credit-issue", () => ({
+    ok: false,
+    error: "Concord does not issue carbon credits. Record a credit issued by a real registry with forestry.carbon-credit-record, including the registry serial from your registry record.",
+  }));
+
+  registerLensAction("forestry", "carbon-credit-verify", () => ({
+    ok: false,
+    error: "Concord does not verify carbon credits and cannot mark one verified. Use forestry.carbon-credit-self-review to record that you reviewed your own registry record.",
+  }));
+
+  registerLensAction("forestry", "carbon-credit-record", (ctx, _a, params = {}) => {
+    const s = frCreditState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const projectName = frClean(params.projectName, 160);
     if (!projectName) return { ok: false, error: "projectName required" };
     const tons = Math.max(0, frNum(params.tonsCO2));
     if (tons <= 0) return { ok: false, error: "tonsCO2 must be > 0" };
     const vintage = Math.round(frNum(params.vintageYear)) || new Date().getFullYear();
-    if (vintage < 1990 || vintage > new Date().getFullYear() + 1) return { ok: false, error: "vintageYear out of range" };
+    if (vintage < 1990 || vintage > new Date().getFullYear()) return { ok: false, error: "vintageYear must be a real year, not in the future" };
+    const serialNumber = frClean(params.serialNumber, 120);
+    if (!serialNumber) return { ok: false, error: "serialNumber required — type the registry serial from your registry record. Concord does not issue credits or generate serials." };
+    const registry = frClean(params.registry, 60);
+    if (!registry) return { ok: false, error: "registry required — name the registry that issued this credit (e.g. Verra, Gold Standard)" };
     let standId = frClean(params.standId, 80) || null;
     if (standId) {
       const resolvedStandId = frResolveStandId(s, frActor(ctx), standId);
       if (!resolvedStandId) return { ok: false, error: frStandRefError(standId) };
       standId = resolvedStandId;
     }
+    const priceGiven = params.pricePerTon != null && params.pricePerTon !== "" && frNum(params.pricePerTon) > 0;
     const credit = {
       id: frId("crd"), projectName,
       standId,
-      registry: frClean(params.registry, 60) || "self-registered",
+      registry,
       vintageYear: vintage,
       tonsCO2: Math.round(tons * 100) / 100,
-      pricePerTon: Math.max(0, frNum(params.pricePerTon)) || 25,
+      // No invented default price: value exists only from a price you entered.
+      pricePerTon: priceGiven ? frNum(params.pricePerTon) : null,
       methodology: frClean(params.methodology, 120) || "",
-      status: "pending_verification",
-      verifiedDate: null,
-      verifier: null,
+      status: "recorded",
+      checkedByConcord: false,
+      provenance: "recorded by you, not checked",
+      selfReviewedAt: null,
+      selfReviewNote: null,
       retiredDate: null,
       retiredBy: null,
-      serialNumber: null,
+      serialNumber,
       createdAt: new Date().toISOString(),
     };
-    credit.estimatedValue = Math.round(credit.tonsCO2 * credit.pricePerTon);
+    credit.estimatedValue = credit.pricePerTon == null ? null : Math.round(credit.tonsCO2 * credit.pricePerTon);
     frCredits(s, frActor(ctx)).push(credit);
     saveForestry();
-    return { ok: true, result: { credit } };
+    return { ok: true, result: { credit, note: FR_CREDIT_NOTE } };
   });
 
-  registerLensAction("forestry", "carbon-credit-verify", (ctx, _a, params = {}) => {
-    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
+  registerLensAction("forestry", "carbon-credit-self-review", (ctx, _a, params = {}) => {
+    const s = frCreditState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const credit = frCredits(s, frActor(ctx)).find((c) => c.id === params.id);
     if (!credit) return { ok: false, error: "credit not found" };
-    if (credit.status !== "pending_verification") return { ok: false, error: `credit is ${credit.status}, cannot verify` };
-    const verifier = frClean(params.verifier, 120);
-    if (!verifier) return { ok: false, error: "verifier required" };
-    credit.status = "verified";
-    credit.verifier = verifier;
-    credit.verifiedDate = new Date().toISOString().slice(0, 10);
-    credit.serialNumber = `${credit.registry.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "CCR"}-${credit.vintageYear}-${credit.id.slice(-6).toUpperCase()}`;
+    credit.selfReviewedAt = new Date().toISOString();
+    credit.selfReviewNote = frClean(params.note, 300) || "";
     saveForestry();
-    return { ok: true, result: { credit } };
+    return { ok: true, result: { credit, note: "Self-reviewed by you. This is not verification — Concord does not verify credits." } };
   });
 
   registerLensAction("forestry", "carbon-credit-retire", (ctx, _a, params = {}) => {
-    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
+    const s = frCreditState(); if (!s) return { ok: false, error: "STATE unavailable" };
     const credit = frCredits(s, frActor(ctx)).find((c) => c.id === params.id);
     if (!credit) return { ok: false, error: "credit not found" };
-    if (credit.status !== "verified") return { ok: false, error: "only verified credits can be retired" };
+    if (credit.status === "retired") return { ok: false, error: "credit already retired" };
+    const retireDate = frClean(params.retireDate, 10) || new Date().toISOString().slice(0, 10);
+    const d = new Date(`${retireDate}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(retireDate) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== retireDate || retireDate > new Date().toISOString().slice(0, 10)) {
+      return { ok: false, error: "retireDate must be a real calendar date (YYYY-MM-DD) and not in the future" };
+    }
     credit.status = "retired";
-    credit.retiredDate = new Date().toISOString().slice(0, 10);
+    credit.retiredDate = retireDate;
     credit.retiredBy = frClean(params.retiredBy, 120) || "owner";
     credit.retirementReason = frClean(params.reason, 300) || "";
     saveForestry();
-    return { ok: true, result: { credit } };
+    return { ok: true, result: { credit, note: "Retirement recorded by you, not checked. Credits are reported separately and never subtracted from gross emissions." } };
   });
 
   registerLensAction("forestry", "carbon-credit-list", (ctx, _a, params = {}) => {
-    const s = getForestryState(); if (!s) return { ok: false, error: "STATE unavailable" };
-    if (!(s.carbonCredits instanceof Map)) s.carbonCredits = new Map();
+    const s = frCreditState(); if (!s) return { ok: false, error: "STATE unavailable" };
     let credits = frCredits(s, frActor(ctx));
-    if (["pending_verification", "verified", "retired"].includes(params.status)) credits = credits.filter((c) => c.status === params.status);
+    if (["recorded", "retired"].includes(params.status)) credits = credits.filter((c) => c.status === params.status);
+    const sum = (list) => Math.round(list.reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100;
     return {
       ok: true,
       result: {
         credits, count: credits.length,
-        totalTons: Math.round(credits.reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100,
-        verifiedTons: Math.round(credits.filter((c) => c.status === "verified").reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100,
-        retiredTons: Math.round(credits.filter((c) => c.status === "retired").reduce((n, c) => n + c.tonsCO2, 0) * 100) / 100,
-        totalValue: Math.round(credits.reduce((n, c) => n + (c.estimatedValue || 0), 0)),
+        totalTons: sum(credits),
+        recordedTons: sum(credits.filter((c) => c.status === "recorded")),
+        retiredTons: sum(credits.filter((c) => c.status === "retired")),
+        selfReviewedTons: sum(credits.filter((c) => c.selfReviewedAt)),
+        // Only from prices the user entered; null when none were.
+        totalValue: credits.some((c) => c.estimatedValue != null)
+          ? Math.round(credits.reduce((n, c) => n + (c.estimatedValue || 0), 0)) : null,
+        note: FR_CREDIT_NOTE,
       },
     };
   });
