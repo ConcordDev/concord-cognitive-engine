@@ -15,9 +15,15 @@ function sportsDbKey() {
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { cachedFetchJson } from "../lib/external-fetch.js";
 import { listSports, findLeague } from "../lib/sports/registry.js";
-import { ESPN_DOWN, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
+import { ESPN_DOWN, isWeek, readBoard, readEvent, readTeams } from "../lib/sports/espn-client.js";
 import { readTeamPage } from "../lib/sports/teams.js";
 import { readPlayerPage } from "../lib/sports/players.js";
+import { playerHit, searchPlayers } from "../lib/sports/search.js";
+import { actorId } from "../lib/lens-authz.js";
+import {
+  cleanCode, findGame as findPickGame, GROUP_LIMIT, groupPicks, groupTable, hasStake, inviteCode, MEMBER_LIMIT, readPickBoard, recordOf, setPick, settleAll,
+} from "../lib/sports/pickem.js";
+import { onDay } from "../lib/sports/events.js";
 import { todayFor, todayEverywhere, safeZone, localDay } from "../lib/sports/today.js";
 
 const SPORTSDB_BASE = "https://www.thesportsdb.com/api/v1/json";
@@ -321,7 +327,7 @@ export default function registerSportsActions(registerLensAction) {
     const s = STATE.sportsLens;
     for (const k of [
       "teams", "teamNews", "games", "predictions", "watchlist",
-      "standings", "athletes", "athleteStats",
+      "standings", "athletes", "athleteStats", "picks", "pickGroups",
     ]) {
       if (!(s[k] instanceof Map)) s[k] = new Map();
     }
@@ -368,13 +374,15 @@ export default function registerSportsActions(registerLensAction) {
       return { ok: true, result: { league, teamId, following: false } };
     }
     let team;
-    try { team = (await readTeams(found)).teams.find((t) => t.id === teamId); }
+    const solo = found.sport.follows === "player";
+    if (solo && !/^\d{1,20}$/.test(teamId)) return { ok: false, error: "That isn't a player id." };
+    try { team = solo ? await found.sport.module.readFollow(found, teamId) : (await readTeams(found)).teams.find((t) => t.id === teamId); }
     catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
     if (!team) return { ok: false, error: `That team isn't in ${found.league.name}.` };
     if (at() < 0) {
-      if (teams.length >= FOLLOW_LIMIT) return { ok: false, error: `You can follow up to ${FOLLOW_LIMIT} teams.` };
+      if (teams.length >= FOLLOW_LIMIT) return { ok: false, error: `You can follow up to ${FOLLOW_LIMIT} teams and players.` };
       teams.push({
-        id: spId("tm"), kind: "team", sport: found.sport.id, league, teamId,
+        id: spId("tm"), kind: found.sport.follows, sport: found.sport.id, league, teamId,
         name: team.name, abbrev: team.abbrev, logo: team.logo, createdAt: spNow(),
       });
     }
@@ -428,36 +436,43 @@ export default function registerSportsActions(registerLensAction) {
       const answered = boards.filter((b) => b.status === "fulfilled").map((b) => b.value.events);
       const events = answered.flat();
       const tz = safeZone(params.tz), day = localDay(Date.now(), tz);
-      const ahead = events.filter((e) => e.state === "scheduled" && Date.parse(e.start) > Date.now()).map((e) => e.start).sort();
+      // At a tennis tournament what's counted is its matches.
+      const each = (list) => list.flatMap((e) => (e.kind === "tournament" ? e.detail.matches : [e]));
+      const ahead = [
+        ...each(events).filter((e) => e.state === "scheduled").map((e) => e.start),
+        ...boards.map((b) => b.value?.next),
+      ].filter((d) => d && Date.parse(d) > Date.now()).sort();
       return {
         ...out,
-        live: answered.length ? events.filter((e) => e.state === "live").length : null,
-        today: answered.length ? events.filter((e) => localDay(Date.parse(e.start), tz) === day).length : null,
+        live: answered.length ? each(events).filter((e) => e.state === "live").length : null,
+        today: answered.length ? each(events.map((e) => onDay(e, day, tz)).filter(Boolean)).length : null,
         nextStart: ahead[0] || null,
       };
     }));
     return { ok: true, result: { sports, fetchedAt: spNow() } };
   }, { guestRead: true });
 
-  // params: { league, date?: YYYYMMDD }
+  // params: { league, date?: YYYYMMDD, week?: "2026-2-16" (season, 1 pre / 2 regular / 3 post, week), for sports played by the week }
   registerLensAction("sports", "sport-board", async (_ctx, _a, params = {}) => {
     const found = findLeague(params.league);
     if (!found) return { ok: false, error: "That league isn't in the lens." };
     const date = /^\d{8}$/.test(String(params.date || "")) ? String(params.date) : null;
+    const week = found.sport.nav === "week" && isWeek(params.week) ? params.week : null;
     try {
-      const board = await readBoard(found, date);
+      const board = await readBoard(found, date, week);
       return { ok: true, result: { sport: found.sport.id, league: found.league.id, leagueName: found.league.name, nav: found.sport.nav, ...board, source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });
 
-  // params: { league, eventId }
+  // params: { league, eventId, date?: YYYY-MM-DD }. ESPN lists tennis tournaments by day, so a day of play is how one is found.
   registerLensAction("sports", "sport-event", async (_ctx, _a, params = {}) => {
     const found = findLeague(params.league);
     if (!found) return { ok: false, error: "That league isn't in the lens." };
     const eventId = String(params.eventId || "");
-    if (!/^\d{1,20}$/.test(eventId)) return { ok: false, error: "That isn't a game id." };
+    if (!/^\d{1,20}(-\d{4})?$/.test(eventId)) return { ok: false, error: "That isn't a game id." };
+    const date = /^\d{4}-\d\d-\d\d$/.test(String(params.date || "")) ? params.date.replaceAll("-", "") : null;
     try {
-      return { ok: true, result: { ...(await readEvent(found, eventId)), source: "ESPN" } };
+      return { ok: true, result: { ...(await readEvent(found, eventId, date)), source: "ESPN" } };
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });
 
@@ -483,26 +498,50 @@ export default function registerSportsActions(registerLensAction) {
     } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
   }, { guestRead: true });
 
-  // params: { league, q? }, or { q } alone to search every league
+  // params: { league }. Tennis: the world ranking. Golf: the season's points list.
+  registerLensAction("sports", "sport-ranking", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found?.sport.module.readRanking) return { ok: false, error: "There's no ranking for that league." };
+    try {
+      return { ok: true, result: { sport: found.sport.id, league: found.league.id, ...(await found.sport.module.readRanking(found)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league }. A season's tournaments, for sports played that way.
+  registerLensAction("sports", "sport-season", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found?.sport.module.readSeason) return { ok: false, error: "There's no season list for that league." };
+    try {
+      return { ok: true, result: { sport: found.sport.id, league: found.league.id, ...(await found.sport.module.readSeason(found)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, q? }, or { q } alone to search every league and the players on the tours
   registerLensAction("sports", "espn-teams", async (_ctx, _a, params = {}) => {
     const everywhere = spClean(params.q, 60).toLowerCase();
     if (!params.league && everywhere.length >= 2) {
       const failed = [];
-      const lists = await Promise.all(listSports().flatMap((sport) => sport.leagues.map(async (league) => {
+      const players = searchPlayers(everywhere).catch(() => { failed.push("tennis and golf players"); return null; });
+      const lists = await Promise.all(listSports().filter((s) => s.follows === "team").flatMap((sport) => sport.leagues.map(async (league) => {
         try {
           const { teams } = await readTeams({ sport, league });
           return teams.filter((t) => `${t.name} ${t.abbrev || ""}`.toLowerCase().includes(everywhere))
             .map((t) => ({ ...t, sport: sport.id, league: league.id, leagueName: league.name }));
         } catch { failed.push(league.name); return null; }
       })));
+      lists.unshift(await players);
       if (lists.every((l) => l === null)) return { ok: false, reason: "source_down", error: ESPN_DOWN };
       return { ok: true, result: { teams: lists.flatMap((l) => l || []).slice(0, 60), failed } };
     }
     const found = findLeague(params.league);
     if (!found) return { ok: false, error: "That league isn't in the lens." };
     try {
-      const { teams, fetchedAt } = await readTeams(found);
       const q = spClean(params.q, 60).toLowerCase();
+      if (found.sport.follows === "player") {
+        const teams = q.length >= 2 ? (await searchPlayers(q)).filter((p) => p.league === found.league.id) : (await found.sport.module.readRanking(found)).rows.slice(0, 40).map((r) => playerHit(found, r));
+        return { ok: true, result: { league: found.league.id, sport: found.sport.id, teams, failed: [] } };
+      }
+      const { teams, fetchedAt } = await readTeams(found);
       const hits = q ? teams.filter((t) => `${t.name} ${t.abbrev || ""}`.toLowerCase().includes(q)) : teams;
       const tagged = hits.map((t) => ({ ...t, sport: found.sport.id, league: found.league.id, leagueName: found.league.name }));
       return { ok: true, result: { league: found.league.id, sport: found.sport.id, teams: tagged, failed: [], fetchedAt } };
@@ -646,6 +685,148 @@ export default function registerSportsActions(registerLensAction) {
     if (wi >= 0) wl.splice(wi, 1);
     saveSportsState();
     return { ok: true, result: { deleted: params.id, predictionsRemoved } };
+  });
+
+  // ── Pick'em on real games ───────────────────────────────────────────
+  // The rules are in lib/sports/pickem.js. The older prediction-* actions below
+  // work on games typed in by hand and are kept apart.
+  const SIGN_IN = { ok: false, reason: "auth_required", error: "Sign in to use Pick'em." };
+  const FREE_ONLY = { ok: false, error: "Pick'em is free. Nothing can be staked on it." };
+  const picksOf = (s, userId) => s.picks.get(userId) || [];
+  function pickPlayer(ctx, params) {
+    if (hasStake(params)) return { refuse: FREE_ONLY };
+    const s = getSportsState(), me = actorId(ctx);
+    if (!s) return { refuse: { ok: false, error: "STATE unavailable" } };
+    return me ? { s, me } : { refuse: SIGN_IN };
+  }
+  // Names come from the account, so nobody can appear in a group as someone else.
+  function namer(ctx) {
+    const db = ctx?.db || globalThis._concordSTATE?.db, seen = new Map();
+    return (m) => {
+      if (!seen.has(m.userId)) {
+        let name = null;
+        try { name = db?.prepare("SELECT username FROM users WHERE id = ?").get(m.userId)?.username || null; } catch { /* no accounts table */ }
+        seen.set(m.userId, name || "Player");
+      }
+      return seen.get(m.userId);
+    };
+  }
+  const groupsOf = (s, me) => [...s.pickGroups.values()].filter((g) => g.members.some((m) => m.userId === me));
+  const groupCard = (g, me, row) => ({
+    id: g.id, name: g.name, sport: g.sport, members: g.members.length, owner: g.ownerId === me, createdAt: g.createdAt,
+    ...(row ? { place: row.place, tied: row.tied, won: row.won, lost: row.lost } : {}),
+  });
+
+  // params: { league, date?: YYYYMMDD, week? }. Holds no picks, so it's the same for everyone.
+  registerLensAction("sports", "pickem-board", async (_ctx, _a, params = {}) => {
+    const found = findLeague(params.league);
+    if (!found) return { ok: false, error: "That league isn't in the lens." };
+    const date = found.sport.nav === "day" && /^\d{8}$/.test(String(params.date || "")) ? String(params.date) : null;
+    const week = found.sport.nav === "week" && isWeek(params.week) ? params.week : null;
+    try {
+      return { ok: true, result: { sport: found.sport.id, league: found.league.id, leagueName: found.league.name, ...(await readPickBoard(found, date, week)), source: "ESPN" } };
+    } catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+  }, { guestRead: true });
+
+  // params: { league, eventId, matchId?, on: YYYY-MM-DD, choice: id | null }
+  registerLensAction("sports", "pickem-pick", async (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const eventId = String(params.eventId || ""), matchId = params.matchId == null ? null : String(params.matchId);
+    if (!/^\d{1,20}(-\d{4})?$/.test(eventId) || (matchId && !/^\d{1,20}$/.test(matchId))) return { ok: false, error: "That isn't a game id." };
+    const on = /^\d{4}-\d\d-\d\d$/.test(String(params.on || "")) ? params.on : null;
+    let game;
+    try { game = await findPickGame({ league: params.league, eventId, matchId, on }); }
+    catch { return { ok: false, reason: "source_down", error: ESPN_DOWN }; }
+    const done = setPick(spListB(s.picks, me), game, params.choice == null ? null : String(params.choice), () => spId("pk"));
+    if (done.error) return { ok: false, error: done.error };
+    saveSportsState();
+    return { ok: true, result: { key: game.key, pick: done.pick } };
+  });
+
+  // The caller's own picks, newest game first, with anything finished since the last look settled.
+  registerLensAction("sports", "pickem-mine", async (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const picks = picksOf(s, me);
+    const { changed, unanswered } = await settleAll([picks]);
+    if (changed) saveSportsState();
+    return { ok: true, result: { picks: [...picks].sort((a, b) => b.start.localeCompare(a.start)), record: recordOf(picks), unanswered, typed: (s.predictions.get(me) || []).length, fetchedAt: spNow() } };
+  });
+
+  registerLensAction("sports", "pickem-groups", async (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const mine = groupsOf(s, me), name = namer(ctx);
+    const { changed } = await settleAll([...new Set(mine.flatMap((g) => g.members.map((m) => m.userId)))].map((id) => picksOf(s, id)));
+    if (changed) saveSportsState();
+    return { ok: true, result: { groups: mine.map((g) => groupCard(g, me, groupTable(g, (id) => picksOf(s, id), name).find((r) => r.userId === me))), fetchedAt: spNow() } };
+  });
+
+  // params: { groupId }. Members only. Others' picks are shown once their game has started.
+  registerLensAction("sports", "pickem-group", async (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const g = s.pickGroups.get(String(params.groupId || ""));
+    if (!g?.members.some((m) => m.userId === me)) return { ok: false, error: "That group isn't one of yours." };
+    const { changed, unanswered } = await settleAll(g.members.map((m) => picksOf(s, m.userId)));
+    if (changed) saveSportsState();
+    const of = (id) => picksOf(s, id), name = namer(ctx);
+    const table = groupTable(g, of, name).map(({ userId, ...r }) => ({ ...r, id: g.members.findIndex((m) => m.userId === userId), me: userId === me, owner: userId === g.ownerId }));
+    return { ok: true, result: { ...groupCard(g, me), code: g.code, table, games: groupPicks(g, of, name), unanswered, fetchedAt: spNow() } };
+  });
+
+  // params: { name, sport? } — one sport, or every sport when it's left out
+  registerLensAction("sports", "pickem-group-create", (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const name = spClean(params.name, 40).replace(/\s+/g, " ");
+    if (!name) return { ok: false, error: "Give the group a name." };
+    const sport = params.sport ? listSports().find((x) => x.id === params.sport)?.id : null;
+    if (params.sport && !sport) return { ok: false, error: "That sport isn't in the lens." };
+    if (groupsOf(s, me).length >= GROUP_LIMIT) return { ok: false, error: `You can be in up to ${GROUP_LIMIT} groups.` };
+    const g = { id: spId("pg"), name, sport, code: inviteCode(), ownerId: me, createdAt: spNow(), members: [{ userId: me, joinedAt: spNow() }] };
+    s.pickGroups.set(g.id, g);
+    saveSportsState();
+    return { ok: true, result: { group: { ...groupCard(g, me), code: g.code } } };
+  });
+
+  // params: { code, look?: true } — `look` says what the group is without joining it
+  registerLensAction("sports", "pickem-group-join", (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const code = cleanCode(params.code), g = code.length === 10 ? [...s.pickGroups.values()].find((x) => x.code === code) : null;
+    if (!g) return { ok: false, error: "No group has that code. Check it with whoever sent it." };
+    const member = g.members.some((m) => m.userId === me);
+    if (!member && params.look !== true) {
+      if (g.members.length >= MEMBER_LIMIT) return { ok: false, error: `That group is full. Groups hold up to ${MEMBER_LIMIT} people.` };
+      if (groupsOf(s, me).length >= GROUP_LIMIT) return { ok: false, error: `You can be in up to ${GROUP_LIMIT} groups.` };
+      g.members.push({ userId: me, joinedAt: spNow() });
+      saveSportsState();
+    }
+    return { ok: true, result: { group: groupCard(g, me), member: member || params.look !== true } };
+  });
+
+  // params: { groupId, remove?: number } — leave, or as the owner remove someone by their place in the member list
+  registerLensAction("sports", "pickem-group-leave", (ctx, _a, params = {}) => {
+    const { s, me, refuse } = pickPlayer(ctx, params);
+    if (refuse) return refuse;
+    const g = s.pickGroups.get(String(params.groupId || ""));
+    if (!g?.members.some((m) => m.userId === me)) return { ok: false, error: "That group isn't one of yours." };
+    let who = me;
+    if (params.remove != null) {
+      if (g.ownerId !== me) return { ok: false, error: "Only the person who started the group can remove someone." };
+      const member = Number.isInteger(params.remove) ? g.members[params.remove] : null;
+      if (!member || (params.name && namer(ctx)(member) !== params.name)) return { ok: false, error: "That person isn't in the group any more." };
+      who = member.userId;
+      if (who === me) return { ok: false, error: "Use Leave to go yourself." };
+      g.code = inviteCode(); // the old link would let them straight back in
+    }
+    g.members = g.members.filter((m) => m.userId !== who);
+    if (!g.members.length) s.pickGroups.delete(g.id);
+    else if (g.ownerId === who) g.ownerId = g.members[0].userId;
+    saveSportsState();
+    return { ok: true, result: { groupId: g.id, left: who === me } };
   });
 
   // ── Predictions (Pick'em) ───────────────────────────────────────────

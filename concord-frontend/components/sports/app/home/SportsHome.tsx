@@ -11,6 +11,7 @@ import { useLiveBoard } from '../shared/useLiveBoard';
 import { dayName, viewerZone } from '../shared/time';
 import type { SportNow } from '../types';
 import { TodayView } from './TodayView';
+import { PicksHome } from '../picks/PicksHome';
 import { AllScoresView } from './AllScoresView';
 import { MoreView } from './MoreView';
 
@@ -18,8 +19,9 @@ export function nowLine(s: SportNow | undefined): string {
   if (!s) return '';
   if (s.live === null) return 'Scores unavailable';
   if (s.live > 0) return `${s.live} live`;
-  if (s.today) return `${s.today} ${s.today === 1 ? 'game' : 'games'} today`;
-  return s.nextStart ? `Next: ${dayName(s.nextStart)}` : 'No games today';
+  const [one, many] = SPORT_INFO.find((x) => x.id === s.id)?.unit || ['game', 'games'];
+  if (s.today) return `${s.today} ${s.today === 1 ? one : many} today`;
+  return s.nextStart ? `Next: ${dayName(s.nextStart)}` : `No ${many} today`;
 }
 
 /** Every sport and what's on in it now. */
@@ -49,6 +51,7 @@ export function SportsHome() {
   const tabs = [
     { id: 'today', label: 'Today', href: '/lenses/sports' },
     { id: 'scores', label: 'All scores', href: '/lenses/sports?view=scores' },
+    { id: 'picks', label: 'Pick’em', href: '/lenses/sports?view=picks' },
     { id: 'more', label: 'More', href: '/lenses/sports?view=more' },
   ];
   const active = tabs.some((t) => t.id === view) ? view : 'today';
@@ -57,6 +60,7 @@ export function SportsHome() {
       <SectionBar label="Sports home" items={tabs.map((t) => ({ ...t, on: t.id === active }))} />
       {active === 'today' && <div className="space-y-6"><SportBoard /><TodayView /></div>}
       {active === 'scores' && <AllScoresView />}
+      {active === 'picks' && <PicksHome />}
       {active === 'more' && <MoreView />}
     </div>
   );

@@ -12,7 +12,14 @@ import { teamColor } from './teamColor';
 import { clockTime, dayName, todayLocal } from './time';
 
 export const gameHref = (e: SportEvent) => `/lenses/sports/${e.sport}/game/${e.id}?league=${e.league}`;
+export const personHref = (sport: string, league: string, id: string) => `/lenses/sports/${sport}/player/${id}?league=${league}`;
 export const teamHref = (sport: string, league: string, id: string, view?: string) => `/lenses/sports/${sport}/team/${id}${view ? `/${view}` : ''}?league=${league}`;
+
+/** Soccer names the home side first; the American sports name the visitor first. */
+const HOME_FIRST = new Set(['soccer']);
+export type SideKey = 'away' | 'home';
+export const sidesOf = (e: Pick<SportEvent, 'sport'>): SideKey[] => (HOME_FIRST.has(e.sport) ? ['home', 'away'] : ['away', 'home']);
+export const matchName = (e: Pick<SportEvent, 'sport' | 'away' | 'home'>) => (HOME_FIRST.has(e.sport) ? `${e.home.name} v ${e.away.name}` : `${e.away.name} at ${e.home.name}`);
 
 export const playerHref = (sport: string, league: string, team: string, id: string) => teamHref(sport, league, team, `player/${id}`);
 
@@ -24,8 +31,10 @@ export function logoSources(url: string | null, px: number): string[] {
   if (!url) return [];
   const path = /^https:\/\/a\.espncdn\.com(\/i\/teamlogos\/.+)$/.exec(url)?.[1];
   if (!path) return [url];
+  // A flag is the same on any background.
+  const flag = path.includes('/countries/');
   const at = (p: string) => `https://a.espncdn.com/combiner/i?img=${p}&w=${px * 2}&h=${px * 2}`;
-  return [...new Set([at(path.replace('/500/', '/500-dark/')), at(path)])];
+  return flag ? [at(path)] : [...new Set([at(path.replace('/500/', '/500-dark/')), at(path)])];
 }
 /** Sets --team, which the rows and headers tint themselves with. */
 export const teamStyle = (side: Pick<Side, 'color'>, name = '--team') => ({ [name]: teamColor(side.color) }) as CSSProperties;
@@ -73,7 +82,7 @@ export function GamePanel({ event, children, foot }: { event: SportEvent; childr
     <article className={`sb-panel sb-game${event.state === 'live' ? ' sb-is-live' : ''}`}>
       <div className="flex items-center justify-between gap-3 text-sm">
         <Status event={event} />
-        <Link href={gameHref(event)} className="sb-open" aria-label={`${event.away.name} at ${event.home.name}, game page`}>Game page<ChevronRight size={16} aria-hidden /></Link>
+        <Link href={gameHref(event)} className="sb-open" aria-label={`${matchName(event)}, game page`}>Game page<ChevronRight size={16} aria-hidden /></Link>
       </div>
       {children}
       {(foot || event.note) && <div className="sb-muted flex flex-wrap gap-x-4 gap-y-1 text-sm">{foot}{event.note && <span>{event.note}</span>}</div>}

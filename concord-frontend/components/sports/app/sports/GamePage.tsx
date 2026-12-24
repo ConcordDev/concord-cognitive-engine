@@ -8,7 +8,7 @@ import { ChevronLeft } from 'lucide-react';
 import { formatValue, sourced } from '@/lib/lens-kit/sourced';
 import { BoardFrame, UpdatedAt } from '../shared/BoardFrame';
 import { FollowButton } from '../shared/FollowButton';
-import { Logo, Recap, Status, teamHref, teamStyle } from '../shared/game-parts';
+import { Logo, matchName, Recap, sidesOf, Status, teamHref, teamStyle } from '../shared/game-parts';
 import { NumberPlate } from '../shared/NumberPlate';
 import type { EventPage, Side } from '../types';
 import { leagueLabel } from './leagues';
@@ -40,20 +40,21 @@ export function GamePage<P extends EventPage>({ sport, league, eventId, children
       <BoardFrame<P> board={page} isEmpty={() => false} empty={{ title: '', why: '' }}>
         {(p) => {
           const { event: e } = p;
+          const [first, second] = sidesOf(e);
           const crowd = p.attendance
             ? sourced({ value: p.attendance, style: 'integer', source: { kind: 'feed', name: 'ESPN', at: p.fetchedAt }, uncertainty: { kind: 'exact', why: 'counted' } })
             : null;
           return (
             <>
-              <header className={`sb-panel sb-head space-y-4${e.state === 'live' ? ' sb-is-live' : ''}`} style={{ ...teamStyle(e.away, '--away'), ...teamStyle(e.home, '--home') }}>
-                <h1 className="sr-only">{e.away.name} at {e.home.name}</h1>
+              <header className={`sb-panel sb-head space-y-4${e.state === 'live' ? ' sb-is-live' : ''}`} style={{ ...teamStyle(e[first], '--away'), ...teamStyle(e[second], '--home') }}>
+                <h1 className="sr-only">{matchName(e)}</h1>
                 <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                   <Status event={e} />
                   {e.venue && <span className="sb-muted">{[e.venue, e.city].filter(Boolean).join(', ')}</span>}
                   {crowd?.ok && <span className="sb-muted">Attendance {formatValue(crowd.n)}</span>}
                   {e.note && <span className="sb-muted">{e.note}</span>}
                 </p>
-                <div className="grid gap-4 lg:grid-cols-2 lg:gap-10"><Team side={e.away} sport={sport.id} league={league} /><Team side={e.home} sport={sport.id} league={league} /></div>
+                <div className="grid gap-4 lg:grid-cols-2 lg:gap-10">{[first, second].map((s) => <Team key={s} side={e[s]} sport={sport.id} league={league} />)}</div>
               </header>
               {children(p)}
               <Recap recap={p.recap} />
