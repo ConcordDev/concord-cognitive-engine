@@ -3,6 +3,7 @@
 // Gmail campaign send (Wave-4 gap-closure) reuses the real, SSRF-guarded,
 // per-user-OAuth Gmail sender already shipped for Track C — same import as
 // server/domains/gmail.js#send. Consumed unmodified; no edits to either file.
+import { registerBoardActions } from "../lib/campaign-board.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { writeGmailMessage } from "../lib/connector-client.js";
 import { getValidAccessToken } from "../lib/connector-tokens.js";
@@ -17,6 +18,18 @@ export default function registerMarketingActions(registerLensAction) {
   // rendered card then showed "Infinity%"/"null". Number.isFinite is the gate.
   const finFloat = (v, d = 0) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
   const finInt = (v, d = 0) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
+  // Two-proportion z-test (pooled), two-sided p-value via erf approximation.
+  function twoProportionZ(x1, n1, x2, n2) {
+    if (!(n1 > 0) || !(n2 > 0)) return { z: 0, pValue: 1 };
+    const p = (x1 + x2) / (n1 + n2);
+    const se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
+    if (!(se > 0)) return { z: 0, pValue: 1 };
+    const z = Math.abs(x1 / n1 - x2 / n2) / se;
+    const t = 1 / (1 + 0.2316419 * z);
+    const poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    const tail = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI) * poly;
+    return { z: Math.round(z * 1000) / 1000, pValue: Math.round(Math.min(1, 2 * tail) * 10000) / 10000 };
+  }
 
   registerLensAction("marketing", "campaignROI", (ctx, artifact, _params) => {
     const data = artifact.data || {};
@@ -34,12 +47,16 @@ export default function registerMarketingActions(registerLensAction) {
     const variants = artifact.data?.variants || [];
     if (variants.length < 2) return { ok: true, result: { message: "Add at least 2 variants with visitors and conversions." } };
     const analyzed = variants.map(v => { const visitors = Math.max(1, finInt(v.visitors, 1)); const conversions = Math.max(0, finInt(v.conversions)); return { name: String(v?.name ?? ""), visitors, conversions, conversionRate: Math.round((conversions / visitors) * 10000) / 100 }; });
-    const winner = analyzed.sort((a, b) => b.conversionRate - a.conversionRate)[0];
-    const loser = analyzed[analyzed.length - 1];
-    const lift = loser.conversionRate > 0 ? Math.round(((winner.conversionRate - loser.conversionRate) / loser.conversionRate) * 100) : 0;
+    const sorted = [...analyzed].sort((a, b) => b.conversionRate - a.conversionRate);
+    const leader = sorted[0];
+    const loser = sorted[sorted.length - 1];
+    const lift = loser.conversionRate > 0 ? Math.round(((leader.conversionRate - loser.conversionRate) / loser.conversionRate) * 100) : 0;
     const totalVisitors = analyzed.reduce((s, v) => s + v.visitors, 0);
-    const significant = totalVisitors > 1000 && Math.abs(lift) > 5;
-    return { ok: true, result: { variants: analyzed, winner: winner.name, lift, statisticallySignificant: significant, totalVisitors, recommendation: significant ? `Deploy ${winner.name} — ${lift}% improvement` : "Continue testing — need more data" } };
+    // Real two-proportion z-test (pooled), two-sided — replaces the old
+    // ">1000 visitors and lift>5" heuristic that called noise significant.
+    const ab = twoProportionZ(leader.conversions, leader.visitors, loser.conversions, loser.visitors);
+    const significant = ab.pValue < 0.05;
+    return { ok: true, result: { variants: analyzed, winner: significant ? leader.name : null, leading: leader.name, lift, statisticallySignificant: significant, pValue: ab.pValue, method: "two-proportion z-test (pooled, two-sided), significant at p < 0.05", totalVisitors, recommendation: significant ? `${leader.name} leads with a statistically significant difference (p=${ab.pValue}) — a human decides whether to deploy` : "Not enough data to call a winner — continue testing" } };
   });
   registerLensAction("marketing", "funnelOptimize", (ctx, artifact, _params) => {
     const stages = artifact.data?.stages || [];
@@ -535,6 +552,8 @@ export default function registerMarketingActions(registerLensAction) {
     const variant = String(params.variant || "").toLowerCase();
     if (variant !== "a" && variant !== "b") return { ok: false, error: "variant must be 'a' or 'b'" };
     const slot = test[variant];
+    const seen = slot.visitors + Math.max(0, Math.round(mkNum(params.visitors))), acted = slot.conversions + Math.max(0, Math.round(mkNum(params.conversions)));
+    if (acted > seen) return { ok: false, error: "More people cannot act than saw it. Check the numbers." };
     slot.visitors += Math.max(0, Math.round(mkNum(params.visitors)));
     slot.conversions += Math.max(0, Math.round(mkNum(params.conversions)));
     saveMktState();
@@ -551,11 +570,18 @@ export default function registerMarketingActions(registerLensAction) {
       const lo = Math.min(rA, rB), hi = Math.max(rA, rB);
       lift = lo > 0 ? Math.round(((hi - lo) / lo) * 1000) / 10 : 100;
     }
+    const ab = twoProportionZ(t.a.conversions, t.a.visitors, t.b.conversions, t.b.visitors);
+    const significant = decided && ab.pValue < 0.05;
     return {
       id: t.id, name: t.name,
       variantA: { label: t.variantA, ...t.a, conversionRate: rA },
       variantB: { label: t.variantB, ...t.b, conversionRate: rB },
+      // winner is the leading variant; verdict says whether the data can
+      // actually call it. Never present a leader as a proven winner.
       winner, liftPct: lift,
+      verdict: significant ? "significant" : "not_enough_data",
+      pValue: ab.pValue,
+      method: "two-proportion z-test (pooled, two-sided), significant at p < 0.05",
     };
   }
 
@@ -597,6 +623,8 @@ export default function registerMarketingActions(registerLensAction) {
       ok: true,
       result: {
         attribution, unattributed,
+        model: "Attribution model: last recorded campaign on each won lead",
+        note: "A model, not proof the campaign caused the deal. Leads with no recorded campaign are unattributed.",
         wonDeals: wonLeads.length,
         totalRevenue: Math.round(wonLeads.reduce((a, l) => a + l.value, 0) * 100) / 100,
       },
@@ -1516,4 +1544,7 @@ export default function registerMarketingActions(registerLensAction) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // The Campaign Board (the app's own page) lives in lib/campaign-board.js.
+  registerBoardActions(registerLensAction, { getState: getMktState2, save: saveMktState, id: mkId, actor: mkAid, bucket: mkListB, abtestView });
 }

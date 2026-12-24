@@ -6,12 +6,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  LENS_CATEGORIES,
-  getLensById,
-  type LensEntry,
-  type LensCategory,
-} from '@/lib/lens-registry';
+import { getLensById } from '@/lib/lens-registry';
+import { SHELF_CATEGORIES } from '@/lib/shell/shelf';
 import { cn } from '@/lib/utils';
 import {
   Search, X, Grid3X3, LayoutGrid,
@@ -24,28 +20,6 @@ import { CosmicShell } from '@/components/hub/CosmicShell';
 import { LensIdentityCard } from '@/components/hub/LensIdentityCard';
 import { STARTER_GROUPS } from '@/lib/starter-apps';
 import { searchApps, useAppDirectory } from '@/lib/shell/app-directory';
-
-/** Display order for categories in the explorer */
-const CATEGORY_ORDER: LensCategory[] = [
-  'core', 'knowledge', 'creative', 'ai', 'science', 'governance', 'economy', 'system', 'specialized', 'superlens', 'progression', 'social', 'world',
-];
-
-/** Friendly descriptions for each category */
-const CATEGORY_DESCRIPTIONS: Partial<Record<LensCategory, string>> = {
-  core: 'Primary workspaces — your daily tools',
-  knowledge: 'Capture, organize, and retrieve knowledge',
-  creative: 'Art, music, games, and generative tools',
-  ai: 'Reasoning, agents and machine learning',
-  science: 'Biology, chemistry, physics, and mathematics',
-  governance: 'Voting, markets, ethics, and community',
-  economy: 'Bounties, staking, sponsorship, and markets',
-  progression: 'Levels, quests, and long-term growth',
-  social: 'People, alliances, and community surfaces',
-  world: 'The living world and its places',
-  system: 'Settings, logs and administration',
-  specialized: 'Tools for one kind of work',
-  superlens: 'Whole industries, from healthcare to aviation',
-};
 
 const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3';
 
@@ -71,26 +45,8 @@ function AppExplorer() {
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { top.current?.scrollIntoView?.({ block: 'start' }); }, [everyApp]);
 
-  const allLenses = useAppDirectory();
-  const matches = useMemo(() => searchApps(allLenses, search), [search, allLenses]);
-
-  const grouped = useMemo(() => {
-    const map = new Map<LensCategory, LensEntry[]>();
-    for (const lens of allLenses) {
-      const list = map.get(lens.category) || [];
-      list.push(lens);
-      map.set(lens.category, list);
-    }
-    for (const list of map.values()) list.sort((a, b) => a.order - b.order);
-    return map;
-  }, [allLenses]);
-
-  // The curated order first, then any category it does not name, so no app is
-  // left without a card.
-  const sectionOrder = useMemo(() => {
-    const extra = [...grouped.keys()].filter((c) => !CATEGORY_ORDER.includes(c));
-    return [...CATEGORY_ORDER, ...extra];
-  }, [grouped]);
+  const apps = useAppDirectory();
+  const matches = useMemo(() => searchApps(apps, search), [search, apps]);
 
   const searching = search.trim() !== '';
 
@@ -120,7 +76,7 @@ function AppExplorer() {
                 onChange={e => setSearch(e.target.value)}
                 placeholder="What do you want to do? Try budget, recipes or guitar"
                 className="w-full pl-10 pr-10 py-3 bg-lattice-deep border border-lattice-border rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-neon-cyan/50 focus:ring-1 focus:ring-neon-cyan/20 transition-all text-sm"
-                aria-label="Search lenses"
+                aria-label="Search apps"
               />
               {search && (
                 <button
@@ -177,7 +133,9 @@ function AppExplorer() {
         )}
         {searching && matches.length > 0 && (
           <div className={GRID} data-testid="hub-results">
-            {matches.map((lens) => <LensIdentityCard key={lens.id} lens={lens} variant="tile" line={lens.description} />)}
+            {matches.map((app) => (
+              <LensIdentityCard key={app.id} lens={app} variant="tile" line={app.page ? `Opens ${app.page}` : app.description} />
+            ))}
           </div>
         )}
 
@@ -221,26 +179,16 @@ function AppExplorer() {
           </>
         )}
 
-        {!searching && everyApp && sectionOrder.map((category) => {
-          const lenses = grouped.get(category);
-          if (!lenses?.length) return null;
-          const catMeta = LENS_CATEGORIES[category];
-          return (
-            <section key={category}>
-              <div className="mb-3">
-                <h2 className="text-base font-semibold text-white">{catMeta?.label || category}</h2>
-                {CATEGORY_DESCRIPTIONS[category] && (
-                  <p className="text-xs text-gray-300 mt-0.5">{CATEGORY_DESCRIPTIONS[category]}</p>
-                )}
-              </div>
-              <div className={viewMode === 'grid' ? GRID : 'flex flex-wrap gap-2'}>
-                {lenses.map((lens) => (
-                  <LensIdentityCard key={lens.id} lens={lens} variant={viewMode === 'grid' ? 'tile' : 'chip'} line={lens.description} />
-                ))}
-              </div>
-            </section>
-          );
-        })}
+        {!searching && everyApp && Object.entries(SHELF_CATEGORIES).map(([category, label]) => (
+          <section key={category}>
+            <h2 className="mb-3 text-base font-semibold text-white">{label}</h2>
+            <div className={viewMode === 'grid' ? GRID : 'flex flex-wrap gap-2'}>
+              {apps.filter((app) => app.shelf?.category === category).map((app) => (
+                <LensIdentityCard key={app.id} lens={app} variant={viewMode === 'grid' ? 'tile' : 'chip'} line={app.description} />
+              ))}
+            </div>
+          </section>
+        ))}
 
         {/* Footer stats */}
         <div className="border-t border-lattice-border pt-6 pb-8 text-center">

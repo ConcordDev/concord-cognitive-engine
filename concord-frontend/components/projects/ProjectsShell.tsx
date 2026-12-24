@@ -159,7 +159,8 @@ export function ProjectsShell() {
     queueMicrotask(() => window.dispatchEvent(new Event(what === 'issue' ? 'projects:new-issue' : 'projects:new')));
   };
 
-  if (ready && !run) {
+  // A link to one project opens it; the question can wait for the next visit.
+  if (ready && !run && !params?.get('project')) {
     return (
       <div data-lens-theme="projects" className={cn('rl min-h-full', relayFontVars)} data-testid="projects-first-run">
        <div className="mx-auto max-w-2xl px-6 py-12">

@@ -38,7 +38,7 @@ describe('FIX-understanding-001 — Ctrl+K in an editable keeps the field', () =
     note.focus();
     expect(document.activeElement).toBe(note);
     fireEvent.keyDown(note, { key: 'k', ctrlKey: true });
-    expect(screen.queryByPlaceholderText('Search lenses...')).toBeNull();
+    expect(screen.queryByPlaceholderText('Search apps and actions')).toBeNull();
     expect(document.activeElement).toBe(note);
   });
 
@@ -54,7 +54,7 @@ describe('FIX-understanding-001 — Ctrl+K in an editable keeps the field', () =
     const note = screen.getByTestId('rich-note');
     note.focus();
     fireEvent.keyDown(note, { key: 'k', ctrlKey: true });
-    expect(screen.queryByPlaceholderText('Search lenses...')).toBeNull();
+    expect(screen.queryByPlaceholderText('Search apps and actions')).toBeNull();
   });
 
   it('still opens from a non-editable surface (positive control)', () => {
@@ -67,6 +67,6 @@ describe('FIX-understanding-001 — Ctrl+K in an editable keeps the field', () =
     const plain = screen.getByTestId('plain');
     plain.focus();
     fireEvent.keyDown(plain, { key: 'k', ctrlKey: true });
-    expect(screen.queryByPlaceholderText('Search lenses...')).not.toBeNull();
+    expect(screen.queryByPlaceholderText('Search apps and actions')).not.toBeNull();
   });
 });

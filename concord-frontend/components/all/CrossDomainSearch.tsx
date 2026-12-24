@@ -28,7 +28,7 @@ export function CrossDomainSearch() {
         const list = Array.isArray(data) ? data : (data.dtus || data.results || []);
         setHits(list as DtuHit[]);
         setSearched({ q, total: !Array.isArray(data) && typeof data.total === 'number' ? data.total : list.length });
-      } catch (e) { setError(e instanceof Error ? e.message : 'search failed'); setHits([]); setSearched(null); }
+      } catch (e) { setError(e instanceof Error ? e.message : 'That search did not work. Try again.'); setHits([]); setSearched(null); }
     },
   });
 
@@ -37,14 +37,13 @@ export function CrossDomainSearch() {
       <header className="flex items-center justify-between gap-3 border-b border-cyan-500/15 pb-3">
         <div className="flex items-center gap-2">
           <Search className="h-5 w-5 text-cyan-400" />
-          <h2 className="text-sm font-semibold text-white">Cross-domain DTU search</h2>
-          <span className="rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">/api/dtus/search · real substrate</span>
+          <h2 className="text-sm font-semibold text-white">Search every app</h2>
         </div>
         {hits.length > 0 && (
           <SaveAsDtuButton
             compact
             apiSource="concord-search"
-            title={`DTU search — "${query}" (${hits.length} hits)`}
+            title={`Search — "${query}" (${hits.length} hits)`}
             content={`Query: ${query}\n\n${hits.slice(0, 25).map((h, i) => `${i + 1}. ${h.title || h.id} — ${(h.content || '').slice(0, 100)} [${(h.tags || []).slice(0, 4).join(', ')}]`).join('\n')}`}
             extraTags={['search', 'dtu-substrate']}
             rawData={{ query, hits }}
@@ -54,14 +53,14 @@ export function CrossDomainSearch() {
       <form onSubmit={(e) => { e.preventDefault(); if (query.trim()) search.mutate(); }} className="flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
-          <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search across all DTU domains…" className="w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-sm text-white" />
+          <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search everything saved  ·  / to focus" aria-label="Search everything saved" className="min-h-11 w-full rounded-md border border-zinc-800 bg-zinc-950 py-1.5 pl-8 pr-3 text-sm text-white" />
         </div>
-        <button type="submit" disabled={!query.trim() || search.isPending} className="inline-flex items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
+        <button type="submit" disabled={!query.trim() || search.isPending} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50">
           {search.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
           Search
         </button>
       </form>
-      {error && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300">{error}</div>}
+      {error && <div className="rounded border border-red-500/20 bg-red-500/5 px-3 py-2 text-xs text-red-300" role="alert">{error}</div>}
       <div className="space-y-1 max-h-96 overflow-y-auto">
         {hits.map((h) => (
           <a key={h.id} href={`/lenses/dtus?id=${encodeURIComponent(h.id)}`} className="block rounded border border-zinc-800 bg-zinc-950 p-2 hover:border-cyan-500/30">
@@ -84,10 +83,10 @@ export function CrossDomainSearch() {
           </a>
         ))}
         {hits.length === 0 && !search.isPending && searched && (
-          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">No DTUs match &ldquo;{searched.q}&rdquo;. Try different terms, or check the spelling.</div>
+          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Nothing saved matches &ldquo;{searched.q}&rdquo;. Try different terms, or check the spelling.</div>
         )}
         {hits.length === 0 && !search.isPending && !searched && (
-          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Enter a query to search every DTU in your substrate.</div>
+          <div className="rounded border border-dashed border-zinc-800 p-6 text-center text-[11px] text-zinc-400">Search everything saved in Concord.</div>
         )}
       </div>
     </div>

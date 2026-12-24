@@ -164,11 +164,14 @@ export function ProjectsSection() {
     setLoadError(null);
     const list: Project[] = r.data?.result?.projects || [];
     setProjects(list);
+    // A link to one project (from Home) wins over the remembered one, on arrival only.
+    const asked = landedRef.current ? null : new URLSearchParams(window.location.search).get('project');
+    const linked = list.find((p) => p.id === asked)?.id;
     setActiveProject((prev) => {
       if (list.some((p) => p.id === prev)) return prev;
       // FIX-projects-005: restore the last selected project (persisted
       // below) when it still exists, instead of snapping to list[0].
-      const saved = restore()?.activeProject;
+      const saved = linked ?? restore()?.activeProject;
       return typeof saved === 'string' && list.some((p) => p.id === saved) ? saved : list[0]?.id || '';
     });
     setLoading(false);
@@ -178,7 +181,7 @@ export function ProjectsSection() {
     // never yanks a tab the user picked.
     if (!landedRef.current) {
       landedRef.current = true;
-      if (list.length > 0) {
+      if (list.length > 0 && !linked) {
         const mine = await lensRun('projects', 'my-work', {});
         if ((mine.data?.result?.count || 0) > 0) setTab('mywork');
       }

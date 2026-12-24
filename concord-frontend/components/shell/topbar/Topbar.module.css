@@ -120,6 +120,23 @@
   font-size: .8125rem;
 }
 
+/* The name of an app that has more pages is the button that lists them. */
+.appTitle {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  max-width: 100%;
+  min-height: 2.5rem;
+  padding: 0 .375rem;
+  border-radius: .625rem;
+}
+.appTitle > svg { flex-shrink: 0; color: var(--muted); transition: transform .15s ease; }
+.appTitle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.appTitle:is(:hover, [aria-expanded="true"]) { background: rgb(255 255 255 / 8%); }
+.popover.appPages { left: .5rem; right: auto; letter-spacing: normal; }
+.appPages .row[aria-current] { background: rgb(255 255 255 / 10%); }
+@media (prefers-reduced-motion: reduce) { .appTitle > svg { transition: none; } }
+
 .row, .workspace {
   display: flex;
   align-items: center;
@@ -198,3 +215,10 @@
 @media (max-width: 359px) {
   .bar { --tap: clamp(2rem, 10.5vw, 2.5rem); }
 }
+
+.topics { border-top: 1px solid rgb(255 255 255 / 10%); margin-top: 6px; padding: 4px 10px 8px; font-size: 13px; }
+.topics summary { min-height: 44px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; color: #dde1e8; }
+.topics small { color: #a9b0bc; }
+.topics ul { display: flex; flex-wrap: wrap; gap: 6px; }
+.topics a { display: block; padding: 8px 11px; border-radius: 999px; background: rgb(255 255 255 / 6%); color: #dde1e8; }
+.topics a:is(:hover, :focus-visible), .topics a[aria-current] { background: rgb(255 231 191 / 18%); color: #fff; }
