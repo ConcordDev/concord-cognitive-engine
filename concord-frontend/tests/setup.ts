@@ -45,6 +45,9 @@ vi.mock('next/font/google', () => {
     Oswald: face('Oswald'),
     Manrope: face('Manrope'),
     Cutive_Mono: face('Cutive Mono'),
+    // Insurance — the Policy Folder
+    Cousine: face('Cousine'),
+    Reddit_Sans: face('Reddit Sans'),
     // Animation — the Light Table (components/animation/table/tableFonts.ts)
     Josefin_Sans: face('Josefin Sans'),
     Figtree: face('Figtree'),
