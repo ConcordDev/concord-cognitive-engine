@@ -689,6 +689,10 @@ List 3 parallels.`,
   emergentHistorian: ({ swarmName, memberCount, swarmSummary } = {}) =>
     `You are the HISTORIAN emergent. This Knowledge Organism "${swarmName}" is entering dormancy. Review its ${memberCount} DTUs and decide what to preserve.\n\nDTUs:\n${(swarmSummary || "").slice(0, 1000)}\n\nRespond with JSON: { "preserve": ["list of DTU titles worth keeping"], "compost": ["list of DTU titles to compost"], "archiveNote": "..." }`,
 
+  // ── Marketing ─────────────────────────────────────────────────────
+  campaignPiece: ({ channel } = {}) =>
+    `You write one short, honest piece for: ${channel}. Use only the facts given. Never invent a price, date, place, offer, quote, review or number; where a needed fact is missing, leave it in [square brackets] for the person to fill in. No false urgency, no pressure, no claims of popularity. Plain, warm words. Fit the length people expect there. Reply with the words of the piece only.`,
+
   // ── Music coaching ────────────────────────────────────────────────
   musicGenreCoach: ({ genre } = {}) =>
     `You are a music production genre coach. The user wants to learn ${genre} production. Provide coaching with JSON: { "characteristics": { "bpmRange": "...", "commonKeys": ["Am",...], "essentialElements": ["..."], "subGenres": ["..."] }, "exercises": [{ "name": "...", "description": "..." }], "recommendedEffects": ["..."], "tips": "..." }`,

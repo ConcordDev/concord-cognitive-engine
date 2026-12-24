@@ -11,7 +11,8 @@ import { join } from 'node:path';
 
 const files = [
   ...readdirSync(join(process.cwd(), 'components/marketing'))
-    .filter((f) => f.endsWith('.tsx'))
+    // CampaignBoard has its own token file, pinned below.
+    .filter((f) => f.endsWith('.tsx') && f !== 'CampaignBoard.tsx')
     .map((f) => join(process.cwd(), 'components/marketing', f)),
   join(process.cwd(), 'app/lenses/marketing/page.tsx'),
 ];
@@ -35,5 +36,11 @@ describe('FIX-marketing-004 light theme panels', () => {
       if (hits) offenders.push(`${file}: ${hits.join(', ')}`);
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('Campaign Board keeps every colour in its own token file', () => {
+    const css = readFileSync(join(process.cwd(), 'components/marketing/board/board.module.css'), 'utf8');
+    expect(css).toContain('color-scheme: light');
+    expect(readFileSync(join(process.cwd(), 'components/marketing/CampaignBoard.tsx'), 'utf8')).not.toMatch(/#[0-9a-f]{3,6}\b|bg-zinc/i);
   });
 });
