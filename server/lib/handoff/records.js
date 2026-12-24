@@ -47,6 +47,8 @@ export function graphOf(who) {
   const order = Object.keys(KINDS);
   return {
     who, get, parent: (n) => get(up.get(n.ref)),
+    /** Every record that came from another, newest first. */
+    joined: () => [...up.keys()].reverse(),
     kids: (n) => (down.get(n.ref) || []).map(get).filter(Boolean).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)),
     /** Every record, the designs too, newest first. */
     every: () => { for (const id of KINDS["conkay.design"].ids(who)) get(DESIGN + id); return [...all.values()].reverse(); },
@@ -147,12 +149,12 @@ export function disagreements(thread, { db, userId }) {
   return out;
 }
 
-/** This person's open quotes, and jobs that are not cancelled: the 400 touched last, newest first. */
-export function workRefs(userId) {
+/** Where to look for work still going: open quotes and jobs, the last touched first, then anything that came from another app. The first 400. */
+export function workRefs(userId, graph) {
   const quotes = rows("tradesLens", "quotes", userId).filter((q) => !q.jobId && q.status !== "rejected");
   const jobs = rows("tradesLens", "jobs", userId).filter((j) => j.status !== "cancelled");
   return [...quotes.map((q) => [link("trades", "quote", q.id), q.sentAt || q.createdAt]), ...jobs.map((j) => [link("trades", "job", j.id), j.updatedAt || j.createdAt])]
-    .sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, 400).map(([ref]) => ref);
+    .sort((a, b) => String(b[1]).localeCompare(String(a[1]))).map(([ref]) => ref).concat(graph.joined()).slice(0, 400);
 }
 
 /** What a person calls their records, so "the Henderson job" looks for Henderson. */

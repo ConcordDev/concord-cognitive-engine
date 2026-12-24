@@ -130,17 +130,21 @@ function show(thread, env, { sending = true } = {}) {
   };
 }
 
+/** A trade's job says when its thread is over. Elsewhere it is over when nothing on it is left to do. */
+const TO_DO = new Set(["projects.task", "calendar.event", "lab.run", "insurance.claim", "accounting.bill"]);
+const stillGoing = (nodes) => { const trade = nodes.some((n) => n.app === "trades"); return nodes.some((n) => n.state === "live" && (trade ? n.app === "trades" : TO_DO.has(n.ref.split(":")[0]))); };
+
 /** Threads still going, and how many there are. Finished work leaves the list by itself. */
 export function threadsInMotion(ctx, userId, params = {}) {
   const env = contextFor(ctx, userId, params), limit = Math.min(30, Math.max(1, params.limit | 0 || 6));
   const seen = new Set(), going = [], graph = graphOf(env.who);
-  for (const ref of workRefs(userId)) {
+  for (const ref of workRefs(userId, graph)) {
     if (seen.has(ref)) continue;
     const t = load(ref, env, { deep: false, graph });
     if (!t) continue;
     t.line.forEach((n) => seen.add(n.ref));
     const shown = show(t, env, { sending: false });
-    if (!shown.next && !shown.disagree.length && !shown.nodes.some((n) => n.state === "live" && n.app === "trades")) continue;
+    if (!shown.next && !shown.disagree.length && !stillGoing(shown.nodes)) continue;
     going.push({ ref: shown.ref, title: shown.title, who: shown.who, apps: shown.nodes.map((n) => ({ ref: n.ref, app: n.app, name: n.name })), says: shown.disagree[0]?.says || shown.nodes.at(-1).status, next: shown.steps.find((s) => s.id === shown.next)?.label || null, disagrees: shown.disagree.length > 0 });
   }
   going.sort((a, b) => Number(b.disagrees) - Number(a.disagrees));

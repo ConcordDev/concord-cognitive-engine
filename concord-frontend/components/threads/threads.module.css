@@ -74,6 +74,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .sheet { margin-top: 14px; padding: 14px; border-radius: 14px; background: #ffffff0d; box-shadow: inset 3px 0 0 oklch(.74 .15 var(--h)); display: grid; gap: 12px 24px; grid-template-columns: minmax(0, 1fr); }
 .fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; align-content: start; }
 .fields label { flex: 1 1 130px; min-width: 0; font-size: 12.5px; color: var(--dim); }
+.fields label[data-long='true'] { flex-basis: 100%; }
 .fields select, .fields input { display: block; width: 100%; min-width: 0; height: 44px; margin-top: 4px; padding: 0 10px; border-radius: 10px; border: 1px solid #ffffff38; background: #131a27; color: var(--ink); font-size: 15px; }
 .does h3 { font-size: 12.5px; font-weight: 500; color: var(--dim); margin-bottom: 6px; }
 .does li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
@@ -205,7 +206,7 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .rules li svg { width: 16px; height: 16px; }
 .rules form { display: flex; gap: 8px; margin: 10px 0; }
 .rules input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #ffffff38; background: #131a27; color: #eef1f6; font-size: 15px; }
-.rules form button { min-width: 64px; height: 44px; border-radius: 22px; border: 1px solid #ffffff38; }
+.rules form button { min-width: 64px; padding: 0 14px; white-space: nowrap; height: 44px; border-radius: 22px; border: 1px solid #ffffff38; }
 .rules form button:disabled { opacity: .5; }
 .moving > li + li { border-top: 1px solid #ffffff14; }
 .moving > li > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 2px; text-align: left; }

@@ -301,9 +301,9 @@ describe('days and hours to keep free', () => {
     const box = container.querySelector('details')!;
     await act(async () => { box.open = true; fireEvent(box, new Event('toggle')); });
     const field = await screen.findByLabelText('A new rule');
-    fireEvent.change(field, { target: { value: 'Be nice' } }); await press('Add');
+    fireEvent.change(field, { target: { value: 'Be nice' } }); await press('Add rule');
     expect(await screen.findByRole('alert')).toHaveTextContent('Only rules about days and hours');
-    fireEvent.change(field, { target: { value: 'Nothing on Sundays' } }); await press('Add');
+    fireEvent.change(field, { target: { value: 'Nothing on Sundays' } }); await press('Add rule');
     expect(await screen.findByText('Nothing on Sundays')).toBeInTheDocument();
     expect(field).toHaveValue('');
     await press('Remove “Nothing on Sundays”');
@@ -321,7 +321,7 @@ describe('work in motion', () => {
     expect(await screen.findByText('Lee · Next: put it on your calendar')).toBeInTheDocument();
     expect(screen.getByText('The job says 2 PM.')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'In quote, job' })).toBeInTheDocument();
-    expect(screen.getByText('5 more in Trades.')).toBeInTheDocument();
+    expect(screen.getByText('And 5 more.')).toBeInTheDocument();
     await press(/Water heater/);
     expect(await screen.findByRole('region', { name: 'Thread: Water heater' })).toBeInTheDocument();
     await press(/^Water heater/);

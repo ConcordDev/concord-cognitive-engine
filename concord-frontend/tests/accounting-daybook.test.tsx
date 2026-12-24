@@ -110,6 +110,17 @@ describe('Accounting Day Book', () => {
     expect((await call('balance-sheet-compute')).balanced).toBe(true);
   });
 
+  it('opens the bill a link names, with the way to send it on', async () => {
+    const { bill } = await call('bills-create', { vendorName: 'City Power', total: 80, expenseAccountId: 'acct_6200' });
+    await call('bills-create', { vendorName: 'Northside', total: 40, expenseAccountId: 'acct_6000' });
+    render(<DayBook room="owed" bill={bill.id} onRoomChange={vi.fn()} onWorkbench={vi.fn()} />);
+    const send = await screen.findByRole('button', { name: `Send ${bill.number} to another app` });
+    expect(send).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('button', { name: /^Send .* to another app$/ }).map((b) => b.getAttribute('aria-expanded')).sort()).toEqual(['false', 'true']);
+    fireEvent.click(send);
+    expect(send).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('writes down a bill from a new supplier, pays it, and removing it undoes both', async () => {
     await open('owed');
     press('New bill'); fill('Who is it from?', 'Northside'); choose('What is it for?', 'acct_6000'); fill('Amount', '300'); press('Add bill');

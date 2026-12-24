@@ -17,13 +17,15 @@ export default function AccountingLensPage() {
   useLensIdentity('accounting');
   const [room, setRoom] = useState<DayBookRoom>('entries');
   const [invoice, setInvoice] = useState<string | null>(null);
+  const [bill, setBill] = useState<string | null>(null);
   const [workbenchOpen, setWorkbenchOpen] = useState(false);
-  // A link from another app opens on its page, with its invoice out.
+  // A link from another app opens on its page, with its invoice or bill out.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const at = KEYS.find(([id]) => id === q.get('room'));
     if (at) setRoom(at[0]);
     setInvoice(q.get('invoice'));
+    setBill(q.get('bill'));
   }, []);
   useLensCommand(
     [
@@ -35,7 +37,7 @@ export default function AccountingLensPage() {
   return (
     <LensShell lensId="accounting" asMain={false}>
       <div data-lens-theme="accounting">
-        <DayBook room={room} invoice={invoice} onRoomChange={setRoom} onWorkbench={() => setWorkbenchOpen(true)} />
+        <DayBook room={room} invoice={invoice} bill={bill} onRoomChange={setRoom} onWorkbench={() => setWorkbenchOpen(true)} />
         <CrossLensRecentsPanel lensId="accounting" hideWhenEmpty />
       </div>
       <AccountingWorkbench open={workbenchOpen} onClose={() => setWorkbenchOpen(false)} />

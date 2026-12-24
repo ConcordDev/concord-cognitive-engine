@@ -119,7 +119,7 @@ describe('Home', () => {
     fireEvent.click(screen.getByText('Arrange Home'));
     // Every section is out while arranging, the empty ones too, so a move is always one you can see.
     expect(sections().slice(0, 3)).toEqual(['Today', 'Work in motion', 'Projects']);
-    expect(screen.getByText('Quotes and jobs you have going will show here.')).toBeInTheDocument();
+    expect(screen.getByText('Work that moves from one app to another will show here.')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Move Today down'));
     fireEvent.click(screen.getByLabelText('Move Today down'));
     expect(sections().slice(0, 3)).toEqual(['Work in motion', 'Projects', 'Today']);

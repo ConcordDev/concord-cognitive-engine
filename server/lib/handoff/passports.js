@@ -29,7 +29,7 @@ const notChecked = (d) => (d && !d.ready ? `ConKay: ${d.headline}` : null);
 /** What a step of a protocol asks for. */
 const stepText = (s) => plain(s.text);
 const words = (n) => (n === 1 ? "1 word" : `${n.toLocaleString("en-US")} words`);
-const countWords = (t) => (plain(t).match(/\S+/g) || []).length;
+const countWords = (t) => (plain(t).match(/[\p{L}\p{N}]\S*/gu) || []).length;
 const go = (app, query) => `/lenses/${app}?${new URLSearchParams(Object.entries(query).filter(([, v]) => v)).toString()}`;
 /** The day that matters on a record, or nothing once it's settled. */
 const on = (date, what, live = true) => (live && date ? { on: { date: String(date).slice(0, 10), what } } : {});
@@ -145,7 +145,7 @@ export const KINDS = {
     app: "accounting", name: "Bill", is: ["thing"],
     all: ({ userId }) => books("bills", userId).filter((b) => b.status !== "void"),
     from: sourceRef,
-    view: (b, { userId }) => ({ title: b.memo || b.vendorName, who: b.vendorName, amount: b.total, at: b.createdAt || `${b.issuedAt}T12:00:00.000Z`, number: b.number, status: b.status === "paid" ? "Paid" : `${inBooks(b.total, userId)} due ${dayText(b.dueAt)}`, state: b.status === "paid" ? "done" : "live", href: go("accounting", { room: "owed", side: "bills" }) }),
+    view: (b, { userId }) => ({ title: b.memo || b.vendorName, who: b.vendorName, amount: b.total, at: b.createdAt || `${b.issuedAt}T12:00:00.000Z`, number: b.number, status: b.status === "paid" ? "Paid" : `${inBooks(b.total, userId)} due ${dayText(b.dueAt)}`, state: b.status === "paid" ? "done" : "live", href: go("accounting", { room: "owed", bill: b.id }) }),
     card: (b) => ({ ...on(b.dueAt, "Bill due", b.status !== "paid"), cost: b.total, bought: b.issuedAt }),
   },
   "projects.project": {

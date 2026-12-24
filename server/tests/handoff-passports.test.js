@@ -190,6 +190,19 @@ describe("Send to…", () => {
     assert.equal(globalThis._concordSTATE.docsLens.pages.get("ana").length, 2, "the page stays");
   });
 
+  it("keeps a chain from any app on Home until nothing on it is left to do", async () => {
+    const { must, ref } = await desk();
+    const listed = async () => (await must("handoff.motion", { limit: 30 })).threads.filter((t) => t.apps.some((a) => a.ref === ref("research.note")));
+    assert.deepEqual(await listed(), [], "a note nobody sent anywhere is not work in motion");
+    await must("handoff.run", { ref: ref("research.note"), step: "to-page" });
+    assert.deepEqual(await listed(), [], "nor is a page made from it: there is nothing to do");
+    const { made } = await must("handoff.run", { ref: ref("research.note"), step: "to-task", input: { projectName: "Shed" } });
+    const [going] = await listed();
+    assert.deepEqual([...new Set(going.apps.map((a) => a.app))].sort(), ["projects", "research"]);
+    await must("projects.task-update", { id: made.split(":")[1], status: "done" });
+    assert.deepEqual(await listed(), [], "it leaves the list by itself");
+  });
+
   it("says which task decides when a project finishes", async () => {
     const { must, ref, ids } = await desk(), projectId = ids["projects.project"];
     const add = async (title, from, to) => (await must("projects.task-create", { projectId, title, startDate: day(from), dueDate: day(to) })).task.id;

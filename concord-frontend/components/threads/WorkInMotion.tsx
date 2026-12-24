@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { threadAct, type Moving } from '@/lib/threads';
 import { AppMark, hueOf } from './AppMark';
-import { HouseRules } from './HouseRules';
 import { ThreadLine } from './ThreadLine';
 import css from './threads.module.css';
 
@@ -17,7 +16,7 @@ export function useWorkInMotion() {
 
 export function WorkInMotion({ read }: { read: ReturnType<typeof useWorkInMotion> }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (!read.data?.count) return <><p className={css.quiet}>{read.isError ? <>Your work didn’t load. <button type="button" onClick={() => void read.refetch()}>Try again</button></> : 'Quotes and jobs you have going will show here.'}</p><HouseRules /></>;
+  if (!read.data?.count) return <p className={css.quiet}>{read.isError ? <>Your work didn’t load. <button type="button" onClick={() => void read.refetch()}>Try again</button></> : 'Work that moves from one app to another will show here.'}</p>;
   const { threads, count } = read.data;
   return (
     <>
@@ -35,8 +34,7 @@ export function WorkInMotion({ read }: { read: ReturnType<typeof useWorkInMotion
           </li>
         ))}
       </ul>
-      {count > threads.length && <p className={css.quiet}>{count - threads.length} more in Trades.</p>}
-      <HouseRules />
+      {count > threads.length && <p className={css.quiet}>And {count - threads.length} more.</p>}
     </>
   );
 }

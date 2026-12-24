@@ -41,7 +41,7 @@ export function HouseRules() {
           )}
           <form onSubmit={add}>
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={160} aria-label="A new rule" placeholder={data?.examples?.[0] ?? 'Nothing on Sundays'} autoComplete="off" />
-            <button type="submit" disabled={busy || !text.trim()}>Add</button>
+            <button type="submit" disabled={busy || !text.trim()}>Add rule</button>
           </form>
           {problem && <p className={css.quiet} role="alert">{problem}</p>}
         </>

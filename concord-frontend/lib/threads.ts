@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lensRun } from '@/lib/api/client';
 import { localDay } from '@/lib/recent-lenses';
@@ -69,4 +70,24 @@ export function useThread(ref: string | null, stamp = '') {
     void client.invalidateQueries({ queryKey: ['thread'], predicate: (q) => q.queryKey[1] !== ref });
   };
   return { ...read, settle };
+}
+
+export interface FoundWork { ref: string; app: string; name: string; title: string; who: string; status: string; href: string }
+const NOTHING = { found: [] as FoundWork[], looking: false, failed: false };
+
+/** This person's own records with these words in them, once they stop typing. */
+export function useFoundWork(text: string, on: boolean) {
+  const [state, setState] = useState(NOTHING);
+  const words = on ? text.trim() : '';
+  useEffect(() => {
+    let current = true;
+    setState(words.length < 2 ? NOTHING : { ...NOTHING, looking: true });
+    if (words.length < 2) return;
+    const wait = setTimeout(() => {
+      threadAct<{ found: FoundWork[] }>('find', { text: words })
+        .then(({ found }) => current && setState({ ...NOTHING, found }), () => current && setState({ ...NOTHING, failed: true }));
+    }, 180);
+    return () => { current = false; clearTimeout(wait); };
+  }, [words]);
+  return state;
 }

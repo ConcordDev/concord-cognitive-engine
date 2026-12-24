@@ -1,7 +1,7 @@
 'use client';
 
 /** Invoices (what people owe you) and bills (what you owe). Every step posts to the book. */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ThreadLine } from '@/components/threads/ThreadLine';
 import { AccountPick, Ask, day, Field, run, Sheet, Sum, today, type Bill, type Invoice, type PageProps, type Settings } from './kit';
 import css from './book.module.css';
@@ -10,8 +10,8 @@ const late = (due: string) => Math.max(0, Math.floor((Date.parse(today()) - Date
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA');
 const When = ({ due }: { due: string }) => (late(due) ? <span className={css.stamp} data-tone="bad">{late(due)} {late(due) === 1 ? 'day' : 'days'} late</span> : <span className={css.note}>due {day(due)}</span>);
 
-/** `first` is an invoice to open straight away, when a link from another app names one. */
-export default function OwedPage(p: PageProps & { first?: string | null; refresh?: () => void }) {
+/** `first` is an invoice to open straight away, and `firstBill` a bill, when a link from another app names one. */
+export default function OwedPage(p: PageProps & { first?: string | null; firstBill?: string | null; refresh?: () => void }) {
   const [form, setForm] = useState<'invoice' | 'bill' | null>(null);
   const [paperId, setPaperId] = useState(p.first ?? null);
   const { ov, fmt } = p;
@@ -24,7 +24,7 @@ export default function OwedPage(p: PageProps & { first?: string | null; refresh
       {form === 'bill' && <NewBill {...p} close={() => setForm(null)} />}
       <div className={css.halves}>
         <Invoices {...p} show={(i) => setPaperId(i.id)} add={form ? undefined : () => setForm('invoice')} />
-        <Bills {...p} add={form ? undefined : () => setForm('bill')} />
+        <Bills {...p} first={p.firstBill} add={form ? undefined : () => setForm('bill')} />
       </div>
       {owing.length > 0 && (
         <Sheet title="How late is the money you are owed?">
@@ -79,14 +79,17 @@ function Invoices({ ov, fmt, act, busy, show, add }: PageProps & { show: (i: Inv
   );
 }
 
-function Bills({ ov, fmt, act, busy, add }: PageProps & { add?: () => void }) {
+function Bills({ ov, fmt, act, busy, add, first, refresh }: PageProps & { add?: () => void; first?: string | null; refresh?: () => void }) {
+  const [openId, setOpen] = useState(first ?? null);
+  const linked = useRef<HTMLLIElement>(null);
+  useEffect(() => { linked.current?.scrollIntoView?.({ block: 'center' }); }, []);
   const { rows, toggle } = useOpenFirst(ov.bills);
   return (
     <Sheet title="You owe" aside={<>{toggle}{add && <button type="button" className={css.main} onClick={add}>New bill</button>}</>}>
       {rows.length === 0 ? <p className={css.empty}>{ov.bills.length ? 'Every bill is paid.' : 'No bills yet. Write one down when it arrives and you will see it before it is late.'}</p> : (
         <ul className={css.lines}>
           {rows.map((b) => (
-            <li key={b.id}>
+            <li key={b.id} ref={b.id === first ? linked : undefined}>
               <div className={css.row}>
                 <b style={{ flex: 1, minWidth: '9rem' }}>{b.vendorName}</b>
                 {b.status === 'open' ? <When due={b.dueAt} /> : <span className={css.stamp} data-tone="good">Paid {b.paidAt ? day(b.paidAt) : ''}</span>}
@@ -95,9 +98,11 @@ function Bills({ ov, fmt, act, busy, add }: PageProps & { add?: () => void }) {
               <div className={css.row}>
                 <span className={css.note}>{b.number}, {day(b.issuedAt)}{b.memo ? `, ${b.memo}` : ''}</span>
                 <span style={{ flex: 1 }} />
+                <button type="button" className={css.link} aria-expanded={openId === b.id} aria-label={`Send ${b.number} to another app`} onClick={() => setOpen(openId === b.id ? null : b.id)}>Send to…</button>
                 {b.status === 'open' && <button type="button" className={css.link} disabled={busy} onClick={() => act(async () => { await run('bills-pay', { id: b.id, paidAt: today() }); return `${b.number} is marked paid from Cash. Concord records it; you make the payment yourself.`; })}>Mark paid</button>}
                 <Ask open="Remove" label="Type yes to remove" confirm="Remove bill" required busy={busy} onDone={(t) => act(async () => { if (t.toLowerCase() !== 'yes') throw new Error('Nothing was removed.'); await run('bills-delete', { id: b.id }); return `${b.number} is removed. What it posted is undone, and both stay in the book.`; })} />
               </div>
+              {openId === b.id && <ThreadLine on={`accounting.bill:${b.id}`} inline="strip" stamp={b.status} onChange={refresh} />}
             </li>
           ))}
         </ul>

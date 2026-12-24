@@ -60,7 +60,7 @@ export function StepSheet({ step, busy, take, close, mute }: {
                 const set = (e: { target: { value: string } }) => setValues((now) => ({ ...now, [f.name]: e.target.value }));
                 const options = f.type === 'hour' ? HOURS : f.options;
                 return (
-                  <label key={f.name}>{f.label}
+                  <label key={f.name} data-long={!options && f.type === 'text'}>{f.label}
                     {options ? (
                       <select value={values[f.name]} onChange={set}>
                         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
