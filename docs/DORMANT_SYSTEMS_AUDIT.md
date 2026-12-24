@@ -150,8 +150,9 @@ only if they pass a confidence line.
 ## Older ideas from the novelty inventory
 
 All 326 entries in `docs/NOVELTY_INVENTORY.md` were read. The ones that looked useful to
-Threads were then run with real input. The rest have not been run, so nothing is
-claimed about them here.
+Threads were then run with real input, and so were sixteen of the calculators, on small
+problems whose answers can be worked out by hand. The rest have not been run, so nothing
+is claimed about them here.
 
 | System | What happened | Verdict |
 |---|---|---|
@@ -165,6 +166,12 @@ claimed about them here.
 | Ghost threads (`emergent/ghost-threads.js`) | Found nothing in six related records | Leave |
 | Thinking style (`emergent/cognitive-fingerprint.js`) | Nearly always says "Balanced" | Leave |
 | What-if engine (`emergent/scenario-engine.js`) | Runs, forgets on restart | Leave |
+| Goal seek (`domains/sim.js`) | "How many hours reaches 1,000?" gave 7.99995 for 8 | Good for quotes and projects, once it rounds |
+| Decision matrix (`domains/ethics.js`) | Scored two options on weighted points correctly | Good for a "which one?" card on a page |
+| Clause splitter (`domains/law.js`) | Split a short contract into its clauses, but listed no obligations in "Pay within 30 days" | Good for contracts into Docs, not for finding duties |
+| Quantum circuits, sequence matching, acidity, wire fill, queue waits, aircraft balance, deadlocks, chance runs | Right on every problem tried | Sound. Already in their own apps |
+| Fact check (`domains/grounding.js`) | Matches words. Read "pine does not last longer than oak" as against "oak lasts longer than pine" | Don't rely on it yet |
+| Fractal dimension (`domains/fractal.js`) | Gave a solid square 1.58 with "high confidence". It is 2 | Needs fixing |
 | Plausibility (`domains/commonsense.js`) | Called a 12 foot oak board weighing 2 pounds "highly plausible" after checking nothing | Needs fixing before anyone relies on it |
 
 ## What this changes in Threads
