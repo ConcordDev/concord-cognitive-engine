@@ -28,7 +28,7 @@ describe('the notification bell', () => {
   it('still opens everything else where it did', async () => {
     await open();
     fireEvent.click(await screen.findByText(/commented on your post/));
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/lenses/all?dtu=dtu-9'));
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/lenses/dtus?id=dtu-9'));
   });
   it('closes on Escape', async () => {
     await open();

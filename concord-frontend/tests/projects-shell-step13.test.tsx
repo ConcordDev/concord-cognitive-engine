@@ -39,6 +39,13 @@ describe('Projects shell — one shell, six rooms', () => {
     expect(window.localStorage.getItem('concord:projects:run')).toBe('team');
   });
 
+  it('a link to one project opens it without asking first', async () => {
+    search = 'project=p1';
+    const r = render(<ProjectsShell />);
+    expect(await r.findByText('work-room')).toBeTruthy();
+    expect(r.queryByText('What do you run?')).toBeNull();
+  });
+
   it('hides rooms you do not run, but Show all rooms brings them back', async () => {
     window.localStorage.setItem('concord:projects:run', 'team');
     const r = render(<ProjectsShell />);
