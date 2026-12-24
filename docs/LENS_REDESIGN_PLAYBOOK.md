@@ -156,6 +156,23 @@ green.
 **Gate:** the full day works, the numbers reconcile, and screenshots
 reviewed with no defects left open.
 
+## 6b. Make it ready to share
+
+Each app gets its own launch day (owner, 2026-12-24). It isn't finished until:
+
+1. **One clean link opens it.** `/lenses/<lens>` works signed out, on a phone
+   too, and lands in the app instead of an error or a sign-in wall.
+2. **The link looks good when shared.** It has the app's own title, one plain
+   sentence and its own picture, not the site-wide card.
+3. **A visitor can try it before signing up.** The sample is marked as a
+   sample, saves nothing and runs the real tools. Never show a visitor
+   "would not load".
+4. **It has one moment worth recording.** Name it in the capability map: what
+   to click, and the real result it ends on, in under 20 seconds.
+
+Before building anything new for step 4, look through what the lens's backend
+can already do that no screen shows.
+
 ## 7. Gate, commit, push
 
 - Final run: tsc, lens vitest, eslint, the domain's backend suite,
