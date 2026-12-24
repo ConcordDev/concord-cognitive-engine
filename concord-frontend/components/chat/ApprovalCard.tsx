@@ -29,7 +29,8 @@ export function ApprovalCard({ id, title, about, domain, action, input }: {
 }) {
   const [state, setState] = useState<'waiting' | 'busy' | 'done' | 'left'>(() => (wasDone(id) ? 'done' : 'waiting'));
   const [error, setError] = useState('');
-  const rows = detailRows(input);
+  // A thread's step is already described in words. Only what the person would fill in is worth listing.
+  const rows = detailRows(domain === 'handoff' ? (input.input as Record<string, unknown> | undefined) ?? {} : input);
 
   const press = async () => {
     setState('busy'); setError('');

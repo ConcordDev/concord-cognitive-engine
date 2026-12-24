@@ -3,7 +3,8 @@
 // nothing is shown as a result before a solve; the conversation is kept
 // server-side; cross-lens handoffs (?ask=, ?dtu=) land in the same workspace.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { render } from './render-with-queries';
 
 const routerReplace = vi.fn();
 const routerPush = vi.fn();

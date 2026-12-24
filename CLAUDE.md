@@ -319,11 +319,11 @@ Direct-grep counts **re-verified 2026-09-07** (superseding the 2026-06-02 pass b
 |---|---|---|
 | Frontend lens directories | **270 dirs total** (268 lenses + 1 `[parent]` Next.js layout dir; the script counts both — subtract 1 for lens-only) | `ls -d concord-frontend/app/lenses/*/ \| wc -l` returns 268 |
 | Lens backend wiring | **265 WIRED / 0 broken / 1 NO-BACKEND-CALL (by design: `narrative-walk`)** (re-run 2026-10-04 with the transitive-scan verifier) | `node scripts/verify-lens-backends.mjs` |
-| Backend domain files | **469** (re-counted 2026-12-11) | `ls server/domains/*.js \| wc -l` |
+| Backend domain files | **470** (re-counted 2026-12-11) | `ls server/domains/*.js \| wc -l` |
 | Numbered migrations | **544 total `.js` files** in `server/migrations/` (536 numbered `NNN_*.js` files — highest number `541` — plus non-numbered helpers such as `_drop-with-rescue.js`; re-counted 2026-12-03) | `ls server/migrations/*.js \| wc -l` |
 | Route files | **153** (was 150) | `ls server/routes/*.js \| wc -l` |
 | Emergent modules | **238** (was 237) | `ls server/emergent/*.js \| wc -l` |
-| Lib modules | **1097** top-level (was 1051) (`ls server/lib/*.js \| wc -l`) · **2290** recursive (was 2157) (`find server/lib -name "*.js" \| wc -l`) | — |
+| Lib modules | **1100** top-level (was 1051) (`ls server/lib/*.js \| wc -l`) · **2302** recursive (was 2157) (`find server/lib -name "*.js" \| wc -l`) | — |
 | `server/server.js` line count | **97744** (re-counted 2026-12-22) | `wc -l server/server.js` |
 | HTTP routes (server.js + routes/*.js) | **~3,435 total** (1,467 + 1,968; was ~3,371 = 1,414 + 1,957) | `grep -cE "^\\s*(app\|router)\\.(get\|post\|put\|delete\|patch\|all)\\(['\"]/" …` |
 | Unique macro domains | **558** (verifier `macroDomains`; was 547) | see "macro system" section above |

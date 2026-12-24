@@ -9,6 +9,7 @@
 // for the actual cryptography and their doc comments for the honest
 // boundary (additive-only PHE, not FHE; encryption ≠ differential privacy).
 
+import { registerCabinetActions } from "../lib/coin-cabinet.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { getCoinGecko, coingeckoJson, COINGECKO_ATTRIBUTION } from "../lib/market-feed-sources.js";
 import crypto from "node:crypto";
@@ -2476,6 +2477,9 @@ export default function registerCryptoActions(registerLensAction) {
       return { ok: true, result: { ingested, skipped, source: "coingecko-trending", dtuIds } };
     } catch (e) { return { ok: false, error: `coingecko unreachable: ${e instanceof Error ? e.message : String(e)}` }; }
   });
+
+  // The Coin Cabinet: the record the Crypto page shows (lib/coin-cabinet.js).
+  registerCabinetActions(registerLensAction);
 
   // ─────────────────────────────────────────────────────────────────
   //  Partially-homomorphic encrypted aggregation (Paillier)

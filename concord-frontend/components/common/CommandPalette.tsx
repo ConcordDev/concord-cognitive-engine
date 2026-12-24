@@ -14,6 +14,7 @@
 
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { shouldIgnoreLensHotkey } from '@/lib/a11y/editable-target';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -36,7 +37,13 @@ import { cn } from '@/lib/utils';
 import { useKeyboardOptional, type Shortcut } from '@/lib/keyboard';
 import { scoreEntry, WEAK_MATCH } from '@/lib/palette-search';
 import { buildAppDirectory, scoreApps, type AppEntry } from '@/lib/shell/app-directory';
+import { safeGetItem } from '@/lib/safe-storage';
+import { useFoundWork, type FoundWork } from '@/lib/threads';
 import { OPERATOR_PAGES, SHELF_CATEGORIES } from '@/lib/shell/shelf';
+
+const AppMark = dynamic(() => import('@/components/threads/AppMark').then((m) => m.AppMark), { ssr: false, loading: () => <span className="h-8 w-8" /> });
+/** Providers sets this once the account answers; a guest has no work to search. */
+const signedIn = () => typeof window !== 'undefined' && !!safeGetItem(window.localStorage, 'concord_entered');
 
 // ── Fuzzy matching ──────────────────────────────────────────────
 
@@ -438,16 +445,18 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
     scored.sort((a, b) => a.score - b.score);
     return scored;
   }, [query, apps, extras]);
-  // Loose letter matches are guesses: list them only when nothing — lens or
-  // action — matched on real words.
+  // Their own records, from any connected app.
+  const work = useFoundWork(query, isOpen && signedIn());
+  // Loose letter matches are guesses: list them only when nothing — lens,
+  // action or their own work — matched on real words.
   const [scoredResults, scoredActions] = useMemo(() => {
-    const anyReal = [...allScoredResults, ...allScoredActions].some((m) => m.score < WEAK_MATCH);
+    const anyReal = work.found.length > 0 || [...allScoredResults, ...allScoredActions].some((m) => m.score < WEAK_MATCH);
     if (!anyReal) return [allScoredResults, allScoredActions];
     return [
       allScoredResults.filter((m) => m.score < WEAK_MATCH),
       allScoredActions.filter((m) => m.score < WEAK_MATCH),
     ];
-  }, [allScoredResults, allScoredActions]);
+  }, [allScoredResults, allScoredActions, work.found]);
   const lensActions = useMemo(
     () => scoredActions.map((s) => s.shortcut),
     [scoredActions],
@@ -475,7 +484,8 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   // scores 0) is selected first. Ties keep lenses before actions.
   type PaletteItem =
     | { kind: 'lens'; lens: LensEntry }
-    | { kind: 'action'; shortcut: Shortcut };
+    | { kind: 'action'; shortcut: Shortcut }
+    | { kind: 'work'; work: FoundWork };
   const flatItems = useMemo<PaletteItem[]>(() => {
     const merged: { item: PaletteItem; score: number }[] = [
       ...scoredResults.map(({ lens, score }) => ({
@@ -488,8 +498,9 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
       })),
     ];
     merged.sort((a, b) => a.score - b.score);
-    return merged.map((m) => m.item);
-  }, [scoredResults, scoredActions]);
+    // Their work arrives a moment later, so it goes last and moves nothing.
+    return [...merged.map((m) => m.item), ...work.found.map((w): PaletteItem => ({ kind: 'work', work: w }))];
+  }, [scoredResults, scoredActions, work.found]);
 
   // ── Global Cmd/Ctrl+K listener ──────────────────────────────
 
@@ -551,6 +562,9 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   useEffect(() => {
     setSelectedIndex(0);
   }, [query]);
+  useEffect(() => {
+    setSelectedIndex((now) => (now < flatItems.length ? now : 0));
+  }, [flatItems.length]);
 
   // ── Navigation handler ──────────────────────────────────────
 
@@ -652,9 +666,14 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
         item.shortcut.action();
         return;
       }
+      if (item.kind === 'work') {
+        setOpen(false);
+        router.push(item.work.href);
+        return;
+      }
       navigateToLens(item.lens);
     },
-    [navigateToLens, setOpen],
+    [navigateToLens, setOpen, router],
   );
 
   // ── Keyboard navigation within palette ──────────────────────
@@ -695,7 +714,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
   // Item currently highlighted by keyboard/mouse, for the combobox.
   const selectedItem = flatItems[selectedIndex];
   const selectedItemId = selectedItem
-    ? `palette-item-${selectedItem.kind === 'lens' ? selectedItem.lens.id : selectedItem.shortcut.id}`
+    ? `palette-item-${selectedItem.kind === 'lens' ? selectedItem.lens.id : selectedItem.kind === 'work' ? selectedItem.work.ref : selectedItem.shortcut.id}`
     : undefined;
 
   // ── Render ──────────────────────────────────────────────────
@@ -744,9 +763,9 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search apps and actions"
+                  placeholder="Search apps, actions and your work"
                   className="flex-1 bg-transparent text-white text-sm placeholder:text-gray-400 outline-none"
-                  aria-label="Search apps and actions"
+                  aria-label="Search apps, actions and your work"
                   aria-activedescendant={selectedItemId}
                   role="combobox"
                   aria-expanded="true"
@@ -769,7 +788,7 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                 {flatItems.length === 0 ? (
                   <div className="px-4 py-8 text-center">
                     <p className="text-sm text-gray-400">
-                      Nothing matches &ldquo;{query}&rdquo;
+                      {work.looking ? 'Looking through your work…' : <>Nothing matches &ldquo;{query}&rdquo;</>}
                     </p>
                   </div>
                 ) : (
@@ -899,6 +918,27 @@ export function CommandPalette({ isOpen: isOpenProp, onClose }: CommandPalettePr
                     })}
                   </div>
                 )}
+                {work.found.length > 0 && (
+                  <div role="group" aria-label="Your work">
+                    <div className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400" aria-hidden="true">Your work</div>
+                    {work.found.map((w, i) => {
+                      const index = flatItems.length - work.found.length + i;
+                      return (
+                        <button key={w.ref} id={`palette-item-${w.ref}`} data-palette-item role="option" aria-selected={index === selectedIndex}
+                          className={cn('flex items-center gap-3 w-full px-4 py-2.5 text-left transition-colors', index === selectedIndex ? 'bg-neon-cyan/10 text-white' : 'text-gray-300')}
+                          onClick={() => runPaletteItem({ kind: 'work', work: w })} onMouseEnter={() => setSelectedIndex(index)}>
+                          <AppMark app={w.app} size={32} />
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-sm font-medium truncate">{w.title}</span>
+                            <span className="block text-xs text-gray-400 truncate">{[w.name, w.who, w.status].filter(Boolean).join(' · ')}</span>
+                          </span>
+                          {index === selectedIndex && <CornerDownLeft className="w-4 h-4 text-neon-cyan shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {work.failed && <p role="status" className="px-4 py-3 text-xs text-gray-400">Your work couldn’t be searched just now.</p>}
               </div>
 
               {/* Footer hints */}

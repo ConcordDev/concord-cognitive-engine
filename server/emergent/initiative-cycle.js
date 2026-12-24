@@ -5,7 +5,7 @@
 // limits, quiet hours, backoff) was fully built but only fired on a MANUAL
 // /api/initiative/trigger call — nothing clocked it. This heartbeat gives it a pulse,
 // SALIENCE-GATED: for each recently-active user it gathers a real "thought" worth
-// surfacing (an unsurfaced morning brief from the dream-cycle, or a notably-lit
+// surfacing (their own work gone out of step, an unsurfaced morning brief from the dream-cycle, or a notably-lit
 // assistant felt state) and only then asks the engine to fire. So the assistant reaches
 // out because something genuinely crossed threshold — never on a dumb timer. The
 // engine's own rate-limits / quiet-hours / backoff are the second gate.
@@ -15,6 +15,7 @@
 
 import { announceInitiative, createInitiativeEngine } from "../lib/initiative-engine.js";
 import { readChatMood } from "../lib/chat-self.js";
+import { pendingWork } from "../lib/handoff/nudge.js";
 
 const MAX_USERS_PER_PASS = 10;
 const ACTIVE_WINDOW_S = 12 * 3600; // a user who chatted in the last 12h is "active"
@@ -44,6 +45,12 @@ function recentlyActiveUsers(db) {
 // Gather the highest-salience "thought" worth surfacing for a user (the path-to-surface).
 // Returns { triggerType, salience, message, dtuId? } or null (nothing worth saying).
 function gatherSignal(db, userId) {
+  // 0. their own work: something on it stopped agreeing, or was left unfinished
+  try {
+    const work = pendingWork(db, userId, { valence: readChatMood(db, userId).valence });
+    if (work) return { triggerType: "pending_work", salience: 0.8, message: work.message, ref: work.ref, noted: work.noted };
+  } catch { /* no apps on this box */ }
+
   // 1. an unsurfaced MORNING BRIEF (the dream-cycle's compose phase actually ran)
   try {
     const brief = db.prepare(`
@@ -111,8 +118,9 @@ export function runInitiativeCycle({ db, engine, emit } = {}) {
         if (!ev || !ev.shouldFire) continue;   // the engine's rate-limit/quiet-hours/backoff
         const made = eng.createInitiative(userId, signal.triggerType, signal.message, {
           priority: ev.suggestedPriority || "normal",
-          metadata: { source: "initiative-cycle", dtuId: signal.dtuId || null },
+          metadata: { source: "initiative-cycle", dtuId: signal.dtuId || null, ...(signal.ref ? { ref: signal.ref } : {}) },
         });
+        signal.noted?.();                      // only once it has really been said
         fired++;
         announceInitiative(made, emit);
       } catch { /* per-user skip */ }

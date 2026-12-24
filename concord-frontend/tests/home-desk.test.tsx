@@ -37,8 +37,12 @@ beforeEach(() => {
   lensRun.mockReset();
   for (const key of Object.keys(replies)) delete replies[key];
   replies.today = () => ({ ok: true, result: DAY });
-  lensRun.mockImplementation(async (_d: string, action: string, input: Record<string, unknown>) =>
-    ({ data: replies[action]?.(input) ?? { ok: true, result: {} } }));
+  replies.motion = () => ({ ok: true, result: { threads: [], count: 0 } });
+  // lensRun takes either (app, action, input) or one object.
+  lensRun.mockImplementation(async (app: string | { action: string; input: Record<string, unknown> }, name: string, sent: Record<string, unknown>) => {
+    const [action, input] = typeof app === 'string' ? [name, sent] : [app.action, app.input];
+    return { data: replies[action]?.(input) ?? { ok: true, result: {} } };
+  });
   useUIStore.setState({ homeOrder: [], homeHidden: [], mutedApps: [], pinnedApps: ['conkay'], toasts: [], userRole: 'user' });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
@@ -55,6 +59,13 @@ describe('Home', () => {
     expect(screen.getByRole('link', { name: 'Deck build' })).toHaveAttribute('href', '/lenses/projects?project=prj%201');
     // Nothing used yet: no made-up suggestions, no empty boxes.
     expect(sections()).toEqual(['Today', 'Projects', 'Where to start']);
+  });
+
+  it('shows work that is still going, and leaves the section out when there is none', async () => {
+    replies.motion = () => ({ ok: true, result: { count: 1, threads: [{ ref: 'trades.job:1', title: 'Water heater', who: 'Lee', says: 'Not booked', next: 'Put it on your calendar', disagrees: false, apps: [{ ref: 'a', app: 'trades', name: 'Job' }] }] } });
+    show();
+    expect(await screen.findByRole('button', { name: /Water heater/ })).toHaveTextContent('Lee · Next: put it on your calendar');
+    expect(sections()).toEqual(['Today', 'Work in motion', 'Projects', 'Where to start']);
   });
 
   it('finishes a task in its own app and can put it back as it was', async () => {
@@ -106,8 +117,12 @@ describe('Home', () => {
     await screen.findByText('Dentist');
     expect(screen.queryByLabelText('Hide Today')).toBeNull();
     fireEvent.click(screen.getByText('Arrange Home'));
+    // Every section is out while arranging, the empty ones too, so a move is always one you can see.
+    expect(sections().slice(0, 3)).toEqual(['Today', 'Work in motion', 'Projects']);
+    expect(screen.getByText('Work that moves from one app to another will show here.')).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText('Move Today down'));
-    expect(sections()!.slice(0, 2)).toEqual(['Projects', 'Today']);
+    fireEvent.click(screen.getByLabelText('Move Today down'));
+    expect(sections().slice(0, 3)).toEqual(['Work in motion', 'Projects', 'Today']);
     fireEvent.click(screen.getByLabelText('Hide Projects'));
     expect(sections()).not.toContain('Projects');
     fireEvent.click(within(screen.getByRole('group', { name: 'Hidden sections' })).getByText('Projects'));
@@ -138,7 +153,7 @@ describe('Home', () => {
 describe('what Home works from', () => {
   const apps = buildAppDirectory(LENS_REGISTRY);
   it('puts a section added later at the end and ignores unknown ones', () => {
-    expect(homeSections(['recent', 'gone', 'today', 'recent'])).toEqual(['recent', 'today', 'projects', 'suggested', 'start']);
+    expect(homeSections(['recent', 'gone', 'today', 'recent'])).toEqual(['recent', 'today', 'threads', 'projects', 'suggested', 'start']);
   });
 
   it('gives the reason for a neighbour, and nothing at all without facts', () => {

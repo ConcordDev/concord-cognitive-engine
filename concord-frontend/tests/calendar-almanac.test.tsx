@@ -4,7 +4,8 @@
  * booking page rendering slots in the guest's zone.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render } from './render-with-queries';
 import React from 'react';
 
 const lensRunMock = vi.fn();

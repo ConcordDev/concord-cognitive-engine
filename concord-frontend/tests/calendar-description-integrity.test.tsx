@@ -13,7 +13,8 @@
  * server/domains/calendar.js's STATE store.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { render } from './render-with-queries';
 import React from 'react';
 
 vi.mock('@/hooks/useAuth', () => ({

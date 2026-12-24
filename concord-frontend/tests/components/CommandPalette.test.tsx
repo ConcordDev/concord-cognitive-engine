@@ -136,7 +136,7 @@ describe('CommandPalette', () => {
 
   it('renders search input with the lens-driven placeholder', () => {
     render(<CommandPalette {...defaultProps} />);
-    expect(screen.getByPlaceholderText('Search apps and actions')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search apps, actions and your work')).toBeInTheDocument();
   });
 
   it('renders a button for each registered lens (lens-driven)', () => {

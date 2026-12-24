@@ -225,6 +225,10 @@ export const LENS_STATE_KEYS = Object.freeze([
   "_moderation",
   // Pinned apps and the order of Home, per account.
   "hubDesks",
+  // The steps taken along each person's threads, for undo (lib/handoff/engine.js).
+  "handoffs",
+  // What each person never wants on their calendar (lib/handoff/rules.js).
+  "houseRules",
   "_settings", "_personas", "_lawEnforcement",
   "playerProfiles", "profileVisitors", "_profileVisitorSeq",
   "game", "entityGraph",
