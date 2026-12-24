@@ -1,0 +1,28 @@
+/*
+ * Engineering: The Calc Pad. The older rooms on the same green paper: white
+ * cards, graphite ink, engineer's blue for the one action.
+ */
+
+.skin-calcpad {
+  --sk-ground: transparent;
+  --sk-card: #ffffff;
+  --sk-card-2: #f1f5ec;
+  --sk-field: #ffffff;
+  --sk-rule: #a9bd9a;
+  --sk-rule-2: #7f9277;
+  --sk-text: #1d2723;
+  --sk-muted: #4f5d56;
+  --sk-accent: #1748b5;
+  --sk-on-accent: #ffffff;
+  --sk-accent-text: #1748b5;
+  --sk-good: #1f5c37;
+  --sk-warn: #7a4a00;
+  --sk-bad: #a3211b;
+  --lattice-void-rgb: 255 255 255; --lattice-deep-rgb: 255 255 255; --lattice-surface-rgb: 255 255 255; --lattice-elevated-rgb: 241 245 236;
+  --lattice-bg-rgb: 255 255 255; --lattice-base-rgb: 255 255 255; --lattice-border-rgb: 169 189 154; --lattice-edge-rgb: 169 189 154; --lattice-text-rgb: 29 39 35;
+  --sk-display: var(--cp-ui), system-ui, sans-serif;
+  --sk-ui: var(--cp-ui), system-ui, sans-serif;
+  --sk-mono: var(--cp-mono), ui-monospace, monospace;
+  --sk-heading: var(--sk-ui);
+}
+.skin-calcpad :is(.rounded-xl, .rounded-2xl) { border-radius: 8px; }

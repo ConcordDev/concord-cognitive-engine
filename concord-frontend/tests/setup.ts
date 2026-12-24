@@ -113,6 +113,7 @@ vi.mock('next/font/google', () => {
     // Mind — The Cairn (components/mind/cairn/cairnFonts.ts)
     Recursive: face('Recursive'),
     Inter_Tight: face('Inter Tight'),
+    Architects_Daughter: face('Architects Daughter'),
     IBM_Plex_Mono: face('IBM Plex Mono'),
     // Healthcare — the Medicine Cabinet (components/healthcare/cabinet/cabinetFonts.ts)
     IBM_Plex_Serif: face('IBM Plex Serif'),
