@@ -1,18 +1,19 @@
 // server/lib/sports/today.js — what's on today for the teams a viewer follows.
 import { findLeague, listSports } from "./registry.js";
 import { readBoard, readSchedule } from "./espn-client.js";
+import { addTo, localDay, onDay } from "./events.js";
+export { localDay };
 
 export function safeZone(tz) {
   try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return tz || "UTC"; } catch { return "UTC"; }
-}
-/** YYYY-MM-DD of a moment on the viewer's own calendar. */
-export function localDay(ms, tz) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
 }
 const shift = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 const RANK = { live: 0, delayed: 1, final: 2, scheduled: 3, postponed: 4, canceled: 5 };
 const byUrgency = (a, b) => RANK[a.state] - RANK[b.state] || a.start.localeCompare(b.start);
+
+/** The all-sports view shows who's leading; the full field is on the tournament's own page. */
+const trimmed = (e) => (e.kind === "leaderboard" ? { ...e, detail: { ...e.detail, players: e.detail.players.slice(0, 5), courses: [] } } : e);
 
 /** Today's games in every league, grouped, for the all-sports view. */
 export async function todayEverywhere(tzInput) {
@@ -26,9 +27,7 @@ export async function todayEverywhere(tzInput) {
       // ESPN's current day is a US day. Elsewhere the viewer's day may be on another board.
       if (sport.nav === "day" && boards[0].date !== date) boards.push(await readBoard(found, date.replaceAll("-", "")));
       const seen = new Map();
-      for (const e of boards.flatMap((b) => b.events)) {
-        if (e.state === "live" || localDay(Date.parse(e.start), tz) === date) seen.set(e.id, e);
-      }
+      for (const e of boards.flatMap((b) => b.events)) { const on = onDay(e, date, tz); if (on) addTo(seen, trimmed(on)); }
       return { sport: sport.id, league: league.id, leagueName: league.name, events: [...seen.values()].sort(byUrgency) };
     } catch {
       failed.push({ league: league.id, name: league.name, sport: sport.id });
@@ -57,14 +56,16 @@ export async function todayFor(follows, tzInput) {
       // ESPN files games under the US day, so the viewer's today can sit on
       // the board before or after. A game still running from last night counts.
       const boards = await Promise.all([-1, 0, 1].map((n) => readBoard(found, shift(date, n).replaceAll("-", ""))));
-      const playing = new Set();
+      const playing = new Set(), mine = new Map();
       for (const ev of boards.flatMap((b) => b.events)) {
-        const mine = [ev.away.id, ev.home.id].filter((id) => ids.has(id));
-        if (!mine.length) continue;
-        if (localDay(Date.parse(ev.start), tz) !== date && ev.state !== "live") continue;
-        events.set(`${code}:${ev.id}`, ev);
-        for (const id of mine) playing.add(id);
+        const on = onDay(ev, date, tz, ids);
+        if (!on) continue;
+        addTo(mine, on);
+        for (const id of [ev.away?.id, ev.home?.id]) if (ids.has(id)) playing.add(id);
       }
+      for (const ev of mine.values()) events.set(`${code}:${ev.id}`, ev);
+      // Players have no schedule of their own to look ahead in.
+      if (found.sport.follows === "player") return;
       await Promise.all([...ids].filter((id) => !playing.has(id)).map(async (teamId) => {
         const { upcoming } = await readSchedule(found, teamId);
         const event = upcoming.find((e) => Date.parse(e.start) > now);

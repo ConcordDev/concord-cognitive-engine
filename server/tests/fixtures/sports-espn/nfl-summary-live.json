@@ -1,0 +1,464 @@
+{
+ "_note": "Built by hand to ESPN's published field names, not recorded: ESPN can't be reached where these tests were written. The games and numbers are invented.",
+ "header": {
+  "id": "401770001",
+  "competitions": [
+   {
+    "id": "401770001",
+    "date": "2026-12-20T21:25Z",
+    "status": {
+     "displayClock": "8:12",
+     "period": 3,
+     "type": {
+      "name": "STATUS_IN_PROGRESS",
+      "state": "in",
+      "completed": false,
+      "description": "8:12 - 3rd",
+      "shortDetail": "8:12 - 3rd"
+     }
+    },
+    "competitors": [
+     {
+      "id": "12",
+      "homeAway": "home",
+      "score": "20",
+      "team": {
+       "id": "12",
+       "displayName": "Kansas City Chiefs",
+       "shortDisplayName": "Chiefs",
+       "name": "Chiefs",
+       "abbreviation": "KC",
+       "color": "e31837",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/kc.png"
+        }
+       ]
+      },
+      "linescores": [
+       {
+        "displayValue": "3"
+       },
+       {
+        "displayValue": "10"
+       },
+       {
+        "displayValue": "7"
+       }
+      ],
+      "record": [
+       {
+        "type": "total",
+        "summary": "10-4"
+       }
+      ],
+      "possession": false
+     },
+     {
+      "id": "2",
+      "homeAway": "away",
+      "score": "17",
+      "team": {
+       "id": "2",
+       "displayName": "Buffalo Bills",
+       "shortDisplayName": "Bills",
+       "name": "Bills",
+       "abbreviation": "BUF",
+       "color": "00338d",
+       "logos": [
+        {
+         "href": "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/buf.png"
+        }
+       ]
+      },
+      "linescores": [
+       {
+        "displayValue": "7"
+       },
+       {
+        "displayValue": "3"
+       },
+       {
+        "displayValue": "7"
+       }
+      ],
+      "record": [
+       {
+        "type": "total",
+        "summary": "11-3"
+       }
+      ],
+      "possession": true
+     }
+    ]
+   }
+  ]
+ },
+ "gameInfo": {
+  "venue": {
+   "fullName": "GEHA Field at Arrowhead Stadium",
+   "address": {
+    "city": "Kansas City"
+   }
+  },
+  "attendance": 73426
+ },
+ "pickcenter": [
+  {
+   "details": "KC -3.5"
+  }
+ ],
+ "odds": [
+  {
+   "spread": -3.5
+  }
+ ],
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "2"
+    },
+    "statistics": [
+     {
+      "name": "firstDowns",
+      "displayValue": "16"
+     },
+     {
+      "name": "totalYards",
+      "displayValue": "281"
+     },
+     {
+      "name": "thirdDownEff",
+      "displayValue": "5-9"
+     },
+     {
+      "name": "possessionTime",
+      "displayValue": "21:04"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "12"
+    },
+    "statistics": [
+     {
+      "name": "firstDowns",
+      "displayValue": "15"
+     },
+     {
+      "name": "totalYards",
+      "displayValue": "263"
+     },
+     {
+      "name": "thirdDownEff",
+      "displayValue": "4-8"
+     },
+     {
+      "name": "possessionTime",
+      "displayValue": "15:44"
+     }
+    ]
+   }
+  ],
+  "players": [
+   {
+    "team": {
+     "id": "2"
+    },
+    "statistics": [
+     {
+      "name": "passing",
+      "labels": [
+       "C/ATT",
+       "YDS",
+       "TD",
+       "INT"
+      ],
+      "athletes": [
+       {
+        "athlete": {
+         "id": "3918298",
+         "displayName": "Josh Allen",
+         "shortName": "Josh Allen"
+        },
+        "stats": [
+         "19/27",
+         "214",
+         "2",
+         "0"
+        ]
+       }
+      ],
+      "totals": [
+       "19/27",
+       "214",
+       "2",
+       "0"
+      ]
+     },
+     {
+      "name": "rushing",
+      "labels": [
+       "CAR",
+       "YDS",
+       "TD"
+      ],
+      "athletes": [
+       {
+        "athlete": {
+         "id": "4379399",
+         "displayName": "James Cook",
+         "shortName": "James Cook"
+        },
+        "stats": [
+         "12",
+         "58",
+         "0"
+        ]
+       }
+      ],
+      "totals": [
+       "16",
+       "67",
+       "0"
+      ]
+     },
+     {
+      "name": "fumbles",
+      "labels": [
+       "FUM",
+       "LOST",
+       "REC"
+      ],
+      "athletes": [],
+      "totals": []
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "12"
+    },
+    "statistics": [
+     {
+      "name": "passing",
+      "labels": [
+       "C/ATT",
+       "YDS",
+       "TD",
+       "INT"
+      ],
+      "athletes": [
+       {
+        "athlete": {
+         "id": "3139477",
+         "displayName": "Patrick Mahomes",
+         "shortName": "Patrick Mahomes"
+        },
+        "stats": [
+         "18/25",
+         "192",
+         "1",
+         "1"
+        ]
+       }
+      ],
+      "totals": [
+       "18/25",
+       "192",
+       "1",
+       "1"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "scoringPlays": [
+  {
+   "id": "s1",
+   "type": {
+    "text": "Passing Touchdown"
+   },
+   "text": "Khalil Shakir 12 Yd pass from Josh Allen (Kick)",
+   "awayScore": 7,
+   "homeScore": 0,
+   "period": {
+    "number": 1
+   },
+   "clock": {
+    "displayValue": "9:02"
+   },
+   "team": {
+    "id": "2"
+   },
+   "scoringType": {
+    "name": "touchdown",
+    "displayName": "Touchdown"
+   }
+  },
+  {
+   "id": "s2",
+   "type": {
+    "text": "Field Goal Good"
+   },
+   "text": "Harrison Butker 41 Yd Field Goal",
+   "awayScore": 7,
+   "homeScore": 3,
+   "period": {
+    "number": 1
+   },
+   "clock": {
+    "displayValue": "3:40"
+   },
+   "team": {
+    "id": "12"
+   },
+   "scoringType": {
+    "name": "field-goal",
+    "displayName": "Field Goal"
+   }
+  }
+ ],
+ "drives": {
+  "previous": [
+   {
+    "id": "d1",
+    "description": "8 plays, 75 yards, 5:58",
+    "team": {
+     "name": "Bills",
+     "abbreviation": "BUF",
+     "displayName": "Buffalo Bills"
+    },
+    "start": {
+     "text": "BUF 25"
+    },
+    "isScore": true,
+    "displayResult": "Touchdown",
+    "plays": [
+     {
+      "id": "p0",
+      "type": {
+       "text": "Rush"
+      },
+      "text": "H.Butker kicks 65 yards, Touchback.",
+      "awayScore": 0,
+      "homeScore": 0,
+      "period": {
+       "number": 1
+      },
+      "clock": {
+       "displayValue": "15:00"
+      },
+      "scoringPlay": false,
+      "start": {
+       "down": 0
+      }
+     },
+     {
+      "id": "p1",
+      "type": {
+       "text": "Rush"
+      },
+      "text": "J.Allen pass to K.Shakir for 12 yards, TOUCHDOWN.",
+      "awayScore": 7,
+      "homeScore": 0,
+      "period": {
+       "number": 1
+      },
+      "clock": {
+       "displayValue": "9:02"
+      },
+      "scoringPlay": true,
+      "start": {
+       "downDistanceText": "2nd & 7 at KC 12"
+      }
+     }
+    ]
+   },
+   {
+    "id": "d2",
+    "description": "3 plays, 4 yards, 1:50",
+    "team": {
+     "name": "Chiefs",
+     "abbreviation": "KC",
+     "displayName": "Kansas City Chiefs"
+    },
+    "start": {
+     "text": "KC 25"
+    },
+    "isScore": false,
+    "displayResult": "Punt",
+    "plays": [
+     {
+      "id": "p2",
+      "type": {
+       "text": "Rush"
+      },
+      "text": "I.Pacheco up the middle for 4 yards.",
+      "awayScore": 7,
+      "homeScore": 0,
+      "period": {
+       "number": 1
+      },
+      "clock": {
+       "displayValue": "8:55"
+      },
+      "scoringPlay": false,
+      "start": {
+       "downDistanceText": "1st & 10 at KC 25"
+      }
+     }
+    ]
+   }
+  ],
+  "current": {
+   "id": "d3",
+   "description": "5 plays, 43 yards, 2:31",
+   "team": {
+    "name": "Bills",
+    "abbreviation": "BUF",
+    "displayName": "Buffalo Bills"
+   },
+   "start": {
+    "text": "BUF 35"
+   },
+   "isScore": false,
+   "plays": [
+    {
+     "id": "p3",
+     "type": {
+      "text": "Rush"
+     },
+     "text": "J.Cook left tackle to KC 22 for 6 yards.",
+     "awayScore": 17,
+     "homeScore": 20,
+     "period": {
+      "number": 3
+     },
+     "clock": {
+      "displayValue": "8:50"
+     },
+     "scoringPlay": false,
+     "start": {
+      "downDistanceText": "2nd & 10 at KC 28"
+     },
+     "end": {
+      "down": 3,
+      "distance": 4,
+      "yardLine": 22,
+      "yardsToEndzone": 22,
+      "downDistanceText": "3rd & 4 at KC 22",
+      "shortDownDistanceText": "3rd & 4",
+      "possessionText": "KC 22",
+      "team": {
+       "id": "2"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -7,7 +7,7 @@
  * The team page has already set the colours and light, so this only lays out the player.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { BoardFrame, UpdatedAt } from '../shared/BoardFrame';
 import { Logo, teamHref } from '../shared/game-parts';
@@ -21,7 +21,8 @@ import type { World } from './world';
 
 type Person = PlayerPageData['player'];
 
-function Hero({ data, team, world, board }: { data: PlayerPageData; team: Team; world: World; board: LiveBoard<PlayerPageData> }) {
+/** `under` is the line below the name; `mark` stands in when there's no photo. */
+export function PlayerHero({ data, mark, under, place, world, board }: { data: PlayerPageData; mark: Pick<Team, 'logo'> & Partial<Pick<Team, 'abbrev' | 'color'>>; under: ReactNode; place: string; world: World; board: LiveBoard<PlayerPageData> }) {
   const p = data.player;
   const [broken, setBroken] = useState(false);
   // "Shai Gilgeous-Alexander" splits after the first name; "Gabriel" is all surname.
@@ -33,13 +34,13 @@ function Hero({ data, team, world, board }: { data: PlayerPageData; team: Team; 
     <header className="tw-hero tw-person" data-stage="right" data-voice={world.voice}>
       <div className="tw-figure" data-photo={photo ? '' : undefined} aria-hidden>
         {p.number && <span>{p.number}</span>}
-        {photo ? <img src={sized(p.photo!, 900, 654)} alt="" onError={() => setBroken(true)} /> : !p.number && <Logo side={team} size={250} />}
+        {photo ? <img src={sized(p.photo!, 900, 654)} alt="" onError={() => setBroken(true)} /> : !p.number && <Logo side={mark} size={250} />}
       </div>
       <div className="tw-names">
         <h1 style={{ ['--len' as string]: longest }}>{last && <><span className="tw-place-name">{first}</span>{' '}</>}<span className="tw-nick">{last || first}</span></h1>
         <div className="tw-under">
           <span>{[p.number && `No. ${p.number}`, p.positionName].filter(Boolean).join(', ')}</span>
-          <Link href={teamHref(team.sport, team.league, team.id)} className="tw-link">{team.name}</Link>
+          {under}
           {p.injury && <span className="sb-warn">{p.injury.status}</span>}
           <UpdatedAt at={data.fetchedAt} error={board.error} onRefresh={board.refresh} what="numbers" />
         </div>
@@ -47,8 +48,8 @@ function Hero({ data, team, world, board }: { data: PlayerPageData; team: Team; 
       {data.season && data.season.stats.length > 0 && (
         <section className="tw-deck tw-season" aria-label={data.season.name || 'This season'}>
           {data.season.name && <h2 className="sb-muted">{data.season.name.replace(/ stats$/i, '')}</h2>}
-          <dl>{data.season.stats.map((s) => (
-            <div key={s.name}><dt>{s.name}</dt><dd>{s.value}</dd>{s.rank && <dd className="tw-ranked">{s.rank.replace(/^Tied-/i, 'Tied ')} in the league</dd>}</div>
+          <dl data-long={data.season.stats.some((s) => s.value.length > 8) || undefined}>{data.season.stats.map((s) => (
+            <div key={s.name}><dt>{s.name}</dt><dd>{s.value}</dd>{s.rank && <dd className="tw-ranked">{s.rank.replace(/^Tied-/i, 'Tied ')} {place}</dd>}</div>
           ))}</dl>
         </section>
       )}
@@ -91,7 +92,7 @@ function CareerChart({ table, column }: { table: CareerTable; column: number }) 
   );
 }
 
-function Career({ tables, seasons }: { tables: CareerTable[]; seasons: boolean }) {
+export function Career({ tables, seasons }: { tables: CareerTable[]; seasons: boolean }) {
   const [open, setOpen] = useState(0);
   const [picked, setPicked] = useState<Record<string, number>>({});
   const table = tables[Math.min(open, tables.length - 1)];
@@ -150,7 +151,7 @@ function Recent({ recent, team, hasPages }: { recent: NonNullable<PlayerPageData
   );
 }
 
-function About({ p }: { p: Person }) {
+export function About({ p }: { p: Person }) {
   const facts = [
     [p.age != null && 'Age', p.age], ['Born', p.born && calendarDate(p.born)], ['From', p.from], ['Height', p.height], ['Weight', p.weight], [p.hand?.includes('/') ? 'Bats and throws' : 'Hand', p.hand],
     ['College', p.college], ['Draft', p.draft], ['Experience', p.experience], ['First season', p.debut],
@@ -159,7 +160,7 @@ function About({ p }: { p: Person }) {
   return <section className="sb-panel tw-about"><h2 className="sb-h2">About {p.name}</h2><dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>;
 }
 
-function Awards({ awards }: { awards: PlayerPageData['awards'] }) {
+export function Awards({ awards }: { awards: PlayerPageData['awards'] }) {
   const [all, setAll] = useState(false);
   if (!awards.length) return null;
   return (
@@ -176,7 +177,7 @@ export function PlayerView({ team, playerId, world, hasPages }: { team: Team; pl
     <BoardFrame<PlayerPageData> board={board} isEmpty={() => false} empty={{ title: '', why: '' }} loading="Loading player" failed="This player’s page didn’t load">
       {(d) => (
         <div key={d.player.id} className="tw">
-          <Hero data={d} team={team} world={world} board={board} />
+          <PlayerHero data={d} mark={team} under={<Link href={teamHref(team.sport, team.league, team.id)} className="tw-link">{team.name}</Link>} place="in the league" world={world} board={board} />
           {d.missing.length > 0 && <p role="status" className="sb-warn text-sm">Missing right now because ESPN didn’t answer: {d.missing.join(', ')}.</p>}
           <div className="tw-grid tw-view">
             {d.career.length > 0 && <Career tables={d.career} seasons={d.career[0].id !== 'competitions'} />}
