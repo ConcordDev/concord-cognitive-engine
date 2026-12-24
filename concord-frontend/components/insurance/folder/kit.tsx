@@ -4,6 +4,8 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { Briefcase, Car, FileQuestion, HeartPulse, Home, KeyRound, PawPrint, Plane, Shield, Umbrella, type LucideIcon } from 'lucide-react';
 import { lensRun } from '@/lib/api/client';
+import { keepFile as keepPrivateFile, FILE_TYPES as TYPES } from '@/lib/keep-file';
+export { saveFile } from '@/lib/keep-file';
 import css from './folder.module.css';
 
 export interface StoredFile { mediaId: string; name: string; mime: string | null; size: number | null }
@@ -78,31 +80,7 @@ export function Remove({ what, onYes, busy, label = 'Remove' }: { what: string; 
   return <span className={css.row}><button type="button" className={css.danger} disabled={busy} aria-label={`Yes, remove ${what}`} onClick={() => { setSure(false); onYes(); }}>Yes, remove</button><button type="button" className={css.link} onClick={() => setSure(false)}>Keep</button></span>;
 }
 
-export function saveFile(name: string, rows: (string | number | null | undefined)[][]) {
-  // A leading = + - @ would run as a formula when the file is opened in a spreadsheet.
-  const cell = (v: string | number | null | undefined) => (typeof v === 'number' ? String(v) : `"${(/^[=+\-@\t]/.test(v || '') ? `'${v}` : v || '').replace(/"/g, '""')}"`);
-  const url = URL.createObjectURL(new Blob([rows.map((r) => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
-  const a = document.createElement('a');
-  a.href = url; a.download = name; a.click();
-  URL.revokeObjectURL(url);
-}
-
-const csrf = (): Record<string, string> => { const m = document.cookie.match(/csrf_token=([^;]+)/); return m ? { 'X-CSRF-Token': decodeURIComponent(m[1]) } : {}; };
-const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-
-/** Sends a PDF or photo to the person's own private storage, then lets `keep` record it. If recording fails the file is taken back. */
-export async function keepFile(file: File, title: string, keep: (mediaId: string) => Promise<unknown>) {
-  if (!TYPES.includes(file.type)) throw new Error('Choose a PDF or a photo (JPEG, PNG, WebP or GIF).');
-  const q = new URLSearchParams({ title, filename: file.name, mediaType: file.type.startsWith('image/') ? 'image' : 'document', privacy: 'private', tier: 'regular', tags: 'insurance' });
-  let res: Response;
-  try { res = await fetch(`/api/media/upload-raw?${q}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': file.type, ...csrf() }, body: file }); }
-  catch { throw new Error('The upload was interrupted. Check your connection and try again.'); }
-  const body = (await res.json().catch(() => ({}))) as { mediaDTU?: { id?: string }; error?: string; message?: string };
-  const id = body.mediaDTU?.id;
-  if (!res.ok || !id) throw new Error(res.status === 413 ? 'That file is too large to upload.' : body.message || body.error || 'The upload failed. Try again.');
-  try { await keep(id); }
-  catch (e) { await fetch(`/api/media/${id}`, { method: 'DELETE', credentials: 'include', headers: csrf() }).catch(() => {}); throw e; }
-}
+export const keepFile = (file: File, title: string, keep: (mediaId: string) => Promise<unknown>) => keepPrivateFile(file, title, keep, 'insurance');
 
 export const docHref = (d: Doc) => (d.file ? `/api/media/${encodeURIComponent(d.file.mediaId)}/stream` : d.url || null);
 export function DocName({ d }: { d: Doc }) {

@@ -93,33 +93,31 @@ Sibling specs from earlier passes ride the sweep record.
   founder's.
 
 
-## 8. Estate Agent Window (approved 2026-12-22, Tier 2 build)
-Rooms Places · Listings · Viewings · Offers · Documents in one tab strip,
-dark bottle-green shopfront mullions, cream cards with brass clips, slate
-ink, coral sole action (Book a viewing / Confirm in Calendar). Money off:
-transactions not open, no prices surfaced (window macros strip legacy price
-fields; place-record/import never store a price), offers are recorded
-drafts with no amount and `sent:false` (external submission/outcome only as
-a user-recorded fact with source+date), Wallet payments not open.
-One recorded viewing state: requested → Calendar `events-create` confirm →
-booked with event id; confirm failure leaves the request unbooked; cancel
-recorded (Calendar event removal stays the user's, and the UI says so).
-Counts reconcile by recorded area, showing X of Y with search/filter/sort;
-stale = source/check older than a stated 30 days; freshness only from
-recorded source/check timestamps. Photos/floor plans only from recorded
-URLs, honest missing states otherwise. Documents gathered/missing name
-their listing; presence only from document records, contents unverified.
-Import dedupes by source ref/address+source and reports rejected rows.
-Honesty fixes: AVM requires a stated $/sqft basis, estimate-only/not an
-appraisal, no invented rent; pre-approval arithmetic is estimate-only with
-no lender decision, no assumed rate, no invented expiry; closing timeline
-needs a stated contract date and labels template offsets; agent rating and
-message delivery are never invented (recorded-only, delivered:false);
-dashboard unread count is null (read state untracked); search parser drops
-the school-proxy tag. Unsurfaced: valuation/comps/yield/mortgage-approval
-tools, agent messaging, neighbourhood demographics, in-world trading,
-old search/comps/desk/world panels (unmounted, do not rewire while money
-is off). Earth link opens the environment lens; address handoff is not
-wired on this base and the UI says so. Product Standard classification:
-real workspace over user records; not ready until merge/deploy plus an
-independent live second walk (desktop + true 390px).
+## 8. Estate Agent Window (approved 2026-12-22; asking price and payment calculator approved 2026-12-24)
+Server: `server/lib/estate-window.js`. Screen: `components/realestate/AgentWindow.tsx`
+and `components/realestate/window/` (one file per room, colours in `window.module.css`).
+The page's own actions; the older search, valuation, comps, desk and world panels
+stay unmounted while money is off.
+
+- **Off:** buying, paying, sending an offer. An offer is a tick list with notes. No
+  amount is kept, `sent` is always false, and "sent" or "heard back" is only a note of
+  what the person did elsewhere, with who and when. Concord contacts nobody.
+- **Listings:** a home needs only an address. Asking price is what the person typed or
+  imported; a new price goes into `priceHistory` and the card says how far it moved.
+  Photos are private uploads, checked to belong to the person. No photo shows the door number.
+- **Monthly cost:** one set of loan numbers per person (`loan-save`), run through the
+  existing mortgage calculator for every home. Nothing is assumed: property tax,
+  insurance, fees or mortgage insurance left blank are named as not counted, the figure
+  reads "From", and Compare names a lowest cost only when every home counted the same things.
+- **Compare:** up to four homes on the same loan, with what the person thought of each.
+- **Places:** an address goes to OpenStreetMap only when the person asks for a pin
+  (`place-find`, through the shared one-a-second lookup). The matched address is shown, and
+  changing the home's address drops the pin.
+- **Viewings:** planned here, put in Calendar by its own action, and taken out again when
+  cancelled. If Calendar refuses, the viewing is kept here and the page says so.
+- **Documents:** private files or links per home; deleting a home deletes its files.
+- **Left out on purpose:** school ratings and neighbourhood demographics (fair housing).
+- **Would need a paid source:** live listings, sold prices and valuations.
+- Checks: `server/tests/realestate-estate-window.test.js`,
+  `server/tests/realestate-agentwindow-honesty.test.js`,
+  `concord-frontend/tests/realestate-agentwindow.test.tsx`.

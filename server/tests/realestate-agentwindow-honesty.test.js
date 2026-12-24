@@ -18,18 +18,16 @@ const A = { actor: { userId: "u" }, userId: "u" };
 const B = { actor: { userId: "v" }, userId: "v" };
 const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
-describe("agent window — recorded places, no prices surfaced", () => {
-  it("place-record invents nothing: empty facts stay unrecorded, price stripped", () => {
-    const r = call("place-record", A, { title: "TEST Maple", address: "1 TEST Way", area: "North", price: 500000 });
+describe("agent window — recorded places", () => {
+  it("place-record invents nothing: empty facts stay unrecorded, and so does the price", () => {
+    const r = call("place-record", A, { title: "TEST Maple", address: "1 TEST Way", area: "North" });
     assert.equal(r.ok, true);
-    assert.equal(r.result.place.beds, null);
-    assert.equal(r.result.place.baths, null);
+    for (const k of ["beds", "baths", "price", "yearlyTax", "monthlyFees", "monthly", "pricePerSqft", "verdict"]) assert.equal(r.result.place[k], null, k);
     assert.equal(r.result.place.kind, "");
-    assert.equal("price" in r.result.place, false);
     assert.equal(r.result.place.sourceType, "recorded");
     assert.equal(r.result.place.viewingOpen, false);
   });
-  it("window-list strips legacy price fields and reconciles area counts", () => {
+  it("window-list reconciles area counts and shows only the asking price the person wrote down", () => {
     call("listings-add", A, { address: "legacy", price: 400000, city: "North", beds: 3 });
     call("place-record", A, { title: "TEST B", address: "2 TEST Way", area: "North", beds: 2 });
     call("place-record", A, { title: "TEST C", address: "3 TEST Way", area: "East", sourceType: "imported", sourceName: "TEST import", sourceDate: day(-40) });
@@ -37,11 +35,8 @@ describe("agent window — recorded places, no prices surfaced", () => {
     assert.equal(w.ok, true);
     assert.equal(w.result.total, 3);
     assert.equal(w.result.byArea.reduce((s, x) => s + x.count, 0), 3);
-    for (const p of w.result.places) {
-      assert.equal("price" in p, false, JSON.stringify(p));
-      assert.equal("priceHistory" in p, false);
-      assert.equal("assessedValue" in p, false);
-    }
+    assert.deepEqual(w.result.places.map((p) => p.price), [400000, null, null]);
+    for (const p of w.result.places) assert.equal("assessedValue" in p, false);
     const imported = w.result.places.find((p) => p.title === "TEST C");
     assert.equal(imported.sourceLabel, "Imported listing");
     assert.equal(imported.stale, true); // source date 40d ago, threshold stated
@@ -97,7 +92,7 @@ describe("agent window — viewings one recorded state", () => {
     // re-confirm idempotent, no second event
     const again = await call("viewing-confirm", ctxCal, { id: req.result.viewing.id });
     assert.equal(again.result.viewing.calendarEventId, "evt_test_1");
-    const cancel = call("viewing-cancel", A, { id: req.result.viewing.id });
+    const cancel = await call("viewing-cancel", A, { id: req.result.viewing.id });
     assert.equal(cancel.result.viewing.status, "cancelled");
     w = call("window-list", A, {});
     assert.equal(w.result.viewings[0].status, "cancelled");

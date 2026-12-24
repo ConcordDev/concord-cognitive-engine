@@ -1,22 +1,23 @@
 'use client';
 
+/** Real Estate: the Estate Agent Window. Buying, paying and sending offers are off; the older panels stay unmounted. */
+import { useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
-import AgentWindow from '@/components/realestate/AgentWindow';
+import { CrossLensRecentsPanel } from '@/components/lens/CrossLensRecentsPanel';
+import AgentWindow, { ROOMS, type Room } from '@/components/realestate/AgentWindow';
+import { useLensCommand } from '@/hooks/useLensCommand';
 import { useLensNav } from '@/hooks/useLensNav';
 
-/**
- * Real Estate — The Estate Agent Window (approved look 2026-12-22, Tier 2).
- * Money is off: transactions are not open, no prices are shown, offers are
- * recorded drafts only, and a viewing books only on Calendar confirmation.
- * The old search/comps/desk/world panels remain in the tree unmounted;
- * their valuation, price and in-world trading surfaces must not be
- * re-wired while money is off.
- */
+const KEY: Record<Room, string> = { listings: 'l', compare: 'c', places: 'p', viewings: 'v', offers: 'o', documents: 'd' };
+
 export default function RealEstateLensPage() {
   useLensNav('realestate');
+  const [room, setRoom] = useState<Room>('listings');
+  useLensCommand(ROOMS.map(([id, description]) => ({ id: `nav-${id}`, keys: KEY[id], description, category: 'navigation' as const, action: () => setRoom(id) })), { lensId: 'realestate' });
   return (
-    <LensShell lensId="realestate" asMain={false} disableAgentFab={true}>
-      <AgentWindow />
+    <LensShell lensId="realestate" asMain={false}>
+      <AgentWindow room={room} onRoomChange={setRoom} />
+      <CrossLensRecentsPanel lensId="realestate" hideWhenEmpty />
     </LensShell>
   );
 }
