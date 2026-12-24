@@ -2,6 +2,17 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as THREE from 'three';
 import { attachWorldRenderers } from '@/lib/world-lens/attach-world-renderers';
 
+// The creature and tree renderers start loading their real models on mount.
+// Those loads failed a few milliseconds after the last test ended, and a
+// warning logged while the worker was closing failed the whole coverage run.
+// Loading has its own tests; here every model is simply unavailable, so the
+// renderers take their real drawn-shape fallback and nothing outlives the test.
+vi.mock('@/lib/world-lens/asset-loader', async (original) => ({
+  ...(await original<typeof import('@/lib/world-lens/asset-loader')>()),
+  loadAsset: vi.fn(async () => null),
+  instanceFromCache: vi.fn(async () => null),
+}));
+
 // WS2 — the single mount point that takes the four already-tested renderer libs
 // live. This test pins the contract ConcordiaScene relies on: one update/dispose
 // handle, defensive against per-renderer throws, no network in a headless test.
