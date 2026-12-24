@@ -2453,16 +2453,17 @@ export default function registerCalendarActions(registerLensAction) {
   // from the materialization branch of reminders-due, which the
   // firedKeys guard runs exactly once per (event, occurrence,
   // offset) — re-polls can never duplicate a bell entry.
-  function notifyReminderBell(userId, note) {
+  function notifyReminderBell(userId, note, tz) {
     try {
       const STATE = globalThis._concordSTATE;
       if (!STATE || !userId) return;
+      const at = new Date(note.occurrenceStart).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", ...(isValidZoneName(tz) ? { timeZone: tz } : { timeZone: "UTC", timeZoneName: "short" }) });
       createNotification(STATE, {
         userId,
         type: "reminder",
         content: note.missed
-          ? `Missed reminder: "${note.eventTitle}" started at ${note.occurrenceStart} (its ${note.offsetMin}-minute reminder).`
-          : `Reminder: "${note.eventTitle}" starts at ${note.occurrenceStart} (${note.offsetMin} min before).`,
+          ? `Missed reminder: "${note.eventTitle}" started ${at} (its ${note.offsetMin}-minute reminder).`
+          : `Reminder: "${note.eventTitle}" starts ${at} (${note.offsetMin} min before).`,
       });
     } catch (_e) { /* best effort — never break reminders over the bell */ }
   }
@@ -2508,7 +2509,7 @@ export default function registerCalendarActions(registerLensAction) {
               snoozedUntil: null,
             };
             queue.push(note);
-            notifyReminderBell(userId, note);
+            notifyReminderBell(userId, note, e.tz || e.recurrence?.tz);
             firedKeys.add(key);
             firedNow++;
           } else if (lookAheadMin > 0 && fireAt > now && fireAt <= now + lookAheadMin * 60_000) {

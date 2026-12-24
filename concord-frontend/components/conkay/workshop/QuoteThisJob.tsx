@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { FileText, Loader2 } from 'lucide-react';
 import { tradesAct as trades } from '@/lib/trades/act';
@@ -17,7 +18,8 @@ const NEW = 'new';
 const field = 'rounded border border-[color:var(--ws-line-strong)] bg-transparent px-1.5 py-1 text-[11px] text-[color:var(--ws-text)]';
 const button = 'flex w-fit items-center gap-1.5 rounded-md border border-[color:var(--ws-arc)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-40';
 
-export function QuoteThisJob({ buildId, ready, onDrafted }: { buildId: string; ready: boolean; onDrafted?: () => void }) {
+export function QuoteThisJob({ buildId, ready }: { buildId: string; ready: boolean }) {
+  const client = useQueryClient();
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [customer, setCustomer] = useState('');
   const [name, setName] = useState('');
@@ -45,7 +47,7 @@ export function QuoteThisJob({ buildId, ready, onDrafted }: { buildId: string; r
       setCustomer(made.id);
     }
     setDrafted(await trades<Drafted>('quote-from-design', { buildId, customerId }));
-    onDrafted?.();
+    void client.invalidateQueries({ queryKey: ['thread'] }); // the design's thread has a quote on it now
   });
 
   if (drafted) {

@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Download, Loader2 } from 'lucide-react';
 import { api } from '@/lib/api/client';
-import { ThreadLine } from '@/components/threads/ThreadLine';
 import { PrintIt } from './PrintIt';
 import { QuoteThisJob } from './QuoteThisJob';
 import type { ChatArtifact } from '@/components/chat/ChatArtifacts';
@@ -45,7 +44,6 @@ const Heading = ({ children }: { children: React.ReactNode }) => <p className="m
 export function MakeIt({ buildId }: { buildId: string }) {
   const [pack, setPack] = useState<BuildMakePack | null>(null);
   const [error, setError] = useState('');
-  const [quoted, setQuoted] = useState(0);
   useEffect(() => {
     let on = true;
     void call<Reply & { pack: BuildMakePack }>(buildId, 'make').then((r) => { if (on) { setPack(r.data?.pack ?? null); setError(r.error ?? ''); } });
@@ -58,8 +56,7 @@ export function MakeIt({ buildId }: { buildId: string }) {
       {!pack.ready ? <p className="mb-2 flex gap-1.5 text-[color:var(--ws-amber)]"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />This design does not pass yet. Do not build it to carry a load.</p> : null}
       <a href={`/api/conkay/build/${encodeURIComponent(buildId)}/make.zip`} download className={`${button} w-fit`} data-testid="build-make-zip"><Download className="h-3.5 w-3.5" aria-hidden />Download everything</a>
       <p className="mt-1 text-[10.5px] text-[color:var(--ws-faint)]">Build sheet, parts list, and the print, cut and CAD files.</p>
-      <QuoteThisJob buildId={buildId} ready={pack.ready} onDrafted={() => setQuoted((n) => n + 1)} />
-      <div className="mt-2 empty:hidden"><ThreadLine on={`conkay.design:${buildId}`} min={2} stamp={String(quoted)} /></div>
+      <QuoteThisJob buildId={buildId} ready={pack.ready} />
       {pack.parts.some((p) => p.how === 'print') ? <PrintIt buildId={buildId} /> : null}
       <Heading>Parts</Heading>
       <ul className="mt-0.5 space-y-1">

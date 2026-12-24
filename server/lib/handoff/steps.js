@@ -40,6 +40,8 @@ async function addCustomer(call, name) {
   return (await call("trades", "customer-upsert", { name: String(name).trim().slice(0, 120) })).customer.id;
 }
 const HOURS = [1, 2, 3, 4, 6, 8];
+/** The day to offer for a 9 AM start: today, or tomorrow once today's has gone. */
+const nextMorning = (today, tz) => (wallAt(new Date().toISOString(), tz) >= `${today}T09:00` ? new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10) : today);
 
 /** Day, start and length for a booking, checked. */
 function bookingOf(input, job) {
@@ -139,8 +141,8 @@ export const STEPS = [
   {
     id: "book-job", from: "trades.job", app: "calendar", makes: "Booking", label: "Put it on your calendar",
     fits: (t) => LIVE(get(t, "trades.job")) && !get(t, "calendar.event"),
-    fields: (j, { today }) => [
-      { name: "date", label: "Day", type: "date", required: true, value: j.scheduledFor?.slice(0, 10) || today },
+    fields: (j, { today, tz }) => [
+      { name: "date", label: "Day", type: "date", required: true, value: j.scheduledFor?.slice(0, 10) || nextMorning(today, tz) },
       { name: "hour", label: "Start", type: "hour", required: true, value: Number(j.scheduledFor?.slice(11, 13) || 9) },
       { name: "hours", label: "How long", type: "select", value: j.estimatedHours > 0 ? j.estimatedHours : 2, options: [...new Set([...HOURS, ...(j.estimatedHours > 0 ? [j.estimatedHours] : [])])].sort((a, b) => a - b).map((h) => ({ value: h, label: h === 1 ? "1 hour" : `${h} hours` })) },
     ],
@@ -227,7 +229,7 @@ export const STEPS = [
       let taxCodeId;
       if (i.tax > 0) {
         const { taxCodes } = await call("accounting", "tax-code-list", {});
-        taxCodeId = (taxCodes.find((c) => c.rate === bookRate(i)) || (await call("accounting", "tax-code-create", { name: `Sales tax ${bookRate(i)}%`, rate: bookRate(i) })).taxCode).id;
+        taxCodeId = (taxCodes.find((c) => c.rate === bookRate(i)) || (await call("accounting", "tax-code-create", { name: "Sales tax", rate: bookRate(i) })).taxCode).id;
       }
       const issuedAt = wallAt(i.createdAt, tz).slice(0, 10);
       const { invoice } = await call("accounting", "invoice-create", {

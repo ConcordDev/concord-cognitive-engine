@@ -37,6 +37,7 @@ beforeEach(() => {
     if (action === 'customer-list') return ok({ customers: db.customers });
     if (action === 'technicians-list') return ok({ technicians: db.technicians });
     if (action === 'pricebook-list') return ok({ items: db.items });
+    if (action === 'thread') return ok({ thread: { ref: input.ref, title: 'Work', who: '', nodes: [], steps: [], others: [], disagree: [], next: null, undo: null } });
     if (action === 'quotes-send') db.quotes = [quote({ status: 'sent' })];
     if (action === 'quotes-accept') { db.quotes = [accepted]; db.jobs = [job()]; }
     if (action === 'job-update-status') db.jobs = [{ ...db.jobs[0], status: input.status }];

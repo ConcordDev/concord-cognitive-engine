@@ -92,10 +92,65 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
   .undo { margin-left: 0; min-height: 44px; }
 }
 
+/* In the bar above an app: the same line in one row. What it opens drops down below. */
+.bar { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; color: inherit; }
+.bar :focus-visible { outline: 2px solid #9ec5ff; outline-offset: 2px; border-radius: 8px; }
+.rail { position: relative; flex: 1; min-width: 0; container: rail / inline-size; }
+.stops { display: flex; align-items: center; margin: 0; padding: 0 4px; list-style: none; }
+.stops > li { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; --hue: oklch(.74 .15 var(--h)); --to: oklch(.74 .15 var(--n)); }
+.stops > li:not(:last-child)::after {
+  content: ''; flex: 1 0 20px; width: 34px; height: 2px; margin: 0 9px; border-radius: 2px; transform-origin: left;
+  background: linear-gradient(90deg, var(--hue), var(--to)); box-shadow: 0 0 9px 1px oklch(.74 .15 var(--n) / 60%);
+}
+.stops > li[data-ghost-next='true']::after { background: repeating-linear-gradient(90deg, var(--to) 0 4px, transparent 4px 8px); box-shadow: none; }
+.stops .node { display: flex; align-items: center; gap: 8px; width: auto; min-width: 0; min-height: 44px; padding: 0; background: none; border: 0; cursor: pointer; font: inherit; }
+.stops .node[aria-current] { cursor: default; }
+.stops .mark { flex: none; width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 0 12px oklch(.7 .15 var(--h) / 50%); }
+.stops .node[aria-current] .mark { outline-width: 1.5px; outline-offset: 2px; }
+.stops .ghost .mark { box-shadow: none; }
+.stops .ghost i { width: 26px; height: 26px; border-radius: 7px; border-width: 1.5px; }
+.stops .ghost svg { width: 14px; height: 14px; }
+.stops .alert { width: 15px; height: 15px; right: -6px; top: -6px; }
+.stops .says { line-height: 1.25; }
+.stops .says b, .stops .says small { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stops .says small { font-size: 11.5px; color: inherit; opacity: .68; }
+.stops .ghost .says small { display: none; }
+.whole { display: none; }
+.more { display: inline-flex; flex: none; align-items: center; gap: 6px; min-width: 36px; min-height: 36px; justify-content: center; padding: 0 8px; border: 0; border-radius: 18px; background: none; color: inherit; font-size: 12.5px; cursor: pointer; }
+.more:hover, .more[aria-expanded='true'] { background: oklch(.7 .02 260 / 18%); }
+.more svg { width: 16px; height: 16px; transition: transform .2s; }
+.more[aria-expanded='true'] svg:last-child { transform: rotate(180deg); }
+.more[data-off='true'] { background: #ffc46b26; box-shadow: inset 0 0 0 1px #ffc46b66; }
+.more[data-off='true'] svg:first-child { color: #ffb23e; }
+.hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.drop { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; width: 100%; min-width: 340px; max-width: 760px; max-height: calc(100dvh - 130px); overflow: auto; box-shadow: inset 0 0 0 1px var(--edge), 0 18px 50px #000000a6; }
+.drop > .line { display: none; }
+.drop > .line + * { margin-top: 0 !important; }
+/* less room: only the record on screen and the next step keep their words */
+@container rail (max-width: 860px) { .stops > li:nth-child(n):has(~ li:nth-child(5)) .node:not([aria-current]) .says, .stops > li:nth-child(n+5):not(.ghost) .node:not([aria-current]) .says { display: none; } }
+@container rail (max-width: 560px) { .stops .node:not([aria-current]) .says { display: none; } .stops .ghost .node .says { display: block; } }
+@media (max-width: 767px) {
+  /* a phone has room for the marks alone, newest first; a tap opens the whole line */
+  .bar { position: static; }
+  .rail { overflow: hidden; }
+  .stops { justify-content: flex-end; padding: 0 8px 0 0; }
+  .stops > li { flex: none; }
+  .stops .says, .stops .ghost .node .says { display: none; }
+  .stops > li:not(:last-child)::after { flex: none; width: 9px; margin: 0 3px; }
+  .whole { display: block; position: absolute; inset: 0; width: 100%; background: none; border: 0; cursor: pointer; }
+  .more { min-height: 44px; padding: 0 2px; min-width: 28px; }
+  .more span { display: none; }
+  .drop { left: 8px; right: 8px; width: auto; min-width: 0; }
+  .drop > .line { display: flex; }
+  .drop > .line + * { margin-top: 12px !important; }
+}
+
 /* a step that has really happened draws its line in, then its mark arrives */
 @media (prefers-reduced-motion: no-preference) {
   :global(html:not([data-reduced-motion='true'])) .line > li:has(+ li[data-fresh='true'])::before,
   :global(html:not([data-reduced-motion='true'])) .line > li:has(+ li[data-fresh='true'])::after { animation: draw .55s cubic-bezier(.6,0,.2,1) both; }
+  :global(html:not([data-reduced-motion='true'])) .stops > li:has(+ li[data-fresh='true'])::after { --across: 0; --down: 1; animation: draw .55s cubic-bezier(.6,0,.2,1) both; }
+  :global(html:not([data-reduced-motion='true'])) .stops > li[data-fresh='true'] .node { animation: arrive .5s .4s cubic-bezier(.3,1.5,.5,1) both; }
   :global(html:not([data-reduced-motion='true'])) .line > li[data-fresh='true'] .mark { animation: arrive .5s .4s cubic-bezier(.3,1.5,.5,1) both; }
   :global(html:not([data-reduced-motion='true'])) .line > li[data-fresh='true'] .says { animation: appear .4s .6s both; }
 }

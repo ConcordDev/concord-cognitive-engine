@@ -3,12 +3,15 @@
 /**
  * One piece of work, followed across the apps it passes through: every record
  * on it, where two of them stop agreeing, the one next step, and the way back.
- * It looks the same in every app, because it belongs to all of them.
+ * It belongs to every app, so it lives in the bar above all of them (the slot
+ * in app/lenses/layout.tsx) and what a step will do drops down from there.
+ * Where that bar is covered or missing, `inline` draws the whole thing in place.
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { Plus, TriangleAlert, Undo2 } from 'lucide-react';
+import { ChevronDown, Plus, TriangleAlert, Undo2 } from 'lucide-react';
 import { threadAct, useThread, type Taken, type Thread, type ThreadStep } from '@/lib/threads';
 import { AppMark, hueOf } from './AppMark';
 import { StepSheet } from './StepSheet';
@@ -25,18 +28,36 @@ interface Props {
   stamp?: string;
   /** Called after a step or an undo, so the app can read its records again. */
   onChange?: () => void;
+  /** Draw it here, not in the bar: in a dialog that covers the bar, or on Home. */
+  inline?: boolean;
 }
 
-export function ThreadLine({ on, within, min = 1, stamp, onChange }: Props) {
+export const THREAD_SLOT = 'thread-slot';
+const never = () => () => {};
+const slotNow = () => document.getElementById(THREAD_SLOT);
+
+export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Props) {
+  const found = useSyncExternalStore(never, slotNow, () => null), slot = inline ? null : found;
   const { data: thread, isError, refetch, settle } = useThread(on, stamp);
   const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const [fresh, setFresh] = useState<string[]>([]);
+  const [looking, setLooking] = useState(false);
+  const bar = useRef<HTMLElement>(null), more = useRef<HTMLButtonElement>(null);
+  const down = !!slot && (looking || !!open || !!note);
+
+  // In the bar, a press anywhere else puts the drop-down away.
+  useEffect(() => {
+    if (!down) return;
+    const press = (e: PointerEvent) => { if (!bar.current?.contains(e.target as Node)) { setLooking(false); setOpen(null); setNote(null); } };
+    document.addEventListener('pointerdown', press);
+    return () => document.removeEventListener('pointerdown', press);
+  }, [down]);
 
   if (!on) return null;
   if (!thread) {
-    if (min > 1) return null;
+    if (min > 1 || slot) return null;
     return isError
       ? <section className={css.thread} aria-label="Thread"><p className={css.note} role="alert">This job’s thread didn’t load. <button type="button" onClick={() => void refetch()}>Try again</button></p></section>
       : <section className={css.thread} aria-label="Thread" aria-busy="true"><div className={css.waiting} role="status" aria-label="Loading the thread"><i /><i /><i /></div></section>;
@@ -68,37 +89,39 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange }: Props) {
   const rest = steps.filter((s) => s !== next && !settles.has(s.id));
   const sheet = steps.find((s) => s.id === open);
   const pick = (id: string) => { setNote(null); setOpen(open === id ? null : id); };
+  const away = () => { setLooking(false); setOpen(null); setNote(null); more.current?.focus(); };
   const warnings = [...new Set(thread.nodes.map((n) => n.warning).filter(Boolean))];
   const hues = [...thread.nodes.map((n) => hueOf(n.app)), ...(next ? [hueOf(next.app)] : [])];
 
-  return (
-    <section className={css.thread} aria-label={`Thread: ${thread.title}`} data-testid="thread-line">
-      <ol className={css.line}>
-        {thread.nodes.map((n, i) => {
-          const off = thread.disagree.some((d) => d.between.at(-1) === n.ref), here = n.ref === on;
-          const body = (
-            <>
-              <span className={css.mark}><AppMark app={n.app} />{off && <TriangleAlert className={css.alert} aria-label="Out of step" />}</span>
-              <span className={css.says}><b>{n.name}</b><small>{n.status}</small></span>
-            </>
-          );
-          return (
-            <li key={n.ref} data-state={n.state} data-off={off} data-fresh={fresh.includes(n.ref)} data-ghost-next={!!next && i === thread.nodes.length - 1}
-              style={{ '--h': hues[i], '--n': hues[i + 1] ?? hues[i] } as React.CSSProperties}>
-              {here ? <span className={css.node} aria-current="true">{body}</span> : <Link className={css.node} href={n.href} prefetch={false} title={n.title}>{body}</Link>}
-            </li>
-          );
-        })}
-        {next && (
-          <li key="next" className={css.ghost} style={{ '--h': hueOf(next.app) } as React.CSSProperties}>
-            <button type="button" className={css.node} aria-expanded={open === next.id} onClick={() => pick(next.id)} disabled={busy}>
-              <span className={css.mark}><i><Plus aria-hidden /></i></span>
-              <span className={css.says}><b>{next.label}</b>{next.why && <small>{next.why}</small>}</span>
-            </button>
+  const line = (kind: string) => (
+    <ol className={kind}>
+      {thread.nodes.map((n, i) => {
+        const off = thread.disagree.some((d) => d.between.at(-1) === n.ref), here = n.ref === on;
+        const body = (
+          <>
+            <span className={css.mark}><AppMark app={n.app} />{off && <TriangleAlert className={css.alert} aria-label="Out of step" />}</span>
+            <span className={css.says}><b>{n.name}</b><small>{n.status}</small></span>
+          </>
+        );
+        return (
+          <li key={n.ref} data-state={n.state} data-off={off} data-fresh={fresh.includes(n.ref)} data-ghost-next={!!next && i === thread.nodes.length - 1}
+            style={{ '--h': hues[i], '--n': hues[i + 1] ?? hues[i] } as React.CSSProperties}>
+            {here ? <span className={css.node} aria-current="true">{body}</span> : <Link className={css.node} href={n.href} prefetch={false} title={n.title}>{body}</Link>}
           </li>
-        )}
-      </ol>
-
+        );
+      })}
+      {next && (
+        <li key="next" className={css.ghost} style={{ '--h': hueOf(next.app) } as React.CSSProperties}>
+          <button type="button" className={css.node} aria-expanded={open === next.id} onClick={() => pick(next.id)} disabled={busy}>
+            <span className={css.mark}><i><Plus aria-hidden /></i></span>
+            <span className={css.says}><b>{next.label}</b>{next.why && <small>{next.why}</small>}</span>
+          </button>
+        </li>
+      )}
+    </ol>
+  );
+  const below = (
+    <>
       {thread.disagree.map((d) => (
         <div key={d.id} className={css.off}>
           <p><TriangleAlert aria-hidden />{d.says}</p>
@@ -121,6 +144,25 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange }: Props) {
           )}
         </div>
       )}
-    </section>
+    </>
   );
+  const label = `Thread: ${thread.title}`;
+
+  if (!slot) return <section className={css.thread} aria-label={label} data-testid="thread-line">{line(css.line)}{below}</section>;
+
+  const off = thread.disagree.length > 0 || warnings.length > 0;
+  if (thread.nodes.length < 2 && !next && !rest.length && !thread.undo && !off) return null;
+  return createPortal(
+    <section ref={bar} className={css.bar} aria-label={label} data-testid="thread-line"
+      onKeyDown={(e) => { if (down && e.key === 'Escape') { e.stopPropagation(); away(); } }}>
+      <div className={css.rail}>
+        {line(css.stops)}
+        <button type="button" className={css.whole} aria-expanded={down} onClick={() => (down ? away() : setLooking(true))} aria-label={`${label}. ${next ? `Next: ${next.label}` : thread.nodes.at(-1)!.status}`} />
+      </div>
+      <button ref={more} type="button" className={css.more} data-off={off} aria-expanded={down} onClick={() => (down ? away() : setLooking(true))}>
+        {off ? <><TriangleAlert aria-hidden /><span>{thread.disagree.length ? 'Out of step' : 'Not checked'}</span></> : <span className={css.hush}>More on this work</span>}
+        <ChevronDown aria-hidden />
+      </button>
+      {down && <div className={`${css.thread} ${css.drop}`}>{line(css.line)}{below}</div>}
+    </section>, slot);
 }

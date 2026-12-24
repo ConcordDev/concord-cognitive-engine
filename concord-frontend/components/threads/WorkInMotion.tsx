@@ -16,7 +16,7 @@ export function useWorkInMotion() {
 
 export function WorkInMotion({ read }: { read: ReturnType<typeof useWorkInMotion> }) {
   const [open, setOpen] = useState<string | null>(null);
-  if (!read.data) return <p className={css.quiet}>{read.isError ? <>Your work didn’t load. <button type="button" onClick={() => void read.refetch()}>Try again</button></> : 'Quotes and jobs you have going will show here.'}</p>;
+  if (!read.data?.count) return <p className={css.quiet}>{read.isError ? <>Your work didn’t load. <button type="button" onClick={() => void read.refetch()}>Try again</button></> : 'Quotes and jobs you have going will show here.'}</p>;
   const { threads, count } = read.data;
   return (
     <>
@@ -30,7 +30,7 @@ export function WorkInMotion({ read }: { read: ReturnType<typeof useWorkInMotion
               </span>
               <ChevronDown aria-hidden />
             </button>
-            {open === t.ref && <ThreadLine on={t.ref} />}
+            {open === t.ref && <ThreadLine on={t.ref} inline />}
           </li>
         ))}
       </ul>
