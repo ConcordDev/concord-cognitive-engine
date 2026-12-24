@@ -30,7 +30,7 @@ export function WorkInMotion({ read }: { read: ReturnType<typeof useWorkInMotion
               </span>
               <ChevronDown aria-hidden />
             </button>
-            {open === t.ref && <ThreadLine on={t.ref} inline />}
+            {open === t.ref && <ThreadLine on={t.ref} inline="full" />}
           </li>
         ))}
       </ul>

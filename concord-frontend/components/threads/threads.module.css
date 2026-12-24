@@ -126,17 +126,21 @@ a.node:hover b, button.node:hover b { text-decoration: underline; text-underline
 .drop { position: absolute; z-index: 1; top: calc(100% + 4px); left: 0; width: 100%; min-width: 340px; max-width: 760px; max-height: calc(100dvh - 130px); overflow: auto; box-shadow: inset 0 0 0 1px var(--edge), 0 18px 50px #000000a6; }
 .drop > .line { display: none; }
 .drop > .line + * { margin-top: 0 !important; }
+/* the same strip inside a dialog, opening in place */
+.strip { flex-wrap: wrap; padding: 2px 6px 2px 12px; border-radius: 14px; background: #0c1019; color: #eef1f6; box-shadow: inset 0 0 0 1px #ffffff1f; }
+.strip .drop { position: static; flex: 1 0 100%; min-width: 0; max-width: none; max-height: none; padding: 6px 0 10px; border-radius: 0; background: none; box-shadow: none; }
 /* less room: only the record on screen and the next step keep their words */
 @container rail (max-width: 860px) { .stops > li:nth-child(n):has(~ li:nth-child(5)) .node:not([aria-current]) .says, .stops > li:nth-child(n+5):not(.ghost) .node:not([aria-current]) .says { display: none; } }
 @container rail (max-width: 560px) { .stops .node:not([aria-current]) .says { display: none; } .stops .ghost .node .says { display: block; } }
 @media (max-width: 767px) {
   /* a phone has room for the marks alone, newest first; a tap opens the whole line */
-  .bar { position: static; }
+  .bar:not(.strip) { position: static; }
   .rail { overflow: hidden; }
   .stops { justify-content: flex-end; padding: 0 8px 0 0; }
+  .strip .stops { justify-content: flex-start; }
   .stops > li { flex: none; }
   .stops .says, .stops .ghost .node .says { display: none; }
-  .stops > li:not(:last-child)::after { flex: none; width: 9px; margin: 0 3px; }
+  .stops > li:not(:last-child)::after { flex: none; width: 10px; margin: 0 4px; }
   .whole { display: block; position: absolute; inset: 0; width: 100%; background: none; border: 0; cursor: pointer; }
   .more { min-height: 44px; padding: 0 2px; min-width: 28px; }
   .more span { display: none; }

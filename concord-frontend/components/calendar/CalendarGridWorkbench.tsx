@@ -2608,7 +2608,7 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
                 )}
               </div>
               <div className="mt-6 empty:hidden">
-                <ThreadLine on={`calendar.event:${selectedEvent.id}`} min={2} inline stamp={selectedEvent.startDate.toISOString()} onChange={() => { threadMoved.current = true; void fetchData(); }} />
+                <ThreadLine on={`calendar.event:${selectedEvent.id}`} min={2} inline="strip" stamp={selectedEvent.startDate.toISOString()} onChange={() => { threadMoved.current = true; void fetchData(); }} />
               </div>
               </div>
               {selectedEvent.accessRole !== 'viewer' && (

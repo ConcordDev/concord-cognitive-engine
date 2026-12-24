@@ -5,7 +5,7 @@
  * on it, where two of them stop agreeing, the one next step, and the way back.
  * It belongs to every app, so it lives in the bar above all of them (the slot
  * in app/lenses/layout.tsx) and what a step will do drops down from there.
- * Where that bar is covered or missing, `inline` draws the whole thing in place.
+ * Where that bar is covered or missing, `inline` draws it in place.
  */
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -28,8 +28,8 @@ interface Props {
   stamp?: string;
   /** Called after a step or an undo, so the app can read its records again. */
   onChange?: () => void;
-  /** Draw it here, not in the bar: in a dialog that covers the bar, or on Home. */
-  inline?: boolean;
+  /** Draw it here instead of in the bar: as a slim strip in a dialog that covers the bar, or in full on Home. */
+  inline?: 'strip' | 'full';
 }
 
 export const THREAD_SLOT = 'thread-slot';
@@ -45,19 +45,19 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
   const [fresh, setFresh] = useState<string[]>([]);
   const [looking, setLooking] = useState(false);
   const bar = useRef<HTMLElement>(null), more = useRef<HTMLButtonElement>(null);
-  const down = !!slot && (looking || !!open || !!note);
+  const slim = !!slot || inline === 'strip', down = slim && (looking || !!open || !!note);
 
   // In the bar, a press anywhere else puts the drop-down away.
   useEffect(() => {
-    if (!down) return;
+    if (!down || !slot) return;
     const press = (e: PointerEvent) => { if (!bar.current?.contains(e.target as Node)) { setLooking(false); setOpen(null); setNote(null); } };
     document.addEventListener('pointerdown', press);
     return () => document.removeEventListener('pointerdown', press);
-  }, [down]);
+  }, [down, slot]);
 
   if (!on) return null;
   if (!thread) {
-    if (min > 1 || slot) return null;
+    if (min > 1 || slim) return null;
     return isError
       ? <section className={css.thread} aria-label="Thread"><p className={css.note} role="alert">This job’s thread didn’t load. <button type="button" onClick={() => void refetch()}>Try again</button></p></section>
       : <section className={css.thread} aria-label="Thread" aria-busy="true"><div className={css.waiting} role="status" aria-label="Loading the thread"><i /><i /><i /></div></section>;
@@ -93,13 +93,13 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
   const warnings = [...new Set(thread.nodes.map((n) => n.warning).filter(Boolean))];
   const hues = [...thread.nodes.map((n) => hueOf(n.app)), ...(next ? [hueOf(next.app)] : [])];
 
-  const line = (kind: string) => (
+  const line = (kind: string, size = 40) => (
     <ol className={kind}>
       {thread.nodes.map((n, i) => {
         const off = thread.disagree.some((d) => d.between.at(-1) === n.ref), here = n.ref === on;
         const body = (
           <>
-            <span className={css.mark}><AppMark app={n.app} />{off && <TriangleAlert className={css.alert} aria-label="Out of step" />}</span>
+            <span className={css.mark}><AppMark app={n.app} size={size} />{off && <TriangleAlert className={css.alert} aria-label="Out of step" />}</span>
             <span className={css.says}><b>{n.name}</b><small>{n.status}</small></span>
           </>
         );
@@ -148,15 +148,15 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
   );
   const label = `Thread: ${thread.title}`;
 
-  if (!slot) return <section className={css.thread} aria-label={label} data-testid="thread-line">{line(css.line)}{below}</section>;
+  if (!slim) return <section className={css.thread} aria-label={label} data-testid="thread-line">{line(css.line)}{below}</section>;
 
   const off = thread.disagree.length > 0 || warnings.length > 0;
   if (thread.nodes.length < 2 && !next && !rest.length && !thread.undo && !off) return null;
-  return createPortal(
-    <section ref={bar} className={css.bar} aria-label={label} data-testid="thread-line"
+  const strip = (
+    <section ref={bar} className={slot ? css.bar : `${css.bar} ${css.strip}`} aria-label={label} data-testid="thread-line"
       onKeyDown={(e) => { if (down && e.key === 'Escape') { e.stopPropagation(); away(); } }}>
       <div className={css.rail}>
-        {line(css.stops)}
+        {line(css.stops, 26)}
         <button type="button" className={css.whole} aria-expanded={down} onClick={() => (down ? away() : setLooking(true))} aria-label={`${label}. ${next ? `Next: ${next.label}` : thread.nodes.at(-1)!.status}`} />
       </div>
       <button ref={more} type="button" className={css.more} data-off={off} aria-expanded={down} onClick={() => (down ? away() : setLooking(true))}>
@@ -164,5 +164,7 @@ export function ThreadLine({ on, within, min = 1, stamp, onChange, inline }: Pro
         <ChevronDown aria-hidden />
       </button>
       {down && <div className={`${css.thread} ${css.drop}`}>{line(css.line)}{below}</div>}
-    </section>, slot);
+    </section>
+  );
+  return slot ? createPortal(strip, slot) : strip;
 }
