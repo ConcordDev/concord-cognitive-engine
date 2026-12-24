@@ -6,6 +6,7 @@
 // Google Calendar via the SSRF-guarded connector client (honoring the account's
 // pull/push/two-way direction). The legacy ICS pull (`accounts-sync`) stays.
 
+import { sourceOf } from "../lib/handoff/source.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { registerLensExportProvider } from "../lib/lens-export.js";
 import { writeGoogleCalendarEvent, readGoogleCalendarEvents } from "../lib/connector-client.js";
@@ -927,6 +928,7 @@ export default function registerCalendarActions(registerLensAction) {
       attendees: Array.isArray(params.attendees) ? params.attendees.map(String) : [],
       conferenceLink: String(params.conferenceLink || ""),
       createdAt: isoCal(),
+      ...sourceOf(params.source),
     };
     seq.evt++;
     if (targetOwnerId !== userId) event.createdBy = userId;
