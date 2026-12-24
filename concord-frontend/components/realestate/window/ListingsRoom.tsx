@@ -6,7 +6,7 @@ import { Plus, Search } from 'lucide-react';
 import { readCsv, saveFile } from '@/lib/keep-file';
 import HomeForm from './HomeForm';
 import HomeSheet from './HomeSheet';
-import { Card, facts, Field, Front, many, nameOf, run, VERDICT, type Home, type RoomProps } from './kit';
+import { Card, facts, Field, Front, many, nameOf, run, Sash, VERDICT, type Home, type RoomProps } from './kit';
 import css from './window.module.css';
 
 /** Column names people's spreadsheets use, and what each means here. */
@@ -81,7 +81,8 @@ export default function ListingsRoom(p: RoomProps & { reload: () => Promise<void
                   <span>{facts(h) || h.area || h.address}</span>
                   <small>{h.monthly ? `${h.monthly.notCounted.length ? 'From ' : ''}${money(Math.round(h.monthly.total))} a month` : h.area}</small>
                 </span>
-                {h.verdict && <em>{VERDICT[h.verdict]}</em>}
+                <Sash verdict={h.verdict} />
+                <i className={css.lamp} aria-hidden />
               </button>
             </li>
           ))}
