@@ -35,6 +35,10 @@ vi.mock('next/font/google', () => {
     Source_Serif_4: face('Source Serif 4'),
     Instrument_Serif: face('Instrument Serif'),
     Montserrat: face('Montserrat'),
+    // Accounting — the Day Book (components/accounting/book/fonts.ts)
+    Commissioner: face('Commissioner'),
+    Inconsolata: face('Inconsolata'),
+    Zilla_Slab: face('Zilla Slab'),
     // Film Studios — the Production Office (components/film-studios/office/officeFonts.ts)
     Oswald: face('Oswald'),
     Manrope: face('Manrope'),

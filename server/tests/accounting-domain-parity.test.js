@@ -922,8 +922,8 @@ describe("accounting — [M] live bank feed aggregator", () => {
 });
 
 describe("accounting — [M] multi-currency + FX revaluation", () => {
-  it("defaults to USD base and sets a new base", () => {
-    assert.equal(call("currency-list", ctxA).result.base, "USD");
+  it("currency base is unset until the user states it (Day Book honesty: no assumed USD), then sets", () => {
+    assert.equal(call("currency-list", ctxA).result.base, null);
     const r = call("currency-set-base", ctxA, { base: "eur" });
     assert.equal(r.ok, true);
     assert.equal(r.result.base, "EUR");
@@ -943,6 +943,7 @@ describe("accounting — [M] multi-currency + FX revaluation", () => {
       assert.match(String(url), /open\.er-api\.com/);
       return { ok: true, json: async () => ({ rates: { EUR: 0.92, GBP: 0.79 }, time_last_update_utc: "x" }) };
     };
+    call("currency-set-base", ctxA, { base: "USD" }); // user-stated; no assumed default (Day Book)
     const r = await callAsync("currency-refresh-rates", ctxA, { symbols: ["EUR", "GBP"] });
     assert.equal(r.ok, true);
     assert.equal(r.result.updated, 2);
@@ -955,6 +956,7 @@ describe("accounting — [M] multi-currency + FX revaluation", () => {
     // stale rate from a prior test in the same process.
     (await import("../lib/market-feed-sources.js")).clearMarketCaches();
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ rates: { EUR: 1.0 } }) });
+    call("currency-set-base", ctxA, { base: "USD" });
     await callAsync("currency-refresh-rates", ctxA, { symbols: ["EUR"] });
     // 920 EUR booked at 0.92 → $1000 book; current 1.0 → $920 → $80 loss.
     const r = call("fx-revaluation", ctxA, {
@@ -967,6 +969,7 @@ describe("accounting — [M] multi-currency + FX revaluation", () => {
   });
 
   it("revaluation errors when no current rate is known", () => {
+    call("currency-set-base", ctxB, { base: "USD" });
     const r = call("fx-revaluation", ctxB, {
       positions: [{ currency: "JPY", foreignBalance: 1000, bookedRate: 150 }],
     });

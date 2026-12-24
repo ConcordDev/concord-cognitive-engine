@@ -101,7 +101,12 @@ test("Frankfurter key sorts/validates symbols; ttl 1 h, stale up to 2 d", async 
 });
 
 test("accounting.currency-refresh-rates: two users share one ER-API call and the result carries the attribution", async () => {
-  const refresh = (await domain("accounting")).get("accounting.currency-refresh-rates");
+  const accounting = await domain("accounting");
+  const refresh = accounting.get("accounting.currency-refresh-rates");
+  const guess = await refresh({ userId: "user_a" }, null, {});
+  assert.equal(guess.ok, false, "a book with no currency is asked for one, never assumed to be in dollars");
+  assert.equal(calls.length, 0);
+  for (const userId of ["user_a", "user_b"]) assert.equal((await accounting.get("accounting.currency-set-base")({ userId }, null, { base: "USD" })).ok, true);
   const a = await refresh({ userId: "user_a" }, null, { symbols: ["EUR", "GBP"] });
   const b = await refresh({ userId: "user_b" }, null, {});
   assert.equal(a.ok, true);
@@ -116,7 +121,9 @@ test("accounting.currency-refresh-rates: two users share one ER-API call and the
 });
 
 test("accounting.currency-refresh-rates: outage is honest (unavailable + reason), never invented rates", async () => {
-  const refresh = (await domain("accounting")).get("accounting.currency-refresh-rates");
+  const accounting = await domain("accounting");
+  const refresh = accounting.get("accounting.currency-refresh-rates");
+  await accounting.get("accounting.currency-set-base")({ userId: "user_a" }, null, { base: "USD" });
   route = () => res({}, 500);
   const r = await refresh({ userId: "user_a" }, null, {});
   assert.equal(r.ok, false);
