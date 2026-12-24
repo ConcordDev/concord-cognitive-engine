@@ -24,8 +24,8 @@ interface Breakdown {
   byCategory: Array<{ category: string; tonnes: number }>;
   byMonth: Array<{ month: string; scope1: number; scope2: number; scope3: number; total: number }>;
   activityCount: number;
-  verifiedTonnes: number;
-  verifiedPct: number;
+  selfReviewedTonnes: number;
+  selfReviewedPct: number;
 }
 
 interface TrendRow {
@@ -157,7 +157,7 @@ export function CarbonFootprintDashboard() {
               </div>
               <div className="mt-1 flex items-center gap-1 text-[9px] text-emerald-400/80">
                 <ShieldCheck className="w-3 h-3" />
-                {breakdown!.verifiedPct}% verified ({breakdown!.verifiedTonnes.toFixed(1)} t)
+                {breakdown!.selfReviewedPct}% self-reviewed by you ({breakdown!.selfReviewedTonnes.toFixed(1)} t) — self-review, not verification
               </div>
             </div>
           </div>

@@ -211,7 +211,7 @@ describe("environment.emission-factors-* (real EPA factors)", () => {
     const r = call("emission-factors-lookup", ctxA, { key: "diesel_gallon" });
     assert.equal(r.ok, true);
     assert.equal(r.result.scope, 1);
-    assert.equal(r.result.co2e, 10.21);
+    assert.equal(r.result.co2e, 10.243);
     assert.match(r.result.source, /EPA/);
   });
   it("rejects unknown factor key", () => {
@@ -224,9 +224,9 @@ describe("environment.activities-* (Scope 1/2/3 ledger)", () => {
     const r = call("activities-log", ctxA, { factorKey: "diesel_gallon", amount: 100, date: "2026-05-01", facility: "HQ" });
     assert.equal(r.ok, true);
     assert.equal(r.result.activity.scope, 1);
-    // 100 gal × 10.21 kg/gal = 1021 kg = 1.021 tonnes
-    assert.ok(Math.abs(r.result.activity.co2eKg - 1021) < 0.1);
-    assert.ok(Math.abs(r.result.activity.co2eTonnes - 1.02) < 0.01);
+    // 100 gal × 10.243 kg/gal = 1024.3 kg = 1.0243 tonnes
+    assert.ok(Math.abs(r.result.activity.co2eKg - 1024.3) < 0.01);
+    assert.ok(Math.abs(r.result.activity.co2eTonnes - 1.0243) < 0.00001);
   });
   it("filters by scope and year", () => {
     call("activities-log", ctxA, { factorKey: "diesel_gallon", amount: 50, date: "2026-01-01" });
@@ -267,11 +267,18 @@ describe("environment.targets-* (SBTi-shape)", () => {
     assert.equal(r.result.target.targetCo2eTonnes, 500);
     assert.equal(r.result.target.framework, "sbti_1.5c");
   });
-  it("progress reports on-track / off-track relative to expected pace", () => {
+  it("progress states like-for-like periods; no verdict without base-year data", () => {
+    // Updated 2026-12-23 (Carbon Ice Core): the old handler compared a
+    // partial current year against a user-entered full-year baseline
+    // and always produced an on-track verdict. Now the comparison is
+    // same-dates vs same-dates from logged activities, and onTrack is
+    // null when there is no like-for-like base-period data.
     const t = call("targets-create", ctxA, { name: "T", baseYear: 2020, targetYear: 2030, baseCo2eTonnes: 1000, reductionPct: 50, scopes: [1] });
     const r = call("targets-progress", ctxA, { id: t.result.target.id });
     assert.equal(r.ok, true);
-    assert.ok(typeof r.result.onTrack === "boolean");
+    assert.equal(r.result.onTrack, null);
+    assert.equal(r.result.comparison.likeForLike, false);
+    assert.match(r.result.comparison.currentPeriod, /year to date/);
     assert.ok(typeof r.result.gapToTarget === "number");
   });
 });
@@ -291,8 +298,8 @@ describe("environment.recs-* (renewable energy certificates)", () => {
     const p = call("recs-purchase", ctxA, { mwh: 500, tech: "solar", registry: "WREGIS", vintage: "2026", pricePerMwhUsd: 3.5 });
     assert.equal(p.ok, true);
     assert.equal(p.result.rec.certificateNumber, "");
-    assert.equal(p.result.rec.verified, false);
-    const r = call("recs-retire", ctxA, { id: p.result.rec.id, reason: "Scope 2 market-based reduction" });
+    assert.equal(p.result.rec.checkedByConcord, false); // record-only, not checked (was: verified:false)
+    const r = call("recs-retire", ctxA, { id: p.result.rec.id, reason: "voluntary retirement recorded by user" }); // no market-based Scope 2 claim
     assert.equal(r.result.rec.status, "retired");
   });
   it("rejects double-retirement", () => {
@@ -307,7 +314,7 @@ describe("environment.offsets-* (carbon offsets)", () => {
     const p = call("offsets-purchase", ctxA, { tonnes: 100, project: "Brazil REDD+ Acre", kind: "forestry_redd", registry: "Verra_VCS", vintage: "2024", pricePerTonneUsd: 12 });
     assert.equal(p.ok, true);
     assert.equal(p.result.offset.serialNumber, "");
-    assert.equal(p.result.offset.verified, false);
+    assert.equal(p.result.offset.checkedByConcord, false); // record-only, not checked (was: verified:false)
     const q = call("offsets-purchase", ctxA, { tonnes: 5, serialNumber: " 1234-5678-VCU " });
     assert.equal(q.result.offset.serialNumber, "1234-5678-VCU");
 
@@ -335,7 +342,7 @@ describe("environment.epa-ejscreen + noaa-climate-stations (real APIs)", () => {
 });
 
 describe("environment.dashboard-summary", () => {
-  it("aggregates YTD scope 1/2/3 + suppliers + RECs + offsets + net", () => {
+  it("aggregates YTD scope 1/2/3 + suppliers + credits reported separately (never netted)", () => {
     const ctxC = { actor: { userId: "user_env_dash" }, userId: "user_env_dash" };
     const yr = new Date().getFullYear().toString();
     call("activities-log", ctxC, { factorKey: "diesel_gallon", amount: 100, date: `${yr}-01-01` });
@@ -354,8 +361,11 @@ describe("environment.dashboard-summary", () => {
     assert.ok(d.result.ytdScope3 > 0);
     assert.equal(d.result.supplierResponseRate, 100);
     assert.equal(d.result.activeTargets, 1);
-    assert.equal(d.result.offsetsRetiredTonnes, 5);
-    assert.equal(d.result.netEmissionsTonnes, Math.round((d.result.ytdTotalCo2eTonnes - 5) * 100) / 100);
+    // Updated 2026-12-23: credits are never subtracted — there is no
+    // net figure; retirements this year are reported separately.
+    assert.equal(d.result.creditsRetiredThisYearTonnes, 5);
+    assert.equal("netEmissionsTonnes" in d.result, false);
+    assert.match(d.result.creditsNote, /never subtracted/);
   });
 });
 
@@ -418,7 +428,7 @@ describe("environment.inventory-report", () => {
     assert.ok(r.result.report.scopes.scope2.totalTonnes > 0);
     assert.equal(r.result.report.scopes.scope1.lineItems.length, 1);
     assert.ok(r.result.report.summary.grossEmissionsTonnes > 0);
-    assert.match(r.result.report.methodology, /GHG Protocol/);
+    assert.match(r.result.report.methodology, /eGRID2023/); // methodology names factor editions per line item
   });
 });
 
@@ -478,17 +488,20 @@ describe("environment.scenario-model", () => {
 });
 
 describe("environment.activity-set-verification + audit-trail", () => {
-  it("transitions verification status and records audit events", () => {
+  it("transitions self-review status and records audit events", () => {
+    // Updated 2026-12-23: self-verification was relabelled self-review.
+    // Legacy "verified" input is accepted as an alias and stored as
+    // self_reviewed — Concord does not verify records.
     const ctx = { actor: { userId: "user_ver" }, userId: "user_ver" };
     const a = call("activities-log", ctx, { factorKey: "diesel_gallon", amount: 50, date: "2026-01-01" });
-    assert.equal(a.result.activity.verificationStatus, "unverified");
-    const v = call("activity-set-verification", ctx, { id: a.result.activity.id, status: "verified", verifier: "Auditor X", note: "Matches invoice" });
+    assert.equal(a.result.activity.reviewStatus, "not_reviewed");
+    const v = call("activity-set-verification", ctx, { id: a.result.activity.id, status: "verified", note: "Matches invoice" });
     assert.equal(v.ok, true);
-    assert.equal(v.result.activity.verificationStatus, "verified");
+    assert.equal(v.result.activity.reviewStatus, "self_reviewed");
     assert.equal(v.result.activity.auditTrail.length, 1);
     const trail = call("audit-trail", ctx, {});
     assert.equal(trail.ok, true);
-    assert.equal(trail.result.statusRollup.verified, 1);
+    assert.equal(trail.result.statusRollup.self_reviewed, 1);
     assert.ok(trail.result.eventCount >= 2);
   });
   it("rejects invalid status and missing activity", () => {
