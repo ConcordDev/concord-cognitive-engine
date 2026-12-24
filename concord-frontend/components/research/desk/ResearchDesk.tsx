@@ -153,13 +153,16 @@ export function ResearchDesk() {
           ) : tab === 'review' ? <div className="rs-wide rs-stack"><Review references={all} onOpen={openSource} /><Upkeep references={all} onOpen={openSource} /><Analyze references={all} onOpen={openSource} /></div>
             : fresh ? (
               <div className="rs-first">
-                <h2>What are you researching?</h2>
+                <div className="rs-open"><h2>What are you researching?</h2>
                 <form role="search" onSubmit={(e) => { e.preventDefault(); find(words); }}>
                   <input ref={bar} type="search" aria-label="What are you researching?" placeholder="A topic, a title or a DOI" value={words} onChange={(e) => setWords(e.target.value)} />
                   <button type="submit" className="rs-btn rs-main" disabled={!words.trim()}>Find papers</button>
-                </form>
-                <p>Already have sources? <button type="button" className="rs-link" onClick={() => setAdding(true)}>Bring in PDFs or a Zotero library</button></p>
-                <p>Working with others? <button type="button" className="rs-link" onClick={() => setGrouping(true)}>Start or join a group</button></p>
+                </form></div>
+                <ul className="rs-ways">
+                  <li><b>Already have sources?</b><button type="button" className="rs-link" onClick={() => setAdding(true)}>Bring in PDFs or a Zotero library</button></li>
+                  <li><b>Working with others?</b><button type="button" className="rs-link" onClick={() => setGrouping(true)}>Start or join a group</button></li>
+                  <li><b>Thinking first?</b><button type="button" className="rs-link" onClick={() => void newNote()}>Write a note</button></li>
+                </ul>
               </div>
             ) : (
               <div className="rs-cols" data-has={searching ? 'search' : groupId ? 'group' : source ? 'source' : undefined} data-reading={(reading && source && !searching && !groupId) || undefined}>
