@@ -200,6 +200,11 @@ can already do that no screen shows.
 One row per redesigned lens. A new identity must differ from every row on
 concept, reference product, palette family and signature interaction.
 
+**The frame.** The top bar, side bar, the strip under the top bar and the phone's bottom bar stay in the same place in
+every app, but they are made of that app's material: walnut round Finance, green glass round Real Estate, brushed steel
+round Lab. Every redesign adds its line to `concord-frontend/lib/shell/app-frame.ts` (a dark base, the accent for the
+inlay, a grain). `tests/app-frame.test.ts` fails if two apps share a material or the bars' text would be hard to read.
+
 | Lens | Identity | Reference | Palette family | Type | Signature interactions | Tokens |
 |---|---|---|---|---|---|---|
 | `retail` | **The Stall**: a market stall at dusk | Shopify POS + admin | chalkboard green-black, wood, brass, receipt paper, tomato, leaf | Permanent Marker (sign), Caveat (chalk/hand, numerals), Courier Prime (till roll) | crates with stock fill + hanging price tags; till roll that inks lines in on server confirm; rubber-stamp milestones; goal bell; open/close the till | `components/retail/app/stall.css` (`--stall-*`) |

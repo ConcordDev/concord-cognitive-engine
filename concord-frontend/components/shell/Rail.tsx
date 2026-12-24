@@ -12,7 +12,9 @@ import { useDeskSync } from '@/lib/shell/desk';
 import { useGuest } from '@/lib/guest';
 import { safeGetItem } from '@/lib/safe-storage';
 import { useUIStore } from '@/store/ui';
+import { frameProps } from '@/lib/shell/app-frame';
 import styles from './Rail.module.css';
+import frame from './Frame.module.css';
 
 export function Rail() {
   const pathname = usePathname();
@@ -29,7 +31,8 @@ export function Rail() {
 
   return (
     <nav aria-label="Concord" data-testid="rail" data-app-navigation
-      className="shell-dark fixed inset-y-0 left-0 z-50 hidden w-16 flex-col bg-[#080b11] lg:flex">
+      {...(onHome ? {} : frameProps(pathname))}
+      className={`shell-dark fixed inset-y-0 left-0 z-50 hidden w-16 flex-col lg:flex ${onHome ? 'bg-[#080b11]' : `${frame.frame} ${frame.upright}`}`}>
       <Link href="/hub" aria-label="Concord home" className={styles.brand} />
       <div className={styles.spine} data-home={onHome}>
         <Link href="/hub" data-testid="rail-anchor-home" aria-current={onHome ? 'page' : undefined}>
