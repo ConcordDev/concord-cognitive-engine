@@ -17,6 +17,7 @@
 //             `back` is kept so `undo` can put things as they were
 //   undo      absent when it cannot be taken back, and the person is told so
 //   passed    why it is too late to undo, or null
+//   across    it changes more than the app it starts in
 //   chain     the steps this one takes in order, in place of run
 
 import { cents, customers, usd, wallText, wallAt, momentOf, bookCurrency } from "./records.js";
@@ -201,7 +202,7 @@ export const STEPS = [
   {
     // The whole finish in one press. Each part is its own step, checked again when its turn comes, and undone on its own.
     id: "wrap-up", from: "trades.job", app: "trades", label: "Finish this job", ask: true, offer: () => false,
-    chain: ["finish-job", "bill-job", "keep-books"],
+    chain: ["finish-job", "bill-job", "keep-books"], across: () => true,
     fits: (t) => !["invoiced", "cancelled"].includes(get(t, "trades.job").status) && !get(t, "trades.invoice"),
     stop: (j, env) => stepById("bill-job").stop(j, env),
     fields: (j, env) => stepById("bill-job").fields(j, env),
@@ -248,7 +249,7 @@ export const STEPS = [
   {
     id: "get-paid", from: "trades.invoice", app: "trades", label: "Record a payment", ask: true,
     fits: (t) => owed(get(t, "trades.invoice")) > 0,
-    offer: (_i, { thread }) => !!get(thread, "accounting.invoice"),
+    offer: (_i, { thread }) => !!get(thread, "accounting.invoice"), across: (t) => !!get(t, "accounting.invoice"),
     fields: (i) => [
       { name: "amount", label: "Amount", type: "money", required: true, value: owed(i) },
       { name: "method", label: "Paid by", type: "select", value: "cash", options: [["cash", "Cash"], ["check", "Check"], ["ach", "Bank transfer"], ["card", "Card"]].map(([value, label]) => ({ value, label })) },

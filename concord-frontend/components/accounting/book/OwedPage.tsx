@@ -2,6 +2,7 @@
 
 /** Invoices (what people owe you) and bills (what you owe). Every step posts to the book. */
 import { useState } from 'react';
+import { ThreadLine } from '@/components/threads/ThreadLine';
 import { AccountPick, Ask, day, Field, run, Sheet, Sum, today, type Bill, type Invoice, type PageProps, type Settings } from './kit';
 import css from './book.module.css';
 
@@ -9,10 +10,12 @@ const late = (due: string) => Math.max(0, Math.floor((Date.parse(today()) - Date
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA');
 const When = ({ due }: { due: string }) => (late(due) ? <span className={css.stamp} data-tone="bad">{late(due)} {late(due) === 1 ? 'day' : 'days'} late</span> : <span className={css.note}>due {day(due)}</span>);
 
-export default function OwedPage(p: PageProps) {
+/** `first` is an invoice to open straight away, when a link from another app names one. */
+export default function OwedPage(p: PageProps & { first?: string | null; refresh?: () => void }) {
   const [form, setForm] = useState<'invoice' | 'bill' | null>(null);
-  const [paper, setPaper] = useState<Invoice | null>(null);
+  const [paperId, setPaperId] = useState(p.first ?? null);
   const { ov, fmt } = p;
+  const paper = ov.invoices.find((i) => i.id === paperId);
   const owing = ov.invoices.filter((i) => i.status === 'open');
   const bands: [string, number, number][] = [['Not due yet', -1, 0], ['1 to 30 days late', 0, 30], ['31 to 60 days', 30, 60], ['61 to 90 days', 60, 90], ['Over 90 days', 90, Infinity]];
   return (
@@ -20,7 +23,7 @@ export default function OwedPage(p: PageProps) {
       {form === 'invoice' && <NewInvoice {...p} close={() => setForm(null)} />}
       {form === 'bill' && <NewBill {...p} close={() => setForm(null)} />}
       <div className={css.halves}>
-        <Invoices {...p} show={setPaper} add={form ? undefined : () => setForm('invoice')} />
+        <Invoices {...p} show={(i) => setPaperId(i.id)} add={form ? undefined : () => setForm('invoice')} />
         <Bills {...p} add={form ? undefined : () => setForm('bill')} />
       </div>
       {owing.length > 0 && (
@@ -28,7 +31,7 @@ export default function OwedPage(p: PageProps) {
           <dl className={css.age}>{bands.map(([name, over, upTo]) => <div key={name}><dt>{name}</dt><dd><Sum>{fmt(owing.filter((i) => late(i.dueAt) > over && late(i.dueAt) <= upTo).reduce((n, i) => n + i.due, 0))}</Sum></dd></div>)}</dl>
         </Sheet>
       )}
-      {paper && <Paper invoice={paper} settings={p.ov.settings} fmt={p.fmt} close={() => setPaper(null)} />}
+      {paper && <Paper invoice={paper} settings={p.ov.settings} fmt={p.fmt} close={() => setPaperId(null)} refresh={p.refresh} />}
     </>
   );
 }
@@ -185,7 +188,7 @@ function NewBill({ ov, fmt, act, busy, close }: PageProps & { close: () => void 
   );
 }
 
-function Paper({ invoice: i, settings, fmt, close }: { invoice: Invoice; settings: Settings; fmt: (n: number) => string; close: () => void }) {
+function Paper({ invoice: i, settings, fmt, close, refresh }: { invoice: Invoice; settings: Settings; fmt: (n: number) => string; close: () => void; refresh?: () => void }) {
   const lines = i.lines?.length ? i.lines : [{ description: 'Work done', qty: 1, unitPrice: i.subtotal ?? i.total, amount: i.subtotal ?? i.total }];
   return (
     <div className={css.veil} role="dialog" aria-modal="true" aria-label={`Invoice ${i.number}`} onKeyDown={(e) => { if (e.key === 'Escape') close(); }}>
@@ -194,6 +197,7 @@ function Paper({ invoice: i, settings, fmt, close }: { invoice: Invoice; setting
         <button type="button" autoFocus className={css.main} onClick={() => window.print()}>Print or save as PDF</button>
         <button type="button" className={css.btn} style={{ background: '#fff' }} onClick={close}>Close</button>
       </div>
+      <div style={{ maxWidth: '46rem', margin: '0 auto 0.8rem' }}><ThreadLine on={`accounting.invoice:${i.id}`} min={2} stamp={`${i.status}${i.amountPaid}`} onChange={refresh} /></div>
       <article id="invoice-paper" className={css.invoice}>
         <div className={css.row} style={{ alignItems: 'start', marginBottom: '1.5rem' }}>
           <div style={{ flex: 1, minWidth: '12rem' }}><h2>{settings.bookName || 'Invoice'}</h2>{settings.details || (settings.bookName ? '' : 'Add your business name and address on the Books page.')}</div>

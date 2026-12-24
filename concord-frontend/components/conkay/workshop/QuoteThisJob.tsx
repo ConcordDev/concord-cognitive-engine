@@ -17,7 +17,7 @@ const NEW = 'new';
 const field = 'rounded border border-[color:var(--ws-line-strong)] bg-transparent px-1.5 py-1 text-[11px] text-[color:var(--ws-text)]';
 const button = 'flex w-fit items-center gap-1.5 rounded-md border border-[color:var(--ws-arc)] px-2.5 py-1 text-[11px] font-medium text-[color:var(--ws-arc)] hover:bg-[color:var(--ws-arc-soft)] disabled:opacity-40';
 
-export function QuoteThisJob({ buildId, ready }: { buildId: string; ready: boolean }) {
+export function QuoteThisJob({ buildId, ready, onDrafted }: { buildId: string; ready: boolean; onDrafted?: () => void }) {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [customer, setCustomer] = useState('');
   const [name, setName] = useState('');
@@ -45,6 +45,7 @@ export function QuoteThisJob({ buildId, ready }: { buildId: string; ready: boole
       setCustomer(made.id);
     }
     setDrafted(await trades<Drafted>('quote-from-design', { buildId, customerId }));
+    onDrafted?.();
   });
 
   if (drafted) {

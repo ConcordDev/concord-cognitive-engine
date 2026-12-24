@@ -2,7 +2,8 @@
 // come from saved records; every quoted line gets its own pin; a refusal is
 // said and nothing typed is lost.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from './render-with-queries';
 
 const lensRun = vi.fn();
 vi.mock('@/lib/api/client', () => ({ lensRun: (...a: unknown[]) => lensRun(...a) }));

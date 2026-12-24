@@ -15,6 +15,7 @@ import { localDay, readVisitDays, useRecentLenses } from '@/lib/recent-lenses';
 import { appName, resolveApp, resolveApps, useAppDirectory, type AppDirectory } from '@/lib/shell/app-directory';
 import { HOME_SECTIONS, homeSections, suggestApps, type HomeSection } from '@/lib/shell/desk';
 import { useUIStore } from '@/store/ui';
+import { WorkInMotion, useWorkInMotion } from '@/components/threads/WorkInMotion';
 import { LensIdentityMark } from './LensIdentityCard';
 import styles from './HomeDesk.module.css';
 
@@ -138,6 +139,7 @@ export function HomeDesk({ start }: { start: ReactNode }) {
   const [arranging, setArranging] = useState(false);
   const today = localDay();
   const read = useQuery({ queryKey: ['home-today', today], queryFn: () => readToday(today), refetchOnWindowFocus: true, staleTime: 30_000, retry: 1 });
+  const moving = useWorkInMotion();
   const recentIds = useRecentLenses();
   const recent = resolveApps(recentIds, apps).filter((app) => app.shelf);
   const suggestions = suggestApps({
@@ -147,7 +149,7 @@ export function HomeDesk({ start }: { start: ReactNode }) {
 
   const order = homeSections(homeOrder);
   const filled: Record<HomeSection, boolean> = {
-    today: true, projects: !!data?.projects.length, suggested: suggestions.length > 0, recent: recent.length > 0, start: true,
+    today: true, threads: !!moving.data?.count, projects: !!data?.projects.length, suggested: suggestions.length > 0, recent: recent.length > 0, start: true,
   };
   const shown = order.filter((id) => !homeHidden.includes(id) && (arranging || filled[id]));
   const away = order.filter((id) => homeHidden.includes(id));
@@ -162,6 +164,7 @@ export function HomeDesk({ start }: { start: ReactNode }) {
 
   const body: Record<HomeSection, () => ReactNode> = {
     today: () => <TodayPanel data={data} error={read.isError} retry={() => void read.refetch()} apps={apps} />,
+    threads: () => <WorkInMotion read={moving} />,
     projects: () => data?.projects.length ? (
       <ul className={styles.projects}>
         {data.projects.map((project) => (

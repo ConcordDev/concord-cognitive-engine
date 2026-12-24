@@ -1,0 +1,124 @@
+/* The thread. It keeps one look in every app: a strip of night with the line
+   running through it, from each app's colour into the next one's. */
+.thread {
+  --ink: #eef1f6; --dim: #a9b1c0; --edge: #ffffff1f; --amber: #ffc46b;
+  container-type: inline-size; min-width: 0; padding: 14px 16px; border-radius: 18px; color: var(--ink); font-size: 14px; line-height: 1.4; text-align: left;
+  background: radial-gradient(90% 140% at 12% -30%, #22304c 0%, transparent 60%), #0c1019; box-shadow: inset 0 0 0 1px var(--edge), 0 8px 24px #0b102026;
+  color-scheme: dark;
+}
+.thread :focus-visible { outline: 2px solid #9ec5ff; outline-offset: 3px; border-radius: 10px; }
+.thread button { font: inherit; color: inherit; cursor: pointer; }
+.thread button:disabled { opacity: .55; cursor: default; }
+.thread p, .thread h3, .thread ul, .thread ol { margin: 0; padding: 0; list-style: none; }
+
+.line { display: flex; }
+.line > li { position: relative; flex: 1 1 0; min-width: 0; max-width: 230px; --hue: oklch(.74 .15 var(--h)); --to: oklch(.74 .15 var(--n)); }
+.line > li:last-child { flex-grow: 1.15; }
+/* the line itself, then the same line again, soft and wide, as its glow */
+.line > li:not(:last-child)::before, .line > li:not(:last-child)::after {
+  content: ''; position: absolute; top: 18.5px; left: 50px; right: 10px; height: 3px; border-radius: 3px; transform-origin: left;
+  background: linear-gradient(90deg, var(--hue), var(--to));
+}
+.line > li:not(:last-child)::before { top: 15px; height: 10px; filter: blur(7px); opacity: .75; }
+.line > li[data-ghost-next='true']::before { display: none; }
+.line > li[data-ghost-next='true']::after { height: 2px; background: repeating-linear-gradient(90deg, var(--to) 0 5px, transparent 5px 11px); opacity: .7; }
+
+.node { display: grid; gap: 6px; justify-items: start; width: 100%; padding: 0 12px 0 0; text-align: left; color: inherit; text-decoration: none; }
+.mark { position: relative; display: grid; width: 40px; height: 40px; border-radius: 10px; box-shadow: 0 0 18px oklch(.7 .15 var(--h) / 45%); }
+.node[aria-current] .mark { outline: 2px solid var(--hue); outline-offset: 3px; }
+li[data-state='off'] .mark { filter: grayscale(1); opacity: .6; }
+.says { min-width: 0; max-width: 100%; }
+.says b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.says small { display: block; font-size: 12.5px; color: var(--dim); overflow-wrap: anywhere; }
+a.node:hover b, button.node:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.alert { position: absolute; right: -7px; top: -7px; width: 18px; height: 18px; padding: 2px; border-radius: 50%; background: var(--amber); color: #2b1a00; }
+
+.ghost { --hue: oklch(.8 .12 var(--h)); }
+.ghost .mark { box-shadow: none; }
+.ghost i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 2px dashed var(--hue); color: var(--hue); background: oklch(.7 .15 var(--h) / 12%); transition: background .15s; }
+.ghost button:hover i, .ghost button[aria-expanded='true'] i { background: oklch(.7 .15 var(--h) / 30%); }
+.ghost svg { width: 18px; height: 18px; }
+.ghost b { color: var(--hue); }
+
+.off, .warn, .note { margin-top: 12px !important; font-size: 13.5px; }
+.off { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: #ffc46b1a; }
+.off p { flex: 1 1 220px; }
+.off svg, .warn svg { display: inline; width: 15px; height: 15px; margin-right: 6px; vertical-align: -2px; color: var(--amber); }
+.warn { color: #f3d9ae; }
+.note { padding: 8px 12px !important; border-radius: 12px; background: #ffffff0f; }
+.note[data-bad='true'] { background: #ff8c7a24; color: #ffd9d2; }
+.note button { text-decoration: underline; min-height: 24px; }
+
+.foot, .press { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.foot { margin-top: 12px; }
+.foot a { color: var(--dim); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.small, .press button { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #ffffff38; background: none; font-size: 13.5px !important; transition: background .15s; }
+.small:hover, .press button:hover { background: #ffffff14; }
+.undo { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; min-height: 36px; color: var(--dim) !important; font-size: 13px !important; background: none; border: 0; }
+.undo:hover { color: var(--ink) !important; }
+.undo svg { width: 15px; height: 15px; }
+
+.sheet { margin-top: 14px; padding: 14px; border-radius: 14px; background: #ffffff0d; box-shadow: inset 3px 0 0 oklch(.74 .15 var(--h)); display: grid; gap: 12px 24px; grid-template-columns: minmax(0, 1fr); }
+.fields { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; align-content: start; }
+.fields label { flex: 1 1 130px; min-width: 0; font-size: 12.5px; color: var(--dim); }
+.fields select, .fields input { display: block; width: 100%; min-width: 0; height: 44px; margin-top: 4px; padding: 0 10px; border-radius: 10px; border: 1px solid #ffffff38; background: #131a27; color: var(--ink); font-size: 15px; }
+.does h3 { font-size: 12.5px; font-weight: 500; color: var(--dim); margin-bottom: 6px; }
+.does li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.does small { display: block; margin-top: 6px; font-size: 12.5px; color: var(--dim); }
+.press button { min-height: 44px; border-radius: 22px; }
+.press button:not(.go) { border-color: transparent; color: var(--dim); }
+.press .go { display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; border: 0; background: oklch(.82 .13 var(--h)); color: #10131a; font-weight: 700; }
+.press .go:hover:not(:disabled) { background: oklch(.88 .11 var(--h)); }
+.spin { width: 16px; height: 16px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+@container (min-width: 640px) {
+  .sheet:has(.fields) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  .press { grid-column: 1 / -1; }
+}
+
+.waiting { display: flex; gap: 90px; height: 84px; }
+.waiting i { width: 40px; height: 40px; border-radius: 10px; background: #ffffff12; }
+
+/* narrow: the same line, running down */
+@container (max-width: 619px) {
+  .line { flex-direction: column; }
+  .line > li, .line > li:last-child { --across: 1; --down: 0; flex: none; max-width: none; padding-bottom: 18px; }
+  .line > li:last-child { padding-bottom: 0; }
+  .node { grid-template-columns: 40px minmax(0, 1fr); gap: 14px; align-items: center; min-height: 44px; padding: 0; }
+  .line > li:not(:last-child)::before, .line > li:not(:last-child)::after { left: 18.5px; right: auto; top: 46px; bottom: 2px; width: 3px; height: auto; background: linear-gradient(180deg, var(--hue), var(--to)); transform-origin: top; }
+  .line > li:not(:last-child)::before { left: 15px; width: 10px; }
+  .line > li[data-ghost-next='true']::after { width: 2px; background: repeating-linear-gradient(180deg, var(--to) 0 4px, transparent 4px 8px); }
+  .small { min-height: 44px; }
+  .undo { margin-left: 0; min-height: 44px; }
+}
+
+/* a step that has really happened draws its line in, then its mark arrives */
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-reduced-motion='true'])) .line > li:has(+ li[data-fresh='true'])::before,
+  :global(html:not([data-reduced-motion='true'])) .line > li:has(+ li[data-fresh='true'])::after { animation: draw .55s cubic-bezier(.6,0,.2,1) both; }
+  :global(html:not([data-reduced-motion='true'])) .line > li[data-fresh='true'] .mark { animation: arrive .5s .4s cubic-bezier(.3,1.5,.5,1) both; }
+  :global(html:not([data-reduced-motion='true'])) .line > li[data-fresh='true'] .says { animation: appear .4s .6s both; }
+}
+@keyframes draw { from { transform: scale(var(--across, 0), var(--down, 1)); } }
+@keyframes arrive { from { transform: scale(.3); opacity: 0; } }
+@keyframes appear { from { opacity: 0; } }
+
+/* Home */
+.moving > li + li { border-top: 1px solid #ffffff14; }
+.moving > li > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 2px; text-align: left; }
+.moving > li > button > svg { flex: none; transition: transform .2s; }
+.moving > li[data-open='true'] > button > svg { transform: rotate(180deg); }
+.moving > li[data-open='true'] { padding-bottom: 12px; }
+.title { flex: 1; min-width: 0; }
+.title b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.mini { display: flex; flex: none; }
+.mini > span { position: relative; display: grid; }
+.mini > span + span { margin-left: 14px; }
+.mini > span:not(:last-child)::after { content: ''; position: absolute; left: 100%; top: 12.5px; width: 14px; height: 3px; background: linear-gradient(90deg, oklch(.74 .15 var(--h)), oklch(.74 .15 var(--n))); box-shadow: 0 0 8px oklch(.74 .15 var(--h) / 70%); }
+.quiet { font-size: 14px; color: #b8bfcb; }
+.quiet button { text-decoration: underline; min-height: 32px; }
+@media (max-width: 767px) {
+  .moving > li > button { flex-wrap: wrap; }
+  .moving > li > button > svg { order: 1; }
+  .mini { order: 2; flex-basis: 100%; }
+}

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useLensCommand } from '@/hooks/useLensCommand';
+import { ThreadLine } from '@/components/threads/ThreadLine';
 import { useAuth } from '@/hooks/useAuth';
 import { useUIStore } from '@/store/ui';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -906,6 +907,26 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [showEventModal, closeDetail]);
+
+  // A link from another app names an event and its day: go to that month, then open it once it has loaded.
+  const linked = useRef<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), day = new Date(`${q.get('day')}T12:00:00`);
+    if (!q.get('event') || Number.isNaN(day.getTime())) return;
+    linked.current = q.get('event');
+    setCurrentDate(day); setSelectedDate(day);
+  }, []);
+  // A step taken on the thread can move the open event, or take it away.
+  const threadMoved = useRef(false);
+  useEffect(() => {
+    const wanted = linked.current && events.find((e) => e.id === linked.current);
+    if (wanted) { linked.current = null; openEvent(wanted); }
+    if (!threadMoved.current || !selectedEvent) return;
+    threadMoved.current = false;
+    const now = events.find((e) => e.id === selectedEvent.id);
+    if (now) setSelectedEvent(now); else closeDetail();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events]);
 
   // Week opens at 8 AM, or at now when today is in the visible week.
   useEffect(() => {
@@ -2585,6 +2606,9 @@ export function CalendarGridWorkbench({ headerExtra, onNavigate }: { headerExtra
                     </Link>
                   </div>
                 )}
+              </div>
+              <div className="mt-6 empty:hidden">
+                <ThreadLine on={`calendar.event:${selectedEvent.id}`} min={2} stamp={selectedEvent.startDate.toISOString()} onChange={() => { threadMoved.current = true; void fetchData(); }} />
               </div>
               </div>
               {selectedEvent.accessRole !== 'viewer' && (

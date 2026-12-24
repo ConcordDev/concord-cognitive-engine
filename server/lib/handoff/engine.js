@@ -66,7 +66,7 @@ function stepsOf(thread, env) {
     const why = step.stop?.(node.record, at) || null;
     const fields = step.fields?.(node.record, at) || [];
     return [{
-      id: step.id, on: node.ref, app: step.app, label: step.label, makes: step.makes || null, ask: !!step.ask, undo: !!step.undo,
+      id: step.id, on: node.ref, app: step.app, label: step.label, makes: step.makes || null, ask: !!step.ask, undo: !!(step.undo || step.chain), across: !!step.across?.(thread),
       ready: !why, why, fields, offer: step.offer ? step.offer(node.record, at) : true,
     }];
   });
@@ -103,8 +103,8 @@ export function threadsInMotion(ctx, userId, params = {}) {
     if (!t) continue;
     t.line.forEach((n) => seen.add(n.ref));
     const shown = show(t, env);
-    if (!shown.steps.length && !shown.disagree.length) continue;
-    going.push({ ref: shown.ref, title: shown.title, who: shown.who, apps: shown.nodes.map((n) => ({ ref: n.ref, app: n.app, name: n.name, state: n.state, status: n.status })), says: shown.disagree[0]?.says || shown.nodes.at(-1).status, next: shown.steps.find((s) => s.id === shown.next) || null, disagrees: shown.disagree.length > 0 });
+    if (!shown.next && !shown.disagree.length && !shown.nodes.some((n) => n.state === "live" && n.app === "trades")) continue;
+    going.push({ ref: shown.ref, title: shown.title, who: shown.who, apps: shown.nodes.map((n) => ({ ref: n.ref, app: n.app, name: n.name })), says: shown.disagree[0]?.says || shown.nodes.at(-1).status, next: shown.steps.find((s) => s.id === shown.next)?.label || null, disagrees: shown.disagree.length > 0 });
   }
   going.sort((a, b) => Number(b.disagrees) - Number(a.disagrees));
   return { ok: true, result: { threads: going.slice(0, limit), count: going.length } };

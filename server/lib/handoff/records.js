@@ -103,7 +103,7 @@ export const KINDS = {
     made: () => [],
     view: (e) => ({
       title: e.title, at: e.createdAt, status: e.allDay ? e.start.slice(0, 10) : wallText(wallAt(e.start, e.tz)),
-      state: new Date(e.end) < new Date() ? "done" : "live", href: `/lenses/calendar?event=${encodeURIComponent(e.id)}`,
+      state: new Date(e.end) < new Date() ? "done" : "live", href: `/lenses/calendar?event=${encodeURIComponent(e.id)}&day=${wallAt(e.start, e.tz).slice(0, 10)}`,
     }),
   },
   "trades.invoice": {
@@ -125,7 +125,7 @@ export const KINDS = {
     view: (i) => ({
       title: i.number, who: i.customerName, amount: i.total, at: i.journalEntryId ? `${i.issuedAt}T12:00:00.000Z` : null,
       status: i.status === "paid" ? "Paid" : i.amountPaid > 0 ? "Part paid" : i.status === "credited" ? "Credited" : "Owed to you", state: i.status === "open" ? "live" : "done",
-      href: "/lenses/accounting?room=owed",
+      href: `/lenses/accounting?room=owed&invoice=${encodeURIComponent(i.id)}`,
     }),
   },
 };
@@ -227,12 +227,12 @@ export function disagreements(line, { db, userId }) {
   return out;
 }
 
-/** Work this person has going, newest first: open quotes, and jobs that are not cancelled. */
+/** This person's open quotes, and jobs that are not cancelled: the 400 touched last, newest first. */
 export function workRefs(userId) {
   const quotes = trades("quotes", userId).filter((q) => !q.jobId && q.status !== "rejected");
   const jobs = trades("jobs", userId).filter((j) => j.status !== "cancelled");
   return [...quotes.map((q) => [link("trades", "quote", q.id), q.sentAt || q.createdAt]), ...jobs.map((j) => [link("trades", "job", j.id), j.updatedAt || j.createdAt])]
-    .sort((a, b) => String(b[1]).localeCompare(String(a[1]))).map(([ref]) => ref);
+    .sort((a, b) => String(b[1]).localeCompare(String(a[1]))).slice(0, 400).map(([ref]) => ref);
 }
 
 /** Records whose name, customer or number has every word of `text`. */

@@ -1,6 +1,7 @@
 /** The Day Book against its real server actions: what a person presses is what the book holds. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { render } from './render-with-queries';
 
 type Handler = (ctx: unknown, artifact: unknown, params: unknown) => unknown;
 const actions = vi.hoisted(() => new Map<string, unknown>());
