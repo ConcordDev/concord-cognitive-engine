@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-03.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Sprint 38 — Fix the 3 Lock Regressions + Make Proofs Blocking
 
 Worker: `cc-sonnet`. Follows `docs/SPRINT-37-FULL-PROOFS.md` (the six proof

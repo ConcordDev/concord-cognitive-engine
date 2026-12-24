@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Playtest Findings Plan — Vael's Expedition I & II (2026-05-31)
 
 Folds Round 1 (30 genuine of 32; #4/#5 self-retracted) and **Round 2 (30 more,

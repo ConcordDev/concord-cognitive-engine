@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-22.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Detector debt — triage ledger
 
 Phase-1/2 output of the detector-debt sweep: **enumerate + document

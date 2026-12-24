@@ -1,3 +1,5 @@
+> **Written earlier, last changed 2026-12-24.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Premium UI Audit — is Concord's frontend actually *premium*, or just *correct*?
 
 > Read-only audit, 2026-07-18. Commissioned to answer a specific owner

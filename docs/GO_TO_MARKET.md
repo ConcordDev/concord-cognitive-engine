@@ -1,6 +1,8 @@
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
 # Concord — Go-To-Market Plan
 
-*Applies [`MARKET_DEMAND_MAP.md`](MARKET_DEMAND_MAP.md) (web-researched demand, 2026-06-08) to what is
+*Applies [`MARKET_DEMAND_MAP.md`](archive/MARKET_DEMAND_MAP.md) (web-researched demand, 2026-06-08) to what is
 actually live and verified on 2026-09-27. The research says where demand is; this doc says what to
 ship, to whom, through which channels — and what has to be true first.*
 
@@ -36,7 +38,7 @@ research contradicts all three (§6). Private is an enterprise/R&D wedge, not a 
 | 1 | **Engineers & technical researchers** (the R&D compute-agent wedge) | Ask in chat → Concord runs the real CAS (`math.symbolicCompute`, `lib/compute/symbolic-math.js`) and beam-frame FEA (`engineering.runFEA`, `lib/simulation/fea-solver.js`), shows the computed result, keeps a cited record | **Beachhead** — research's best demand-to-strength fit, thinnest competition (§4) | Strongest pull meets Concord's confirmed strength |
 | 2 | **Knowledge workers** ("second brain") | DTUs as owned, cited, compressing memory | Expansion | Real, monetizing market but crowded (Notion/Obsidian) |
 | 3 | **Players** — Concordia, a living world in the browser | NPCs with memory, grudges, schemes and grief; no install | **Hypothesis to test** (not covered by the research) | Best *reach* / virality potential; must earn its place with data |
-| 4 | **Developers** | MCP server, signed plugins, SDK ([`DEVELOPER_PLATFORM_GTM.md`](DEVELOPER_PLATFORM_GTM.md)) | Built, adoption not started | Ecosystem multiplier once 1–2 have traction |
+| 4 | **Developers** | MCP server, signed plugins, SDK ([`DEVELOPER_PLATFORM_GTM.md`](archive/DEVELOPER_PLATFORM_GTM.md)) | Built, adoption not started | Ecosystem multiplier once 1–2 have traction |
 
 Concordia is **top-of-funnel**, not the beachhead: it earns attention (clips travel), then the
 same account lands in Concord where the receipts are.
@@ -78,7 +80,7 @@ each gate for that audience is green.
 | Fresh Concordia WebGL build | 3 | 🔴 Stale | Shipped player exported Sep 13; later gameplay fixes not in it. Re-export + browser play-test |
 | Onboarding doesn't force Concordia on signup | all | 🔴 Open | Owner-noted: defer character creation to first World-lens open |
 | Lens wiring | all | 🟡 Regressed | Verifier: 254 wired / 12 no-backend-call (docs said 262/4) — audit after the Sep 10 de-stack |
-| Hosting off a single 16GB Mac | all | 🔴 Open | Swapping measured at 7.3/8 GB under load; plan: [`OFF_MAC_MIGRATION_BLUEPRINT.md`](OFF_MAC_MIGRATION_BLUEPRINT.md) |
+| Hosting off a single 16GB Mac | all | 🔴 Open | Swapping measured at 7.3/8 GB under load; plan: [`OFF_MAC_MIGRATION_BLUEPRINT.md`](archive/OFF_MAC_MIGRATION_BLUEPRINT.md) |
 
 **Update 2026-10-07 (engineering wedge):** the site is up (checked 2026-10-07). Four ConKay PRs
 merged to `main` on 2026-10-07, and each one's own tests pass: the beam V&V corpus (#1015: 12 closed-form cases gated at 1e-6

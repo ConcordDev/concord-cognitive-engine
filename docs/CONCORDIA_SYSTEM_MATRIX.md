@@ -12,7 +12,7 @@ Locked:
 
 Related maps (do not duplicate; this file is the stack index):
 
-- `docs/MMO_RPG_COMPLETENESS_AUDIT.md` — 21-pillar *playable MMO* scorecard (web + server).
+- `docs/archive/MMO_RPG_COMPLETENESS_AUDIT.md` — 21-pillar *playable MMO* scorecard (web + server).
 - `docs/concordia-specs/crafting-economy-housing-capability-map.md`
 - `docs/concordia-specs/factions-politics-capability-map.md`
 - `docs/concordia-specs/quests-dialogue-capability-map.md`

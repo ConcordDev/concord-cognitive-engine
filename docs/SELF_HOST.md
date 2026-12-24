@@ -1,4 +1,4 @@
-> See [`STACK_REALITY.md`](./STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
+> See [`STACK_REALITY.md`](archive/STACK_REALITY.md) for measured LIVE vs OVERCLAIM (2026-09-05).
 
 # Self-hosting Concord — point a brain at your own model
 
@@ -84,4 +84,4 @@ Then read `/api/admin/inference-costs?hours=1` (admin-gated) or open
 - `BRAIN_<NAME>_URLS` (comma-separated) rotates across multiple endpoints with load-aware
   picking; surfaced at `/api/admin/brain-endpoints`.
 
-See **[SDK_QUICKSTART.md](./SDK_QUICKSTART.md)** for the client side.
+See **[SDK_QUICKSTART.md](SDK_QUICKSTART.md)** for the client side.

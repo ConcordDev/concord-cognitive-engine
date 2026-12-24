@@ -1,4 +1,6 @@
-> **Honesty SoT:** Measured claims live in [`STACK_REALITY.md`](./STACK_REALITY.md). Compression is **~1.2× live**, not 33:1. Five brains are **designed**; often only conscious is enabled. Do not cite this file alone for LIVE metrics.
+> **Written earlier, last changed 2026-10-27.** Kept here because code refers to it. Its counts, plans and hosting details may be out of date. For what is true now, read [`STATUS.md`](STATUS.md).
+
+> **Honesty SoT:** Measured claims live in [`STACK_REALITY.md`](archive/STACK_REALITY.md). Compression is **~1.2× live**, not 33:1. Five brains are **designed**; often only conscious is enabled. Do not cite this file alone for LIVE metrics.
 
 # Concord — 6-Month Solo Dev Ship Reference
 
@@ -159,7 +161,7 @@ If you're a solo founder 6 months in:
 
 Branch: `claude/plan-features-audit-alcTm`
 31 commits, six phases (A through F2 + deployment-readiness gaps).
-Primary docs: `docs/AUDIT-2026-05-02.md`, `AUDIT-AFTER-2026-05-02.md`,
+Primary docs: `docs/archive/AUDIT-2026-05-02.md`, `AUDIT-AFTER-2026-05-02.md`,
 `AUDIT-SHIP-2026-05-02.md`, `DEPLOYMENT-READINESS.md`, this file.
 
 Verifiable: every number above came from `wc -l`, `find | wc -l`, or

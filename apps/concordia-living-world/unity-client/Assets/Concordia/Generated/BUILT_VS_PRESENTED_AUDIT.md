@@ -19,7 +19,7 @@ This subagent’s Shell/Read **do not route `machineId`** — commands always ex
 |---|---|
 | GitHub `ConcordDev/concord-cognitive-engine` `main` (raw + tree, 2026-09-22) | Authoritative tracked Concord + Unity + `content/` counts |
 | In-repo `apps/concordia-living-world/CONCORDIA_SYSTEM_AUDIT.md` (2026-09-01 Play) | Last honest Editor Play LIFE-style pass |
-| `docs/STACK_REALITY.md` (2026-09-05), `docs/STATE_OF_CONCORD.md`, `docs/NOVELTY_INVENTORY.md` | Concord engine honesty + “already invented” map |
+| `docs/archive/STACK_REALITY.md` (2026-09-05), `docs/archive/STATE_OF_CONCORD.md`, `docs/NOVELTY_INVENTORY.md` | Concord engine honesty + “already invented” map |
 | Box `/workspace/src-mirror` + `/workspace/PLAYER_LIFE.md` + Sep-21 systems/lore audits | Mac-ahead Unity deltas (ContinentStream/HubLook/RoadWorld/GossipEar…) not all on `main` yet |
 | Mac `FULL_SCALE_RPG_*.md` | **NOT READ** (Mac-only). Treated as baseline *intent*, refreshed with live GitHub + Play evidence instead of copying |
 

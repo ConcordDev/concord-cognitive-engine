@@ -86,7 +86,7 @@ platform currently reads as one component library reskinned 266 times, not
 **This is the single highest-priority Tier-1 item, above any individual
 lens's notes below.** The fix isn't "add an SVG icon here and there" — it's
 giving each of the ~25 destination families (per
-`docs/CONCORD_DESTINATIONS.md`) a genuinely distinct visual system: different
+`docs/archive/CONCORD_DESTINATIONS.md`) a genuinely distinct visual system: different
 background treatment, different type scale, different accent language,
 different card/chrome shape — the way a real terminal app (code), a real DAW
 (music/studio), a real EHR (healthcare), and a real tabletop-god-game
