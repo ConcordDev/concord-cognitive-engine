@@ -323,7 +323,7 @@ Direct-grep counts **re-verified 2026-09-07** (superseding the 2026-06-02 pass b
 | Numbered migrations | **544 total `.js` files** in `server/migrations/` (536 numbered `NNN_*.js` files — highest number `541` — plus non-numbered helpers such as `_drop-with-rescue.js`; re-counted 2026-12-03) | `ls server/migrations/*.js \| wc -l` |
 | Route files | **153** (was 150) | `ls server/routes/*.js \| wc -l` |
 | Emergent modules | **238** (was 237) | `ls server/emergent/*.js \| wc -l` |
-| Lib modules | **1100** top-level (was 1051) (`ls server/lib/*.js \| wc -l`) · **2293** recursive (was 2157) (`find server/lib -name "*.js" \| wc -l`) | — |
+| Lib modules | **1101** top-level (was 1051) (`ls server/lib/*.js \| wc -l`) · **2294** recursive (was 2157) (`find server/lib -name "*.js" \| wc -l`) | — |
 | `server/server.js` line count | **97732** (re-counted 2026-12-22) | `wc -l server/server.js` |
 | HTTP routes (server.js + routes/*.js) | **~3,435 total** (1,467 + 1,968; was ~3,371 = 1,414 + 1,957) | `grep -cE "^\\s*(app\|router)\\.(get\|post\|put\|delete\|patch\|all)\\(['\"]/" …` |
 | Unique macro domains | **558** (verifier `macroDomains`; was 547) | see "macro system" section above |
