@@ -6,6 +6,7 @@
  * posted is edited or deleted; a wrong entry is undone by its opposite.
  * Records only: Concord moves no money from here.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BooksPage from './book/BooksPage';
 import EntriesPage from './book/EntriesPage';
@@ -77,7 +78,7 @@ export default function DayBook({ room = 'entries', invoice = null, bill = null,
   if (!got) {
     return (
       <div className={`${css.book} ${bookFonts}`}>
-        {failed ? <p className={css.empty} role="alert">The book would not open. {failed} <button type="button" className={css.btn} onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p>
+        {failed ? <UnlessVisitor because={failed}><p className={css.empty} role="alert">The book would not open. {failed} <button type="button" className={css.btn} onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p></UnlessVisitor>
           : <p className={css.empty} role="status">Opening the book…</p>}
       </div>
     );

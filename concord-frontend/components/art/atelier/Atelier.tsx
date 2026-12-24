@@ -10,6 +10,7 @@
  * The open piece lives in the URL (?piece=), so links and back work.
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { useLensNav } from '@/hooks/useLensNav';
@@ -127,7 +128,7 @@ export function Atelier() {
 
   return (
     <div className={cn('at min-h-[calc(100dvh-4.5rem)] px-3 pb-24 pt-3 sm:px-5 sm:pb-8', atelierFontVars)} data-testid="at-app" data-lens="art">
-      {error && <p className="at-error mb-3" role="alert">{error}</p>}
+      {error && <UnlessVisitor because={error}><p className="at-error mb-3" role="alert">{error}</p></UnlessVisitor>}
       {!piece && !error && (
         <div className="grid gap-3 lg:grid-cols-[208px_minmax(0,1fr)_300px]" role="status" aria-label="Opening your studio">
           <div className="at-skeleton h-[60vh]" /><div className="at-easel min-h-[60vh]" /><div className="at-skeleton h-[60vh]" />

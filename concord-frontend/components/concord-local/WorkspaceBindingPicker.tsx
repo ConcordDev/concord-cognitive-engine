@@ -24,6 +24,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { INK } from '@/lib/ui/ink';
 import { FOCUS_RING } from './HelpSection';
 import { t } from './i18n';
 import { modeLabel, type FetchFn, type GrantMode } from './model';
@@ -52,8 +53,6 @@ export interface WorkspaceBindingPickerProps {
   onBindingChange?: (binding: WorkspaceBinding | null, need: LensNeed | null) => void;
 }
 
-const LIGHT_OVERRIDES =
-  '[.light_&_.text-slate-100]:text-slate-900 [.light_&_.text-slate-200]:text-slate-800 [.light_&_.text-slate-300]:text-slate-700 [.light_&_.text-slate-400]:text-slate-600 [.light_&_.text-amber-200]:text-amber-800 [.light_&_.text-rose-200]:text-rose-800 [.light_&_.text-cyan-200]:text-cyan-800';
 
 function grantKey(g: AvailableGrant): string {
   return `${g.tier}:${g.deviceId ?? ''}:${g.grantId}`;
@@ -195,30 +194,30 @@ export default function WorkspaceBindingPicker({
     <section
       aria-labelledby={headingId}
       data-testid={`workspace-binding-${lensId}`}
-      className={`min-w-0 rounded-xl border border-lattice-border bg-lattice-elevated/40 p-4 ${LIGHT_OVERRIDES}`}
+      className={`min-w-0 rounded-xl p-4 ${INK.box}`}
     >
-      <h3 id={headingId} className="text-sm font-semibold text-slate-100">
+      <h3 id={headingId} className="text-sm font-semibold">
         {t('binding.heading')}
       </h3>
 
       <p aria-live="polite" className="sr-only">{status}</p>
-      {status && <p className="mt-1 break-words text-sm text-cyan-200">{status}</p>}
+      {status && <p className={`mt-1 break-words text-sm ${INK.info}`}>{status}</p>}
       {actionError && (
-        <p role="alert" className="mt-2 break-words text-sm text-rose-200">{actionError}</p>
+        <p role="alert" className={`mt-2 break-words text-sm ${INK.bad}`}>{actionError}</p>
       )}
 
       {state === null && !loadError && (
-        <p role="status" className="mt-2 text-sm text-slate-400">{t('binding.loading')}</p>
+        <p role="status" className={`mt-2 text-sm ${INK.quiet}`}>{t('binding.loading')}</p>
       )}
 
       {loadError && (
         <div className="mt-2">
           {/* Loads by itself inside other lenses: say it quietly, never over the lens's own alert. */}
-          <p role="status" className="break-words text-sm text-rose-200">{loadError}</p>
+          <p role="status" className={`break-words text-sm ${INK.bad}`}>{loadError}</p>
           <button
             type="button"
             onClick={() => void load()}
-            className={`mt-2 min-h-[44px] rounded-lg border border-lattice-border px-4 text-sm font-medium text-slate-200 transition hover:bg-neon-cyan/10 ${FOCUS_RING}`}
+            className={`mt-2 min-h-[44px] px-4 text-sm ${FOCUS_RING} ${INK.button}`}
           >
             {t('binding.retry')}
           </button>
@@ -226,44 +225,44 @@ export default function WorkspaceBindingPicker({
       )}
 
       {state !== null && !need && (
-        <p className="mt-2 break-words text-sm text-slate-400">{t('binding.noNeed')}</p>
+        <p className={`mt-2 break-words text-sm ${INK.quiet}`}>{t('binding.noNeed')}</p>
       )}
 
       {state !== null && need && (
         <>
-          <p className="mt-1 break-words text-sm text-slate-400">
+          <p className={`mt-1 break-words text-sm ${INK.quiet}`}>
             {need.description || t('binding.need', { label: need.label, maxMode: modeLabel(need.maxMode) })}
             {need.execAllowed ? ` ${t('binding.needExec')}` : ''}
           </p>
 
           {binding ? (
-            <div className="mt-3 rounded-lg border border-lattice-border bg-lattice-surface/50 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            <div className={`mt-3 rounded-lg p-3 ${INK.box}`}>
+              <p className={`text-xs font-semibold uppercase tracking-wide ${INK.quiet}`}>
                 {t('binding.current')}
               </p>
-              <p className="mt-1 break-words text-sm text-slate-200">{bindingLabel(binding)}</p>
+              <p className="mt-1 break-words text-sm">{bindingLabel(binding)}</p>
               {binding.stale && (
-                <p className="mt-1 break-words text-sm text-amber-200">{t('binding.stale')}</p>
+                <p className={`mt-1 break-words text-sm ${INK.warn}`}>{t('binding.stale')}</p>
               )}
               <button
                 type="button"
                 disabled={busy !== null}
                 onClick={() => void unbind()}
                 aria-label={t('binding.unbindNamed', { name: grantDisplayName(binding), lens: need.label })}
-                className={`mt-3 min-h-[44px] w-full rounded-lg border border-lattice-border px-4 text-sm font-medium text-slate-200 transition hover:bg-neon-cyan/10 disabled:opacity-50 sm:w-auto ${FOCUS_RING}`}
+                className={`mt-3 min-h-[44px] w-full px-4 text-sm sm:w-auto ${FOCUS_RING} ${INK.button}`}
               >
                 {busy === 'unbind' ? t('binding.unbinding') : t('binding.unbind')}
               </button>
             </div>
           ) : (
             <>
-              <p className="mt-2 text-sm text-slate-400">{t('binding.none')}</p>
+              <p className={`mt-2 text-sm ${INK.quiet}`}>{t('binding.none')}</p>
               {groups.length === 0 ? (
-                <p className="mt-2 break-words text-sm text-slate-300">
+                <p className="mt-2 break-words text-sm">
                   {t('binding.noGrants')}{' '}
                   <Link
                     href="/settings/local"
-                    className={`font-medium text-cyan-200 underline underline-offset-2 ${FOCUS_RING} rounded`}
+                    className={`font-medium underline underline-offset-2 ${FOCUS_RING} rounded ${INK.info}`}
                   >
                     {t('binding.settingsLink')}
                   </Link>
@@ -271,14 +270,14 @@ export default function WorkspaceBindingPicker({
               ) : (
                 <div className="mt-3 flex min-w-0 flex-col gap-3">
                   <div className="min-w-0">
-                    <label htmlFor={chooseId} className="block text-sm font-medium text-slate-200">
+                    <label htmlFor={chooseId} className="block text-sm font-medium">
                       {t('binding.choose')}
                     </label>
                     <select
                       id={chooseId}
                       value={selectedKey}
                       onChange={(e) => pickGrant(e.target.value)}
-                      className={`mt-1 min-h-[44px] w-full min-w-0 rounded-lg border border-lattice-border bg-lattice-surface px-3 text-sm text-slate-100 ${FOCUS_RING}`}
+                      className={`mt-1 min-h-[44px] w-full min-w-0 px-3 text-sm ${FOCUS_RING} ${INK.field}`}
                     >
                       {groups.map((group) => (
                         <optgroup key={group.tier} label={`${group.label} — ${group.detail}`}>
@@ -296,25 +295,25 @@ export default function WorkspaceBindingPicker({
                   {selected && (
                     <>
                       <div className="min-w-0">
-                        <label htmlFor={modeId} className="block text-sm font-medium text-slate-200">
+                        <label htmlFor={modeId} className="block text-sm font-medium">
                           {t('binding.mode')}
                         </label>
                         <select
                           id={modeId}
                           value={mode}
                           onChange={(e) => setMode(e.target.value as GrantMode)}
-                          className={`mt-1 min-h-[44px] w-full min-w-0 rounded-lg border border-lattice-border bg-lattice-surface px-3 text-sm text-slate-100 ${FOCUS_RING}`}
+                          className={`mt-1 min-h-[44px] w-full min-w-0 px-3 text-sm ${FOCUS_RING} ${INK.field}`}
                         >
                           {allowedModes(selected, need).map((m) => (
                             <option key={m} value={m}>{modeLabel(m)}</option>
                           ))}
                         </select>
-                        <p className="mt-1 break-words text-xs text-slate-400">{t('binding.modeCapNote')}</p>
+                        <p className={`mt-1 break-words text-xs ${INK.quiet}`}>{t('binding.modeCapNote')}</p>
                       </div>
 
                       {canExec(need, selected) && (
                         <div>
-                          <label htmlFor={execId} className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm text-slate-200">
+                          <label htmlFor={execId} className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
                             <input
                               id={execId}
                               type="checkbox"
@@ -324,7 +323,7 @@ export default function WorkspaceBindingPicker({
                             />
                             <span className="min-w-0 break-words">{t('binding.exec')}</span>
                           </label>
-                          <p className="break-words text-xs text-slate-400">{t('binding.execNote')}</p>
+                          <p className={`break-words text-xs ${INK.quiet}`}>{t('binding.execNote')}</p>
                         </div>
                       )}
 
@@ -333,7 +332,7 @@ export default function WorkspaceBindingPicker({
                         disabled={busy !== null}
                         onClick={() => void bind()}
                         aria-label={t('binding.bindNamed', { name: grantDisplayName(selected), lens: need.label })}
-                        className={`min-h-[44px] w-full rounded-lg border border-lattice-border px-4 text-sm font-medium text-slate-100 transition hover:bg-neon-cyan/10 disabled:opacity-50 sm:w-auto sm:self-start ${FOCUS_RING}`}
+                        className={`min-h-[44px] w-full px-4 text-sm sm:w-auto sm:self-start ${FOCUS_RING} ${INK.button}`}
                       >
                         {busy === 'bind' ? t('binding.binding') : t('binding.bind')}
                       </button>
@@ -345,11 +344,11 @@ export default function WorkspaceBindingPicker({
           )}
 
           {showApprovalHint && (
-            <p className="mt-3 break-words text-xs text-slate-400">
+            <p className={`mt-3 break-words text-xs ${INK.quiet}`}>
               {t('binding.approvalHint')}{' '}
               <Link
                 href="/settings/local"
-                className={`font-medium text-cyan-200 underline underline-offset-2 ${FOCUS_RING} rounded`}
+                className={`font-medium underline underline-offset-2 ${FOCUS_RING} rounded ${INK.info}`}
               >
                 {t('binding.approvalLink')}
               </Link>

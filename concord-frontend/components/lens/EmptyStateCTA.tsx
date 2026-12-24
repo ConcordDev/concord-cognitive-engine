@@ -50,15 +50,16 @@ import { useLensShell } from './LensShell';
 
 export type EmptyStateAccent = 'cyan' | 'fuchsia' | 'emerald' | 'amber' | 'purple' | 'pink' | 'sky';
 
-// Full literal class strings so Tailwind's JIT keeps them (no interpolation).
+// The label keeps the app's own ink; the accent is the tint and the border,
+// so it reads on light and dark apps alike. Full literal class strings so Tailwind's JIT keeps them (no interpolation).
 const ACCENTS: Record<EmptyStateAccent, { icon: string; btn: string }> = {
-  cyan: { icon: 'text-neon-cyan', btn: 'bg-neon-cyan/15 text-neon-cyan border-neon-cyan/30 hover:bg-neon-cyan/25 focus:ring-neon-cyan/40' },
-  fuchsia: { icon: 'text-fuchsia-300', btn: 'bg-fuchsia-500/15 text-fuchsia-200 border-fuchsia-500/30 hover:bg-fuchsia-500/25 focus:ring-fuchsia-500/40' },
-  emerald: { icon: 'text-emerald-300', btn: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/30 hover:bg-emerald-500/25 focus:ring-emerald-500/40' },
-  amber: { icon: 'text-amber-300', btn: 'bg-amber-500/15 text-amber-200 border-amber-500/30 hover:bg-amber-500/25 focus:ring-amber-500/40' },
-  purple: { icon: 'text-neon-purple-bright', btn: 'bg-neon-purple/15 text-fuchsia-200 border-neon-purple/30 hover:bg-neon-purple/25 focus:ring-neon-purple/40' },
-  pink: { icon: 'text-neon-pink-bright', btn: 'bg-neon-pink/15 text-neon-pink-bright border-neon-pink/30 hover:bg-neon-pink/25 focus:ring-neon-pink/40' },
-  sky: { icon: 'text-sky-300', btn: 'bg-sky-500/15 text-sky-200 border-sky-500/30 hover:bg-sky-500/25 focus:ring-sky-500/40' },
+  cyan: { icon: 'text-neon-cyan', btn: 'bg-neon-cyan/20 border-neon-cyan/60 hover:bg-neon-cyan/25 focus:ring-neon-cyan/40' },
+  fuchsia: { icon: 'text-fuchsia-500', btn: 'bg-fuchsia-500/20 border-fuchsia-500/60 hover:bg-fuchsia-500/25 focus:ring-fuchsia-500/40' },
+  emerald: { icon: 'text-emerald-500', btn: 'bg-emerald-500/20 border-emerald-500/60 hover:bg-emerald-500/25 focus:ring-emerald-500/40' },
+  amber: { icon: 'text-amber-500', btn: 'bg-amber-500/20 border-amber-500/60 hover:bg-amber-500/25 focus:ring-amber-500/40' },
+  purple: { icon: 'text-neon-purple', btn: 'bg-neon-purple/20 border-neon-purple/60 hover:bg-neon-purple/25 focus:ring-neon-purple/40' },
+  pink: { icon: 'text-neon-pink', btn: 'bg-neon-pink/20 border-neon-pink/60 hover:bg-neon-pink/25 focus:ring-neon-pink/40' },
+  sky: { icon: 'text-sky-500', btn: 'bg-sky-500/20 border-sky-500/60 hover:bg-sky-500/25 focus:ring-sky-500/40' },
 };
 
 export interface EmptyStateCTAProps {

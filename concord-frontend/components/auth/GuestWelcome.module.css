@@ -1,0 +1,22 @@
+/* Mixed from the ink around it, so it belongs to whichever app it opens in. */
+.wrap { container-type: inline-size; width: 100%; padding: clamp(0.75rem, 3cqi, 2.5rem); font-size: 1rem; }
+.card { display: grid; gap: 1.25rem; max-width: 64rem; margin-inline: auto; padding: 1.25rem; border-radius: 1rem;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); }
+.words { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; min-width: 0; align-self: center; }
+.mark { display: inline-flex; }
+.words h2 { margin: 0; font-size: 1.5rem; line-height: 1.15; font-weight: 650; text-wrap: balance; }
+.words p { margin: 0; max-width: 34ch; line-height: 1.45; opacity: 0.82; }
+.words small { opacity: 0.7; font-size: 0.8125rem; }
+.ways { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.35rem; }
+.join, .login { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 0.6rem; font-size: 0.9375rem; font-weight: 600; text-decoration: none; transition: translate 140ms ease, background-color 140ms ease; }
+.wrap .join { background: #f4b860; color: #1b1206; border: 1px solid #a86c14; }
+.join:hover { background: #ffc978; translate: 0 -1px; }
+.login { color: inherit; border: 1px solid color-mix(in srgb, currentColor 34%, transparent); background: transparent; }
+.login:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.join:focus-visible, .login:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.photo { display: none; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; border-radius: 0.6rem;
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 20%, transparent), 0 24px 48px -28px rgb(0 0 0 / 0.65); }
+@container (min-width: 26rem) { .photo { display: block; } }
+@container (min-width: 46rem) { .card[data-photo] { grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.55fr); gap: 2rem; padding: 1.75rem; } }
+@container (max-width: 18rem) { .card { padding: 0; border: 0; background: none; } .words h2 { font-size: 1.125rem; } }
+@media (prefers-reduced-motion: reduce) { .join, .login { transition: none; } .join:hover { translate: none; } }

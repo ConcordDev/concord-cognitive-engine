@@ -5,6 +5,7 @@
  * Concord cannot buy, sell, move or hold a coin here. The older trading, swap,
  * staking and send panels in this folder stay unmounted.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readCsv, saveFile } from '@/lib/keep-file';
 import ActivityRoom from './cabinet/ActivityRoom';
@@ -55,7 +56,7 @@ export default function CoinCabinet({ room = 'holdings', onRoomChange, start = n
   }, [load]);
   const go: Go = useCallback((r, c) => { setCoin(c || null); if (r !== room) { setSaid(null); onRoomChange?.(r); } }, [onRoomChange, room]);
 
-  if (!w) return <div className={`${css.cabinet} ${cabinetFonts}`}>{failed ? <p className={css.blank} role="alert"><span>Your cabinet would not open. {failed}</span><button type="button" className={css.btn} onClick={open}>Try again</button></p> : <p className={css.blank} role="status">Opening the cabinet</p>}</div>;
+  if (!w) return <div className={`${css.cabinet} ${cabinetFonts}`}>{failed ? <UnlessVisitor because={failed}><p className={css.blank} role="alert"><span>Your cabinet would not open. {failed}</span><button type="button" className={css.btn} onClick={open}>Try again</button></p></UnlessVisitor> : <p className={css.blank} role="status">Opening the cabinet</p>}</div>;
   const Page = PAGES[room];
   const addFile = (file: File) => act(async () => {
     const rows = readCsv(await file.text()).map((r) => { const by = Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v])); return Object.fromEntries(Object.entries(NAMES).map(([k, heads]) => [k, by[heads.find((h) => by[h]) || ''] ?? ''])); }).map((r) => ({ ...r, qty: plain(r.qty), paid: plain(r.paid) }));

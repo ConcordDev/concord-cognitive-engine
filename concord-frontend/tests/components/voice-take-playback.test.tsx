@@ -127,4 +127,21 @@ describe('voice take playback after reload', () => {
     expect(audio!.getAttribute('src') || audio!.src).toContain('/api/media/media-take-1/stream');
     expect(audio!.currentTime).toBeGreaterThan(0);
   });
+  it('a preset sets the whole chain, one effect can be switched on its own, and a take can be renamed and marked best', async () => {
+    store.state.items = [{ id: 'take-9', title: 'Rough', data: { number: 1, name: 'Rough', duration: 3, waveformHeights: [0.2, 0.6, 0.4], transcript: null, isBest: false, starred: false, createdAt: '2026-10-11T00:00:00.000Z' }, meta: { tags: [], status: 'ready', visibility: 'private' }, createdAt: '2026-10-11T00:00:00.000Z', updatedAt: '2026-10-11T00:00:00.000Z', version: 1 }];
+    render(<VoiceBoothPanel />);
+    fireEvent.click(await screen.findByRole('button', { name: 'raw' }));
+    const chain = () => screen.getAllByRole('button', { name: /effect — / });
+    expect(chain().every((b) => b.getAttribute('aria-pressed') === 'false')).toBe(true);
+    fireEvent.click(chain()[0]);
+    expect(chain().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', ...chain().slice(1).map(() => 'false')]);
+    fireEvent.click(screen.getByRole('button', { name: 'broadcast' }));
+    expect(chain().some((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByDisplayValue('Rough'), { target: { value: 'Chorus' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(screen.getAllByText('Chorus').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Award' }));
+    expect(screen.getByText('Best')).toBeInTheDocument();
+  });
 });

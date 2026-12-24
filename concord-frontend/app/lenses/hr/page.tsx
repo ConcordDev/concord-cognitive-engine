@@ -41,7 +41,9 @@ export default function HRLensPage() {
             window.history.replaceState(null, '', window.location.pathname);
           }
         }
-        const me = await lensRun('hr', 'me-summary', {});
+        // Most people here run a crew and hold no job of their own, so "not linked" is
+        // an ordinary answer, not something to pop up about.
+        const me = await lensRun({ domain: 'hr', action: 'me-summary', input: {}, inlineError: true });
         if (!cancelled) setMode(me.data?.ok && me.data?.result?.profile ? 'worker' : 'owner');
       } catch {
         if (!cancelled) setMode('owner');

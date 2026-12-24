@@ -50,6 +50,7 @@
  */
 
 import { ReactNode } from 'react';
+import { GuestWelcome, useGuestBlocked } from '@/components/auth/GuestWelcome';
 import {
   FileQuestion,
   Search,
@@ -240,6 +241,8 @@ export function ErrorState({
   error?: string;
   onRetry?: () => void
 }) {
+  const guest = useGuestBlocked(error);
+  if (guest) return <GuestWelcome />;
   return (
     <EmptyState
       icon={<FileQuestion className="w-8 h-8 text-red-400" />}

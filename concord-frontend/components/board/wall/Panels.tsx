@@ -232,7 +232,7 @@ export function MyTasks({ onOpen, onToast, refreshKey, onImported }: { onOpen: (
       )}
       <div className="flex items-center justify-between">
         <h2 className="cw-marker cw-on-cork text-[34px] leading-none">My tasks</h2>
-        <label className="cw-on-cork flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done</label>
+        <label className="cw-on-cork flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" className="cw-tick" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done</label>
       </div>
       {!data.tasks.length && <p className="cw-panel p-6 text-center text-[14px] text-[var(--cw-ink-2)]">Nothing is assigned to you. Cards you&rsquo;re given on any board, and the unassigned ones you pin, gather here.</p>}
       {BUCKETS.map((b) => {
@@ -240,7 +240,7 @@ export function MyTasks({ onOpen, onToast, refreshKey, onImported }: { onOpen: (
         if (!list.length) return null;
         return (
           <section key={b.id}>
-            <h3 className={`cw-on-cork mb-2 text-[13px] font-extrabold uppercase tracking-wide ${b.id === 'overdue' ? '!text-[#ffd9d2]' : ''}`}>{b.label} · {list.length}</h3>
+            <h3 className={`cw-on-cork mb-2 text-[13px] font-extrabold uppercase tracking-wide ${b.id === 'overdue' ? 'cw-late' : ''}`}>{b.label} · {list.length}</h3>
             <ul className="grid gap-3 sm:grid-cols-2">
               {list.map((t) => (
                 <li key={t.cardId}>

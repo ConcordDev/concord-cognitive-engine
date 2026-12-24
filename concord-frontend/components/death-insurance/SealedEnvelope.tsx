@@ -5,6 +5,7 @@
  * stay locked until then. Nothing is sold or priced here. The older pact, premium and
  * payout panels in this folder stay unmounted.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PlanRoom from './envelope/PlanRoom';
 import PeopleRoom from './envelope/PeopleRoom';
@@ -42,7 +43,7 @@ export default function SealedEnvelope({ room = 'plan', onRoomChange }: { room?:
   }, []);
   const go = useCallback((r: Room) => { setSaid(null); onRoomChange?.(r); }, [onRoomChange]);
 
-  if (!w) return <div className={`${css.page} ${envelopeFonts}`}>{failed ? <div className={css.blank} role="alert"><p>Your envelope would not open. {failed}</p><button type="button" className={css.main} onClick={begin}>Try again</button></div> : <p className={css.blank} role="status">Opening your envelope</p>}</div>;
+  if (!w) return <div className={`${css.page} ${envelopeFonts}`}>{failed ? <UnlessVisitor because={failed}><div className={css.blank} role="alert"><p>Your envelope would not open. {failed}</p><button type="button" className={css.main} onClick={begin}>Try again</button></div></UnlessVisitor> : <p className={css.blank} role="status">Opening your envelope</p>}</div>;
   const Page = PAGES[room], e = w.envelope, c = e.claim, asks = w.others.filter((o) => o.keeper?.status === 'asked' || (o.claim && !o.opened && !o.youSaidSo && o.claim.status === 'asking') || o.claim?.status === 'checking' || o.letters.some((l) => !l.read)).length;
   return (
     <div className={`${css.page} ${envelopeFonts}`} aria-busy={busy}>

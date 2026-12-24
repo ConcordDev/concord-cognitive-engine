@@ -1,4 +1,5 @@
 'use client';
+import { useGuest } from '@/lib/guest';
 import { useId, type ReactNode } from 'react';
 import css from './pad.module.css';
 import { dimsOf, typed } from './BeamFigure';
@@ -34,6 +35,7 @@ function Pick({ pad, k, label, children }: { pad: Pad; k: keyof Fields; label: s
 
 export function Inputs({ pad, onCheck }: { pad: Pad; onCheck: () => void }) {
   const { f, shapes, materials, system, busy, found } = pad;
+  const guest = useGuest();
   const metals = (materials ?? []).filter((m) => m.category === 'metal');
   const custom = f.shape === 'custom';
   const pickShape = (id: string) => {
@@ -65,11 +67,11 @@ export function Inputs({ pad, onCheck }: { pad: Pad; onCheck: () => void }) {
         </fieldset>
         <fieldset><legend>Steel</legend>
           <Pick pad={pad} k="material" label="Material">
-            <option value="">{materials === null ? 'Loading…' : metals.length ? 'Choose a material' : 'Could not load'}</option>
+            <option value="">{materials === null ? 'Loading…' : metals.length ? 'Choose a material' : guest ? 'Sign up to choose one' : 'Could not load'}</option>
             {[['Checked to AISC 360', metals.filter((m) => steel(m.id))], ['Yield check only', metals.filter((m) => !steel(m.id))]].map(([g, list]) => (list as typeof metals).length > 0 && <optgroup key={g as string} label={g as string}>{(list as typeof metals).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>)}
           </Pick>
           <Pick2 value={f.shape} onChange={pickShape} pad={pad} />
-          {(materials?.length === 0 || shapes?.length === 0) && <button type="button" className={css.link} onClick={() => void pad.loadTables()}>Load the tables again</button>}
+          {!guest && (materials?.length === 0 || shapes?.length === 0) && <button type="button" className={css.link} onClick={() => void pad.loadTables()}>Load the tables again</button>}
           {custom && <div className={css.pair}><Num pad={pad} k="height" label="Depth" /><Num pad={pad} k="flangeWidth" label="Flange width" /><Num pad={pad} k="flangeThickness" label="Flange thickness" /><Num pad={pad} k="webThickness" label="Web thickness" /></div>}
           <button type="button" className={css.quiet} disabled={!!busy} onClick={() => void pad.find()}>{busy === 'find' ? 'Trying every section…' : 'Find the lightest that passes'}</button>
           {found && (found.pick

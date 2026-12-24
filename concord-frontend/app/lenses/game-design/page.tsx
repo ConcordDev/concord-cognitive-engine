@@ -16,6 +16,7 @@
  * design anything (lens-reviews/game-design.md F2/F3).
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -97,12 +98,14 @@ export default function GameDesignPage() {
           </p>
         )}
         {phase === 'error' && (
-          <div data-testid="gd-error" role="alert">
-            <p className="text-[14px] text-zinc-300">{loadError || 'Could not load the design workbench.'}</p>
-            <button type="button" onClick={load} className="mt-4 text-[14px] text-zinc-100 underline">
-              Retry
-            </button>
-          </div>
+          <UnlessVisitor because={loadError}>
+            <div data-testid="gd-error" role="alert">
+              <p className="text-[14px] text-zinc-300">{loadError || 'Could not load the design workbench.'}</p>
+              <button type="button" onClick={load} className="mt-4 text-[14px] text-zinc-100 underline">
+                Retry
+              </button>
+            </div>
+          </UnlessVisitor>
         )}
         {phase === 'ready' && <GameDesignSection />}
 

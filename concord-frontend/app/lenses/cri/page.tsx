@@ -94,7 +94,7 @@ export default function CRILensPage() {
           Skip to cri content
         </a>
 
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
           <div className="min-w-0">
             <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">CRI</h1>
           </div>

@@ -133,7 +133,7 @@ export default function ReflectionLensPage() {
 
       <div data-lens-theme="reflection" className="relative min-h-full space-y-6 px-8 pb-28 pt-6">
         <div>
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
             <div className="min-w-0">
               <h1 className="mb-2 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Reflection <DepthBadge lensId="reflection" size="sm" className="ml-2 align-middle" /></h1>
             </div>

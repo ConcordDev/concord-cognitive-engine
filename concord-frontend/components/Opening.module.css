@@ -1,0 +1,10 @@
+/* The moment before a page is there. It appears only if the wait is long enough to notice. */
+.page, .room { display: grid; place-content: center; justify-items: center; gap: 1rem; font-size: 0.9375rem; animation: arrive 240ms 160ms ease both; }
+.page { min-height: 100vh; }
+.room { min-height: 60vh; }
+.page p, .room p { margin: 0; opacity: 0.8; }
+.lit { display: inline-flex; animation: breathe 1.8s ease-in-out infinite; }
+@keyframes arrive { from { opacity: 0; } }
+@keyframes breathe { 50% { filter: brightness(1.22) saturate(1.12); translate: 0 -3px; } }
+@media (prefers-reduced-motion: reduce) { .page, .room, .lit { animation: none; } }
+.gem { width: 6rem; height: 6rem; }

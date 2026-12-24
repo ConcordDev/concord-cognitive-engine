@@ -191,9 +191,7 @@ export function HelpButton() {
                 <BookOpen className="w-4 h-4 text-neon-blue shrink-0" />
                 <span>Getting started — replay the intro</span>
               </Link>
-              {/* Phones have no floating Guide bulb (it sat over page content), so
-                  the Guide opens from here instead. */}
-              <button onClick={() => { setOpen(false); window.dispatchEvent(new Event(OPEN_GUIDE_EVENT)); }} className="md:hidden w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors text-left">
+              <button onClick={() => { setOpen(false); window.dispatchEvent(new Event(OPEN_GUIDE_EVENT)); }} className="w-full flex items-center gap-3 p-2.5 rounded-lg hover:bg-lattice-deep text-gray-300 hover:text-white transition-colors text-left">
                 <Lightbulb className="w-4 h-4 text-neon-blue shrink-0" />
                 <span>Open the guide — what to try next</span>
               </button>

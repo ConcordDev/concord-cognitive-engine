@@ -1830,3 +1830,20 @@ html.a11y-reduce-motion .social-reveal-items > * {
 [data-theme="light"] .bg-black\/40:not(.fixed):not(.absolute), .light .bg-black\/40:not(.fixed):not(.absolute) { background-color: rgb(0 0 0 / 0.048); }
 [data-theme="light"] .bg-black\/50:not(.fixed):not(.absolute), .light .bg-black\/50:not(.fixed):not(.absolute) { background-color: rgb(0 0 0 / 0.060); }
 [data-theme="light"] .bg-black\/60:not(.fixed):not(.absolute), .light .bg-black\/60:not(.fixed):not(.absolute) { background-color: rgb(0 0 0 / 0.072); }
+
+/* A field with an icon inside it reserves that side with pl-* or pr-*. Apps that
+   style every field at once (padding: 0 10px) cancelled it, and the magnifier sat
+   on top of the words. The reserved side always wins. */
+input.pl-7 { padding-left: 1.75rem !important; }
+input.pl-8 { padding-left: 2rem !important; }
+input.pl-9 { padding-left: 2.25rem !important; }
+input.pl-10 { padding-left: 2.5rem !important; }
+input.pl-11 { padding-left: 2.75rem !important; }
+input.pl-12 { padding-left: 3rem !important; }
+input.pr-7 { padding-right: 1.75rem !important; }
+input.pr-8 { padding-right: 2rem !important; }
+input.pr-9 { padding-right: 2.25rem !important; }
+input.pr-10 { padding-right: 2.5rem !important; }
+input.pr-12 { padding-right: 3rem !important; }
+input.pr-14 { padding-right: 3.5rem !important; }
+input.pr-16 { padding-right: 4rem !important; }

@@ -9,6 +9,7 @@
  * from fitness.fitness-dashboard; no client-side computation or fabrication.
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Loader2, Activity, Ruler, Clock, Mountain, Flame, Gauge, Target, Wrench, TrendingUp,
@@ -50,10 +51,10 @@ export function StravaDashboardPanel() {
   }
   if (error) {
     return (
-      <div role="alert" className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2 space-y-2">
+      <UnlessVisitor because={error}><div role="alert" className="text-xs text-rose-400 bg-rose-950/40 border border-rose-900/50 rounded-lg px-3 py-2 space-y-2">
         <p>{error}</p>
         <button type="button" onClick={() => void refresh()} className="px-2.5 py-1 rounded bg-rose-500/20 text-rose-200 border border-rose-500/30 hover:bg-rose-500/30">Retry</button>
-      </div>
+      </div></UnlessVisitor>
     );
   }
   if (!d || d.totals.activities === 0) {

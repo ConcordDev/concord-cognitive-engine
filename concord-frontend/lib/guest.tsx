@@ -27,6 +27,9 @@ export { GUEST_HEADER } from './guest-constants';
 const GuestContext = createContext(false);
 
 export function GuestProvider({ value, children }: { value: boolean; children: React.ReactNode }) {
+  // Before the first child effect, not after it: children fetch on mount, and
+  // their effects run ahead of this one.
+  useState(() => { if (typeof window !== 'undefined') setGuestMode(value); });
   useEffect(() => {
     setGuestMode(value);
     return () => setGuestMode(false);

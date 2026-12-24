@@ -40,7 +40,7 @@
 import React from 'react';
 import { Inbox } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { ds } from '@/lib/design-system';
+import { INK } from '@/lib/ui/ink';
 
 export interface EmptyStateAction {
   label: string;
@@ -110,20 +110,21 @@ export function EmptyState({
       className={cn(
         'flex flex-col items-center justify-center text-center',
         compact ? 'py-6 px-4' : 'py-12 px-6',
-        'rounded-lg border border-dashed border-lattice-border/60 bg-lattice-surface/20',
+        'rounded-lg border-dashed',
+        INK.box,
         className,
       )}
     >
       {resolvedIcon && (
         <div
-          className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-lattice-surface/60 text-gray-400"
+          className={cn('mb-3 inline-flex h-10 w-10 items-center justify-center rounded-full', INK.well)}
           aria-hidden="true"
         >
           {resolvedIcon}
         </div>
       )}
-      <h3 className="text-base font-semibold text-white mb-1">{title}</h3>
-      {description && <div className="text-sm text-gray-400 max-w-md mb-4">{description}</div>}
+      <h3 className="text-base font-semibold mb-1">{title}</h3>
+      {description && <div className={cn('text-sm max-w-md mb-4', INK.quiet)}>{description}</div>}
       {(action || secondaryAction) && (
         <div className="flex items-center gap-2 mt-1">
           {action && (
@@ -131,7 +132,7 @@ export function EmptyState({
               type="button"
               onClick={action.onClick}
               disabled={action.disabled}
-              className={action.className ?? cn(ds.btnSecondary, 'px-4 py-2 text-sm')}
+              className={action.className ?? cn(INK.button, 'px-4 py-2 text-sm')}
             >
               {action.icon}
               {action.label}
@@ -142,7 +143,7 @@ export function EmptyState({
               type="button"
               onClick={secondaryAction.onClick}
               disabled={secondaryAction.disabled}
-              className={secondaryAction.className ?? ds.btnGhost}
+              className={secondaryAction.className ?? 'px-3 py-2 text-sm underline underline-offset-4 decoration-current/40 hover:decoration-current'}
             >
               {secondaryAction.icon}
               {secondaryAction.label}

@@ -6,6 +6,7 @@
  * GitHub this week as a place to start.
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, GitBranch, Lock, Plus, Star, Trash2, Download } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -66,7 +67,7 @@ export function StartScreen({ onOpen }: { onOpen: (projectId: string) => void })
           )}
         </header>
 
-        {error && <p className="mb-4 rounded border pf-rule px-3 py-2 text-[12px] pf-fail" role="alert">{error}</p>}
+        {error && <UnlessVisitor because={error}><p className="mb-4 rounded border pf-rule px-3 py-2 text-[12px] pf-fail" role="alert">{error}</p></UnlessVisitor>}
 
         <div className="grid gap-8 lg:grid-cols-[1.25fr_1fr]">
           <section aria-labelledby="pf-projects-h">

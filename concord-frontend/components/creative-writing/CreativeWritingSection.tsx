@@ -6,6 +6,7 @@
  * lensRun().
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   PenTool, Plus, BookText, LayoutGrid, Users, GitBranch, TrendingUp, Loader2,
@@ -148,7 +149,7 @@ export function CreativeWritingSection({ openRequest }: { openRequest?: OpenScen
         <h2 className="gl-heading" style={{ fontSize: '1.05rem' }}>Manuscript Studio</h2>
       </header>
 
-      {error && <div className="mb-2 text-xs gl-card" role="alert" style={{ color: 'var(--gl-bad)' }}>{error}</div>}
+      {error && <UnlessVisitor because={error}><div className="mb-2 text-xs gl-card" role="alert" style={{ color: 'var(--gl-bad)' }}>{error}</div></UnlessVisitor>}
 
       {loading ? (
         <div className="flex items-center justify-center py-6 "><Loader2 className="w-4 h-4 animate-spin" /></div>

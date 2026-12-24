@@ -5,6 +5,7 @@
  * Concord posts, sends and buys nothing here. The older email, social, lead and
  * ad-spend panels in this folder stay unmounted.
  */
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readCsv, saveFile } from '@/lib/keep-file';
 import AudienceRoom from './board/AudienceRoom';
@@ -45,7 +46,7 @@ export default function CampaignBoard({ room = 'campaigns', onRoomChange, start 
   }, [load]);
   const go: Go = useCallback((r, campaign) => { setOpen(campaign || null); if (r !== room) { setSaid(null); onRoomChange?.(r); } }, [onRoomChange, room]);
 
-  if (!w) return <div className={`${css.board} ${boardFonts}`}>{failed ? <p className={css.none} role="alert">Your board would not load. {failed} <button type="button" className={css.link} onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p> : <p className={css.none} role="status">Pinning up your board…</p>}</div>;
+  if (!w) return <div className={`${css.board} ${boardFonts}`}>{failed ? <UnlessVisitor because={failed}><p className={css.none} role="alert">Your board would not load. {failed} <button type="button" className={css.link} onClick={() => { setFailed(null); load().catch((e: Error) => setFailed(e.message)); }}>Try again</button></p></UnlessVisitor> : <p className={css.none} role="status">Pinning up your board…</p>}</div>;
   const Page = PAGES[room];
   const out = piecesOf(w).filter((p) => p.out).length;
 

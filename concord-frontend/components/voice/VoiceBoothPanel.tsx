@@ -631,9 +631,9 @@ export function VoiceBoothPanel() {
     );
   }
   return (
-    <div data-lens-theme="voice" className="h-[calc(100vh-12rem)] min-h-[640px] flex flex-col bg-gradient-to-b from-purple-900/10 to-black rounded-xl border border-lattice-border overflow-hidden">
+    <div data-lens-theme="voice" className="md:h-[calc(100vh-12rem)] md:min-h-[640px] flex flex-col bg-gradient-to-b from-purple-900/10 to-black rounded-xl border border-lattice-border overflow-hidden">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-3 border-b border-lattice-border bg-black/40">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 border-b border-lattice-border bg-black/40">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-neon-pink/20 flex items-center justify-center">
             <Mic className="w-5 h-5 text-neon-pink" />
@@ -668,9 +668,9 @@ export function VoiceBoothPanel() {
       </header>
 
       {/* Main three-column layout */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row md:overflow-hidden">
         {/* Left sidebar - Take management */}
-        <aside className="w-72 flex-shrink-0 border-r border-lattice-border bg-black/30 flex flex-col">
+        <aside className="max-h-72 w-full flex-shrink-0 border-r md:max-h-none md:w-72 border-lattice-border bg-black/30 flex flex-col">
           <div className="px-4 py-3 border-b border-lattice-border flex items-center justify-between">
             <h2 className="text-sm font-semibold text-gray-300">Takes</h2>
             <span className="text-[10px] text-gray-500 font-mono">{takes.length} takes</span>
@@ -774,7 +774,7 @@ export function VoiceBoothPanel() {
         </aside>
 
         {/* Center - Main recording area */}
-        <main className="flex-1 flex flex-col items-center justify-between py-6 px-4 overflow-y-auto">
+        <main className="flex-1 flex flex-col items-center max-md:order-first justify-between py-6 px-4 overflow-y-auto">
           {/* Status indicator */}
           <div className="flex items-center gap-2 mb-4">
             <div
@@ -961,7 +961,7 @@ export function VoiceBoothPanel() {
         </main>
 
         {/* Right sidebar - Processing chain */}
-        <aside className="w-72 flex-shrink-0 border-l border-lattice-border bg-black/30 flex flex-col">
+        <aside className="w-full flex-shrink-0 border-l md:w-72 border-lattice-border bg-black/30 flex flex-col">
           <div className="px-4 py-3 border-b border-lattice-border">
             <h2 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
               <Sliders className="w-3.5 h-3.5" />

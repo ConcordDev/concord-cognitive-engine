@@ -29,6 +29,8 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, RotateCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { INK } from '@/lib/ui/ink';
+import { GuestWelcome, useGuestBlocked } from '@/components/auth/GuestWelcome';
 import { ds, STATUS_TOKENS } from '@/lib/design-system';
 
 export type ErrorStateVariant = 'panel' | 'inline';
@@ -61,6 +63,8 @@ export function ErrorState({
   className,
 }: ErrorStateProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const guest = useGuestBlocked(typeof message === 'string' ? message : null);
+  if (guest) return variant === 'inline' ? null : <GuestWelcome className={className} />;
   const errorColor = STATUS_TOKENS.error.color;
 
   if (variant === 'inline') {
@@ -72,13 +76,13 @@ export function ErrorState({
         style={{ borderColor: STATUS_TOKENS.error.borderStyle.borderColor, backgroundColor: STATUS_TOKENS.error.bgStyle.backgroundColor }}
       >
         <AlertTriangle className="h-4 w-4 shrink-0" style={{ color: errorColor }} aria-hidden="true" />
-        <span className="flex-1 min-w-0 text-gray-200">{message}</span>
+        <span className="flex-1 min-w-0">{message}</span>
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
             disabled={retrying}
-            className="inline-flex items-center gap-1 rounded border border-white/20 px-2 py-0.5 text-xs text-white hover:bg-white/10 disabled:opacity-50"
+            className={cn(INK.button, 'inline-flex items-center gap-1 px-2 py-0.5 text-xs')}
           >
             <RotateCw className={cn('h-3 w-3', retrying && 'animate-spin')} aria-hidden="true" />
             {retryLabel}
@@ -105,8 +109,8 @@ export function ErrorState({
       >
         <AlertTriangle className="h-5 w-5" />
       </div>
-      <h3 className="text-base font-semibold text-white mb-1">{title}</h3>
-      <p className="text-sm text-gray-300 max-w-md mb-4">{message}</p>
+      <h3 className="text-base font-semibold mb-1">{title}</h3>
+      <p className={cn('text-sm max-w-md mb-4', INK.quiet)}>{message}</p>
 
       <div className="flex items-center gap-2">
         {onRetry && (
@@ -114,7 +118,7 @@ export function ErrorState({
             type="button"
             onClick={onRetry}
             disabled={retrying}
-            className={cn(ds.btnSecondary, 'px-4 py-2 text-sm inline-flex items-center gap-2')}
+            className={cn(INK.button, 'px-4 py-2 text-sm inline-flex items-center gap-2')}
           >
             <RotateCw className={cn('h-4 w-4', retrying && 'animate-spin')} aria-hidden="true" />
             {retrying ? 'Retrying…' : retryLabel}
@@ -124,7 +128,7 @@ export function ErrorState({
           <button
             type="button"
             onClick={() => setDetailsOpen((v) => !v)}
-            className={cn(ds.btnGhost, 'inline-flex items-center gap-1 text-xs')}
+            className={cn(INK.quiet, 'px-3 py-2 hover:opacity-100 inline-flex items-center gap-1 text-xs')}
             aria-expanded={detailsOpen}
           >
             {detailsOpen ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -134,7 +138,7 @@ export function ErrorState({
       </div>
 
       {details && detailsOpen && (
-        <pre className="mt-3 w-full max-w-lg overflow-x-auto rounded-md border border-lattice-border bg-black/40 p-3 text-left text-xs text-gray-400 font-mono whitespace-pre-wrap break-words">
+        <pre className={cn('mt-3 w-full max-w-lg overflow-x-auto rounded-md p-3 text-left text-xs font-mono whitespace-pre-wrap break-words', INK.box)}>
           {details}
         </pre>
       )}

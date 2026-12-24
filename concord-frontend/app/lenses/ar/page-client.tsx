@@ -378,7 +378,7 @@ export default function ARLensPage() {
 
       <div data-lens-theme="ar" className="relative min-h-full space-y-5 px-8 pb-28 pt-6">
         <header className="space-y-4">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
             <div className="min-w-0">
               <h1 className="mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Augmented reality</h1>
               <p className="mt-2 max-w-2xl text-[14px] text-zinc-500">

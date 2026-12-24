@@ -26,6 +26,8 @@
   --cw-good: #2f7d4b;
   --cw-bad: #b3362c;
   --cw-warn: #b9770e;
+  /* Marker straight on the cork: dark on pale cork, cream on dark cork and on the frame. */
+  --cw-on-cork: #33190a; --cw-on-cork-edge: rgba(255, 240, 210, 0.35); --cw-late: #741009;
   --t-red: #e4776f; --t-orange: #eea05a; --t-yellow: #ecd068; --t-green: #8cc48a; --t-blue: #84b3e0; --t-purple: #b49ad8; --t-pink: #eaa2c4; --t-gray: #bdb6a6;
   color: var(--cw-ink);
   font-family: var(--cw-font-sans), 'Nunito Sans', system-ui, sans-serif;
@@ -39,9 +41,9 @@
   background-position: 0 0, 3px 5px, 9px 2px;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .cw { --cw-cork: #6f5032; --cw-cork-2: #634628; --cw-cork-dark: #4d3519; }
+  :root:not([data-theme="light"]) .cw { --cw-cork: #6f5032; --cw-cork-2: #634628; --cw-cork-dark: #4d3519; --cw-on-cork: #fff8ea; --cw-on-cork-edge: rgba(40, 20, 5, 0.5); --cw-late: #ffd9d2; }
 }
-:root[data-theme="dark"] .cw { --cw-cork: #6f5032; --cw-cork-2: #634628; --cw-cork-dark: #4d3519; }
+:root[data-theme="dark"] .cw { --cw-cork: #6f5032; --cw-cork-2: #634628; --cw-cork-dark: #4d3519; --cw-on-cork: #fff8ea; --cw-on-cork-edge: rgba(40, 20, 5, 0.5); --cw-late: #ffd9d2; }
 
 .cw-marker { font-family: var(--cw-font-marker), 'Reenie Beanie', cursive; letter-spacing: 0.02em; }
 .cw-mono { font-family: var(--cw-font-mono), 'Overpass Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
@@ -81,7 +83,10 @@
 .cw-btn-pin:hover:not(:disabled) { background: var(--cw-pin-2); border-color: var(--cw-pin-2); }
 .cw-btn-ghost { background: transparent; border-color: transparent; }
 .cw-btn-ghost:hover:not(:disabled) { background: rgba(255, 250, 235, 0.6); border-color: transparent; }
-.cw-on-cork { color: #fff8ea; text-shadow: 0 1px 1px rgba(40, 20, 5, 0.5); }
+.cw-on-cork { color: var(--cw-on-cork); text-shadow: 0 1px 1px var(--cw-on-cork-edge); }
+.cw-frame { --cw-on-cork: #fff8ea; --cw-on-cork-edge: rgba(40, 20, 5, 0.5); }
+.cw-late { color: var(--cw-late); }
+.cw-tick { accent-color: var(--cw-pin); color-scheme: light; }
 .cw-tab { height: 34px; padding: 0 14px; border-radius: 6px 6px 0 0; font-weight: 700; font-size: 13px; color: #fff3df; background: rgba(60, 35, 12, 0.25); cursor: pointer; transition: background 120ms ease; }
 .cw-tab:hover { background: rgba(60, 35, 12, 0.4); }
 .cw-tab[aria-selected='true'] { background: var(--cw-panel); color: var(--cw-ink); }

@@ -62,7 +62,7 @@ export default function HypothesisLensPage() {
 
       <DepthBadge lensId="hypothesis" size="sm" className="ml-2" />
       <div data-lens-theme="hypothesis" className="relative min-h-full px-8 pb-28 pt-6">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
           <div className="min-w-0">
             <h1 className="mb-5 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Hypothesis</h1>
           </div>

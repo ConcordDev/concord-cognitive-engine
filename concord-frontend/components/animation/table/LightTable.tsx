@@ -9,6 +9,7 @@
  * tracing images and frame templates.
  */
 
+import { UnlessVisitor } from '@/components/auth/GuestWelcome';
 import { useCallback, useEffect, useState } from 'react';
 import { LensShell } from '@/components/lens/LensShell';
 import { useLensCommand } from '@/hooks/useLensCommand';
@@ -100,10 +101,12 @@ export default function LightTable() {
           </div>
         )}
         {phase === 'error' && (
-          <div data-testid="animation-error" role="alert" className="lt-sheet p-5">
-            <p className="text-[14px]">{loadError || 'Could not load the light table.'}</p>
-            <button type="button" onClick={load} className="lt-btn mt-3">Retry</button>
-          </div>
+          <UnlessVisitor because={loadError} className="lt-sheet">
+            <div data-testid="animation-error" role="alert" className="lt-sheet p-5">
+              <p className="text-[14px]">{loadError || 'Could not load the light table.'}</p>
+              <button type="button" onClick={load} className="lt-btn mt-3">Retry</button>
+            </div>
+          </UnlessVisitor>
         )}
         {phase === 'ready' && room === 'table' && <AnimationStudioSection onOpenScreening={(id) => { setScreeningId(id); setRoom('screening'); }} />}
         {phase === 'ready' && room === 'screening' && <Screening initialId={screeningId} onConsumedInitial={() => setScreeningId(null)} />}

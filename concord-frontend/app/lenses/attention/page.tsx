@@ -72,7 +72,7 @@ export default function AttentionLensPage() {
         <a href="#attention-main" className="sr-only focus:not-sr-only focus:ring-2 focus:ring-amber-500 focus:outline-none">
           Skip to attention content
         </a>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-3">
           <div className="min-w-0">
             <h1 className="mb-1 mt-1 font-vault text-[2.25rem] leading-tight text-zinc-100 sm:text-5xl">Attention</h1>
             <p className="mb-5 max-w-2xl text-[14px] text-zinc-500">
