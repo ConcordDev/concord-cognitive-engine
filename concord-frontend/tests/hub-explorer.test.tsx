@@ -13,12 +13,13 @@ vi.mock('@/components/lens/SessionRail', () => ({ SessionRail: () => null }));
 
 import LensHubPage from '@/app/hub/page';
 import { STARTER_GROUPS } from '@/lib/starter-apps';
-import { LENS_REGISTRY, getLensById, isLensVisible, meetsExpertiseGate } from '@/lib/lens-registry';
+import { getLensById } from '@/lib/lens-registry';
+import { SHELF } from '@/lib/shell/shelf';
 
 afterEach(cleanup);
 const open = () => render(<LensHubPage />);
 const ids = (el: Element) => [...el.querySelectorAll('[data-lens-id]')].map((a) => a.getAttribute('data-lens-id'));
-const search = (value: string) => fireEvent.change(screen.getByLabelText('Search lenses'), { target: { value } });
+const search = (value: string) => fireEvent.change(screen.getByLabelText('Search apps'), { target: { value } });
 
 describe('explorer', () => {
   it('every main app is a real lens, listed once', () => {
@@ -35,7 +36,11 @@ describe('explorer', () => {
     const found = ids(screen.getByTestId('hub-results'));
     expect(found.slice(0, 3)).toContain('finance');
     search('welding');
-    expect(ids(screen.getByTestId('hub-results'))[0]).toBe('welding'); // not a main app
+    // An older page is found by name, shown as the app it belongs to, and opened directly.
+    const [first] = within(screen.getByTestId('hub-results')).getAllByRole('link');
+    expect(first).toHaveTextContent('Trades');
+    expect(first).toHaveTextContent('Opens Welding');
+    expect(first).toHaveAttribute('href', '/lenses/welding');
     expect(screen.getByRole('status')).toHaveTextContent('best match first');
   });
 
@@ -47,15 +52,13 @@ describe('explorer', () => {
     expect(screen.getByRole('heading', { name: 'Make something' })).toBeTruthy();
   });
 
-  it('"Show every app" lists every permitted lens exactly once', () => {
+  it('"Show every app" lists the 83 apps once each, and no older page', () => {
     const { container } = open();
     fireEvent.click(screen.getByRole('button', { name: 'Show every app' }));
     const listed = ids(container);
     expect(new Set(listed).size).toBe(listed.length);
     expect(listed).not.toContain('admin');
-    const visible = LENS_REGISTRY.filter((l) => l.id !== 'hub' && l.id !== 'global'
-      && isLensVisible(l.id, 'user') && meetsExpertiseGate(l, 'standard'));
-    expect(listed.sort()).toEqual(visible.map((l) => l.id).sort());
+    expect(listed.sort()).toEqual(SHELF.map((a) => a.id).sort());
     expect(within(container).getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 });

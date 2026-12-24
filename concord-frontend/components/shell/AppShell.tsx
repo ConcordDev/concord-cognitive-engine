@@ -139,7 +139,7 @@ const NowPlayingBar = dynamic(
 // hooks execute regardless of which JSX branch AppShell returns.
 // /register + /login (2026-08-24, found live during a concurrent real-browser
 // load test): these are pre-auth pages — the visitor has no session yet, so
-// the full authenticated-app <Sidebar/> (links to all ~260 lenses) was
+// the full authenticated-app <Sidebar/> (every app and account page) was
 // rendering there anyway and Next.js eagerly prefetches every visible Link,
 // firing dozens of `_rsc` GETs that each redirect through /login?from=... on
 // the unauthenticated request. Under concurrent load (several real signups
@@ -384,7 +384,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* The rail and the phone controls open the same app drawer. */}
       <Rail />
-      <Sidebar launcher />
+      <Sidebar />
       {sessionSidebarEverOpened && (
         <SessionSidebar isOpen={sessionSidebarOpen} onClose={() => setSessionSidebarOpen(false)} />
       )}

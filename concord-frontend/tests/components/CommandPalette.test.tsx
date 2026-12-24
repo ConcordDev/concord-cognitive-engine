@@ -18,16 +18,16 @@ vi.mock('next/navigation', () => ({
 }));
 
 // Mock lens-registry — provides two lenses across two categories so the
-// tests can exercise both a stand-alone (Resonance/core) and an
-// absorbed-child lens (Marketplace under Board/governance).
+// tests can exercise both a app from Create (Music) and an
+// app from Money (Marketplace).
 vi.mock('@/lib/lens-registry', () => {
   return {
     getCommandPaletteLenses: () => [
       {
-        id: 'resonance',
-        name: 'Resonance',
-        description: 'View system resonance',
-        path: '/lenses/resonance',
+        id: 'music',
+        name: 'Music',
+        description: 'Make and play music',
+        path: '/lenses/music',
         icon: ({ className }: { className?: string }) => <span data-testid="mock-icon" className={className}>I</span>,
         category: 'core',
         keywords: ['vibe', 'pulse'],
@@ -105,10 +105,10 @@ import { CommandPalette } from '@/components/shell/CommandPalette';
  * ("Go to Dashboard", "Create New DTU"), a `{N} results` footer, and
  * a longer placeholder. The component has since been refactored to be
  * purely LENS_MANIFESTS-driven with category groups + an empty-state
- * "No lenses matching {q}" string + an icon-only nav-hint footer.
+ * "Nothing matches {q}" string + an icon-only nav-hint footer.
  *
  * These assertions match the current shape end-to-end against the
- * lens-registry mock above (2 lenses: Resonance + Marketplace).
+ * lens-registry mock above (2 lenses: Music + Marketplace).
  */
 
 describe('CommandPalette', () => {
@@ -136,32 +136,32 @@ describe('CommandPalette', () => {
 
   it('renders search input with the lens-driven placeholder', () => {
     render(<CommandPalette {...defaultProps} />);
-    expect(screen.getByPlaceholderText('Search lenses...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Search apps and actions')).toBeInTheDocument();
   });
 
   it('renders a button for each registered lens (lens-driven)', () => {
     render(<CommandPalette {...defaultProps} />);
-    expect(screen.getByText('Resonance')).toBeInTheDocument();
+    expect(screen.getByText('Music')).toBeInTheDocument();
     expect(screen.getByText('Marketplace')).toBeInTheDocument();
   });
 
   it('renders the lens description as secondary text', () => {
     render(<CommandPalette {...defaultProps} />);
-    expect(screen.getByText('View system resonance')).toBeInTheDocument();
+    expect(screen.getByText('Make and play music')).toBeInTheDocument();
     expect(screen.getByText('Browse the marketplace')).toBeInTheDocument();
   });
 
   it('renders a category header for each represented category', () => {
     render(<CommandPalette {...defaultProps} />);
-    expect(screen.getByText('Core')).toBeInTheDocument();
-    expect(screen.getByText('Governance')).toBeInTheDocument();
+    expect(screen.getByText('Create')).toBeInTheDocument();
+    expect(screen.getByText('Money')).toBeInTheDocument();
   });
 
   it('filters lenses based on a fuzzy query match on the name', () => {
     render(<CommandPalette {...defaultProps} />);
     const input = screen.getByRole('combobox');
-    fireEvent.change(input, { target: { value: 'reso' } });
-    expect(screen.getByText('Resonance')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'musi' } });
+    expect(screen.getByText('Music')).toBeInTheDocument();
     expect(screen.queryByText('Marketplace')).not.toBeInTheDocument();
   });
 
@@ -170,14 +170,14 @@ describe('CommandPalette', () => {
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'shop' } });
     expect(screen.getByText('Marketplace')).toBeInTheDocument();
-    expect(screen.queryByText('Resonance')).not.toBeInTheDocument();
+    expect(screen.queryByText('Music')).not.toBeInTheDocument();
   });
 
   it('shows the empty-state message when no lens matches the query', () => {
     render(<CommandPalette {...defaultProps} />);
     const input = screen.getByRole('combobox');
     fireEvent.change(input, { target: { value: 'xyznonexistent' } });
-    expect(screen.getByText(/No lenses matching/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing matches/)).toBeInTheDocument();
   });
 
   it('calls onClose on Escape key', () => {
@@ -193,10 +193,10 @@ describe('CommandPalette', () => {
     render(<CommandPalette isOpen={true} onClose={onClose} />);
     const input = screen.getByRole('combobox');
     // Index 0 is the ConKay summon staple (dispatches an event, no nav);
-    // ArrowDown once reaches the first registry lens (Resonance).
+    // ArrowDown once reaches the first registry lens (Music).
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(mockPush).toHaveBeenCalledWith('/lenses/resonance');
+    expect(mockPush).toHaveBeenCalledWith('/lenses/music');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -204,7 +204,7 @@ describe('CommandPalette', () => {
     const onClose = vi.fn();
     render(<CommandPalette isOpen={true} onClose={onClose} />);
     const input = screen.getByRole('combobox');
-    // Indices: 0 ConKay staple, 1 Resonance, 2 Marketplace.
+    // Indices: 0 ConKay staple, 1 Music, 2 Marketplace.
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -236,12 +236,12 @@ describe('CommandPalette', () => {
     const input = screen.getByRole('combobox');
     // 18 total items (see above). ArrowUp wraps via
     // (prev > 0 ? prev - 1 : length - 1); starting at index 0, 17 ArrowUps
-    // land back at index 1 (Resonance) — (18 - 17) = 1.
+    // land back at index 1 (Music) — (18 - 17) = 1.
     for (let i = 0; i < 17; i++) {
       fireEvent.keyDown(input, { key: 'ArrowUp' });
     }
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(mockPush).toHaveBeenCalledWith('/lenses/resonance');
+    expect(mockPush).toHaveBeenCalledWith('/lenses/music');
   });
 
   it('navigates when a lens button is clicked', () => {
@@ -276,7 +276,7 @@ describe('CommandPalette', () => {
     // category) sorts after the entire 'world' group, last overall.
     expect(options).toHaveLength(18);
     expect(options[0]).toHaveAttribute('id', 'palette-item-conkay:summon');
-    expect(options[1]).toHaveAttribute('id', 'palette-item-resonance');
+    expect(options[1]).toHaveAttribute('id', 'palette-item-music');
     expect(options[2]).toHaveAttribute('id', 'palette-item-marketplace');
     expect(options[3]).toHaveAttribute('id', 'palette-item-mode:roguelite');
     expect(options[8]).toHaveAttribute('id', 'palette-item-mode:brawl');
@@ -364,6 +364,6 @@ describe('CommandPalette', () => {
     // Default selection is the ConKay staple at index 0.
     expect(input).toHaveAttribute('aria-activedescendant', 'palette-item-conkay:summon');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(input).toHaveAttribute('aria-activedescendant', 'palette-item-resonance');
+    expect(input).toHaveAttribute('aria-activedescendant', 'palette-item-music');
   });
 });

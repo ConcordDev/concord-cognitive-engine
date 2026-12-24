@@ -108,9 +108,9 @@ describe('Rail', () => {
     pathname = '/lenses/finance';
     render(<Navigation />);
     const drawer = openDrawer();
-    fireEvent.click(drawer.getByRole('button', { name: /^Work/ }));
+    fireEvent.click(drawer.getByRole('button', { name: /^Money/ }));
     expect(drawer.getByRole('link', { name: /^Finance/ })).toHaveAttribute('aria-current', 'page');
-    expect(drawer.getByRole('link', { name: /^Projects/ })).not.toHaveAttribute('aria-current');
+    expect(drawer.getByRole('link', { name: /^Accounting/ })).not.toHaveAttribute('aria-current');
     fireEvent.change(drawer.getByRole('textbox'), { target: { value: 'finance' } });
     fireEvent.click(drawer.getByRole('button', { name: 'Pin Finance' }));
     fireEvent.click(drawer.getByLabelText('Close app drawer'));

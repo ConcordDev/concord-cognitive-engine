@@ -99,7 +99,7 @@ describe('FIX-crafting-007: piece names in the Ctrl+K palette', () => {
 
   it('typing a piece exact name finds it and Enter opens it', () => {
     renderPalette();
-    const input = screen.getByLabelText('Search lenses') as HTMLInputElement;
+    const input = screen.getByLabelText('Search apps and actions') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'Zqxford Keepsake' } });
     expect(screen.getByText('Zqxford Keepsake')).toBeTruthy();
     expect(screen.queryByText('Cedar Spoon')).toBeNull();
@@ -111,7 +111,7 @@ describe('FIX-crafting-007: piece names in the Ctrl+K palette', () => {
 
   it('clicking a piece row opens that piece', () => {
     renderPalette();
-    const input = screen.getByLabelText('Search lenses') as HTMLInputElement;
+    const input = screen.getByLabelText('Search apps and actions') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'Cedar Spoon' } });
     fireEvent.click(screen.getByText('Cedar Spoon'));
     expect(openSpoon).toHaveBeenCalledTimes(1);
@@ -120,10 +120,10 @@ describe('FIX-crafting-007: piece names in the Ctrl+K palette', () => {
 
   it('a non-matching name shows no piece', () => {
     renderPalette();
-    const input = screen.getByLabelText('Search lenses') as HTMLInputElement;
+    const input = screen.getByLabelText('Search apps and actions') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'No Such Piece At All' } });
     expect(screen.queryByText('Zqxford Keepsake')).toBeNull();
     expect(screen.queryByText('Cedar Spoon')).toBeNull();
-    expect(screen.getByText(/No lenses matching/)).toBeTruthy();
+    expect(screen.getByText(/Nothing matches/)).toBeTruthy();
   });
 });

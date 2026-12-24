@@ -15,7 +15,7 @@ describe('H10 focus visibility', () => {
     const skip = shell.indexOf('href="#main-content"');
     expect(skip).toBeGreaterThan(0);
     expect(shell.indexOf('<Rail />')).toBeGreaterThan(skip);
-    expect(shell.indexOf('<Sidebar launcher />')).toBeGreaterThan(skip);
+    expect(shell.indexOf('<Sidebar />')).toBeGreaterThan(skip);
     expect(shell.indexOf('<Topbar')).toBeGreaterThan(skip);
     expect(shell).toContain('focus:not-sr-only');
     expect(shell).toContain('focus:ring-2 focus:ring-white');

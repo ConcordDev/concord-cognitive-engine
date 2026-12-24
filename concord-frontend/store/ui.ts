@@ -13,7 +13,7 @@
  * │  - UI chrome state (sidebar, palette, theme)         │
  * │  - Ephemeral: toasts, fullPageMode                   │
  * │  - Persisted to localStorage: sidebarCollapsed,      │
- * │    theme, pinnedApps, activeLens                     │
+ * │    theme, pinnedApps, home layout, activeLens        │
  * ├──────────────────────────────────────────────────────┤
  * │ React Query (TanStack Query)                         │
  * │  - Server data (DTUs, status, resonance, etc.)       │
@@ -73,6 +73,9 @@ export const useUIStore = create<UIState>()(
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
         pinnedApps: state.pinnedApps,
+        homeOrder: state.homeOrder,
+        homeHidden: state.homeHidden,
+        mutedApps: state.mutedApps,
         theme: state.theme,
         activeLens: state.activeLens,
         accessibility: state.accessibility,
