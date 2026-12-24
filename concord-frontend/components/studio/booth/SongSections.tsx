@@ -8,6 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useGuest } from '@/lib/guest';
 import { Blocks, Plus, Repeat, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { showToast } from '@/components/common/Toasts';
@@ -40,6 +41,7 @@ export function SongSections({ projectId, beatsPerBar, rev = 0, planOpen = false
   const [draft, setDraft] = useState('');
   const [landed, setLanded] = useState<string | null>(null);
   const saved = isSavedProject(projectId);
+  const guest = useGuest();
   const latest = useRef<Section[]>([]);
 
   const load = useCallback(async () => {
@@ -126,7 +128,7 @@ export function SongSections({ projectId, beatsPerBar, rev = 0, planOpen = false
   return (
     <div className="flex min-h-9 flex-shrink-0 items-center gap-1.5 overflow-x-auto border-b border-white/5 bg-[var(--bo-console)] px-2 py-1" data-testid="booth-sections">
       <span className="bo-engrave flex-shrink-0 text-xs">Song</span>
-      {!saved && <span className="text-[11px] text-zinc-500">Sections save with the song. Saving the new song first…</span>}
+      {!saved && <span className="text-[11px] text-zinc-500">{guest ? 'Sign up to mark where the verse and chorus start.' : 'Sections save with the song. Saving the new song first…'}</span>}
       {saved && sections === null && <span className="text-[11px] text-zinc-500">Loading sections…</span>}
       {error && <span className="text-[11px] text-red-300">{error} <button type="button" onClick={() => void load()} className="underline">Retry</button></span>}
       {saved && sections?.length === 0 && !error && <span className="hidden text-[11px] text-zinc-500 sm:inline">Mark where the verse and chorus start, then jump between them while you record.</span>}

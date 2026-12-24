@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK_INFO, FAMILIES, RECORDED, RECORDED_KITS, banksOf, playableRange } from '@/lib/daw/sounds/recorded';
+import { SOUND_SOURCES } from '@/lib/daw/sounds/credits';
 import { parseBank } from '@/lib/daw/sounds/bank';
 import { pickHit, pickNote, pieceFor } from '@/lib/daw/sounds/pick';
 import { instrumentOptions } from '@/lib/daw/presets';
@@ -20,6 +21,11 @@ const effects = (JSON.parse(readFileSync(join(PUB, 'effects.json'), 'utf8')) as 
 const isAudio = (b: Uint8Array) => (b[0] === 0xff && (b[1] & 0xe0) === 0xe0) || String.fromCharCode(...b.slice(0, 3)) === 'ID3' || String.fromCharCode(...b.slice(0, 4)) === 'fLaC';
 
 describe('recorded instruments and kits', () => {
+  it('credit whoever recorded each bank', () => {
+    const used = new Set(Object.values(BANK_INFO).flatMap((b) => b.source.split('+')));
+    expect(Object.keys(SOUND_SOURCES).sort()).toEqual([...used].sort());
+  });
+
   it('ship every bank they play, complete and unbroken', () => {
     const used = new Set([...RECORDED.map((r) => `rec:${r.id}`), ...RECORDED_KITS.map((k) => k.id)].flatMap(banksOf));
     for (const id of used) {

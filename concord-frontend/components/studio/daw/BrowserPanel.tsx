@@ -16,6 +16,7 @@ import { matchesStyle, PartShelf } from './browser/PartShelf';
 import { EffectShelf } from './browser/EffectShelf';
 import { HitShelf } from './browser/HitShelf';
 import { MineShelf } from './browser/MineShelf';
+import { SoundCredits } from './browser/SoundCredits';
 import { useStars } from './browser/stars';
 
 export { LibraryRow, placeableItems } from './browser/MineShelf';
@@ -66,6 +67,7 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
   const [wide, setWide] = useState(false);
   const [onlyStarred, setOnlyStarred] = useState(false);
   const [effects, setEffects] = useState(effectsNow);
+  const [credits, setCredits] = useState(false);
   const { starred, toggle } = useStars();
   const searching = !!query.trim();
 
@@ -141,6 +143,12 @@ export function BrowserPanel({ project, onAddInstrument, onPlaceItem, onPlaceSto
           <AudioLines className="h-3 w-3 text-[var(--bo-amber)]" aria-hidden /> {preview.loading ? 'Loading the sound…' : 'Stop listening'}
         </button>
       )}
+      {tab !== 'mine' && (
+        <button type="button" onClick={() => setCredits(true)} className="border-t border-[var(--bo-edge)] py-1.5 text-center text-[11px] text-[var(--bo-muted)] hover:text-[var(--bo-text)]" data-testid="studio-open-credits">
+          Free to use in anything. Who recorded these?
+        </button>
+      )}
+      {credits && <SoundCredits onClose={() => setCredits(false)} />}
     </div>
   );
 }

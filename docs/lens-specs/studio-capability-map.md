@@ -1,5 +1,34 @@
 # Studio lens — capability map (Wave 3 audit, 2026-07-11)
 
+> **The full studio (2026-12-24).** Newest truth; everything below is history.
+>
+> - **Sounds.** 55 recorded instruments and 6 kits (`lib/daw/sounds/recorded.ts`,
+>   `public/sounds/banks/`), 378 recorded effects (`public/sounds/effects.json`),
+>   28 groove sets in 114 parts (`grooves.ts`, `parts.ts`), 12 sessions to start
+>   from. Every recording is CC0. The library's credits screen names everyone
+>   (`browser/SoundCredits`, `sounds/credits.ts`; exact versions in
+>   `scripts/sounds/sources.mjs`).
+> - **Break down a song.** Drop in an MP3 or WAV: Demucs splits it into vocals,
+>   drums, bass and the rest, then it is read for tempo, bars, key, sections,
+>   chords, drum hits, notes and loops (`engines/concord-stems/`). The panel
+>   (`daw/SongBreakdownPanel`) solos and downloads parts, cuts loops and pads, and
+>   writes the drums, bass, chords and melody out as editable tracks.
+> - **A real song to try.** "Demons & Distractions" by Naz x Dutchy ships already
+>   taken apart (`lib/daw/demo-song.ts`), shared by the artists to learn from. A
+>   session using it can't be published or kept as somebody else's work.
+> - **Without an account.** Everything but splitting, publishing, inviting, song sections and
+>   keeping works signed out. The session stays on the device and opens again
+>   after sign-up.
+> - **Agents.** `studio.sounds-browse` searches the library and `studio.sound-add`
+>   puts a sound in the real song (`project.daw`). It waits on the project until
+>   the studio places it (`daw/useWaitingSounds`, `studio.sound-queue`). The older
+>   `track-add`, `clips-create`, `midi-notes-add` and `effect-add` edit the song's
+>   written plan, which the audio engine does not play.
+> - **Stretching.** Clips stretch and pitch without smearing drum hits
+>   (`lib/daw/dsp/stretch.ts`), and export matches what you hear.
+> - **Not here.** Scoring to picture, voice clean-up tools, and a recorded choir
+>   (none found under CC0).
+
 > **The Booth redesign (2026-11-19, `docs/LENS_REDESIGN_PLAYBOOK.md`).**
 > Newest truth; everything below is history.
 >

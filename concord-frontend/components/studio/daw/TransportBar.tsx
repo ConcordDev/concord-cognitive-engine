@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  Play, Square, Circle, Repeat, Undo2, Redo2, Timer, Upload, Wand2, ChevronLeft, Check, CloudOff, Loader2, AlertTriangle, History, Store,
+  Play, Square, Circle, Repeat, Undo2, Redo2, Timer, Upload, Wand2, ChevronLeft, Check, CloudOff, HardDrive, Loader2, AlertTriangle, History, Store,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { DAWProject } from '@/lib/daw/types';
@@ -52,6 +52,7 @@ function SaveBadge({ save, onClick }: { save: SaveInfo; onClick: () => void }) {
     saved: { icon: Check, text: save.at ? `Saved ${new Date(save.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Saved', cls: 'text-emerald-400' },
     unsaved: { icon: Circle, text: 'Unsaved changes', cls: 'text-amber-300' },
     saving: { icon: Loader2, text: 'Saving…', cls: 'text-sky-300' },
+    device: { icon: HardDrive, text: 'On this device. Sign up to keep it', cls: 'text-amber-200' },
     offline: { icon: CloudOff, text: 'Offline — kept on this device', cls: 'text-amber-300' },
     waiting: { icon: CloudOff, text: 'Server busy — kept on this device', cls: 'text-amber-300' },
     error: { icon: AlertTriangle, text: save.error || 'Save failed — retrying', cls: 'text-red-400' },

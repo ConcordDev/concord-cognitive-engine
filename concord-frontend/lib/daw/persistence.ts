@@ -12,9 +12,11 @@ import { encodeWav, decodeWav } from './wav';
 import type { PcmAudio } from './render';
 import { renderStockSound, stockSound } from './stock-sounds';
 import { effectAudio, effectIdOf } from './sounds/effects';
+import { demoSongAudio, isDemoSongAudio } from './demo-song';
 
 /** `waiting`: the server is busy or unreachable; the work is kept on this device and the save retries later. */
-export type SaveStatus = 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'waiting' | 'error';
+/** `device`: nobody is signed in, so the work lives on this device until they make an account. */
+export type SaveStatus = 'device' | 'idle' | 'unsaved' | 'saving' | 'saved' | 'offline' | 'waiting' | 'error';
 
 export interface ProjectRecord {
   id: string;
@@ -22,6 +24,11 @@ export interface ProjectRecord {
   updatedAt: string;
   rev?: number;
   daw?: unknown;
+  bpm?: number;
+  key?: string;
+  scale?: string;
+  genre?: string | null;
+  timeSignature?: unknown;
 }
 
 export interface VersionMeta {
@@ -88,11 +95,12 @@ export function saveBackoffMs(failures: number, retryAfterS?: number): number {
  * copy of its own.
  */
 export function isRebuildableStock(a: AudioAssetMeta): boolean {
-  return !!a.stockId && (!!stockSound(a.stockId) || !!effectIdOf(a.stockId));
+  return !!a.stockId && (!!stockSound(a.stockId) || !!effectIdOf(a.stockId) || isDemoSongAudio(a.stockId));
 }
 
 /** The sound itself, ready to own: callers may change it. */
 async function rebuildStock(stockId: string, sampleRate: number): Promise<PcmAudio | null> {
+  if (isDemoSongAudio(stockId)) return demoSongAudio(new OfflineAudioContext(1, 1, sampleRate), stockId).catch(() => null);
   const effect = effectIdOf(stockId);
   const r = effect
     ? await effectAudio(new OfflineAudioContext(1, 1, sampleRate), effect).catch(() => null)
@@ -111,7 +119,10 @@ export function toServerDaw(p: DAWProject): DAWProject {
 }
 
 export function fromServerRecord(rec: ProjectRecord): DAWProject {
-  const p = normalizeProject(rec.daw, rec.name);
+  // A song an agent has only named and set the tempo of has no arrangement yet; it opens on those settings.
+  const { bpm, key, scale, genre } = rec;
+  const meter = typeof rec.timeSignature === 'string' ? rec.timeSignature.split('/').map(Number) : rec.timeSignature;
+  const p = normalizeProject(rec.daw ?? { bpm, key, scale, genre: genre ?? null, timeSignature: meter }, rec.name);
   return { ...p, id: rec.id, title: p.title || rec.name };
 }
 
@@ -125,6 +136,8 @@ export interface AutosaveOptions {
   onProjectId?: (oldId: string, newId: string) => void;
   /** Called after audio uploads mark assets as uploaded. */
   onAssetsUploaded?: (ids: string[]) => void;
+  /** True for a visitor without an account: their work stays on this device and no save is sent. */
+  signedOut?: () => boolean;
   /** Clock, injectable for tests. */
   now?: () => number;
 }
@@ -216,6 +229,11 @@ export class Autosaver {
     if (hash === this.savedHash && !p.id.startsWith('local_')) {
       // Nothing to save, but a busy server may have left uploads waiting.
       if (opts.user || this.now() >= this.retryAt) this.startUploads(p.id, p.audioAssets || {}, !opts.user);
+      return;
+    }
+    if (this.o.signedOut?.()) {
+      await this.writeJournal();
+      this.setStatus('device');
       return;
     }
     if (!opts.user && this.now() < this.retryAt) return; // backing off: the retry timer will save
@@ -339,7 +357,8 @@ export interface LoadedProject {
 /** Open a project: server copy, unless this device holds newer unsaved edits. */
 export async function loadProject(id: string, transport: StudioTransport, local: LocalStore): Promise<LoadedProject | null> {
   let rec: ProjectRecord | null = null;
-  try { rec = await transport.get(id); } catch { rec = null; }
+  // A session from before signing up is only on this device.
+  if (!id.startsWith('local_')) { try { rec = await transport.get(id); } catch { rec = null; } }
   let journal: Awaited<ReturnType<LocalStore['getJournal']>>;
   try { journal = await local.getJournal(journalKey(id)); } catch { journal = undefined; }
   if (!rec && !journal) return null;

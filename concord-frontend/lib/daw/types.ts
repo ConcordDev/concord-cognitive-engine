@@ -612,6 +612,8 @@ export interface PatternDTU {
 
 export interface DAWProject {
   id: string;
+  /** Sounds an agent sent that are already in this song, so none is placed twice. */
+  placed?: string[];
   title: string;
   bpm: number;
   key: string;

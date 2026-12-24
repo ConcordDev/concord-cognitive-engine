@@ -13,6 +13,7 @@ import fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import path from "node:path";
 import { stemService } from "../lib/studio-stems.js";
+import { MAX_WAITING, browseSounds, readAddition } from "../lib/studio-sounds.js";
 
 const ADAPTIVE_REGIONS = new Set([
   "tavern", "archive", "forge", "market", "tower",
@@ -296,7 +297,7 @@ export default function registerStudioActions(registerLensAction) {
   function studioVersionMeta(v) { return { id: v.id, at: v.at, label: v.label, rev: v.rev }; }
   /** Public shape of a project: never ship the version blobs. */
   function publicStudioProject(project, { includeDaw = true } = {}) {
-    const { versions, daw, ...meta } = project;
+    const { versions, daw, adding: _adding, ...meta } = project;
     return { ...meta, rev: Number(project.rev) || 0, versionCount: Array.isArray(versions) ? versions.length : 0, ...(includeDaw ? { daw } : {}) };
   }
 
@@ -308,7 +309,7 @@ export default function registerStudioActions(registerLensAction) {
     if (!map) return { ok: true, result: { projects: [] } };
     const projects = Array.from(map.values())
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
-      .map(({ tracks, daw, versions, ...meta }) => ({
+      .map(({ tracks, daw, versions, adding: _adding, ...meta }) => ({
         ...meta,
         rev: Number(meta.rev) || 0,
         trackCount: Array.isArray(daw?.tracks) ? daw.tracks.length : Array.isArray(tracks) ? tracks.length : 0,
@@ -1027,9 +1028,62 @@ export default function registerStudioActions(registerLensAction) {
     return r.ok ? { ok: true, result: { job: r.job } } : { ok: false, error: r.detail, reason: r.reason };
   });
 
-  registerLensAction("studio", "breakdown-get", (ctx, _artifact, params = {}) => {
-    const r = stemService().breakdown({ userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || "") });
+  registerLensAction("studio", "breakdown-get", async (ctx, _artifact, params = {}) => {
+    const r = await stemService().breakdown({ userId: studioActor(ctx), projectId: String(params.projectId || ""), assetId: String(params.assetId || "") });
     return r.ok ? { ok: true, result: { breakdown: r.breakdown } } : { ok: false, error: r.detail, reason: r.reason };
+  });
+
+  // ── The sound library ──
+  // sounds-browse lists every recorded instrument, kit, groove and effect.
+  // sound-add puts one in a song: it waits on the project until the studio,
+  // open now or next time, places it. sound-queue is how the studio collects
+  // what is waiting and says what it has placed and saved.
+
+  registerLensAction("studio", "sounds-browse", (_ctx, _artifact, params = {}) => {
+    try {
+      return { ok: true, result: browseSounds(params) };
+    } catch {
+      return { ok: false, error: "The list of sounds did not load." };
+    }
+  }, { guestRead: true });
+
+  registerLensAction("studio", "sound-add", (ctx, _artifact, params = {}) => {
+    const s = getStudioState();
+    if (!s) return { ok: false, error: "STATE unavailable" };
+    const resolved = resolveStudioProject(s, ctx, params.projectId);
+    if (!resolved.ok) return { ok: false, error: "project not found" };
+    const { item, error } = readAddition(params);
+    if (error) return { ok: false, error };
+    const project = resolved.project;
+    const waiting = Array.isArray(project.adding) ? project.adding : [];
+    if (waiting.length >= MAX_WAITING) return { ok: false, error: `${MAX_WAITING} sounds are already waiting. Open the song in Studio to place them first.` };
+    project.adding = [...waiting, item];
+    project.updatedAt = nowIsoStudio();
+    persistStudioProject(resolved.ownerUserId, project);
+    return {
+      ok: true,
+      result: {
+        added: item, waiting: project.adding.length,
+        message: `${item.name} is waiting for "${project.name}". Studio places it at bar ${item.bar} within seconds if the song is open, or as soon as it is opened.`,
+        openAt: `/lenses/studio?project=${encodeURIComponent(project.id)}`,
+      },
+    };
+  });
+
+  registerLensAction("studio", "sound-queue", (ctx, _artifact, params = {}) => {
+    const s = getStudioState();
+    if (!s) return { ok: false, error: "STATE unavailable" };
+    const resolved = resolveStudioProject(s, ctx, params.projectId);
+    if (!resolved.ok) return { ok: false, error: "project not found" };
+    const project = resolved.project;
+    const waiting = Array.isArray(project.adding) ? project.adding : [];
+    const placed = new Set(Array.isArray(params.placed) ? params.placed.map(String) : []);
+    const left = waiting.filter((x) => !placed.has(x.id));
+    if (left.length !== waiting.length) {
+      project.adding = left;
+      persistStudioProject(resolved.ownerUserId, project);
+    }
+    return { ok: true, result: { waiting: left } };
   });
 
   // ── Tracks ──
@@ -2191,7 +2245,7 @@ export default function registerStudioActions(registerLensAction) {
       { id: "laidback", name: "Laid Back", swing: 0.12, velAccent: -0.05 },
     ];
     return { ok: true, result: { grooves: BUILTIN } };
-  });
+  }, { guestRead: true });
 
   registerLensAction("studio", "groove-apply", (ctx, _a, params = {}) => {
     const s = getStudioState(); if (!s) return { ok: false, error: "STATE unavailable" };

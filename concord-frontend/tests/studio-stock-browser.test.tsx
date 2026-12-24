@@ -113,6 +113,24 @@ describe('Sound library', () => {
     expect((await screen.findAllByTestId('studio-effect-crate')).length).toBeGreaterThan(10);
   });
 
+  it('credits everyone who recorded a sound, with a link to their work', async () => {
+    setup();
+    fireEvent.click(screen.getByTestId('studio-open-credits'));
+    const names = await screen.findByTestId('studio-recordists');
+    const people = new Set(listed.effects.map((e) => e.by).filter(Boolean));
+    expect(within(names).getAllByRole('link')).toHaveLength(people.size);
+    expect(within(screen.getByTestId('studio-sound-credits')).getByText('Demucs')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close'));
+    expect(screen.queryByTestId('studio-sound-credits')).toBeNull();
+  });
+
+  it('credits: says so when the names do not load', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503 })));
+    setup();
+    fireEvent.click(screen.getByTestId('studio-open-credits'));
+    expect(await screen.findByText(/names did not load/)).toBeTruthy();
+  });
+
   it('hits: filters by kind and by search, and the playing one offers stop', () => {
     const p = setup();
     tab('hits');

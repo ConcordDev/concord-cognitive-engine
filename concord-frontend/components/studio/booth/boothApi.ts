@@ -6,6 +6,8 @@
  */
 
 import { lensRun } from '@/lib/api/client';
+import { needsAccount } from '@/lib/daw/signed-out';
+import { GUEST_BLOCKED_MESSAGE } from '@/lib/guest-bridge';
 import type { EffectInstance } from '@/lib/daw/types';
 
 export interface Envelope<T> { ok: boolean; result?: T; error?: string }
@@ -18,6 +20,7 @@ const TOO_SLOW = 'The studio server is taking too long to answer.';
  * with Retry instead of a spinner for the client's two-minute limit.
  */
 export async function studio<T>(action: string, input: Record<string, unknown> = {}, opts: { timeoutMs?: number } = {}): Promise<Envelope<T>> {
+  if (needsAccount(action)) return { ok: false, error: GUEST_BLOCKED_MESSAGE };
   const ctl = opts.timeoutMs ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs) : null;
   try {

@@ -2,7 +2,7 @@
 
 import { useGuest } from '@/lib/guest';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Loader2, Clock, Play, Plus, Split, Square, Trash2 } from 'lucide-react';
+import { Disc3, Loader2, Clock, Play, Plus, Split, Square, Trash2 } from 'lucide-react';
 import { StickyDeleteConfirm } from '@/components/common/StickyDeleteConfirm';
 import { showToast } from '@/components/common/Toasts';
 import { useAuth } from '@/hooks/useAuth';
@@ -12,6 +12,7 @@ import type { PcmAudio } from '@/lib/daw/render';
 import { STUDIO_TEMPLATES, TEMPLATE_GROUPS, buildTemplate, openTemplate, type StudioTemplate, type TemplateGroup } from '@/lib/daw/templates';
 import { sessionMap } from '@/lib/daw/session-map';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
+import { DEMO_SONG, openDemoSong } from '@/lib/daw/demo-song';
 import { effectAudio } from '@/lib/daw/sounds/effects';
 import { GROOVE_PARTS } from '@/lib/daw/sounds/parts';
 import { RECORDED } from '@/lib/daw/sounds/recorded';
@@ -23,7 +24,7 @@ import { TapeDeck } from './opener/TapeDeck';
 
 export interface OpenerProps {
   onOpenProject: (id: string) => void;
-  onNew: (p: DAWProject, audio: Map<string, PcmAudio>) => void;
+  onNew: (p: DAWProject, audio: Map<string, PcmAudio>, showBreakdown?: string) => void;
   /** Start a session around a finished song and split it into stems. */
   onBreakdown?: (file: File) => void;
   opening: string | null;
@@ -90,6 +91,19 @@ export function Opener({ onOpenProject, onNew, onBreakdown, opening }: OpenerPro
       setStarting(null);
     }
   }, [onNew, player]);
+
+  const openSong = async () => {
+    player.stop();
+    setStarting(DEMO_SONG.id);
+    try {
+      const s = await openDemoSong(getStudioEngine().ctx);
+      onNew(s.project, s.audio, DEMO_SONG.id);
+    } catch (e) {
+      showToast('error', e instanceof Error ? e.message : 'The song did not load.');
+    } finally {
+      setStarting(null);
+    }
+  };
 
   const remove = async (id: string) => {
     try {
@@ -164,7 +178,7 @@ export function Opener({ onOpenProject, onNew, onBreakdown, opening }: OpenerPro
             ))}
           </div>
         </div>
-        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+        <div className="mb-3 grid gap-3 md:grid-cols-3">
           <button type="button" onClick={() => void start(blank)} className="bo-crate flex items-center gap-3 rounded-lg px-3 py-3 text-left" data-testid={`studio-template-${blank.id}`}>
             <Plus className="h-5 w-5 flex-shrink-0 text-[var(--bo-amber)]" aria-hidden />
             <span className="min-w-0"><span className="block text-sm font-medium text-[var(--bo-text)]">{blank.name}</span><span className="block text-[11px] leading-relaxed text-[var(--bo-soft)]">{blank.description}</span></span>
@@ -175,6 +189,10 @@ export function Opener({ onOpenProject, onNew, onBreakdown, opening }: OpenerPro
               <span className="min-w-0"><span className="block text-sm font-medium text-[var(--bo-text)]">Break down a song</span><span className="block text-[11px] leading-relaxed text-[var(--bo-soft)]">Drop in a finished track. Get its vocals, drums, bass and music apart, with the tempo, key, sections and chords.</span></span>
             </button>
           )}
+          <button type="button" onClick={() => void openSong()} disabled={!!starting} className="bo-crate flex items-center gap-3 rounded-lg px-3 py-3 text-left disabled:opacity-60" data-testid="studio-demo-song">
+            {starting === DEMO_SONG.id ? <Loader2 className="h-5 w-5 flex-shrink-0 animate-spin text-[var(--bo-amber)]" aria-hidden /> : <Disc3 className="h-5 w-5 flex-shrink-0 text-[var(--bo-amber)]" aria-hidden />}
+            <span className="min-w-0"><span className="block text-sm font-medium text-[var(--bo-text)]">See a real song taken apart</span><span className="block text-[11px] leading-relaxed text-[var(--bo-soft)]">{starting === DEMO_SONG.id ? 'Bringing in the parts…' : `“${DEMO_SONG.title}” by ${DEMO_SONG.by}. Solo the voice, lift a loop, play its chords.`}</span></span>
+          </button>
         </div>
         <input
           ref={songRef}

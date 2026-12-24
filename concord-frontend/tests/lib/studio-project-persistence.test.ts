@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildTemplate, STUDIO_TEMPLATES } from '@/lib/daw/templates';
 import { normalizeProject, snapshotForSave, snapshotHash, createTrack, createAudioClip, assetMeta } from '@/lib/daw/project';
-import { Autosaver, loadProject, resolveAudio, toServerDaw, type StudioTransport, type LocalStore, type ProjectRecord } from '@/lib/daw/persistence';
+import { Autosaver, fromServerRecord, loadProject, resolveAudio, toServerDaw, type StudioTransport, type LocalStore, type ProjectRecord } from '@/lib/daw/persistence';
 import { createHistory, pushHistory, undo, redo, canUndo } from '@/lib/daw/history';
 import { decodeWav } from '@/lib/daw/wav';
 import { planAutoMix, inferRole, TARGET_RMS_DBFS } from '@/lib/daw/automix';
@@ -45,6 +45,11 @@ function memLocal(): LocalStore & { audio: Map<string, { sampleRate: number; cha
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe('save → reload → load round-trip', () => {
+  it('a song that was only created, never opened, keeps the tempo, key and meter it was given', () => {
+    const p = fromServerRecord({ id: 'proj_9', name: 'Agent song', updatedAt: '', bpm: 96, key: 'Ab', scale: 'minor', timeSignature: '3/4' });
+    expect([p.id, p.title, p.bpm, p.transport.bpm, p.key, p.scale, p.timeSignature]).toEqual(['proj_9', 'Agent song', 96, 96, 'Ab', 'minor', [3, 4]]);
+  });
+
   it('every template round-trips identically through the server snapshot', async () => {
     for (const tpl of STUDIO_TEMPLATES) {
       const p = tpl.build();

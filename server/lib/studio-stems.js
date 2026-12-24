@@ -300,7 +300,7 @@ export function createStemService(opts = {}) {
       });
       if (anatomy) {
         const doc = { ...anatomy, assetId: j.assetId, model: j.model, madeAt: now(), stems: Object.fromEntries(j.stems.map((x) => [x.stem, x.assetId])) };
-        fs.writeFileSync(path.join(projectDir, `${j.assetId}.breakdown.json`), JSON.stringify(doc));
+        await fs.promises.writeFile(path.join(projectDir, `${j.assetId}.breakdown.json`), JSON.stringify(doc));
       }
       j.breakdown = !!anatomy;
       j.seconds = typeof r.seconds === "number" ? r.seconds : undefined;
@@ -373,14 +373,14 @@ export function createStemService(opts = {}) {
   }
 
   /** The saved breakdown of a song in this project: everything describe.mjs read out of it. */
-  function breakdown({ userId, projectId, assetId }) {
+  async function breakdown({ userId, projectId, assetId }) {
     if (!SAFE_ID.test(String(projectId || "")) || !SAFE_ID.test(String(assetId || ""))) {
       return { ok: false, reason: "bad_id", detail: "projectId and assetId are required" };
     }
     const owner = studioProjectOwner(userId, projectId, getState());
     if (!owner) return { ok: false, reason: "not_found", detail: "project not found" };
     try {
-      return { ok: true, breakdown: JSON.parse(fs.readFileSync(path.join(store.projectDir(owner, projectId), `${assetId}.breakdown.json`), "utf8")) };
+      return { ok: true, breakdown: JSON.parse(await fs.promises.readFile(path.join(store.projectDir(owner, projectId), `${assetId}.breakdown.json`), "utf8")) };
     } catch { return { ok: false, reason: "no_breakdown", detail: "This song hasn't been broken down yet. Split it first." }; }
   }
 

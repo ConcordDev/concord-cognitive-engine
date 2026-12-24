@@ -230,7 +230,7 @@ describe("reading the split song", () => {
     const svc = service();
     const job = await split(svc);
     assert.equal(job.breakdown, true);
-    const r = svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
+    const r = await svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_song" });
     assert.equal(r.breakdown.grid.bpm, 96);
     assert.equal(r.breakdown.assetId, "aud_song");
     assert.deepEqual(r.breakdown.stems, Object.fromEntries(job.stems.map((s) => [s.stem, s.assetId])));
@@ -240,9 +240,9 @@ describe("reading the split song", () => {
     putSong();
     const svc = service();
     await split(svc);
-    assert.equal(svc.breakdown({ userId: "u_other", projectId: "proj_song", assetId: "aud_song" }).reason, "not_found");
-    assert.equal(svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "../aud_song" }).reason, "bad_id");
-    assert.equal(svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_unsplit" }).reason, "no_breakdown");
+    assert.equal((await svc.breakdown({ userId: "u_other", projectId: "proj_song", assetId: "aud_song" })).reason, "not_found");
+    assert.equal((await svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "../aud_song" })).reason, "bad_id");
+    assert.equal((await svc.breakdown({ userId: "u_dutch", projectId: "proj_song", assetId: "aud_unsplit" })).reason, "no_breakdown");
   });
 
   it("still hands over the stems when the song can't be read", async () => {

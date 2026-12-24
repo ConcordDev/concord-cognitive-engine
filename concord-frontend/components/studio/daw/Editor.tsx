@@ -24,13 +24,15 @@ import { classifyMusicItem } from '@/lib/daw/music-filter';
 import { parseMidiFile } from '@/lib/daw/midi-file';
 import { putAudio } from '@/lib/daw/audio-store';
 import { renderStockSound, stockSound, stockTrackRole } from '@/lib/daw/stock-sounds';
-import { effectAudio, effectSeconds, effectStockId, effectTrackRole, loadEffects } from '@/lib/daw/sounds/effects';
+import { effectAudio, effectIdOf, effectSeconds, effectStockId, effectTrackRole, loadEffects } from '@/lib/daw/sounds/effects';
 import { addParts, clipForPart, groovePart, grooveSet, partsOf, tempoFor, type GroovePart } from '@/lib/daw/sounds/parts';
 import { PreviewPlayer, type PreviewItem } from '@/lib/daw/sounds/preview';
-import { studioTransport, browserLocalStore, type LibraryItem } from '@/lib/daw/studio-api';
+import { studioTransport, browserLocalStore, type LibraryItem, type WaitingSound } from '@/lib/daw/studio-api';
 import { resolveAudio } from '@/lib/daw/persistence';
+import { useGuest, useGuestAuth } from '@/lib/guest';
 import { showToast } from '@/components/common/Toasts';
 import { useStudioProject } from './useStudioProject';
+import { useWaitingSounds } from './useWaitingSounds';
 import { useInputRecorder } from './useInputRecorder';
 import { useTransportState } from './engine-hooks';
 import { useAutomationWrite } from './useAutomationWrite';
@@ -75,6 +77,7 @@ import { applyStems, runStemSplit, stemJobFraction, stemJobLabel, StemSplitError
 import { barTime, beatAt, fetchBreakdown, lineUp, onlyThisSong, type SongBreakdown } from '@/lib/daw/song-breakdown';
 import { SongBreakdownPanel, sectionColour } from './SongBreakdownPanel';
 import { studio } from '../booth/boothApi';
+import { DEMO_SONG, demoBreakdown } from '@/lib/daw/demo-song';
 import { applyKept, breakdownFor, breakdownsOf, keepBreakdown, KeepError } from '@/lib/daw/keep-breakdown';
 import { blurAfterSpace, spacePlaysFrom } from '@/lib/daw/space-key';
 import { patchForInstrumentChange, roleFromFileName, uniqueTrackName } from '@/lib/daw/track-naming';
@@ -97,9 +100,11 @@ export interface StudioEditorProps {
   onBack: () => void;
   /** "Break down a song": bring this file in as the song and split it into stems. */
   breakdown?: File | null;
+  /** Open this song's breakdown straight away. */
+  showBreakdown?: string;
 }
 
-export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioEditorProps) {
+export function StudioEditor({ initial, initialRev, onBack, breakdown, showBreakdown }: StudioEditorProps) {
   const api = useStudioProject(initial, initialRev);
   const { project } = api;
   const engine = getStudioEngine();
@@ -145,9 +150,13 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   // Handlers read the latest project without subscribing the audio clock to React.
   // eslint-disable-next-line react-hooks/refs
   projectRef.current = project;
+  const guest = useGuest();
+  const { openAuth } = useGuestAuth();
   const recordingRef = useRef<RecordingState | null>(null);
   // eslint-disable-next-line react-hooks/refs
   recordingRef.current = recording;
+  /** The person pressed Save. A visitor's work is put on this device first, then they can sign up to keep it. */
+  const saveKey = useCallback(() => { void api.saveNow().then(() => { if (guest) openAuth('signup'); }); }, [api, guest, openAuth]);
   const countIn = rec.state.prefs.countInBars;
   const bpb = beatsPerBar(project.timeSignature);
 
@@ -161,13 +170,14 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   }, []);
   // Reload-safe: the URL and "last project" always point at the saved project.
   useEffect(() => {
-    if (project.id.startsWith('local_')) return;
+    // A visitor's session is only on this device; its address brings it back after a reload or signing up.
+    if (project.id.startsWith('local_') && !guest) return;
     try {
       const u = new URL(window.location.href);
       if (u.searchParams.get('project') !== project.id) { u.searchParams.set('project', project.id); window.history.replaceState(window.history.state, '', u.toString()); }
       localStorage.setItem(LAST_PROJECT_KEY, project.id);
     } catch { /* noop */ }
-  }, [project.id]);
+  }, [guest, project.id]);
 
   const track = project.tracks.find((t) => t.id === selTrack) || null;
   const found = ops.findClip(project, selClip);
@@ -349,7 +359,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   }, [edit, markSections]);
   const openBreakdown = useCallback(async (songId: string, firstTime = false) => {
     try {
-      const b = await fetchBreakdown(projectRef.current.id, songId);
+      const b = songId === DEMO_SONG.id ? await demoBreakdown() : await fetchBreakdown(projectRef.current.id, songId);
       if (!b) { if (!firstTime) showToast('info', 'This song was split before breakdowns were read. Split it again to get one.'); return; }
       // A session that holds only this song takes on its tempo, key and bars.
       if (firstTime && onlyThisSong(projectRef.current, b)) matchSong(b);
@@ -358,6 +368,13 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       showToast('error', e instanceof Error ? e.message : 'The breakdown did not load.');
     }
   }, [matchSong]);
+
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!showBreakdown || shown.current) return;
+    shown.current = true;
+    void openBreakdown(showBreakdown);
+  }, [openBreakdown, showBreakdown]);
 
   // ── split a song into stems ──
   // The server splits its stored copy of the clip's audio (studio.stems-split),
@@ -369,7 +386,8 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
     if (splittingRef.current) return;
     const meta0 = projectRef.current.audioAssets?.[assetId];
     if (!meta0) { showToast('info', 'Pick an audio clip to split.'); return; }
-    if (meta0.stockId) { showToast('info', 'Library sounds are already single parts. Split works on songs you bring in.'); return; }
+    if (guest) { showToast('info', 'Splitting your own song needs a free account. This session is kept on this device, and it opens again after you sign up.'); return; }
+    if (meta0.stockId) { showToast('info', 'This is already a single part. Split works on songs you bring in.'); return; }
     splittingRef.current = true;
     const say = (label: string, done = 0) => setSplitting({ assetId, label, done });
     // Show the progress on the song's clip in the inspector.
@@ -422,7 +440,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       splittingRef.current = false;
       setSplitting(null);
     }
-  }, [api, edit, engine, openBreakdown]);
+  }, [api, edit, engine, guest, openBreakdown]);
 
   // ── keep a breakdown as DTUs ──
   // The song, each stem and a snapshot of this session become private DTUs
@@ -517,7 +535,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
   useEffect(() => () => player.stop(), [player, transport]);
   useEffect(() => () => player.dispose(), [player]);
 
-  const placeEffect = useCallback(async (effectId: string, trackId: string | null | 'auto', beat: number) => {
+  const placeEffect = useCallback(async (effectId: string, trackId: string | null | 'auto', beat: number, bars?: number) => {
     try {
       const e = (await loadEffects()).find((x) => x.id === effectId);
       if (!e) throw new Error('That sound is not in the library any more.');
@@ -525,25 +543,27 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       const bpm = bpmAt(projectTempoPoints(projectRef.current), Math.max(0, beat));
       const own = (effectSeconds(e) * bpm) / 60;
       // A background covers whole bars, four at least; drag its edge to run it as long as you like.
-      const extra = e.loop ? { seamless: true, lengthBeats: Math.max(4, Math.ceil(own / bpb)) * bpb } : {};
+      const extra = e.loop ? { seamless: true, lengthBeats: (bars ?? Math.max(4, Math.ceil(own / bpb))) * bpb } : {};
       const where = () => (trackId === 'auto' ? ops.effectTrackFor(projectRef.current, selTrack, beat, own, !!e.loop) : trackId);
       const have = Object.values(projectRef.current.audioAssets || {}).find((a) => a.stockId === stockId && engine.audioMap().has(a.id));
-      if (have) { player.stop(); placeAudio(where(), beat, have.id, have, e.name, effectTrackRole(), undefined, extra); return; }
+      if (have) { player.stop(); placeAudio(where(), beat, have.id, have, e.name, effectTrackRole(), undefined, extra); return true; }
       const r = await effectAudio(engine.ctx, effectId);
       const { id, meta } = await storeAudio(e.name, r.channels.map((c) => c.slice()), r.sampleRate);
       player.stop();
       placeAudio(where(), beat, id, { ...meta, stockId }, e.name, effectTrackRole(), undefined, extra);
+      return true;
     } catch (err) {
       showToast('error', `Couldn't add that sound. ${err instanceof Error ? err.message : 'Check your connection and try again.'}`);
+      return false;
     }
   }, [bpb, engine, placeAudio, player, selTrack, storeAudio]);
 
-  const addGrooves = useCallback((parts: GroovePart[], beat: number) => {
+  const addGrooves = useCallback((parts: GroovePart[], beat: number, bars?: number) => {
     if (!parts.length) return;
     player.stop();
     const p0 = projectRef.current;
     const bpm = tempoFor(p0, p0.bpm, parts[0].set);
-    const made = addParts(p0, parts, Math.max(0, beat));
+    const made = addParts(p0, parts, Math.max(0, beat), bars);
     const tracks = made.project.tracks.filter((t) => made.trackIds.includes(t.id));
     edit((p) => {
       const q: DAWProject = { ...p, tracks: [...p.tracks, ...tracks], drumPatterns: { ...(p.drumPatterns || {}), ...Object.fromEntries(Object.entries(made.project.drumPatterns || {}).filter(([id]) => !p0.drumPatterns?.[id])) } };
@@ -553,6 +573,32 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
     setSelClip(tracks[0].clips[0]?.id || null);
     if (bpm !== p0.bpm) showToast('info', `Tempo set to ${bpm} BPM for ${parts[0].set.name}.`);
   }, [edit, player]);
+  // ── sounds an agent chose for this song ──
+  const placeWaiting = useCallback(async (s: WaitingSound): Promise<boolean> => {
+    const beat = (s.bar - 1) * bpb;
+    if (s.kind === 'effect') {
+      const id = effectIdOf(s.sound);
+      if (!id || !(await placeEffect(id, 'auto', beat, s.bars))) return false;
+    } else if (s.kind === 'groove' || s.kind === 'part') {
+      const set = s.kind === 'groove' ? grooveSet(s.sound.slice('groove:'.length)) : undefined;
+      const one = groovePart(s.sound);
+      const parts = set ? partsOf(set) : one ? [one] : [];
+      if (!parts.length) return false;
+      addGrooves(parts, beat, s.bars);
+    } else {
+      const notes = (s.notes || []).map((n) => mkNote(n.pitch, n.start, n.length, n.velocity));
+      const end = Math.max(0, ...notes.map((n) => n.startBeat + n.lengthBeats));
+      const t = addTrackOf(isDrumInstrument(s.sound) ? 'drums' : 'instrument', s.sound);
+      const c = createMidiClip(t, beat, (s.bars ?? Math.max(1, Math.ceil(end / bpb - 1e-6))) * bpb, notes);
+      edit((p) => ops.mapTrack(p, t.id, (x) => ({ ...x, clips: [...x.clips, { ...c, name: s.name }] })));
+      setSelClip(c.id);
+    }
+    api.replace((p) => ({ ...p, placed: [...(p.placed || []), s.id].slice(-200) }));
+    return true;
+  }, [addGrooves, addTrackOf, api, bpb, edit, placeEffect]);
+  const placedIds = useCallback(() => projectRef.current.placed || [], []);
+  useWaitingSounds({ projectId: project.id, busy: !!recording, placed: placedIds, place: placeWaiting, save: api.saved });
+
   const barAt = useCallback((beat: number) => Math.floor(Math.max(0, beat) / bpb + 1e-6) * bpb, [bpb]);
 
   const onDropItem = useCallback((trackId: string | null, beat: number, payload: string) => {
@@ -705,7 +751,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) api.redo(); else api.undo(); return; }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); api.redo(); return; }
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void api.saveNow(); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveKey(); return; }
       if (mod && e.key.toLowerCase() === 'd' && selClip) {
         e.preventDefault();
         const r = ops.duplicateClip(projectRef.current, selClip);
@@ -875,7 +921,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
       onSplitStems={clip?.type === 'audio' && clip.audioBufferId && !splitting ? () => void splitAsset(clip.audioBufferId!) : undefined}
       onBreakdown={clip?.audioBufferId && breakdownFor(project, clip.audioBufferId) ? () => void openBreakdown(breakdownFor(project, clip.audioBufferId!)!.song.id) : undefined}
       splitting={splitting && clip?.audioBufferId === splitting.assetId ? splitting.label : null}
-      onKeep={clip?.audioBufferId && !keeping && !splitting && breakdownFor(project, clip.audioBufferId) ? () => void keepAsset(clip.audioBufferId!) : undefined}
+      onKeep={clip?.audioBufferId && !project.audioAssets?.[clip.audioBufferId]?.stockId && !keeping && !splitting && breakdownFor(project, clip.audioBufferId) ? () => void keepAsset(clip.audioBufferId!) : undefined}
       keeping={keeping && clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.id === breakdownFor(project, keeping.assetId)?.song.id ? keeping.label : null}
       kept={!!(clip?.audioBufferId && breakdownFor(project, clip.audioBufferId)?.song.dtuId)}
     />
@@ -917,11 +963,11 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
         onRename={(title) => edit((p) => ({ ...p, title }), 'title')}
         onUndo={api.undo}
         onRedo={api.redo}
-        onSaveNow={() => void api.saveNow()}
+        onSaveNow={saveKey}
         onVersions={() => setDialog('versions')}
         onAutoMix={() => setDialog('automix')}
         onExport={() => setDialog('export')}
-        onPublish={() => setDialog('publish')}
+        onPublish={() => (guest ? saveKey() : setDialog('publish'))}
       />
 
       {splitting && (
@@ -1013,7 +1059,7 @@ export function StudioEditor({ initial, initialRev, onBack, breakdown }: StudioE
             onAddInstrument={(id) => addTrackOf(isDrumInstrument(id) ? 'drums' : 'instrument', id)}
             onPlaceItem={(item) => void placeLibraryItem(item, selTrack, playhead())}
             onPlaceStock={(id) => void placeStock(id, selTrack, playhead())}
-            onPlaceEffect={(id) => placeEffect(id, 'auto', playhead())}
+            onPlaceEffect={async (id) => { await placeEffect(id, 'auto', playhead()); }}
             onAddPart={(id) => { const part = groovePart(id); if (part) addGrooves([part], barAt(playhead())); }}
             onAddSet={(id) => { const set = grooveSet(id); if (set) addGrooves(partsOf(set), barAt(playhead())); }}
             preview={preview}

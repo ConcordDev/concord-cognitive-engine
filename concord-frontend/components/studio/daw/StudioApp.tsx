@@ -11,7 +11,7 @@ import { showToast } from '@/components/common/Toasts';
 import { Opener } from './Opener';
 import { StudioEditor, LAST_PROJECT_KEY } from './Editor';
 
-type Open = { project: DAWProject; rev: number; key: number; breakdown?: File } | null;
+type Open = { project: DAWProject; rev: number; key: number; breakdown?: File; showBreakdown?: string } | null;
 
 export function StudioApp() {
   const [open, setOpen] = useState<Open>(null);
@@ -60,16 +60,16 @@ export function StudioApp() {
   }, []);
 
   if (booting) return <div className="flex h-full items-center justify-center text-zinc-500" role="status" aria-label="Opening your session"><Loader2 className="h-5 w-5 animate-spin" /></div>;
-  if (open) return <StudioEditor key={open.key} initial={open.project} initialRev={open.rev} onBack={back} breakdown={open.breakdown ?? null} />;
+  if (open) return <StudioEditor key={open.key} initial={open.project} initialRev={open.rev} onBack={back} breakdown={open.breakdown ?? null} showBreakdown={open.showBreakdown} />;
   return (
     <Opener
       opening={opening}
       onOpenProject={(id) => void openProject(id)}
-      onNew={(p, audio) => {
+      onNew={(p, audio, showBreakdown) => {
         const engine = getStudioEngine();
         void engine.resume();
         audio.forEach((a, id) => engine.setAudio(id, a));
-        setOpen({ project: p, rev: 0, key: Date.now() });
+        setOpen({ project: p, rev: 0, key: Date.now(), showBreakdown });
       }}
       onBreakdown={(file) => {
         void getStudioEngine().resume();

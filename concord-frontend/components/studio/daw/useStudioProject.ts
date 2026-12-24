@@ -11,6 +11,7 @@ import type { DAWProject } from '@/lib/daw/types';
 import { createHistory, pushHistory, undo as undoH, redo as redoH, replacePresent, canUndo, canRedo, type History } from '@/lib/daw/history';
 import { Autosaver, type SaveStatus } from '@/lib/daw/persistence';
 import { studioTransport, browserLocalStore } from '@/lib/daw/studio-api';
+import { isGuestMode } from '@/lib/guest-bridge';
 import { getStudioEngine } from '@/lib/daw/playback-engine';
 import { ensurePitchWorklet } from '@/lib/daw/worklets/load-pitch-worklet';
 
@@ -56,6 +57,7 @@ export function useStudioProject(initial: DAWProject, initialRev: number) {
     const saver = new Autosaver({
       transport: studioTransport,
       local: browserLocalStore,
+      signedOut: isGuestMode,
       onStatus: (status, info) => setSave((s) => ({ status, at: info?.at ?? s.at, error: info?.error ?? (status === 'error' ? s.error : null) })),
       onProjectId: (_old, id) => dispatch({ type: 'replace', fn: (p) => ({ ...p, id }) }),
       onAssetsUploaded: (ids) => dispatch({
@@ -107,11 +109,17 @@ export function useStudioProject(initial: DAWProject, initialRev: number) {
   // The person asked: send at once, even while an automatic save is backing off.
   const saveNow = useCallback(() => saverRef.current?.flush({ user: true }) ?? Promise.resolve(), []);
 
+  /** Save now, and say whether the server has everything up to this moment. */
+  const saved = useCallback(async () => {
+    await saveNow();
+    return saverRef.current?.currentStatus === 'saved';
+  }, [saveNow]);
+
   return useMemo(() => ({
-    project, edit, replace, reset, load, undo, redo, saveNow, save,
+    project, edit, replace, reset, load, undo, redo, saveNow, saved, save,
     canUndo: canUndo(history), canRedo: canRedo(history),
     rev: () => saverRef.current?.revision ?? initialRev,
-  }), [project, edit, replace, reset, load, undo, redo, saveNow, save, history, initialRev]);
+  }), [project, edit, replace, reset, load, undo, redo, saveNow, saved, save, history, initialRev]);
 }
 
 export type StudioProjectApi = ReturnType<typeof useStudioProject>;
