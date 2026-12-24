@@ -83,24 +83,32 @@ describe("mining — pure-compute calc contracts (exact computed values)", () =>
     assert.equal(r.result.category, "major-deposit"); // > 1,000,000 t
   });
 
-  it("reserve-report: drill spacing drives Measured/Indicated/Inferred split + reserves math", async () => {
+  it("reserve-report: the person's own category split drives the reserves math", async () => {
     const r = await lensRun("mining", "reserve-report", {
-      params: { tonnage: 1000000, avgGrade: 2, drillSpacingMeters: 60, recoveryPercent: 88, metalPricePerTonne: 5000 },
+      params: { tonnage: 1000000, avgGrade: 2, categories: { measured: 15, indicated: 45, inferred: 40 }, modifyingFactors: "open pit, 88% mill recovery", recoveryPercent: 88, metalPricePerTonne: 5000 },
     });
     assert.equal(r.ok, true);
-    assert.equal(r.result.code, "JORC 2012");
-    const measured = r.result.resources.find((c) => c.category === "Measured");
-    const indicated = r.result.resources.find((c) => c.category === "Indicated");
-    const inferred = r.result.resources.find((c) => c.category === "Inferred");
-    assert.equal(measured.confidence, 15);            // 50 < spacing 60 <= 100 bracket
+    assert.match(r.result.code, /not a JORC or NI 43-101 statement/);
+    const measured = r.result.resources.find((c) => c.category === "Measured (user-entered)");
+    const indicated = r.result.resources.find((c) => c.category === "Indicated (user-entered)");
+    const inferred = r.result.resources.find((c) => c.category === "Inferred (user-entered)");
+    assert.equal(measured.confidence, 15);
     assert.equal(indicated.confidence, 45);
     assert.equal(inferred.confidence, 40);
     assert.equal(r.result.reserves.proved.tonnage, 150000);   // 1e6 * 0.15
     assert.equal(r.result.reserves.probable.tonnage, 450000); // 1e6 * 0.45
     assert.equal(r.result.reserves.totalReserveTonnes, 600000);
     assert.equal(r.result.reserves.recoverableMetal, 10560);  // round(600000 * 0.02 * 0.88)
-    assert.equal(r.result.inSituValue, 52800000);             // 10560 * 5000
-    assert.equal(r.result.confidenceClass, "moderate");       // measured 15 → >=15
+    assert.equal(r.result.recoverableMetalValue, 52800000); // 10560 * 5000
+    assert.equal(r.result.confidenceClass, "user-entered categories");
+  });
+
+  it("reserve-report: drill spacing alone never invents a category split", async () => {
+    const r = await lensRun("mining", "reserve-report", {
+      params: { tonnage: 1000000, avgGrade: 2, drillSpacingMeters: 60, recoveryPercent: 88, metalPricePerTonne: 5000 },
+    });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /categories .*modifyingFactors/);
   });
 
   it("pit-design: bench count, slope run, and reserve/strip split are derived consistently", async () => {

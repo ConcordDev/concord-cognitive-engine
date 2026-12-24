@@ -68,13 +68,14 @@ describe("lab — electronic lab notebook", () => {
     assert.equal(upd.result.entry.body, "revised notes");
     assert.equal(upd.result.entry.revisions.length, 1);
 
-    const wit = call("notebook-sign", ctxA, {}, { id, role: "witness", name: "Dr Lee" });
-    assert.equal(wit.ok, true);
-    assert.equal(wit.result.entry.status, "witnessed");
-
+    // Bench v2 signing integrity: witness before sign refused, typed
+    // names ignored, same account cannot witness own page.
+    assert.equal(call("notebook-sign", ctxA, {}, { id, role: "witness", name: "Dr Lee" }).ok, false);
     const sig = call("notebook-sign", ctxA, {}, { id, role: "author", name: "Dr Park" });
     assert.equal(sig.ok, true);
     assert.equal(sig.result.entry.status, "signed");
+    assert.notEqual(sig.result.entry.signedBy, "Dr Park");
+    assert.equal(call("notebook-sign", ctxA, {}, { id, role: "witness" }).ok, false);
 
     // signed pages are immutable
     const blocked = call("notebook-update", ctxA, {}, { id, body: "should fail" });

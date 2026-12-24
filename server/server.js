@@ -56323,10 +56323,14 @@ registerUniversalLensActions();
   // (server/lib/runtime/substrate-oracles.js) tolerates both shapes, so the
   // domain handler stays green there. Do not re-register chem.balanceReaction
   // here; the domain handler owns it.
-  registerLensAction('chem', 'solutionChemistry', async (_ctx, artifact, params) => {
-    const p = { ...artifact?.data, ...params };
-    return chemMod.solutionChemistry(p);
-  });
+  // FIX-chem-003 (Lab Bench calculators): the inline solutionChemistry
+  // registration was REMOVED. It shadowed server/domains/chem.js (last
+  // registration wins), read only a flat { type, concentration } shape,
+  // ignored { operation, solution } entirely and returned neutral pH 7 for
+  // the Chem panel's and Bench calculators' nested calls. The domain
+  // handler owns it now: params.solution bridge, artifact precedence,
+  // explicit-value refusal, flat agent shape still accepted. Do not
+  // re-register chem.solutionChemistry here.
   registerLensAction('chem', 'enthalpyCalc', async (_ctx, artifact, params) => {
     const p = { ...artifact?.data, ...params };
     return chemMod.enthalpyOfReaction(p);
@@ -75232,14 +75236,18 @@ app.delete("/api/apps/:id", requireAuth(), perEndpointRateLimit("write.apps"), a
   res.json(m.deleteApp(req.params.id));
 }));
 
-// Reality Explorer
-app.post("/api/explore", requireAuth(), asyncHandler(async (req, res) => {
+// Reality Explorer. Each search reads every record the person may see, so it is counted per person.
+const _exploreLimiter = expressRateLimit({
+  windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: _rateLimitKey, message: { ok: false, error: "Too many searches. Try again in a minute." },
+});
+app.post("/api/explore", _exploreLimiter, requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
-  res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || ""));
+  res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || "", req.user.id));
 }));
-app.get("/api/explore/history", requireAuth(), asyncHandler(async (_req, res) => {
+app.get("/api/explore/history", _exploreLimiter, requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
-  res.json(m.getExplorationHistory());
+  res.json(m.getExplorationHistory(20, req.user.id));
 }));
 
 // Promotion Pipeline

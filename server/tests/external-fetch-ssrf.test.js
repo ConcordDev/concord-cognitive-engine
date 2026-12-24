@@ -122,3 +122,23 @@ describe("the guard is applied at the shared helper, not per-call-site", () => {
     );
   });
 });
+
+describe("a caller that asks for longer gets it", () => {
+  it("waits past the guard's own 15 seconds, and still gives up at the time asked for", async (t) => {
+    const realFetch = globalThis.fetch;
+    let asked;
+    const started = new Promise((r) => { asked = r; });
+    globalThis.fetch = (_url, init) => { asked(); return new Promise((_res, rej) => { init.signal.addEventListener("abort", () => rej(new Error("aborted"))); }); };
+    t.after(() => { globalThis.fetch = realFetch; });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let ended = false;
+    const p = fetchJsonWithTimeout("https://93.184.215.14/slow", {}, 40_000).catch(() => { ended = true; });
+    await started;
+    t.mock.timers.tick(20_000);
+    await new Promise((r) => { setImmediate(r); });
+    assert.equal(ended, false);
+    t.mock.timers.tick(21_000);
+    await p;
+    assert.equal(ended, true);
+  });
+});

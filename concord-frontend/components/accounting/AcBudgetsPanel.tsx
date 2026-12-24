@@ -4,8 +4,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { ErrorState, EmptyState } from '@/components/ui';
+import { money } from './money';
 
 interface Budget { id: string; name: string; fiscalYear: number; lines: Record<string, number> }
 interface Account { id: string; code: string; name: string }
@@ -102,15 +103,15 @@ export function AcBudgetsPanel() {
           {bva && (
             <section>
               <h2 className="text-xs font-semibold text-gray-300 mb-2">
-                Budget vs actual — budgeted ${bva.totalBudgeted.toLocaleString()} · actual ${bva.totalActual.toLocaleString()}
+                Budget vs actual — budgeted {money(bva.totalBudgeted)} · actual {money(bva.totalActual)}
               </h2>
               {bva.rows.length === 0 ? <Empty text="No budget lines set." /> : (
                 <ul className="space-y-1">
                   {bva.rows.map((r) => (
                     <li key={r.accountId} className="flex items-center gap-2 text-xs bg-black/20 border border-white/10 rounded px-2 py-1.5">
                       <span className="flex-1 text-gray-200">{r.account}</span>
-                      <span className="text-gray-400 font-mono tabular-nums">budget ${r.budgeted.toLocaleString()}</span>
-                      <span className="text-gray-300 font-mono tabular-nums">actual ${r.actual.toLocaleString()}</span>
+                      <span className="text-gray-400 font-mono tabular-nums">budget {money(r.budgeted)}</span>
+                      <span className="text-gray-300 font-mono tabular-nums">actual {money(r.actual)}</span>
                       <span className={`font-mono tabular-nums ${r.variance >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                         {r.variance >= 0 ? '+' : ''}{r.variance.toLocaleString()}
                       </span>

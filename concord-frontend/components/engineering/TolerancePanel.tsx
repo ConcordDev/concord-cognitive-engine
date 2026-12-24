@@ -4,6 +4,9 @@ import { useState, useCallback } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { Plus, Trash2, Ruler, Loader2, ArrowRight } from 'lucide-react';
 import { NumCell } from './NumCell';
+import { useEngWorkspace, WsBadge } from './useEngWorkspace';
+import { StackDrawing } from './pad/Drawings';
+import css from './pad/pad.module.css';
 
 interface ChainLink {
   name: string;
@@ -41,16 +44,16 @@ interface ChainResult {
   method: string;
 }
 
-const STARTER: ChainLink[] = [
-  { name: 'Housing bore', nominal: 50.0, tolerance: 0.025, direction: 1 },
-  { name: 'Shaft OD', nominal: 49.95, tolerance: 0.015, direction: -1 },
-  { name: 'Bearing race', nominal: 0.0, tolerance: 0.01, direction: 1 },
-];
+/** Two empty lengths: a stack needs at least that many. */
+const EMPTY: { links: ChainLink[]; targetGap: number | '' } = { links: [{ name: '', nominal: 0, tolerance: 0, direction: 1 }, { name: '', nominal: 0, tolerance: 0, direction: -1 }], targetGap: '' };
 
 export function TolerancePanel() {
   const [armedDelete, setArmedDelete] = useState<number | null>(null);
-  const [links, setLinks] = useState<ChainLink[]>(STARTER);
-  const [targetGap, setTargetGap] = useState<number | ''>('');
+  const [work, setWork, saveState] = useEngWorkspace('tolerance', EMPTY);
+  const { links, targetGap } = work;
+  const setLinks = (fn: (l: ChainLink[]) => ChainLink[]) => setWork((w) => ({ ...w, links: fn(w.links) }));
+  const setTargetGap = (g: number | '') => setWork((w) => ({ ...w, targetGap: g }));
+  const ready = links.filter((l) => l.nominal !== 0 || l.tolerance !== 0).length > 1;
   const [result, setResult] = useState<ChainResult | null>(null);
   const [resultSig, setResultSig] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -109,11 +112,12 @@ export function TolerancePanel() {
     : 1;
 
   return (
-    <div className="space-y-4">
+    <div className={css.split}>
+      <div className="space-y-4">
       <div className="panel p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-sm flex items-center gap-2">
-            <Ruler className="w-4 h-4 text-neon-cyan" /> Tolerance Stack-Up Chain
+            <Ruler className="w-4 h-4 text-neon-cyan" /> Tolerance stack
           </h3>
           <button
             onClick={addLink}
@@ -140,6 +144,7 @@ export function TolerancePanel() {
                     <input
                       className="w-40 bg-black/30 border border-white/10 rounded px-1"
                       aria-label="Chain link name"
+                      placeholder="Name this length"
                       value={l.name}
                       onChange={(e) => setField(i, 'name', e.target.value)}
                     />
@@ -147,6 +152,7 @@ export function TolerancePanel() {
                   <td className="py-1 px-2 text-center">
                     <button
                       onClick={() => flipDir(i)}
+                      aria-label={`${l.name || `Length ${i + 1}`}: ${l.direction >= 0 ? 'opens' : 'closes'} the gap. Switch`}
                       className={`px-2 py-0.5 rounded font-mono font-bold ${
                         l.direction >= 0
                           ? 'bg-green-500/20 text-green-400'
@@ -202,12 +208,12 @@ export function TolerancePanel() {
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs text-gray-400">
-              Target Gap (optional — fit check)
+              Smallest gap you need (optional)
             </label>
             <input
               type="number"
               step="0.001"
-              aria-label="Target gap (optional)"
+              aria-label="Smallest gap you need (optional)"
               value={targetGap}
               placeholder="—"
               onChange={(e) =>
@@ -220,7 +226,7 @@ export function TolerancePanel() {
           </div>
           <button
             onClick={analyze}
-            disabled={loading}
+            disabled={loading || !ready}
             className="flex items-center gap-2 px-4 py-2 bg-neon-cyan text-black rounded-lg text-sm font-semibold hover:bg-neon-cyan/90 disabled:opacity-50"
           >
             {loading ? (
@@ -228,10 +234,12 @@ export function TolerancePanel() {
             ) : (
               <Ruler className="w-4 h-4" />
             )}
-            Analyze Stack-Up
+            Check the stack
           </button>
         </div>
         {error && <p className="text-xs text-red-400">{error}</p>}
+        {!ready && <p className="text-xs text-gray-400">Give at least two lengths. Use one unit throughout.</p>}
+        <WsBadge state={saveState} testId="tolerance-save" />
       </div>
 
       {result && (
@@ -242,9 +250,9 @@ export function TolerancePanel() {
               the earlier chain; analyze again for the current one.
             </p>
           )}
-          {/* Visual chain */}
+          {/* Running total, length by length */}
           <div className={`panel p-4 space-y-2 ${resultStale ? 'opacity-50' : ''}`}>
-            <h3 className="font-semibold text-sm">Visual Chain</h3>
+            <h3 className="font-semibold text-sm">Running total</h3>
             <div className="space-y-1.5">
               {result.chain.map((c) => {
                 const pct =
@@ -287,7 +295,7 @@ export function TolerancePanel() {
           </div>
 
           {/* Closing dimension */}
-          <div className={`grid grid-cols-2 md:grid-cols-4 gap-3 ${resultStale ? 'opacity-50' : ''}`}>
+          <div className={`grid grid-cols-2 gap-3 ${resultStale ? 'opacity-50' : ''}`}>
             <div className="panel p-3 text-center">
               <p className="text-xs text-gray-400">Closing Nominal</p>
               <p className="text-lg font-mono font-bold text-neon-cyan">
@@ -335,10 +343,10 @@ export function TolerancePanel() {
               </div>
               <div>
                 <p className="text-sm">
-                  Target gap {result.fitVerdict.targetGap} —{' '}
+                  A gap of {result.fitVerdict.targetGap}{' '}
                   {result.fitVerdict.worstCaseFits
-                    ? 'fits within worst-case envelope'
-                    : 'OUTSIDE worst-case envelope'}
+                    ? 'is there even at the worst case'
+                    : 'is not always there at the worst case'}
                 </p>
                 {result.fitVerdict.interferenceRisk && (
                   <p className="text-xs text-red-400">
@@ -351,6 +359,8 @@ export function TolerancePanel() {
           <p className="text-xs text-gray-400">{result.method}</p>
         </>
       )}
+      </div>
+      <StackDrawing links={links} />
     </div>
   );
 }

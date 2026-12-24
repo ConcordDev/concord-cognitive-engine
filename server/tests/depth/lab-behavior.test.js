@@ -189,7 +189,7 @@ describe("lab — ELN/LIMS CRUD round-trips + validation (shared ctx)", () => {
 
     const signed = await lensRun("lab", "notebook-sign", { params: { id, role: "author", name: "Dr Smith" } }, ctx);
     assert.equal(signed.result.entry.status, "signed");
-    assert.equal(signed.result.entry.signedBy, "Dr Smith");
+    assert.notEqual(signed.result.entry.signedBy, "Dr Smith"); // Bench v2: identity from account, typed name ignored
 
     // GLP: editing a signed entry must be rejected
     const edit = await lensRun("lab", "notebook-update", { params: { id, body: "tampered" } }, ctx);

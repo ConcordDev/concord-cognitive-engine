@@ -152,18 +152,19 @@ describe("mining.equipment / fleet management", () => {
 });
 
 describe("mining.reserve-report", () => {
-  it("splits resources by drill density into JORC categories", () => {
-    const r = call("reserve-report", ctxA, { tonnage: 1000000, avgGrade: 1.5, drillSpacingMeters: 25, recoveryPercent: 90, code: "jorc" });
+  it("practice estimate from user-entered categories + modifying factors only", () => {
+    const r = call("reserve-report", ctxA, { tonnage: 1000000, avgGrade: 1.5, recoveryPercent: 90, measuredPct: 60, indicatedPct: 30, inferredPct: 10, modifyingFactors: "open-pit, testwork recovery, permits pending" });
     assert.equal(r.ok, true);
-    assert.equal(r.result.code, "JORC 2012");
+    assert.equal(r.result.statementLabel, "Practice estimate, not a JORC or NI 43-101 statement");
     assert.equal(r.result.resources.length, 3);
     assert.equal(r.result.reserves.totalReserveTonnes, r.result.reserves.proved.tonnage + r.result.reserves.probable.tonnage);
+    assert.equal(r.result.inSituValue, undefined);
   });
 
-  it("honours the NI 43-101 code", () => {
+  it("refuses the old drill-spacing default split as a statement", () => {
     const r = call("reserve-report", ctxA, { tonnage: 500000, avgGrade: 2, drillSpacingMeters: 150, code: "ni43-101" });
-    assert.equal(r.result.code, "NI 43-101");
-    assert.equal(r.result.confidenceClass, "exploration");
+    assert.equal(r.ok, false);
+    assert.match(r.error, /missing:/);
   });
 });
 
