@@ -8,7 +8,7 @@
  */
 import { boundedNum } from "./finite-input.js";
 import { documentRow, dropFiles } from "./insurance-folder.js";
-import { rows } from "./handoff/read.js";
+import { eventTime, rows } from "./handoff/read.js";
 
 const STALE_DAYS = 30;
 const PRICE_MAX = 100_000_000;
@@ -397,7 +397,7 @@ export function registerWindowActions(registerLensAction, h) {
     // Both ends are written the same way, as clock time, so the event is an hour long in any time zone.
     const start = `${tour.date}T${tour.time || "12:00"}:00`;
     const end = new Date(Date.parse(`${start}Z`) + 3_600_000).toISOString().slice(0, 19);
-    const res = await other(ctx, "calendar.events-create", { title: `Viewing: ${named(l)}`, start, end, tz: params.tz, location: l?.address || "", description: [l?.listingUrl, tour.notes].filter(Boolean).join("\n") });
+    const res = await other(ctx, "calendar.events-create", { title: `Viewing: ${named(l)}`, start: eventTime(start, params.tz), end: eventTime(end, params.tz), tz: params.tz, location: l?.address || "", description: [l?.listingUrl, tour.notes].filter(Boolean).join("\n") });
     const eventId = res?.result?.event?.id || res?.event?.id || null;
     if (res?.unavailable) return { ok: false, error: "Calendar is not available right now, so the viewing is kept here only." };
     if (!res?.ok || !eventId) return { ok: false, error: res?.error || "Calendar did not take the viewing, so it is kept here only." };

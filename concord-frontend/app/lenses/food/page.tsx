@@ -6,9 +6,8 @@
  * Food is one app (components/food/counter/CounterApp): a glazed-tile backsplash with six rooms
  * (Tonight, Recipes, Week, List, Pantry, Diary) on a terrazzo counter, under the platform's
  * shared left bar and top bar only. Every view reads and writes through registered food.*
- * actions (server/domains/food.js). The restaurant back-of-house tools are moving to their own
- * Restaurant app (docs/lens-specs/restaurant-product-sheet.md); until it exists they stay
- * reachable, collapsed and labelled, at the foot of the page.
+ * actions (server/domains/food.js). Running a restaurant is its own app, /lenses/restaurant; the
+ * older tools stay folded at the foot of the page for the records already made with them.
  */
 
 import { LensShell } from '@/components/lens/LensShell';

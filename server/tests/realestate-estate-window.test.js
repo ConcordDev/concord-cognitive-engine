@@ -101,7 +101,10 @@ test("a viewing goes into Calendar for an hour, and comes out when it is cancell
     ["calendar.events-delete", async (_c, _a, p) => ({ ok: events.delete(p.id) })]]) };
   const v = call("viewing-request", { listingId: h.id, date: day(3), time: "23:30" }).result.viewing;
   assert.equal((await call("viewing-confirm", { id: v.id, tz: "America/New_York" }, ctx)).result.viewing.status, "booked");
-  assert.deepEqual([events.get("e1").start, events.get("e1").end], [`${day(3)}T23:30:00`, `${day(4)}T00:30:00`]);
+  // The exact moments that read 23:30 and 00:30 in New York, so no server's own zone can move them.
+  const there = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString("en-CA", { timeZone: "America/New_York" })} ${d.toLocaleTimeString("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" })}`; };
+  assert.deepEqual([events.get("e1").start, events.get("e1").end].map(there), [`${day(3)} 23:30`, `${day(4)} 00:30`]);
+  assert.match(events.get("e1").start, /Z$/);
   assert.equal(call("viewing-thoughts", { id: v.id, thoughts: "Bright, small kitchen", seen: true }).result.viewing.seen, true);
   assert.equal((await call("viewing-cancel", { id: v.id }, ctx)).result.calendar, "removed");
   assert.equal(events.size, 0);

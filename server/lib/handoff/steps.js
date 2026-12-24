@@ -26,7 +26,7 @@
 // works between any two apps, is in takers.js.
 
 import { DAY, bookCurrency, cents, customers, dayText, eventDay, momentOf, usd, wallAt, wallText } from "./read.js";
-import { LIVE_COMMISSION, LIVE_JOB as LIVE, LIVE_VIEWING } from "./passports.js";
+import { LIVE_COMMISSION, LIVE_JOB as LIVE, LIVE_TABLE, LIVE_VIEWING } from "./passports.js";
 import { TAKERS } from "./takers.js";
 import { unpriced } from "../trades-design-quote.js";
 import { billOf } from "../trades-job-flow.js";
@@ -313,6 +313,20 @@ export const STEPS = [
       return { made: `calendar.event:${viewing.calendarEventId}`, said: `The viewing is in your calendar for ${dayText(viewing.date)}.` };
     },
     undo: async ({ on }, { call }) => { await call("realestate", "viewing-confirm", { id: on.split(":")[1], remove: true }); return "Off your calendar. The viewing is still planned in Real Estate."; },
+  },
+  {
+    id: "table-calendar", from: "restaurant.booking", app: "calendar", makes: "Booking", label: "Put this table on your calendar",
+    node: only("restaurant.booking"), fits: (t) => LIVE_TABLE(t.here.record) && !already(t, "calendar.event"),
+    stop: (b) => (b.status === "accepted" ? null : "Accept the booking first."),
+    offer: (b, { today }) => b.date >= today,
+    does: (b) => [{ app: "calendar", text: `Adds ${b.guest}'s table on ${wallText(`${b.date}T${b.time}`)}` }, { app: "restaurant", text: "The guest isn't told" }],
+    run: async (b, _i, { call, tz, zoneKnown }) => {
+      if (!zoneKnown) throw stop("zone_needed", 'Say which time zone this is in: tz, such as "America/Chicago".');
+      const r = await call("food", "pass-booking-calendar", { bookingId: b.id, tz });
+      if (!r.calendarConfirmed) throw stop("calendar_refused", r.note);
+      return { made: `calendar.event:${r.eventId}`, said: `${b.guest}'s table is in your calendar for ${dayText(b.date)}.` };
+    },
+    undo: async ({ on }, { call }) => { await call("food", "pass-booking-calendar", { bookingId: on.split(":")[1], remove: true }); return "Off your calendar. The booking is still in your book."; },
   },
   {
     id: "commission-calendar", from: "bounties.commission", app: "calendar", makes: "Booking", label: "Put the date on your calendar",

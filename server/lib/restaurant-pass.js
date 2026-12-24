@@ -1,8 +1,11 @@
+import { eventTime } from "./handoff/read.js";
+import { actorId } from "./lens-authz.js";
+
 /**
  * Restaurant's kitchen and floor records, registered as the food domain's pass-*
  * actions. (server/lib/restaurant.js is Concordia's minigame, not this.)
  */
-export function registerRestaurantPass(registerLensAction, { getFoodState, saveStateIfAvailable }) {
+export function registerRestaurantPass(registerLensAction, { getFoodState, saveStateIfAvailable, uid = null }) {
   // ─── Restaurant — The Pass (approved look 2026-12-22) ────────────────
   // New /lenses/restaurant app calling food-domain pass-* actions (product
   // sheet: no new server domain named restaurant — server/lib/restaurant.js
@@ -11,7 +14,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
   // not contact suppliers), reviews own-page from completed bookings only,
   // allergens are an operator declaration, never an allergen-free claim.
   const PASS_ALLERGENS = ["milk", "egg", "fish", "crustacean shellfish", "tree nuts", "peanut", "wheat", "soy", "sesame", "celery", "mustard", "lupin", "molluscs", "sulphites"];
-  const passUid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  const passUid = (p) => (uid ? uid(p) : `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
   const passRound2 = (n) => Math.round(n * 100) / 100;
   const passNum = (v) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   const passDateOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")) && !Number.isNaN(Date.parse(`${s}T12:00:00Z`));
@@ -74,10 +77,10 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       ? passRound2((plateCost / price) * 100) : null;
     const costStatus = foodCostPct == null ? "unknown" : foodCostPct <= target ? "on-target" : "over-target";
     const allergenNote = d.allergenStatus === "declared"
-      ? `Declared by the operator: ${(d.allergens || []).join(", ")}. Cross-contact is not guaranteed — ask the kitchen.`
+      ? `Contains ${(d.allergens || []).join(", ")}, as declared by the restaurant. Traces of others are possible, so ask the kitchen.`
       : d.allergenStatus === "none-declared"
-        ? "Operator declares none of the listed allergens in this dish. That is not an allergen-free guarantee — cross-contact is possible, ask the kitchen."
-        : "Allergens not declared for this dish — ask the kitchen before ordering.";
+        ? "The restaurant declares none of the listed allergens in this dish. Traces are possible, so ask the kitchen."
+        : "Allergens are not declared for this dish. Ask the kitchen before ordering.";
     return {
       ...d, lines, unknownCostLines, plateCost, foodCostPct, costStatus,
       targetFoodCostPct: target,
@@ -123,6 +126,8 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       stockValue: passNum(s.costPerUnit) != null ? passRound2(Number(s.qty) * Number(s.costPerUnit)) : null,
     };
   }
+  // A guest account id never leaves the server.
+  const passBookingOut = ({ guestUserId, ...b }) => ({ ...b, hasAccount: !!guestUserId });
   function passBoard(doc, date, realToday = passUtcDay()) {
     const today = passDateOk(date) ? date : realToday;
     const dishes = passQuadrants(doc);
@@ -134,23 +139,23 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       .reduce((s, b) => s + Number(b.partySize || 0), 0);
     const tickets = [];
     for (const b of bookings.filter((x) => x.status === "requested")) {
-      tickets.push({ id: `t_${b.id}`, kind: "booking", refId: b.id, title: `${b.guest} · ${b.partySize} · ${b.time}`, detail: "Booking requested — not accepted yet", needsYou: true });
+      tickets.push({ id: `t_${b.id}`, kind: "booking", refId: b.id, title: `${b.guest}, ${b.partySize} at ${b.time}`, detail: "Asked for a table. Not accepted yet.", needsYou: true });
     }
     for (const po of doc.purchaseOrders.filter((p) => ["draft", "recorded-sent", "partially-received"].includes(p.status))) {
       const sup = doc.suppliers.find((s) => s.id === po.supplierId);
-      tickets.push({ id: `t_${po.id}`, kind: "purchase-order", refId: po.id, title: `Order · ${sup?.name || "supplier"}`, detail: po.status === "draft" ? "Draft order — not sent by Concord" : po.status === "recorded-sent" ? "Recorded as sent by you — awaiting delivery" : "Partly received — rest still to come", needsYou: true });
+      tickets.push({ id: `t_${po.id}`, kind: "purchase-order", refId: po.id, title: sup?.name || "No supplier set", detail: po.status === "draft" ? "Drafted. You send it yourself." : po.status === "recorded-sent" ? "You sent it. Waiting for the delivery." : "Part of it is in. The rest is still to come.", needsYou: true });
     }
     for (const p of doc.prepLists.filter((x) => x.date === today && x.status !== "finished")) {
       const done = p.tasks.filter((t) => t.done).length;
-      tickets.push({ id: `t_${p.id}`, kind: "prep", refId: p.id, title: `Prep for ${p.covers} covers`, detail: `${done} of ${p.tasks.length} tasks done`, needsYou: true });
+      tickets.push({ id: `t_${p.id}`, kind: "prep", refId: p.id, title: `Prep for ${p.covers} covers`, detail: `${done} of ${p.tasks.length} prep jobs done`, needsYou: true });
     }
     for (const r of doc.reviews.filter((x) => !x.reply)) {
-      tickets.push({ id: `t_${r.id}`, kind: "review", refId: r.id, title: `Review · ${r.rating} of 5`, detail: "Own-page review waiting for your reply", needsYou: true });
+      tickets.push({ id: `t_${r.id}`, kind: "review", refId: r.id, title: `${r.rating} of 5`, detail: "A guest review is waiting for your reply.", needsYou: true });
     }
     for (const d of dishes.filter((x) => x.costStatus !== "on-target")) {
-      tickets.push({ id: `t_${d.id}`, kind: "plate-cost", refId: d.id, title: d.name, detail: d.costStatus === "unknown" ? "Plate cost unknown — a price or ingredient cost is missing" : `Food cost ${d.foodCostPct}% vs ${d.targetFoodCostPct}% target`, needsYou: true });
+      tickets.push({ id: `t_${d.id}`, kind: "plate-cost", refId: d.id, title: d.name, detail: d.costStatus === "unknown" ? "Plate cost not known. A price or an ingredient cost is missing." : `Food cost is ${d.foodCostPct}% and you aim for ${d.targetFoodCostPct}%.`, needsYou: true });
     }
-    const verified = doc.reviews.filter((r) => r.verifiedVisitBasis && !String(r.verifiedVisitBasis).startsWith("legacy"));
+    const verified = doc.reviews.filter((r) => r.byGuest);
     const week = passWeek(today);
     const weekShifts = doc.shifts.filter((x) => x.date >= week.start && x.date <= week.end);
     const labourCostKnown = passRound2(weekShifts.reduce((s, x) => s + (x.labourCost || 0), 0));
@@ -159,7 +164,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     for (const w of doc.waste) wasteTotals[w.unit] = passRound2((wasteTotals[w.unit] || 0) + Number(w.qty || 0));
     return {
       date: today, settings: doc.settings, dishes,
-      tables: doc.tables, bookings, allBookings: doc.bookings,
+      tables: doc.tables, bookings: bookings.map(passBookingOut), allBookings: doc.bookings.map(passBookingOut),
       waitlist: doc.waitlist.filter((w) => w.status === "waiting"),
       suppliers: doc.suppliers,
       stock: doc.stock.map((s) => passStockView(s, realToday)),
@@ -182,7 +187,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
         count: verified.length,
         average: verified.length ? passRound2(verified.reduce((s, r) => s + r.rating, 0) / verified.length) : null,
         legacyUnverifiedCount: doc.reviews.length - verified.length,
-        basis: "Own-page reviews from verified visits (completed bookings) only. No imported ratings; legacy unverified reviews are excluded from the average.",
+        basis: "Only reviews guests wrote themselves after a completed visit count here. Ones you typed in, and older ones with no proof of a visit, are kept out of the average.",
       },
       schedule: {
         weekStart: week.start, weekEnd: week.end,
@@ -192,8 +197,8 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
         labourPct: doc.settings.weekSales > 0 && weekShifts.length && !shiftsWithoutRate
           ? passRound2((labourCostKnown / doc.settings.weekSales) * 100) : null,
         basis: shiftsWithoutRate
-          ? `${shiftsWithoutRate} shift(s) have no entered rate, so labour % is not shown. Recorded shifts only — not payroll, no pay is calculated or sent.`
-          : `Labour cost from entered rates against ${doc.settings.weekSalesBasis || "operator-entered sales"}. Recorded shifts only — not payroll, no pay is calculated or sent.`,
+          ? `${shiftsWithoutRate} shift(s) have no entered rate, so labour % is not shown. These are planned shifts, not payroll.`
+          : `Labour cost from entered rates against ${doc.settings.weekSalesBasis || "operator-entered sales"}. These are planned shifts, not payroll.`,
       },
       waste: {
         entries: doc.waste.slice(-30).reverse(), totalsByUnit: wasteTotals,
@@ -213,7 +218,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
   registerLensAction("food", "pass-settings-save", (ctx, _a, params = {}) => {
     const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
     if (params.currency != null && params.currency !== "" && !/^[A-Z]{3}$/.test(String(params.currency))) {
-      return { ok: false, error: "Currency must be a 3-letter code you choose (for example USD) — none is assumed from locale." };
+      return { ok: false, error: "Currency must be a 3-letter code you choose (for example USD)." };
     }
     const s = doc.settings;
     for (const k of ["name", "hours", "address", "cuisine", "weekSalesBasis"]) {
@@ -236,7 +241,11 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       if (w == null || w < 0) return { ok: false, error: "Week sales must be a number you enter, or blank." };
       s.weekSales = w > 0 ? w : null;
     }
-    if (params.published != null) s.published = !!params.published;
+    if (params.published != null) {
+      if (params.published && !s.name.trim()) return { ok: false, error: "Name your restaurant before publishing its page." };
+      s.published = !!params.published;
+      if (s.published && !s.pageId) s.pageId = `${s.name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "restaurant"}-${Math.random().toString(36).slice(2, 8)}`;
+    }
     passAudit(doc, "settings", s.published ? "Page published by operator" : "Settings saved");
     saveStateIfAvailable();
     return { ok: true, result: { settings: s } };
@@ -259,7 +268,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       const kcal = passNum(params.nutrition.kcal);
       const source = String(params.nutrition.source || "").trim();
       if (kcal == null || kcal < 0) return { ok: false, error: "Nutrition kcal must be a number, or leave nutrition out." };
-      if (!source) return { ok: false, error: "Nutrition needs its source named (how it was worked out), or leave it out — estimates are never invented here." };
+      if (!source) return { ok: false, error: "Nutrition needs its source named (how it was worked out), or leave it out." };
       nutrition = { kcal, source };
     }
     const lines = (Array.isArray(params.lines) ? params.lines : []).slice(0, 40).map((l) => ({
@@ -343,9 +352,9 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       createdAt: new Date().toISOString(),
     };
     doc.bookings.push(booking);
-    passAudit(doc, "booking", `Booking requested: ${guest} · ${partySize} · ${booking.date} ${booking.time}`);
+    passAudit(doc, "booking", `Booking asked for: ${guest}, ${partySize} at ${booking.time} on ${booking.date}`);
     saveStateIfAvailable();
-    return { ok: true, result: { booking, note: "Requested — not accepted until the restaurant accepts it. No payment or deposit is taken." } };
+    return { ok: true, result: { booking, note: "In the book as a request. Accept it to hold a table." } };
   });
 
   registerLensAction("food", "pass-booking-transition", (ctx, _a, params = {}) => {
@@ -360,7 +369,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
       completed: [], cancelled: [], "no-show": [],
     }[booking.status] || [];
     if (!allowed.includes(to)) {
-      return { ok: false, error: `A ${booking.status} booking cannot become ${to || "that"}. ${booking.status === "requested" ? "Accept it first — requested is not accepted." : ""}`.trim() };
+      return { ok: false, error: `A ${booking.status} booking cannot become ${to || "that"}. ${booking.status === "requested" ? "Accept it first." : ""}`.trim() };
     }
     let spiked = false;
     if (to === "accepted") {
@@ -397,48 +406,59 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
         table.bookingId = null;
       }
     }
+    // A table that won't be used shouldn't keep its place in the calendar.
+    if ((to === "cancelled" || to === "no-show") && booking.calendar?.eventId) {
+      const off = passCalendar("events-delete", ctx, { id: booking.calendar.eventId });
+      Promise.resolve(off).catch(() => {});
+      if (off) booking.calendar = null;
+    }
     booking.status = to;
     booking[`${to}At`] = new Date().toISOString();
-    passAudit(doc, "booking", `Booking ${to}: ${booking.guest} · ${booking.partySize} · ${booking.date} ${booking.time}`, spiked, passToday(params));
+    passAudit(doc, "booking", `Booking ${to}: ${booking.guest}, ${booking.partySize} at ${booking.time} on ${booking.date}`, spiked, passToday(params));
     saveStateIfAvailable();
-    return { ok: true, result: { booking, spiked, note: spiked ? "Seated and recorded — ticket spiked." : `Booking ${to} and recorded.` } };
+    return { ok: true, result: { booking: passBookingOut(booking), spiked, note: spiked ? "Seated." : `Booking ${to}.` } };
   });
+
+  const passCalendar = (action, ctx, params) => globalThis.__concordLensActions?.get?.(`calendar.${action}`)?.(ctx, { id: null, data: {}, meta: {} }, params);
+  /** An event the person has since binned in Calendar doesn't count as booked there. */
+  const passBinned = (ctx, id) => { const all = globalThis._concordSTATE?.calendarLens?.events?.get?.(ctx?.actor?.userId || ctx?.userId); return [...(all instanceof Map ? all.values() : Array.isArray(all) ? all : [])].some((e) => e.id === id && e.deletedAt); };
 
   registerLensAction("food", "pass-booking-calendar", async (ctx, _a, params = {}) => {
     const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
     const booking = doc.bookings.find((b) => b.id === params.bookingId);
     if (!booking) return { ok: false, error: "Booking not found in your book." };
-    if (!["accepted", "seated"].includes(booking.status)) {
-      return { ok: false, error: "Only an accepted booking goes to Calendar — a request is not a reservation yet." };
-    }
-    if (booking.calendar?.confirmed) {
-      return { ok: true, result: { calendarConfirmed: true, deduped: true, eventId: booking.calendar.eventId, note: "Already in Calendar for this booking — not added twice." } };
-    }
-    const create = globalThis.__concordLensActions?.get?.("calendar.events-create");
-    if (!create) {
-      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar dispatch is not available here — this booking is a record only, no calendar event was created." } };
-    }
-    try {
-      const start = `${booking.date}T${booking.time}:00`;
-      const endDate = new Date(`${start}`);
-      endDate.setHours(endDate.getHours() + 2);
-      const p = (n) => String(n).padStart(2, "0");
-      const end = `${endDate.getFullYear()}-${p(endDate.getMonth() + 1)}-${p(endDate.getDate())}T${p(endDate.getHours())}:${p(endDate.getMinutes())}:00`;
-      const r = await create(ctx, { id: null, data: {}, meta: {} }, {
-        title: `Booking: ${booking.guest} · ${booking.partySize} covers${doc.settings.name ? ` at ${doc.settings.name}` : ""}`,
-        start, end,
-        description: `Accepted restaurant booking (2-hour block assumed — edit in Calendar if your turn differs). Source: Restaurant Pass booking ${booking.id}.`,
-      });
-      const eventId = r?.result?.event?.id || r?.result?.id || null;
-      if (r?.ok === false || !eventId) {
-        return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — booking stays a record here, nothing was added." } };
+    const none = (note) => ({ ok: true, result: { booking: passBookingOut(booking), calendarConfirmed: false, deduped: false, note } });
+    if (params.remove === true) {
+      if (booking.calendar?.eventId) {
+        const r = await passCalendar("events-delete", ctx, { id: booking.calendar.eventId });
+        if (!r?.ok && !/not found/.test(r?.error || "")) return { ok: false, error: "Calendar did not take it off. Try again." };
       }
-      booking.calendar = { confirmed: true, eventId, at: new Date().toISOString() };
-      passAudit(doc, "calendar", `Booking added to Calendar: ${booking.guest} ${booking.date} ${booking.time}`);
+      booking.calendar = null;
       saveStateIfAvailable();
-      return { ok: true, result: { calendarConfirmed: true, deduped: false, eventId, note: "In Calendar for the booking time (2-hour block). In-app only — no guest notification is claimed." } };
+      return none("Off your calendar. The booking is still in your book.");
+    }
+    if (!["accepted", "seated"].includes(booking.status)) return { ok: false, error: "Only an accepted booking goes to Calendar. Accept it first." };
+    if (booking.calendar?.confirmed && !passBinned(ctx, booking.calendar.eventId)) {
+      return { ok: true, result: { booking: passBookingOut(booking), calendarConfirmed: true, deduped: true, eventId: booking.calendar.eventId, note: "This booking is already in Calendar." } };
+    }
+    const turn = doc.settings.turnMinutes || 120;
+    // Clock time at both ends, and the person's own zone says which moment that is.
+    const start = `${booking.date}T${booking.time}:00`;
+    const end = new Date(Date.parse(`${start}Z`) + turn * 60000).toISOString().slice(0, 19);
+    try {
+      const pending = passCalendar("events-create", ctx, {
+        title: `Booking: ${booking.guest}, ${booking.partySize} covers${doc.settings.name ? ` at ${doc.settings.name}` : ""}`,
+        start: eventTime(start, params.tz), end: eventTime(end, params.tz), tz: params.tz, location: doc.settings.address || "", description: booking.notes || "",
+      });
+      if (pending === undefined) return none("Calendar is not available right now, so this booking is a record only here. Nothing was added.");
+      const r = await pending; const eventId = r?.result?.event?.id || r?.result?.id || null;
+      if (r?.ok === false || !eventId) return none(`Calendar did not confirm, so nothing was added.${r?.error ? ` ${r.error}` : ""}`);
+      booking.calendar = { confirmed: true, eventId, at: new Date().toISOString() };
+      passAudit(doc, "calendar", `In Calendar: ${booking.guest} on ${booking.date} at ${booking.time}`);
+      saveStateIfAvailable();
+      return { ok: true, result: { booking: passBookingOut(booking), calendarConfirmed: true, deduped: false, eventId, note: `In your Calendar for ${turn} minutes. The guest is not notified.` } };
     } catch (_e) {
-      return { ok: true, result: { calendarConfirmed: false, deduped: false, note: "Calendar did not confirm — booking stays a record here, nothing was added." } };
+      return none("Calendar did not confirm, so nothing was added.");
     }
   });
 
@@ -451,7 +471,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     if (quoted != null && (quoted < 0 || quoted > 600)) return { ok: false, error: "Quoted wait must be 0–600 minutes, as quoted by the host." };
     const entry = {
       id: passUid("wl"), guest, partySize, quotedWaitMin: quoted,
-      waitNote: quoted == null ? "No wait quoted — Concord does not invent one from position." : `Wait of about ${quoted} min quoted by the host.`,
+      waitNote: quoted == null ? "No wait quoted." : `Wait of about ${quoted} min quoted by the host.`,
       status: "waiting", joinedAt: new Date().toISOString(),
     };
     doc.waitlist.push(entry);
@@ -466,7 +486,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     if (!["seated", "left"].includes(params.to)) return { ok: false, error: "Waitlist party can be seated or marked left." };
     entry.status = params.to;
     entry[`${params.to}At`] = new Date().toISOString();
-    passAudit(doc, "waitlist", `Waitlist ${params.to}: ${entry.guest} · ${entry.partySize}`, params.to === "seated", passToday(params));
+    passAudit(doc, "waitlist", `Walk-in ${params.to}: ${entry.guest}, ${entry.partySize}`, params.to === "seated", passToday(params));
     saveStateIfAvailable();
     return { ok: true, result: { entry, spiked: params.to === "seated" } };
   });
@@ -490,7 +510,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     if (!name) return { ok: false, error: "Stock item name required." };
     const qty = passNum(params.qty); const par = passNum(params.par);
     const caseSize = passNum(params.caseSize); const cpu = passNum(params.costPerUnit);
-    if (qty == null || qty < 0) return { ok: false, error: "Counted quantity must be 0 or more — count it, do not guess it here." };
+    if (qty == null || qty < 0) return { ok: false, error: "Counted quantity must be 0 or more." };
     if (par != null && par < 0) return { ok: false, error: "Par cannot be negative." };
     if (caseSize != null && caseSize <= 0) return { ok: false, error: "Case size must be above 0." };
     if (cpu != null && cpu < 0) return { ok: false, error: "Cost per unit cannot be negative." };
@@ -522,7 +542,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const short = doc.stock.filter((s) => passNum(s.par) != null && Number(s.qty) < Number(s.par));
     const below = short.filter((s) => Number(s.qty) + (onOrder.get(s.id) || 0) < Number(s.par));
     if (short.length && !below.length) return { ok: true, result: { purchaseOrders: [], note: "Everything below par is already on an open order, so nothing was ordered twice." } };
-    if (!below.length) return { ok: true, result: { purchaseOrders: [], note: "Nothing is below par on your last count — no order drafted." } };
+    if (!below.length) return { ok: true, result: { purchaseOrders: [], note: "Nothing is below the level you keep, so there is nothing to order." } };
     const bySupplier = new Map();
     for (const s of below) {
       const key = s.supplierId || "unassigned";
@@ -548,7 +568,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     }
     passAudit(doc, "order", `${created.length} draft order(s) from par`);
     saveStateIfAvailable();
-    return { ok: true, result: { purchaseOrders: created, note: "Drafts only — Concord has not contacted any supplier. Send it your usual way, then record it as sent." } };
+    return { ok: true, result: { purchaseOrders: created, note: "Drafted. Copy it, send it your usual way, then mark it as sent." } };
   });
 
   registerLensAction("food", "pass-po-mark-sent", (ctx, _a, params = {}) => {
@@ -561,7 +581,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     po.supplierContacted = false;
     passAudit(doc, "order", "Order recorded as sent by operator");
     saveStateIfAvailable();
-    return { ok: true, result: { purchaseOrder: po, note: "Recorded as sent by you. Concord did not contact the supplier — this is your record that you sent it." } };
+    return { ok: true, result: { purchaseOrder: po, note: "Recorded as sent by you. Concord did not contact the supplier." } };
   });
 
   registerLensAction("food", "pass-po-receive", (ctx, _a, params = {}) => {
@@ -569,7 +589,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const po = doc.purchaseOrders.find((p) => p.id === params.poId);
     if (!po) return { ok: false, error: "Order not found." };
     if (!["draft", "recorded-sent", "partially-received"].includes(po.status)) {
-      return { ok: false, error: `This order is ${po.status} — nothing left to receive against it.` };
+      return { ok: false, error: `This order is ${po.status} and has nothing left to receive.` };
     }
     const lines = Array.isArray(params.lines) ? params.lines : [];
     if (!lines.length) return { ok: false, error: "Say what actually arrived, line by line." };
@@ -600,16 +620,16 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const complete = po.lines.every((l) => l.receivedQty >= l.qtyOrdered);
     po.status = complete ? "received" : "partially-received";
     if (complete) po.receivedAt = new Date().toISOString();
-    passAudit(doc, "order", complete ? "Delivery received in full — ticket spiked" : "Delivery partly received", complete, passToday(params));
+    passAudit(doc, "order", complete ? `Delivery taken in: ${doc.suppliers.find((x) => x.id === po.supplierId)?.name || "no supplier set"}` : "Delivery partly received", complete, passToday(params));
     saveStateIfAvailable();
-    return { ok: true, result: { purchaseOrder: po, spiked: complete, note: complete ? "Received and recorded — stock updated, ticket spiked. Dishes that use a re-priced stock item now cost from the new price." : "Partly received and recorded — the rest is still on the rail." } };
+    return { ok: true, result: { purchaseOrder: po, spiked: complete, note: complete ? "Delivery is on the shelves. Any new price now runs through the dishes that use it." : "Part of it is on the shelves. The rest stays on the rail." } };
   });
 
   registerLensAction("food", "pass-prep-save", (ctx, _a, params = {}) => {
     const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
     if (!passDateOk(params.date)) return { ok: false, error: "Prep date must be a real date." };
     const covers = Math.round(passNum(params.covers) || 0);
-    if (covers < 1 || covers > 10000) return { ok: false, error: "Covers to prep for must be 1–10,000 — use tonight's book, not a forecast invented here." };
+    if (covers < 1 || covers > 10000) return { ok: false, error: "Covers to prep for must be 1 to 10,000." };
     const tasks = (Array.isArray(params.tasks) ? params.tasks : []).slice(0, 60).map((t) => {
       const qpc = passNum(t.qtyPerCover);
       return {
@@ -627,7 +647,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     if (!existing) doc.prepLists.push(prepList);
     passAudit(doc, "prep", `Prep list for ${covers} covers on ${params.date}: ${tasks.length} tasks`);
     saveStateIfAvailable();
-    return { ok: true, result: { prepList: { ...prepList, doneCount: 0 }, note: `Quantities scaled to ${covers} covers (quantity per cover × covers). One prep state — the rail and the Prep room read this same list.` } };
+    return { ok: true, result: { prepList: { ...prepList, doneCount: 0 }, note: `Quantities scaled to ${covers} covers (quantity per cover × covers).` } };
   });
 
   registerLensAction("food", "pass-prep-toggle", (ctx, _a, params = {}) => {
@@ -641,9 +661,9 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const doneCount = prep.tasks.filter((t) => t.done).length;
     const finished = doneCount === prep.tasks.length;
     prep.status = finished ? "finished" : "open";
-    if (finished) passAudit(doc, "prep", `Prep finished for ${prep.covers} covers — ticket spiked`, true, passToday(params));
+    if (finished) passAudit(doc, "prep", `Prep finished for ${prep.covers} covers`, true, passToday(params));
     saveStateIfAvailable();
-    return { ok: true, result: { prepList: { ...prep, doneCount }, spiked: finished, note: finished ? "Last task ticked — prep finished and recorded, ticket spiked." : `${doneCount} of ${prep.tasks.length} prep tasks done.` } };
+    return { ok: true, result: { prepList: { ...prep, doneCount }, spiked: finished, note: finished ? "That was the last job, prep is finished." : `${doneCount} of ${prep.tasks.length} prep tasks done.` } };
   });
 
   registerLensAction("food", "pass-temp-log", (ctx, _a, params = {}) => {
@@ -657,7 +677,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const entry = { id: passUid("tmp"), area, kind, tempF, flag, date: passDateOk(params.date) ? params.date : passToday(params), at: new Date().toISOString() };
     doc.temps.push(entry);
     saveStateIfAvailable();
-    return { ok: true, result: { entry, note: `Logged against FDA Food Code reference points (cold 41 °F or below, hot hold 135 °F or above). This log is your record; your health inspector has the final say — Concord does not certify food safety.` } };
+    return { ok: true, result: { entry, note: `Logged against FDA Food Code reference points (cold 41 °F or below, hot hold 135 °F or above). This log is your record; your health inspector has the final say.` } };
   });
 
   registerLensAction("food", "pass-waste-add", (ctx, _a, params = {}) => {
@@ -702,7 +722,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     });
     if (!existing) doc.shifts.push(shift);
     saveStateIfAvailable();
-    return { ok: true, result: { shift, note: "Recorded shift. Hours and any labour cost come only from times and a rate you entered — this is not payroll and no pay is sent." } };
+    return { ok: true, result: { shift, note: "Shift saved. This is a plan, not payroll." } };
   });
 
   registerLensAction("food", "pass-shift-delete", (ctx, _a, params = {}) => {
@@ -714,22 +734,118 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     return { ok: true, result: { deleted: true } };
   });
 
+  registerLensAction("food", "pass-shift-copy-week", (ctx, _a, params = {}) => {
+    const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
+    const to = passWeek(passDateOk(params.date) ? params.date : passToday(params));
+    const shift = (day, n) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    const from = { start: shift(to.start, -7), end: shift(to.end, -7) };
+    const last = doc.shifts.filter((x) => x.date >= from.start && x.date <= from.end);
+    if (!last.length) return { ok: false, error: "There are no shifts in the week before to copy." };
+    let copied = 0;
+    for (const x of last) {
+      const date = shift(x.date, 7);
+      if (doc.shifts.some((y) => y.date === date && y.staffName === x.staffName && y.start === x.start && y.end === x.end)) continue;
+      doc.shifts.push({ ...x, id: passUid("shf"), date }); copied++;
+    }
+    saveStateIfAvailable();
+    return { ok: true, result: { copied, note: copied ? `Copied ${copied} shift${copied === 1 ? "" : "s"} from the week before.` : "Those shifts are already on this week." } };
+  });
+
+  // ── The page guests see ──
+  function passPage(pageId) {
+    const docs = getFoodState()?.restaurantPass;
+    if (!(docs instanceof Map) || !pageId) return null;
+    for (const [ownerId, doc] of docs) if (doc.settings.published && doc.settings.pageId === pageId) return { ownerId, doc };
+    return null;
+  }
+  const passSelf = (ctx) => actorId(ctx) || null;
+  const NO_PAGE = { ok: false, error: "This restaurant's page is not published." };
+
+  registerLensAction("food", "pass-page", (ctx, _a, params = {}) => {
+    const at = passPage(String(params.pageId || "")); if (!at) return NO_PAGE;
+    const { doc } = at; const s = doc.settings; const me = passSelf(ctx);
+    const guestReviews = doc.reviews.filter((r) => r.byGuest);
+    return { ok: true, result: {
+      name: s.name, cuisine: s.cuisine, hours: s.hours, address: s.address, currency: s.currency,
+      menu: doc.dishes.map((d) => ({ id: d.id, name: d.name, section: d.section, kind: d.kind, price: d.price, allergenStatus: d.allergenStatus, allergens: d.allergens })),
+      reviews: guestReviews.map((r) => ({ id: r.id, rating: r.rating, text: r.text, on: r.createdAt.slice(0, 10), reply: r.reply?.text || null })),
+      average: guestReviews.length ? passRound2(guestReviews.reduce((n, r) => n + r.rating, 0) / guestReviews.length) : null,
+      yours: !!me && me === at.ownerId,
+      requests: me ? doc.bookings.filter((b) => b.guestUserId === me).map((b) => ({ id: b.id, date: b.date, time: b.time, partySize: b.partySize, status: b.status, reviewed: doc.reviews.some((r) => r.bookingId === b.id) })) : [],
+    } };
+  }, { guestRead: true });
+
+  registerLensAction("food", "pass-page-request", (ctx, _a, params = {}) => {
+    const at = passPage(String(params.pageId || "")); if (!at) return NO_PAGE;
+    const me = passSelf(ctx); if (me && me === at.ownerId) return { ok: false, error: "This is your own page. Add the booking on the Floor instead." };
+    if (!me) return { ok: false, error: "Sign in to ask for a table, so the restaurant's answer can reach you." };
+    const guest = String(params.guest || "").trim().slice(0, 80); const partySize = Math.round(passNum(params.partySize) || 0);
+    if (!guest) return { ok: false, error: "Your name is needed for the booking." };
+    if (partySize < 1 || partySize > 100) return { ok: false, error: "Party size must be 1 to 100." };
+    if (!passDateOk(params.date) || !passTimeOk(params.time)) return { ok: false, error: "Pick a date and a time." };
+    const away = passDayGap(params.date, passToday(params));
+    if (away < 0) return { ok: false, error: "That date has passed." };
+    if (away > 366) return { ok: false, error: "Tables can be asked for up to a year ahead." };
+    const open = at.doc.bookings.filter((b) => b.guestUserId === me && b.status === "requested");
+    if (open.some((b) => b.date === params.date && b.time === params.time)) return { ok: false, error: "You have already asked for that time." };
+    if (open.length >= 5) return { ok: false, error: "You have five requests waiting here. Wait for an answer before sending more." };
+    const booking = { id: passUid("bk"), guest, partySize, date: params.date, time: params.time, tableId: null, notes: String(params.notes || "").slice(0, 300), contactNote: "", source: "guest-request", guestUserId: me, status: "requested", calendar: null, createdAt: new Date().toISOString() };
+    at.doc.bookings.push(booking);
+    passAudit(at.doc, "booking", `Table asked for on your page: ${guest} · ${partySize} · ${booking.date} ${booking.time}`, false, passToday(params));
+    saveStateIfAvailable();
+    return { ok: true, result: { id: booking.id, status: "requested", note: "Your request is in the restaurant's book. It is not a booking until they accept it. Come back to this page to see their answer." } };
+  });
+
+  registerLensAction("food", "pass-page-cancel", (ctx, _a, params = {}) => {
+    const at = passPage(String(params.pageId || "")); if (!at) return NO_PAGE;
+    const me = passSelf(ctx); const b = me && at.doc.bookings.find((x) => x.id === params.id && x.guestUserId === me);
+    if (!b) return { ok: false, error: "That request is not yours, or it is gone." };
+    if (!["requested", "accepted"].includes(b.status)) return { ok: false, error: `This booking is already ${b.status}.` };
+    b.status = "cancelled"; b.cancelledAt = new Date().toISOString();
+    if (b.calendar?.eventId) {
+      const owner = { ...ctx, userId: at.ownerId, actor: { userId: at.ownerId, id: at.ownerId } };
+      const off = passCalendar("events-delete", owner, { id: b.calendar.eventId });
+      Promise.resolve(off).catch(() => {});
+      if (off) b.calendar = null;
+    }
+    passAudit(at.doc, "booking", `Cancelled by the guest: ${b.guest} on ${b.date} at ${b.time}`, false, passToday(params));
+    saveStateIfAvailable();
+    return { ok: true, result: { id: b.id, status: b.status, note: "Cancelled. The restaurant's book shows it." } };
+  });
+
+  registerLensAction("food", "pass-page-review", (ctx, _a, params = {}) => {
+    const at = passPage(String(params.pageId || "")); if (!at) return NO_PAGE;
+    const me = passSelf(ctx);
+    if (me && me === at.ownerId) return { ok: false, error: "You can't review your own restaurant." };
+    const b = me && at.doc.bookings.find((x) => x.id === params.id && x.guestUserId === me);
+    if (!b) return { ok: false, error: "A review needs a visit you booked here." };
+    if (b.status !== "completed") return { ok: false, error: "You can review once the visit is finished." };
+    if (at.doc.reviews.some((r) => r.bookingId === b.id)) return { ok: false, error: "This visit already has its review." };
+    const rating = Math.round(passNum(params.rating) || 0); const text = String(params.text || "").trim().slice(0, 1000);
+    if (rating < 1 || rating > 5) return { ok: false, error: "Pick 1 to 5." };
+    if (!text) return { ok: false, error: "Write a line about the visit." };
+    at.doc.reviews.push({ id: passUid("rev"), bookingId: b.id, guest: b.guest, rating, text, source: "guest", byGuest: true, verifiedVisitBasis: `Written by the guest after their visit on ${b.date}.`, reply: null, createdAt: new Date().toISOString() });
+    passAudit(at.doc, "review", `A guest left a review (${rating} of 5)`, false, passToday(params));
+    saveStateIfAvailable();
+    return { ok: true, result: { note: "Your review is on the page." } };
+  });
+
   registerLensAction("food", "pass-review-create", (ctx, _a, params = {}) => {
     const doc = passDoc(ctx); if (!doc) return { ok: false, error: "STATE unavailable" };
     const booking = doc.bookings.find((b) => b.id === params.bookingId);
-    if (!booking) return { ok: false, error: "Reviews need a booking in your book — verified visits only, no imported ratings." };
+    if (!booking) return { ok: false, error: "A review needs a booking in your book." };
     if (booking.status !== "completed") {
       return { ok: false, error: `That visit is ${booking.status}, not completed. A review can only follow a completed visit.` };
     }
-    if (doc.reviews.some((r) => r.bookingId === booking.id)) return { ok: false, error: "That visit already has its review — one review per completed booking." };
+    if (doc.reviews.some((r) => r.bookingId === booking.id)) return { ok: false, error: "That visit already has its review." };
     const rating = Math.round(passNum(params.rating) || 0);
     if (rating < 1 || rating > 5) return { ok: false, error: "Rating must be 1–5." };
     const text = String(params.text || "").trim();
     if (!text) return { ok: false, error: "Review text required." };
     const review = {
       id: passUid("rev"), bookingId: booking.id, guest: booking.guest, rating, text: text.slice(0, 1000),
-      source: "own-page",
-      verifiedVisitBasis: `Verified visit: completed booking ${booking.date} ${booking.time}, party of ${booking.partySize}. Recorded on your own page — not imported from any review site.`,
+      source: "own-page", byGuest: false,
+      verifiedVisitBasis: `Typed in by the restaurant after the visit on ${booking.date} at ${booking.time}, party of ${booking.partySize}. Not counted in the average.`,
       reply: null, createdAt: new Date().toISOString(),
     };
     doc.reviews.push(review);
@@ -745,9 +861,9 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     const text = String(params.text || "").trim();
     if (!text) return { ok: false, error: "Reply text required." };
     review.reply = { text: text.slice(0, 1000), at: new Date().toISOString() };
-    passAudit(doc, "review", "Owner reply posted under review — ticket spiked", true, passToday(params));
+    passAudit(doc, "review", `Replied to ${review.guest || "a guest"}`, true, passToday(params));
     saveStateIfAvailable();
-    return { ok: true, result: { review, spiked: true, note: "Reply recorded under the review on your page — ticket spiked. No guest notification is claimed." } };
+    return { ok: true, result: { review, spiked: true, note: "Your reply is under the review on your page. The guest is not notified." } };
   });
 
   registerLensAction("food", "pass-export", (ctx, _a, params = {}) => {
@@ -764,7 +880,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     }
     const payload = {
       provenance, settings: doc.settings,
-      dishes: passQuadrants(doc), tables: doc.tables, bookings: doc.bookings,
+      dishes: passQuadrants(doc), tables: doc.tables, bookings: doc.bookings.map(passBookingOut),
       waitlist: doc.waitlist, suppliers: doc.suppliers, stock: doc.stock,
       purchaseOrders: doc.purchaseOrders, prepLists: doc.prepLists, shifts: doc.shifts,
       reviews: doc.reviews, temps: doc.temps, waste: doc.waste, audit: doc.audit,
@@ -825,7 +941,7 @@ export function registerRestaurantPass(registerLensAction, { getFoodState, saveS
     });
     passAudit(doc, "import", `Import ${kind}: ${imported} imported, ${deduped} already present, ${rejected.length} rejected`);
     saveStateIfAvailable();
-    return { ok: true, result: { imported, deduped, rejected, note: kind === "bookings" ? "Imported bookings land as requested — accept them in the book; an import never confirms a table." : "Imported rows are operator-supplied records; allergens on imported dishes stay unknown until you declare them." } };
+    return { ok: true, result: { imported, deduped, rejected, note: kind === "bookings" ? "Imported bookings arrive as requests. Accept them in the book to hold tables." : "Imported rows are operator-supplied records; allergens on imported dishes stay unknown until you declare them." } };
   });
 
   registerLensAction("food", "pass-legacy-import", (ctx, _a, _params = {}) => {

@@ -2,6 +2,7 @@
 // Domain actions for food service: recipe scaling, plate costing, spoilage, pour cost.
 
 import { registerRestaurantPass } from "../lib/restaurant-pass.js";
+import { registerRestaurantSample } from "../lib/restaurant-sample.js";
 import { guardAnonWrites } from "../lib/lens-authz.js";
 import { callVision, callVisionUrl, visionPromptForDomain } from "../lib/vision-inference.js";
 import { fetchPublicUrl } from "../lib/public-fetch.js";
@@ -2917,6 +2918,7 @@ export default function registerFoodActions(registerLensAction) {
 
   // Restaurant (/lenses/restaurant) runs on this domain's pass-* actions.
   registerRestaurantPass(registerLensAction, { getFoodState, saveStateIfAvailable });
+  registerRestaurantSample(registerLensAction);
 };
 
 function hashStringFood(s) {

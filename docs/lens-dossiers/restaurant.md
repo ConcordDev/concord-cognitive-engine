@@ -11,8 +11,8 @@ copy, no green ticks beside the purple. Distinct from Fitness
 Food per `docs/lens-specs/restaurant-product-sheet.md`; route
 `/lenses/restaurant` calls food-domain `pass-*` actions — no new
 server domain named restaurant (`server/lib/restaurant.js` is
-Concordia's minigame). No new font (system stack), so no
-`tests/setup.ts` change.
+Concordia's minigame). Fonts: Antonio and Host Grotesk. Look tokens
+live in `components/restaurant/pass/pass.module.css`.
 
 ## 2. Substrate
 One operator document per user in food lens state
@@ -82,8 +82,11 @@ with dedupe and named rejections.
 ## 4. Ecosystem
 Calendar: accepted booking transfers via existing
 `calendar.events-create` dispatch, deduped per booking, verified
-server-confirmed or honest record-only; 2-hour block assumption
-stated. HR Punch Clock and Food Counter are link-only and
+server-confirmed or honest record-only, at the restaurant's own clock
+time for as long as the settings hold a table. Cancelling, by either
+side, takes it off again. Bookings, orders and dishes are on Concord's
+work threads (`restaurant.booking`, `.order`, `.dish`) for the person
+and their agent alike. HR Punch Clock and Food Counter are link-only and
 labelled as such — shifts and home-cooking records are not sent
 automatically. Guest table requests from the Page preview land
 in the same book as requested.
@@ -106,20 +109,24 @@ Manifest entry for `/lenses/restaurant` (label/tier/icon, shared
 file untouched per Claude scope); concept picture inclusion in
 PR (binary; reference approved-looks package/Mac zip —
 `concept-pass.webp`); Food page footer `RestaurantTools`
-retirement once Restaurant ships; any shared menu/top/Home
-change. Unbuilt, named in UI: signed-out public page, photo
-uploads, staff roles/permissions beyond the operator account,
-supplier/guest messaging, copy-last-week schedule, item-sales
-and supplier-price CSV mappings beyond the generic row import.
+now links here and keeps the older tools folded for records
+already made with them; any shared menu/top/Home
+change. Built since: the page guests open signed out
+(`?at=<pageId>`), table requests, cancelling and visit reviews from
+a guest's own account, copy-last-week, and a sample restaurant to
+work before signing up (`pass-sample`, never saved). Unbuilt: photo
+uploads, staff roles beyond the operator account, supplier and guest
+messaging, and till or supplier-price file formats beyond the
+generic row import.
 
 ## 7. Proof
-Server honesty pins `restaurant-pass-honesty.test.js` (12) plus
-existing food suites; frontend `restaurant-pass.test.tsx` (4).
-Live walk + fresh-load 390 evidence in
-`~/workspace/restaurant-build/screenshots/` with
-CONCEPT-CRITIQUE.md. Exact counts in the build report;
-readiness Not ready until push → merge → deploy → independent
-live second walk (desktop + fresh 390).
+Server: `restaurant-pass-honesty`, `-service` and `-sample` tests,
+and the Restaurant cases in `handoff-passports.test.js`. Frontend:
+`restaurant-pass.test.tsx`. Walked by hand in a real browser on
+desktop and phone (2026-12-24): empty start to a full service,
+publishing, a visitor without an account, a second account booking,
+being seated and reviewing, the reply, export, and a reload. Not yet
+walked on the live site.
 
 ## 8. Product Standard
 Stands alone as a small-restaurant pass: cost every plate with

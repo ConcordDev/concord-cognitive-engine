@@ -80,7 +80,7 @@ function visitOf(input, { card, today, tz }) {
 }
 
 /** What a person might want others to hear about. A policy, a coin or a home they are looking at is their own business. */
-const TELLABLE = new Set(["conkay.design", "trades.job", "calendar.event", "projects.project", "docs.page", "research.note"]);
+const TELLABLE = new Set(["conkay.design", "trades.job", "calendar.event", "projects.project", "docs.page", "research.note", "restaurant.dish"]);
 
 export const TAKERS = [
   {

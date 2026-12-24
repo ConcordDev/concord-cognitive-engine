@@ -198,15 +198,16 @@ describe("restaurant pass honesty", () => {
     const rev = call("pass-review-create", A, { bookingId: b.id, rating: 4, text: "TEST lovely", source: "Google" });
     assert.equal(rev.ok, true, JSON.stringify(rev));
     assert.equal(rev.result.review.source, "own-page");
-    assert.match(rev.result.review.verifiedVisitBasis, /completed booking/);
+    // The restaurant typed this one itself, so it is labelled and never counts as a guest rating.
+    assert.match(rev.result.review.verifiedVisitBasis, /Typed in by the restaurant/);
     const again = call("pass-review-create", A, { bookingId: b.id, rating: 5, text: "again" });
     assert.equal(again.ok, false);
     const reply = call("pass-review-reply", A, { reviewId: rev.result.review.id, text: "Thank you" });
     assert.equal(reply.result.spiked, true);
     const board = call("pass-board", A, { date: TODAY }).result;
-    assert.equal(board.reviewsSummary.average, 4);
-    assert.equal(board.reviewsSummary.count, 1);
-    assert.match(board.reviewsSummary.basis, /own-page.*verified/i);
+    assert.equal(board.reviewsSummary.average, null);
+    assert.equal(board.reviewsSummary.count, 0);
+    assert.match(board.reviewsSummary.basis, /guests wrote themselves/i);
   });
 
   it("schedule: hours computed, labour cost only with entered rate and sales basis, no payroll claim", () => {

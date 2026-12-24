@@ -79,6 +79,23 @@ export const SAMPLES = {
       await each([['Lemons', 3], ['Garlic', 5], ['Lentils', 1], ['Oats', 1]], ([itemName, qty], i) => act('food', 'pantry-add', { itemName, qty, expirationDate: day(3 + i) }));
     },
   },
+  restaurant: {
+    async fill(act) {
+      const food = (action, input = {}) => act('food', `pass-${action}`, { ...input, today: day(0) });
+      await food('settings-save', { name: 'Marlow Street Kitchen', currency: 'USD', turnMinutes: 90 });
+      const tables = await each([['1', 2], ['2', 2], ['3', 4], ['4', 4], ['5', 6], ['6', 8]], ([label, seats]) => food('table-save', { label, seats, section: 'Main room' }));
+      await each([['Okafor', 4, '17:30', 2, 'seated'], ['Lindqvist', 2, '19:00', 0, 'accepted'], ['Reyes', 6, '19:30', 4, ''], ['Haddad', 2, '20:15', 1, 'accepted']], async ([guest, partySize, time, at, to]) => {
+        const { booking } = await food('booking-create', { guest, partySize, time, date: day(0), tableId: tables[at].table.id });
+        for (const next of to === 'seated' ? ['accepted', 'seated'] : to ? [to] : []) await food('booking-transition', { bookingId: booking.id, to: next });
+      });
+      const { supplier } = await food('supplier-save', { name: 'Hudson Produce' });
+      await food('stock-save', { name: 'Butter', qty: 6, unit: 'kg', par: 8, caseSize: 5, costPerUnit: 9, supplierId: supplier.id });
+      await food('po-generate');
+      await food('dish-save', { name: 'Roast chicken, lemon jus', price: 26, section: 'Mains', allergens: ['milk'], allergenStatus: 'declared', lines: [{ name: 'Half chicken', qty: 1, unit: 'ea', costPerUnit: 5.2 }] });
+      const { prepList } = await food('prep-save', { date: day(0), covers: 40, tasks: [{ name: 'Portion chicken', station: 'Hot line', qtyPerCover: 0.4, unit: 'ea' }, { name: 'Pick herbs', station: 'Larder' }] });
+      await food('prep-toggle', { prepId: prepList.id, taskIndex: 0, done: true });
+    },
+  },
   hr: {
     async fill(act) {
       const team = await each([['Ana Reyes', 'Workshop lead', 'Workshop'], ['Tom Beck', 'Joiner', 'Workshop'], ['Priya Nair', 'Front desk', 'Shop'], ['Joe Ellis', 'Delivery', 'Shop'], ['Mei Chen', 'Finisher', 'Workshop'], ['Sam Ortiz', 'Apprentice', 'Workshop']], ([name, title, department], i) => act('hr', 'employee-add', { name, title, department, payType: 'hourly', hourlyRate: 21 + i, hireDate: day(-200) }));

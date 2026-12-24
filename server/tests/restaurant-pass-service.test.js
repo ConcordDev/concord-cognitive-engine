@@ -75,3 +75,43 @@ describe("restaurant service", () => {
     no("pass-waste-add", { item: "Salmon", qty: 9, unit: "lb" }, /on hand/); no("pass-waste-add", { item: "Salmon", qty: 1, unit: "ml" }, /counted in lb/);
   });
 });
+
+describe("the page guests see", () => {
+  const as = (userId) => ({ actor: { userId }, userId });
+  const go = (who, name, params) => ACTIONS.get(name)(who, { id: null, data: {}, meta: {} }, params);
+  const publish = () => ok("pass-settings-save", { name: "Marlow St", published: true }).settings.pageId;
+  it("needs a name, opens signed out, and gives nothing private away", () => {
+    no("pass-settings-save", { published: true }, /Name your restaurant/);
+    ok("pass-dish-save", { name: "Salmon", price: 24, allergenStatus: "declared", allergens: ["fish"], lines: [{ name: "Salmon", qty: 1, costPerUnit: 9 }] });
+    const pageId = publish(); const r = go({}, "pass-page", { pageId });
+    assert.equal(r.ok, true); assert.deepEqual(r.result.menu[0].allergens, ["fish"]);
+    assert.doesNotMatch(JSON.stringify(r.result), /costPerUnit|plateCost|weekSales|userId|"lines"/);
+    ok("pass-settings-save", { published: false }); assert.equal(go({}, "pass-page", { pageId }).ok, false);
+  });
+  it("puts a guest's request in the owner's book and shows the guest the answer", () => {
+    const pageId = publish(); const ask = { pageId, guest: "Ana", partySize: 2, date: TODAY, time: "19:00", today: TODAY };
+    assert.match(go({}, "pass-page-request", ask).error, /Sign in/); assert.match(go(ctx, "pass-page-request", ask).error, /your own page/);
+    assert.match(go(as("g"), "pass-page-request", { ...ask, date: day(-3) }).error, /passed/);
+    const id = go(as("g"), "pass-page-request", ask).result.id; assert.match(go(as("g"), "pass-page-request", ask).error, /already asked/);
+    const seen = board().bookings[0]; assert.equal(seen.guest, "Ana"); assert.equal(seen.guestUserId, undefined);
+    assert.equal(go(as("other"), "pass-page", { pageId }).result.requests.length, 0);
+    assert.equal(go(as("other"), "pass-page-cancel", { pageId, id }).ok, false);
+    ok("pass-booking-transition", { bookingId: id, to: "accepted" });
+    assert.equal(go(as("g"), "pass-page", { pageId }).result.requests[0].status, "accepted");
+  });
+  it("counts only reviews guests wrote after a finished visit", () => {
+    const pageId = publish(); const id = go(as("g"), "pass-page-request", { pageId, guest: "Ana", partySize: 2, date: TODAY, time: "19:00", today: TODAY }).result.id;
+    const review = { pageId, id, rating: 4, text: "Lovely." }; assert.match(go(as("g"), "pass-page-review", review).error, /finished/);
+    for (const to of ["accepted", "seated", "completed"]) ok("pass-booking-transition", { bookingId: id, to, today: TODAY });
+    assert.match(go(ctx, "pass-page-review", review).error, /own restaurant/); assert.match(go(as("x"), "pass-page-review", review).error, /visit you booked/);
+    assert.equal(go(as("g"), "pass-page-review", review).ok, true);
+    const typed = book(null, TODAY, "12:00"); for (const to of ["accepted", "seated", "completed"]) ok("pass-booking-transition", { bookingId: typed.id, to, today: TODAY });
+    ok("pass-review-create", { bookingId: typed.id, rating: 1, text: "typed in" });
+    assert.deepEqual([board().reviewsSummary.count, board().reviewsSummary.average, go({}, "pass-page", { pageId }).result.reviews.length], [1, 4, 1]);
+  });
+  it("copies last week's shifts once", () => {
+    ok("pass-shift-save", { staffName: "A", date: "2027-01-05", start: "10:00", end: "18:00" });
+    assert.equal(ok("pass-shift-copy-week", { date: "2027-01-13" }).copied, 1); assert.equal(ok("pass-shift-copy-week", { date: "2027-01-13" }).copied, 0);
+    assert.equal(board("2027-01-13").schedule.hours, 8); no("pass-shift-copy-week", { date: "2028-01-13" }, /no shifts/);
+  });
+});

@@ -1,5 +1,10 @@
 # Handoff — Restaurant · The Pass (`redesign/restaurant`)
 
+> **Finished 2026-12-24.** Everything below is the first draft's record. What is there now, and what is
+> still unbuilt, is in `docs/lens-dossiers/restaurant.md`. To work on it: the actions are `food.pass-*`
+> in `server/lib/restaurant-pass.js`, the rooms are in `concord-frontend/components/restaurant/pass/`,
+> and the no-account sample is `server/lib/restaurant-sample.js`. Money stays off.
+
 For Claude to open the PR from this branch. One app per PR.
 **Not ready** until Ramaj merges/deploys and an independent live
 second walk passes (desktop + fresh-load 390px). Money off.
