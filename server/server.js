@@ -4050,7 +4050,8 @@ process.on("uncaughtException", (err) => {
     process.exit(1);
     return;
   }
-  gracefulShutdown("uncaughtException");
+  // A crash early in startup can fail inside the shutdown too; still exit.
+  gracefulShutdown("uncaughtException").catch(() => process.exit(1));
 });
 process.on("unhandledRejection", (reason, _promise) => {
   const errorStr = reason?.message || String(reason);
@@ -7786,17 +7787,23 @@ if (AuthDB.getUserCount() === 0 && bcrypt) {
     }
   } else {
     const adminId = crypto.randomUUID();
-    AuthDB.createUser({
-      id: adminId,
-      username: "admin",
-      email: "admin@localhost",
-      passwordHash: bcrypt.hashSync(adminPassword, BCRYPT_ROUNDS),
-      role: "owner",
-      scopes: ["*"],
-      createdAt: new Date().toISOString(),
-      lastLoginAt: null
-    });
-    structuredLog("info", "auth_admin_created", { username: "admin" });
+    try {
+      AuthDB.createUser({
+        id: adminId,
+        username: "admin",
+        email: "admin@localhost",
+        passwordHash: bcrypt.hashSync(adminPassword, BCRYPT_ROUNDS),
+        role: "owner",
+        scopes: ["*"],
+        createdAt: new Date().toISOString(),
+        lastLoginAt: null
+      });
+      structuredLog("info", "auth_admin_created", { username: "admin" });
+    } catch (e) {
+      // Another server starting on the same database made the account first.
+      if (!String(e?.code).startsWith("SQLITE_CONSTRAINT") || AuthDB.getUserCount() === 0) throw e;
+      structuredLog("info", "auth_admin_exists", { username: "admin" });
+    }
   }
 }
 
