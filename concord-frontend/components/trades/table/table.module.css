@@ -122,3 +122,24 @@
   .stamp { animation: press 0.22s ease-out; }
   @keyframes press { from { scale: 1.5; opacity: 0; } }
 }
+
+/* Material and light, for the screen only: a printed page stays plain. */
+@media screen {
+  .table {
+    --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.2 0 0 0 0 0.34 0 0 0 0 0.6 0 0 0 0.3 -0.09'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url%28%23n%29'/%3E%3C/svg%3E");
+    --bloom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='700'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .009' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.72 0 0 0 0 0.86 0 0 0 0 1 0 0 0 1.5 -0.62'/%3E%3C/filter%3E%3Crect width='900' height='700' filter='url%28%23n%29'/%3E%3C/svg%3E");
+    --lift: inset 0 1px #ffffff, 0 1px 1px #12315e2b, 0 12px 20px -14px #12315e99;
+    background: radial-gradient(80% 460px at 60% -80px, #ffffff, transparent), var(--fibre), #dfe8f4;
+  }
+  .rail { background: var(--fibre), var(--paper); box-shadow: 3px 0 9px -5px #12315e59; }
+  .card, .links a { background: var(--fibre), linear-gradient(#ffffff, #fbfdff); }
+  .job { box-shadow: var(--lift); }
+  .job[aria-pressed='true'] { box-shadow: inset 4px 0 0 var(--amber), var(--lift); }
+  /* a cyanotype is never one flat blue: the exposure blooms and the edges stay dark */
+  .sheet { border-radius: 5px 5px 14px 5px; box-shadow: inset 0 0 0 1px #ffffff2e, inset 0 0 70px #061f4f99, 0 2px 3px #0e3d8859, 0 24px 34px -20px #061f4fcc; }
+  .sheet::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--bloom), var(--fibre); opacity: 0.2; }
+  .sheet::after { content: ''; position: absolute; right: 0; bottom: 0; width: 34px; height: 34px; pointer-events: none; background: linear-gradient(315deg, #dfe8f4 49%, #0a2c66 50%, #6f93c9 52%, #b9cfee 70%, #8fb0de); box-shadow: -3px -3px 7px #061f4f80; border-top-left-radius: 6px; }
+  .solid { background: linear-gradient(#1a51ad, #0a357f); box-shadow: inset 0 1px #ffffff47, 0 1px 3px #0a2c6699; }
+  .solid:hover { background: linear-gradient(#2160c6, #0d429c); }
+  .dot { box-shadow: inset 0 1px #ffffff66; }
+}
