@@ -9,7 +9,7 @@
 .brand { flex: 0 0 3.5rem; }
 .spine {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
-  padding: 10px 4px; gap: 4px; border-right: var(--edge); background: var(--glass); overflow-y: auto;
+  padding: 10px 4px; gap: 4px; overflow-y: auto;
 }
 .spine[data-home=true] {
   margin: 14px -10px 18px 7px; border: var(--edge); border-radius: 32px;
@@ -24,11 +24,13 @@
 .spine svg, .drawer svg { width: 20px; height: 20px; stroke-width: 1.7; flex: none; }
 .spine > :is(a,button):hover, .pins > a:hover, .drawer :is(a,button):hover { background-color: #ffffff0c; }
 .spine [aria-current], .spine [aria-expanded=true], .drawer [aria-current] {
-  color: var(--ivory); background: radial-gradient(ellipse at left, #faac4d33, #fbdcad0c); box-shadow: inset 0 0 0 1px #ffdc9e33;
+  --lit: var(--inlay, #ffc673);
+  color: #fff; background: radial-gradient(ellipse at left, color-mix(in srgb, var(--lit) 26%, transparent), color-mix(in srgb, var(--lit) 7%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit) 34%, transparent);
 }
 .spine [aria-current]::before, .spine [aria-expanded=true]::before {
   content: ''; position: absolute; left: -4px; height: 26px; width: 3px; border-radius: 4px;
-  background: #fff2d7; box-shadow: 0 0 8px #ffaf48, 0 0 20px #ffbc6f;
+  background: var(--lit); box-shadow: 0 0 10px color-mix(in srgb, var(--lit) 70%, transparent);
 }
 .spine:has([aria-expanded=true]) [aria-current] { background: none; box-shadow: none; color: inherit; }
 .spine:has([aria-expanded=true]) [aria-current]::before { display: none; }
@@ -41,9 +43,9 @@
 .mobile {
   display: flex; align-items: center; justify-content: space-around;
   box-sizing: content-box; height: 3.5rem; padding-bottom: env(safe-area-inset-bottom, 0px);
-  border-top: var(--edge); background: var(--glass); backdrop-filter: blur(18px); color: #cad0db;
+  color: #dcdfe6;
 }
-.mobile [aria-current] { color: var(--ivory); }
+.mobile [aria-current] { color: #fff; }
 .gem { width: 34px; height: 32px; }
 .drawer {
   position: fixed; inset: 68px auto auto 88px; padding: 0; margin: 0;

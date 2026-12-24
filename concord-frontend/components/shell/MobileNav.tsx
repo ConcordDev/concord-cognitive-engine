@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, Layers, MessageSquare, Wallet, User } from 'lucide-react';
 import { useUIStore } from '@/store/ui';
+import { frameProps } from '@/lib/shell/app-frame';
 import styles from './Rail.module.css';
+import frame from './Frame.module.css';
 
 interface NavTab {
   href: string;
@@ -40,7 +42,8 @@ export function MobileNav() {
       role="navigation"
       aria-label="Mobile navigation"
       data-app-navigation
-      className="shell-dark fixed bottom-0 left-0 right-0 z-50 md:hidden"
+      {...frameProps(pathname)}
+      className={`shell-dark fixed bottom-0 left-0 right-0 z-50 md:hidden ${frame.frame} ${frame.sill}`}
     >
       <div className={styles.mobile}>
         {TABS.map((tab) => {
@@ -71,7 +74,7 @@ export function MobileNav() {
               className="relative flex flex-col items-center justify-center flex-1 h-full gap-0.5 text-[10px] font-medium transition-colors"
             >
               {active && (
-                <span aria-hidden="true" className="absolute top-0 h-[2px] w-8 rounded-full bg-current" />
+                <span aria-hidden="true" className="absolute top-0 h-[2px] w-8 rounded-full bg-[var(--inlay)]" />
               )}
               <Icon
                 className="w-5 h-5 transition-colors"

@@ -8,14 +8,13 @@
   --lattice-border-rgb: 53 56 64;
   --lattice-text-rgb: 245 244 242;
   --warm: #ffe7c5;
-  --muted: #bec1cb;
+  --muted: #d0d2d9;
   --tap: 2.5rem;
   position: relative;
   display: flex;
   align-items: center;
   height: 100%;
   padding: 0 .5rem;
-  border-bottom: 1px solid rgb(255 255 255 / 8%);
   color: #f5f4f2;
 }
 
@@ -194,8 +193,12 @@
   .bar { padding-right: 1.25rem; }
 }
 
+/* The ring is drawn on this box, so it must be exactly the icon's size and corner. */
+.lensMark { display: flex; flex: none; border-radius: 24%; }
+.lensMark > span { border-radius: inherit; }
+
 @media (max-width: 479px) {
-  .bar { padding: 0 .25rem; }
+  .bar { padding: 0 .25rem; --tap: 2.25rem; }
   .login, .signup { font-size: .8125rem; padding: 0 .5rem; }
   .signup { margin-left: 0; }
   .bar .notifications { position: static; }

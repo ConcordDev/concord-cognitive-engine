@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { getLensById, getSubLensTree, type LensEntry, type SubLensTreeNode } from '@/lib/lens-registry';
+import { appFrame } from '@/lib/shell/app-frame';
 import { lensIdentity } from '@/lib/shell/lens-identity';
 import { LensIdentityMark } from '@/components/hub/LensIdentityCard';
 import { pagesInside, resolveApp, useAppDirectory, type AppEntry } from '@/lib/shell/app-directory';
@@ -39,7 +40,7 @@ function AppTitle({ name, app, pages, pathname }: { name: string; app: AppEntry;
     <li key={href}>
       <Link href={href} className={styles.row} prefetch={false} onClick={dismiss}
         aria-current={pathname === href ? 'page' : undefined}>
-        <LensIdentityMark lens={lens} size={28} className="rounded-lg" />
+        <LensIdentityMark lens={lens} size={28} />
         <span className="min-w-0"><span className="block text-sm text-white">{label}</span>
           <span className="block truncate text-xs text-gray-400">{lens.description}</span></span>
       </Link>
@@ -93,14 +94,15 @@ export function LensTitle() {
     (slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : null) ||
     (first ? ROUTE_TITLES[first] ?? first.charAt(0).toUpperCase() + first.slice(1).replace(/-/g, ' ') : 'Dashboard');
 
-  const { color, family } = lensIdentity(pathname);
+  const { family } = lensIdentity(pathname);
+  const color = appFrame(pathname).accent;
 
   return (
     <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5" data-testid="lens-title">
       {lensEntry && (
         <span
           data-testid="lens-title-chip"
-          className={`${styles.lensMark} shrink-0 rounded-lg`}
+          className={styles.lensMark}
           // The lens's artwork (or generated atmosphere), ringed in its accent.
           style={{ boxShadow: `0 0 0 1px color-mix(in srgb, ${color} 45%, transparent), 0 0 14px -4px ${color}` }}
         >
@@ -122,7 +124,7 @@ export function LensTitle() {
           </Link>
         )}
         {family && !app?.page && (
-          <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-400 lg:inline">
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.22em] text-stone-300 lg:inline">
             {family}
           </span>
         )}
