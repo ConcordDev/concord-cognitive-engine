@@ -1014,60 +1014,45 @@ export default function registerMiningActions(registerLensAction) {
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 
-  // ─── Reserve/resource reporting (JORC / NI 43-101 categories) ────────
+  // ─── Reserve/resource practice estimate (NOT a JORC / NI 43-101 statement) ──
   registerLensAction("mining", "reserve-report", (ctx, _a, params = {}) => {
     try {
       const tonnage = Math.max(0, mnNum(params.tonnage));
       const avgGrade = Math.max(0, mnNum(params.avgGrade));
-      const drillSpacing = mnNum(params.drillSpacingMeters) || 60;
-      const recovery = Math.max(0, Math.min(100, mnNum(params.recoveryPercent) || 88));
-      const metalPrice = mnNum(params.metalPricePerTonne) || 5000;
-      const code = params.code === "ni43-101" ? "ni43-101" : "jorc";
-      // Geological confidence drives the resource category split by drill density.
-      let measuredPct, indicatedPct, inferredPct;
-      if (drillSpacing <= 25) { measuredPct = 60; indicatedPct = 30; inferredPct = 10; }
-      else if (drillSpacing <= 50) { measuredPct = 35; indicatedPct = 45; inferredPct = 20; }
-      else if (drillSpacing <= 100) { measuredPct = 15; indicatedPct = 45; inferredPct = 40; }
-      else { measuredPct = 0; indicatedPct = 30; inferredPct = 70; }
-      const measuredLabel = code === "ni43-101" ? "Measured" : "Measured";
-      const indicatedLabel = "Indicated";
-      const inferredLabel = "Inferred";
-      const cat = (label, pct) => {
-        const t = Math.round(tonnage * pct / 100);
-        const metal = Math.round(t * (avgGrade / 100));
-        return {
-          category: label, confidence: pct, tonnage: t, avgGrade,
-          containedMetal: metal,
-          recoverableMetal: Math.round(metal * recovery / 100),
-        };
-      };
-      const resources = [
-        cat(measuredLabel, measuredPct),
-        cat(indicatedLabel, indicatedPct),
-        cat(inferredLabel, inferredPct),
-      ];
-      // Reserves = Proved (from Measured) + Probable (from Indicated). Inferred is NOT a reserve.
-      const provedTonnes = Math.round(tonnage * measuredPct / 100);
-      const probableTonnes = Math.round(tonnage * indicatedPct / 100);
+      const recovery = Math.max(0, Math.min(100, mnNum(params.recoveryPercent)));
+      const metalPrice = Math.max(0, mnNum(params.metalPricePerTonne));
+      // Categories and modifying factors must be entered by the user.
+      // No fixed split (the old 35/45/20 drill-spacing default) is ever
+      // presented as a statement.
+      const cats = params.categories && typeof params.categories === "object" ? params.categories : {};
+      const measuredPct = mnNum(params.measuredPct ?? cats.measuredPct ?? cats.measured);
+      const indicatedPct = mnNum(params.indicatedPct ?? cats.indicatedPct ?? cats.indicated);
+      const inferredPct = mnNum(params.inferredPct ?? cats.inferredPct ?? cats.inferred);
+      const mf = params.modifyingFactors;
+      const mfText = typeof mf === "string" ? mf.trim() : (mf && typeof mf === "object" ? Object.entries(mf).filter(([,v]) => String(v ?? "").trim()).map(([k,v]) => `${k}: ${v}`).join("; ") : "");
+      const missing = [];
+      if (!(tonnage > 0)) missing.push("tonnage");
+      if (!(avgGrade > 0)) missing.push("avgGrade");
+      if (![measuredPct, indicatedPct, inferredPct].every((n) => Number.isFinite(n) && n >= 0) || Math.abs(measuredPct + indicatedPct + inferredPct - 100) > 0.5) missing.push("categories (user-entered measured/indicated/inferred % summing to 100)");
+      if (!mfText) missing.push("modifyingFactors (mining, processing, economic, legal/environmental factors you assessed)");
+      if (!(recovery > 0)) missing.push("recoveryPercent");
+      if (missing.length) return { ok: false, error: `Practice estimate needs your entered inputs — missing: ${missing.join(", ")}. No default category split is applied.`, result: { status: "NOT_COMPUTED", missing, statementLabel: "Practice estimate, not a JORC or NI 43-101 statement" } };
+      const cat = (label, pct) => { const t = Math.round(tonnage * pct / 100); const metal = Math.round(t * (avgGrade / 100)); return { category: label, confidence: pct, userEnteredPct: pct, tonnage: t, avgGrade, containedMetal: metal, recoverableMetal: Math.round(metal * recovery / 100) }; };
+      const resources = [cat("Measured (user-entered)", measuredPct), cat("Indicated (user-entered)", indicatedPct), cat("Inferred (user-entered)", inferredPct)];
+      const provedTonnes = resources[0].tonnage, probableTonnes = resources[1].tonnage;
       const reserveTonnes = provedTonnes + probableTonnes;
       const reserveMetal = Math.round(reserveTonnes * (avgGrade / 100) * recovery / 100);
-      return {
-        ok: true,
-        result: {
-          code: code === "ni43-101" ? "NI 43-101" : "JORC 2012",
-          drillSpacingMeters: drillSpacing,
-          resources,
-          totalResourceTonnes: tonnage,
-          reserves: {
-            proved: { category: "Proved", tonnage: provedTonnes },
-            probable: { category: "Probable", tonnage: probableTonnes },
-            totalReserveTonnes: reserveTonnes,
-            recoverableMetal: reserveMetal,
-          },
-          inSituValue: Math.round(reserveMetal * metalPrice),
-          confidenceClass: measuredPct >= 50 ? "high" : measuredPct >= 15 ? "moderate" : "exploration",
-        },
-      };
+      return { ok: true, result: {
+        statementLabel: "Practice estimate, not a JORC or NI 43-101 statement",
+        code: "Practice estimate, not a JORC or NI 43-101 statement",
+        disclaimer: "Arithmetic on your entered categories and modifying factors only. This is not a Competent/Qualified Person statement and must not be reported as one.",
+        modifyingFactors: mfText,
+        resources, totalResourceTonnes: tonnage,
+        reserves: { proved: { category: "Proved-equivalent (from your Measured %)", tonnage: provedTonnes }, probable: { category: "Probable-equivalent (from your Indicated %)", tonnage: probableTonnes }, totalReserveTonnes: reserveTonnes, recoverableMetal: reserveMetal },
+        recoverableMetalValue: metalPrice > 0 ? Math.round(reserveMetal * metalPrice) : null,
+        recoverableMetalValueLabel: metalPrice > 0 ? `Recoverable metal value at $${metalPrice}/t metal price you entered (not in-situ value)` : "No metal price entered — no value computed",
+        confidenceClass: "user-entered categories",
+      } };
     } catch (e) { return { ok: false, error: e instanceof Error ? e.message : String(e) }; }
   });
 

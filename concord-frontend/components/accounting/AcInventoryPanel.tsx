@@ -4,8 +4,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, AlertTriangle, Pencil, Check, X } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { ErrorState, EmptyState } from '@/components/ui';
+import { money } from './money';
 
 interface Item {
   id: string; name: string; type: string; sku: string | null;
@@ -79,7 +80,7 @@ export function AcInventoryPanel() {
   return (
     <div className="space-y-4 p-1">
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="Inventory value" value={`$${lowStock.inventoryValue.toLocaleString()}`} />
+        <Stat label="Inventory value" value={`${money(lowStock.inventoryValue)}`} />
         <Stat label="Low stock items" value={lowStock.count} alert={lowStock.count > 0} />
       </div>
 
@@ -124,7 +125,7 @@ export function AcInventoryPanel() {
               <li key={it.id} className="flex items-center gap-2 text-xs bg-black/20 border border-white/10 rounded px-2 py-1.5">
                 {low && <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />}
                 <span className="flex-1 text-gray-200">{it.name}{it.sku && <span className="text-gray-400"> · {it.sku}</span>}</span>
-                <span className="text-gray-400 font-mono tabular-nums">${it.price} / cost ${it.cost}</span>
+                <span className="text-gray-400 font-mono tabular-nums">{money(it.price)} / cost {money(it.cost)}</span>
                 {it.type === 'inventory' && (
                   <>
                     <span className={`font-mono tabular-nums ${low ? 'text-amber-400' : 'text-gray-400'}`}>{it.qtyOnHand} on hand</span>

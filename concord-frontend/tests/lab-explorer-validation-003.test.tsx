@@ -24,7 +24,10 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import LabLensPage from '@/app/lenses/lab/page';
+import { RealityExplorer } from '@/components/lab/RealityExplorer';
+
+// The explorer moved from the page into Analysis, "What to try next", in the Bench redesign.
+const LabLensPage = () => <RealityExplorer bench={{ act: vi.fn(), busy: false } as never} />;
 
 const toasts = vi.hoisted(() => [] as { type: string; message: string }[]);
 const exploreRun = vi.hoisted(() => vi.fn(async () => ({ data: {} })));
@@ -106,5 +109,27 @@ describe('FIX-lab-003 — Adjacent Reality Explorer validation', () => {
     fillConstraint('temperature', '-1', '0');
     fireEvent.click(screen.getByRole('button', { name: /^Explore$/ }));
     expect(exploreRun).toHaveBeenCalledWith('physics', { temperature: { min: -1, max: 0 } });
+  });
+});
+
+describe('what the explorer found', () => {
+  const go = async (data: unknown) => {
+    exploreRun.mockResolvedValueOnce({ data } as never);
+    render(<LabLensPage />);
+    fireEvent.change(screen.getByPlaceholderText(/Domain/), { target: { value: 'physics' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a limit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove limit 2' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Explore$/ }));
+  };
+  it('lists each idea with the record it came from, and no made-up score', async () => {
+    await go({ ok: true, adjacentRealities: [{ configuration: { strength: 32, load: { min: 1, max: 2 } }, confidence: 0.75, physicsCheck: { valid: true }, knownSimilar: { summary: 'Beam test 4' } }, { configuration: { mass: -1 }, confidence: 0.2, physicsCheck: { valid: false, issues: ['mass non-positive mass'] } }] });
+    expect(await screen.findByText('Beam test 4')).toBeTruthy();
+    expect(screen.getByText('strength 32')).toBeTruthy();
+    expect(screen.getByText('mass non-positive mass')).toBeTruthy();
+    expect(screen.queryByText(/75/)).toBeNull();
+  });
+  it('says when there is nothing to go on', async () => {
+    await go({ ok: true, adjacentRealities: [], knownMatches: [] });
+    expect(await screen.findByText(/No saved record covers this/)).toBeTruthy();
   });
 });

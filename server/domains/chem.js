@@ -338,12 +338,50 @@ export default function registerChemActions(registerLensAction) {
    * solutionChemistry
    * Compute pH, dilution, titration curves, and buffer capacity.
    * artifact.data.solution = { type, concentration, volume?, pKa?, pKb? }
+   *   (takes precedence) or params.solution with the same shape, or flat
+   *   { type, concentration }. Params/flat path requires explicit values.
    * params.operation: "pH" | "dilute" | "titrate" | "buffer"
+   * dilute: solution { concentration (mol/L), volume (L) } +
+   *   params.targetConcentration (mol/L) or params.targetVolume (L).
    */
-  registerLensAction("chem", "solutionChemistry", (ctx, artifact, params) => {
-    const sol = artifact.data?.solution || {};
+  registerLensAction("chem", "solutionChemistry", (ctx, artifact, params = {}) => {
+    // Params bridge (Bench calculators): lensRun callers send
+    // { operation, solution: { type, concentration, volume?, pKa?, pKb? } }
+    // as params. artifact.data.solution (DTU/agent path) takes precedence
+    // over params.solution when both carry values. A flat agent shape
+    // { type, concentration } is also accepted. Whenever the params/flat
+    // path is used, concentration/type must be explicit — missing values
+    // are refused, never defaulted to 0.1 M strong-acid (data integrity).
+    // The artifact-only legacy path keeps its historical defaults.
+    const artSol = artifact?.data?.solution;
+    const hasArt = !!(artSol && typeof artSol === "object" && Object.keys(artSol).length > 0);
+    const paramSol = (params.solution && typeof params.solution === "object") ? params.solution : null;
+    const flatSrc = (params.type != null || params.concentration != null) ? params
+      : (artifact?.data?.type != null || artifact?.data?.concentration != null) ? artifact.data
+      : null;
+    const flat = (!paramSol && flatSrc)
+      ? { type: flatSrc.type, concentration: flatSrc.concentration, volume: flatSrc.volume, pKa: flatSrc.pKa, pKb: flatSrc.pKb }
+      : null;
+    const sol = hasArt ? artSol : (paramSol || flat || {});
+    const strict = !!(paramSol || flat);
     const op = params.operation || "pH";
     const r = v => Math.round(v * 10000) / 10000;
+    if (strict) {
+      const conc = Number(sol.concentration);
+      if (!Number.isFinite(conc) || conc <= 0) {
+        return { ok: false, error: "concentration required (mol/L, > 0) — no default is assumed" };
+      }
+      if (op === "pH" || op === "titrate") {
+        if (!sol.type) return { ok: false, error: "solution type required (strong-acid, strong-base, weak-acid, weak-base) — no default is assumed" };
+        if (sol.type === "weak-acid" && sol.pKa == null) return { ok: false, error: "pKa required for a weak acid" };
+        if (sol.type === "weak-base" && sol.pKb == null) return { ok: false, error: "pKb required for a weak base" };
+      }
+      if (op === "dilute") {
+        const vol = Number(sol.volume);
+        if (!Number.isFinite(vol) || vol <= 0) return { ok: false, error: "initial volume required (L, > 0) — no default is assumed" };
+      }
+      if (op === "buffer" && sol.pKa == null) return { ok: false, error: "pKa required for a buffer — no default is assumed" };
+    }
 
     switch (op) {
       case "pH": {
@@ -385,7 +423,11 @@ export default function registerChemActions(registerLensAction) {
             pH: r(pH), pOH: r(pOH),
             hydrogenIonConc: r(H), hydroxideIonConc: r(OH),
             nature: acidic ? "acidic" : pH > 7 ? "basic" : "neutral",
-            type, concentration: conc,
+            type, concentration: conc, pKw: 14,
+            formula: type === "strong-acid" ? "pH = -log10(C)"
+              : type === "strong-base" ? "pOH = -log10(C); pH = 14 - pOH"
+              : type === "weak-acid" ? "[H+] from x² + Ka·x - Ka·C = 0; pH = -log10([H+])"
+              : "[OH-] from x² + Kb·x - Kb·C = 0; pOH = -log10([OH-]); pH = 14 - pOH",
           },
         };
       }
@@ -406,6 +448,7 @@ export default function registerChemActions(registerLensAction) {
               finalConcentration: r(C2), finalVolume: r(finalVolume),
               solventToAdd: r(solventToAdd),
               dilutionFactor: r(C1 / C2),
+              formula: "C1·V1 = C2·V2 → V2 = C1·V1 / C2",
             },
           };
         } else if (V2) {
@@ -416,6 +459,7 @@ export default function registerChemActions(registerLensAction) {
               finalConcentration: r(finalConc), finalVolume: V2,
               solventToAdd: r(V2 - V1),
               dilutionFactor: r(C1 / finalConc),
+              formula: "C1·V1 = C2·V2 → C2 = C1·V1 / V2",
             },
           };
         }
@@ -536,64 +580,50 @@ export default function registerChemActions(registerLensAction) {
 
   /**
    * generate-safety
-   * Build a GHS-style safety profile for a compound. Heuristic lookup
-   * against a small hazard table. Real production should hit PubChem
-   * GHS section. Returns hazard classes, GHS pictograms, handling,
-   * storage, first aid, disposal. Pre-this macro the manifest
-   * "generate-safety" UniversalAction button was a dead click.
+   * GHS profile from PubChem's GHS Classification section only, with
+   * source + retrieved date. Not found shows nothing.
    */
-  registerLensAction("chem", "generate-safety", (ctx, artifact, params) => {
-  try {
-    const d = artifact.data || {};
-    const name = String(d.name || d.compound || d.formula || params?.name || artifact.title || "(unknown)").trim();
-    const lname = name.toLowerCase();
-
-    const HAZARD_KEYWORDS = [
-      { match: /sulfuric|hcl|hydrochloric|nitric|phosphoric|acid/, classes: ['corrosive','acute-toxicity'], pictograms: ['GHS05','GHS06'], handling: 'Always add acid to water (AAA), never reverse. Use fume hood. Acid-resistant gloves + face shield.' },
-      { match: /sodium hydroxide|naoh|koh|caustic|lye|base/,        classes: ['corrosive','skin-burn'],   pictograms: ['GHS05'],        handling: 'Heat on dissolution — add base to water slowly. PPE: nitrile gloves + face shield.' },
-      { match: /methanol|ethanol|isopropanol|alcohol/,              classes: ['flammable','intoxicant'],  pictograms: ['GHS02','GHS07'], handling: 'Keep away from ignition. Ventilation. Bond/ground when transferring large volumes.' },
-      { match: /benzene|toluene|xylene/,                            classes: ['flammable','carcinogenic','aspiration-hazard'], pictograms: ['GHS02','GHS08','GHS07'], handling: 'Fume hood required. PPE: nitrile gloves, lab coat, eye protection. Avoid skin contact.' },
-      { match: /chloroform|dichloromethane|carbon tetra/,            classes: ['carcinogenic','toxic'],    pictograms: ['GHS08','GHS06'], handling: 'Fume hood. Double-glove. Bottle on tray to contain spills.' },
-      { match: /mercury|lead|cadmium|arsenic/,                      classes: ['heavy-metal','toxic','environmental'], pictograms: ['GHS06','GHS09'], handling: 'Strict spill containment. Designated workspace. Hazardous waste stream.' },
-      { match: /oxygen|hydrogen|methane|propane|acetylene/,          classes: ['flammable','asphyxiant'],  pictograms: ['GHS02','GHS04'], handling: 'Compressed gas — secure cylinder vertically. Proper regulator. Soap-leak-check.' },
-      { match: /cyanide|hcn/,                                       classes: ['acute-toxicity-fatal','rapid'], pictograms: ['GHS06'], handling: 'EXTREME hazard. Designated operator only. Buddy system. Antidote kit on-site.' },
-      { match: /ether|peroxide/,                                    classes: ['flammable','peroxide-former'], pictograms: ['GHS02','GHS03'], handling: 'Test for peroxides before use; never distill to dryness. Date containers on opening.' },
-    ];
-    const matched = HAZARD_KEYWORDS.find(p => p.match.test(lname));
-    const profile = matched ? matched : {
-      classes: ['unspecified'], pictograms: [],
-      handling: 'No specific hazard signature matched. Consult PubChem GHS section, manufacturer SDS, and your CHP. Default: PPE (gloves, eye protection), fume hood for unknowns.',
-    };
-
-    const result = {
-      generatedAt: new Date().toISOString(),
-      compound: name,
-      formula: d.formula || null,
-      hazardClasses: profile.classes,
-      ghsPictograms: profile.pictograms,
-      handling: profile.handling,
-      storage: matched && /flammable/.test(profile.classes.join(','))
-        ? 'Flammable cabinet, away from oxidizers. Cool, ventilated.'
-        : matched && /corrosive/.test(profile.classes.join(','))
-          ? 'Corrosive cabinet, segregated from incompatibles.'
-          : 'Closed container, room temperature, away from incompatibles.',
-      firstAid: {
-        skin: 'Remove contaminated clothing. Flush 15 min with water. Medical attention if irritation persists.',
-        eye: 'Eyewash 15 min. Hold eyelids open. Medical attention.',
-        inhalation: 'Move to fresh air. Oxygen if breathing difficult. Medical attention.',
-        ingestion: 'Do not induce vomiting. Rinse mouth. Immediate medical attention with SDS.',
-      },
-      disposal: 'Hazardous waste stream — do not pour down drain. Label per local regulations.',
-      summary: matched ? `${name}: ${profile.classes.join(', ')}.` : `${name}: no preset hazard profile. Consult manufacturer SDS.`,
-      sources: [
-        { name: 'PubChem GHS', url: `https://pubchem.ncbi.nlm.nih.gov/#query=${encodeURIComponent(name)}` },
-        { name: 'ICSC',        url: `https://www.ilo.org/dyn/icsc/showcard.home?p_lang=en` },
-      ],
-    };
-    if (artifact.data) artifact.data.lastSafetyProfile = result;
-    return { ok: true, result };
-    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
-});
+  registerLensAction("chem", "generate-safety", async (ctx, artifact, params) => {
+    // GHS from PubChem only (data-integrity rule). The old keyword/regex
+    // hazard table invented classes from the compound name — removed.
+    // Not found shows nothing; unreachable is an honest error.
+    const d = artifact?.data || {};
+    const name = String(d.name || d.compound || d.formula || params?.name || artifact?.title || "").trim();
+    if (!name) return { ok: false, error: "compound name required" };
+    const fetchJson = typeof ctx?.fetchJson === "function" ? ctx.fetchJson
+      : (url) => cachedFetchJson(url, { ttlMs: 24 * 60 * 60 * 1000 });
+    const retrievedAt = new Date().toISOString();
+    try {
+      const ids = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(name)}/cids/JSON`);
+      const cid = ids?.IdentifierList?.CID?.[0];
+      if (!cid) return { ok: true, result: { found: false, compound: name, hazardClasses: [], ghsPictograms: [], hazardStatements: [], signalWord: null, source: "PubChem GHS", retrievedAt, summary: `${name}: not found in PubChem. No hazard data shown — check the SDS.` } };
+      const view = await fetchJson(`https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/${cid}/JSON?heading=GHS+Classification`);
+      const sections = [];
+      const walk = (s) => { if (!s || typeof s !== "object") return; sections.push(s); (s.Section || []).forEach(walk); };
+      walk(view?.Record);
+      const ghs = sections.find(s => s.TOCHeading === "GHS Classification");
+      const info = ghs?.Information || [];
+      const strings = (label) => info.filter(i => i.Name === label)
+        .flatMap(i => (i.Value?.StringWithMarkup || []).map(m => m.String).filter(Boolean));
+      const result = {
+        found: true, compound: name, cid,
+        ghsPictograms: [...new Set(strings("Pictogram(s)").join(" ").match(/GHS\d{2}/g) || [])],
+        signalWord: strings("Signal")[0] || null,
+        hazardStatements: strings("GHS Hazard Statements"),
+        precautionaryStatements: strings("Precautionary Statement Codes"),
+        source: "PubChem GHS", retrievedAt,
+        url: `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}`,
+        note: "Not for safety decisions. Check the SDS and your lab's chemical hygiene plan.",
+      };
+      if (artifact?.data) artifact.data.lastSafetyProfile = result;
+      return { ok: true, result };
+    } catch (e) {
+      if (e?.status === 404 || /404|not found/i.test(String(e?.message || ""))) {
+        return { ok: true, result: { found: false, compound: name, hazardClasses: [], ghsPictograms: [], hazardStatements: [], signalWord: null, source: "PubChem GHS", retrievedAt, summary: `${name}: not found in PubChem. No hazard data shown — check the SDS.` } };
+      }
+      return { ok: false, error: `PubChem lookup failed: ${e?.message || e}` };
+    }
+  });
 
   /**
    * check-interactions

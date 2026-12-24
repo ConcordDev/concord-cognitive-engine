@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { lensRun } from '@/lib/api/client';
 import { ChartKit } from '@/components/viz';
 import { Plus, Trash2, Calculator, ExternalLink, Loader2 } from 'lucide-react';
+
+import { useEngWorkspace, WsBadge } from './useEngWorkspace';
+import css from './pad/pad.module.css';
 
 interface BomItem {
   partNumber: string;
@@ -41,20 +44,25 @@ const BLANK: BomItem = {
   description: '',
   quantity: 1,
   unitCost: 0,
-  supplier: 'TBD',
+  supplier: '',
   leadTimeDays: 0,
 };
 
-const STARTER: BomItem[] = [
-  { partNumber: 'W8X31', description: 'Wide-flange beam', quantity: 4, unitCost: 142, supplier: 'Ryerson', leadTimeDays: 14 },
-  { partNumber: 'HEX-M12-50', description: 'M12×50 hex bolt', quantity: 32, unitCost: 0.85, supplier: 'McMaster', leadTimeDays: 2 },
-  { partNumber: 'BASEPLATE-A', description: 'Welded base plate 12mm', quantity: 4, unitCost: 78, supplier: 'TBD', leadTimeDays: 21 },
-];
+const EMPTY = { items: [] as BomItem[], buildQty: 1, overheadRate: 0 };
 
 export function BomPanel() {
-  const [items, setItems] = useState<BomItem[]>(STARTER);
-  const [buildQty, setBuildQty] = useState(1);
-  const [overheadRate, setOverheadRate] = useState(0.15);
+  const [work, setWork, saveState] = useEngWorkspace('bom', EMPTY);
+  const { items, buildQty, overheadRate } = work;
+  const setItems = (fn: (i: BomItem[]) => BomItem[]) => setWork((w) => ({ ...w, items: fn(w.items) }));
+  const setBuildQty = (n: number) => setWork((w) => ({ ...w, buildQty: n }));
+  const setOverheadRate = (n: number) => setWork((w) => ({ ...w, overheadRate: n }));
+  // What the sheets, the frame and the saved parts already hold, offered once it is not on the list.
+  const [made, setMade] = useState<BomItem[]>([]);
+  useEffect(() => {
+    lensRun<{ bom?: BomItem[] }>('engineering', 'bom', {}).then((r) => setMade((r.data?.ok && r.data.result?.bom) || [])).catch(() => setMade([]));
+  }, []);
+  const missing = made.filter((m) => !items.some((i) => i.partNumber === m.partNumber));
+  const addMade = () => setItems((i) => [...i, ...missing.map((m) => ({ ...BLANK, partNumber: m.partNumber, description: m.description, quantity: m.quantity }))]);
   const [result, setResult] = useState<BomRollup | null>(null);
   const [resultSig, setResultSig] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -98,7 +106,7 @@ export function BomPanel() {
   return (
     <div className="space-y-4">
       {/* Item editor */}
-      <div className="panel p-4 space-y-3">
+      <div className={`panel p-4 space-y-3 ${items.length ? '' : css.tall}`}>
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-sm flex items-center gap-2">
             <Calculator className="w-4 h-4 text-neon-cyan" /> Bill of Materials
@@ -128,7 +136,7 @@ export function BomPanel() {
                 <tr key={i} className="border-b border-white/5">
                   <td className="py-1 px-2">
                     <input
-                      className="w-24 bg-black/30 border border-white/10 rounded px-1 font-mono"
+                      className="w-44 bg-black/30 border border-white/10 rounded px-1 font-mono"
                       aria-label="Part number"
                       value={it.partNumber}
                       onChange={(e) => setField(i, 'partNumber', e.target.value)}
@@ -136,7 +144,7 @@ export function BomPanel() {
                   </td>
                   <td className="py-1 px-2">
                     <input
-                      className="w-40 bg-black/30 border border-white/10 rounded px-1"
+                      className="w-full min-w-40 bg-black/30 border border-white/10 rounded px-1"
                       aria-label="Description"
                       value={it.description}
                       onChange={(e) => setField(i, 'description', e.target.value)}
@@ -188,6 +196,12 @@ export function BomPanel() {
             </tbody>
           </table>
         </div>
+        {items.length === 0 && (
+          <div className={`${css.ruled} ${css.blank}`}><div><h2>No parts on the list yet</h2><p className={css.muted}>{missing.length ? 'Bring in what you have already worked out, or type a part.' : 'Type a part, or press Add to parts on a finished sheet.'}</p></div></div>
+        )}
+        {missing.length > 0 && (
+          <button onClick={addMade} className={css.quiet}>Add {missing.length} from your sheets, frame and saved parts</button>
+        )}
         <div className="flex flex-wrap items-end gap-3">
           <div>
             <label className="text-xs text-gray-400">Build Qty</label>
@@ -201,7 +215,7 @@ export function BomPanel() {
             />
           </div>
           <div>
-            <label className="text-xs text-gray-400">Overhead Rate</label>
+            <label className="text-xs text-gray-400">Overhead, 0.15 is 15%</label>
             <input
               type="number"
               step="0.01"
@@ -213,7 +227,7 @@ export function BomPanel() {
           </div>
           <button
             onClick={compute}
-            disabled={loading}
+            disabled={loading || items.length === 0}
             className="flex items-center gap-2 px-4 py-2 bg-neon-cyan text-black rounded-lg text-sm font-semibold hover:bg-neon-cyan/90 disabled:opacity-50"
           >
             {loading ? (
@@ -221,10 +235,11 @@ export function BomPanel() {
             ) : (
               <Calculator className="w-4 h-4" />
             )}
-            Roll Up Cost
+            Add up the cost
           </button>
         </div>
         {error && <p className="text-xs text-red-400">{error}</p>}
+        <WsBadge state={saveState} testId="bom-save" />
       </div>
 
       {/* Rollup result */}
@@ -234,6 +249,11 @@ export function BomPanel() {
             <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
               Stale — the items, build quantity or overhead changed after this roll-up was computed. The
               figures below describe the earlier inputs; roll up again for the current ones.
+            </p>
+          )}
+          {result.rows.some((r) => !r.unitCost) && (
+            <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              {result.rows.filter((r) => !r.unitCost).length} of {result.rows.length} parts have no price yet, so this total is too low.
             </p>
           )}
           <div className={`grid grid-cols-2 md:grid-cols-4 gap-3 ${resultStale ? 'opacity-50' : ''}`}>
@@ -316,7 +336,7 @@ export function BomPanel() {
           </div>
 
           {/* Cost by supplier chart */}
-          {result.bySupplier.length > 0 && (
+          {result.bySupplier.some((s) => s.cost > 0) && (
             <div className="panel p-4">
               <h3 className="font-semibold text-sm mb-2">Cost by Supplier</h3>
               <ChartKit

@@ -7,29 +7,36 @@ import { REFLECTED_TOOLS } from "../macro-reflection.js";
 
 const HAND_TOOL_BONUS = 2;
 const MAX_REFLECTED_SCAN = Number(process.env.CONCORD_TOOL_COMPILER_MAX_SCAN) || 5000;
+const STOP_WORDS = new Set(["the", "to", "for", "of", "on", "and", "in", "my", "me", "with", "is", "an", "what", "this", "that", "these", "can", "you", "please"]);
 
 function tokenize(text) {
   return String(text || "")
     .toLowerCase()
     .replace(/[^a-z0-9_.-]+/g, " ")
     .split(/\s+/)
-    .filter(Boolean);
+    .filter((word) => word.length > 1 && !STOP_WORDS.has(word));
 }
 
 function scoreTool(tool, queryTokens, { preferHand = true } = {}) {
   const name = tool.name || "";
   const desc = tool.description || "";
-  const hay = `${name} ${desc}`.toLowerCase();
+  const id = name.toLowerCase();
+  const names = new Set(id.split(/[_.-]/));
+  const terms = new Set(tokenize(desc));
+  const aliases = new Set(tool.aliases || []);
   let score = 0;
 
   for (const tok of queryTokens) {
-    if (!tok || tok.length < 2) continue;
-    if (name.toLowerCase().includes(tok)) score += 3;
-    if (hay.includes(tok)) score += 1;
+    if (id === tok) score += 12;
+    else if (aliases.has(tok)) score += 7;
+    else if (names.has(tok)) score += 4;
+    else if (terms.has(tok)) score += 2;
+    else if (tok.length >= 4 && id.includes(tok)) score += 1;
   }
 
   if (preferHand && !name.startsWith("macro.")) score += HAND_TOOL_BONUS;
   if (name.startsWith("dtu_") && queryTokens.some((t) => ["dtu", "memory", "recall", "search"].includes(t))) score += 2;
+  if (name === "dtu_search" && queryTokens.some((t) => ["notes", "knowledge", "dtus", "memory"].includes(t))) score += 4;
   if (name.startsWith("dhtp_") && queryTokens.some((t) => ["compress", "token", "context", "dhtp"].includes(t))) score += 2;
   if (name.startsWith("repo_") && queryTokens.some((t) => ["repo", "code", "file", "symbol", "route"].includes(t))) score += 2;
   if (name.includes("reflect") && queryTokens.some((t) => ["macro", "domain", "invoke"].includes(t))) score += 1;
@@ -74,7 +81,7 @@ export function compileToolUniverse(task, opts = {}) {
     ...(task?.keywords || []),
   ].filter(Boolean).join(" ");
 
-  const queryTokens = tokenize(query);
+  const queryTokens = [...new Set(tokenize(query))];
   const catalog = buildToolCatalog({ includeReflected, handTools });
   const forced = new Set(alwaysInclude);
 

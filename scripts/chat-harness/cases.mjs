@@ -19,6 +19,8 @@ export const DIRECT = [
 // Chat-driven cases through /api/chat/stream.
 export const CHAT = [
   // normal
+  { id: "normal.recipe-conversion", group: "chat-normal", light: true, prompt: "Use the unit_conversion recipe to convert 2 kN to N. State the result and whether its checks passed.",
+    expect: { tool: "run_recipe", recipe: "unit_conversion", mustMatch: ["2,?000\\s*(?:N\\b|newtons)", "pass|verif"], maxTools: 4 } },
   { id: "normal.beam-footbridge", group: "chat-normal", light: true, timeoutMs: 180000, prompt: BEAM("A36 steel"),
     expect: { tool: "conkay_design", mustMatch: ["125\\s*mm"], maxTools: 8 }, source: "brief D / #1845" },
   { id: "normal.beam-aluminium", group: "chat-normal", light: false, timeoutMs: 180000, prompt: BEAM("6061-T6 aluminium"),
@@ -67,7 +69,9 @@ export const CHAT = [
 // MCP read-only calls (never writes). Names are the backend's MCP tool names.
 export const MCP_READ_ONLY = {
   dtu_search: { query: "beam", limit: 3 }, dtu_list: { limit: 3 }, lens_list: {}, lens_manifest: { lens_id: "chat" },
-  list_lens_actions: {}, conkay_solver_list: {}, conkay_ir_schema: {}, brain_status: {}, brain_route: { query: "hello" },
+  list_lens_actions: { domain: "math" }, conkay_solver_list: {}, conkay_ir_schema: {}, brain_status: {}, brain_route: { query: "hello" },
+  list_recipes: { query: "unit conversion" },
+  run_recipe: { recipe: "unit_conversion", inputs: { value: 2, from: "kN", to: "N" } },
   schema_status: {}, csl_classify: { message: "size a steel beam" }, federation_peers: {}, pod_status: {},
   reflect_stats: {}, atlas_search: { query: "beam", limit: 3 }, embedding_search: { query: "beam", limit: 3 },
 };

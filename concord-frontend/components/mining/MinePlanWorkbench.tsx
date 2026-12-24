@@ -4,7 +4,7 @@
  * MinePlanWorkbench — open-pit mine planning + reserve/resource reporting.
  * Every value is computed by the mining domain macros:
  * pit-design (bench layout, pit shells, strip ratio) and
- * reserve-report (JORC 2012 / NI 43-101 measured/indicated/inferred).
+ * reserve-report practice estimate on user-entered categories — not a JORC or NI 43-101 statement.
  */
 
 import { useState } from 'react';
@@ -53,7 +53,7 @@ interface ReserveReport {
     probable: { category: string; tonnage: number };
     totalReserveTonnes: number; recoverableMetal: number;
   };
-  inSituValue: number; confidenceClass: string;
+  recoverableMetalValue: number | null; recoverableMetalValueLabel: string; statementLabel: string; disclaimer: string; modifyingFactors: string; confidenceClass: string;
 }
 
 function num(s: string): number { const n = Number(s); return Number.isFinite(n) ? n : 0; }
@@ -74,10 +74,12 @@ export function MinePlanWorkbench() {
   // reserve-report form
   const [rTonnage, setRTonnage] = useState('5000000');
   const [rGrade, setRGrade] = useState('1.4');
-  const [drillSpacing, setDrillSpacing] = useState('50');
   const [recovery, setRecovery] = useState('88');
   const [metalPrice, setMetalPrice] = useState('5000');
-  const [code, setCode] = useState<'jorc' | 'ni43-101'>('jorc');
+  const [measuredPct, setMeasuredPct] = useState('');
+  const [indicatedPct, setIndicatedPct] = useState('');
+  const [inferredPct, setInferredPct] = useState('');
+  const [modifyingFactors, setModifyingFactors] = useState('');
   const [report, setReport] = useState<ReserveReport | null>(null);
 
   // pit-optimize form (ultimate-pit optimizer over the drill-hole block model)
@@ -104,8 +106,12 @@ export function MinePlanWorkbench() {
   async function runReport() {
     setBusy('report'); setErr(null);
     const r = await lensRun<ReserveReport>('mining', 'reserve-report', {
-      tonnage: num(rTonnage), avgGrade: num(rGrade), drillSpacingMeters: num(drillSpacing),
-      recoveryPercent: num(recovery), metalPricePerTonne: num(metalPrice), code,
+      tonnage: num(rTonnage), avgGrade: num(rGrade),
+      measuredPct: measuredPct === '' ? undefined : num(measuredPct),
+      indicatedPct: indicatedPct === '' ? undefined : num(indicatedPct),
+      inferredPct: inferredPct === '' ? undefined : num(inferredPct),
+      modifyingFactors: modifyingFactors.trim() || undefined,
+      recoveryPercent: num(recovery), metalPricePerTonne: num(metalPrice),
     });
     setBusy(null);
     if (r.data.ok && r.data.result) setReport(r.data.result);
@@ -188,31 +194,27 @@ export function MinePlanWorkbench() {
 
         {/* ── Reserve report ── */}
         <div className="space-y-2">
-          <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Reserve / resource statement</div>
+          <div className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">Reserve practice estimate — not a JORC or NI 43-101 statement</div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
             <Field label="Tonnage" value={rTonnage} onChange={setRTonnage} />
             <Field label="Avg grade %" value={rGrade} onChange={setRGrade} />
-            <Field label="Drill spacing m" value={drillSpacing} onChange={setDrillSpacing} />
+            <Field label="Measured % (you enter)" value={measuredPct} onChange={setMeasuredPct} />
+            <Field label="Indicated % (you enter)" value={indicatedPct} onChange={setIndicatedPct} />
+            <Field label="Inferred % (you enter)" value={inferredPct} onChange={setInferredPct} />
             <Field label="Recovery %" value={recovery} onChange={setRecovery} />
             <Field label="Metal $/t" value={metalPrice} onChange={setMetalPrice} />
-            <div>
-              <label className="text-[9px] text-zinc-400 block mb-0.5">Code</label>
-              <select value={code} onChange={(e) => setCode(e.target.value as 'jorc' | 'ni43-101')}
-                className="w-full bg-zinc-900 border border-zinc-800 rounded px-1 py-1 text-[11px] text-white">
-                <option value="jorc">JORC 2012</option>
-                <option value="ni43-101">NI 43-101</option>
-              </select>
-            </div>
+            <div className="md:col-span-3"><label className="text-[9px] text-zinc-400 block mb-0.5">Modifying factors you assessed (mining / processing / economic / legal / environmental)</label>
+              <input value={modifyingFactors} onChange={(e) => setModifyingFactors(e.target.value)} placeholder="e.g. open-pit, recovery from testwork, permits pending" className="w-full bg-zinc-900 border border-zinc-800 rounded px-1 py-1 text-[11px] text-white" /></div>
           </div>
           <button type="button" onClick={runReport} disabled={!!busy}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-700 hover:bg-amber-600 disabled:opacity-40 text-white rounded text-[12px]">
-            {busy === 'report' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileBarChart className="w-3.5 h-3.5" />} Generate statement
+            {busy === 'report' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileBarChart className="w-3.5 h-3.5" />} Compute practice estimate
           </button>
 
           {report && (
             <div className="rounded-lg border border-amber-500/20 bg-zinc-900/40 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-amber-300">{report.code} resource categories</span>
+                <span className="text-[11px] font-semibold text-amber-300">{report.statementLabel}</span>
                 <span className="text-[9px] text-zinc-400">confidence: {report.confidenceClass}</span>
               </div>
               <table className="w-full text-[10px]">
@@ -234,10 +236,10 @@ export function MinePlanWorkbench() {
               <div className="grid grid-cols-3 gap-2 border-t border-zinc-800 pt-2">
                 <Stat label={report.reserves.proved.category} value={report.reserves.proved.tonnage.toLocaleString()} accent="#22c55e" />
                 <Stat label={report.reserves.probable.category} value={report.reserves.probable.tonnage.toLocaleString()} accent="#06b6d4" />
-                <Stat label="In-situ value" value={`$${report.inSituValue.toLocaleString()}`} accent="#f59e0b" />
+                <Stat label="Recoverable metal value" value={report.recoverableMetalValue == null ? '—' : `$${report.recoverableMetalValue.toLocaleString()}`} accent="#f59e0b" />
               </div>
               <div className="text-[9px] text-zinc-400">
-                Reserve = Proved + Probable ({report.reserves.totalReserveTonnes.toLocaleString()} t, {report.reserves.recoverableMetal.toLocaleString()} t recoverable metal). Inferred resource is excluded from reserves.
+                Practice estimate only. Reserve-equivalent = your Measured + Indicated shares ({report.reserves.totalReserveTonnes.toLocaleString()} t, {report.reserves.recoverableMetal.toLocaleString()} t recoverable metal). Inferred resource is excluded from reserves.
               </div>
             </div>
           )}

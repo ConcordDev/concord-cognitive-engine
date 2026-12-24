@@ -43,6 +43,7 @@ import { boltedConnection, transformerSizing, sectionProperties, columnBuckling,
 // mechanical one through the identical, unmodified runFEA solver — see
 // server/lib/asset-gen/thermal-gate.js for the real formula (σ_thermal =
 // E·cte·ΔT) and the honest mechanical-vs-combined labeling.
+import { beamSheet, lightestShape, SHAPES } from '../lib/compute/beam-sheet.js';
 import { checkThermalGate, DEFAULT_DELTA_T_C } from '../lib/asset-gen/thermal-gate.js';
 // solveCircuit is a genuine textbook nodal-analysis (KCL) DC circuit
 // solver (Cross-System Multi-Physics CAD, electrical leg) — a real
@@ -658,13 +659,13 @@ export default function registerEngineeringActions(registerLensAction) {
       const targetGap = parseFloat(params?.targetGap ?? artifact?.data?.targetGap);
       let fitVerdict = null;
       if (Number.isFinite(targetGap)) {
+        // The gap needed has to be there at the tightest build, not just possible.
         // Use rounded bounds so the verdict matches the displayed envelope and
         // doesn't flicker on floating-point dust when minGap is exactly 0.
         const minGap = r4(cumNominal - cumWorst);
-        const maxGap = r4(cumNominal + cumWorst);
         fitVerdict = {
           targetGap,
-          worstCaseFits: targetGap >= minGap && targetGap <= maxGap,
+          worstCaseFits: minGap >= targetGap,
           interferenceRisk: minGap < 0,
         };
       }
@@ -1103,7 +1104,7 @@ export default function registerEngineeringActions(registerLensAction) {
   // when the user ran it; the panels show the time they were computed.
   const WORKSPACE_KEYS = new Set([
     'calcs.structural', 'calcs.thermal', 'calcs.electrical', 'calcs.hydraulic',
-    'physics', 'bench', 'fea.latest',
+    'physics', 'bench', 'fea.latest', 'calcpad.sheets', 'tolerance', 'bom',
   ]);
   const WORKSPACE_MAX_BYTES = 64 * 1024;
 
@@ -1408,6 +1409,45 @@ export default function registerEngineeringActions(registerLensAction) {
         persist();
       }
       return { ok: true, result: { jobId, name, updatedAt, ...result, dtuId: keptDtuId } };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+
+  /**
+   * engineering.padCheck: works a whole beam sheet in one call, for a person or
+   * an agent. Units are mm, kN and kN/m. Leave out what is not stated; a half
+   * stated group is refused by name, never guessed.
+   *   input: { shape, height, flangeWidth, flangeThickness, webThickness, spanMm, support, material, pointKn, spreadKnM, braceMm, axialKn, K, deflectionRatio, requiredSf, boltDiaIn, boltCount, boltGrade, boltPlanes, boltKn }
+   * shape is an id from padShapes, or "custom" with the four sizes. support is
+   * simply-supported, fixed or cantilever.
+   */
+  registerLensAction('engineering', 'padCheck', (ctx, artifact, params) => {
+    try {
+      const data = { ...(artifact?.data || {}), ...(params || {}) };
+      const started = Date.now();
+      const sheet = beamSheet(data, MATERIAL_LIBRARY);
+      const s = engState();
+      if (sheet.ok && s && egActor(ctx) !== 'anon') {
+        const { verdict, governing, checks } = sheet.result;
+        const jobs = egList(s.jobs, egActor(ctx));
+        jobs.unshift({ id: egId('sim'), name: egClean(data.name, 80) || 'Beam check', type: 'calc-pad', status: 'completed', elapsedMs: Date.now() - started, summary: { verdict, governing, maxUtilization: checks.find((c) => c.id === governing).eta, maxDisplacement: sheet.result.loads.deflection / 25.4, allPass: verdict === 'PASS', memberCount: 1 }, createdAt: new Date().toISOString() });
+        if (jobs.length > 50) jobs.length = 50;
+        persist();
+      }
+      return sheet;
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+  });
+  registerLensAction('engineering', 'padShapes', () => ({ ok: true, result: { shapes: SHAPES, source: 'AISC Manual nominal dimensions' } }));
+  /**
+   * engineering.padLightest: the lightest table section that passes the same sheet.
+   *   input: { spanMm, support, material, pointKn, spreadKnM, braceMm, axialKn, K, deflectionRatio, requiredSf }
+   */
+  registerLensAction('engineering', 'padLightest', (_ctx, artifact, params) => {
+    try {
+      return lightestShape({ ...(artifact?.data || {}), ...(params || {}) }, MATERIAL_LIBRARY);
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
