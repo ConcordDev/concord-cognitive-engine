@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const page = readFileSync(path.resolve(__dirname, '..', 'app/lenses/lab/page.tsx'), 'utf8');
+const page = readFileSync(path.resolve(__dirname, '..', 'components/lab/RealityExplorer.tsx'), 'utf8');
 const eln = readFileSync(path.resolve(__dirname, '..', 'components/lab/ELNWorkbench.tsx'), 'utf8');
 
 describe('FIX-lab-003 — explorer + title validation', () => {

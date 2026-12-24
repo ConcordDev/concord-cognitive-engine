@@ -35,6 +35,12 @@ vi.mock('next/font/google', () => {
     Source_Serif_4: face('Source Serif 4'),
     Instrument_Serif: face('Instrument Serif'),
     Montserrat: face('Montserrat'),
+    // Lab, The Bench (components/lab/benchFonts.ts)
+    Inter: face('Inter'),
+    // Accounting — the Day Book (components/accounting/book/fonts.ts)
+    Commissioner: face('Commissioner'),
+    Inconsolata: face('Inconsolata'),
+    Zilla_Slab: face('Zilla Slab'),
     // Film Studios — the Production Office (components/film-studios/office/officeFonts.ts)
     Oswald: face('Oswald'),
     Manrope: face('Manrope'),
@@ -52,6 +58,10 @@ vi.mock('next/font/google', () => {
     // Education — the Reading Room (components/education/reading/readingFonts.ts)
     Libre_Baskerville: face('Libre Baskerville'),
     Special_Elite: face('Special Elite'),
+    // Carbon — the Ice Core (components/carbon/ice/iceFonts.ts)
+    Encode_Sans_Semi_Expanded: face('Encode Sans Semi Expanded'),
+    Radio_Canada: face('Radio Canada'),
+    Nanum_Gothic_Coding: face('Nanum Gothic Coding'),
     Public_Sans: face('Public Sans'),
     // Food — the Counter (components/food/counter/counterFonts.ts)
     Shrikhand: face('Shrikhand'),
@@ -108,6 +118,7 @@ vi.mock('next/font/google', () => {
     // Mind — The Cairn (components/mind/cairn/cairnFonts.ts)
     Recursive: face('Recursive'),
     Inter_Tight: face('Inter Tight'),
+    Architects_Daughter: face('Architects Daughter'),
     IBM_Plex_Mono: face('IBM Plex Mono'),
     // Healthcare — the Medicine Cabinet (components/healthcare/cabinet/cabinetFonts.ts)
     IBM_Plex_Serif: face('IBM Plex Serif'),

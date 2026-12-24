@@ -486,7 +486,7 @@ describe("logistics.loads-* (load board + bidding)", () => {
   });
 });
 
-describe("logistics.dashboard-summary (TmsShell data source)", () => {
+describe("logistics.dashboard-summary", () => {
   it("aggregates shipments + carriers + fleet + pickups + loads", () => {
     call("carriers-add", ctxA, { name: "FedEx", code: "FDX" });
     const s1 = call("shipments-create", ctxA, { origin: "A", destination: "B" });

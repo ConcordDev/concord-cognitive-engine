@@ -1878,7 +1878,7 @@ Constraints:
     return { ok: true, result: { post: viewDiscussion(ctx, userId, question) } };
   });
 
-  // ── Dashboard summary (ClassroomShell data source) ─────────────
+  // ── Dashboard summary ─────────────
 
   registerLensAction("education", "dashboard-summary", (ctx, _a, _p = {}) => {
   try {
