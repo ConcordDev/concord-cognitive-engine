@@ -81,7 +81,7 @@ takes a payment or moves money. Pinned by `server/tests/handoff-threads.test.js`
 | From | To | What moves |
 |---|---|---|
 | ConKay | Marketplace | A parts list to source, or a design to sell |
-| Trades | Shopping, DIY | A job's materials as a list to buy |
+| Trades | Trades materials page, Marketplace | A job's materials as a list to buy. Needs that page first: the only shopping list today is with the groceries in Home |
 | Research | Docs, Writing | A source with its citation |
 | ConKay | Lab | A test plan, and the results back |
 | Home, DIY | ConKay, Trades | A measured project to design or have quoted |
