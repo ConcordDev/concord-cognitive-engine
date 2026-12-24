@@ -40,6 +40,9 @@ vi.mock('next/font/google', () => {
     // Real Estate — the Agent's Window (components/realestate/window/fonts.ts)
     Petrona: face('Petrona'),
     // Crypto — the Coin Cabinet (components/crypto/cabinet/fonts.ts)
+    // Bounties: the Commission Board (components/bounties/board/fonts.ts)
+    Rokkitt: face('Rokkitt'),
+    Cabin: face('Cabin'),
     Marcellus: face('Marcellus'),
     Wix_Madefor_Text: face('Wix Madefor Text'),
     // Marketing — the Campaign Board (components/marketing/board/fonts.ts)

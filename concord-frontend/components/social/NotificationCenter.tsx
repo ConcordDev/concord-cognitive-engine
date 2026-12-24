@@ -18,6 +18,7 @@ import {
   Filter,
   Loader2,
   Star,
+  Pin,
   AlertCircle,
 } from 'lucide-react';
 import { cn, formatRelativeTime } from '@/lib/utils';
@@ -37,7 +38,8 @@ type NotificationType =
   | 'system'
   | 'achievement'
   | 'content_update'
-  | 'reminder';
+  | 'reminder'
+  | 'commission';
 
 type NotificationFilter = 'all' | 'unread' | NotificationType;
 
@@ -70,7 +72,7 @@ interface NotificationCenterProps {
   isOpen?: boolean;
   onClose?: () => void;
   onNavigateToUser?: (userId: string) => void;
-  onNavigateToContent?: (contentId: string) => void;
+  onNavigateToContent?: (contentId: string, type?: string) => void;
   mode?: 'panel' | 'dropdown';
   /** Dropdown anchor: below the bell (Topbar) or beside it (sidebar rail). */
   placement?: 'below' | 'side';
@@ -143,6 +145,12 @@ const NOTIFICATION_CONFIG: Record<
     icon: Bell,
     color: 'text-teal-300',
     bgColor: 'bg-teal-300/10',
+  },
+  // The Commission Board (server/lib/commission-board.js).
+  commission: {
+    icon: Pin,
+    color: 'text-amber-300',
+    bgColor: 'bg-amber-300/10',
   },
 };
 
@@ -249,7 +257,7 @@ function NotificationItem({
   onMarkRead: (id: string) => void;
   onDelete: (id: string) => void;
   onNavigateToUser?: (userId: string) => void;
-  onNavigateToContent?: (contentId: string) => void;
+  onNavigateToContent?: (contentId: string, type?: string) => void;
 }) {
   const config = NOTIFICATION_CONFIG[notification.type] || NOTIFICATION_CONFIG.system;
   const Icon = config.icon;
@@ -277,7 +285,7 @@ function NotificationItem({
       onMarkRead(notification.id);
     }
     if (notification.targetId) {
-      onNavigateToContent?.(notification.targetId);
+      onNavigateToContent?.(notification.targetId, notification.type);
     } else if (notification.actorId) {
       onNavigateToUser?.(notification.actorId);
     }

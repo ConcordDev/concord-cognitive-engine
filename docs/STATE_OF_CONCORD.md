@@ -45,11 +45,11 @@ Still reclassifies 10 data-modules (172k lines, e.g. the deprecated 145k-line
 | Backend domain files | **470** | `ls server/domains/*.js \| wc -l` |
 | Numbered migrations | **542 files** (highest `541`) | `ls server/migrations/[0-9]*.js \| wc -l` |
 | Route files | **153** | `ls server/routes/*.js \| wc -l` |
-| Lib modules | **1,100** top (`ls server/lib/*.js \| wc -l`) · **2,302** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
+| Lib modules | **1,101** top (`ls server/lib/*.js \| wc -l`) · **2,303** recursive (`find server/lib -name '*.js' \| wc -l`) | see cell |
 | `server/server.js` | **97,744 lines** | `wc -l server/server.js` |
 | DB tables (cartographer) | **765** | `cd server && npm run cartograph:static` |
 | Socket events (cartographer) | **337** | cartographer |
-| Heartbeats (registered, excluding tests) | **157** | `grep -rohE "registerHeartbeat\(['\"][a-z0-9-]+['\"]" server/ --exclude-dir=tests --exclude-dir=node_modules --exclude=*.test.js \| sort -u \| wc -l` |
+| Heartbeats (registered, excluding tests) | **158** | `grep -rohE "registerHeartbeat\(['\"][a-z0-9-]+['\"]" server/ --exclude-dir=tests --exclude-dir=node_modules --exclude=*.test.js \| sort -u \| wc -l` |
 | Macros (graded) | **9,684 pairs** | `npm run grade-macros` |
 
 ## 3. Macro depth — read BOTH numbers (reproduce: `npm run grade-macros[:honest]`)

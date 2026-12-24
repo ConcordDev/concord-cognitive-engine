@@ -17,6 +17,7 @@ import { registerLensExportProvider } from "../lib/lens-export.js";
 import { badNumber, readingOrNull } from "../lib/finite-input.js";
 import { lookupUserIdentity } from "../lib/user-identity.js";
 import { isAdmin, requireActor } from "../lib/lens-authz.js";
+import { commissionExportRows, registerCommissionActions } from "../lib/commission-board.js";
 
 export default function registerBountiesActions(registerLensAction) {
   registerLensAction = guardAnonWrites(registerLensAction); // anonymous callers can read, not write (lib/lens-authz.js)
@@ -45,9 +46,8 @@ export default function registerBountiesActions(registerLensAction) {
     const userId = ctx?.actor?.userId || ctx?.userId || null;
     if (!userId) return [];
     const ids = s.byOwner.get(userId);
-    if (!ids) return [];
-    const rows = [];
-    for (const bountyId of ids) {
+    const rows = commissionExportRows(userId);
+    for (const bountyId of ids || []) {
       const b = s.bounties.get(bountyId);
       if (!b || b.ownerId !== userId) continue;
       rows.push({
@@ -656,4 +656,7 @@ export default function registerBountiesActions(registerLensAction) {
       };
     } catch (err) { return { ok: false, error: String(err && err.message || err) }; }
   });
+
+  // The page people use. Rewards are not open, so the reward actions above stay out of it.
+  registerCommissionActions(registerLensAction);
 }

@@ -40,11 +40,12 @@ describe('CB-0468 search/filter result-state genus', () => {
     expect(src).not.toContain("if (activeSegment === 'dormant') return !c.lastOrderAt");
   });
 
-  it('FIX-bounties-006: stat cards label the scope of the sums they show', () => {
-    const src = read('app/lenses/bounties/page.tsx');
-    expect(src).toContain('statsScope');
-    expect(src).toContain("'current filter'");
-    expect(src).toContain("'all bounties'");
+  it('FIX-bounties-006: a narrowed board says how many of all the commissions it is showing', () => {
+    // The page with the stat cards is gone; the Commission Board (2026-12) counts
+    // cards instead of summing money, and has to say what a narrowed count is out of.
+    const src = read('components/bounties/board/BoardRoom.tsx');
+    expect(src).toContain('narrowed && shown.length < up.length');
+    expect(src).toContain("Showing {shown.length} of {many(up.length, 'commission')}");
   });
 
   it('FIX-literary-002: the search field caps at the API query limit (200) with a counter', () => {

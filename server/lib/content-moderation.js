@@ -283,7 +283,7 @@ export function getModerationQueue(STATE, options = {}) {
     // A moderator needs to see what was reported and why, not just an id.
     queue: items.slice(offset, offset + limit).map((i) => ({
       ...i,
-      title: marketListing(STATE, i.contentId)?.listing.title || STATE.dtus?.get?.(i.contentId)?.title || "",
+      title: marketListing(STATE, i.contentId)?.listing.title || boardNotice(STATE, i.contentId)?.title || STATE.dtus?.get?.(i.contentId)?.title || "",
       reason: mod.reports.get(i.reportId)?.reason || "",
     })),
     total: items.length,
@@ -426,6 +426,8 @@ export function restoreContent(STATE, contentId, moderatorId, reason) {
   removal.restoredBy = moderatorId;
   const market = marketListing(STATE, contentId);
   if (market) market.listing.held = "";
+  const notice = boardNotice(STATE, contentId);
+  if (notice) notice.held = "";
 
   mod.metrics.contentRestored++;
 
@@ -559,6 +561,11 @@ function marketListing(STATE, contentId) {
   }
   return null;
 }
+/** A notice on the Commission Board, or null. */
+function boardNotice(STATE, contentId) {
+  const all = STATE.bountiesLens?.commissions;
+  return (all instanceof Map && all.get(contentId)) || null;
+}
 
 function removeContent(STATE, contentId, contentType, moderatorId, reason) {
   const mod = getModerationState(STATE);
@@ -578,6 +585,8 @@ function removeContent(STATE, contentId, contentType, moderatorId, reason) {
   // A listing leaves every shelf, and stays off until a moderator restores it.
   const market = marketListing(STATE, contentId);
   if (market) market.listing.held = reason || "Removed by a moderator";
+  const notice = boardNotice(STATE, contentId);
+  if (notice) notice.held = reason || "Removed by a moderator";
 
   // In production: actually hide/delete the content
   // For media DTUs
@@ -604,6 +613,8 @@ function removeContent(STATE, contentId, contentType, moderatorId, reason) {
 function restrictContent(STATE, contentId, contentType) {
   const market = marketListing(STATE, contentId);
   if (market) market.listing.held = "Restricted by a moderator";
+  const notice = boardNotice(STATE, contentId);
+  if (notice) notice.held = "Restricted by a moderator";
   if (STATE._media && STATE._media.mediaDTUs.has(contentId)) {
     const dtu = STATE._media.mediaDTUs.get(contentId);
     dtu.privacy = "private";
@@ -631,7 +642,7 @@ function getContentAuthor(STATE, contentId, _contentType) {
     const dtu = STATE.dtus.get(contentId);
     return dtu.author || dtu.meta?.authorId;
   }
-  return marketListing(STATE, contentId)?.sellerId ?? null;
+  return marketListing(STATE, contentId)?.sellerId ?? boardNotice(STATE, contentId)?.posterId ?? null;
 }
 
 /**

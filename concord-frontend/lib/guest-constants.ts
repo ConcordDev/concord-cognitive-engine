@@ -32,4 +32,5 @@ export const GUEST_READ_ACTIONS: ReadonlySet<string> = new Set([
   'sports.sport-team',
   'sports.espn-teams',
   'sports.all-scores',
+  'bounties.board-state',
 ]);
