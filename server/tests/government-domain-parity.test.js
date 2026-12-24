@@ -519,7 +519,7 @@ describe("government.open-data-search (data.gov CKAN)", () => {
   });
 });
 
-describe("government.dashboard-summary (CityGovShell data source)", () => {
+describe("government.dashboard-summary", () => {
   it("aggregates 311 + permits + assets + departments", () => {
     const ctxC = { actor: { userId: "user_gov_dash" }, userId: "user_gov_dash" };
     call("departments-add", ctxC, { name: "DPW", shortCode: "dpw" });

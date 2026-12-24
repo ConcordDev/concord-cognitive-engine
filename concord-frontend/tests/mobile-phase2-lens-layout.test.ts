@@ -7,16 +7,20 @@ const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
 
 describe('mobile phase 2 lens layout', () => {
   // 'forum' left these checks: /lenses/forum now redirects to the Social lens.
-  it.each(['lab', 'wallet'])('%s page does not pin 32px side padding on phones', (l) => {
+  it.each(['wallet'])('%s page does not pin 32px side padding on phones', (l) => {
     const src = read(`app/lenses/${l}/page.tsx`);
     expect(src).not.toMatch(/(^|[\s"'`])px-8(?=[\s"'`])/m);
     expect(src).toMatch(/px-4[^"']*sm:px-6 lg:px-8/);
   });
 
-  it.each(['lab'])('%s header stacks below sm instead of squeezing the title', (l) => {
-    const src = read(`app/lenses/${l}/page.tsx`);
-    expect(src).toContain('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between');
-    expect(src).not.toMatch(/flex shrink-0[^"]*items-center gap-3 pt-2/);
+  // Lab is The Bench now: its layout lives in components/lab, not in page classes.
+  it('lab keeps slim side padding on phones and wraps its top strip instead of squeezing it', () => {
+    const css = read('components/lab/bench.module.css');
+    const sides = [...css.matchAll(/^ *\.(?:room|strip|keys) \{[^}]*?padding: \S+ (\d+)px/gm)].map((m) => Number(m[1]));
+    expect(sides.length).toBeGreaterThanOrEqual(3);
+    for (const px of sides) expect(px).toBeLessThanOrEqual(18);
+    expect(css).toMatch(/^\.strip \{[^}]*flex-wrap: wrap/m);
+    expect(read('app/lenses/lab/page.tsx')).not.toMatch(/(^|[\s"'`])px-8(?=[\s"'`])/m);
   });
 
   it('logistics form/filter grids collapse to 2 columns on phones and keep their desktop width at lg', () => {

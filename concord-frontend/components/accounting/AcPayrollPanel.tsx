@@ -4,8 +4,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, Users, Play, Pencil, Check, X, TrendingUp } from 'lucide-react';
-import { lensRun } from '@/lib/api/client';
+import { lensRun } from './tool-run';
 import { ErrorState, EmptyState } from '@/components/ui';
+import { money } from './money';
 
 interface Employee { id: string; name: string; payType: string; rate: number; title: string | null; active: boolean }
 interface Stub { employeeName: string; hours: number | null; gross: number; withholding: number; net: number }
@@ -82,8 +83,8 @@ export function AcPayrollPanel() {
         <section className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <SummaryStat label="Active employees" value={String(summary.employees)} />
           <SummaryStat label="Pay runs (all time)" value={String(summary.runs)} />
-          <SummaryStat label="YTD gross" value={`$${summary.ytdGross.toLocaleString()}`} accent="emerald" />
-          <SummaryStat label="YTD withholding" value={`$${summary.ytdWithholding.toLocaleString()}`} accent="amber" />
+          <SummaryStat label="YTD gross" value={`${money(summary.ytdGross)}`} accent="emerald" />
+          <SummaryStat label="YTD withholding" value={`${money(summary.ytdWithholding)}`} accent="amber" />
         </section>
       )}
 
@@ -118,7 +119,7 @@ export function AcPayrollPanel() {
               ) : (
               <li key={e.id} className="flex items-center gap-2 text-xs text-gray-300 bg-black/20 rounded px-2 py-1">
                 <span className="flex-1">{e.name}{e.title && <span className="text-gray-400"> · {e.title}</span>}</span>
-                <span className="text-gray-400 font-mono tabular-nums">{e.payType === 'hourly' ? `$${e.rate}/hr` : `$${e.rate.toLocaleString()}/yr`}</span>
+                <span className="text-gray-400 font-mono tabular-nums">{e.payType === 'hourly' ? `${money(e.rate)}/hr` : `${money(e.rate)}/yr`}</span>
                 {e.payType === 'hourly' && (
                   <input placeholder="hrs" value={run.hours[e.id] || ''}
                     onChange={(ev) => setRun({ ...run, hours: { ...run.hours, [e.id]: ev.target.value } })}
@@ -152,9 +153,9 @@ export function AcPayrollPanel() {
             {detail.stubs.map((st, i) => (
               <li key={i} className="flex items-center gap-2 text-[11px] text-gray-300">
                 <span className="flex-1">{st.employeeName}</span>
-                <span className="font-mono tabular-nums">gross ${st.gross.toLocaleString()}</span>
-                <span className="text-amber-400 font-mono tabular-nums">−${st.withholding.toLocaleString()}</span>
-                <span className="text-emerald-300 font-medium font-mono tabular-nums">net ${st.net.toLocaleString()}</span>
+                <span className="font-mono tabular-nums">gross {money(st.gross)}</span>
+                <span className="text-amber-400 font-mono tabular-nums">−{money(st.withholding)}</span>
+                <span className="text-emerald-300 font-medium font-mono tabular-nums">net {money(st.net)}</span>
               </li>
             ))}
           </ul>
@@ -171,8 +172,8 @@ export function AcPayrollPanel() {
                   {r.periodStart} → {r.periodEnd}
                 </button>
                 <span className="text-gray-400 font-mono tabular-nums">{r.employeeCount} emp</span>
-                <span className="font-mono tabular-nums">gross ${r.totalGross.toLocaleString()}</span>
-                <span className="text-emerald-300 font-mono tabular-nums">net ${r.totalNet.toLocaleString()}</span>
+                <span className="font-mono tabular-nums">gross {money(r.totalGross)}</span>
+                <span className="text-emerald-300 font-mono tabular-nums">net {money(r.totalNet)}</span>
               </li>
             ))}
           </ul>

@@ -2,33 +2,25 @@
 
 /** The frame a sport's scoreboard hangs in: heading, day controls, freshness. The sport decides what goes inside. */
 
-import { useCallback, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { Board, SportEvent } from '../types';
 import { BoardFrame, UpdatedAt } from '../shared/BoardFrame';
 import { useFollows } from '../shared/follows';
-import { boardDay, dayName, shiftDay, todayLocal } from '../shared/time';
+import { boardDay, dayName, todayLocal } from '../shared/time';
 import { leagueLabel } from './leagues';
 import type { BoardPageProps } from './registry';
-import { orderGames, useSportBoard } from './useSportBoard';
+import { useBoardNav } from './useBoardNav';
+import { hasFollowed, orderGames, useSportBoard } from './useSportBoard';
 
-export function BoardPage<D>({ sport, league, date, children }: BoardPageProps & { children: (events: SportEvent<D>[]) => ReactNode }) {
-  const router = useRouter();
-  const board = useSportBoard<D>(league, date);
+export function BoardPage<D>({ sport, league, date, week = null, children }: BoardPageProps & { children: (events: SportEvent<D>[]) => ReactNode }) {
+  const board = useSportBoard<D>(league, date, week);
   const { isFollowing } = useFollows();
   const l = sport.leagues.find((x) => x.id === league) || sport.leagues[0];
-  const day = date || board.data?.date || null;
-  const byDay = sport.nav === 'day';
-  const goTo = useCallback((d: string | null) => {
-    router.push(`/lenses/sports/${sport.id}?league=${league}${d ? `&date=${d}` : ''}`, { scroll: false });
-  }, [router, sport.id, league]);
-  const mine = (e: SportEvent<D>) => isFollowing(league, e.away.id) || isFollowing(league, e.home.id);
+  const { byDay, day, heading: when, controls, goTo } = useBoardNav({ sport, league, date, week, shown: board.data });
+  const heading = when || 'Scoreboard';
+  const mine = (e: SportEvent<D>) => hasFollowed(e, isFollowing);
+  const games = sport.unit?.[1] || 'games';
   const next = board.data?.events.find((e) => e.state === 'scheduled');
-
-  let heading = 'Scoreboard';
-  if (byDay && day) heading = boardDay(day);
-  else if (!byDay && board.data?.week && !date) heading = `Week ${board.data.week}`;
 
   return (
     <div className="space-y-4">
@@ -37,30 +29,27 @@ export function BoardPage<D>({ sport, league, date, children }: BoardPageProps &
           <p className="sb-muted text-sm">{leagueLabel(sport, l)}</p>
           <h1 className="sb-title">{heading}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {byDay && day && (
-            <div className="flex items-center gap-1" role="group" aria-label="Choose a day">
-              <button type="button" className="sb-icon" aria-label="Day before" onClick={() => goTo(shiftDay(day, -1))}><ChevronLeft size={20} aria-hidden /></button>
-              <input type="date" className="sb-input" aria-label="Go to a date" value={day} onChange={(e) => { if (/^\d{4}-\d\d-\d\d$/.test(e.target.value)) goTo(e.target.value); }} />
-              <button type="button" className="sb-icon" aria-label="Day after" onClick={() => goTo(shiftDay(day, 1))}><ChevronRight size={20} aria-hidden /></button>
-              {date && date !== todayLocal() && <button type="button" className="sb-button" onClick={() => goTo(todayLocal())}>Today</button>}
-            </div>
-          )}
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {controls}
           {board.data && <UpdatedAt at={board.data.fetchedAt} error={board.error} onRefresh={board.refresh} />}
         </div>
       </header>
       {byDay && !date && day && day > todayLocal() && next && (
-        <p>No {leagueLabel(sport, l)} games today. The next ones are {dayName(next.start)}.</p>
+        <p>No {leagueLabel(sport, l)} {games} today. The next ones are {dayName(next.start)}.</p>
+      )}
+      {byDay && !date && day && day < todayLocal() && board.data?.next && (
+        <p>No {leagueLabel(sport, l)} {games} today. These are the last ones played. Play starts again {dayName(board.data.next)}.</p>
       )}
       <BoardFrame<Board<D>>
         board={board} isEmpty={(b) => b.events.length === 0}
         empty={{
-          title: 'No games', why: `ESPN lists no ${leagueLabel(sport, l)} games for ${byDay && day ? boardDay(day) : 'this week'}.`,
-          action: date ? { label: 'Go to the current scoreboard', onClick: () => goTo(null) } : undefined,
+          title: `No ${games}`, why: `ESPN lists no ${leagueLabel(sport, l)} ${games} for ${byDay && day ? boardDay(day) : week ? heading : 'this week'}.`,
+          action: date || week ? { label: 'Go to the current scoreboard', onClick: () => goTo(null) } : undefined,
         }}
       >
         {(b) => children(orderGames(b.events, mine))}
       </BoardFrame>
+      {!!board.data?.byes?.length && <p className="sb-muted text-sm">Not playing this week: {board.data.byes.join(', ')}</p>}
     </div>
   );
 }

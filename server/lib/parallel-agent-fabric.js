@@ -27,15 +27,16 @@ function nowSec() {
  * @param {object} [opts.ctx]
  */
 export async function runParallelBatch({
-  db, missionId, traceId, tasks, dispatchMCP, concurrency = DEFAULT_CONCURRENCY, ctx = {},
+  db, missionId, traceId, tasks, dispatchMCP, concurrency = DEFAULT_CONCURRENCY, ctx = {}, allowed,
 }) {
   if (!db || !missionId || !Array.isArray(tasks) || !tasks.length) {
     return { ok: false, reason: "missing_inputs" };
   }
   if (typeof dispatchMCP !== "function") return { ok: false, reason: "missing_dispatch" };
 
-  const cap = Math.min(Math.max(concurrency, 1), 8);
-  const results = [];
+  if (!Number.isInteger(concurrency) || concurrency < 1 || tasks.length > 50) return { ok: false, reason: "invalid_batch_limits" };
+  if (tasks.some((t) => !t?.tool || (allowed && !allowed(t.tool)))) return { ok: false, reason: "tool_not_allowed" };
+  const cap = Math.min(concurrency, 8);
   let workerIndex = 0;
 
   // Persist worker rows as pending
@@ -61,14 +62,16 @@ export async function runParallelBatch({
       gateResult = await dispatchMCP(task.tool, task.args || {}, {
         ...ctx,
         trace_id: traceId,
-        provenance: { mission_id: missionId, worker_index: index, parallel: true },
+        provenance: { ...ctx.provenance, mission_id: missionId, worker_index: index, parallel: true },
       });
     } catch (e) {
       gateResult = { ok: false, error: e?.message || String(e) };
     }
 
     const durationMs = Date.now() - started;
-    const ok = gateResult?.ok !== false && gateResult?.result?.ok !== false;
+    const payload = gateResult?.result;
+    const ok = gateResult?.ok === true && payload != null && payload.ok !== false && !payload.isError
+      && payload.passed !== false && !payload.error;
     const status = ok ? "completed" : "failed";
 
     db.prepare(`
@@ -88,27 +91,18 @@ export async function runParallelBatch({
   }
 
   // Bounded parallel pool
-  const queue = tasks.map((t, i) => ({ index: i, task: t }));
-  const inFlight = new Set();
-  const completed = [];
-
-  await new Promise((resolve) => {
-    function pump() {
-      while (inFlight.size < cap && queue.length > 0) {
-        const { index, task } = queue.shift();
-        const p = runOne(index, task).then((r) => {
-          completed.push(r);
-          inFlight.delete(p);
-          pump();
-        });
-        inFlight.add(p);
-      }
-      if (inFlight.size === 0 && queue.length === 0) resolve();
+  const completed = new Array(tasks.length);
+  let next = 0;
+  let failedStore = false;
+  const workers = Array.from({ length: Math.min(cap, tasks.length) }, async () => {
+    while (!failedStore && next < tasks.length) {
+      const index = next++;
+      try { completed[index] = await runOne(index, tasks[index]); }
+      catch { failedStore = true; }
     }
-    pump();
   });
-
-  completed.sort((a, b) => a.index - b.index);
+  await Promise.all(workers);
+  if (failedStore) return { ok: false, reason: "worker_persistence_failed", missionId };
   const allOk = completed.every((r) => r.ok);
   return {
     ok: allOk,

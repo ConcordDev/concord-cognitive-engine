@@ -19,11 +19,12 @@ vi.mock('@/components/lens/LensShell', () => ({
   LensShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+import { KeyboardProvider } from '@/lib/keyboard';
 import MarketplaceLensPage from './page';
 
 describe('Marketplace Market Hall — chrome first, money off', () => {
   it('renders room nav + banner immediately without waiting on queries', () => {
-    render(<MarketplaceLensPage />);
+    render(<KeyboardProvider><MarketplaceLensPage /></KeyboardProvider>);
     for (const room of ['Shop', 'Listings', 'Orders', 'Analytics', 'Promotions', 'Reviews', 'Messages']) {
       expect(screen.getByRole('button', { name: new RegExp(`^${room}`) })).toBeInTheDocument();
     }
@@ -31,7 +32,7 @@ describe('Marketplace Market Hall — chrome first, money off', () => {
   });
 
   it('has no Cart, Checkout or Buy tab while purchases are closed', () => {
-    render(<MarketplaceLensPage />);
+    render(<KeyboardProvider><MarketplaceLensPage /></KeyboardProvider>);
     expect(screen.queryByRole('button', { name: /cart|checkout|buy/i })).not.toBeInTheDocument();
   });
 });

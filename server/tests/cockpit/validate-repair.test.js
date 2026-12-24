@@ -44,6 +44,19 @@ test("missing required with no default fails with a reask", () => {
   assert.ok(r.errors.some((e) => e.path === "query" && e.code === "missing"));
   assert.ok(r.reask.includes("query"));
 });
+test("conflicting sources require clarification but repeated identical values agree", () => {
+  const bind = (...queries) => validateAndRepair({ tool: "web_search", args: {} }, ctx({
+    prior: queries.map((query) => ({ values: { query } })),
+  }));
+  assert.equal(bind("first", "second").ok, false);
+  assert.equal(bind("second", "first").ok, false);
+  assert.equal(bind("first", "first").call.args.query, "first");
+});
+test("a brief in the advertised chat format survives cockpit repair", () => {
+  const r = validateAndRepair({ tool: "conkay_compile_brief", args: { brief: "size a beam" } }, ctx());
+  assert.equal(r.ok, true);
+  assert.equal(r.call.args.text, "size a beam");
+});
 test("unknown tool lists allowed", () => {
   const r = validateAndRepair({ tool: "dila_status", args: {} }, ctx());
   assert.equal(r.ok, false);

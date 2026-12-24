@@ -19,15 +19,20 @@ export function replyFor(run, steps, kind) {
     case "done": {
       const last = [...steps].reverse().find((s) => s.status === "done" && s.resultSummary?.text);
       if (!last) return "Finished, but the last step returned no text.";
+      if (last.tool === "run_recipe" && last.result?.recipe === "unit_conversion" && last.result.passed === true) {
+        return `${last.result.value} ${last.result.unit}. Checks passed.${last.result.verified ? " Independently verified." : ""}`;
+      }
       const text = scrubUserFacingToolNames(last.resultSummary.text);
       return steps.length > 1 ? `Finished ${steps.length} steps. ${text}` : text;
     }
     case "awaiting_confirm": {
       const ws = steps.find((s) => s.status === "awaiting_confirm");
-      if (run.statusReason === "question" && ws?.errorText) return scrubUserFacingToolNames(ws.errorText);
+      if (["question", "needs_help"].includes(run.statusReason) && ws?.errorText) return scrubUserFacingToolNames(ws.errorText);
       return `I need your OK before I continue: ${ws ? stepLabel(ws) : "the next step"}.`;
     }
     case "failed":
+    case "cancelled":
+    case "paused":
       return runStatusText(run, steps);
     default:
       return `Working on it: ${done} of ${steps.length} steps finished. I'll keep going and post the result here.`;
@@ -82,5 +87,9 @@ export async function handleChatTurn(a) {
   await driveRun({ db: a.db, runId, owner: `chat:${process.pid}`, deps: makeDeps(run0), deadlineMs: a.deadlineMs });
   const run = getRun(a.db, runId);
   const steps = listSteps(a.db, runId);
-  return reply(replyFor(run, steps, d.kind), { runId, kind: d.kind, status: run.status });
+  const calls = steps.filter((s) => s.status === "done" && s.receipt?.ok && s.receipt.tool !== "done")
+    .map((s) => ({ tool: s.receipt.tool, ok: true, stepId: s.id,
+      ...(s.receipt.tool === "run_recipe" ? { recipe: s.result?.recipe, passed: s.result?.passed,
+        verified: s.result?.verified, receiptDigest: s.result?.receipt?.digest } : {}) }));
+  return reply(replyFor(run, steps, d.kind), { runId, kind: d.kind, status: run.status, calls, modelCalls: run.usage.modelCalls });
 }

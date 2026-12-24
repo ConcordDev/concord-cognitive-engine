@@ -1,6 +1,5 @@
-// accounting-008 pin: the Books sidebar REPORTS list must carry a
-// Balance sheet item, and selecting it must mount the real
-// macro-backed BalanceSheetTab (the same panel the Workbench shows).
+// accounting-008 pin: the balance sheet must be one press away and come from
+// the server. It has its own place on the Reports page; the shell keeps the id.
 import { test } from 'node:test';
 import assert from 'node:assert';
 import fs from 'node:fs';
@@ -15,10 +14,10 @@ test('Books REPORTS nav includes a Balance sheet item', () => {
   assert.match(shell, /\{ id: 'balance',\s+label: 'Balance sheet',[^}]*group: 'reports' \}/);
 });
 
-test('BooksSection mounts BalanceSheetTab for the balance nav', () => {
-  const section = read('BooksSection.tsx');
-  assert.match(section, /import \{ BalanceSheetTab \} from '\.\/AccountingWorkbench';/);
-  assert.match(section, /\{nav === 'balance'\s+&& <BalanceSheetTab \/>\}/);
-  const workbench = read('AccountingWorkbench.tsx');
-  assert.match(workbench, /export function BalanceSheetTab\(\)/);
+test('the Reports page shows the balance sheet the server worked out', () => {
+  const book = read('DayBook.tsx');
+  assert.match(book, /\['reports', 'Reports'\]/);
+  assert.match(book, /run<Balance>\('balance-sheet-compute', \{ asOf: range\.end \}\)/);
+  assert.match(book, /\{room === 'reports' && <ReportsPage [^>]*balance=\{balance\}/);
+  assert.match(read('book/ReportsPage.tsx'), /<Sheet title="Balance sheet"/);
 });

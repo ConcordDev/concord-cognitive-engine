@@ -20,6 +20,7 @@ import {
 } from "../../lib/mission-runtime.js";
 import { planDeterministic } from "../../lib/mission-planner.js";
 import { runParallelBatch } from "../../lib/parallel-agent-fabric.js";
+import { executeWorkerTask } from "../../lib/runtime/worker-adapters.js";
 import { ingestMissionCompletion, memoryGraphOverview } from "../../lib/runtime/memory-graph.js";
 import { expandDomainPack, listDomainPacks } from "../../lib/runtime/domain-packs.js";
 import { collectSupervisorStatus } from "../../lib/runtime/supervisor.js";
@@ -60,6 +61,34 @@ describe("P1 mission planner", () => {
 });
 
 describe("P2 parallel agent fabric", () => {
+  it("uses distinct local worker and reviewer calls and respects a negative verdict", async () => {
+    const calls = [];
+    const result = await executeWorkerTask({ workerId: "local", task: "summarize", content: "report", review: true,
+      localChat: async (slot, messages) => {
+        calls.push(slot);
+        if (calls.length === 1) return { ok: true, text: "unsupported answer" };
+        assert.match(messages[1].content, /unsupported answer/);
+        return { ok: true, text: '{"pass":false,"reason":"not supported"}' };
+      } });
+    assert.deepEqual(calls, ["utility", "conscious"]);
+    assert.equal(result.ok, false);
+    assert.equal(result.review.reason, "not supported");
+  });
+  it("preserves mission provenance, enforces the pool cap and rejects missing evidence", async () => {
+    const db = setupDb();
+    let active = 0, peak = 0;
+    const batch = await runParallelBatch({ db, missionId: "batch", concurrency: 2, ctx: { provenance: { source: "scheduled" } },
+      tasks: ["a", "b", "c"].map((tool) => ({ tool })), dispatchMCP: async (name, _, context) => {
+        assert.equal(context.provenance.source, "scheduled");
+        peak = Math.max(peak, ++active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+        return name === "b" ? null : { ok: true, result: { ok: true } };
+      } });
+    assert.equal(peak, 2);
+    assert.equal(batch.failed, 1);
+    assert.deepEqual(batch.results.map((r) => r.ok), [true, false, true]);
+  });
   it("runs a parallel batch and persists workers", async () => {
     const db = setupDb();
     const { dispatchMCP } = mockDispatch();

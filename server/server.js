@@ -150,6 +150,7 @@ import {
 } from "./lib/inference-lens-kb.js";
 import { validateMimeType } from "./lib/upload-mime.js";
 import { mountArtifactUploadRoutes } from "./lib/artifact-upload-routes.js";
+import { mountMarketHallRoutes } from "./lib/market-hall.js";
 import { bytesForViewer, viewerHasFullArtAccess } from "./lib/art-paywall.js";
 import { dtuMatchesDomain, dtuKind } from "./lib/art-dtu-filter.js";
 import { MACRO_INPUT_HINTS } from "./lib/macro-input-hints.js";
@@ -8739,6 +8740,8 @@ function authMiddleware(req, res, next) {
     "/api/reasoning", "/api/reflection", "/api/temporal",
     "/api/voice", "/api/visual",
     // Content management
+    // Marketplace photos: the route itself serves only what a listing on an open shop shows.
+    "/api/marketplace/hall/photo",
     "/api/artifacts", "/api/notifications", "/api/reminders",
     "/api/webhooks", "/api/webhooks-metrics", "/api/whiteboard",
     "/api/whiteboards", "/api/queue", "/api/jobs",
@@ -16407,6 +16410,7 @@ async function runMacro(domain, name, input, ctx) {
     "/api/ingest", "/api/jobs", "/api/queue", "/api/cache", "/api/cognitive",
     "/api/onboarding", "/api/tutorial", "/api/srs", "/api/skill", "/api/schema", "/api/daily",
     "/api/digest", "/api/entity-growth", "/api/entity-exploration",
+    "/api/marketplace/hall/photo",
     "/api/artifacts", "/api/notifications", "/api/reminders", "/api/webhooks",
     "/api/whiteboard", "/api/whiteboards", "/api/mobile", "/api/global",
     "/api/sovereign", "/api/autotag", "/api/efficiency", "/api/model-optimizer",
@@ -30390,13 +30394,14 @@ if (_isWeatherQuery(prompt) && !_routeComputeQuestion(prompt)) {
       } catch (_ckErr) { console.warn("[cockpit] chat entry failed, using the old route:", _ckErr?.message || _ckErr); }
       if (_cockpitTurn?.handled) {
         const _ckReply = _cockpitTurn.reply;
-        const _ckMeta = { llmUsed: true, mode, source: "chat_agent", agentRoute: "cockpit", cockpit: _cockpitTurn.meta.cockpit, toolCallCount: 0, tools: [] };
+        const { calls: toolCalls = [], ...cockpit } = _cockpitTurn.meta.cockpit;
+        const _ckMeta = { llmUsed: !!cockpit.modelCalls, mode, source: "chat_agent", agentRoute: "cockpit", cockpit, toolCallCount: toolCalls.length, tools: toolCalls.map(t => t.tool), toolCalls };
         sess.messages.push({ role: "assistant", content: _ckReply, ts: nowISO(), meta: _ckMeta });
         _persistDeterministicTurn(_ckReply, _ckMeta);
         saveStateDebounced();
         return {
-          ok: true, reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: true,
-          route: "chat_agent", agentRoute: "cockpit", toolCalls: [], artifacts: [], sources: [],
+          ok: !["failed", "cancelled"].includes(cockpit.status), reply: _ckReply, content: _ckReply, sessionId, mode, llmUsed: _ckMeta.llmUsed,
+          route: "chat_agent", agentRoute: "cockpit", toolCalls, artifacts: [], sources: [],
           meta: { panel: "chat", sessionId, ..._ckMeta },
         };
       }
@@ -31501,7 +31506,7 @@ Available tools:
   "statistics.linearRegression" with {x:[1,2,3],y:[2,4,6]}, "chemistry.gibbsFreeEnergy" with {deltaH:-286,deltaS:-163,tempK:298}
 - dtu_search: Search the knowledge base (DTUs) the user can see. Read-only. Use it BEFORE citing any DTU; only the ids and titles it returns may be cited. Params: {"query": "search terms", "limit": 8}
 - get_live_data: Read-only live data with source, timestamp and licence. kind "compound" (PubChem: formula, molar mass, CAS; optional property density|boiling_point|melting_point) or kind "fx" (ECB reference rates). Free public info, same tool: "news" (category top|world|business|tech|science|health|politics|sports|entertainment, optional query), "weather" (US place or zip), "air_quality" (place), "recalls" (type vehicle with make, model, year | food | product with query), "economy" (country code, topic population|gdp|gdp_per_person|gdp_growth|inflation|unemployment|life_expectancy|internet_users), "earthquakes" (feed, place), "disasters" (state), "encyclopedia" (query), "books" (query), "security_alerts" (query). Prefer it to web_search for these. Cite the source and retrievedAt. Params: {"kind": "compound", "name": "ethanol", "property": "boiling_point"} or {"kind": "fx", "base": "EUR", "symbols": ["USD"]}
-- list_recipes: List tested multi-step recipes (beam sizing, column buckling, unit conversion, material comparison, wall conduction, pipe flow) and their inputs. Check it FIRST for an engineering calculation. Params: {"query": "what you want to do"}
+- list_recipes: Find tested calculations and their input fields and units. Check this FIRST for engineering calculations, conversions or reaction balancing. Ask for missing inputs. Params: {"query": "what you want to do"}
 - run_recipe: Run a recipe in SI; returns result, pass/fail checks and a receipt. Quote only numbers from its result. Params: {"recipe": "beam_sizing", "inputs": {"spanM": 4, "loadN": 10000, "widthM": "60 mm", "material": "steel-a36", "safetyFactor": 2}}
 - browse_url: Fetch and read any web page. Params: {"url": "https://...", "selector": "optional css selector"}
   Use when the user pastes a URL or asks about a specific web page.
@@ -31718,8 +31723,7 @@ ${_operatorV6Block}` : "";
         }
         case "list_recipes":
         case "run_recipe": {
-          const { dispatchChatRecipe: _recipe } = await import("./lib/chat-tool-surface.js");
-          return _recipe(call.tool, call.params);
+          return dispatchChatRecipe(call.tool, call.params);
         }
         case "browse_url": {
           const { url: browseUrl = "", selector: browseSelector } = call.params;
@@ -32950,6 +32954,7 @@ ${_operatorV6Block}` : "";
       tool: t.tool, ok: t.ok,
       // Executor results carry domain/action at the top level, not under params.
       params: t.params || _persistToolCall(t).params,
+      ...(t.tool === "run_recipe" && t.receipt ? { recipe: t.recipe, passed: t.passed, verified: t.verified, receipt: t.receipt } : {}),
       result: t.result ?? null,
       key: t.key,
       url: t.url,
@@ -43815,6 +43820,8 @@ const MCP_TOOLS_REQUIRE_REAL_AUTH = new Set([
   // Hermes (or any caller) must present a real resolved identity.
   "run_lens_action",
   "list_lens_actions",
+  "list_recipes",
+  "run_recipe",
   "conkay_solve",
   "conkay_solver_list",
   "conkay_engine_list",
@@ -45409,7 +45416,7 @@ import createMediaRouter from "./routes/media.js";
 try { app.use("/api/media", createMediaRouter({ STATE })); } catch (e) { structuredLog("warn", "media_routes_skip", { error: e.message }); }
 
 import { createModerationRouter } from "./routes/moderation.js";
-try { app.use("/api/moderation", createModerationRouter({ db, requireAuth, requireRole, structuredLog, asyncHandler })); } catch (e) { structuredLog("warn", "moderation_routes_skip", { error: e.message }); }
+try { app.use("/api/moderation", createModerationRouter({ db, STATE, requireAuth, requireRole, structuredLog, asyncHandler, saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } } })); } catch (e) { structuredLog("warn", "moderation_routes_skip", { error: e.message }); }
 
 import createSocialGroupRoutes from "./routes/social-groups.js";
 try { app.use("/api/social", createSocialGroupRoutes({ db, requireAuth })); } catch (e) { structuredLog("warn", "social_groups_routes_skip", { error: e.message }); }
@@ -52661,6 +52668,8 @@ mountArtifactUploadRoutes(app, {
   validateMimeType,
   saveState: () => { try { saveStateDebounced(); } catch { /* best-effort */ } },
 });
+// Marketplace photos (public while on a shelf) and files (only for whoever holds the order).
+mountMarketHallRoutes(app, { STATE, makeCtx });
 
 // Thumbnail/poster bytes for an artifact. Currently populated for
 // video uploads (Reels, studio clips) via ffmpeg frame extraction.
@@ -53284,7 +53293,14 @@ try {
     emit: (e) => _cockpitPublish(e.runId, e),
     tierGate: _ccTierGateForRun(run),
   });
-  mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS });
+  mountCockpitRoutes({ app, db, makeDeps: globalThis.__cockpitMakeDeps, lensActions: LENS_ACTIONS,
+    catalogSources: async () => ({
+      toolsEnabled: STATE.__chicken3?.toolsEnabled,
+      sdk: (await import("./lib/mcp-server-host.js")).listExposedTools(),
+      builtins: MCP_TOOLS.map((t) => ({ ...t, auth: MCP_TOOLS_REQUIRE_REAL_AUTH.has(t.name) ? "real"
+        : MCP_TOOLS_LOCAL_OR_REAL_AUTH.has(t.name) ? "local" : "anonymous" })),
+    }),
+  });
 } catch (e) { console.warn("[cockpit] routes not mounted:", e?.message || e); }
 
 // GB-1500 cockpit pump: resumes due runs. Does nothing unless CONCORD_COCKPIT_RUNS is on.
@@ -56138,6 +56154,10 @@ try {
   initReactions();
 } catch (e) { structuredLog("warn", "runtime_reactions_init_failed", { error: String(e?.message || e) }); }
 
+import { dispatchChatRecipe } from "./lib/chat-tool-surface.js";
+registerLensAction("recipes", "list", (_ctx, artifact) => dispatchChatRecipe("list_recipes", artifact.data));
+registerLensAction("recipes", "run", (_ctx, artifact) => dispatchChatRecipe("run_recipe", artifact.data));
+
 // MCP reachability self-check (was previously inside the mountMcpServer
 // try-block above, where it fired BEFORE this forEach populated LENS_ACTIONS
 // and falsely reported every advertised tool as unreachable). Now that every
@@ -56303,10 +56323,14 @@ registerUniversalLensActions();
   // (server/lib/runtime/substrate-oracles.js) tolerates both shapes, so the
   // domain handler stays green there. Do not re-register chem.balanceReaction
   // here; the domain handler owns it.
-  registerLensAction('chem', 'solutionChemistry', async (_ctx, artifact, params) => {
-    const p = { ...artifact?.data, ...params };
-    return chemMod.solutionChemistry(p);
-  });
+  // FIX-chem-003 (Lab Bench calculators): the inline solutionChemistry
+  // registration was REMOVED. It shadowed server/domains/chem.js (last
+  // registration wins), read only a flat { type, concentration } shape,
+  // ignored { operation, solution } entirely and returned neutral pH 7 for
+  // the Chem panel's and Bench calculators' nested calls. The domain
+  // handler owns it now: params.solution bridge, artifact precedence,
+  // explicit-value refusal, flat agent shape still accepted. Do not
+  // re-register chem.solutionChemistry here.
   registerLensAction('chem', 'enthalpyCalc', async (_ctx, artifact, params) => {
     const p = { ...artifact?.data, ...params };
     return chemMod.enthalpyOfReaction(p);
@@ -75212,14 +75236,18 @@ app.delete("/api/apps/:id", requireAuth(), perEndpointRateLimit("write.apps"), a
   res.json(m.deleteApp(req.params.id));
 }));
 
-// Reality Explorer
-app.post("/api/explore", requireAuth(), asyncHandler(async (req, res) => {
+// Reality Explorer. Each search reads every record the person may see, so it is counted per person.
+const _exploreLimiter = expressRateLimit({
+  windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false,
+  keyGenerator: _rateLimitKey, message: { ok: false, error: "Too many searches. Try again in a minute." },
+});
+app.post("/api/explore", _exploreLimiter, requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
-  res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || ""));
+  res.json(await m.exploreAdjacent(req.body?.constraints || {}, req.body?.domain || "", req.user.id));
 }));
-app.get("/api/explore/history", requireAuth(), asyncHandler(async (_req, res) => {
+app.get("/api/explore/history", _exploreLimiter, requireAuth(), asyncHandler(async (req, res) => {
   const m = await import("./emergent/reality-explorer.js");
-  res.json(m.getExplorationHistory());
+  res.json(m.getExplorationHistory(20, req.user.id));
 }));
 
 // Promotion Pipeline

@@ -3,6 +3,7 @@
 const DEFAULTS = Object.freeze({
   TELEMETRY: "1", REPAIR: "0", RETRY: "0", MENU: "0", RUNS: "0",
   CONSTRAINED: "1", STRIP_APPROVAL: "1", ROUTE: "0", ASK_CONTEXT: "0", LONG_TASK: "0",
+  ADAPTIVE: "0", SEMANTIC: "0", WORKFLOWS: "0",
 });
 
 /**

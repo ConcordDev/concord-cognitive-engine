@@ -17,7 +17,7 @@ describe("ocean — calc contracts (exact computed values)", () => {
     // deepWaterSpeed = 1.56*10 = 15.6 → "15.6 m/s".
     // Significant height H is crest-to-trough, so E = 1/8 ρ g H²
     // = 0.125*1025*9.81*4 = 5027.625 → round 5028. (1/2 ρ g H² counted H as amplitude.)
-    // beaufort: 20 < 22 → 5. seaState: 2 in [1.25,2.5) → "moderate". advisory: 2 <= 3 → "Safe for navigation".
+    // beaufort: 20 < 22 → 5. seaState: 2 in [1.25,2.5) → "moderate". advisory: 2 <= 3 → "Below 3 m. Check the marine forecast before going out".
     const r = await lensRun("ocean", "waveAnalysis", {
       data: { waveHeightMeters: 2, wavePeriodSeconds: 10, windSpeedKnots: 20 },
     });
@@ -27,7 +27,7 @@ describe("ocean — calc contracts (exact computed values)", () => {
     assert.equal(r.result.energyDensity, "5028 J/m²");
     assert.equal(r.result.beaufortScale, 5);
     assert.equal(r.result.seaState, "moderate");
-    assert.equal(r.result.navigationAdvisory, "Safe for navigation");
+    assert.equal(r.result.navigationAdvisory, "Below 3 m. Check the marine forecast before going out");
     assert.equal(r.result.significantWaveHeight, "2m");
   });
 
