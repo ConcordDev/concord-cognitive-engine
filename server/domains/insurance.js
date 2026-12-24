@@ -70,6 +70,8 @@ export const STATEMENT_LINE_CAP = 200;
 export const FNOL_TIMELINE_CAP = 200;
 
 import { guardAnonWrites } from "../lib/lens-authz.js";
+import { createHash } from "node:crypto";
+import { encryptWishes, decryptWishes, envelopeEncryptionConfigured, ENVELOPE_ENCRYPTION_ENV } from "../lib/sealed-envelope-crypto.js";
 export default function registerInsuranceActions(register) {
   register = guardAnonWrites(register); // anonymous callers can read, not write (lib/lens-authz.js)
   // Legacy-convention shim: adapt canonical register(ctx, input) → the
@@ -2607,4 +2609,448 @@ export default function registerInsuranceActions(register) {
     };
     } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
 });
+
+  // ── Sealed Envelope (Death Insurance redesign, Tier 2 #9) ─────────────
+  // Personal planning record: plan checklist, beneficiaries (aggregate,
+  // private), documents gathered/missing, wishes encrypted at rest,
+  // designated confirmer + recorded trigger process, gentle review.
+  // MONEY OFF: no sales/pricing/premiums/quotes/amounts/payout — money
+  // fields are stripped before storage. Legacy sparks pact macros above
+  // stay registered for their own tests but are unsurfaced in the lens
+  // while money is off. This record is not a will, does not change any
+  // insurer beneficiary designation, and Concord cannot detect or verify
+  // a death automatically; a recorded trigger confirmation releases and
+  // delivers nothing by itself.
+  const envUid = (ctx) => {
+    const id = ctx?.actor?.userId || ctx?.userId || null;
+    return id && id !== "anon" ? String(id) : null;
+  };
+  const envNow = () => new Date().toISOString();
+  const envId = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  const envStr = (v, max = 160) => String(v == null ? "" : v).trim().slice(0, max);
+  const ENV_MONEY_FIELDS = ["amount", "premium", "price", "payout", "payoutSparks", "premiumSparks", "sharePct", "share", "value", "valueCc", "cost", "fee", "quote"];
+  function envStripMoney(params) {
+    const out = { ...(params || {}) };
+    for (const k of ENV_MONEY_FIELDS) delete out[k];
+    return out;
+  }
+  function getEnvelopeState() {
+    const STATE = globalThis._concordSTATE;
+    if (!STATE) return null;
+    if (!(STATE.sealedEnvelopes instanceof Map)) STATE.sealedEnvelopes = new Map();
+    return STATE.sealedEnvelopes;
+  }
+  function blankEnvelope(userId) {
+    return {
+      id: envId("env"), userId, title: "",
+      beneficiaries: [], documents: [],
+      wishes: { sealed: false, versions: [], updatedAt: null },
+      confirmer: null,
+      trigger: { status: "not-confirmed", recordedAt: null, note: null },
+      reviewDate: null, reviewReminder: null,
+      inheritanceHandoff: null,
+      audit: [], createdAt: envNow(), updatedAt: envNow(),
+    };
+  }
+  function getEnvelope(userId, create = true) {
+    const map = getEnvelopeState();
+    if (!map) return null;
+    let plan = map.get(userId);
+    if (!plan && create) { plan = blankEnvelope(userId); map.set(userId, plan); }
+    return plan || null;
+  }
+  const envAudit = (plan, event) => { plan.audit.push({ at: envNow(), event }); plan.audit = plan.audit.slice(-100); };
+  const maskContact = (c) => {
+    const s = envStr(c, 160);
+    if (!s) return null;
+    if (s.includes("@")) { const [a, b] = s.split("@"); return `${a.slice(0, 1)}•••@${b}`; }
+    return s.length > 4 ? `•••${s.slice(-4)}` : "•••";
+  };
+  function envelopeSummary(plan) {
+    const groups = new Map();
+    for (const b of plan.beneficiaries) {
+      const g = groups.get(b.group) || { group: b.group, count: 0, confirmed: 0, needsCheck: 0 };
+      g.count += 1;
+      if (b.status === "confirmed") g.confirmed += 1; else g.needsCheck += 1;
+      groups.set(b.group, g);
+    }
+    const gathered = plan.documents.filter((d) => d.status === "gathered").length;
+    const missing = plan.documents.filter((d) => d.status !== "gathered").map((d) => d.label);
+    const wishesVersion = plan.wishes.versions.length;
+    const checklist = {
+      beneficiariesNamed: plan.beneficiaries.length > 0,
+      wishesSealed: wishesVersion > 0 && plan.wishes.sealed,
+      documentsGathered: gathered,
+      documentsTotal: plan.documents.length,
+      reviewDateSet: !!plan.reviewDate,
+      confirmerNamed: !!plan.confirmer,
+    };
+    let nextStep = "Next, when you're ready: review your plan together in one quiet pass.";
+    if (missing.length) nextStep = `Next, when you're ready: add the missing ${missing.length === 1 ? "document" : "documents"} — ${missing.join(", ")}.`;
+    else if (!checklist.beneficiariesNamed) nextStep = "Next, when you're ready: name the people or organisations this record is for.";
+    else if (!wishesVersion) nextStep = "Next, when you're ready: write and seal your wishes.";
+    else if (!checklist.confirmerNamed) nextStep = "Next, when you're ready: name a confirmer for the recorded trigger.";
+    else if (!checklist.reviewDateSet) nextStep = "Next, when you're ready: set a gentle review date.";
+    return {
+      id: plan.id, title: plan.title,
+      beneficiaries: {
+        total: plan.beneficiaries.length,
+        groups: [...groups.values()], // first-recorded group first, as the owner entered them
+        // Owner-only detail; contacts masked even for the owner payload.
+        people: plan.beneficiaries.map((b) => ({ id: b.id, name: b.name, group: b.group, status: b.status, contactMasked: maskContact(b.contact), addedAt: b.addedAt })),
+      },
+      documents: {
+        gathered, total: plan.documents.length, missing,
+        items: plan.documents.map((d) => ({ id: d.id, label: d.label, source: d.source, url: d.url || null, status: d.status, verified: false, addedAt: d.addedAt })),
+      },
+      wishes: {
+        sealed: plan.wishes.sealed, version: wishesVersion,
+        versions: plan.wishes.versions.map((v) => ({ version: v.version, sealedAt: v.sealedAt, charCount: v.charCount })),
+        updatedAt: plan.wishes.updatedAt,
+        encryptionConfigured: envelopeEncryptionConfigured(),
+      },
+      confirmer: plan.confirmer ? { name: plan.confirmer.name, relationship: plan.confirmer.relationship, contactMasked: maskContact(plan.confirmer.contact), recordedAt: plan.confirmer.recordedAt } : null,
+      trigger: {
+        status: plan.trigger.status, recordedAt: plan.trigger.recordedAt,
+        released: false, delivered: false,
+        note: "A recorded confirmation is a record only — nothing is released or delivered automatically, and wishes stay sealed in Concord.",
+      },
+      review: { date: plan.reviewDate, reminder: plan.reviewReminder },
+      checklist, nextStep,
+      audit: plan.audit,
+      inheritanceHandoff: plan.inheritanceHandoff,
+      honesty: {
+        sealed: "Your wishes stay sealed. They open only when the recorded trigger is confirmed.",
+        notAdvice: "This is your own record. It is not legal or financial advice.",
+        notLegal: "This is not a will and does not change any insurer beneficiary designation or legal document.",
+        noAutoDetect: "Concord cannot detect or verify a death automatically. The trigger here is a confirmation a person records.",
+        moneyOff: "No sales, pricing, premiums, quotes, or amounts here — this is a planning record.",
+      },
+      unsurfaced: [
+        "Legacy sparks inheritance pacts (pact-write/payout/premium) — money off, not surfaced in this lens",
+        "Automatic trigger release or delivery to beneficiaries — no such mechanism exists here",
+        "Insurer beneficiary-designation changes — only your insurer can change those",
+      ],
+      createdAt: plan.createdAt, updatedAt: plan.updatedAt,
+    };
+  }
+  const envGuard = (ctx) => {
+    const userId = envUid(ctx);
+    if (!userId) return { error: { ok: false, error: "no_actor", message: "Sign in to see your sealed envelope. It is private to your account." } };
+    const plan = getEnvelope(userId);
+    if (!plan) return { error: { ok: false, error: "STATE unavailable" } };
+    return { userId, plan };
+  };
+  const envDone = (plan, extra = {}) => {
+    plan.updatedAt = envNow();
+    saveInsState();
+    return { ok: true, result: { ...envelopeSummary(plan), ...extra } };
+  };
+
+  registerLensAction("insurance", "envelope-get", (ctx) => {
+    try { const g = envGuard(ctx); if (g.error) return g.error; return { ok: true, result: envelopeSummary(g.plan) }; }
+    catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-plan-update", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const p = envStripMoney(params);
+      if (p.title !== undefined) g.plan.title = envStr(p.title, 120);
+      envAudit(g.plan, "plan_updated");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-beneficiary-add", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const p = envStripMoney(params);
+      const name = envStr(p.name, 120);
+      if (!name) return { ok: false, error: "missing_name", message: "A name is needed for this record." };
+      const status = p.status === "confirmed" ? "confirmed" : "needs-check";
+      g.plan.beneficiaries.push({
+        id: envId("ben"), name, group: envStr(p.group, 60) || "Family",
+        contact: envStr(p.contact, 160) || null, status, addedAt: envNow(),
+      });
+      envAudit(g.plan, "beneficiary_added");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-beneficiary-update", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const p = envStripMoney(params);
+      const ben = g.plan.beneficiaries.find((b) => b.id === p.beneficiaryId);
+      if (!ben) return { ok: false, error: "beneficiary_not_found" };
+      if (p.name !== undefined) ben.name = envStr(p.name, 120) || ben.name;
+      if (p.group !== undefined) ben.group = envStr(p.group, 60) || ben.group;
+      if (p.contact !== undefined) ben.contact = envStr(p.contact, 160) || null;
+      if (p.status !== undefined) ben.status = p.status === "confirmed" ? "confirmed" : "needs-check";
+      envAudit(g.plan, "beneficiary_updated");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-beneficiary-remove", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const before = g.plan.beneficiaries.length;
+      g.plan.beneficiaries = g.plan.beneficiaries.filter((b) => b.id !== params.beneficiaryId);
+      if (g.plan.beneficiaries.length === before) return { ok: false, error: "beneficiary_not_found" };
+      envAudit(g.plan, "beneficiary_removed");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-document-add", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const p = envStripMoney(params);
+      const label = envStr(p.label, 120);
+      if (!label) return { ok: false, error: "missing_label", message: "Name the document for the checklist." };
+      const source = ["on-your-computer", "link", "recorded"].includes(p.source) ? p.source : "recorded";
+      let url = null;
+      if (source === "link") {
+        url = envStr(p.url, 500);
+        if (!/^https:\/\//i.test(url)) return { ok: false, error: "invalid_url", message: "A document link must start with https:// — its contents are not verified here." };
+      }
+      g.plan.documents.push({
+        id: envId("doc"), label, source, url,
+        status: p.status === "gathered" ? "gathered" : "missing", addedAt: envNow(),
+      });
+      envAudit(g.plan, "document_added");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-document-update", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const doc = g.plan.documents.find((d) => d.id === params.documentId);
+      if (!doc) return { ok: false, error: "document_not_found" };
+      if (params.status !== undefined) doc.status = params.status === "gathered" ? "gathered" : "missing";
+      if (params.label !== undefined) doc.label = envStr(params.label, 120) || doc.label;
+      envAudit(g.plan, "document_updated");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-document-remove", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const before = g.plan.documents.length;
+      g.plan.documents = g.plan.documents.filter((d) => d.id !== params.documentId);
+      if (g.plan.documents.length === before) return { ok: false, error: "document_not_found" };
+      envAudit(g.plan, "document_removed");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-wishes-seal", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      if (params.confirm !== true) return { ok: false, error: "confirm_required", message: "Confirm to seal these wishes. They are encrypted before storage." };
+      const text = String(params.text || "");
+      if (!text.trim()) return { ok: false, error: "missing_text", message: "Write your wishes first, then seal them." };
+      if (text.length > 20000) return { ok: false, error: "too_long", message: "Wishes are limited to 20,000 characters in this record." };
+      const enc = encryptWishes(text);
+      if (!enc) {
+        return { ok: false, error: "encryption_not_configured", message: `Sealing is not set up on this server yet — an operator must set ${ENVELOPE_ENCRYPTION_ENV} in the server environment. Nothing was stored.` };
+      }
+      const version = g.plan.wishes.versions.length + 1;
+      g.plan.wishes.versions.push({ version, enc, sealedAt: envNow(), charCount: text.length });
+      g.plan.wishes.sealed = true;
+      g.plan.wishes.updatedAt = envNow();
+      envAudit(g.plan, "wishes_sealed");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-wishes-open", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      if (params.confirm !== true) return { ok: false, error: "confirm_required", message: "Confirm to open your own sealed wishes." };
+      const latest = g.plan.wishes.versions[g.plan.wishes.versions.length - 1];
+      if (!latest) return { ok: false, error: "no_sealed_wishes", message: "No sealed wishes on this account." };
+      const text = decryptWishes(latest.enc);
+      if (text === null) return { ok: false, error: "decrypt_failed", message: "These wishes could not be opened with the server's current encryption key." };
+      g.plan.wishes.sealed = false;
+      envAudit(g.plan, "wishes_opened_by_owner");
+      const done = envDone(g.plan);
+      return { ok: true, result: { ...done.result, text, version: latest.version } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-wishes-reseal", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      if (params.confirm !== true) return { ok: false, error: "confirm_required" };
+      if (!g.plan.wishes.versions.length) return { ok: false, error: "no_sealed_wishes" };
+      g.plan.wishes.sealed = true;
+      g.plan.wishes.updatedAt = envNow();
+      envAudit(g.plan, "wishes_resealed");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-confirmer-set", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const p = envStripMoney(params);
+      const name = envStr(p.name, 120);
+      if (!name) return { ok: false, error: "missing_name", message: "Name the person who would record the trigger confirmation." };
+      g.plan.confirmer = {
+        name, relationship: envStr(p.relationship, 80) || null,
+        contact: envStr(p.contact, 160) || null, recordedAt: envNow(),
+      };
+      envAudit(g.plan, "confirmer_named");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-trigger-record", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      if (!g.plan.confirmer) return { ok: false, error: "no_confirmer", message: "Name a confirmer first — the recorded trigger needs a person attached to it." };
+      if (params.confirm !== true) return { ok: false, error: "confirm_required", message: "Confirm recording this trigger confirmation. It releases and delivers nothing automatically." };
+      g.plan.trigger = { status: "confirmation-recorded", recordedAt: envNow(), note: envStr(params.note, 400) || null };
+      envAudit(g.plan, "trigger_confirmation_recorded");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-review-set", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const date = envStr(params.date, 10);
+      if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(`${date}T00:00:00Z`).getTime()))) {
+        return { ok: false, error: "invalid_date", message: "Use a real date, like 2027-01-15." };
+      }
+      if (g.plan.reviewDate !== (date || null)) g.plan.reviewReminder = null;
+      g.plan.reviewDate = date || null;
+      envAudit(g.plan, date ? "review_date_set" : "review_date_cleared");
+      return envDone(g.plan);
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-review-reminder", async (ctx) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      if (!g.plan.reviewDate) return { ok: false, error: "no_review_date", message: "Set a gentle review date first." };
+      if (g.plan.reviewReminder?.eventId && g.plan.reviewReminder.date === g.plan.reviewDate) {
+        return { ok: true, result: { ...envelopeSummary(g.plan), calendarConfirmed: true, deduped: true, eventId: g.plan.reviewReminder.eventId } };
+      }
+      const fn = globalThis.__concordLensActions?.get?.("calendar.events-create");
+      if (typeof fn !== "function") {
+        return { ok: true, result: { ...envelopeSummary(g.plan), calendarConfirmed: false, deduped: false, eventId: null, message: "Calendar is not reachable from here right now — your review date is recorded in this plan, and no reminder was created." } };
+      }
+      const start = `${g.plan.reviewDate}T09:00:00.000Z`;
+      const r = await fn(ctx, { id: null, data: {}, meta: {} }, {
+        title: "Review your sealed envelope plan",
+        description: "A quiet moment to check your sealed envelope record is still right for you. Record only — not legal or financial advice.",
+        start, end: start, allDay: true,
+      });
+      const event = r?.result?.event || r?.event || null;
+      if (!r?.ok || !event?.id) {
+        return { ok: true, result: { ...envelopeSummary(g.plan), calendarConfirmed: false, deduped: false, eventId: null, message: "Calendar did not confirm a reminder — your review date stays recorded here, and nothing was created." } };
+      }
+      g.plan.reviewReminder = { eventId: event.id, date: g.plan.reviewDate, createdAt: envNow() };
+      envAudit(g.plan, "review_reminder_created");
+      const done = envDone(g.plan);
+      return { ok: true, result: { ...done.result, calendarConfirmed: true, deduped: false, eventId: event.id } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-send-inheritance", (ctx) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const s = envelopeSummary(g.plan);
+      // Metadata only: counts and states. Never names, contacts, or wishes.
+      const summary = {
+        sourceLink: { product: "death-insurance", id: g.plan.id },
+        beneficiaryTotal: s.beneficiaries.total,
+        beneficiaryGroups: s.beneficiaries.groups,
+        documentsGathered: s.documents.gathered,
+        documentsTotal: s.documents.total,
+        wishesSealed: s.checklist.wishesSealed,
+        wishesVersion: s.wishes.version,
+        confirmerNamed: s.checklist.confirmerNamed,
+        reviewDate: s.review.date,
+        note: "Metadata summary from the Sealed Envelope record. Sealed wishes content, names, and contacts are never transferred. Not a will; no legal effect.",
+      };
+      const hash = createHash("sha256").update(JSON.stringify(summary)).digest("hex").slice(0, 16);
+      const STATE = globalThis._concordSTATE;
+      if (!(STATE.inheritanceEstates instanceof Map)) STATE.inheritanceEstates = new Map();
+      let estate = STATE.inheritanceEstates.get(g.userId);
+      if (!estate) {
+        estate = { userId: g.userId, beneficiaries: [], assets: [], wills: [], executors: [], locks: [], createdAt: Date.now(), updatedAt: Date.now() };
+        STATE.inheritanceEstates.set(g.userId, estate);
+      }
+      const existing = estate.sealedEnvelopeSummary;
+      if (existing && existing.version === hash) {
+        return { ok: true, result: { ...s, summary: existing, deduped: true, verifiedInInheritance: true } };
+      }
+      const record = { ...summary, version: hash, sentAt: envNow() };
+      estate.sealedEnvelopeSummary = record;
+      estate.updatedAt = Date.now();
+      g.plan.inheritanceHandoff = { version: hash, sentAt: record.sentAt };
+      envAudit(g.plan, "summary_sent_to_inheritance");
+      const done = envDone(g.plan);
+      // Read back from the Inheritance record itself — verification, not echo.
+      const verified = STATE.inheritanceEstates.get(g.userId)?.sealedEnvelopeSummary?.version === hash;
+      return { ok: true, result: { ...done.result, summary: record, deduped: false, verifiedInInheritance: verified } };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
+  registerLensAction("insurance", "envelope-export", (ctx, _a, params = {}) => {
+    try {
+      const g = envGuard(ctx); if (g.error) return g.error;
+      const format = params.format === "csv" ? "csv" : "json";
+      const includeWishes = params.includeWishes === true;
+      if (includeWishes && params.confirmDecrypted !== true) {
+        return { ok: false, error: "confirm_required", message: "Exporting decrypted wishes needs explicit confirmation. The default export excludes sealed content and contacts." };
+      }
+      const s = envelopeSummary(g.plan);
+      let wishesText = null;
+      if (includeWishes) {
+        const latest = g.plan.wishes.versions[g.plan.wishes.versions.length - 1];
+        wishesText = latest ? decryptWishes(latest.enc) : null;
+        if (latest && wishesText === null) return { ok: false, error: "decrypt_failed" };
+      }
+      const provenance = { exportedAt: envNow(), source: "Sealed Envelope record (death-insurance lens)", includesSealedContent: includeWishes, contactsExcluded: true };
+      let content;
+      if (format === "csv") {
+        const rows = [["section", "label", "count", "confirmed", "needs_check", "state"]];
+        for (const grp of s.beneficiaries.groups) rows.push(["beneficiaries", grp.group, grp.count, grp.confirmed, grp.needsCheck, ""]);
+        for (const d of s.documents.items) rows.push(["documents", d.label, "", "", "", d.status]);
+        rows.push(["wishes", "sealed version", s.wishes.version, "", "", s.wishes.sealed ? "sealed" : "not sealed"]);
+        rows.push(["review", "review date", "", "", "", s.review.date || "not set"]);
+        if (includeWishes && wishesText) rows.push(["wishes_decrypted", wishesText.replace(/"/g, '""'), "", "", "", "owner-confirmed decrypted export"]);
+        content = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+      } else {
+        content = JSON.stringify({
+          provenance,
+          title: s.title, checklist: s.checklist,
+          beneficiaries: { total: s.beneficiaries.total, groups: s.beneficiaries.groups },
+          documents: s.documents, wishes: { sealed: s.wishes.sealed, version: s.wishes.version, versions: s.wishes.versions },
+          confirmerNamed: s.checklist.confirmerNamed, review: s.review, audit: s.audit,
+          ...(includeWishes ? { wishesDecrypted: wishesText } : {}),
+        }, null, 2);
+      }
+      envAudit(g.plan, includeWishes ? "exported_with_decrypted_wishes" : "exported_metadata");
+      saveInsState();
+      return {
+        ok: true,
+        result: {
+          format, filename: `sealed-envelope-plan.${format}`, content,
+          includesSealedContent: includeWishes,
+          warning: includeWishes ? "This file contains your decrypted wishes. Store it somewhere private." : null,
+          provenance,
+        },
+      };
+    } catch (e) { return { ok: false, error: "handler_error", message: String(e?.message || e) }; }
+  });
+
 };

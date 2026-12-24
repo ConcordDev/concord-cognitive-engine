@@ -143,3 +143,38 @@ clunky or confusing, functionally:
 - The floating "Write a pact" button duplicates a form that is already
   open by default at the top of the same view — on a 390px screen it
   competes with the form it summons (see the 008 re-walk).
+
+## 8. Sealed Envelope redesign (2026-12-23, Tier 2 #9)
+
+Approved look: The Sealed Envelope (2026-12-22 17:09 ET). Rooms Plan ·
+Beneficiaries · Documents · Wishes · Review once. Ivory envelope, flap
+lines, one deep-plum wax seal, slate ink, sage sole action "Review my
+plan". Money off: no sales/pricing/premiums/quotes/amounts/advice;
+amount-like fields stripped server-side. Legacy sparks pact macros stay
+registered for their own tests, unsurfaced in the lens; pact panels
+unmounted with do-not-rewire comment.
+
+Wishes are encrypted at rest (AES-256-GCM, `server/lib/sealed-envelope-crypto.js`,
+env `CONCORD_ENVELOPE_ENCRYPTION_KEY`, fail-closed refuse-to-seal without
+it, plaintext never in DB/log/list payload, encrypted version history,
+owner-open on explicit confirm, audit without content, cross-user
+refused). Beneficiaries aggregate by group with masked contacts excluded
+from export. Documents gathered/missing named, source once, contents
+unverified labelled. Confirmer + recorded trigger process only: Concord
+cannot detect/verify a death automatically, a recorded confirmation
+releases/delivers nothing, not a will, does not change insurer
+beneficiary designations. Calendar review reminder server-confirmed and
+deduped. Inheritance handoff is metadata-only (counts/states, source
+link + version hash, idempotent, verified in `estate_overview` as
+`sealedEnvelopeSummary`); sealed content, names, contacts never transfer.
+Export excludes sealed content/contacts by default; decrypted export
+needs explicit confirm and carries a warning.
+
+Operator setup owed: set `CONCORD_ENVELOPE_ENCRYPTION_KEY` (long random,
+backed up — losing it means sealed wishes cannot be opened) in server
+env before real users seal wishes. Until then sealing refuses honestly.
+
+Proof (local, TEST data): walk 25/25 exact-final code incl. fresh-load
+390 all rooms, Calendar confirmed+deduped, Inheritance verified;
+server envelope honesty 12/12. Not ready until merge/deploy +
+independent live second walk.

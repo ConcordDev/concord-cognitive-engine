@@ -166,6 +166,9 @@ export default function registerInheritanceActions(registerLensAction) {
           totalAssetValueCc: totalAssetValue,
           activeWillVersion: activeWill ? activeWill.version : null,
           executorsConsented: e.executors.filter((x) => x.consentStatus === "accepted").length,
+          // Metadata-only summary sent from the Sealed Envelope record;
+          // sealed wishes content, names, and contacts never transfer.
+          sealedEnvelopeSummary: e.sealedEnvelopeSummary || null,
           updatedAt: e.updatedAt,
         },
       };
