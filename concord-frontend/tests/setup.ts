@@ -39,6 +39,9 @@ vi.mock('next/font/google', () => {
     Inter: face('Inter'),
     // Real Estate — the Agent's Window (components/realestate/window/fonts.ts)
     Petrona: face('Petrona'),
+    // Crypto — the Coin Cabinet (components/crypto/cabinet/fonts.ts)
+    Marcellus: face('Marcellus'),
+    Wix_Madefor_Text: face('Wix Madefor Text'),
     // Marketing — the Campaign Board (components/marketing/board/fonts.ts)
     Domine: face('Domine'),
     // Accounting — the Day Book (components/accounting/book/fonts.ts)

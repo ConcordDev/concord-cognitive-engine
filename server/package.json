@@ -75,6 +75,7 @@
     ]
   },
   "dependencies": {
+    "@noble/hashes": "^2.2.0",
     "@gltf-transform/core": "^4.5.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@redis/client": "^1.6.0",
