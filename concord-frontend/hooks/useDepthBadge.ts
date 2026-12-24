@@ -364,13 +364,13 @@ const LENS_DEPTH_OVERRIDE: Record<string, Pick<DepthBadgeInfo, 'label' | 'captio
     caption: 'Your workspace store: connections and datasets live in Concord’s workspace, not on a remote database server.',
   },
   /**
-   * Bounties board data is live user data — bounties posted, worked and paid
-   * by Concord users — so the generic REAL_LIVE line ("polled live from an
-   * external source") is false for this lens in the same way as database's.
+   * Bounties Commission Board (Tier 2 redesign): commissions, claims and
+   * submissions are real user records, but rewards are not open and nothing
+   * is paid here — the caption must not claim a live payout board.
    */
   bounties: {
-    label: 'Live',
-    caption: 'Real bounties posted, worked and paid by Concord users — live user data, not a simulation or an external feed.',
+    label: 'Workspace',
+    caption: 'Real commission records posted and worked by Concord users — rewards are not open yet, nothing is paid here.',
   },
   /**
    * Construction's substrate is the user's own project record — jobs,
