@@ -2547,7 +2547,7 @@ import { selectGlobalSynthesisCandidates } from "./emergent/scope-separation.js"
 import { isSummaryDue, compressConversation, getSessionSummary, getSummaryText } from "./lib/conversation-summarizer.js";
 import { runContextHarvest, harvestEntityState, formatEntityStateBlock } from "./lib/chat-context-pipeline.js";
 import { assembleWithTokenBudget, computeBudgetBreakdown } from "./lib/token-budget-assembler.js";
-import { applyDHTP as applyDHTPfn, getDHTPStats as getDHTPStatsFn } from "./lib/dhtp.js";
+import { chatPreset, getDHTPStats as getDHTPStatsFn } from "./lib/dhtp.js";
 import { createInputDTU, createOutputDTU, isConsolidationDue, consolidationCheck, isAcceleratedPromotionDue, acceleratedChatPromotion, forgeFromMessage } from "./lib/conversation-enrichment.js";
 import { runParallelBrains, recordParallelMetrics } from "./lib/chat-parallel-brains.js";
 
@@ -31111,6 +31111,10 @@ let localReply = formatCrispResponse({
 
   // ===== DTU CONTEXT PIPELINE: Four-Source Harvest + Token Budget Assembly =====
   let _pipelineHarvest = null;
+  // A short-reply preset, for small talk or a "tl;dr". Its template is sent
+  // with the system prompt below, and only then is the DTU set cut to match.
+  const _preset = isConversationalChatMode(mode) ? chatPreset(prompt) : null;
+  const _presetSystem = _preset ? `\n\n${_preset.template}` : "";
   let _pipelineBudget = null;
   let _pipelineDtuCount = 0;
   let _entityBlock = "";
@@ -31127,6 +31131,7 @@ let localReply = formatCrispResponse({
       lockerKey: getLockerKey(ctx?.actor?.userId),
       db,
       workingSetDtus: _enrichedFocus,
+      preset: _preset,
     });
 
     // Phase 2: Token Budget Assembly
@@ -31189,37 +31194,8 @@ let localReply = formatCrispResponse({
     _chatMoodColor = _moodColor;
     const _baseSystem = _composed.system + _moodColor;
 
-    // DHTP — apply preset compression (Sprint 60+)
-    // If a preset matches the prompt, substitute the full system prompt
-    // with a compact template + DTU hash refs (33-50x compression).
-    let _dhtpApplied = null;
-    let _effectiveBaseSystem = _baseSystem;  // may be replaced by DHTP
-    try {
-      const _dhtpResult = applyDHTPfn({
-        prompt,
-        workingSetDtus: _pipelineHarvest?.consolidatedWorkingSet || _enrichedFocus || [],
-        baseSystemPrompt: _baseSystem,
-      });
-      if (_dhtpResult.compressed && _dhtpResult.systemPrompt) {
-        _dhtpApplied = _dhtpResult;
-        // Substitute: use compressed prompt + append original mood/entity blocks
-        _effectiveBaseSystem = _dhtpResult.systemPrompt;
-        ctx.log("dhtp_applied", "Preset compression applied", {
-          sessionId,
-          presetId: _dhtpResult.presetId,
-          originalChars: _dhtpResult.originalChars,
-          compressedChars: _dhtpResult.compressedChars,
-          ratio: _dhtpResult.ratio,
-          maxResponseTokens: _dhtpResult.maxResponseTokens,
-        });
-      }
-    } catch (_dhtpErr) {
-      // DHTP is enhancement-only; fall through to default
-      logger.debug('server', 'dhtp_silent_catch', { error: String(_dhtpErr?.message || _dhtpErr) });
-    }
-
     _pipelineBudget = assembleWithTokenBudget({
-      systemPromptBase: _effectiveBaseSystem,
+      systemPromptBase: _baseSystem + _presetSystem,
       entityStateBlock: _entityBlock,
       conversationSummary: _convSummary,
       userMessage: prompt,
@@ -31816,12 +31792,6 @@ ${_operatorV6Block}` : "";
         + (_affStyle.creativity ? (_affStyle.creativity - 0.5) * 0.3 : 0),
       0.1, 0.9
     );
-    // DHTP-aware max tokens: preset specifies what it needs
-    // If preset matched, use its maxResponseTokens (it knows the task)
-    // Otherwise fall back to affect-modulated default
-    // No DHTP preset result is computed in this code path (confirmed via eslint
-    // scope analysis — `_dhtpApplied` above lives in a sibling scope, not this
-    // one), so this always falls through to the affect-modulated default below.
     const _llmMaxTokens = _chatMaxTokens;
     // Inject affect-aware behavioral guidance into system prompt
     const _affectGuidance = _aff.policy ? [
@@ -31927,7 +31897,7 @@ ${_operatorV6Block}` : "";
       voice_exemplars: _voiceExemplarsForPrompt(),
       moodColor: _chatMoodColor,
       actor: ctx?.actor || null,
-    }) + _toolSystemPrompt + _lensHintSuffix + (_identityContextNote ? ("\n\n" + _identityContextNote) : "") + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk });
+    }) + _toolSystemPrompt + _lensHintSuffix + (_identityContextNote ? ("\n\n" + _identityContextNote) : "") + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk }) + _presetSystem;
     const _userContent = _computeGroundTruth
       ? `${_computeGroundTruth.groundTruthBlock}\n\n${prompt}${_pipelineMeta ? `\n${_pipelineMeta}` : ""}`
       : `${prompt}${_pipelineMeta ? `\n${_pipelineMeta}` : ""}`;
@@ -32045,7 +32015,7 @@ ${_operatorV6Block}` : "";
         styleHints: buildStyleHints(styleVec),
         voice_exemplars: _voiceExemplarsForPrompt(),
         moodColor: _chatMoodColor,
-      }) + _toolSystemPrompt + _lensHintSuffix + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk });
+      }) + _toolSystemPrompt + _lensHintSuffix + (_analyticsGrounding ? ("\n\n" + _analyticsGrounding) : "") + _currentTurnAnchor, mode, { smallTalk: _smallTalk }) + _presetSystem;
       _selfContSystem = _directSystem + _selfContBlock + smallModelPromptSuffix(brainModel);
       const _directMessages = [
         { role: "system", content: _selfContSystem },
@@ -61107,6 +61077,7 @@ function initChatSocketHandlers(io) {
             const _streamStyleVec = getSessionStyleVector(sessionId);
             const _streamMaxTokens = resolveChatMaxTokens({ verbosity: _streamStyleVec?.verbosity });
             const _streamSmallTalk = isSmallTalkTurn(String(prompt), _streamSess.messages);
+            const _streamPreset = chatPreset(String(prompt)); // same rule as chat.respond; this path never trims DTUs
             const _streamSystem = finalizeConversationalSystemPrompt(buildConsciousPrompt({
               smallTalk: _streamSmallTalk,
               dtu_count: STATE.dtus?.size || 0,
@@ -61122,7 +61093,7 @@ function initChatSocketHandlers(io) {
               affectGuidance: "",
               styleHints: buildStyleHints(_streamStyleVec),
               actor: (() => { try { const _u = socket.data?.userId ? AuthDB.getUser(socket.data.userId) : null; return _u ? { username: _u.username, role: _u.role } : null; } catch { return null; } })(),
-            }), "chat", { smallTalk: _streamSmallTalk });
+            }), "chat", { smallTalk: _streamSmallTalk }) + (_streamPreset ? `\n\n${_streamPreset.template}` : "");
 
             // Prior turns once. Current user message is already on the session.
             const _streamMessages = withChatToneReminder(buildChatHistoryMessages(_streamSess.messages, String(prompt)));
