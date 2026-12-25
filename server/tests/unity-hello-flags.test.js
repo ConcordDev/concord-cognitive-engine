@@ -123,6 +123,7 @@ const EXPECTED_FLAGS = {
   "cf.assets.familyResolver": false, // AR-12
   "cf.anim.npcBodies": false, // AN-02
   "cf.anim.emotes": false, // AN-09
+  "cf.perf.heapDownloadBudget": false, // PF-06
 };
 
 const stubDeps = {

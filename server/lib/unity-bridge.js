@@ -157,6 +157,7 @@ export const CONCORDIA_HELLO_FLAGS = Object.freeze({
   'cf.assets.familyResolver': false, // AR-12 One family resolver
   'cf.anim.npcBodies': false, // AN-02 Mixamo characters to NPC bodies
   'cf.anim.emotes': false, // AN-09 Social / emotes
+  'cf.perf.heapDownloadBudget': false, // PF-06 Heap + download budget
 });
 
 const FLAG_ENV = Object.freeze({
@@ -266,6 +267,7 @@ const FLAG_ENV = Object.freeze({
   'cf.assets.familyResolver': 'CONCORDIA_FF_ASSETS_FAMILY_RESOLVER',
   'cf.anim.npcBodies': 'CONCORDIA_FF_ANIM_NPC_BODIES',
   'cf.anim.emotes': 'CONCORDIA_FF_ANIM_EMOTES',
+  'cf.perf.heapDownloadBudget': 'CONCORDIA_FF_PERF_HEAP_DOWNLOAD_BUDGET',
 });
 
 /**

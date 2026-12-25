@@ -344,6 +344,9 @@ namespace Concordia.Aura
         /// <summary>cf.anim.emotes — AN-09 Social / emotes. Default OFF.</summary>
         public const string AnimEmotes = "cf.anim.emotes";
 
+        /// <summary>cf.perf.heapDownloadBudget — PF-06 Heap + download budget. Default OFF.</summary>
+        public const string PerfHeapDownloadBudget = "cf.perf.heapDownloadBudget";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -452,6 +455,7 @@ namespace Concordia.Aura
             { AssetsFamilyResolver, false },
             { AnimNpcBodies, false },
             { AnimEmotes, false },
+            { PerfHeapDownloadBudget, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
