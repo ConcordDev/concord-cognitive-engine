@@ -85,6 +85,7 @@ const EXPECTED_FLAGS = {
   "cf.quest.authority": false, // AD-01
   "cf.quest.defeat": false, // AD-A13
   "cf.quest.dialogue": false, // AD-A21
+  "cf.loot.identity": false, // SY-09
 };
 
 const stubDeps = {

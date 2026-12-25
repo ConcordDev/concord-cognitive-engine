@@ -230,6 +230,9 @@ namespace Concordia.Aura
         /// <summary>cf.quest.dialogue — AD-A21 dialogue panel. Default OFF.</summary>
         public const string QuestDialogue = "cf.quest.dialogue";
 
+        /// <summary>cf.loot.identity — SY-09 loot identity. Default OFF.</summary>
+        public const string LootIdentity = "cf.loot.identity";
+
         static readonly Dictionary<string, bool> Defaults = new Dictionary<string, bool>
         {
             { LocomotionPolish, true },
@@ -300,6 +303,7 @@ namespace Concordia.Aura
             { QuestAuthority, false },
             { QuestDefeat, false },
             { QuestDialogue, false },
+            { LootIdentity, false },
         };
 
         static readonly Dictionary<string, bool> LocalOverrides = new Dictionary<string, bool>();
