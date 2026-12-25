@@ -35,14 +35,14 @@ test.describe('Landing Page', () => {
     expect(response?.status()).toBeLessThan(500);
     await page.waitForLoadState('domcontentloaded').catch(() => {});
 
-    // SSR hero section: "AI that shows its receipts"
+    // SSR hero section, then the front page's tagline heading
     const h1 = page.locator('h1');
     if (await h1.count() > 0) {
       await expect(h1.first()).toBeVisible({ timeout: 10_000 }).catch(() => {});
     }
-    const receipts = page.locator('h1:has-text("its receipts")').first();
-    if (await receipts.count() > 0) {
-      await expect(receipts).toBeVisible({ timeout: 10_000 }).catch(() => {});
+    const tagline = page.getByRole('heading', { name: 'Everything you need. Bring your agent.' }).first();
+    if (await tagline.count() > 0) {
+      await expect(tagline).toBeVisible({ timeout: 10_000 }).catch(() => {});
     }
   });
 

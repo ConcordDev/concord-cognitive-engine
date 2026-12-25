@@ -21,7 +21,7 @@ describe('PWA manifest', () => {
     expect(manifest.display).toBe('standalone');
     expect(manifest.orientation).toBeUndefined();
     expect(manifest.description).toBe(
-      'A platform to create and build: music Studio, engineering, art, and games.'
+      'Make music, design, code, run real engineering checks, and get everyday work done under one free account. Bring your own AI agent to work alongside you. Free, no ads, no subscriptions.'
     );
   });
 

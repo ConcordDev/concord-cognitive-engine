@@ -19,7 +19,7 @@ describe('landing purpose', () => {
 
   it('says why to be on Concord and lists lenses to try as full-load links', () => {
     const { container } = render(<SplashHome quote={quote as never} />);
-    const h = screen.getByRole('heading', { name: /create, sell, and trade/i });
+    const h = screen.getByRole('heading', { name: 'Everything you need. Bring your agent.' });
     expect(h).toBeTruthy();
     // The purpose statement precedes the daily quote.
     const order = Array.from(container.querySelectorAll('h1, h2, blockquote')).map((e) => e.tagName);
